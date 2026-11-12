@@ -15,15 +15,19 @@ final class AudioFileService: Sendable {
         case fileNotFound
         case unsupportedFormat
         case conversionFailed(String)
+        case tooLong(maxDuration: TimeInterval)
 
         var errorDescription: String? {
             switch self {
             case .fileNotFound: "File not found."
             case .unsupportedFormat: "Unsupported audio format."
             case .conversionFailed(let detail): "Conversion failed: \(detail)"
+            case .tooLong(let maxDuration): "Audio is longer than \(Int(maxDuration / 60)) minutes."
             }
         }
     }
+
+    static let sampleRate: Double = 16000
 
     static let supportedExtensions: Set<String> = [
         "wav", "mp3", "m4a", "flac", "aac", "ogg", "opus", "wma",
@@ -31,8 +35,13 @@ final class AudioFileService: Sendable {
     ]
 
     /// Extracts audio from a file and returns 16kHz mono Float32 samples.
+    /// The decoded audio is held in memory, and a small file can decode to
+    /// many hours. Callers that take files from other processes or devices
+    /// pass `maxDuration`; longer audio then fails with `.tooLong` instead
+    /// of being decoded to the end.
     func loadAudioSamples(
         from url: URL,
+        maxDuration: TimeInterval? = nil,
         onProgress: ProgressHandler? = nil
     ) async throws -> [Float] {
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -44,17 +53,24 @@ final class AudioFileService: Sendable {
             throw AudioFileError.unsupportedFormat
         }
 
-        return try await extractSamples(from: url, onProgress: onProgress)
+        return try await extractSamples(from: url, maxDuration: maxDuration, onProgress: onProgress)
     }
 
     private func extractSamples(
         from url: URL,
+        maxDuration: TimeInterval?,
         onProgress: ProgressHandler?
     ) async throws -> [Float] {
         let asset = AVURLAsset(url: url)
 
         let assetDuration = try? await asset.load(.duration)
         let duration = assetDuration?.seconds
+        // The declared duration saves decoding a file that is too long, but
+        // a file can understate it, so the samples are counted as well.
+        if let maxDuration, let duration, duration.isFinite, duration > maxDuration {
+            throw AudioFileError.tooLong(maxDuration: maxDuration)
+        }
+        let maxSampleCount = maxDuration.map { Int($0 * Self.sampleRate) }
         let tracks = try await asset.load(.tracks)
         guard let audioTrack = tracks.first(where: { $0.mediaType == .audio }) else {
             throw AudioFileError.conversionFailed("No audio track found")
@@ -62,7 +78,7 @@ final class AudioFileService: Sendable {
 
         let outputSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: 16000.0,
+            AVSampleRateKey: Self.sampleRate,
             AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsFloatKey: true,
@@ -106,6 +122,10 @@ final class AudioFileService: Sendable {
 
             let length = CMBlockBufferGetDataLength(blockBuffer)
             let sampleCount = length / MemoryLayout<Float>.size
+            if let maxSampleCount, let maxDuration, allSamples.count + sampleCount > maxSampleCount {
+                reader.cancelReading()
+                throw AudioFileError.tooLong(maxDuration: maxDuration)
+            }
 
             var data = Data(count: length)
             data.withUnsafeMutableBytes { rawBuffer in

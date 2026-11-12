@@ -390,6 +390,8 @@ curl -X POST http://127.0.0.1:8978/v1/transcribe \
 }
 ```
 
+Audio of up to 4 hours is accepted, also by `/v1/transcribe/local-file`; longer audio gets `413` with the code `audio_too_long`. Local tools can run 4 transcriptions at a time. Further ones get `429` with the code `busy` until one has finished.
+
 Optional parameters:
 - `language` - ISO 639-1 code (e.g., `en`, `de`). Omit for full auto-detection.
 - `language_hint` - Repeatable, ordered language hint for restricted auto-detection. Hint-aware engines receive the full list; other engines use the first hint as the requested language. Do not combine with `language`.

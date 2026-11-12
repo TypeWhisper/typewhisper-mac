@@ -4635,6 +4635,84 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(answers[0], missingJSON as NSDictionary)
     }
 
+    func testTranscribeEndpointsLimitAudioLengthAndRunningTranscriptions() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let audioDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+            TestSupport.remove(audioDirectory)
+        }
+
+        let limiter = TextProcessingLimiter(perClient: 1, overall: 1, perMinute: .max)
+        context = await MainActor.run {
+            Self.makeAPIContext(
+                appSupportDirectory: appSupportDirectory,
+                withMockTranscriptionPlugin: true,
+                maxAudioDuration: 1,
+                transcriptionLimiter: limiter
+            )
+        }
+        let router = try XCTUnwrap(context?.router)
+        func transcribe(seconds: Int, upload: Bool) async throws -> HTTPResponse {
+            let wav = WavEncoder.encode(Array(repeating: Float(0), count: 16_000 * seconds))
+            if upload {
+                return await router.route(HTTPRequest(
+                    method: "POST",
+                    path: "/v1/transcribe",
+                    queryParams: [:],
+                    headers: ["content-type": "audio/wav"],
+                    body: wav
+                ))
+            }
+            let url = audioDirectory.appendingPathComponent("\(seconds)-seconds.wav")
+            try wav.write(to: url)
+            return await router.route(HTTPRequest(
+                method: "POST",
+                path: "/v1/transcribe/local-file",
+                queryParams: [:],
+                headers: ["content-type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: ["path": url.path])
+            ))
+        }
+
+        for upload in [true, false] {
+            let tooLong = try await transcribe(seconds: 2, upload: upload)
+            XCTAssertEqual(tooLong.status, 413)
+            XCTAssertEqual((try Self.jsonObject(tooLong)["error"] as? [String: Any])?["code"] as? String, "audio_too_long")
+
+            let withinLimit = try await transcribe(seconds: 1, upload: upload)
+            XCTAssertEqual(withinLimit.status, 200, String(decoding: withinLimit.body, as: UTF8.self))
+
+            // Another transcription of the same client is still running.
+            let slotTaken = await limiter.acquire(client: "local")
+            XCTAssertNil(slotTaken)
+            let busy = try await transcribe(seconds: 1, upload: upload)
+            XCTAssertEqual(busy.status, 429)
+            await limiter.release(client: "local")
+        }
+    }
+
+    func testAudioLoaderStopsAtTheDurationLimit() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let url = directory.appendingPathComponent("two-seconds.wav")
+        try WavEncoder.encode(Array(repeating: Float(0), count: 32_000)).write(to: url)
+
+        let withinLimit = try await AudioFileService().loadAudioSamples(from: url, maxDuration: 2)
+        XCTAssertEqual(withinLimit.count, 32_000)
+        let unlimited = try await AudioFileService().loadAudioSamples(from: url)
+        XCTAssertEqual(unlimited.count, 32_000)
+
+        do {
+            _ = try await AudioFileService().loadAudioSamples(from: url, maxDuration: 1.5)
+            XCTFail("Audio beyond the limit must not be decoded")
+        } catch AudioFileService.AudioFileError.tooLong(let maxDuration) {
+            XCTAssertEqual(maxDuration, 1.5)
+        }
+    }
+
     func testTranscribeEndpointRejectsMixedLanguageAndHints() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         var context: APIContext?
@@ -17068,7 +17146,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         audioDeviceSelectionEngineValidator: AudioInputSelectionEngineValidating = AVAudioInputSelectionEngineValidator(),
         audioDeviceDefaultInputController: AudioInputDeviceDefaultControlling = CoreAudioInputDeviceDefaultController(),
         audioRecordingBluetoothInputRouteStabilizer: BluetoothInputRouteStabilizing = CoreAudioBluetoothInputRouteStabilizer(),
-        browserExtensionContext: BrowserExtensionContextStore = BrowserExtensionContextStore(frontmostBundleIdentifier: { nil })
+        browserExtensionContext: BrowserExtensionContextStore = BrowserExtensionContextStore(frontmostBundleIdentifier: { nil }),
+        maxAudioDuration: TimeInterval = APIHandlers.maxAudioDuration,
+        transcriptionLimiter: TextProcessingLimiter = TextProcessingLimiter(perClient: 4, overall: 8, perMinute: .max)
     ) -> APIContext {
         EventBus.shared = EventBus()
         PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
@@ -17228,7 +17308,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             audioRecorderViewModel: audioRecorderViewModel,
             audioDeviceService: audioDeviceService,
             settingsBackupService: settingsBackupService,
-            browserExtensionContext: browserExtensionContext
+            browserExtensionContext: browserExtensionContext,
+            maxAudioDuration: maxAudioDuration,
+            transcriptionLimiter: transcriptionLimiter
         )
         handlers.register(on: router)
 
