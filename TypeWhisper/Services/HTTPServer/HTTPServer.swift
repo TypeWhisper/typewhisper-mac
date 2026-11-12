@@ -1,6 +1,26 @@
 import Foundation
 import Network
-import os
+
+enum HTTPServerError: LocalizedError, Equatable {
+    case portInUse(UInt16)
+    case listenerFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .portInUse(let port):
+            return localizedAppText(
+                "Port \(String(port)) is already in use.",
+                de: "Port \(String(port)) ist bereits belegt.",
+                ja: "ポート \(String(port)) はすでに使用されています。",
+                zh: "端口 \(String(port)) 已被占用。",
+                es: "El puerto \(String(port)) ya está en uso.",
+                ru: "Порт \(String(port)) уже занят."
+            )
+        case .listenerFailed(let reason):
+            return reason
+        }
+    }
+}
 
 /// One client connection. Everything except `connection` is only used on the
 /// server queue.
@@ -42,11 +62,12 @@ final class HTTPServer: @unchecked Sendable {
     static let maxActiveRequests = 32
 
     private let router: APIRouter
+    /// Guarded by `activeWork`, like `generation`.
     private var listener: NWListener?
+    /// Changes on every start and stop, so a listener that was replaced or
+    /// stopped cannot report over the current one.
+    private var generation = 0
     private let serverQueue = DispatchQueue(label: "com.typewhisper.httpserver")
-    /// Increases with every start and stop. A listener reports its state only while its
-    /// generation is current, so a replaced listener cannot report on behalf of the new one.
-    private let listenerGeneration = OSAllocatedUnfairLock(initialState: 0)
     private let activeWork = NSLock()
     private var connections: [ObjectIdentifier: HTTPConnectionState] = [:]
     /// Connections still in the header phase, oldest first.
@@ -61,53 +82,103 @@ final class HTTPServer: @unchecked Sendable {
     /// Time a refused client gets to stop sending and read the response.
     var lingerTimeout: TimeInterval = 5
 
-    var onStateChange: ((Bool) -> Void)?
+    /// Called when a listener fails after the server started. The server is
+    /// stopped by then.
+    var onUnexpectedStop: (() -> Void)?
 
     init(router: APIRouter) {
         self.router = router
     }
 
-    func start(port: UInt16) throws {
+    /// True from the start of `start(port:)` until `stop()` or a failure.
+    var isListening: Bool {
+        activeWork.withLock { listener != nil }
+    }
+
+    /// The port the server listens on, also when it was started with port 0.
+    var port: UInt16? {
+        activeWork.withLock { listener?.port?.rawValue }
+    }
+
+    /// Listens on 127.0.0.1 and returns once the port is bound, so a caller
+    /// can rely on this server answering there. Throws if the port is taken.
+    func start(port: UInt16) async throws {
         stop()
-
-        let nwPort = NWEndpoint.Port(rawValue: port)!
-        let params = NWParameters.tcp
-        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
-
-        let newListener = try NWListener(using: params)
-        let generation = listenerGeneration.withLock { value in
-            value += 1
-            return value
+        let generation = activeWork.withLock {
+            self.generation += 1
+            return self.generation
         }
 
-        newListener.stateUpdateHandler = { [weak self] state in
-            guard let self, self.listenerGeneration.withLock({ $0 }) == generation else { return }
-            switch state {
-            case .ready:
-                self.onStateChange?(true)
-            case .failed, .cancelled:
-                self.onStateChange?(false)
-            default:
-                break
-            }
-        }
-
-        newListener.newConnectionHandler = { [weak self] connection in
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
+            host: .ipv4(.loopback),
+            port: NWEndpoint.Port(rawValue: port) ?? .any
+        )
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { [weak self] connection in
             self?.handleConnection(connection)
         }
 
-        newListener.start(queue: serverQueue)
-        self.listener = newListener
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let started = RemoteLinkResumeOnce(continuation)
+            let wasReady = RemoteLinkLockedValue(false)
+            listener.stateUpdateHandler = { [weak self] state in
+                let failure: Error
+                switch state {
+                case .ready:
+                    wasReady.set(true)
+                    started.resume(with: .success(()))
+                    return
+                case .failed(.posix(.EADDRINUSE)), .waiting(.posix(.EADDRINUSE)):
+                    failure = HTTPServerError.portInUse(port)
+                case .failed(let error), .waiting(let error):
+                    failure = HTTPServerError.listenerFailed(error.localizedDescription)
+                case .cancelled:
+                    failure = CancellationError()
+                default:
+                    return
+                }
+                listener.cancel()
+                if !started.resume(with: .failure(failure)), wasReady.get() {
+                    // The listener was ready and stopped on its own.
+                    self?.listenerStopped(generation: generation)
+                } else {
+                    self?.stop(generation: generation)
+                }
+            }
+            let isCurrent = activeWork.withLock {
+                guard self.generation == generation else { return false }
+                self.listener = listener
+                return true
+            }
+            guard isCurrent else {
+                started.resume(with: .failure(CancellationError()))
+                return
+            }
+            listener.start(queue: serverQueue)
+        }
     }
 
-    /// A stopped listener reports `.cancelled` later on the server queue. It must not reach
-    /// `onStateChange`, or a restart could see the old listener's stop after the new one is
-    /// ready and remove the new server's discovery files.
+    private func listenerStopped(generation: Int) {
+        guard stop(generation: generation) else { return }
+        onUnexpectedStop?()
+    }
+
     func stop() {
-        listenerGeneration.withLock { $0 += 1 }
-        listener?.stateUpdateHandler = nil
-        listener?.cancel()
-        listener = nil
+        stop(generation: nil)
+    }
+
+    /// With a generation, stops only if that start is still the current one.
+    @discardableResult
+    private func stop(generation: Int?) -> Bool {
+        let (isCurrent, stopped): (Bool, NWListener?) = activeWork.withLock {
+            guard generation == nil || generation == self.generation else { return (false, nil) }
+            self.generation += 1
+            defer { listener = nil }
+            return (true, listener)
+        }
+        stopped?.cancel()
+        return isCurrent
     }
 
     /// Stops accepting requests and aborts the ones already accepted, so no

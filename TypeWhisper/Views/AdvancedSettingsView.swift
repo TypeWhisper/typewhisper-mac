@@ -18,6 +18,7 @@ struct AdvancedSettingsView: View {
     @AppStorage(UserDefaultsKeys.browserExtensionConnected) private var browserExtensionConnected = false
     @State private var showClearMemoryConfirmation = false
     @State private var showClearUsageStatisticsConfirmation = false
+    @State private var showRenewAPITokenConfirmation = false
     @State private var showDiagnosticsExportError = false
     @State private var diagnosticsExportErrorMessage = ""
     @StateObject private var copyConfirmation = ActionConfirmation(duration: .seconds(2))
@@ -519,6 +520,49 @@ struct AdvancedSettingsView: View {
 
                         Button(localizedAppText("Copy API Token", de: "API-Token kopieren", ja: "API トークンをコピー", zh: "复制 API 令牌")) {
                             copyToPasteboard(apiToken, source: Self.apiTokenCopySource)
+                        }
+
+                        Button(localizedAppText("Renew…", de: "Erneuern …", ja: "更新…", zh: "更新…", es: "Renovar…", ru: "Обновить…")) {
+                            showRenewAPITokenConfirmation = true
+                        }
+                        .accessibilityLabel(localizedAppText(
+                            "Renew API Token",
+                            de: "API-Token erneuern",
+                            ja: "API トークンを更新",
+                            zh: "更新 API 令牌",
+                            es: "Renovar token de API",
+                            ru: "Обновить токен API"
+                        ))
+                        .confirmationDialog(
+                            localizedAppText(
+                                "Renew API Token?",
+                                de: "API-Token erneuern?",
+                                ja: "API トークンを更新しますか？",
+                                zh: "要更新 API 令牌吗？",
+                                es: "¿Renovar el token de API?",
+                                ru: "Обновить токен API?"
+                            ),
+                            isPresented: $showRenewAPITokenConfirmation
+                        ) {
+                            Button(localizedAppText(
+                                "Renew Token",
+                                de: "Token erneuern",
+                                ja: "トークンを更新",
+                                zh: "更新令牌",
+                                es: "Renovar token",
+                                ru: "Обновить токен"
+                            )) {
+                                viewModel.renewToken()
+                            }
+                        } message: {
+                            Text(localizedAppText(
+                                "The current token stops working. Tools that read it from api-discovery.json continue to work; scripts with a copied token need the new one.",
+                                de: "Der bisherige Token wird ungültig. Tools, die ihn aus api-discovery.json lesen, funktionieren weiter; Skripte mit einem kopierten Token brauchen den neuen.",
+                                ja: "現在のトークンは使えなくなります。api-discovery.json からトークンを読み取るツールは引き続き動作しますが、コピーしたトークンを使うスクリプトには新しいトークンが必要です。",
+                                zh: "当前令牌将失效。从 api-discovery.json 读取令牌的工具可继续使用；使用已复制令牌的脚本需要换成新令牌。",
+                                es: "El token actual dejará de funcionar. Las herramientas que lo leen de api-discovery.json siguen funcionando; los scripts con un token copiado necesitan el nuevo.",
+                                ru: "Текущий токен перестанет работать. Инструменты, которые считывают его из api-discovery.json, продолжат работать; скриптам со скопированным токеном понадобится новый."
+                            ))
                         }
                     }
                 }

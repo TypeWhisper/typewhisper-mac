@@ -13,13 +13,8 @@ final class HTTPRequestParserTests: XCTestCase {
         router.register("POST", "/echo") { request in
             HTTPResponse(status: 200, contentType: "application/octet-stream", body: request.body)
         }
-        let server = HTTPServer(router: router)
-        let ready = expectation(description: "Loopback API listening")
-        server.onStateChange = { if $0 { ready.fulfill() } }
-        let port = UInt16.random(in: 49_152...65_535)
-        try server.start(port: port)
+        let (server, port) = try await Self.startServer(router: router)
         defer { server.stopAndCancelActiveRequests() }
-        await fulfillment(of: [ready], timeout: 5)
 
         // The server receives at most 64 KiB per read, so this arrives in many chunks.
         let body = Data((0..<600_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
@@ -262,13 +257,7 @@ final class HTTPRequestParserTests: XCTestCase {
         router.register("POST", "/echo") { request in
             HTTPResponse(status: 200, contentType: "application/octet-stream", body: request.body)
         }
-        let server = HTTPServer(router: router)
-        let ready = expectation(description: "Loopback API listening")
-        server.onStateChange = { if $0 { ready.fulfill() } }
-        let port = UInt16.random(in: 49_152...65_535)
-        try server.start(port: port)
-        await fulfillment(of: [ready], timeout: 5)
-        return (server, port)
+        return try await Self.startServer(router: router)
     }
 
     /// Sends `pieces` over one connection with a pause after each, so the server reads
@@ -328,15 +317,8 @@ final class HTTPRequestParserTests: XCTestCase {
     ) async throws -> (HTTPServer, UInt16) {
         let server = HTTPServer(router: router)
         configure(server)
-        let port = UInt16.random(in: 49_152...65_535)
-        let ready = AsyncStream<Bool>.makeStream()
-        server.onStateChange = { ready.continuation.yield($0) }
-        try server.start(port: port)
-        for await isReady in ready.stream {
-            guard isReady else { throw HTTPParseError.incomplete }
-            break
-        }
-        return (server, port)
+        try await server.start(port: 0)
+        return (server, try XCTUnwrap(server.port))
     }
 
     private static func connect(port: UInt16) async throws -> NWConnection {

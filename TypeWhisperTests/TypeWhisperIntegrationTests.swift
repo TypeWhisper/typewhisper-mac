@@ -2236,24 +2236,17 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
     }
 
-    func testStoppedHTTPServerDoesNotReportItsCancellation() throws {
+    func testStoppedHTTPServerDoesNotReportItsCancellation() async throws {
         let server = HTTPServer(router: APIRouter())
-        let states = OSAllocatedUnfairLock<[Bool]>(initialState: [])
-        let ready = expectation(description: "listener ready")
-        server.onStateChange = { running in
-            states.withLock { $0.append(running) }
-            if running { ready.fulfill() }
-        }
+        let reportedStop = OSAllocatedUnfairLock(initialState: false)
+        server.onUnexpectedStop = { reportedStop.withLock { $0 = true } }
 
-        try server.start(port: UInt16.random(in: 40_000...49_000))
-        wait(for: [ready], timeout: 5)
+        try await server.start(port: 0)
         server.stop()
 
         // The cancelled listener would report on the server queue right after stop().
-        let settled = expectation(description: "server queue settled")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { settled.fulfill() }
-        wait(for: [settled], timeout: 2)
-        XCTAssertEqual(states.withLock { $0 }, [true])
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertFalse(reportedStop.withLock { $0 })
     }
 
     func testSafariExtensionReadsTheConnectionOfItsOwnApp() throws {
@@ -2328,6 +2321,68 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             makeViewModel(fresh).showsTokenRequirementNotice,
             "Turning the server on later is not a change for the user"
         )
+    }
+
+    @MainActor
+    func testDiscoveryFilesExistOnlyWhileTheServerHoldsThePort() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let discoveryFile = directory.appendingPathComponent("api-discovery.json")
+        let portFile = directory.appendingPathComponent("api-port")
+        let router = APIRouter()
+        router.register("GET", "/v1/status") { _ in .json(["status": "ready"]) }
+        let viewModel = APIServerViewModel(
+            httpServer: HTTPServer(router: router),
+            apiAuthenticator: LocalAPIAuthenticator(tokenLoader: { nil }, tokenSaver: { _ in }),
+            defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)),
+            discoveryDirectory: directory
+        )
+        defer { viewModel.stopServerAndCancelActiveRequests() }
+        func waitUntil(_ condition: () -> Bool) async throws {
+            for _ in 0..<250 where !condition() {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertTrue(condition())
+        }
+        func discoveredToken() throws -> String? {
+            let document = try JSONSerialization.jsonObject(with: Data(contentsOf: discoveryFile)) as? [String: Any]
+            return document?["token"] as? String
+        }
+
+        // Another process holds the port, and an earlier run left its files behind.
+        let squatter = HTTPServer(router: APIRouter())
+        try await squatter.start(port: 0)
+        viewModel.port = try XCTUnwrap(squatter.port)
+        try Data("{\"port\":1,\"token\":\"stale\"}".utf8).write(to: discoveryFile)
+        try Data("1".utf8).write(to: portFile)
+
+        viewModel.startServer()
+        try await waitUntil { viewModel.errorMessage != nil }
+        XCTAssertFalse(viewModel.isRunning)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: portFile.path))
+
+        squatter.stop()
+        viewModel.startServer()
+        try await waitUntil { viewModel.isRunning }
+        let token = try XCTUnwrap(try discoveredToken())
+        XCTAssertEqual(token, viewModel.currentAPIToken)
+        let permissions = try FileManager.default.attributesOfItem(atPath: discoveryFile.path)[.posixPermissions]
+        XCTAssertEqual(permissions as? Int, 0o600)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(viewModel.port)/v1/status"))
+        let (_, response) = try await session.data(from: url)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+
+        viewModel.renewToken()
+        try await waitUntil { (try? discoveredToken()) != token }
+        XCTAssertNotEqual(viewModel.currentAPIToken, token)
+        XCTAssertEqual(try discoveredToken(), viewModel.currentAPIToken)
+
+        viewModel.stopServer()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: portFile.path))
     }
 
     private static func apiRequest(
