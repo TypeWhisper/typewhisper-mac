@@ -194,8 +194,13 @@ final class RemoteLinkServer: @unchecked Sendable {
     /// Set by the server on every routed request, so handlers can tell paired
     /// devices apart from local tools. A client-supplied value is overwritten.
     static let remoteDeviceHeader = "x-typewhisper-remote-device"
+    /// Sessions of paired devices that proved their key.
     static let maxConnections = 8
-    static let maxConnectionsPerHost = 3
+    /// Connections that have not proved a pairing key yet. Anyone on the
+    /// network can open these, so they get few slots and little time, and
+    /// the oldest one makes room for a new one.
+    static let maxUnauthenticatedConnections = 4
+    static let maxUnauthenticatedConnectionsPerHost = 2
     static let pairingTimeout: TimeInterval = 120
     static let requestTimeout: TimeInterval = 120
     static let responseTimeout: TimeInterval = 60
@@ -216,6 +221,10 @@ final class RemoteLinkServer: @unchecked Sendable {
     /// cannot invalidate the QR code the user is about to scan; it is
     /// locked out instead.
     var pairingFailureLockout: TimeInterval = 60
+
+    /// Time for each step until a connection is authenticated: connecting,
+    /// the first handshake message and the first encrypted frame.
+    var handshakeTimeout: TimeInterval = 10
 
     let store: RemoteLinkDeviceStore
     /// Also passes the listener's generation. A consumer that handles the
@@ -243,8 +252,24 @@ final class RemoteLinkServer: @unchecked Sendable {
     /// Changes on every start, so a replaced listener cannot report its
     /// state over the current one.
     private var listenerGeneration = 0
-    private typealias ActiveConnection = (connection: RemoteLinkConnection, host: String, task: Task<Void, Never>)
+    private enum ConnectionStage {
+        case unauthenticated
+        /// The connection that holds the pairing sheet, or a secret attempt.
+        case pairing
+        case authenticated
+    }
+
+    private struct ActiveConnection {
+        let connection: RemoteLinkConnection
+        let host: String
+        let task: Task<Void, Never>
+        /// Order of arrival, to find the oldest connection.
+        let sequence: Int
+        var stage = ConnectionStage.unauthenticated
+    }
+
     private var activeConnections: [UUID: ActiveConnection] = [:]
+    private var acceptedConnections = 0
     /// Device behind each authenticated session, so removing a device closes it.
     private var sessionDevices: [UUID: String] = [:]
     private var pairingApprover: PairingApprover?
@@ -324,6 +349,9 @@ final class RemoteLinkServer: @unchecked Sendable {
         stop()
         let parameters = NWParameters.tcp
         parameters.includePeerToPeer = false
+        // Paired devices are on the same network; nothing routed in from
+        // elsewhere, for example over a global IPv6 address, is accepted.
+        parameters.acceptLocalOnly = true
         let listener = try NWListener(using: parameters)
         listener.service = makeService(pairing: lock.withLock { pairingApprover != nil })
         // A start that began later owns the server; this listener never starts.
@@ -520,25 +548,47 @@ final class RemoteLinkServer: @unchecked Sendable {
         return txt
     }
 
-    /// Caps connections overall and per remote host, so one device on the
-    /// network cannot occupy every slot before it authenticates.
+    /// Admits a connection to the few slots for unauthenticated ones. A
+    /// host gets at most `maxUnauthenticatedConnectionsPerHost` of them;
+    /// beyond the overall limit the oldest one is closed, so a paired
+    /// device still gets through while others keep slots occupied.
     private func accept(_ nwConnection: NWConnection) {
         let id = UUID()
         let host = Self.hostKey(for: nwConnection.endpoint)
         let connection = RemoteLinkConnection(connection: nwConnection)
-        lock.withLock {
-            let fromHost = activeConnections.values.filter { $0.host == host }.count
-            guard activeConnections.count < Self.maxConnections,
-                  fromHost < Self.maxConnectionsPerHost else {
+        let evicted: ActiveConnection? = lock.withLock {
+            let waiting = activeConnections.values.filter { $0.stage == .unauthenticated }
+            guard waiting.filter({ $0.host == host }).count < Self.maxUnauthenticatedConnectionsPerHost else {
                 nwConnection.cancel()
-                return
+                return nil
             }
             let task = Task { [weak self] in
                 await self?.serve(connection, id: id)
                 connection.close()
                 self?.finishConnection(id)
             }
-            activeConnections[id] = (connection, host, task)
+            acceptedConnections += 1
+            activeConnections[id] = ActiveConnection(
+                connection: connection,
+                host: host,
+                task: task,
+                sequence: acceptedConnections
+            )
+            guard waiting.count >= Self.maxUnauthenticatedConnections else { return nil }
+            return waiting.min { $0.sequence < $1.sequence }
+        }
+        evicted?.task.cancel()
+        evicted?.connection.close()
+    }
+
+    /// Turns a connection into a session once the client proved its key.
+    /// Returns false if the connection is gone or every session slot is taken.
+    private func beginSession(_ id: UUID) -> Bool {
+        lock.withLock {
+            let sessions = activeConnections.values.filter { $0.stage == .authenticated }.count
+            guard activeConnections[id] != nil, sessions < Self.maxConnections else { return false }
+            activeConnections[id]?.stage = .authenticated
+            return true
         }
     }
 
@@ -558,8 +608,8 @@ final class RemoteLinkServer: @unchecked Sendable {
 
     private func serve(_ connection: RemoteLinkConnection, id: UUID) async {
         do {
-            try await connection.start(timeout: 10)
-            let first = try await connection.receiveHandshake(timeout: 10)
+            try await connection.start(timeout: handshakeTimeout)
+            let first = try await connection.receiveHandshake(timeout: handshakeTimeout)
             guard first.version == RemoteLink.protocolVersion else {
                 try await connection.send(.error(.unsupportedVersion))
                 return
@@ -611,13 +661,12 @@ final class RemoteLinkServer: @unchecked Sendable {
             serverNonce: serverNonce,
             role: .server
         )
-        let channel = RemoteLinkChannel(connection: connection, keys: keys)
         let message: Data
         do {
             // The deadline covers the whole request, so empty chunks cannot
             // keep a session open.
             message = try await connection.withDeadline(Self.requestTimeout) {
-                try await channel.receiveMessage(timeout: Self.requestTimeout)
+                try await receiveRequest(on: connection, key: keys.receiving, id: id)
             }
         } catch RemoteLinkError.authenticationFailed {
             try? await connection.send(.error(.authenticationFailed))
@@ -647,8 +696,36 @@ final class RemoteLinkServer: @unchecked Sendable {
         }
         disconnectWatch.cancel()
         try Task.checkCancellation()
+        var sealer = RemoteLinkSealer(key: keys.sending)
+        let frames = try sealer.seal(message: response.serialized())
         try await connection.withDeadline(Self.responseTimeout) {
-            try await channel.send(message: response.serialized())
+            try await connection.send(frames)
+        }
+    }
+
+    /// Receives the request of a session. Its first frame has to arrive
+    /// within the handshake timeout; opening it proves that the client holds
+    /// the pairing key, and only then the connection counts as a session.
+    /// A device ID alone, which travels unencrypted, keeps no slot.
+    private func receiveRequest(on connection: RemoteLinkConnection, key: SymmetricKey, id: UUID) async throws -> Data {
+        var opener = RemoteLinkOpener(key: key)
+        var isAuthenticated = false
+        while true {
+            let frame = try await connection.receiveFrame(
+                timeout: isAuthenticated ? Self.requestTimeout : handshakeTimeout
+            )
+            if frame.kind == .handshake {
+                // A peer that cannot open our frames reports it in plain text.
+                throw RemoteLinkError.remoteError((try? RemoteLinkHandshake(frame: frame).code) ?? "unknown")
+            }
+            let message = try opener.open(frame)
+            if !isAuthenticated {
+                guard beginSession(id) else { throw RemoteLinkError.connectionClosed }
+                isAuthenticated = true
+            }
+            if let message {
+                return message
+            }
         }
     }
 
@@ -709,9 +786,15 @@ final class RemoteLinkServer: @unchecked Sendable {
         }
 
         let claimed: (approver: PairingApprover, generation: Int)? = lock.withLock {
-            guard let pairingApprover, !isPairingInProgress, !isLockedOutLocked(id: id) else { return nil }
+            guard let pairingApprover,
+                  !isPairingInProgress,
+                  activeConnections[id] != nil,
+                  !isLockedOutLocked(id: id) else { return nil }
             isPairingInProgress = true
             pairingConnection = connection
+            // The pairing sheet waits for the user, so this connection must
+            // not be closed to make room for a new one.
+            activeConnections[id]?.stage = .pairing
             return (pairingApprover, pairingGeneration)
         }
         guard let claimed else {
@@ -857,6 +940,9 @@ final class RemoteLinkServer: @unchecked Sendable {
             guard !isLockedOutLocked(id: id) else { return .lockedOut }
             guard secretAttempts.count < Self.maxSecretPairingAttempts else { return .busy }
             secretAttempts[id] = connection
+            // An attempt is short and there are few of them. Closing one to
+            // make room would count as a failure and lock its host out.
+            activeConnections[id]?.stage = .pairing
             return .claimed(secret: pairingSecret, generation: pairingGeneration, session: pairingSession, host: host)
         }
     }

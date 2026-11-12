@@ -271,7 +271,7 @@ final class RemoteLinkTests: XCTestCase {
 
         var idle: [RemoteLinkConnection] = []
         defer { idle.forEach { $0.close() } }
-        for _ in 0..<RemoteLinkServer.maxConnectionsPerHost {
+        for _ in 0..<RemoteLinkServer.maxUnauthenticatedConnectionsPerHost {
             let connection = RemoteLinkConnection(endpoint: endpoint)
             try await connection.start(timeout: 5)
             idle.append(connection)
@@ -288,6 +288,52 @@ final class RemoteLinkTests: XCTestCase {
         } catch {
             XCTAssertNotEqual(error as? RemoteLinkError, .timedOut)
         }
+    }
+
+    func testOnlyAProvenKeyKeepsASessionOpen() async throws {
+        let (store, _) = Self.makeStore()
+        let router = APIRouter()
+        let release = AsyncStream<Void>.makeStream()
+        router.register("POST", "/v1/transcribe") { _ in
+            for await _ in release.stream { break }
+            return .json(["ok": true])
+        }
+        router.register("GET", "/v1/status") { _ in .json(["status": "ready"]) }
+        let server = RemoteLinkServer(router: router, store: store, serverName: { "Test Mac" }, advertises: false)
+        server.handshakeTimeout = 0.3
+        try server.start()
+        defer { server.stop() }
+        let endpoint = try await Self.endpoint(of: server)
+        server.openPairing { _ in true }
+        let deviceID = UUID().uuidString
+        let paired = try await Self.pair(endpoint: endpoint, deviceID: deviceID)
+        let pairingKey = try XCTUnwrap(paired.key)
+        server.closePairing()
+
+        // The device ID travels unencrypted. A hello that names it but never
+        // sends an encrypted frame is closed after the handshake timeout.
+        let (silent, silentChannel) = try await Self.openSession(endpoint: endpoint, deviceID: deviceID, key: pairingKey)
+        defer { silent.close() }
+        do {
+            _ = try await silentChannel.receiveMessage(timeout: 5)
+            XCTFail("A session without a request must be closed")
+        } catch {
+            XCTAssertNotEqual(error as? RemoteLinkError, .timedOut)
+        }
+
+        // Sessions that proved the key do not count against the slots for
+        // new connections, so the same host can still be served.
+        var running: [RemoteLinkConnection] = []
+        defer { running.forEach { $0.close() } }
+        for _ in 0...RemoteLinkServer.maxUnauthenticatedConnectionsPerHost {
+            let (connection, channel) = try await Self.openSession(endpoint: endpoint, deviceID: deviceID, key: pairingKey)
+            try await channel.send(message: Data("POST /v1/transcribe HTTP/1.1\r\n\r\n".utf8))
+            running.append(connection)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        let status = try await Self.send("GET /v1/status HTTP/1.1\r\n\r\n", endpoint: endpoint, deviceID: deviceID, key: pairingKey)
+        XCTAssertTrue(status.hasPrefix("HTTP/1.1 200"), status)
+        release.continuation.finish()
     }
 
     func testRemovingADeviceClosesItsOpenSession() async throws {
