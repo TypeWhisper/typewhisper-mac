@@ -8,6 +8,22 @@ struct HTTPRequest {
     let body: Data
 }
 
+extension HTTPRequest {
+    init(head: HTTPRequestHead, body: Data) {
+        self.init(method: head.method, path: head.path, queryParams: head.queryParams, headers: head.headers, body: body)
+    }
+}
+
+/// Request line and headers, known before any of the body is read.
+struct HTTPRequestHead {
+    let method: String
+    let path: String
+    let queryParams: [String: String]
+    let headers: [String: String]
+    /// Declared body length, 0 without a Content-Length header.
+    let contentLength: Int
+}
+
 struct MultipartPart {
     let name: String
     let filename: String?
@@ -19,17 +35,35 @@ enum HTTPParseError: Error, Equatable {
     case incomplete
     case malformed
     case bodyTooLarge
+    case headersTooLarge
 }
 
 enum HTTPRequestParser {
     static let maxBodySize = 256 * 1024 * 1024 // 256 MiB
 
-    static func parse(_ data: Data) throws -> HTTPRequest {
-        guard let headerEnd = data.findDoubleCRLF() else {
-            throw HTTPParseError.incomplete
-        }
+    static let maxHeaderSize = 64 * 1024 // 64 KiB
 
-        guard let headerString = String(data: data[data.startIndex..<headerEnd], encoding: .utf8) else {
+    private static let headerTerminator = Data("\r\n\r\n".utf8)
+
+    /// Offset of the blank line that ends the headers, or nil while it has
+    /// not arrived. `searchedBytes` is how much of `data` an earlier call
+    /// already searched, so data that arrives in many pieces is not searched
+    /// from the start each time. Throws once the headers exceed
+    /// `maxHeaderSize`.
+    static func headerEnd(in data: Data, searchedBytes: Int = 0) throws -> Int? {
+        let limit = min(data.count, maxHeaderSize + headerTerminator.count)
+        // The terminator may straddle the previous end of the data.
+        let start = min(max(searchedBytes - (headerTerminator.count - 1), 0), limit)
+        if let range = data.fastRange(of: headerTerminator, in: (data.startIndex + start)..<(data.startIndex + limit)) {
+            return range.lowerBound - data.startIndex
+        }
+        guard data.count <= maxHeaderSize else { throw HTTPParseError.headersTooLarge }
+        return nil
+    }
+
+    /// Parses the request line and headers, without the blank line after them.
+    static func parseHead(_ data: Data) throws -> HTTPRequestHead {
+        guard let headerString = String(data: data, encoding: .utf8) else {
             throw HTTPParseError.malformed
         }
 
@@ -46,40 +80,37 @@ enum HTTPRequestParser {
 
         let headers = headerFields(lines.dropFirst())
 
-        let bodyStart = headerEnd + 4 // skip \r\n\r\n
-        let contentLength = headers["content-length"].flatMap(Int.init) ?? 0
-
+        var contentLength = 0
+        if let declared = headers["content-length"] {
+            guard let length = Int(declared), length >= 0 else { throw HTTPParseError.malformed }
+            contentLength = length
+        }
         guard contentLength <= maxBodySize else {
             throw HTTPParseError.bodyTooLarge
         }
 
-        let totalExpected = bodyStart + contentLength
-        guard data.count >= totalExpected else {
-            throw HTTPParseError.incomplete
-        }
-
-        let body = contentLength > 0 ? data[bodyStart..<(bodyStart + contentLength)] : Data()
-
-        return HTTPRequest(
+        return HTTPRequestHead(
             method: method,
             path: path,
             queryParams: queryParams,
             headers: headers,
-            body: Data(body)
+            contentLength: contentLength
         )
     }
 
-    /// The length of the whole request once its header has arrived, or nil before that.
-    /// A receiver can wait for this many bytes instead of parsing the header for every chunk.
-    static func expectedLength(of data: Data) -> Int? {
-        guard let headerEnd = data.findDoubleCRLF(),
-              let headerString = String(data: data[data.startIndex..<headerEnd], encoding: .utf8) else {
-            return nil
+    /// Parses a request that is expected to be complete in `data`.
+    static func parse(_ data: Data) throws -> HTTPRequest {
+        guard let headerEnd = try headerEnd(in: data) else {
+            throw HTTPParseError.incomplete
         }
-        let headers = headerFields(headerString.components(separatedBy: "\r\n").dropFirst())
-        let contentLength = headers["content-length"].flatMap(Int.init) ?? 0
-        guard contentLength <= maxBodySize else { return nil }
-        return headerEnd + 4 + contentLength
+
+        let head = try parseHead(data[data.startIndex..<(data.startIndex + headerEnd)])
+        let bodyStart = data.startIndex + headerEnd + headerTerminator.count
+        guard data.endIndex - bodyStart >= head.contentLength else {
+            throw HTTPParseError.incomplete
+        }
+
+        return HTTPRequest(head: head, body: Data(data[bodyStart..<(bodyStart + head.contentLength)]))
     }
 
     static func parseMultipart(body: Data, boundary: String) -> [MultipartPart] {
@@ -192,20 +223,6 @@ enum HTTPRequestParser {
 }
 
 private extension Data {
-    func findDoubleCRLF() -> Int? {
-        let pattern: [UInt8] = [0x0D, 0x0A, 0x0D, 0x0A]
-        guard count >= 4 else { return nil }
-        for i in 0...(count - 4) {
-            if self[startIndex + i] == pattern[0] &&
-               self[startIndex + i + 1] == pattern[1] &&
-               self[startIndex + i + 2] == pattern[2] &&
-               self[startIndex + i + 3] == pattern[3] {
-                return startIndex + i
-            }
-        }
-        return nil
-    }
-
     /// Like `range(of:in:)`, but finds candidates for the first byte with memchr,
     /// which scans a large upload about four times faster than Foundation's search.
     func fastRange(of pattern: Data, in range: Range<Int>) -> Range<Int>? {

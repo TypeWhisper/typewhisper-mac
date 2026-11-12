@@ -346,6 +346,8 @@ Earlier versions could run the server without a token. That option is gone: a se
 
 Independent of the token, the server rejects requests that browsers send on behalf of other websites: a `Host` header other than `127.0.0.1`, `localhost`, or `[::1]`, an `Origin` from a website not served from this Mac (including `null`), and `Sec-Fetch-Site: cross-site` unless the `Origin` is a page served from this Mac. Such requests get `403`. Requests without these headers, such as those from `curl` or scripts, are not affected.
 
+The server runs these checks and the token check as soon as the headers arrive and answers before it reads the body. Headers are limited to 64 KiB and must arrive within 10 seconds, a body up to 256 MiB may pause for at most 30 seconds, and at most 32 requests are handled at a time (`503` beyond that).
+
 ### Check Status
 
 ```bash
