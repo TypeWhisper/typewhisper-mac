@@ -333,7 +333,7 @@ Enable the API server in Settings > Advanced (default port: `8978`).
 
 ### Authentication
 
-The API server requires a bearer token by default. TypeWhisper creates the token once, keeps it in the Keychain, and writes it to an owner-only discovery file while the server runs. The command line tool, the Raycast extension, the MCP server, and the Pi extension read it automatically. Scripts can read it like this:
+The API server requires a bearer token. TypeWhisper creates the token once, keeps it in the Keychain, and writes it to an owner-only discovery file while the server runs. The command line tool, the Raycast extension, the MCP server, and the Pi extension read it automatically. Scripts can read it like this:
 
 ```bash
 TYPEWHISPER_API_TOKEN="$(jq -r '.token' "$HOME/Library/Application Support/TypeWhisper/api-discovery.json")"
@@ -342,7 +342,7 @@ curl -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" http://localhost:8978/v1/
 
 The `X-TypeWhisper-API-Token` header works as well. Every endpoint except `GET /v1/status` needs the token; the examples below leave the header out for brevity. Settings > Advanced > Copy API Token copies it to the clipboard.
 
-If the API server is turned on without a token when you update to 1.8.0, it keeps running without one until **Require API Token** is turned on, and Settings shows a warning. A server that was off during the update requires the token once it is turned on.
+Earlier versions could run the server without a token. That option is gone: a server that ran without one requires the token after the update, and Settings says so once. Scripts that sent no token need the `Authorization` header from then on, and the browser extension for Chrome and Firefox needs the token in its settings. The Safari extension gets it from TypeWhisper.
 
 Independent of the token, the server rejects requests that browsers send on behalf of other websites: a `Host` header other than `127.0.0.1`, `localhost`, or `[::1]`, an `Origin` from a website not served from this Mac (including `null`), and `Sec-Fetch-Site: cross-site` unless the `Origin` is a page served from this Mac. Such requests get `403`. Requests without these headers, such as those from `curl` or scripts, are not affected.
 

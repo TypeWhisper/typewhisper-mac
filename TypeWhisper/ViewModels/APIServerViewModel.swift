@@ -17,31 +17,30 @@ final class APIServerViewModel: ObservableObject {
 
     @Published var isRunning = false
     @Published var isEnabled: Bool {
-        didSet { UserDefaults.standard.set(isEnabled, forKey: UserDefaultsKeys.apiServerEnabled) }
+        didSet { defaults.set(isEnabled, forKey: UserDefaultsKeys.apiServerEnabled) }
     }
     @Published var port: UInt16 {
-        didSet { UserDefaults.standard.set(Int(port), forKey: UserDefaultsKeys.apiServerPort) }
+        didSet { defaults.set(Int(port), forKey: UserDefaultsKeys.apiServerPort) }
     }
-    @Published var requiresAuthentication: Bool {
-        didSet {
-            UserDefaults.standard.set(requiresAuthentication, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
-            apiAuthenticator.setRequiresAuthentication(requiresAuthentication)
-        }
-    }
+    /// True until the user dismisses the note that the server no longer
+    /// runs without a token. Only set for people who ran it without one.
+    @Published private(set) var showsTokenRequirementNotice: Bool
     @Published var errorMessage: String?
 
     private let httpServer: HTTPServer
     private let apiAuthenticator: LocalAPIAuthenticator
+    private let defaults: UserDefaults
     private var startTask: Task<Void, Never>?
 
-    init(httpServer: HTTPServer, apiAuthenticator: LocalAPIAuthenticator) {
+    init(httpServer: HTTPServer, apiAuthenticator: LocalAPIAuthenticator, defaults: UserDefaults = .standard) {
         self.httpServer = httpServer
         self.apiAuthenticator = apiAuthenticator
-        self.isEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.apiServerEnabled)
-        let savedPort = UserDefaults.standard.integer(forKey: UserDefaultsKeys.apiServerPort)
+        self.defaults = defaults
+        self.isEnabled = defaults.bool(forKey: UserDefaultsKeys.apiServerEnabled)
+        let savedPort = defaults.integer(forKey: UserDefaultsKeys.apiServerPort)
         self.port = savedPort > 0 ? UInt16(savedPort) : 8978
-        self.requiresAuthentication = LocalAPIAuthenticator.storedRequiresAuthentication()
-        apiAuthenticator.setRequiresAuthentication(requiresAuthentication)
+        LocalAPIAuthenticator.retireTokenlessMode(defaults)
+        self.showsTokenRequirementNotice = defaults.bool(forKey: UserDefaultsKeys.apiServerTokenRequirementNoticePending)
 
         httpServer.onStateChange = { [weak self] running in
             DispatchQueue.main.async {
@@ -86,6 +85,11 @@ final class APIServerViewModel: ObservableObject {
 
     var currentAPIToken: String? {
         apiAuthenticator.currentToken()
+    }
+
+    func dismissTokenRequirementNotice() {
+        showsTokenRequirementNotice = false
+        defaults.removeObject(forKey: UserDefaultsKeys.apiServerTokenRequirementNoticePending)
     }
 
     func stopServer() {
@@ -179,13 +183,11 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
     private static let tokenByteCount = 32
 
     private let token: OSAllocatedUnfairLock<String?>
-    private let requiresAuthentication: OSAllocatedUnfairLock<Bool>
     private let tokenLoader: @Sendable () -> String?
     private let tokenSaver: @Sendable (String) throws -> Void
 
     init(
         initialToken: String? = nil,
-        requiresAuthentication: Bool = LocalAPIAuthenticator.storedRequiresAuthentication(),
         tokenLoader: @escaping @Sendable () -> String? = {
             KeychainService.load(service: LocalAPIAuthenticator.keychainService)
         },
@@ -194,21 +196,25 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
         }
     ) {
         token = OSAllocatedUnfairLock<String?>(initialState: initialToken)
-        self.requiresAuthentication = OSAllocatedUnfairLock<Bool>(initialState: requiresAuthentication)
         self.tokenLoader = tokenLoader
         self.tokenSaver = tokenSaver
     }
 
-    /// The token is required unless the user turned it off. People who ran
-    /// the API server before the token became the default keep running
-    /// without one, so their scripts keep working; settings warn them.
-    static func storedRequiresAuthentication(_ defaults: UserDefaults = .standard) -> Bool {
-        if let stored = defaults.object(forKey: UserDefaultsKeys.apiServerRequiresAuthentication) as? Bool {
-            return stored
+    /// Earlier versions could run the server without a token: when it was
+    /// already on before the token existed, or when the user turned the
+    /// requirement off. The token is now always required. Whoever ran
+    /// without one gets a note in settings, once, because their own scripts
+    /// have to send it from now on.
+    static func retireTokenlessMode(_ defaults: UserDefaults = .standard) {
+        let stored = defaults.object(forKey: UserDefaultsKeys.apiServerRequiresAuthentication) as? Bool
+        guard stored != true else { return }
+        // Without a stored choice, the old default was "no token" for a
+        // server that was already on.
+        if stored == false || defaults.bool(forKey: UserDefaultsKeys.apiServerEnabled) {
+            defaults.set(true, forKey: UserDefaultsKeys.apiServerTokenRequirementNoticePending)
         }
-        let requiresAuthentication = !defaults.bool(forKey: UserDefaultsKeys.apiServerEnabled)
-        defaults.set(requiresAuthentication, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
-        return requiresAuthentication
+        // Kept at true, so an older version started later requires the token too.
+        defaults.set(true, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
     }
 
     func currentToken() -> String? {
@@ -216,12 +222,7 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
     }
 
     func authenticationRequirement() -> APIAuthenticationRequirement {
-        guard requiresAuthentication.withLock({ $0 }) else { return .disabled }
-        return .required(token: currentToken())
-    }
-
-    func setRequiresAuthentication(_ enabled: Bool) {
-        requiresAuthentication.withLock { $0 = enabled }
+        .required(token: currentToken())
     }
 
     func loadOrCreateToken() async throws -> String {

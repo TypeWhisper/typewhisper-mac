@@ -2117,16 +2117,12 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(goodHeaderToken.status, 200)
     }
 
-    func testLocalAPIAuthenticatorEnforcesTokenOnlyWhenEnabled() {
-        let authenticator = LocalAPIAuthenticator(initialToken: "test-token", requiresAuthentication: false)
-
-        XCTAssertEqual(authenticator.authenticationRequirement(), .disabled)
-
-        authenticator.setRequiresAuthentication(true)
-        XCTAssertEqual(authenticator.authenticationRequirement(), .required(token: "test-token"))
-
-        authenticator.setRequiresAuthentication(false)
-        XCTAssertEqual(authenticator.authenticationRequirement(), .disabled)
+    func testLocalAPIAuthenticatorAlwaysRequiresTheToken() {
+        XCTAssertEqual(
+            LocalAPIAuthenticator(initialToken: "test-token").authenticationRequirement(),
+            .required(token: "test-token")
+        )
+        XCTAssertEqual(LocalAPIAuthenticator().authenticationRequirement(), .required(token: nil))
     }
 
     func testRouterRejectsProtectedRoutesWhileTheRequiredTokenIsMissing() async {
@@ -2288,25 +2284,50 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertNil(SafariExtensionConnection.load(from: devURL), "an empty token is no connection")
     }
 
-    func testAPITokenIsRequiredByDefaultButExistingTokenlessServersKeepRunning() throws {
-        let freshDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        XCTAssertTrue(LocalAPIAuthenticator.storedRequiresAuthentication(freshDefaults))
-        freshDefaults.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
-        XCTAssertTrue(
-            LocalAPIAuthenticator.storedRequiresAuthentication(freshDefaults),
-            "Enabling the server later must not drop the token requirement"
+    @MainActor
+    func testServersThatRanWithoutATokenRequireItAndShowTheNoticeOnce() throws {
+        func makeViewModel(_ defaults: UserDefaults) -> APIServerViewModel {
+            APIServerViewModel(
+                httpServer: HTTPServer(router: APIRouter()),
+                apiAuthenticator: LocalAPIAuthenticator(initialToken: "test-token"),
+                defaults: defaults
+            )
+        }
+        func makeDefaults(enabled: Bool, requiresToken: Bool?) throws -> UserDefaults {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+            defaults.set(enabled, forKey: UserDefaultsKeys.apiServerEnabled)
+            if let requiresToken {
+                defaults.set(requiresToken, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
+            }
+            return defaults
+        }
+
+        // Turned the requirement off, or ran the server before the token existed.
+        for defaults in [
+            try makeDefaults(enabled: true, requiresToken: false),
+            try makeDefaults(enabled: false, requiresToken: false),
+            try makeDefaults(enabled: true, requiresToken: nil),
+        ] {
+            let viewModel = makeViewModel(defaults)
+            XCTAssertTrue(viewModel.showsTokenRequirementNotice)
+            XCTAssertTrue(defaults.bool(forKey: UserDefaultsKeys.apiServerRequiresAuthentication))
+            XCTAssertTrue(makeViewModel(defaults).showsTokenRequirementNotice, "The notice stays until dismissed")
+
+            viewModel.dismissTokenRequirementNotice()
+            XCTAssertFalse(viewModel.showsTokenRequirementNotice)
+            XCTAssertFalse(makeViewModel(defaults).showsTokenRequirementNotice)
+        }
+
+        // Already required the token, or never used the server.
+        let fresh = try makeDefaults(enabled: false, requiresToken: nil)
+        for defaults in [try makeDefaults(enabled: true, requiresToken: true), fresh] {
+            XCTAssertFalse(makeViewModel(defaults).showsTokenRequirementNotice)
+        }
+        fresh.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
+        XCTAssertFalse(
+            makeViewModel(fresh).showsTokenRequirementNotice,
+            "Turning the server on later is not a change for the user"
         )
-
-        let existingServerDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        existingServerDefaults.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
-        XCTAssertFalse(LocalAPIAuthenticator.storedRequiresAuthentication(existingServerDefaults))
-        existingServerDefaults.set(false, forKey: UserDefaultsKeys.apiServerEnabled)
-        XCTAssertFalse(LocalAPIAuthenticator.storedRequiresAuthentication(existingServerDefaults))
-
-        let optedInDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        optedInDefaults.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
-        optedInDefaults.set(true, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
-        XCTAssertTrue(LocalAPIAuthenticator.storedRequiresAuthentication(optedInDefaults))
     }
 
     private static func apiRequest(
@@ -2320,7 +2341,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     func testLocalAPIAuthenticatorDefersKeychainReadOffMainThread() async throws {
         let probe = KeychainTokenProbe()
         let authenticator = LocalAPIAuthenticator(
-            requiresAuthentication: true,
             tokenLoader: { probe.load() },
             tokenSaver: { probe.save($0) }
         )

@@ -4,6 +4,7 @@ import os
 typealias APIHandler = @Sendable (HTTPRequest) async -> HTTPResponse
 
 enum APIAuthenticationRequirement: Sendable, Equatable {
+    /// For routers built in tests. The app always requires the token.
     case disabled
     /// A missing or empty token rejects every protected request.
     case required(token: String?)
