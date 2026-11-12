@@ -437,6 +437,8 @@ final class APIHandlers: @unchecked Sendable {
         }
     }
 
+    static let localFileUnavailableMessage = "File not found or not a supported audio format"
+
     private func handleTranscribeLocalFile(_ request: HTTPRequest) async -> HTTPResponse {
         guard !request.body.isEmpty else {
             return .error(status: 400, message: "Missing JSON body")
@@ -452,13 +454,12 @@ final class APIHandlers: @unchecked Sendable {
             return .error(status: 400, message: "Invalid JSON body")
         }
 
+        // The extension is checked first and both cases answer alike, so the
+        // endpoint does not tell whether a path that is not audio exists.
         let fileURL = URL(fileURLWithPath: payload.path)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            return .error(status: 400, message: "File not found")
-        }
-
-        guard AudioFileService.supportedExtensions.contains(fileURL.pathExtension.lowercased()) else {
-            return .error(status: 400, message: "Unsupported audio format")
+        guard AudioFileService.supportedExtensions.contains(fileURL.pathExtension.lowercased()),
+              FileManager.default.fileExists(atPath: fileURL.path) else {
+            return .error(status: 400, message: Self.localFileUnavailableMessage)
         }
 
         var options = TranscribeOptions(awaitDownload: request.queryParams["await_download"] == "1")

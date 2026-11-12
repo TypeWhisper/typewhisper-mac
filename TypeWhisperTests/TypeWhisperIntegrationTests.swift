@@ -4530,24 +4530,34 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let missingJSON = try Self.jsonObject(missingResponse)
 
         XCTAssertEqual(missingResponse.status, 400)
-        XCTAssertEqual((missingJSON["error"] as? [String: Any])?["message"] as? String, "File not found")
+        XCTAssertEqual(
+            (missingJSON["error"] as? [String: Any])?["message"] as? String,
+            APIHandlers.localFileUnavailableMessage
+        )
 
+        // A path that is not audio gets the same answer whether it exists or
+        // not, so the endpoint cannot be used to probe for other files.
         let unsupportedURL = audioDirectory.appendingPathComponent("notes.txt")
         try "not audio".write(to: unsupportedURL, atomically: true, encoding: .utf8)
+        let absentURL = audioDirectory.appendingPathComponent("absent.txt")
 
-        let unsupportedResponse = await router.route(
-            HTTPRequest(
-                method: "POST",
-                path: "/v1/transcribe/local-file",
-                queryParams: [:],
-                headers: ["content-type": "application/json"],
-                body: try JSONSerialization.data(withJSONObject: ["path": unsupportedURL.path])
+        var answers: [NSDictionary] = []
+        for url in [unsupportedURL, absentURL] {
+            let response = await router.route(
+                HTTPRequest(
+                    method: "POST",
+                    path: "/v1/transcribe/local-file",
+                    queryParams: [:],
+                    headers: ["content-type": "application/json"],
+                    body: try JSONSerialization.data(withJSONObject: ["path": url.path])
+                )
             )
-        )
-        let unsupportedJSON = try Self.jsonObject(unsupportedResponse)
+            XCTAssertEqual(response.status, 400)
+            answers.append(try Self.jsonObject(response) as NSDictionary)
+        }
 
-        XCTAssertEqual(unsupportedResponse.status, 400)
-        XCTAssertEqual((unsupportedJSON["error"] as? [String: Any])?["message"] as? String, "Unsupported audio format")
+        XCTAssertEqual(answers[0], answers[1])
+        XCTAssertEqual(answers[0], missingJSON as NSDictionary)
     }
 
     func testTranscribeEndpointRejectsMixedLanguageAndHints() async throws {
