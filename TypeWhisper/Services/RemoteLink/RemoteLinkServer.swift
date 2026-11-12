@@ -209,7 +209,7 @@ final class RemoteLinkServer: @unchecked Sendable {
     static let maxSecretPairingAttempts = 2
     /// The methods this Mac offers while pairing is open. Advertised in the
     /// TXT record, which is unauthenticated, so it only words the device's list.
-    static let offeredPairingMethods: [RemoteLinkPairingMethod] = [.secret, .compare]
+    static let offeredPairingMethods: [RemoteLinkPairingMethod] = [.secret, .codeEntry]
 
     /// How long the secret of a QR code stays valid. The pairing sheet then
     /// shows a new one.
@@ -222,6 +222,10 @@ final class RemoteLinkServer: @unchecked Sendable {
     /// locked out instead.
     var pairingFailureLockout: TimeInterval = 60
 
+    /// How long a host cannot send another code request after the user
+    /// declined one, so it cannot take the single slot of the pairing sheet
+    /// again right away. The QR code still pairs it.
+    var pairingDenialLockout: TimeInterval = 60
     /// Time for each step until a connection is authenticated: connecting,
     /// the first handshake message and the first encrypted frame.
     var handshakeTimeout: TimeInterval = 10
@@ -289,6 +293,9 @@ final class RemoteLinkServer: @unchecked Sendable {
     private var secretAttempts: [UUID: RemoteLinkConnection] = [:]
     /// Hosts whose secret attempt failed, with the end of their lockout.
     private var lockedOutPairingHosts: [String: Date] = [:]
+    /// Hosts whose code request the user declined, with the end of their
+    /// lockout from further code requests. The QR code still pairs them.
+    private var declinedPairingHosts: [String: Date] = [:]
     /// Devices whose pairing is being stored and answered. A second pairing
     /// of the same device in that time could roll back to the first one's
     /// key instead of the original, so it is answered with pairing-busy.
@@ -413,17 +420,19 @@ final class RemoteLinkServer: @unchecked Sendable {
         }
     }
 
-    /// Accepts pairing requests until `closePairing()`. The approver shows
-    /// the code of a code request to the user and returns their decision.
-    /// Also creates the secret for the QR code (`pairingInvitation`), which
-    /// pairs without asking the approver. Opening pairing anew lifts the
-    /// lockouts of hosts whose secret attempt failed.
+    /// Accepts pairing requests until `closePairing()`. The approver asks
+    /// the user for the code that the device of a code request shows and
+    /// returns whether it matched. Also creates the secret for the QR code
+    /// (`pairingInvitation`), which pairs without asking the approver.
+    /// Opening pairing anew lifts the lockouts of hosts whose secret attempt
+    /// failed or whose code request was declined.
     func openPairing(approver: @escaping PairingApprover) {
         let listener = lock.withLock {
             pairingApprover = approver
             pairingGeneration += 1
             pairingSession += 1
             lockedOutPairingHosts.removeAll()
+            declinedPairingHosts.removeAll()
             renewPairingSecretLocked()
             return self.listener
         }
@@ -753,8 +762,10 @@ final class RemoteLinkServer: @unchecked Sendable {
 
         // Method choice: a request that offers the secret gets it while the
         // QR code is valid. One that offers nothing else gets no code
-        // request in the sheet. Everything else, also old clients without
-        // `methods`, compares the code as before.
+        // request in the sheet. For everything else the sheet asks for the
+        // code the device shows. A device that offers code entry is told
+        // so and words its screen for it; old clients without `methods`
+        // get none back and still show the code.
         let methods = request.methods ?? []
         if methods.contains(RemoteLinkPairingMethod.secret.rawValue) {
             switch claimSecretAttempt(id: id, connection: connection) {
@@ -785,24 +796,28 @@ final class RemoteLinkServer: @unchecked Sendable {
             }
         }
 
-        let claimed: (approver: PairingApprover, generation: Int)? = lock.withLock {
+        let claimed: (approver: PairingApprover, generation: Int, host: String)? = lock.withLock {
             guard let pairingApprover,
                   !isPairingInProgress,
-                  activeConnections[id] != nil,
+                  let host = activeConnections[id]?.host,
                   !isLockedOutLocked(id: id) else { return nil }
+            if let lockedUntil = declinedPairingHosts[host] {
+                guard lockedUntil <= Date() else { return nil }
+                declinedPairingHosts[host] = nil
+            }
             isPairingInProgress = true
             pairingConnection = connection
             // The pairing sheet waits for the user, so this connection must
             // not be closed to make room for a new one.
             activeConnections[id]?.stage = .pairing
-            return (pairingApprover, pairingGeneration)
+            return (pairingApprover, pairingGeneration, host)
         }
         guard let claimed else {
             let isOpen = lock.withLock { pairingApprover != nil }
             try await connection.send(.error(isOpen ? .pairingBusy : .pairingClosed))
             return
         }
-        let (approver, generation) = claimed
+        let (approver, generation, host) = claimed
 
         var pairedDevice: RemoteLinkDevice?
         defer {
@@ -819,12 +834,14 @@ final class RemoteLinkServer: @unchecked Sendable {
         let serverID = store.serverID
         let privateKey = Curve25519.KeyAgreement.PrivateKey()
         let serverNonce = RemoteLinkCrypto.randomNonce()
+        let codeEntry = RemoteLinkPairingMethod.codeEntry.rawValue
         try await connection.send(RemoteLinkHandshake(
             type: .pairChallenge,
             serverID: serverID,
             name: serverName(),
             nonce: serverNonce,
-            key: privateKey.publicKey.rawRepresentation
+            key: privateKey.publicKey.rawRepresentation,
+            method: methods.contains(codeEntry) ? codeEntry : nil
         ))
 
         let reveal = try await connection.receiveHandshake(timeout: 60).expecting(.pairReveal)
@@ -874,6 +891,7 @@ final class RemoteLinkServer: @unchecked Sendable {
                 switch step {
                 case .approval(let decision):
                     guard decision else {
+                        self.lockOutPairing(from: host)
                         try? await connection.send(RemoteLinkHandshake(type: .pairDenied))
                         connection.close()
                         group.cancelAll()
@@ -1126,6 +1144,18 @@ final class RemoteLinkServer: @unchecked Sendable {
         if renewed {
             onPairingInvitationChange?()
         }
+    }
+
+    private func lockOutPairing(from host: String) {
+        lock.withLock {
+            declinedPairingHosts[host] = Date().addingTimeInterval(pairingDenialLockout)
+        }
+    }
+
+    /// Lets declined hosts send a code request again, for a user who wants
+    /// to retry in the sheet that is still open. The QR code stays as it is.
+    func liftPairingDenials() {
+        lock.withLock { declinedPairingHosts.removeAll() }
     }
 
     static func sanitizedDeviceName(_ name: String?) -> String {

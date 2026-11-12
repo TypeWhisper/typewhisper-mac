@@ -262,6 +262,58 @@ final class RemoteLinkTests: XCTestCase {
         XCTAssertTrue(store.devices().isEmpty)
     }
 
+    @MainActor
+    func testPairingNeedsTheCodeFromTheDeviceAndADeclinedHostHasToWait() async throws {
+        let (store, _) = Self.makeStore()
+        let server = RemoteLinkServer(router: APIRouter(), store: store, serverName: { "Test Mac" }, advertises: false)
+        let defaults = UserDefaults(suiteName: "RemoteLinkTests-\(UUID().uuidString)")!
+        let viewModel = RemoteLinkViewModel(server: server, defaults: defaults, premiumAccess: { true })
+        try server.start()
+        defer { server.stop() }
+        let endpoint = try await Self.endpoint(of: server)
+        func request() async throws -> RemoteLinkPairingRequest {
+            for _ in 0..<250 {
+                if case .confirming(let request) = viewModel.pairingState { return request }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            throw RemoteLinkError.timedOut
+        }
+        func wrongCode(for request: RemoteLinkPairingRequest) -> String {
+            request.code == "000000" ? "111111" : "000000"
+        }
+
+        // Wrong codes never approve; the last allowed one declines the request.
+        viewModel.beginPairing()
+        async let declined = Self.pair(endpoint: endpoint, deviceID: UUID().uuidString)
+        let first = try await request()
+        for _ in 0..<RemoteLinkViewModel.maxPairingCodeMismatches {
+            XCTAssertEqual(viewModel.pairingState, .confirming(first))
+            viewModel.approvePairing(enteredCode: wrongCode(for: first))
+        }
+        XCTAssertEqual(viewModel.pairingState, .failed)
+        let declinedResult = try await declined
+        XCTAssertNil(declinedResult.key)
+        XCTAssertTrue(store.devices().isEmpty)
+
+        // The declined host cannot take the pairing slot again while the
+        // sheet stays open.
+        let lockedOut = try await Self.pair(endpoint: endpoint, deviceID: UUID().uuidString)
+        XCTAssertEqual(lockedOut.error, .remoteError("pairing-busy"))
+
+        // Opening pairing again lifts the lockout, and the code from the
+        // device approves, typed the way it is displayed.
+        viewModel.beginPairing()
+        let deviceID = UUID().uuidString
+        async let paired = Self.pair(endpoint: endpoint, deviceID: deviceID)
+        let second = try await request()
+        viewModel.approvePairing(enteredCode: "\(second.code.prefix(3)) \(second.code.suffix(3))")
+        let pairedResult = try await paired
+        XCTAssertEqual(pairedResult.code, second.code)
+        XCTAssertNotNil(pairedResult.key)
+        XCTAssertEqual(store.devices().map(\.id), [deviceID])
+        viewModel.endPairing()
+    }
+
     func testOneHostCannotOccupyEveryConnectionSlot() async throws {
         let (store, _) = Self.makeStore()
         let server = RemoteLinkServer(router: APIRouter(), store: store, serverName: { "Test Mac" }, advertises: false)
@@ -613,7 +665,7 @@ final class RemoteLinkTests: XCTestCase {
     func testTXTRecordOffersTheSecretOnlyWhilePairingIsOpen() throws {
         let (server, _) = try Self.makeServer()
         defer { server.stop() }
-        XCTAssertEqual(server.txtRecord(pairing: true)[RemoteLink.txtPairingMethodsKey], "secret,compare")
+        XCTAssertEqual(server.txtRecord(pairing: true)[RemoteLink.txtPairingMethodsKey], "secret,code-entry")
         XCTAssertNil(server.txtRecord(pairing: false)[RemoteLink.txtPairingMethodsKey])
         XCTAssertNil(server.txtRecord(pairing: false)[RemoteLink.txtPairingKey])
     }
@@ -768,26 +820,27 @@ final class RemoteLinkTests: XCTestCase {
         XCTAssertTrue(store.devices().isEmpty)
     }
 
-    func testRequestsWithoutTheSecretCompareTheCodeWhileTheQRCodeIsShown() async throws {
+    func testRequestsWithoutTheSecretAskForTheCodeWhileTheQRCodeIsShown() async throws {
         let (server, store) = try Self.makeServer()
         defer { server.stop() }
         let endpoint = try await Self.endpoint(of: server)
-        let shownCodes = RemoteLinkLockedValue<[String]>([])
+        let requestedCodes = RemoteLinkLockedValue<[String]>([])
         server.openPairing { request in
-            shownCodes.set(shownCodes.get() + [request.code])
+            requestedCodes.set(requestedCodes.get() + [request.code])
             return true
         }
         let invitation = try XCTUnwrap(server.pairingInvitation)
 
-        // An old iPhone sends no methods, a new one that picked the Mac
-        // from the list offers the code methods.
+        // An old iPhone sends no methods and gets none back. A new one that
+        // picked the Mac from the list offers the code methods and is told
+        // that the Mac asks for the code.
         let old = try await Self.pair(endpoint: endpoint, deviceID: UUID().uuidString)
         let fromList = try await Self.pair(endpoint: endpoint, deviceID: UUID().uuidString, methods: ["code-entry", "compare"])
         XCTAssertNil(old.error)
         XCTAssertNil(fromList.error)
         XCTAssertNil(old.method)
-        XCTAssertNil(fromList.method)
-        XCTAssertEqual(shownCodes.get(), [try XCTUnwrap(old.code), try XCTUnwrap(fromList.code)])
+        XCTAssertEqual(fromList.method, "code-entry")
+        XCTAssertEqual(requestedCodes.get(), [try XCTUnwrap(old.code), try XCTUnwrap(fromList.code)])
         XCTAssertEqual(store.devices().count, 2)
         XCTAssertEqual(server.pairingInvitation, invitation, "A code pairing must not use up the QR code")
 
