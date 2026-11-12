@@ -634,7 +634,7 @@ Correction responses include `isRegex`. Set `isRegex: true` in PUT or DELETE to 
 
 ### Settings Backup
 
-The settings endpoints use the same JSON backup schema and merge/skip behavior as Settings > Advanced > Backup & Restore. Import applies every category present in the backup. These examples include the bearer token from the discovery file (see [Authentication](#authentication)):
+The settings endpoints use the same JSON backup schema and merge/skip behavior as Settings > Advanced > Backup & Restore. Import applies every category present in the backup except global hotkeys, plugins, and the update channel. These examples include the bearer token from the discovery file (see [Authentication](#authentication)):
 
 ```bash
 TYPEWHISPER_API_TOKEN="$(jq -r '.token' "$HOME/Library/Application Support/TypeWhisper/api-discovery.json")"
@@ -649,20 +649,22 @@ TYPEWHISPER_API_TOKEN="$(jq -r '.token' "$HOME/Library/Application Support/TypeW
     mv "$settings_backup_tmp" typewhisper-settings.json
 )
 
-# Import all categories from a settings backup
+# Import a settings backup
 curl --fail --silent --show-error -X POST http://127.0.0.1:8978/v1/settings/import \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H "Content-Type: application/json" \
   --data-binary @typewhisper-settings.json
 
-# Import and overwrite workflows, profiles, prompt actions with the same name and hotkeys
+# Import and overwrite workflows, profiles, and prompt actions with the same name
 curl --fail --silent --show-error -X POST "http://127.0.0.1:8978/v1/settings/import?mode=replace" \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H "Content-Type: application/json" \
   --data-binary @typewhisper-settings.json
 ```
 
-An import skips history entries, workflows, profiles, and prompt actions that already exist unchanged, so importing a backup onto the Mac it came from does not duplicate them. The default `mode=merge` adds everything else and only fills empty hotkey slots. `mode=replace` also overwrites existing workflows, profiles, and prompt actions with the same name and the hotkeys contained in the backup. Neither mode deletes anything.
+An import skips history entries, workflows, profiles, and prompt actions that already exist unchanged, so importing a backup onto the Mac it came from does not duplicate them. The default `mode=merge` adds everything else. `mode=replace` also overwrites existing workflows, profiles, and prompt actions with the same name. Neither mode deletes anything.
+
+Global hotkeys, plugins, and the update channel are not imported over the API. The response lists the ones the backup contained in `requiresImportInApp`; importing the same file in Settings > Advanced > Backup & Restore applies them.
 
 ### Audio Settings
 

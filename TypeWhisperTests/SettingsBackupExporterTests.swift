@@ -1171,6 +1171,54 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(destination.userDefaults.double(forKey: UserDefaultsKeys.dictationRecoveryHedgeThresholdSeconds), 6.5)
     }
 
+    func testAutomationImportLeavesHotkeysPluginsAndUpdateChannelToTheApp() async throws {
+        var preferences = SettingsBackupExporter.PreferencesDTO.empty
+        preferences.dictationRecoveryHedgeThresholdSeconds = 6.5
+        let backup = SettingsBackupExporter.SettingsBackup(
+            schemaVersion: SettingsBackupExporter.schemaVersion,
+            exportedAt: Date(),
+            appVersion: "1.0",
+            workflows: [], dictionaryEntries: [], snippets: [], promptActions: [], profiles: [],
+            hotkeys: [UserDefaultsKeys.toggleHotkeys: [UnifiedHotkey(keyCode: 9, modifierFlags: 0x200, isFn: false)]],
+            plugins: [.init(id: "com.example.plugin", name: "Example", version: "1.0", wasEnabled: true)],
+            history: [],
+            updateChannel: AppConstants.ReleaseChannel.daily.rawValue,
+            preferences: preferences
+        )
+        let destination = try makeFixture()
+        defer { teardown(destination) }
+
+        var hotkeyReloads = 0
+        let service = SettingsBackupAutomationService(
+            workflowService: destination.workflowService,
+            dictionaryService: destination.dictionaryService,
+            snippetService: destination.snippetService,
+            profileService: destination.profileService,
+            promptActionService: destination.promptActionService,
+            pluginManager: destination.pluginManager,
+            pluginRegistryService: destination.pluginRegistryService,
+            historyService: destination.historyService,
+            usageStatisticsService: destination.usageStatisticsService,
+            userDefaults: destination.userDefaults,
+            hotkeysDidChange: { hotkeyReloads += 1 }
+        )
+
+        let result = try await service.importData(SettingsBackupExporter.encodedJSON(backup), mode: .replace)
+
+        XCTAssertNil(destination.userDefaults.data(forKey: UserDefaultsKeys.toggleHotkeys))
+        XCTAssertEqual(hotkeyReloads, 0)
+        XCTAssertNil(destination.userDefaults.string(forKey: UserDefaultsKeys.updateChannel))
+        XCTAssertFalse(result.updateChannelApplied)
+        XCTAssertEqual(result.hotkeysApplied, 0)
+        XCTAssertEqual(result.hotkeysSkipped, 1)
+        XCTAssertEqual(result.pluginsInstalled, 0)
+        XCTAssertEqual(result.pluginsSkipped, 1)
+        XCTAssertFalse(result.pluginsRegistryFetchFailed, "The plugin registry must not even be asked")
+        XCTAssertEqual(result.requiresImportInApp, ["hotkeys", "plugins", "updateChannel"])
+        // The rest of the backup is imported as before.
+        XCTAssertEqual(destination.userDefaults.double(forKey: UserDefaultsKeys.dictationRecoveryHedgeThresholdSeconds), 6.5)
+    }
+
     func testImportRejectsOutOfRangeHedgeThreshold() async throws {
         // A backup is user-editable JSON; a value the UI could never produce must
         // not reach the hedge timer (1e308 seconds would overflow the sleep).
