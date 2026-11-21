@@ -65,6 +65,16 @@ struct CalendarMeetingAutomationConfiguration: Equatable, Sendable {
     let suppressedOccurrenceDigests: Set<String>
     var detectAdHocMeetings = false
     var confirmSoloEvents = false
+    /// How long the stop warning runs before an automatic stop.
+    var autoStopCountdown: TimeInterval = Self.defaultAutoStopCountdown
+
+    static let defaultAutoStopCountdown: TimeInterval = 15
+    static let autoStopCountdownChoices: [TimeInterval] = [5, 10, 15, 30]
+
+    /// A stored value that is not one of the choices falls back to the default.
+    static func autoStopCountdown(stored: TimeInterval) -> TimeInterval {
+        autoStopCountdownChoices.contains(stored) ? stored : defaultAutoStopCountdown
+    }
 
     var isOperational: Bool {
         hasPremiumAccess && startMode != .off
@@ -170,6 +180,14 @@ enum CalendarMeetingAutomationEffect: Equatable, Sendable {
 
 struct CalendarMeetingAutomationPolicy: Sendable {
     private static let autoStopSignalReturnDwell: TimeInterval = 3
+    /// Ad-hoc calls have no calendar event, so an audio gap after a mute waits this long.
+    private static let adHocAutoStopIdleGrace: TimeInterval = 90
+    /// Meeting audio that ends this soon after the call app last used the microphone
+    /// is likely a hang-up, not a mute, and shows the stop warning at once, as a
+    /// calendar recording does. A reconnect or an audio-device switch that brings the
+    /// microphone back dismisses the warning.
+    private static let autoStopHangUpInputWindow: TimeInterval = 5
+    private static let adHocAutoStopHangUpGrace: TimeInterval = 0
 
     private struct DwellState: Equatable, Sendable {
         let identity: CalendarMeetingCanonicalLink
@@ -197,6 +215,10 @@ struct CalendarMeetingAutomationPolicy: Sendable {
         var missingSince: Date?
         var stopDeadline: Date?
         var signalReturnSince: Date?
+        var lastInputAt: Date?
+        /// Set when an audio gap starts right after the call app's last microphone use.
+        /// Only the microphone coming back clears it.
+        var hungUp = false
         var stickyVeto = false
         var stopRequested = false
         var hasObservedSignal = false
@@ -373,7 +395,7 @@ struct CalendarMeetingAutomationPolicy: Sendable {
                 occurrenceDigest: occurrenceDigest,
                 identity: identity,
                 autoStopArmed: autoStopArmed && configuration.autoStopEnabled,
-                idleGrace: occurrence(for: occurrenceDigest)?.isAdHoc == true ? 90 : 0,
+                idleGrace: occurrence(for: occurrenceDigest)?.isAdHoc == true ? Self.adHocAutoStopIdleGrace : 0,
                 missingSince: nil,
                 stopDeadline: nil,
                 signalReturnSince: nil,
@@ -895,11 +917,19 @@ struct CalendarMeetingAutomationPolicy: Sendable {
             return
         }
 
-        let signalPresent = signals.contains {
+        let matchingSignals = signals.filter {
             $0.occurrenceDigest == recording.occurrenceDigest
                 && $0.meetingIdentity == recording.identity
                 && $0.countsForAutoStop
         }
+        let inputRunning = matchingSignals.contains(where: \.isRunningInput)
+        if inputRunning {
+            recording.lastInputAt = now
+            recording.hungUp = false
+        }
+        // After a hang-up, speaker-only sound from the call app (a chat ping, the
+        // call-ended tone) does not mean the call is back; only the microphone does.
+        let signalPresent = recording.hungUp ? inputRunning : !matchingSignals.isEmpty
         if signalPresent {
             recording.hasObservedSignal = true
             guard recording.stopDeadline != nil else {
@@ -936,11 +966,22 @@ struct CalendarMeetingAutomationPolicy: Sendable {
         }
 
         if recording.stopDeadline == nil {
-            if recording.missingSince == nil { recording.missingSince = now }
+            if recording.missingSince == nil {
+                recording.missingSince = now
+                // A call app releases the microphone together with the meeting audio when
+                // the call ends; only a gap that follows an earlier mute waits through the
+                // full grace. Calendar recordings have no grace to shorten.
+                if recording.idleGrace > Self.adHocAutoStopHangUpGrace,
+                   let lastInputAt = recording.lastInputAt,
+                   now.timeIntervalSince(lastInputAt) <= Self.autoStopHangUpInputWindow {
+                    recording.hungUp = true
+                }
+            }
             activeRecording = recording
-            guard let missingSince = recording.missingSince,
-                  now.timeIntervalSince(missingSince) >= recording.idleGrace else { return }
-            let deadline = now.addingTimeInterval(15)
+            guard let missingSince = recording.missingSince else { return }
+            let idleGrace = recording.hungUp ? Self.adHocAutoStopHangUpGrace : recording.idleGrace
+            guard now.timeIntervalSince(missingSince) >= idleGrace else { return }
+            let deadline = now.addingTimeInterval(configuration.autoStopCountdown)
             recording.stopDeadline = deadline
             activeRecording = recording
             effects.append(.showStopCountdown(recording.handle, deadline: deadline))

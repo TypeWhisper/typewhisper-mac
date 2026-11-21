@@ -26125,6 +26125,11 @@ extension TypeWhisperIntegrationTests {
         )
     }
 
+    @MainActor
+    func testAdHocMeetingStopWarningUsesTheChosenLength() async throws {
+        try await exerciseMeetingAutoStopWithoutNotifications(adHoc: true, browser: false, stopWarning: 5)
+    }
+
     /// Without countdowns and indicator, a meeting still starts and stops at the
     /// same deadlines, with nothing on screen (#1079).
     @MainActor
@@ -26138,7 +26143,8 @@ extension TypeWhisperIntegrationTests {
         nativeBundleIdentifier: String = "us.zoom.xos",
         meetingTabURL: URL = URL(string: "https://meet.google.com/abc-defg-hij")!,
         storedProviderIDs: [String]? = nil,
-        showsIndicator: Bool = true
+        showsIndicator: Bool = true,
+        stopWarning: TimeInterval? = nil
     ) async throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         let suite = "MeetingRuntime-\(UUID().uuidString)"
@@ -26156,6 +26162,9 @@ extension TypeWhisperIntegrationTests {
         }
         if !showsIndicator {
             defaults.set(false, forKey: UserDefaultsKeys.calendarMeetingShowsIndicator)
+        }
+        if stopWarning != nil {
+            defaults.set(7, forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
         }
         let context = Self.makeDictationContext(appSupportDirectory: directory)
         let recorderService = AudioRecorderService()
@@ -26209,6 +26218,12 @@ extension TypeWhisperIntegrationTests {
         XCTAssertTrue(controller.autoStopEnabled, "Permission refresh must not erase the saved preference")
         XCTAssertTrue(controller.canEnableAutoStop)
         XCTAssertTrue(defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled))
+        XCTAssertEqual(controller.autoStopCountdown, 15, "A stored length outside the choices uses the default")
+        if let stopWarning {
+            controller.setAutoStopCountdown(stopWarning)
+            XCTAssertEqual(controller.autoStopCountdown, stopWarning)
+            XCTAssertEqual(defaults.double(forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds), stopWarning)
+        }
 
         let process = MeetingAudioProcess(audioObjectID: 1, processID: 123,
             bundleIdentifier: browser ? SupportedMeetingBrowser.chrome : nativeBundleIdentifier,
@@ -26253,11 +26268,8 @@ extension TypeWhisperIntegrationTests {
             await controller.testingActivity(MeetingActivitySnapshot(capturedAt: now,
                 availability: .available, processes: []))
         }
-        if adHoc {
-            XCTAssertNil(countdown.presentation)
-            now = now.addingTimeInterval(90)
-            await controller.testingAdvanceTime()
-        }
+        // The call app released the microphone together with the meeting audio: a hang-up,
+        // so an ad-hoc call shows the stop warning at once instead of after 90 seconds (#1777).
         if !showsIndicator {
             XCTAssertNil(countdown.presentation)
             XCTAssertEqual(notifications.autoStopAttempts, 0)
@@ -26277,7 +26289,9 @@ extension TypeWhisperIntegrationTests {
             return
         }
         XCTAssertEqual(countdown.presentation?.kind, .autoStop)
+        XCTAssertEqual(countdown.presentation?.deadline, now.addingTimeInterval(stopWarning ?? 15))
         XCTAssertEqual(notifications.autoStopAttempts, 1)
+        XCTAssertEqual(notifications.autoStopSeconds, [Int(stopWarning ?? 15)])
         XCTAssertTrue(controller.autoStopEnabled)
         XCTAssertTrue(defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled))
         countdown.continueRecording()
@@ -26678,6 +26692,7 @@ private actor MeetingRuntimeBrowserResolver: BrowserURLResolving {
 private final class MeetingRuntimeNotifications: CalendarMeetingNotifying {
     let authorization: CalendarMeetingNotificationAuthorization
     private(set) var autoStopAttempts = 0
+    private(set) var autoStopSeconds: [Int] = []
     private(set) var scheduledReminders: [CalendarMeetingUpcomingReminder] = []
     private(set) var detectedDigests: [String] = []
     private(set) var removedStartDigests: [String] = []
@@ -26705,8 +26720,9 @@ private final class MeetingRuntimeNotifications: CalendarMeetingNotifying {
     func allowReminderRestoration(occurrenceDigest: String) {
         restoredReminderDigests.append(occurrenceDigest)
     }
-    func publishAutoStopWarning(occurrenceDigest: String, now: Date) async -> Bool {
+    func publishAutoStopWarning(occurrenceDigest: String, stopsInSeconds: Int, now: Date) async -> Bool {
         autoStopAttempts += 1
+        autoStopSeconds.append(stopsInSeconds)
         return false
     }
     func removeAutoStopWarning(occurrenceDigest: String) {}
