@@ -282,15 +282,31 @@ struct WorkflowTextProcessingService {
         "kein", "nicht", "ohne", "weglassen", "sin ", "sans ", "senza"
     ]
 
-    /// Whether `fineTuning` asks for a subject line: a sentence names one and does
-    /// not forbid it, as "Do not include a subject line." does. Negations in other
-    /// sentences ("Do not use bullet points.") do not count.
+    /// Negations that may follow the subject line in the same clause, lowercased.
+    private static let trailingNegations = ["nicht", "weglassen", "entfernen", "streichen"]
+
+    /// Words that join two instructions in one sentence, lowercased.
+    private static let clauseJoiners = [" and ", " but ", " und ", " aber ", " y ", " et ", " e "]
+
+    /// Whether `fineTuning` asks for a subject line: an instruction names one and is
+    /// not a prohibition such as "Do not include a subject line.". Only a negation in
+    /// front of the subject line within the same clause counts, so "Start with a subject
+    /// line and do not use bullet points." still asks for one.
     static func mentionsSubjectLine(_ fineTuning: String) -> Bool {
-        fineTuning.lowercased()
-            .components(separatedBy: CharacterSet(charactersIn: ".!?;\n。！？；"))
-            .contains { sentence in
-                subjectLineLabels.contains { sentence.contains($0) }
-                    && !negations.contains { (sentence + " ").contains($0) }
+        var text = fineTuning.lowercased()
+        for joiner in clauseJoiners {
+            text = text.replacingOccurrences(of: joiner, with: ".")
+        }
+        return text
+            .components(separatedBy: CharacterSet(charactersIn: ".!?;,:\n。！？；，"))
+            .contains { clause in
+                guard let label = subjectLineLabels.compactMap({ clause.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) else {
+                    return false
+                }
+                let beforeLabel = " " + clause[..<label.lowerBound]
+                // German puts the negation after the noun: "Betreffzeile weglassen".
+                return !negations.contains { beforeLabel.contains($0) }
+                    && !trailingNegations.contains { clause.contains($0) }
             }
     }
 
