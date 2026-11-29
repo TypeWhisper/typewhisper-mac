@@ -307,7 +307,8 @@ struct WorkflowTextProcessingService {
             text = text.replacingOccurrences(of: joiner, with: ".")
         }
         return text
-            .components(separatedBy: CharacterSet(charactersIn: ".!?;,:\n。！？；，"))
+            // No split at ":", which ends labels such as "Subject:".
+            .components(separatedBy: CharacterSet(charactersIn: ".!?;,\n。！？；，"))
             .contains { clause in
                 guard let label = subjectLineMentions.compactMap({ clause.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) else {
                     return false
