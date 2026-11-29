@@ -161,9 +161,13 @@ enum RecorderMicrophoneRepetitionDetector {
     struct Configuration: Equatable, Sendable {
         /// The newest samples that are compared with earlier audio (0.5 s at 16 kHz).
         var probeLength = 8_000
-        /// The shortest and longest distance between a sample and its earlier copy (2 ms to 6 s).
-        var minimumLag = 32
+        /// The shortest and longest distance between a sample and its earlier copy (25 ms to 6 s).
+        var minimumLag = 400
         var maximumLag = 96_000
+        /// A probe that already repeats at a distance from this (2 ms) up to `minimumLag` is a
+        /// steady tone, hum or offset, never a frozen capture. Mains hum repeats every 16.7 or
+        /// 20 ms, and a steady signal repeats at every multiple of its period too.
+        var steadySignalStartLag = 32
         /// The repeating stretch is measured in blocks of 50 ms.
         var blockLength = 800
         /// Audio repeats when it differs from its earlier copy by 30 dB less than it carries...
@@ -202,10 +206,15 @@ enum RecorderMicrophoneRepetitionDetector {
 
         let probeStart = samples.count - probeLength
         let probe = base + probeStart
-        var probeEnergy: Float = 0
-        vDSP_svesq(probe, 1, &probeEnergy, vDSP_Length(probeLength))
-        guard probeEnergy / Float(probeLength) >= configuration.minimumProbeMeanSquare else { return nil }
-        let limit = probeEnergy * configuration.relativeResidual
+        // Without its offset: an interface that outputs a constant small value while muted
+        // must not pass as audio.
+        var mean: Float = 0
+        vDSP_meanv(probe, 1, &mean, vDSP_Length(probeLength))
+        var meanSquare: Float = 0
+        vDSP_measqv(probe, 1, &meanSquare, vDSP_Length(probeLength))
+        let varyingMeanSquare = meanSquare - mean * mean
+        guard varyingMeanSquare >= configuration.minimumProbeMeanSquare else { return nil }
+        let limit = varyingMeanSquare * Float(probeLength) * configuration.relativeResidual
 
         // A lag matches the probe only if it matches the probe's loudest samples, which rules out
         // nearly every lag after one short comparison.
@@ -213,15 +222,16 @@ enum RecorderMicrophoneRepetitionDetector {
         let maximumLag = min(configuration.maximumLag, probeStart)
         guard maximumLag >= configuration.minimumLag else { return nil }
 
-        for lag in configuration.minimumLag...maximumLag {
+        func matches(at lag: Int) -> Bool {
             var anchorResidual: Float = 0
             vDSP_distancesq(anchor, 1, anchor - lag, 1, &anchorResidual, vDSP_Length(anchorLength))
-            guard anchorResidual <= limit else { continue }
-            if residual(of: probe, against: probe - lag, count: probeLength, stoppingAbove: limit) <= limit {
-                return lag
-            }
+            guard anchorResidual <= limit else { return false }
+            return residual(of: probe, against: probe - lag, count: probeLength, stoppingAbove: limit) <= limit
         }
-        return nil
+
+        let steadyLags = max(1, configuration.steadySignalStartLag)..<configuration.minimumLag
+        guard !steadyLags.contains(where: matches) else { return nil }
+        return (configuration.minimumLag...maximumLag).first(where: matches)
     }
 
     /// How many of the newest samples in `samples` repeat the samples `lag` before them.
@@ -316,7 +326,8 @@ extension RecorderMicrophoneRepetitionDetector.Configuration {
     init(sampleRate: Double) {
         self.init()
         probeLength = max(1, Int(sampleRate * 0.5))
-        minimumLag = max(1, Int(sampleRate * 0.002))
+        minimumLag = max(1, Int(sampleRate * 0.025))
+        steadySignalStartLag = max(1, Int(sampleRate * 0.002))
         maximumLag = max(minimumLag, Int(sampleRate * 6))
         blockLength = max(1, Int(sampleRate * 0.05))
     }

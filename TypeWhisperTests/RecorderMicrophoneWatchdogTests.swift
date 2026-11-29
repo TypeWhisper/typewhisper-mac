@@ -39,6 +39,25 @@ final class RecorderMicrophoneRepetitionDetectorTests: XCTestCase {
         }
     }
 
+    /// A muted interface that outputs a constant offset, or a quiet mains hum on a clean input,
+    /// repeats at every multiple of its period, but the capture is not frozen.
+    func testSteadyOffsetAndHumAreNotAFrozenCapture() {
+        var noise = TestNoise(seed: 50)
+        let offset = [Float](repeating: -1 / 32_768, count: 30 * sampleRate)
+        let hums = [50.0, 60.0].map { frequency in
+            (0..<(30 * sampleRate)).map { index in
+                Float(0.001 * sin(2 * .pi * frequency * Double(index) / Double(sampleRate))) + noise.next() * 1e-5
+            }
+        }
+
+        for samples in [offset] + hums {
+            let lag = samples.withUnsafeBufferPointer {
+                RecorderMicrophoneRepetitionDetector.repeatingLag(in: $0)
+            }
+            XCTAssertNil(lag)
+        }
+    }
+
     /// A ringtone that plays again through loudspeakers repeats, but the room noise between its
     /// repeats is new each time, so it never repeats long enough to count as a frozen capture.
     func testSoundRepeatedThroughLoudspeakersIsNotAFrozenCapture() {
