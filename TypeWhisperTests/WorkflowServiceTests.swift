@@ -1710,6 +1710,7 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Do not include a subject line."))
         XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Ohne Betreffzeile."))
         XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line. Do not use bullet points."))
         XCTAssertEqual(
             WorkflowTextProcessingService.removingLeadingSubjectLine("Hallo Jan,\nder Betreff: Folien"),
             "Hallo Jan,\nder Betreff: Folien"

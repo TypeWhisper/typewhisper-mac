@@ -282,12 +282,16 @@ struct WorkflowTextProcessingService {
         "kein", "nicht", "ohne", "weglassen", "sin ", "sans ", "senza"
     ]
 
-    /// Whether `fineTuning` asks for a subject line: it names one and does not
-    /// forbid it, as "Do not include a subject line." does.
+    /// Whether `fineTuning` asks for a subject line: a sentence names one and does
+    /// not forbid it, as "Do not include a subject line." does. Negations in other
+    /// sentences ("Do not use bullet points.") do not count.
     static func mentionsSubjectLine(_ fineTuning: String) -> Bool {
-        let lowercased = fineTuning.lowercased()
-        guard subjectLineLabels.contains(where: { lowercased.contains($0) }) else { return false }
-        return !negations.contains { lowercased.contains($0) }
+        fineTuning.lowercased()
+            .components(separatedBy: CharacterSet(charactersIn: ".!?;\n。！？；"))
+            .contains { sentence in
+                subjectLineLabels.contains { sentence.contains($0) }
+                    && !negations.contains { (sentence + " ").contains($0) }
+            }
     }
 
     /// `email` without a leading subject line such as "Subject: Re: Files" or an empty
