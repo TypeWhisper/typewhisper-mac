@@ -1655,8 +1655,77 @@ final class WorkflowServiceTests: XCTestCase {
         let prompt = try XCTUnwrap(workflow.systemPrompt())
 
         XCTAssertTrue(prompt.contains(
-            "If the dictated text holds no message to send (for example only a test word such as \"Test\"), do not invent a topic or content"
+            "If the dictated text holds no message to send (for example only a test word such as \"Test\"), do not invent a topic, recipient, or content"
         ))
+    }
+
+    func testEmailReplyToneReplacesTheImpliedFormality() throws {
+        let automatic = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        let professional = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: [WorkflowBehavior.writingToneSettingKey: "professional"])
+        )
+
+        let automaticPrompt = try XCTUnwrap(automatic.systemPrompt(detectedLanguage: "de"))
+        let professionalPrompt = try XCTUnwrap(professional.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(automaticPrompt.contains("match the formality the speaker implies"))
+        XCTAssertFalse(automaticPrompt.contains("\nTone:\n"))
+        XCTAssertFalse(professionalPrompt.contains("match the formality the speaker implies"))
+        XCTAssertTrue(professionalPrompt.contains("\nTone:\nUse a clear, polished professional tone."))
+        // The tone is no free-text setting: no settings list, and the result keeps the dictation's language.
+        XCTAssertFalse(professionalPrompt.contains("Additional workflow settings"))
+        XCTAssertTrue(professionalPrompt.contains("Write the result in German (de)."))
+    }
+
+    func testProfessionalToneLetsFineTuningChooseTheEmailLanguage() throws {
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(
+                settings: [WorkflowBehavior.writingToneSettingKey: "professional"],
+                fineTuning: "Write the email in English."
+            )
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(prompt.contains("Do not translate the email unless the fine-tuning asks for another language."))
+        XCTAssertFalse(prompt.contains("Never translate"))
+        XCTAssertFalse(prompt.contains("Write the result in German"))
+        XCTAssertTrue(prompt.contains("Detected source language: German (de)."))
+        XCTAssertTrue(prompt.contains("Fine-tuning:\nWrite the email in English."))
+    }
+
+    func testEmailReplyRecipientRulesLeaveRoomForScreenContextAndFineTuning() throws {
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: [WorkflowBehavior.writingToneSettingKey: "professional"])
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt())
+
+        XCTAssertTrue(prompt.contains("Do not invent a name for the recipient, and never use a name only because it appears in an example"))
+        XCTAssertTrue(prompt.contains("unless the fine-tuning asks for another form of address"))
+    }
+
+    func testWorkflowDraftStoresTheToneOnlyForEmailReply() {
+        var draft = WorkflowDraft(template: .emailReply)
+        XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
+
+        draft.writingTone = .casual
+        let behavior = draft.resolvedBehavior()
+        XCTAssertEqual(behavior.settings[WorkflowBehavior.writingToneSettingKey], "casual")
+        let saved = Workflow(name: "Email", template: .emailReply, trigger: .manual(), behavior: behavior)
+        XCTAssertEqual(WorkflowDraft(saved).writingTone, .casual)
+
+        draft.template = .summary
+        XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
     }
 
     func testTranslationAndCustomPromptsOnlyNameTheSourceLanguage() throws {
