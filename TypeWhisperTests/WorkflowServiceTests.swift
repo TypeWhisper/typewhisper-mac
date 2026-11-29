@@ -1700,6 +1700,20 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Fine-tuning:\nWrite the email in English."))
     }
 
+    func testEmailReplyRecipientRulesLeaveRoomForScreenContextAndFineTuning() throws {
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: [WorkflowBehavior.writingToneSettingKey: "professional"])
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt())
+
+        XCTAssertTrue(prompt.contains("Address only people named in the dictated text or in the screen context"))
+        XCTAssertTrue(prompt.contains("unless the fine-tuning asks for another form of address"))
+    }
+
     func testWorkflowDraftStoresTheToneOnlyForEmailReply() {
         var draft = WorkflowDraft(template: .emailReply)
         XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
