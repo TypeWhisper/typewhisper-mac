@@ -1594,13 +1594,6 @@ struct RecordingSettingsView: View {
                             .controlSize(.small)
                         }
                     }
-                    if dictation.needsKeystrokePostingPermission {
-                        KeystrokePostingPermissionRow(
-                            dictation: dictation,
-                            title: KeystrokePostingAccess.localizedName(),
-                            labelColor: .orange
-                        )
-                    }
 #endif
                     }
                 }
@@ -1937,74 +1930,7 @@ struct PermissionsBanner: View {
                     .controlSize(.small)
                 }
             }
-            if dictation.needsKeystrokePostingPermission {
-                KeystrokePostingPermissionRow(dictation: dictation, labelColor: .red)
-            }
 #endif
         }
     }
 }
-
-#if !APPSTORE
-/// Missing permission to post keys to other apps from macOS 27.3 (#2054), with a button that
-/// requests it. After a request it offers a restart, because CoreGraphics may report the grant
-/// only to a new TypeWhisper process.
-struct KeystrokePostingPermissionRow: View {
-    @ObservedObject var dictation: DictationViewModel
-    var title: String = KeystrokePostingAccess.neededToPasteText()
-    var labelColor: Color?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if let labelColor {
-                    label.foregroundStyle(labelColor)
-                } else {
-                    label
-                }
-
-                Spacer()
-
-                Button(String(localized: "Grant Access")) {
-                    dictation.requestKeystrokePostingPermission()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-
-            KeystrokePostingRestartHint(dictation: dictation)
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var label: some View {
-        Label(title, systemImage: "lock.shield")
-    }
-}
-
-/// Offers a restart after posting keys was requested and is still not in effect.
-struct KeystrokePostingRestartHint: View {
-    @ObservedObject var dictation: DictationViewModel
-
-    var body: some View {
-        if dictation.keystrokePostingGrantPending {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(localizedAppText(
-                    "Turned it on? Restart TypeWhisper to finish.",
-                    de: "Eingeschaltet? Starte TypeWhisper neu, damit es wirkt."
-                ))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-                Spacer()
-
-                Button(localizedAppText("Restart", de: "Neu starten")) {
-                    ApplicationRelauncher.relaunch()
-                }
-                .controlSize(.small)
-            }
-        }
-    }
-}
-#endif

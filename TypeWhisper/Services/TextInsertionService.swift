@@ -246,17 +246,14 @@ final class TextInsertionService {
     typealias FocusedTextSnapshot = (value: String?, selectedText: String?, selectedRange: NSRange?)
 
     var accessibilityGrantedOverride: Bool?
-#if !APPSTORE
-    /// Stands in for `CGPreflightPostEventAccess()` in tests.
-    var keystrokePostingGrantedOverride: Bool?
-    /// Whether this macOS may grant posting keys separately from Accessibility (#2054). Off in
-    /// tests, so a test host on macOS 27.3 without the permission keeps its simulated pastes.
-    var requiresSeparateKeystrokePostingGrant = !AppConstants.isRunningTests
-        && KeystrokePostingAccess.requiresSeparateGrant()
-    /// Set once posting keys was requested in this session. CoreGraphics may keep its first
-    /// answer until TypeWhisper restarts, so the UI then offers a restart.
-    private(set) var hasRequestedKeystrokePosting = false
+    /// Whether macOS grants Accessibility under System & App Protection Override, where the user
+    /// may allow only chosen apps (#2054). Off in tests, which set it themselves.
+#if APPSTORE
+    var usesAppProtectionOverride = false
+#else
+    var usesAppProtectionOverride = !AppConstants.isRunningTests && AppProtectionOverride.isActive()
 #endif
+    var frontmostApplicationControlOverride: (() -> FrontmostApplicationControl)?
     var pasteboardProvider: () -> NSPasteboard = { .general }
     var focusedTextElementOverride: (() -> AXUIElement?)?
     /// Whether the app behind a nil `focusedTextElementOverride` hides its focused element.
@@ -439,14 +436,25 @@ final class TextInsertionService {
         }
     }
 
+    /// Whether TypeWhisper may control the frontmost app.
+    enum FrontmostApplicationControl: Equatable {
+        case allowed
+        /// The app is not among the apps chosen under System & App Protection Override, or the
+        /// user has not answered its Ask First alert yet.
+        case notAllowed(appName: String?)
+    }
+
+    /// The app that the latest `insertText` left its text on the clipboard for, because
+    /// TypeWhisper may not control it.
+    private(set) static var lastUncontrollableApplicationName: String?
+
     /// Feedback after `insertText` returned `.copiedToClipboard`.
     static var manualPasteMessage: String {
 #if APPSTORE
         AppStoreInputAccess.manualPasteMessage
 #else
-        // With Accessibility granted, the paste was held back for the separate permission.
-        if KeystrokePostingAccess.requiresSeparateGrant(), AXIsProcessTrusted(), !CGPreflightPostEventAccess() {
-            return KeystrokePostingAccess.manualPasteMessage()
+        if let appName = lastUncontrollableApplicationName {
+            return AppProtectionOverride.notAllowedMessage(appName: appName)
         }
         return AccessibilityPermissionPane.manualPasteMessage()
 #endif
@@ -467,31 +475,6 @@ final class TextInsertionService {
         accessibilityGrantedOverride ?? AppStoreInputAccess.canPostEvents
 #else
         accessibilityGrantedOverride ?? AXIsProcessTrusted()
-#endif
-    }
-
-    /// Whether macOS drops keyboard events that TypeWhisper posts to other apps although
-    /// Accessibility is granted. Up to macOS 27.2, Accessibility alone covers posting.
-    var isKeystrokePostingBlocked: Bool {
-#if APPSTORE
-        false
-#else
-        requiresSeparateKeystrokePostingGrant
-            && !(keystrokePostingGrantedOverride ?? CGPreflightPostEventAccess())
-#endif
-    }
-
-    /// Whether the synthetic Cmd+V, Cmd+C and Return reach other apps.
-    var canPostKeystrokes: Bool {
-        isAccessibilityGranted && !isKeystrokePostingBlocked
-    }
-
-    /// Whether posting keys was requested and is still not in effect.
-    var keystrokePostingGrantPending: Bool {
-#if APPSTORE
-        false
-#else
-        hasRequestedKeystrokePosting && isKeystrokePostingBlocked
 #endif
     }
 
@@ -524,20 +507,68 @@ final class TextInsertionService {
 #endif
     }
 
-#if !APPSTORE
-    /// Asks for permission to post keys to other apps (System & App Protection Override from
-    /// macOS 27.3). CoreGraphics may report a grant only after a restart, so the guide beside
-    /// System Settings offers one instead of waiting for it.
-    func requestKeystrokePostingPermission() {
-        guard requiresSeparateKeystrokePostingGrant else { return }
-        hasRequestedKeystrokePosting = true
-        guard !CGRequestPostEventAccess() else { return }
-        if let url = KeystrokePostingAccess.settingsURL {
-            NSWorkspace.shared.open(url)
+    /// Asks the frontmost app's Accessibility element whether TypeWhisper may control the app.
+    /// Under System & App Protection Override with chosen apps, `AXIsProcessTrusted()` is true
+    /// as soon as one app is chosen, and macOS silently drops a Cmd+V into any other app. The
+    /// app's element answers `kAXErrorAPIDisabled` there. For an app set to Ask First, the query
+    /// also brings up the system's alert, so the next insertion can paste (#2054).
+    func frontmostApplicationControl() -> FrontmostApplicationControl {
+        guard usesAppProtectionOverride else { return .allowed }
+        if let frontmostApplicationControlOverride {
+            return frontmostApplicationControlOverride()
         }
-        PermissionGuideController.shared.begin(kind: .keystrokePosting, isGranted: nil)
+        guard let application = NSWorkspace.shared.frontmostApplication,
+              application.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            return .allowed
+        }
+        let element = AXUIElementCreateApplication(application.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 0.5)
+        var focusedElement: AnyObject?
+        let error = AXUIElementCopyAttributeValue(
+            element,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedElement
+        )
+        return error == .apiDisabled ? .notAllowed(appName: application.localizedName) : .allowed
     }
-#endif
+
+    /// Whether to ask the frontmost app for its focused element after the system-wide element
+    /// failed. With chosen apps under System & App Protection Override, the system-wide element
+    /// answers `kAXErrorCannotComplete` even while a chosen app is in front (#2058).
+    nonisolated static func asksFrontmostApplication(
+        afterSystemWideError error: AXError,
+        usesAppProtectionOverride: Bool
+    ) -> Bool {
+        usesAppProtectionOverride && error == .cannotComplete
+    }
+
+    /// Reads the focused element through the system-wide element, and through the frontmost
+    /// app's element where `asksFrontmostApplication` says so.
+    private func copyFocusedUIElement(
+        from systemWide: AXUIElement,
+        messagingTimeout: Float? = nil,
+        into focusedElement: inout AnyObject?
+    ) -> AXError {
+        let error = AXUIElementCopyAttributeValue(
+            systemWide,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedElement
+        )
+        guard Self.asksFrontmostApplication(
+            afterSystemWideError: error,
+            usesAppProtectionOverride: usesAppProtectionOverride
+        ),
+        let processIdentifier = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            return error
+        }
+        let application = AXUIElementCreateApplication(processIdentifier)
+        applyMessagingTimeout(messagingTimeout, to: application)
+        return AXUIElementCopyAttributeValue(
+            application,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedElement
+        )
+    }
 
     func captureActiveApp() -> (name: String?, bundleId: String?, url: String?) {
         if let captureActiveAppOverride {
@@ -730,11 +761,7 @@ final class TextInsertionService {
         } else {
             let systemWide = AXUIElementCreateSystemWide()
             var focusedElement: AnyObject?
-            guard AXUIElementCopyAttributeValue(
-                systemWide,
-                kAXFocusedUIElementAttribute as CFString,
-                &focusedElement
-            ) == .success else {
+            guard copyFocusedUIElement(from: systemWide, into: &focusedElement) == .success else {
                 return nil
             }
             guard let focusedElement,
@@ -772,7 +799,11 @@ final class TextInsertionService {
         let systemWide = AXUIElementCreateSystemWide()
         applyMessagingTimeout(messagingTimeout, to: systemWide)
         var focusedElement: AnyObject?
-        switch AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedElement) {
+        switch copyFocusedUIElement(
+            from: systemWide,
+            messagingTimeout: messagingTimeout,
+            into: &focusedElement
+        ) {
         case .success:
             break
         case .noValue:
@@ -1680,6 +1711,7 @@ final class TextInsertionService {
         detectMissedTextField: Bool = false
     ) async throws -> InsertionResult {
         lastInsertionTiming = nil
+        Self.lastUncontrollableApplicationName = nil
         // Covers direct AX insertion too, so it cannot land before an earlier queued paste.
         try await settlePendingPaste()
         while isVerifyingAccessibilityInsertion {
@@ -1690,6 +1722,18 @@ final class TextInsertionService {
         guard isAccessibilityGranted else {
             // A cancelled insertion must not replace the clipboard or take over its restore.
             try Task.checkCancellation()
+            return copyTextForManualPaste(
+                text,
+                outputFormat: outputFormat,
+                deferredClipboardRestore: deferredClipboardRestore
+            )
+        }
+        // macOS 27.3 drops a Cmd+V into an app TypeWhisper may not control, and refuses the
+        // Accessibility write there too, so the text stays on the clipboard instead (#2054).
+        if case .notAllowed(let appName) = frontmostApplicationControl() {
+            try Task.checkCancellation()
+            logger.info("insertText copied text for manual paste: TypeWhisper may not control the frontmost app")
+            Self.lastUncontrollableApplicationName = appName
             return copyTextForManualPaste(
                 text,
                 outputFormat: outputFormat,
@@ -1718,10 +1762,7 @@ final class TextInsertionService {
         defer {
             if holdsAccessibilityVerification { isVerifyingAccessibilityInsertion = false }
         }
-        // Without permission to post keys (#2054), writing through Accessibility is the only way
-        // to insert the text, so it is tried even when the clipboard need not be preserved.
-        let canPaste = !isKeystrokePostingBlocked
-        if preserveClipboard || !canPaste, !requiresPasteboardInsertion, !prefersSyntheticPaste,
+        if preserveClipboard, !requiresPasteboardInsertion, !prefersSyntheticPaste,
            let focusedElement = getFocusedTextElement(),
            !isHiddenTextInputProxy(focusedElement),
            !processIgnoresAccessibilityInsertion(focusedElement, bundleIdentifier: bundleId) {
@@ -1748,17 +1789,6 @@ final class TextInsertionService {
 
         // A cancelled insertion must not paste text its AX write may have inserted already.
         try Task.checkCancellation()
-
-        // A Cmd+V that macOS would drop leaves the text on the clipboard for a manual paste
-        // instead, as without Accessibility (#1906).
-        guard canPaste else {
-            logger.info("insertText not posting Cmd+V: keystroke posting not granted")
-            return copyTextForManualPaste(
-                text,
-                outputFormat: outputFormat,
-                deferredClipboardRestore: deferredClipboardRestore
-            )
-        }
 
         let pasteboard = pasteboardProvider()
         // Resolve an earlier restore before touching the clipboard so this insertion never
@@ -1945,7 +1975,7 @@ final class TextInsertionService {
         let systemWide = AXUIElementCreateSystemWide()
 
         var focusedElement: AnyObject?
-        let result = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedElement)
+        let result = copyFocusedUIElement(from: systemWide, into: &focusedElement)
         guard result == .success, let element = focusedElement else {
             return nil
         }
@@ -2007,7 +2037,6 @@ final class TextInsertionService {
         let eventSource: CGEventSource? = nil
         let tapLocation: CGEventTapLocation = .cgSessionEventTap
 #else
-        guard !isKeystrokePostingBlocked else { return }
         let eventSource = CGEventSource(stateID: .combinedSessionState)
         let tapLocation: CGEventTapLocation = .cghidEventTap
 #endif
@@ -2035,8 +2064,6 @@ final class TextInsertionService {
         }
 #if APPSTORE
         guard isAccessibilityGranted else { return }
-#else
-        guard !isKeystrokePostingBlocked else { return }
 #endif
         let vKeyCode = virtualKeyCode(for: "v") ?? 0x09 // Fallback to QWERTY
         // Use nil source + .cgSessionEventTap for App Sandbox compatibility
@@ -2058,8 +2085,6 @@ final class TextInsertionService {
         }
 #if APPSTORE
         guard isAccessibilityGranted else { return }
-#else
-        guard !isKeystrokePostingBlocked else { return }
 #endif
         let cKeyCode = virtualKeyCode(for: "c") ?? 0x08 // Fallback to QWERTY
         let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: cKeyCode, keyDown: true)
@@ -2148,9 +2173,9 @@ final class TextInsertionService {
             }
             return CopiedTextSelection(text: text, deferredClipboardRestore: deferredRestore)
         }
-        // Without Accessibility or permission to post keys the copy never arrives, and an
-        // unrelated clipboard change could pass for the selection; do not wait for it.
-        guard canPostKeystrokes else { return nil }
+        // Without Accessibility, or in an app TypeWhisper may not control (#2054), the copy never
+        // arrives, and an unrelated clipboard change could pass for the selection; do not wait.
+        guard isAccessibilityGranted, frontmostApplicationControl() == .allowed else { return nil }
 
         let pasteboard = pasteboardProvider()
 

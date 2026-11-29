@@ -443,10 +443,9 @@ final class PromptPaletteHandler {
                     insertionOutcome = textInsertionService.insertTextAt(element: element, text: result)
                         ? .insertedViaAccessibility
                         : .failed
-                } else if Self.pastesWithoutFocusedElement || !textInsertionService.canPostKeystrokes {
+                } else if Self.pastesWithoutFocusedElement || !textInsertionService.isAccessibilityGranted {
                     // The sandbox cannot reach the focused element, so paste at the caret instead.
-                    // Without Accessibility or permission to post keys (#2054), this leaves the
-                    // text on the clipboard.
+                    // Without Accessibility, this leaves the text on the clipboard.
                     insertionOutcome = try await activateAndInsertText(
                         result,
                         bundleId: ctx.activeApp.bundleId,

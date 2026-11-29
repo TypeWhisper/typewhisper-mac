@@ -33,13 +33,27 @@ final class AccessibilityPermissionPaneTests: XCTestCase {
         XCTAssertTrue(AccessibilityPermissionPane.usesDeviceControlName(osVersion: macOS28))
     }
 
-    func testKeystrokePostingNeedsSeparateGrantFromMacOS27_3() {
+    func testAppProtectionOverrideStartsWithMacOS27_3() {
         let macOS27_2 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)
         let macOS27_3 = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
-        XCTAssertFalse(KeystrokePostingAccess.requiresSeparateGrant(osVersion: tahoe))
-        XCTAssertFalse(KeystrokePostingAccess.requiresSeparateGrant(osVersion: macOS27_2))
-        XCTAssertTrue(KeystrokePostingAccess.requiresSeparateGrant(osVersion: macOS27_3))
-        XCTAssertTrue(KeystrokePostingAccess.requiresSeparateGrant(osVersion: macOS28))
+        XCTAssertFalse(AppProtectionOverride.isActive(osVersion: tahoe))
+        XCTAssertFalse(AppProtectionOverride.isActive(osVersion: macOS27_2))
+        XCTAssertTrue(AppProtectionOverride.isActive(osVersion: macOS27_3))
+        XCTAssertTrue(AppProtectionOverride.isActive(osVersion: macOS28))
+    }
+
+    /// macOS 27.3 grants TypeWhisper under System & App Protection Override (#2054).
+    func testPaneNameOnMacOS27_3IsAppProtectionOverride() {
+        UserDefaults.standard.set("en", forKey: UserDefaultsKeys.preferredAppLanguage)
+        let macOS27_3 = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        XCTAssertEqual(
+            AccessibilityPermissionPane.localizedName(osVersion: macOS27_3),
+            "System & App Protection Override"
+        )
+        XCTAssertEqual(
+            AppProtectionOverride.notAllowedMessage(appName: "Stickies"),
+            "Copied to clipboard. Press \u{2318}V to paste, or allow TypeWhisper to control Stickies under \u{201C}System & App Protection Override\u{201D} to paste automatically."
+        )
     }
 
     func testTextSelectsVariantForOSVersion() {

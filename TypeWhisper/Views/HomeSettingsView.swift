@@ -468,9 +468,6 @@ struct HomeSettingsView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(AccessibilityPermissionPane.neededToPasteText())
             }
-            if dictation.needsKeystrokePostingPermission {
-                KeystrokePostingPermissionRow(dictation: dictation)
-            }
 #endif
         }
         .foregroundStyle(.red)
