@@ -1680,6 +1680,26 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertTrue(professionalPrompt.contains("Write the result in German (de)."))
     }
 
+    func testProfessionalToneLetsFineTuningChooseTheEmailLanguage() throws {
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(
+                settings: [WorkflowBehavior.writingToneSettingKey: "professional"],
+                fineTuning: "Write the email in English."
+            )
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(prompt.contains("Do not translate the email unless the fine-tuning asks for another language."))
+        XCTAssertFalse(prompt.contains("Never translate"))
+        XCTAssertFalse(prompt.contains("Write the result in German"))
+        XCTAssertTrue(prompt.contains("Detected source language: German (de)."))
+        XCTAssertTrue(prompt.contains("Fine-tuning:\nWrite the email in English."))
+    }
+
     func testWorkflowDraftStoresTheToneOnlyForEmailReply() {
         var draft = WorkflowDraft(template: .emailReply)
         XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
