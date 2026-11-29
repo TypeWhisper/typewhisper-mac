@@ -1648,6 +1648,17 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertFalse(prompt.contains("Write the result in German"))
     }
 
+    func testEmailReplyPromptDoesNotInventAnEmailForContentlessDictation() throws {
+        // A test dictation such as "Test" once came back as a made-up email about self-care.
+        let workflow = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt())
+
+        XCTAssertTrue(prompt.contains(
+            "If the dictated text holds no message to send (for example only a test word such as \"Test\"), do not invent a topic or content"
+        ))
+    }
+
     func testTranslationAndCustomPromptsOnlyNameTheSourceLanguage() throws {
         let translation = Workflow(name: "Translate", template: .translation, trigger: .manual())
         let custom = Workflow(
