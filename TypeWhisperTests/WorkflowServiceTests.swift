@@ -1655,7 +1655,7 @@ final class WorkflowServiceTests: XCTestCase {
         let prompt = try XCTUnwrap(workflow.systemPrompt())
 
         XCTAssertTrue(prompt.contains(
-            "If the dictated text holds no message to send (for example only a test word such as \"Test\"), do not invent a topic or content"
+            "If the dictated text holds no message to send (for example only a test word such as \"Test\"), do not invent a topic, recipient, or content"
         ))
     }
 
