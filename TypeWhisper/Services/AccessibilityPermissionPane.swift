@@ -30,7 +30,7 @@ enum AccessibilityPermissionPane {
     static func localizedName(
         osVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) -> String {
-        if AppProtectionOverride.isActive(osVersion: osVersion) {
+        if AppProtectionOverride.appliesToThisEdition(osVersion: osVersion) {
             return AppProtectionOverride.localizedName()
         }
         return text(
@@ -98,6 +98,19 @@ enum AppProtectionOverride {
         let introduced = introducedVersion
         return (osVersion.majorVersion, osVersion.minorVersion, osVersion.patchVersion)
             >= (introduced.majorVersion, introduced.minorVersion, introduced.patchVersion)
+    }
+
+    /// Whether this edition is granted under System & App Protection Override. The App Store
+    /// edition keeps its PostEvent flow (`AppStoreInputAccess`), which needs
+    /// `CGPreflightPostEventAccess()` and so the full grant, until that is measured on 27.3.
+    static func appliesToThisEdition(
+        osVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) -> Bool {
+#if APPSTORE
+        false
+#else
+        isActive(osVersion: osVersion)
+#endif
     }
 
     /// The list name in System Settings > Privacy & Security.

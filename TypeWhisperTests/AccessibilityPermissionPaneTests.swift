@@ -42,6 +42,7 @@ final class AccessibilityPermissionPaneTests: XCTestCase {
         XCTAssertTrue(AppProtectionOverride.isActive(osVersion: macOS28))
     }
 
+#if !APPSTORE
     /// macOS 27.3 grants TypeWhisper under System & App Protection Override (#2054).
     func testPaneNameOnMacOS27_3IsAppProtectionOverride() {
         UserDefaults.standard.set("en", forKey: UserDefaultsKeys.preferredAppLanguage)
@@ -55,6 +56,7 @@ final class AccessibilityPermissionPaneTests: XCTestCase {
             "Copied to clipboard. Press \u{2318}V to paste, or allow TypeWhisper to control Stickies under \u{201C}System & App Protection Override\u{201D} to paste automatically."
         )
     }
+#endif
 
     func testTextSelectsVariantForOSVersion() {
         XCTAssertEqual(

@@ -308,7 +308,7 @@ final class PermissionGuideModel: ObservableObject {
     }
 
     var title: String {
-        if kind == .accessibility, AppProtectionOverride.isActive() {
+        if kind == .accessibility, AppProtectionOverride.appliesToThisEdition() {
             return localizedAppText(
                 "Add \(appName)",
                 de: "\(appName) hinzuf\u{00FC}gen",
@@ -328,7 +328,7 @@ final class PermissionGuideModel: ObservableObject {
 
     var instruction: String {
         let list = kind.listName
-        if kind == .accessibility, AppProtectionOverride.isActive() {
+        if kind == .accessibility, AppProtectionOverride.appliesToThisEdition() {
             // macOS 27.3 lists no switch: the user adds the app, then chooses what it may control.
             return localizedAppText(
                 "In \u{201C}\(list)\u{201D}, click + and add \(appName). Then choose the apps you dictate into.",
