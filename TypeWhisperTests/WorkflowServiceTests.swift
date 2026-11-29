@@ -1710,7 +1710,7 @@ final class WorkflowServiceTests: XCTestCase {
 
         let prompt = try XCTUnwrap(workflow.systemPrompt())
 
-        XCTAssertTrue(prompt.contains("Address only people named in the dictated text or in the screen context"))
+        XCTAssertTrue(prompt.contains("Use only names that appear in the dictated text or in the screen context"))
         XCTAssertTrue(prompt.contains("unless the fine-tuning asks for another form of address"))
     }
 
