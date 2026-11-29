@@ -17,6 +17,11 @@ enum WorkflowTemplate: String, CaseIterable, Codable, Sendable {
         allCases.map(\.definition)
     }
 
+    /// Templates whose editor offers a writing tone (iOS offers it for email, message and note).
+    var supportsWritingTone: Bool {
+        self == .emailReply
+    }
+
     var definition: WorkflowTemplateDefinition {
         switch self {
         case .dictation:
@@ -144,6 +149,81 @@ enum WorkflowTranslationProcessor: String, CaseIterable, Codable, Sendable {
             localizedAppText("Apple Translate (On-Device)", de: "Apple Translate (On-Device)")
         case .llmPrompt:
             localizedAppText("LLM Prompt", de: "LLM-Prompt")
+        }
+    }
+}
+
+/// The writing style of an Email Reply workflow, as on iOS. Stored in the behavior
+/// settings under `WorkflowBehavior.writingToneSettingKey`; `automatic` stores nothing.
+enum WorkflowWritingTone: String, CaseIterable, Codable, Sendable {
+    case automatic
+    case casual
+    case friendly
+    case professional
+
+    var label: String {
+        switch self {
+        case .automatic:
+            localizedAppText("Automatic", de: "Automatisch", ja: "自動", zh: "自动", es: "Automático")
+        case .casual:
+            localizedAppText("Casual", de: "Locker", ja: "カジュアル", zh: "随意", es: "Informal")
+        case .friendly:
+            localizedAppText("Friendly", de: "Freundlich", ja: "フレンドリー", zh: "友好", es: "Amable")
+        case .professional:
+            localizedAppText("Professional", de: "Professionell", ja: "ビジネス", zh: "专业", es: "Profesional")
+        }
+    }
+
+    /// A short sample of the tone for the editor.
+    var example: String {
+        switch self {
+        case .automatic:
+            localizedAppText(
+                "Matches the formality of your dictation.",
+                de: "Passt sich der Förmlichkeit deines Diktats an.",
+                ja: "ディクテーションの丁寧さに合わせます。",
+                zh: "与你口述内容的正式程度保持一致。",
+                es: "Se ajusta a la formalidad de tu dictado."
+            )
+        case .casual:
+            localizedAppText(
+                "Hey Alex, I’ll be there Friday around 6!",
+                de: "Hey Alex, bin Freitag gegen 18 Uhr da!",
+                ja: "やあアレックス、金曜は6時ごろ行くね！",
+                zh: "嘿 Alex，周五 6 点左右到！",
+                es: "¡Ey, Alex! Estaré allí el viernes sobre las 18:00."
+            )
+        case .friendly:
+            localizedAppText(
+                "Hi Alex, I’m looking forward to Friday. I’ll be there around 6.",
+                de: "Hi Alex, ich freue mich auf Freitag. Ich bin gegen 18 Uhr da.",
+                ja: "アレックスさん、金曜日を楽しみにしています。6時ごろに行きます。",
+                zh: "Alex 你好，很期待周五见面。我大约 6 点到。",
+                es: "Hola, Alex. Tengo muchas ganas de que llegue el viernes. Estaré allí sobre las 18:00."
+            )
+        case .professional:
+            localizedAppText(
+                "Hello Alex, I expect to arrive Friday at 6:00 p.m.",
+                de: "Guten Tag Alex, ich werde am Freitag voraussichtlich um 18 Uhr eintreffen.",
+                ja: "アレックス様、金曜日の18時に到着する予定です。",
+                zh: "Alex 您好，我预计周五下午 6 点到达。",
+                es: "Buenos días, Alex. Preveo llegar el viernes a las 18:00."
+            )
+        }
+    }
+
+    /// English prompt text, taken from the iOS app's writing tones. Part of the model
+    /// contract, so it is not localized.
+    var promptInstruction: String? {
+        switch self {
+        case .automatic:
+            nil
+        case .casual:
+            "Use a casual, relaxed tone with natural everyday wording. Avoid stiff business language, but preserve all facts."
+        case .friendly:
+            "Use a warm, friendly, and approachable tone without becoming overly familiar or adding facts. Make the warmth visible in the wording: replace slang or a blunt opener with a natural friendly greeting when the source supports a greeting."
+        case .professional:
+            "Use a clear, polished professional tone. Rewrite slang, casual openers, fragments, and overly familiar phrasing as courteous, grammatically complete business language. Replace casual invitations, such as a “let’s” phrase in any language, with a polite proposal or request. If the source contains a casual greeting such as “hey” or “yo”, replace it with an appropriate professional greeting in the source language. Preserve every named recipient in that greeting; never replace a named person with a generic salutation such as “Dear Sir or Madam” or its equivalent in the source language. When the source provides only a first name and no supported title or surname, address that person directly by name instead of inventing an honorific. Never translate the email. Preserve every fact, but do not invent a recipient, relationship, title, or level of formality that the source does not support. Avoid bureaucratic or stiff wording."
         }
     }
 }
@@ -347,6 +427,7 @@ struct WorkflowBehavior: Codable, Equatable, Sendable {
     static let translationProcessorSettingKey = "translationProcessor"
     static let targetLanguageSettingKey = "targetLanguage"
     static let inputLanguageSettingKey = "inputLanguage"
+    static let writingToneSettingKey = "writingTone"
 
     var settings: [String: String]
     var fineTuning: String
@@ -820,6 +901,13 @@ extension Workflow {
         template == .translation && translationProcessor == .appleTranslate
     }
 
+    /// The writing tone of an Email Reply workflow; `automatic` for every other template.
+    var writingTone: WorkflowWritingTone {
+        guard template.supportsWritingTone else { return .automatic }
+        let rawValue = behavior.settings[WorkflowBehavior.writingToneSettingKey]
+        return rawValue.flatMap(WorkflowWritingTone.init(rawValue:)) ?? .automatic
+    }
+
     /// Inline Commands is a dictation-workflow behavior: a single LLM pass that
     /// detects and applies a spoken transformation instruction in the dictated
     /// text. Transformed templates keep their own prompt with the input boundary
@@ -928,9 +1016,12 @@ extension Workflow {
             \(inputBoundaryInstruction)\(languageHint)\(settingsInstruction)\(fineTuningInstruction)\(outputInstruction)
             """
         case .emailReply:
+            let toneInstruction = writingTone.promptInstruction.map { "\nTone:\n\($0)" } ?? ""
+            // A chosen tone replaces the formality the speaker implies.
+            let formality = toneInstruction.isEmpty ? ", and match the formality the speaker implies" : ""
             return """
-            Turn the dictated text into a complete reply email, written in the same language as the dictated text unless instructed otherwise. If the speaker describes what to tell someone (for example "tell Tom that ..." or "reply to Ms. Lee ..."), write the email directly to that person. Start with an appropriate greeting, end with a closing phrase without a name or signature, and match the formality the speaker implies. Do not add a subject line, placeholders such as [Name], or facts that are not in the dictated text. Return only the email body.
-            \(inputBoundaryInstruction)\(languageHint)\(settingsInstruction)\(fineTuningInstruction)\(outputInstruction)
+            Turn the dictated text into a complete reply email, written in the same language as the dictated text unless instructed otherwise. If the speaker describes what to tell someone (for example "tell Tom that ..." or "reply to Ms. Lee ..."), write the email directly to that person. Start with an appropriate greeting, end with a closing phrase without a name or signature\(formality). Do not add a subject line, placeholders such as [Name], or facts that are not in the dictated text. Return only the email body.
+            \(inputBoundaryInstruction)\(languageHint)\(toneInstruction)\(settingsInstruction)\(fineTuningInstruction)\(outputInstruction)
             """
         case .meetingNotes:
             return """
@@ -988,7 +1079,10 @@ extension Workflow {
     private func workflowSettingsInstruction(for settings: [String: String]) -> String {
         let relevantSettings = settings
             .filter { key, value in
-                !["instruction", "goal", "prompt", "targetLanguage", "target", WorkflowBehavior.inputLanguageSettingKey].contains(key)
+                ![
+                    "instruction", "goal", "prompt", "targetLanguage", "target",
+                    WorkflowBehavior.inputLanguageSettingKey, WorkflowBehavior.writingToneSettingKey
+                ].contains(key)
                 && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }

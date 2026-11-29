@@ -1648,6 +1648,41 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertFalse(prompt.contains("Write the result in German"))
     }
 
+    func testEmailReplyToneReplacesTheImpliedFormality() throws {
+        let automatic = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        let professional = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: [WorkflowBehavior.writingToneSettingKey: "professional"])
+        )
+
+        let automaticPrompt = try XCTUnwrap(automatic.systemPrompt(detectedLanguage: "de"))
+        let professionalPrompt = try XCTUnwrap(professional.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(automaticPrompt.contains("match the formality the speaker implies"))
+        XCTAssertFalse(automaticPrompt.contains("\nTone:\n"))
+        XCTAssertFalse(professionalPrompt.contains("match the formality the speaker implies"))
+        XCTAssertTrue(professionalPrompt.contains("\nTone:\nUse a clear, polished professional tone."))
+        // The tone is no free-text setting: no settings list, and the result keeps the dictation's language.
+        XCTAssertFalse(professionalPrompt.contains("Additional workflow settings"))
+        XCTAssertTrue(professionalPrompt.contains("Write the result in German (de)."))
+    }
+
+    func testWorkflowDraftStoresTheToneOnlyForEmailReply() {
+        var draft = WorkflowDraft(template: .emailReply)
+        XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
+
+        draft.writingTone = .casual
+        let behavior = draft.resolvedBehavior()
+        XCTAssertEqual(behavior.settings[WorkflowBehavior.writingToneSettingKey], "casual")
+        let saved = Workflow(name: "Email", template: .emailReply, trigger: .manual(), behavior: behavior)
+        XCTAssertEqual(WorkflowDraft(saved).writingTone, .casual)
+
+        draft.template = .summary
+        XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
+    }
+
     func testTranslationAndCustomPromptsOnlyNameTheSourceLanguage() throws {
         let translation = Workflow(name: "Translate", template: .translation, trigger: .manual())
         let custom = Workflow(
