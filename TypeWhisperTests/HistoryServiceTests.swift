@@ -464,6 +464,77 @@ final class HistoryServiceTests: XCTestCase {
         )
     }
 
+    /// The entry keeps its dictation's times and shows them while the dictated text is in use.
+    @MainActor
+    func testDictationTimingIsStoredAndHiddenAfterAnotherRunIsChosen() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let service = HistoryService(appSupportDirectory: appSupportDirectory)
+        let id = UUID()
+        let timing = HistoryDictationTiming(stopToTranscriptSeconds: 0.6, workflowSeconds: 1.1)
+
+        service.addRecord(
+            id: id, rawText: "raw", finalText: "final", appName: nil, appBundleIdentifier: nil,
+            durationSeconds: 4, language: "en", engineUsed: "test", audioFileName: nil,
+            dictationTiming: timing
+        )
+
+        let record = try XCTUnwrap(service.record(withID: id))
+        XCTAssertEqual(record.dictationTimingForActiveText, timing)
+        record.activeTranscriptionVersionID = UUID()
+        XCTAssertNil(record.dictationTimingForActiveText)
+        XCTAssertEqual(record.dictationTiming, timing)
+    }
+
+    /// Text another device synchronized did not come from this Mac's dictation, so its times
+    /// stop showing for it. A saved original keeps them for the comparison; an echo keeps them.
+    @MainActor
+    func testDictationTimingIsHiddenWhenSynchronizedTextReplacesTheDictation() throws {
+        for keepsSavedOriginal in [false, true] {
+            let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+            defer { TestSupport.remove(appSupportDirectory) }
+            let suiteName = "HistoryDictationTimingSync-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            let preferences = HistorySyncPreferences(defaults: defaults)
+            preferences.isEnabled = true
+            let service = HistoryService(appSupportDirectory: appSupportDirectory, historySyncPreferences: preferences)
+            let id = UUID()
+            let timing = HistoryDictationTiming(stopToTranscriptSeconds: 0.6, workflowSeconds: 1.1)
+            service.addRecord(
+                id: id, rawText: "raw", finalText: "final", appName: nil, appBundleIdentifier: nil,
+                durationSeconds: 4, language: "en", engineUsed: "test", audioFileName: nil,
+                dictationTiming: timing
+            )
+            let record = try XCTUnwrap(service.record(withID: id))
+            if keepsSavedOriginal {
+                try service.appendTranscriptionVersion(
+                    HistoryTranscriptionVersion(rawText: "other raw", finalText: "other final", engineID: "other"),
+                    to: record, expected: .capture(record)
+                )
+            }
+            // Alignment added after the dictation leaves its text, and so its times, in place.
+            record.timedTextGranularityRaw = TimedTextGranularity.word.rawValue
+            XCTAssertEqual(record.dictationTimingForActiveText, timing)
+
+            let echo = try XCTUnwrap(service.userDataSyncHistoryRecords().first).content
+            try service.applyUserDataSyncMutations([.upsertHistoryContent(echo)])
+            XCTAssertEqual(record.dictationTimingForActiveText, timing)
+
+            try service.applyUserDataSyncMutations([.upsertHistoryContent(UserDataSyncHistoryContentV1(
+                recordID: id, createdAt: echo.createdAt, updatedAt: echo.updatedAt.addingTimeInterval(60),
+                originDeviceID: echo.originDeviceID, originPlatform: echo.originPlatform, source: echo.source,
+                processingState: echo.processingState, rawTranscript: "raw", finalText: "edited on iPhone",
+                durationSeconds: echo.durationSeconds, detectedLanguage: echo.detectedLanguage,
+                engineDisplayName: echo.engineDisplayName
+            ))])
+
+            XCTAssertEqual(record.finalText, "edited on iPhone")
+            XCTAssertNil(record.dictationTimingForActiveText)
+            XCTAssertEqual(record.dictationTiming, keepsSavedOriginal ? timing : nil)
+        }
+    }
+
     @MainActor
     func testDiscardedAudioFileIsNotLeftBehindByABackgroundWrite() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -990,6 +1061,151 @@ final class HistoryServiceTests: XCTestCase {
         XCTAssertEqual(payload["rawText"] as? String, "Original text")
         XCTAssertEqual(payload["finalText"] as? String, "Corrected text")
         XCTAssertEqual(payload["pipelineSteps"] as? [String], ["Cleanup"])
+    }
+
+    /// A search index follows History through these changes, so each one names its records.
+    @MainActor
+    func testChangesNameTheRecordsThatWereAddedChangedAndRemoved() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let service = HistoryService(appSupportDirectory: appSupportDirectory)
+        var changes: [HistoryRecordChange] = []
+        let observation = service.changes.sink { changes.append($0) }
+        defer { observation.cancel() }
+        func take() -> [HistoryRecordChange] {
+            defer { changes = [] }
+            return changes
+        }
+
+        let dictationID = UUID()
+        XCTAssertTrue(service.addRecord(
+            id: dictationID, rawText: "Hello", finalText: "Hello", appName: "Notes",
+            appBundleIdentifier: "com.apple.Notes", durationSeconds: 1, language: "en", engineUsed: "test"
+        ))
+        XCTAssertEqual(take(), [.upserted([dictationID])])
+
+        service.updateRecord(try XCTUnwrap(service.record(withID: dictationID)), finalText: "Hello there")
+        XCTAssertEqual(take(), [.upserted([dictationID])])
+
+        let meetingID = UUID()
+        XCTAssertTrue(service.addSpeakerRecord(
+            id: meetingID, text: "Good morning. Fine.", title: "Meeting", source: .recorder,
+            durationSeconds: 3, language: "en", engineUsed: "test", timedText: [], granularity: .segment
+        ))
+        XCTAssertEqual(take(), [.upserted([meetingID])])
+
+        // The detection state alone changes nothing a search could find.
+        service.setSpeakerTranscriptState(.failed, forRecordID: meetingID)
+        XCTAssertEqual(take(), [])
+
+        let transcript = SpeakerTranscript(source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: "Good morning.", start: 0, end: 2, speakerID: "S1"),
+            SpeakerTranscriptSegment(text: "Fine.", start: 2, end: 3, speakerID: "S2"),
+        ])
+        XCTAssertTrue(service.storeSpeakerTranscript(transcript, forRecordID: meetingID))
+        XCTAssertEqual(take(), [.upserted([meetingID])])
+        service.setSpeakerName("Anna", for: "S1", inRecordID: meetingID)
+        XCTAssertEqual(take(), [.upserted([meetingID])])
+
+        // Another device changes one record and deletes the other.
+        try service.applyUserDataSyncMutations([
+            .upsertHistoryContent(UserDataSyncHistoryContentV1(
+                recordID: meetingID,
+                createdAt: Date(),
+                updatedAt: Date().addingTimeInterval(60),
+                originDeviceID: "other-mac",
+                originPlatform: "macOS",
+                source: RecordingSource.recorder.rawValue,
+                processingState: RecordingProcessingState.ready.rawValue,
+                rawTranscript: "Good morning. Fine.",
+                finalText: "Good morning. Fine, thanks.",
+                durationSeconds: 3,
+                detectedLanguage: "en",
+                engineDisplayName: "test"
+            )),
+            .deleteHistory(recordID: dictationID),
+        ])
+        XCTAssertEqual(take(), [.upserted([meetingID]), .removed([dictationID])])
+
+        XCTAssertTrue(service.deleteRecord(withID: meetingID))
+        XCTAssertEqual(take(), [.removed([meetingID])])
+
+        XCTAssertTrue(service.addRecord(
+            rawText: "One more", finalText: "One more", appName: nil,
+            appBundleIdentifier: nil, durationSeconds: 1, language: nil, engineUsed: "test"
+        ))
+        _ = take()
+        XCTAssertTrue(service.clearAll())
+        XCTAssertEqual(take(), [.cleared])
+    }
+
+    @MainActor
+    func testRecorderTranscriptIsSavedOnceAndGetsTheTextOfALaterTranscription() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let service = HistoryService(appSupportDirectory: appSupportDirectory)
+        let recordingID = UUID()
+        let recordedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        func transcript(_ text: String) -> RecorderTranscript {
+            RecorderTranscript(
+                recordingID: recordingID,
+                text: text,
+                title: "Weekly sync",
+                recordedAt: recordedAt,
+                durationSeconds: 90,
+                language: "en",
+                engineUsed: "test"
+            )
+        }
+
+        let id = try XCTUnwrap(service.saveRecorderTranscript(transcript("First pass.")))
+        XCTAssertEqual(service.saveRecorderTranscript(transcript("Second pass.")), id)
+
+        let record = try XCTUnwrap(service.record(forRecorderRecordingID: recordingID))
+        XCTAssertEqual(record.id, id)
+        XCTAssertEqual(record.rawText, "Second pass.")
+        XCTAssertEqual(record.finalText, "Second pass.")
+        XCTAssertEqual(record.source, .recorder)
+        XCTAssertEqual(record.appName, "Weekly sync")
+        XCTAssertEqual(record.timestamp, recordedAt)
+        XCTAssertNil(record.audioFileName)
+        XCTAssertNil(record.speakerTranscriptState)
+
+        // The import of earlier recordings adds only recordings without a record.
+        let earlier = RecorderTranscript(
+            recordingID: UUID(), text: "Earlier recording.", title: "Old", recordedAt: nil, durationSeconds: 5
+        )
+        XCTAssertEqual(service.importRecorderTranscripts([transcript("Imported text."), earlier, earlier]), 1)
+        XCTAssertEqual(try service.record(forRecorderRecordingID: recordingID)?.finalText, "Second pass.")
+        XCTAssertEqual(try service.record(forRecorderRecordingID: earlier.recordingID)?.engineUsed, "unknown")
+    }
+
+    /// Issue #2024: a Recorder recording saved as text only counts as audio while the
+    /// Recorder's folder holds its file.
+    @MainActor
+    func testRecorderRecordCountsAsAudioWhileItsFileIsThere() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let service = HistoryService(appSupportDirectory: appSupportDirectory)
+        let recordingID = UUID()
+        let id = try XCTUnwrap(service.saveRecorderTranscript(RecorderTranscript(
+            recordingID: recordingID, text: "Weekly sync notes.", title: "Weekly sync",
+            recordedAt: nil, durationSeconds: 90
+        )))
+        let withAudio = HistoryQuery(collection: .withAudio)
+        func audioRecordIDs() -> [UUID] {
+            service.fetchPage(query: withAudio, offset: 0, limit: 10).records.map(\.id)
+        }
+
+        XCTAssertEqual(audioRecordIDs(), [id])
+        XCTAssertEqual(service.facets(currentDeviceID: nil).audioCount, 1)
+
+        service.updateRecorderAudioAvailability(recordingIDs: [])
+        XCTAssertEqual(audioRecordIDs(), [])
+        XCTAssertEqual(service.facets(currentDeviceID: nil).audioCount, 0)
+
+        service.updateRecorderAudioAvailability(recordingIDs: [recordingID])
+        XCTAssertEqual(audioRecordIDs(), [id])
     }
 
     /// Issue #1558: editing a speaker paragraph changes `finalText` like any other text edit.

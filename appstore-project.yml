@@ -27,23 +27,27 @@ fileGroups:
 packages:
   TypeWhisperPluginSDK:
     path: TypeWhisperPluginSDK
+  TypeWhisperModuleKit:
+    path: Packages/TypeWhisperModuleKit
+  TypeWhisperModules:
+    path: Packages/TypeWhisperModules
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit.git
     revision: 80d96762fa727f816ffceab76a6529cd12c2726f
   MLXAudio:
     url: https://github.com/TypeWhisper/mlx-audio-swift.git
-    revision: 1fb13b441c1ad8aae4a23f6a2223e03e5e5b1738
+    revision: 2f019d8ec7b603dcff0257a879322a64e60576a0
   MLXSwiftLM:
     url: https://github.com/ml-explore/mlx-swift-lm.git
     exactVersion: 3.31.4
   SwiftTransformers:
     url: https://github.com/huggingface/swift-transformers.git
-    exactVersion: 1.3.4
+    exactVersion: 1.4.0
   SwiftHuggingFace:
     url: https://github.com/huggingface/swift-huggingface.git
     exactVersion: 0.10.1
   ONNXRuntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager.git
+    url: https://github.com/TypeWhisper/onnxruntime-swift-package-manager.git
     exactVersion: 1.24.2
   MCP:
     url: https://github.com/modelcontextprotocol/swift-sdk.git
@@ -114,7 +118,9 @@ targets:
           - Views/PostUpdateLicensePromptView.swift
           - Views/WelcomeSheet.swift
       - path: TypeWhisperWidgetShared/WidgetData.swift
+      - path: TypeWhisperSafariExtension/SafariExtensionConnection.swift
       - path: TypeWhisperICloudBridge/PremiumICloudBridgeShared.swift
+      - path: TypeWhisperICloudBridge/SharedAPIKeyKeychain.swift
       - path: AppStore/Sources
       - path: AppStore/Resources/AppStorePluginCatalog.json
         buildPhase: resources
@@ -122,6 +128,8 @@ targets:
       - package: TypeWhisperPluginSDK
         product: TypeWhisperPluginSDK
         embed: true
+      - package: TypeWhisperModuleKit
+      - package: TypeWhisperModules
       # Embedded for the ONNX plugins; the app itself does not link it.
       - target: TypeWhisperONNXRuntime
         embed: true
@@ -129,6 +137,8 @@ targets:
       - target: TypeWhisperWidgetExtension
         embed: true
       - target: TypeWhisperTranscribeAction
+        embed: true
+      - target: TypeWhisperSafariExtension
         embed: true
       - target: AssemblyAIPlugin
         embed: true
@@ -628,6 +638,59 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
         SWIFT_EMIT_LOC_STRINGS: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+          - "@executable_path/../../../../Frameworks"
+
+  TypeWhisperSafariExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: TypeWhisperSafariExtension
+        excludes:
+          - Info.plist
+          - TypeWhisperSafariExtension.entitlements
+          - SOURCE
+          - Resources
+      # The web extension's top-level files and folders, as scripts/sync_safari_extension.sh lists them.
+      - path: TypeWhisperSafariExtension/Resources/_locales
+        type: folder
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/api.js
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/background.js
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/content
+        type: folder
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/context.js
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/icons
+        type: folder
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/manifest.json
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/mic-setting.js
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/popup
+        type: folder
+        buildPhase: resources
+      - path: TypeWhisperSafariExtension/Resources/settings.js
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: TypeWhisperSafariExtension
+        PRODUCT_BUNDLE_IDENTIFIER: $(TYPEWHISPER_APPSTORE_BUNDLE_ID).safari-extension
+        PROVISIONING_PROFILE_SPECIFIER: "$(TW_APPSTORE_SAFARI_PROFILE)"
+        INFOPLIST_FILE: TypeWhisperSafariExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: TypeWhisperSafariExtension/TypeWhisperSafariExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_STRICT_CONCURRENCY: targeted
         SKIP_INSTALL: YES
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"

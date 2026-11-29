@@ -1068,7 +1068,7 @@ struct PluginSettingsView: View {
             .disabled(!modelManager.canPrepareForTranscription(engine))
             .help(localizedAppText(
                 "Use this plugin for dictation. Set it up first if the button is disabled.",
-                de: "Dieses Plugin für das Diktat verwenden. Richte es zuerst ein, falls der Button deaktiviert ist.",
+                de: "Verwende dieses Plugin fürs Diktat. Richte es zuerst ein, falls der Button deaktiviert ist.",
                 ja: "このプラグインを音声入力に使用します。ボタンが無効な場合は先に設定してください。"
             ))
         }
@@ -1637,7 +1637,7 @@ struct PluginSettingsView: View {
         Task {
             let result = await registryService.updateAllAvailablePlugins()
             if result.shouldRelaunch {
-                ApplicationRelauncher.relaunch()
+                ApplicationRelauncher.relaunch(reopening: .integrations)
             } else if !result.failures.isEmpty {
                 bulkUpdateFailures = result.failures
             }
@@ -1739,6 +1739,7 @@ private let typeWhisperAddonSlugsByPluginID: [String: String] = [
     "com.typewhisper.script": "script-runner",
     "com.typewhisper.smallest-pulse": "smallest-pulse",
     "com.typewhisper.soniox": "soniox",
+    "com.typewhisper.sov-transcribe": "sov-transcribe",
     "com.typewhisper.speechanalyzer": "apple-speech",
     "com.typewhisper.speechmatics": "speechmatics",
     "com.typewhisper.tts.supertonic": "supertonic",

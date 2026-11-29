@@ -207,7 +207,9 @@ final class TextInsertionService {
 
     private let browserURLResolver: BrowserURLResolver
     private let chromiumAccessibilityObservationController: ChromiumAccessibilityObservationController
-    private let syntheticPastePreferredBundleIdentifiers: Set<String> = [
+    /// Terminals get a paste instead of an accessibility write, and an unchanged field after the
+    /// paste does not count as a missed text field. Settings let users add more (#1974).
+    static let builtInTerminalBundleIdentifiers: [String] = [
         "com.apple.Terminal",
         "com.googlecode.iterm2",
         "com.github.wez.wezterm",
@@ -216,7 +218,10 @@ final class TextInsertionService {
         "dev.warp.Warp-Preview",
         "dev.warp.WarpPreview",
         "com.mitchellh.ghostty",
-        "com.cmuxterm.app"
+        "com.cmuxterm.app",
+        // agterm shows an always-empty text area whose value and selected text are settable and
+        // insert at the cursor, so an accessibility write that it applies looks ignored (#1974).
+        "com.umputun.agterm"
     ]
     private static let geckoBundleIdentifiers =
         SupportedMeetingBrowser.reminderOnlyBundleIdentifiers.union([
@@ -272,6 +277,9 @@ final class TextInsertionService {
     var copySimulatorOverride: (() -> Void)?
     var returnSimulatorOverride: (() -> Void)?
     var captureActiveAppOverride: (() -> (name: String?, bundleId: String?, url: String?))?
+    var terminalAppBundleIdentifiersProvider: () -> [String] = {
+        UserDefaults.standard.stringArray(forKey: UserDefaultsKeys.terminalAppBundleIdentifiers) ?? []
+    }
     var selectedTextOverride: (() -> String?)?
     var textSelectionViaCopyOverride: (() -> String?)?
     var pasteVerificationAttempts = 10
@@ -351,11 +359,9 @@ final class TextInsertionService {
     enum InsertionResult: Equatable {
         case insertedViaAccessibility
         case pasted(verification: PasteVerification)
-#if APPSTORE
         /// The text was left on the clipboard for a manual paste because the app may not post
         /// keyboard events.
         case copiedToClipboard
-#endif
 
         /// A readable native field stayed unchanged. Web input proxies may consume a paste
         /// without retaining its text, so their unchanged state does not prove a failure.
@@ -404,24 +410,40 @@ final class TextInsertionService {
         /// Web editors and terminal input proxies can consume a paste without retaining it here.
         case webContentUnchanged = "web-content-unchanged"
         /// A native field that takes a new value but no text at the caret, such as a terminal
-        /// that forwards input to a shell and shows it only once the shell echoes it.
+        /// that forwards input to a shell and shows it only once the shell echoes it, or any field
+        /// of a known terminal app.
         case inputProxyUnchanged = "input-proxy-unchanged"
         /// Accessibility could inspect the focused app, and no text element was focused.
         case noFocusedTextElement = "no-focused-text-element"
     }
 
     enum TextInsertionError: LocalizedError {
-        case accessibilityNotGranted
         case pasteFailed(String)
 
         var errorDescription: String? {
             switch self {
-            case .accessibilityNotGranted:
-                AccessibilityPermissionPane.enableInSystemSettingsText()
             case .pasteFailed(let detail):
                 "Failed to paste text: \(detail)"
             }
         }
+    }
+
+    /// Feedback after `insertText` returned `.copiedToClipboard`.
+    static var manualPasteMessage: String {
+#if APPSTORE
+        AppStoreInputAccess.manualPasteMessage
+#else
+        AccessibilityPermissionPane.manualPasteMessage()
+#endif
+    }
+
+    /// Whether granting a permission would let TypeWhisper paste instead of copying.
+    static var canEnableAutomaticPaste: Bool {
+#if APPSTORE
+        AppStoreInputAccess.isAutoPasteEnabled
+#else
+        true
+#endif
     }
 
     var isAccessibilityGranted: Bool {
@@ -454,6 +476,10 @@ final class TextInsertionService {
         // Also open System Settings directly (prompt alone may not work in sandbox)
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
+        }
+        guard !isAccessibilityGranted else { return }
+        PermissionGuideController.shared.begin(kind: .accessibility) { [weak self] in
+            self?.isAccessibilityGranted ?? false
         }
 #endif
     }
@@ -548,6 +574,9 @@ final class TextInsertionService {
         /// query failed, could not run (for example without access to other apps), or the app
         /// hid its focused element.
         fileprivate let noTextElementFocused: Bool
+        /// The app is a terminal: it sends a paste to the shell, so its field shows the text only
+        /// once the shell echoes it, or never if the field stays empty.
+        fileprivate let forwardsPasteToShell: Bool
 
         /// Readable fields can confirm a paste even when an unchanged value cannot prove a miss.
         /// Keep awaiting that positive evidence so callers can safely record undo snapshots.
@@ -705,11 +734,19 @@ final class TextInsertionService {
         if isLiveFieldTextRole(element) {
             return (element, true)
         }
-        if let descendant = findEditableTextDescendant(of: element, messagingTimeout: messagingTimeout) {
+        let descendantSearch = findEditableTextDescendant(of: element, messagingTimeout: messagingTimeout)
+        if let descendant = descendantSearch.element {
             return (descendant, true)
         }
+        let liesInEditableWebContent = axElementAttribute("AXEditableAncestor" as CFString, from: element) != nil
+            || Self.focusedWebElementTakesText(
+                valueSettable: isAttributeSettable(kAXValueAttribute as CFString, on: element),
+                holdsTextMarkerSelection: hasAttributeValue("AXSelectedTextMarkerRange" as CFString, on: element)
+            )
         return (nil, Self.focusedElementShowsKeyboardTarget(
-            role: stringAttribute(kAXRoleAttribute as CFString, from: element)
+            role: stringAttribute(kAXRoleAttribute as CFString, from: element),
+            hostsWebContent: descendantSearch.foundWebArea,
+            liesInEditableWebContent: liesInEditableWebContent
         ))
     }
 
@@ -717,8 +754,32 @@ final class TextInsertionService {
     /// focus a control inside the window, such as a list in Finder. Apps that draw their own
     /// content name the window itself: GNU Emacs, Qt apps such as OBS, and remote desktop
     /// clients such as Parsec. A paste can still land there (#1750).
-    nonisolated static func focusedElementShowsKeyboardTarget(role: String?) -> Bool {
-        role != kAXWindowRole
+    ///
+    /// Apps that show a web view, such as Meta's Muse, can name the view or one of its
+    /// containers while a field deep inside the web content has focus, beyond the reach of the
+    /// descendant search. Web editors can also focus an element inside their editable region
+    /// that has no text role. Neither shows that the paste missed a text field (#1937). A
+    /// focused link or button on a web page contains no web area and lies outside editable
+    /// content, so it still does.
+    nonisolated static func focusedElementShowsKeyboardTarget(
+        role: String?,
+        hostsWebContent: Bool = false,
+        liesInEditableWebContent: Bool = false
+    ) -> Bool {
+        role != kAXWindowRole && !hostsWebContent && !liesInEditableWebContent
+    }
+
+    /// Whether a focused web element without a text role takes typed text. Safari gives an
+    /// editable region whose role is not a text role, such as a `contenteditable` composer with
+    /// `role="group"`, `"application"` or `"region"`, no editable ancestor when the region itself
+    /// has focus (#2031). Such an element still has a settable value and holds the caret as a
+    /// text marker range. A focused slider has a settable value but no caret, and a focused
+    /// button, link or dialog has neither.
+    nonisolated static func focusedWebElementTakesText(
+        valueSettable: Bool?,
+        holdsTextMarkerSelection: Bool
+    ) -> Bool {
+        valueSettable == true && holdsTextMarkerSelection
     }
 
     /// Apps that build their accessibility tree on demand, such as Chromium browsers and Electron
@@ -1082,15 +1143,20 @@ final class TextInsertionService {
         return defaultPasteFallbackRestoreDelay
     }
 
-    /// `acceptsPasteWithoutTextElement` is for apps such as terminals that take a paste even though
-    /// accessibility shows no text element.
-    func capturePasteVerificationState(acceptsPasteWithoutTextElement: Bool = false) -> PasteVerificationState {
+    private func isTerminalBundleIdentifier(_ bundleId: String) -> Bool {
+        Self.builtInTerminalBundleIdentifiers.contains(bundleId)
+            || terminalAppBundleIdentifiersProvider().contains(bundleId)
+    }
+
+    /// `isTerminalApp` is for terminals, which take a paste even though accessibility shows no
+    /// text element or a field that the paste leaves unchanged.
+    func capturePasteVerificationState(isTerminalApp: Bool = false) -> PasteVerificationState {
         let query = queryFocusedTextElement()
         return PasteVerificationState(
             focusedTextState: query.element.flatMap { captureFocusedTextState(for: $0) },
             // A found element whose state could not be captured is not proof of a missing field.
-            noTextElementFocused: query.focusIsKnown && query.element == nil
-                && !acceptsPasteWithoutTextElement
+            noTextElementFocused: query.focusIsKnown && query.element == nil && !isTerminalApp,
+            forwardsPasteToShell: isTerminalApp
         )
     }
 
@@ -1431,6 +1497,7 @@ final class TextInsertionService {
             ) ?? resultingState
         }
 
+        let bundleIdentifier = target.applicationBundleIdentifier
         guard liveFieldApplicationIsValid(for: target),
               let resultingState = captureFocusedTextState(
                 for: target.element,
@@ -1449,11 +1516,21 @@ final class TextInsertionService {
                unchangedState.value == target.expectedValue,
                unchangedState.selectedRange == target.expectedCaret,
                unchangedState.selectedText?.isEmpty != false {
+                // An earlier partial in the field rules out a second insertion of the transcript.
+                let outcome = target.hasAttemptedMutation
+                    ? "an earlier partial is in the field, so the final transcript goes to Recent Transcriptions"
+                    : "the final transcript uses normal insertion"
+                logger.info(
+                    "Live field stopped: bundle=\(bundleIdentifier, privacy: .public) left the field unchanged after the Accessibility write (writeReported=\(writeSucceeded, privacy: .public)); \(outcome, privacy: .public)"
+                )
                 return .detached
             }
 
             // The resulting state is not provably unchanged. Text may be
             // present, so paste is unsafe.
+            logger.info(
+                "Live field stopped: bundle=\(bundleIdentifier, privacy: .public) shows an unexpected field state after the Accessibility write; the final transcript goes to Recent Transcriptions instead of being inserted again"
+            )
             target.hasAttemptedMutation = true
             return .detached
         }
@@ -1547,11 +1624,6 @@ final class TextInsertionService {
         awaitPasteVerification: Bool = false,
         detectMissedTextField: Bool = false
     ) async throws -> InsertionResult {
-#if !APPSTORE
-        guard isAccessibilityGranted else {
-            throw TextInsertionError.accessibilityNotGranted
-        }
-#endif
         lastInsertionTiming = nil
         // Covers direct AX insertion too, so it cannot land before an earlier queued paste.
         try await settlePendingPaste()
@@ -1559,15 +1631,16 @@ final class TextInsertionService {
             try await Task.sleep(for: .milliseconds(5))
             try await settlePendingPaste()
         }
-#if APPSTORE
+        // Accessibility is optional (#1906): without it, the user pastes the text manually.
         guard isAccessibilityGranted else {
+            // A cancelled insertion must not replace the clipboard or take over its restore.
+            try Task.checkCancellation()
             return copyTextForManualPaste(
                 text,
                 outputFormat: outputFormat,
                 deferredClipboardRestore: deferredClipboardRestore
             )
         }
-#endif
 
         let formattedClipboardPayload = ClipboardContentFormatter.payload(for: text, outputFormat: outputFormat)
         let requiresPasteboardInsertion = ClipboardContentFormatter.requiresPasteboardInsertion(
@@ -1576,7 +1649,7 @@ final class TextInsertionService {
         let activeApp = captureActiveApp()
         let appName = activeApp.name
         let bundleId = activeApp.bundleId
-        let isTerminalApp = bundleId.map { syntheticPastePreferredBundleIdentifiers.contains($0) } ?? false
+        let isTerminalApp = bundleId.map { isTerminalBundleIdentifier($0) } ?? false
         let requiresSyntheticPaste = bundleId.map {
             accessibilityInsertionExcludedBundleIdentifiers.contains($0)
         } ?? false
@@ -1629,7 +1702,7 @@ final class TextInsertionService {
             : []
         let pasteVerificationState = autoEnter || awaitPasteVerification || preserveClipboard
             || detectMissedTextField
-            ? capturePasteVerificationState(acceptsPasteWithoutTextElement: isTerminalApp)
+            ? capturePasteVerificationState(isTerminalApp: isTerminalApp)
             : nil
         let verifiesBeforeReturning = autoEnter || awaitPasteVerification
             || (detectMissedTextField && pasteVerificationState?.canVerifyPaste == true)
@@ -1715,7 +1788,6 @@ final class TextInsertionService {
         return .pasted(verification: verification)
     }
 
-#if APPSTORE
     /// Leaves the text on the clipboard for a manual paste. The user's clipboard is not restored:
     /// the text has to stay there until it is pasted.
     private func copyTextForManualPaste(
@@ -1731,16 +1803,13 @@ final class TextInsertionService {
         let payload = ClipboardContentFormatter.payload(for: text, outputFormat: outputFormat)
             ?? ClipboardContentPayload(plainText: text)
         payload.write(to: pasteboard)
-        logger.info(
-            "insertText copied text for manual paste: autoPasteEnabled=\(AppStoreInputAccess.isAutoPasteEnabled, privacy: .public)"
-        )
+        logger.info("insertText copied text for manual paste")
         lastInsertionTiming = InsertionTiming(
             insertedUptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
             verifiedUptimeNanoseconds: nil
         )
         return .copiedToClipboard
     }
-#endif
 
     private func waitForPasteVerification(using state: PasteVerificationState) async -> PasteVerification {
         guard state.focusedTextState != nil else {
@@ -1764,6 +1833,10 @@ final class TextInsertionService {
               let currentState = captureFocusedTextState(for: initialState.element),
               currentState.keepsReadableText(of: initialState) else {
             return .unverified(.focusedTextStateUnavailable)
+        }
+        // A terminal field that stayed unchanged does not show that the paste missed (#1974).
+        if state.forwardsPasteToShell {
+            return .unverified(.inputProxyUnchanged)
         }
         // Classify only unchanged fields, after the paste and positive verification attempts.
         // Web input proxies can consume the paste without exposing a text or selection change.
@@ -2001,10 +2074,9 @@ final class TextInsertionService {
             }
             return CopiedTextSelection(text: text, deferredClipboardRestore: deferredRestore)
         }
-#if APPSTORE
-        // Without PostEvent access the copy never arrives; do not wait for it.
+        // Without Accessibility the copy never arrives, and an unrelated clipboard change
+        // could pass for the selection; do not wait for it.
         guard isAccessibilityGranted else { return nil }
-#endif
 
         let pasteboard = pasteboardProvider()
 
@@ -2127,21 +2199,28 @@ final class TextInsertionService {
         findSelectionInDescendants(of: root, maxDepth: 6, maxNodes: 80)
     }
 
+    /// The first editable text element below `root`, and whether the search passed a web area,
+    /// whose focused field can lie beyond the search limits.
     private func findEditableTextDescendant(
         of root: AXUIElement,
         messagingTimeout: Float? = nil
-    ) -> AXUIElement? {
+    ) -> (element: AXUIElement?, foundWebArea: Bool) {
         var queue: [(element: AXUIElement, depth: Int)] = childElements(of: root).map { ($0, 1) }
         var visited = 0
+        var foundWebArea = false
 
         while !queue.isEmpty && visited < 80 {
             let current = queue.removeFirst()
             visited += 1
             applyMessagingTimeout(messagingTimeout, to: current.element)
 
-            if isLiveFieldTextRole(current.element),
+            let role = stringAttribute(kAXRoleAttribute as CFString, from: current.element)
+            if role == "AXWebArea" {
+                foundWebArea = true
+            }
+            if let role, Self.liveFieldTextRoles.contains(role),
                selectedRangeAttribute(from: current.element) != nil {
-                return current.element
+                return (current.element, foundWebArea)
             }
 
             if current.depth < 6 {
@@ -2151,7 +2230,7 @@ final class TextInsertionService {
             }
         }
 
-        return nil
+        return (nil, foundWebArea)
     }
 
     private func findSelectionInDescendants(
@@ -2634,6 +2713,13 @@ final class TextInsertionService {
     /// A dictation there ends with the normal paste. Measured for #1856 and #1858 and decided
     /// against: a live field built on `AXValue` would rewrite the whole field for every partial
     /// and lose undo and the caret.
+    ///
+    /// Measured again on macOS 27: Chrome 158 (textarea and contenteditable) and Safari
+    /// (textarea) report success for `AXSelectedText` writes and leave the field unchanged.
+    /// Chrome also lists `AXReplaceRangeWithText`, which answers `kAXErrorNoValue` and
+    /// changes nothing. Microsoft Word is reported to behave the same.
+    /// The first partial then finds the field provably unchanged, the live field stops, and
+    /// the dictation ends with the normal insertion. The setting's help text names these apps.
     private func applicationSupportsVerifiedLiveFieldUpdates(
         _ bundleIdentifier: String
     ) -> Bool {
@@ -2641,7 +2727,10 @@ final class TextInsertionService {
             return liveFieldApplicationEligibilityOverride(bundleIdentifier)
         }
 
+        // A terminal can send a partial write to the shell while its field stays unchanged, and
+        // the final paste would then add the text again (#1974).
         return !accessibilityInsertionExcludedBundleIdentifiers.contains(bundleIdentifier)
+            && !isTerminalBundleIdentifier(bundleIdentifier)
             && !isElectronApplication(bundleIdentifier)
     }
 
@@ -2698,9 +2787,12 @@ final class TextInsertionService {
         let role = roleValue as? String else {
             return false
         }
-        return ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXWebArea"]
-            .contains(role)
+        return Self.liveFieldTextRoles.contains(role)
     }
+
+    private static let liveFieldTextRoles: Set<String> = [
+        "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXWebArea"
+    ]
 
     private enum TextFieldAncestry {
         case web
@@ -2767,6 +2859,11 @@ final class TextInsertionService {
             return nil
         }
         return settable.boolValue
+    }
+
+    private func hasAttributeValue(_ attribute: CFString, on element: AXUIElement) -> Bool {
+        var value: AnyObject?
+        return AXUIElementCopyAttributeValue(element, attribute, &value) == .success && value != nil
     }
 
     /// A focused text element without any area is an input proxy, not the field the user sees.

@@ -64,7 +64,8 @@ final class PluginManifestValidationTests: XCTestCase {
             "com.typewhisper.livetranscript": .local, "com.typewhisper.local-llm-llamacpp": .local,
             "com.typewhisper.local-llm-mlx": .local,
             "com.typewhisper.memory.file": .local, "com.typewhisper.parakeet": .local,
-            "com.typewhisper.qwen3": .local, "com.typewhisper.speaker-diarization": .local,
+            "com.typewhisper.qwen3": .local, "com.typewhisper.sov-transcribe": .local,
+            "com.typewhisper.speaker-diarization": .local,
             "com.typewhisper.speechanalyzer": .local, "com.typewhisper.tts.supertonic": .local,
             "com.typewhisper.tts.system": .local, "com.typewhisper.voxtral": .local,
             "com.typewhisper.web-link": .local, "com.typewhisper.whisperkit": .local,
@@ -92,7 +93,7 @@ final class PluginManifestValidationTests: XCTestCase {
     func testPluginsThatDownloadModelsRequireTheHostWithTheDownloadPolicy() throws {
         let downloaders = [
             "CanaryPlugin", "CohereLocalPlugin", "GigaAMPlugin", "GranitePlugin", "LlamaCppPlugin", "LocalLLMPlugin", "ParakeetPlugin",
-            "Qwen3Plugin", "SpeechAnalyzerPlugin", "SupertonicPlugin", "VoxtralPlugin", "WhisperKitPlugin",
+            "Qwen3Plugin", "SOVTranscribePlugin", "SpeechAnalyzerPlugin", "SupertonicPlugin", "VoxtralPlugin", "WhisperKitPlugin",
         ]
         for directory in downloaders {
             let manifestURL = TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins/\(directory)/manifest.json")
@@ -142,6 +143,7 @@ final class PluginManifestValidationTests: XCTestCase {
             "TypeWhisperPluginSDK/Plugins/GranitePlugin/manifest.json",
             "TypeWhisperPluginSDK/Plugins/LocalLLMPlugin/manifest.json",
             "TypeWhisperPluginSDK/Plugins/Qwen3Plugin/manifest.json",
+            "TypeWhisperPluginSDK/Plugins/SOVTranscribePlugin/manifest.json",
             "TypeWhisperPluginSDK/Plugins/VoxtralPlugin/manifest.json",
         ]
 
@@ -193,11 +195,11 @@ final class PluginManifestValidationTests: XCTestCase {
 
     func testMLXStoragePluginReleasesRequireCompatibleHost() throws {
         let manifestExpectations = [
-            ("TypeWhisperPluginSDK/Plugins/Qwen3Plugin/manifest.json", "1.1.15", "1.8.0"),
-            ("TypeWhisperPluginSDK/Plugins/CanaryPlugin/manifest.json", "1.1.1", "1.8.1"),
-            ("TypeWhisperPluginSDK/Plugins/VoxtralPlugin/manifest.json", "1.0.20", "1.8.0"),
-            ("TypeWhisperPluginSDK/Plugins/GranitePlugin/manifest.json", "1.2.1", "1.8.0"),
-            ("TypeWhisperPluginSDK/Plugins/LocalLLMPlugin/manifest.json", "1.0.7", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/Qwen3Plugin/manifest.json", "1.3.0", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/CanaryPlugin/manifest.json", "1.1.2", "1.8.1"),
+            ("TypeWhisperPluginSDK/Plugins/VoxtralPlugin/manifest.json", "1.0.21", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/GranitePlugin/manifest.json", "1.2.2", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/LocalLLMPlugin/manifest.json", "1.0.8", "1.8.0"),
         ]
 
         for (relativePath, expectedVersion, expectedMinHostVersion) in manifestExpectations {
@@ -222,13 +224,25 @@ final class PluginManifestValidationTests: XCTestCase {
         XCTAssertEqual(manifest.supportedArchitectures, ["arm64"])
     }
 
-    func testOpenAIPlugin140RequiresCompatibleHost18AndDeclaresCloudHosting() throws {
+    func testCoherePlugin110RequiresHost181ForHostLanguageDetection() throws {
+        let manifestURL = TestSupport.repoRoot.appendingPathComponent(
+            "TypeWhisperPluginSDK/Plugins/CoherePlugin/manifest.json"
+        )
+        let data = try Data(contentsOf: manifestURL)
+        let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
+
+        XCTAssertEqual(manifest.version, "1.1.0")
+        XCTAssertEqual(manifest.minHostVersion, "1.8.1")
+        XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
+    }
+
+    func testOpenAIPlugin150RequiresHost183AndDeclaresCloudHosting() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins/OpenAIPlugin/manifest.json")
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.4.0")
-        XCTAssertEqual(manifest.minHostVersion, "1.8.0")
+        XCTAssertEqual(manifest.version, "1.5.0")
+        XCTAssertEqual(manifest.minHostVersion, "1.8.3")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
         XCTAssertEqual(manifest.hosting, .cloud)
         XCTAssertEqual(manifest.requiresAPIKey, false)
@@ -248,7 +262,7 @@ final class PluginManifestValidationTests: XCTestCase {
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
     }
 
-    func testMetaPlugin110RequiresCompatibleHost18() throws {
+    func testMetaPlugin110RequiresCompatibleHost183() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/MetaPlugin/manifest.json"
         )
@@ -256,7 +270,7 @@ final class PluginManifestValidationTests: XCTestCase {
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
         XCTAssertEqual(manifest.version, "1.1.0")
-        XCTAssertEqual(manifest.minHostVersion, "1.8.0")
+        XCTAssertEqual(manifest.minHostVersion, "1.8.3")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
     }
 
@@ -279,7 +293,7 @@ final class PluginManifestValidationTests: XCTestCase {
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.0.29")
+        XCTAssertEqual(manifest.version, "1.1.0")
         XCTAssertEqual(manifest.minHostVersion, "1.7.0")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
     }
@@ -2265,6 +2279,29 @@ final class PluginDictionaryGuardTests: XCTestCase {
 
         XCTAssertTrue(plugin is any LiveTranscriptionCapablePlugin)
         XCTAssertFalse(plugin is any LiveTranscriptionProgressModeProviding)
+    }
+
+    func testDeepgramSendsMultiForTwoSelectedLanguages() throws {
+        let plugin = DeepgramPlugin()
+        XCTAssertTrue(plugin.acceptsLanguageHints)
+        XCTAssertTrue((plugin as Any) is any LiveLanguageHintTranscriptionCapablePlugin)
+
+        func requestLanguage(_ selection: PluginLanguageSelection) throws -> [String] {
+            let url = try DeepgramPlugin.restRequestURL(
+                baseURL: "https://api.deepgram.com",
+                modelId: "nova-3",
+                language: DeepgramPlugin.requestLanguage(for: selection),
+                prompt: nil
+            )
+            return (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+                .filter { $0.name == "language" }
+                .compactMap(\.value)
+        }
+
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection(languageHints: ["en", "fr"])), ["multi"])
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection(languageHints: ["fr"])), ["fr"])
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection(requestedLanguage: "de")), ["de"])
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection()), ["multi"])
     }
 
     func testDeepgramRemainsLoadableByDeclaredTypeWhisper16Host() throws {

@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 import TypeWhisperPluginSDK
 @_spi(Testing) import TypeWhisperPluginSDKTesting
@@ -70,6 +71,12 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertEqual(MicrosoftAIEndpoint.regionalEndpointRegion(from: westEurope), "westeurope")
         XCTAssertEqual(MicrosoftAIEndpoint.unsupportedMAIRegion(from: westEurope), "westeurope")
         XCTAssertNil(MicrosoftAIEndpoint.unsupportedMAIRegion(from: northEurope))
+        for region in ["centralindia", "westus2"] {
+            let endpoint = try XCTUnwrap(
+                MicrosoftAIEndpoint.normalize("https://\(region).api.cognitive.microsoft.com")
+            )
+            XCTAssertNil(MicrosoftAIEndpoint.unsupportedMAIRegion(from: endpoint), region)
+        }
         XCTAssertNil(MicrosoftAIEndpoint.regionalEndpointRegion(from: resourceEndpoint))
     }
 
@@ -96,6 +103,105 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertTrue(reloaded.isConfigured)
         XCTAssertEqual(reloaded.selectedModelId, MicrosoftAIPlugin.legacyModelId)
         XCTAssertFalse(reloaded.selectedModelSupportsDiarization)
+        XCTAssertFalse(reloaded.hasBackupEndpoint)
+
+        reloaded.setBackupEndpoint("speech-backup")
+        XCTAssertFalse(reloaded.hasBackupEndpoint)
+        reloaded.setBackupAPIKey(" backup-key ")
+        XCTAssertTrue(reloaded.hasBackupEndpoint)
+        XCTAssertEqual(host.loadSecret(key: "backup-api-key"), "backup-key")
+        XCTAssertEqual(host.userDefault(forKey: "backupEndpoint") as? String, "https://speech-backup.cognitiveservices.azure.com")
+
+        let withBackup = MicrosoftAIPlugin()
+        withBackup.activate(host: host)
+        XCTAssertTrue(withBackup.hasBackupEndpoint)
+        withBackup.removeBackupEndpoint()
+        XCTAssertFalse(withBackup.hasBackupEndpoint)
+        XCTAssertFalse(withBackup.hasStoredBackupAPIKey)
+        XCTAssertTrue(withBackup.isConfigured)
+    }
+
+    func testBackupEndpointTakesOverRightAwayWhenTheFirstRegionRefuses() async throws {
+        let refusals: [(String, PluginHTTPClientTestOutcome)] = [
+            ("429 with Retry-After", .success(Data(), HTTPURLResponse(
+                url: URL(string: "https://speech-demo.cognitiveservices.azure.com")!,
+                statusCode: 429,
+                httpVersion: nil,
+                headerFields: ["Retry-After": "1"]
+            )!)),
+            ("503", .success(Data(#"{"message":"Service unavailable"}"#.utf8), Self.httpResponse(statusCode: 503))),
+            ("408", .success(Data(), Self.httpResponse(statusCode: 408))),
+            ("timeout", .failure(URLError(.timedOut))),
+        ]
+
+        for (name, refusal) in refusals {
+            PluginHTTPClientTestHarness.reset()
+            let plugin = MicrosoftAIPlugin()
+            plugin.activate(host: try configuredHostWithBackup())
+            // A timeout gets the SDK's one immediate reconnect; a delivered
+            // refusal goes straight to the backup.
+            let firstRegionAttempts = name == "timeout" ? 2 : 1
+            // One session for every attempt keeps the outcomes in request order,
+            // also across the session reset after a transport failure.
+            let session = PluginHTTPClientMockSession(
+                outcomes: Array(repeating: refusal, count: firstRegionAttempts)
+                    + [.success(Self.successResponseData, Self.httpResponse(statusCode: 200))]
+            )
+            PluginHTTPClientTestHarness.configure { _ in session }
+
+            let result = try await plugin.transcribeStructured(
+                audio: Self.audio,
+                language: "de",
+                translate: false,
+                prompt: nil
+            )
+
+            XCTAssertEqual(result.text, "Speaker 1: Hallo Welt\nSpeaker 2: Willkommen", name)
+            let hosts = session.requestedRequests.map { $0.url?.host ?? "" }
+            XCTAssertEqual(
+                hosts,
+                Array(repeating: "speech-demo.cognitiveservices.azure.com", count: firstRegionAttempts)
+                    + ["speech-backup.cognitiveservices.azure.com"],
+                name
+            )
+            XCTAssertEqual(
+                session.requestedRequests.last?.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key"),
+                "backup-key",
+                name
+            )
+        }
+    }
+
+    func testBackupEndpointIsSkippedForOtherErrorsAndTheLastRefusalSurfaces() async throws {
+        let plugin = MicrosoftAIPlugin()
+        plugin.activate(host: try configuredHostWithBackup())
+
+        let rejected = PluginHTTPClientMockSession(outcomes: [
+            .success(Data(), Self.httpResponse(statusCode: 401)),
+        ])
+        PluginHTTPClientTestHarness.configure { _ in rejected }
+        do {
+            _ = try await plugin.transcribeStructured(audio: Self.audio, language: nil, translate: false, prompt: nil)
+            XCTFail("Expected HTTP 401 to fail")
+        } catch PluginTranscriptionError.invalidApiKey {
+        }
+        XCTAssertEqual(rejected.requestedRequests.count, 1)
+
+        PluginHTTPClientTestHarness.reset()
+        let bothBusy = PluginHTTPClientMockSession(outcomes: [
+            .success(Data(), Self.httpResponse(statusCode: 503)),
+            .success(Data(), Self.httpResponse(statusCode: 429)),
+        ])
+        PluginHTTPClientTestHarness.configure { _ in bothBusy }
+        do {
+            _ = try await plugin.transcribeStructured(audio: Self.audio, language: nil, translate: false, prompt: nil)
+            XCTFail("Expected both regions to refuse")
+        } catch PluginTranscriptionError.rateLimited {
+        }
+        XCTAssertEqual(bothBusy.requestedRequests.map { $0.url?.host ?? "" }, [
+            "speech-demo.cognitiveservices.azure.com",
+            "speech-backup.cognitiveservices.azure.com",
+        ])
     }
 
     func testLocalesUseOnlyAnExplicitOrSingleHintedLanguage() {
@@ -158,9 +264,11 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key"), "azure-key")
         XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
 
-        let body = String(decoding: try XCTUnwrap(request.httpBody), as: UTF8.self)
+        let bodyData = try XCTUnwrap(request.httpBody)
+        let body = String(decoding: bodyData, as: UTF8.self)
         XCTAssertTrue(body.contains("name=\"definition\""))
-        XCTAssertTrue(body.contains("name=\"audio\"; filename=\"audio.wav\""))
+        XCTAssertTrue(body.contains("name=\"audio\"; filename=\"audio.flac\"\r\nContent-Type: audio/flac\r\n\r\nfLaC"))
+        XCTAssertFalse(body.contains("RIFF"))
         XCTAssertTrue(body.contains("\"model\":\"MAI-Transcribe-2\""))
         XCTAssertTrue(body.contains("\"modelOptions\""))
         XCTAssertTrue(body.contains("\"transcribeStyle\":\"verbatim\""))
@@ -465,6 +573,36 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
     }
 
+    func testFlacUploadIsLosslessSixteenBitAndSmallerThanWav() throws {
+        // Longer than one 30 s encoder chunk, with a speech-like varying signal.
+        let samples = (0..<(16_000 * 35)).map { index -> Float in
+            let time = Float(index) / 16_000
+            return 0.4 * sinf(2 * .pi * 220 * time) * (0.5 + 0.5 * sinf(2 * .pi * 3 * time))
+        }
+
+        let upload = try MicrosoftAITranscriptionClient.flacUpload(from: samples)
+
+        XCTAssertEqual(upload.filename, "audio.flac")
+        XCTAssertEqual(upload.contentType, "audio/flac")
+        XCTAssertEqual(upload.data.prefix(4), Data("fLaC".utf8))
+        XCTAssertLessThan(upload.data.count, PluginWavEncoder.encode(samples).count)
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("microsoft-upload-test-\(UUID().uuidString).flac")
+        try upload.data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatInt16, interleaved: false)
+        XCTAssertEqual(file.fileFormat.sampleRate, 16_000)
+        XCTAssertEqual(file.fileFormat.channelCount, 1)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let channel = try XCTUnwrap(buffer.int16ChannelData?[0])
+        XCTAssertEqual(
+            Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))),
+            samples.map { Int16(max(-1.0, min(1.0, $0)) * 32767) }
+        )
+    }
+
     func testManifestAndLocalizationAreValid() throws {
         let pluginDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let manifestData = try Data(contentsOf: pluginDirectory.appendingPathComponent("manifest.json"))
@@ -473,7 +611,7 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertEqual(manifest["principalClass"] as? String, "MicrosoftAIPlugin")
         XCTAssertEqual(manifest["hosting"] as? String, "cloud")
         XCTAssertEqual(manifest["iconResourceName"] as? String, "azure.svg")
-        XCTAssertEqual(manifest["minHostVersion"] as? String, "1.8.0")
+        XCTAssertEqual(manifest["minHostVersion"] as? String, "1.8.3")
 
         XCTAssertTrue(
             FileManager.default.fileExists(
@@ -491,6 +629,9 @@ final class MicrosoftAIPluginTests: XCTestCase {
             "Transcript style",
             "Speaker diarization",
             "Refresh models",
+            "Backup endpoint",
+            "Backup API key",
+            "Save backup endpoint",
         ] {
             XCTAssertNotNil(strings[key], "Missing localization key: \(key)")
         }
@@ -512,6 +653,16 @@ final class MicrosoftAIPluginTests: XCTestCase {
         return try PluginTestHostServices(
             defaults: configuredDefaults,
             secrets: ["api-key": "azure-key"]
+        )
+    }
+
+    private func configuredHostWithBackup() throws -> PluginTestHostServices {
+        try PluginTestHostServices(
+            defaults: [
+                "endpoint": "https://speech-demo.cognitiveservices.azure.com",
+                "backupEndpoint": "https://speech-backup.cognitiveservices.azure.com",
+            ],
+            secrets: ["api-key": "azure-key", "backup-api-key": "backup-key"]
         )
     }
 

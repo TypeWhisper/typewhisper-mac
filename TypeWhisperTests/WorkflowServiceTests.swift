@@ -289,6 +289,13 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(scan.mainThreadCallCount, 0)
     }
 
+    func testInstalledAppsScanFindsSafariInTheSystemCryptex() {
+        // /Applications/Safari.app is a hidden symlink into the cryptex volume since macOS 13.
+        let apps = InstalledAppsViewModel.scanInstalledApps()
+
+        XCTAssertTrue(apps.contains { $0.id == "com.apple.Safari" })
+    }
+
     func testWorkflowDraftPreservesSpokenAutoEnterMode() {
         let workflow = Workflow(
             name: "Spoken Submit",
@@ -476,7 +483,7 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(behavior.cloudModel, "llama-3.3")
         XCTAssertNil(behavior.transcriptionEngineId)
         XCTAssertNil(behavior.transcriptionModelId)
-        XCTAssertNil(behavior.microphoneBoostOverride)
+        XCTAssertNil(behavior.microphoneGainOverride)
         XCTAssertNil(behavior.effortId)
     }
 
@@ -653,24 +660,47 @@ final class WorkflowServiceTests: XCTestCase {
         let draft = WorkflowDraft(workflow)
         let behavior = draft.resolvedBehavior()
 
-        XCTAssertEqual(draft.microphoneBoostOverride, true)
+        XCTAssertEqual(draft.microphoneGainOverride, .automatic)
+        XCTAssertEqual(behavior.microphoneGainOverride, .automatic)
         XCTAssertEqual(behavior.microphoneBoostOverride, true)
+    }
+
+    func testWorkflowDraftSavesManualMicrophoneGainOverride() throws {
+        var draft = WorkflowDraft(template: .dictation)
+        draft.microphoneGainOverride = .manual
+
+        let behavior = draft.resolvedBehavior()
+
+        XCTAssertEqual(behavior.microphoneGainOverride, .manual)
+        XCTAssertEqual(behavior.microphoneGainModeRaw, "manual")
+        // Builds without the gain picker follow the global setting for a manual override.
+        XCTAssertNil(behavior.microphoneBoostOverride)
+    }
+
+    func testLegacyWhisperModeOverrideDecodesAsMicrophoneGainOverride() throws {
+        let onData = Data(#"{"settings":{},"fineTuning":"","microphoneBoostOverride":true}"#.utf8)
+        let offData = Data(#"{"settings":{},"fineTuning":"","microphoneBoostOverride":false}"#.utf8)
+        let unknownData = Data(#"{"settings":{},"fineTuning":"","microphoneGainModeRaw":"future"}"#.utf8)
+
+        XCTAssertEqual(try JSONDecoder().decode(WorkflowBehavior.self, from: onData).microphoneGainOverride, .automatic)
+        XCTAssertEqual(try JSONDecoder().decode(WorkflowBehavior.self, from: offData).microphoneGainOverride, .off)
+        XCTAssertNil(try JSONDecoder().decode(WorkflowBehavior.self, from: unknownData).microphoneGainOverride)
     }
 
     func testWorkflowDraftDropsTranscriptionOverridesForNonDictationTemplates() throws {
         var draft = WorkflowDraft(template: .dictation)
         draft.transcriptionEngineId = "whisperkit"
         draft.transcriptionModelId = "large-v3"
-        draft.microphoneBoostOverride = true
+        draft.microphoneGainOverride = .automatic
 
         draft.selectTemplate(.summary)
 
         XCTAssertNil(draft.transcriptionEngineId)
         XCTAssertNil(draft.transcriptionModelId)
-        XCTAssertEqual(draft.microphoneBoostOverride, true)
+        XCTAssertEqual(draft.microphoneGainOverride, .automatic)
         XCTAssertNil(draft.resolvedBehavior().transcriptionEngineId)
         XCTAssertNil(draft.resolvedBehavior().transcriptionModelId)
-        XCTAssertEqual(draft.resolvedBehavior().microphoneBoostOverride, true)
+        XCTAssertEqual(draft.resolvedBehavior().microphoneGainOverride, .automatic)
     }
 
     func testWorkflowDraftWithoutEditsHasNoUnsavedChanges() {
@@ -759,7 +789,8 @@ final class WorkflowServiceTests: XCTestCase {
         let draft = WorkflowDraft(workflow)
         let behavior = draft.resolvedBehavior()
 
-        XCTAssertEqual(draft.microphoneBoostOverride, false)
+        XCTAssertEqual(draft.microphoneGainOverride, .off)
+        XCTAssertEqual(behavior.microphoneGainOverride, .off)
         XCTAssertEqual(behavior.microphoneBoostOverride, false)
     }
 
@@ -805,6 +836,63 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(disabledReload.shortTranscriptionMinimumWords, 0)
     }
 
+    func testLegacyTranslationSettingBecomesAnAlwaysTranslationWorkflowOnce() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "WorkflowServiceTests")
+        defer { TestSupport.remove(appSupportDirectory) }
+        let suiteName = "WorkflowServiceTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let existing = WorkflowService(appSupportDirectory: appSupportDirectory, userDefaults: defaults)
+        existing.addWorkflow(name: "Clean everywhere", template: .cleanedText, trigger: .global())
+        let appleTranslateToSpanish = [
+            WorkflowBehavior.translationProcessorSettingKey: WorkflowTranslationProcessor.appleTranslate.rawValue,
+            WorkflowBehavior.targetLanguageSettingKey: "es",
+        ]
+        let ownWorkflow = try XCTUnwrap(existing.addWorkflow(
+            name: "My Spanish",
+            template: .translation,
+            trigger: .global(),
+            behavior: WorkflowBehavior(settings: appleTranslateToSpanish),
+            isEnabled: false
+        ))
+        defaults.set(true, forKey: UserDefaultsKeys.translationEnabled)
+        defaults.set("de", forKey: UserDefaultsKeys.translationTargetLanguage)
+
+        let migrated = WorkflowService(appSupportDirectory: appSupportDirectory, userDefaults: defaults)
+        let translation = try XCTUnwrap(migrated.workflows.first { $0.template == .translation && $0.id != ownWorkflow.id })
+
+        XCTAssertEqual(translation.trigger, .global())
+        XCTAssertTrue(translation.isEnabled)
+        XCTAssertTrue(translation.usesAppleTranslate)
+        XCTAssertEqual(translation.translationTargetLanguage, "de")
+        // Like the setting, it only applies when no other workflow matches.
+        XCTAssertEqual(migrated.matchWorkflow(bundleIdentifier: "com.apple.TextEdit")?.workflow.name, "Clean everywhere")
+        XCTAssertNil(defaults.object(forKey: UserDefaultsKeys.translationEnabled))
+        XCTAssertNil(defaults.object(forKey: UserDefaultsKeys.translationTargetLanguage))
+
+        let relaunched = WorkflowService(appSupportDirectory: appSupportDirectory, userDefaults: defaults)
+        XCTAssertEqual(relaunched.workflows.filter { $0.template == .translation }.count, 2)
+
+        // Importing an older backup again updates the migrated workflow instead of adding one.
+        defaults.set(true, forKey: UserDefaultsKeys.translationEnabled)
+        defaults.set("fr", forKey: UserDefaultsKeys.translationTargetLanguage)
+        relaunched.migrateLegacyTranslationSetting()
+        XCTAssertEqual(relaunched.workflows.filter { $0.template == .translation }.count, 2)
+        XCTAssertEqual(relaunched.workflow(id: translation.id)?.translationTargetLanguage, "fr")
+
+        // An older backup with the setting off turns the migrated workflow off.
+        defaults.set(false, forKey: UserDefaultsKeys.translationEnabled)
+        relaunched.migrateLegacyTranslationSetting()
+        XCTAssertEqual(relaunched.workflow(id: translation.id)?.isEnabled, false)
+        XCTAssertNil(defaults.object(forKey: UserDefaultsKeys.translationEnabled))
+
+        // The user's own Always Apple Translate workflow is never taken for the migrated one.
+        let own = try XCTUnwrap(relaunched.workflow(id: ownWorkflow.id))
+        XCTAssertFalse(own.isEnabled)
+        XCTAssertEqual(own.translationTargetLanguage, "es")
+    }
+
     func testWorkflowServiceClampsShortTranscriptionMinimumWords() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "WorkflowServiceTests")
         defer { TestSupport.remove(appSupportDirectory) }
@@ -845,6 +933,15 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertTrue(service.shouldSkipAIProcessingForShortDictation(text: "thank\nyou!"))
         XCTAssertFalse(service.shouldSkipAIProcessingForShortDictation(text: "open new tab"))
         XCTAssertFalse(service.shouldSkipAIProcessingForShortDictation(text: "open.\nnew tab!"))
+        let appleTranslate = Workflow(
+            name: "Translate",
+            template: .translation,
+            trigger: .global(),
+            behavior: WorkflowBehavior(settings: [
+                WorkflowBehavior.translationProcessorSettingKey: WorkflowTranslationProcessor.appleTranslate.rawValue,
+            ])
+        )
+        XCTAssertFalse(service.shouldSkipAIProcessingForShortDictation(text: "thank you", workflow: appleTranslate))
 
         service.shortTranscriptionMinimumWords = 1
         XCTAssertFalse(service.shouldSkipAIProcessingForShortDictation(text: "yes"))
@@ -1520,14 +1617,146 @@ final class WorkflowServiceTests: XCTestCase {
         assertNoAllCapsWorkflowSafetyProse(prompt)
     }
 
-    func testSystemPromptNamesTheDetectedLanguage() throws {
-        let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
+    func testLanguageKeepingWorkflowsAskForTheResultInTheDictationLanguage() throws {
+        let outputHint = "The dictated text is in German (de). Write the result in German (de)."
+        for template in [WorkflowTemplate.cleanedText, .emailReply, .meetingNotes, .checklist, .summary] {
+            let workflow = Workflow(name: "Workflow", template: template, trigger: .manual())
 
-        let detected = try XCTUnwrap(workflow.systemPrompt(detectedLanguage: "de"))
-        let unknown = try XCTUnwrap(workflow.systemPrompt(configuredLanguage: "auto"))
+            let detected = try XCTUnwrap(workflow.systemPrompt(detectedLanguage: "de"), "\(template)")
+            let configured = try XCTUnwrap(workflow.systemPrompt(configuredLanguage: "de"), "\(template)")
+            let auto = try XCTUnwrap(workflow.systemPrompt(configuredLanguage: "auto"), "\(template)")
 
-        XCTAssertTrue(detected.contains("Detected source language: German (de)."))
-        XCTAssertTrue(unknown.contains("Configured source language: auto."))
+            XCTAssertTrue(detected.contains(outputHint), "\(template)")
+            XCTAssertFalse(detected.contains("Detected source language"), "\(template)")
+            XCTAssertTrue(configured.contains(outputHint), "\(template)")
+            XCTAssertFalse(auto.contains("auto"), "\(template)")
+        }
+    }
+
+    func testFineTuningKeepsTheSourceLanguageHint() throws {
+        // A fine-tuning such as "Write in English" must still win.
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Write the email in English.")
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(prompt.contains("Detected source language: German (de)."))
+        XCTAssertFalse(prompt.contains("Write the result in German"))
+    }
+
+    func testTranslationAndCustomPromptsOnlyNameTheSourceLanguage() throws {
+        let translation = Workflow(name: "Translate", template: .translation, trigger: .manual())
+        let custom = Workflow(
+            name: "Custom",
+            template: .custom,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: ["instruction": "Translate the text into English."])
+        )
+
+        for workflow in [translation, custom] {
+            let prompt = try XCTUnwrap(workflow.systemPrompt(fallbackTranslationTarget: "English", detectedLanguage: "de"))
+            XCTAssertTrue(prompt.contains("Detected source language: German (de)."))
+            XCTAssertFalse(prompt.contains("Write the result in"))
+        }
+        XCTAssertFalse(translation.infersLanguageFromDictation)
+    }
+
+    func testWorkflowGuessesTheLanguageFromTheDictationWhenNoneIsKnown() async throws {
+        let workflow = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        var capturedPrompts: [String] = []
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { prompt, text, _, _, _ in
+                capturedPrompts.append(prompt)
+                return text
+            },
+            appleTranslator: nil
+        )
+        let basePrompt = try XCTUnwrap(service.systemPrompt(workflow: workflow))
+
+        // Parakeet reports no language, and Spoken Language on Auto configures none.
+        _ = try await service.process(
+            workflow: workflow,
+            text: "antwort an frau keller vielen dank für das angebot wir nehmen das gerne an"
+        )
+        // Too short to guess: no hint rather than a wrong one.
+        _ = try await service.process(workflow: workflow, text: "danke")
+        // A language from the engine is not second-guessed.
+        _ = try await service.process(
+            workflow: workflow,
+            text: "antwort an frau keller vielen dank für das angebot",
+            detectedLanguage: "en"
+        )
+
+        XCTAssertEqual(capturedPrompts.count, 3)
+        XCTAssertEqual(
+            capturedPrompts[0],
+            basePrompt + "\nThe dictated text is in German (de). Write the result in German (de)."
+        )
+        XCTAssertEqual(capturedPrompts[1], basePrompt)
+        XCTAssertTrue(capturedPrompts[2].contains("Write the result in English (en)."))
+        XCTAssertFalse(capturedPrompts[2].contains("German"))
+    }
+
+    func testDictatedTextLanguageCountsWordsOfTextWithoutSpaces() throws {
+        let language = try XCTUnwrap(DictatedTextLanguage.identifier(of: "我们明天上午十点在办公室见面讨论预算"))
+
+        XCTAssertTrue(language.hasPrefix("zh"), language)
+        XCTAssertNil(DictatedTextLanguage.identifier(of: "danke"))
+    }
+
+    func testSegmentedRequestGuessesTheLanguageOfEachSegment() async throws {
+        let workflow = Workflow(
+            name: "Clean",
+            template: .cleanedText,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(segmentedPostProcessingEnabled: true)
+        )
+        var capturedPrompts: [String] = []
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { prompt, text, _, _, _ in
+                capturedPrompts.append(prompt)
+                return text
+            },
+            appleTranslator: nil
+        )
+        let request = try XCTUnwrap(service.segmentedPromptRequest(workflow: workflow))
+        // Requests built while recording and at stop stay equal.
+        XCTAssertEqual(request, service.segmentedPromptRequest(workflow: workflow))
+
+        _ = try await service.process(request: request, text: "wir treffen uns morgen um zehn im büro")
+        _ = try await service.process(request: request, text: "we meet tomorrow at ten in the office")
+
+        XCTAssertEqual(capturedPrompts.count, 2)
+        XCTAssertTrue(capturedPrompts[0].hasSuffix("Write the result in German (de)."))
+        XCTAssertTrue(capturedPrompts[1].hasSuffix("Write the result in English (en)."))
+    }
+
+    func testTranslationPromptIgnoresTheDictationLanguage() async throws {
+        let workflow = Workflow(
+            name: "Translate",
+            template: .translation,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: ["targetLanguage": "English"])
+        )
+        var capturedPrompt: String?
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { prompt, text, _, _, _ in
+                capturedPrompt = prompt
+                return text
+            },
+            appleTranslator: nil
+        )
+
+        _ = try await service.process(
+            workflow: workflow,
+            text: "antwort an frau keller vielen dank für das angebot wir nehmen das gerne an"
+        )
+
+        XCTAssertEqual(capturedPrompt, service.systemPrompt(workflow: workflow))
     }
 
     func testStoredTranslationWorkflowWithoutProcessorKeepsLLMPrompt() throws {
@@ -1727,6 +1956,56 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(capturedTemperature, workflow.behavior.temperatureDirective)
     }
 
+    func testLLMTranslationFallsBackToAppleTranslateWhenTheProviderFails() async throws {
+        let workflow = Workflow(
+            name: "LLM Translate",
+            template: .translation,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: ["targetLanguage": "German"])
+        )
+
+        var capturedTargetLanguage: String?
+        var capturedSourceLanguage: String?
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in
+                throw URLError(.cannotConnectToHost)
+            },
+            appleTranslator: { _, _, _ in
+                XCTFail("The fallback must use the strict translator, which throws instead of returning the source text")
+                return ""
+            },
+            strictAppleTranslator: { text, targetLanguage, sourceLanguage in
+                capturedTargetLanguage = targetLanguage
+                capturedSourceLanguage = sourceLanguage
+                return text == "Hello world" ? "Hallo Welt" : text
+            }
+        )
+
+        let result = try await service.process(
+            workflow: workflow,
+            text: "Hello world",
+            detectedLanguage: "English"
+        )
+
+        XCTAssertEqual(result, "Hallo Welt")
+        XCTAssertEqual(capturedTargetLanguage, "de")
+        XCTAssertEqual(capturedSourceLanguage, "en")
+
+        let cancelling = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in throw CancellationError() },
+            appleTranslator: { _, _, _ in
+                XCTFail("A cancelled LLM translation must not fall back to Apple Translate")
+                return ""
+            }
+        )
+        do {
+            _ = try await cancelling.process(workflow: workflow, text: "Hello world")
+            XCTFail("Expected the cancellation to propagate")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
     func testScreenContextIsAddedAsFencedReferenceOnlyWhenEnabled() async throws {
         func capturedPrompt(screenContextEnabled: Bool?) async throws -> String? {
             let workflow = Workflow(
@@ -1759,6 +2038,111 @@ final class WorkflowServiceTests: XCTestCase {
         let disabledPrompt = try await capturedPrompt(screenContextEnabled: nil)
         XCTAssertNotNil(disabledPrompt)
         XCTAssertFalse(disabledPrompt?.contains("screen_context") == true)
+    }
+
+    func testScreenContextSpellingHintsPairOnlyDictatedNamesWithSoundAlikeNamesOnScreen() {
+        let screen = """
+            Lynda Whitfield
+            See you soon at the fair
+            Reply to Lynda
+            Stephen Clarke
+            Marc Dubois
+            Tom Mayer
+            June 12
+            Инна
+            Send
+            """
+        func hints(_ dictation: String) -> [String] {
+            ScreenContextService.spellingHints(dictation: dictation, screenText: screen) {
+                ScreenContextService.isOrdinaryWord($0, languages: ["en"])
+            }
+            .map { "\($0.dictated)→\($0.screen)" }
+        }
+
+        XCTAssertEqual(hints("See you soon, Linda. Thanks, Steven and Ryan."), ["Linda→Lynda", "Steven→Stephen"])
+        XCTAssertEqual(hints("I asked Mr. Steven about it."), ["Steven→Stephen"])
+        XCTAssertEqual(hints("Thanks, Herr Meier."), ["Meier→Mayer"])
+        // Other vowels make other names, and Cyrillic names have no sound key to compare.
+        XCTAssertEqual(hints("Please ask Tim, Jane and Анна about it."), [])
+        // Speech recognition capitalizes every sentence start, so there only a name that is
+        // no ordinary word counts: "linda" is none in English, "mark" is one.
+        XCTAssertEqual(hints("Mark my words. Linda will reply."), ["Linda→Lynda"])
+        // Lowercase words and spellings that are on screen already need no hint.
+        XCTAssertEqual(hints("I'll mark it and see you soon, Lynda."), [])
+    }
+
+    func testScreenContextSpellingHintsPairNamesAtASentenceStartButNotOrdinaryWords() {
+        // Vision's text of a chat window with the conversation with Sofya open; it read the
+        // selected chat in the list as "Sotya".
+        let screen = """
+            Search or start a new chat
+            Sotya
+            Perfect, see you on Monday then
+            12:41
+            Marc Dubois
+            Can you send me the invoice again?
+            Sofya
+            last seen today at 12:41
+            Hi! Did you have a chance to look at the contract draft? 12:30
+            Type a message
+            """
+        func hints(_ dictation: String) -> [String] {
+            ScreenContextService.spellingHints(dictation: dictation, screenText: screen) {
+                ScreenContextService.isOrdinaryWord($0, languages: ["en"])
+            }
+            .map { "\($0.dictated)→\($0.screen)" }
+        }
+
+        XCTAssertEqual(hints("Sofia, I'll go through the contract tonight."), ["Sofia→Sofya"])
+        XCTAssertEqual(hints("Thanks. Sofia, see you on Monday."), ["Sofia→Sofya"])
+        XCTAssertEqual(hints("I'll send the draft to Sofia tonight."), ["Sofia→Sofya"])
+        // Whisper mostly writes the name as "Sophia"; ph and f are one sound.
+        XCTAssertEqual(hints("Sophia, I'll go through the contract tonight."), ["Sophia→Sofya"])
+        XCTAssertEqual(hints("Mark my words, they will sign it."), [])
+        XCTAssertEqual(hints("Sure. Mark the date in the calendar."), [])
+        // The OpenAI API reports the detected language as a lowercase name.
+        XCTAssertEqual(
+            ScreenContextService.ordinaryWordLanguages(dictationLanguage: "french"),
+            ScreenContextService.ordinaryWordLanguages(dictationLanguage: "fr")
+        )
+        XCTAssertTrue(
+            WorkflowTextProcessingService.screenContextInstruction(
+                screen,
+                dictation: "Sofia, can you send me the signed contract?",
+                dictationLanguage: "en"
+            ).contains("\n- \"Sofia\" → \"Sofya\"")
+        )
+    }
+
+    func testScreenContextPromptKeepsTheWindowEndAndListsNameSpellings() async throws {
+        let workflow = Workflow(
+            name: "Clean",
+            template: .cleanedText,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(screenContextEnabled: true)
+        )
+        var prompt: String?
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { capturedPrompt, _, _, _, _ in
+                prompt = capturedPrompt
+                return "See you soon, Lynda."
+            },
+            appleTranslator: nil
+        )
+        // Vision returns a chat popup at the bottom right after the rest of the window.
+        let feed = String(repeating: "Hotel rates climb ahead of the holidays\n", count: 300)
+        _ = try await service.process(
+            workflow: workflow,
+            text: "See you soon, Linda.",
+            screenContext: "Home\n" + feed + "Lynda Whitfield\nReply to Lynda"
+        )
+
+        let sentPrompt = try XCTUnwrap(prompt)
+        XCTAssertTrue(sentPrompt.contains("<screen_context>\nHome\n"))
+        XCTAssertTrue(sentPrompt.contains("\n…\n"))
+        XCTAssertTrue(sentPrompt.contains("Reply to Lynda\n</screen_context>"))
+        XCTAssertLessThan(sentPrompt.count, ScreenContextService.maxCharacters + 3_000)
+        XCTAssertTrue(sentPrompt.contains("\n- \"Linda\" → \"Lynda\""))
     }
 
     func testWorkflowTextProcessingServiceAppendsProtectedVocabularyToLLMPrompt() async throws {

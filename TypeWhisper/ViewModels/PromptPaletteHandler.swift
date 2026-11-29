@@ -12,9 +12,7 @@ final class PromptPaletteHandler {
         case failed
         case insertedViaAccessibility
         case insertedViaPaste
-#if APPSTORE
         case copiedToClipboard
-#endif
     }
 
     private struct PaletteContext {
@@ -25,6 +23,8 @@ final class PromptPaletteHandler {
         let browserInfoTask: Task<(url: String?, title: String?), Never>?
         let selectionViaCopy: Bool
         let deferredClipboardRestore: TextInsertionService.DeferredClipboardRestore?
+        /// Nothing was selected, so `text` is whatever was already on the clipboard.
+        var isFromClipboard = false
     }
     private var paletteContext: PaletteContext?
 
@@ -154,7 +154,19 @@ final class PromptPaletteHandler {
                 self?.showMissingTextFeedback(soundFeedbackEnabled: soundFeedbackEnabled)
             }
         ) { [weak self] context in
-            self?.processStandaloneWorkflow(
+            guard let self else { return }
+            guard !context.isFromClipboard else {
+                // The clipboard may hold something the user did not mean to send to
+                // the workflow's provider, so the palette shows it and waits for Return.
+                self.showPalette(
+                    context: context,
+                    workflows: [workflow],
+                    recentEntries: [],
+                    soundFeedbackEnabled: soundFeedbackEnabled
+                )
+                return
+            }
+            self.processStandaloneWorkflow(
                 workflow: workflow,
                 context: context,
                 soundFeedbackEnabled: soundFeedbackEnabled
@@ -227,7 +239,8 @@ final class PromptPaletteHandler {
                         activeApp: activeApp,
                         browserInfoTask: browserInfoTask,
                         selectionViaCopy: false,
-                        deferredClipboardRestore: nil
+                        deferredClipboardRestore: nil,
+                        isFromClipboard: true
                     ))
                 } else {
                     logger.info("[PromptPalette] No text available")
@@ -252,7 +265,11 @@ final class PromptPaletteHandler {
         entries.append(contentsOf: recentEntries.map { .recentTranscription($0) })
         guard !entries.isEmpty else { return }
 
-        promptPaletteController.show(entries: entries, sourceText: context?.text) { [weak self] entry in
+        let clipboardText = context?.isFromClipboard == true ? context?.text : nil
+        if clipboardText != nil {
+            accessibilityAnnouncementService.announce(PromptPaletteController.clipboardPreviewTitle)
+        }
+        promptPaletteController.show(entries: entries, clipboardText: clipboardText) { [weak self] entry in
             guard let self else { return }
             switch entry {
             case .workflow(let workflow):
@@ -293,12 +310,10 @@ final class PromptPaletteHandler {
                 autoEnter: false,
                 awaitPasteVerification: true
             )
-#if APPSTORE
             if result == .copiedToClipboard {
-                onShowNotchFeedback?(AppStoreInputAccess.manualPasteMessage, "doc.on.clipboard.fill", 4, false, nil)
+                onShowNotchFeedback?(TextInsertionService.manualPasteMessage, "doc.on.clipboard.fill", 4, false, nil)
                 return
             }
-#endif
             if result.leftFocusedTextUnchanged {
                 onShowNotchFeedback?(
                     String(localized: "Text may not have been inserted"),
@@ -428,9 +443,9 @@ final class PromptPaletteHandler {
                     insertionOutcome = textInsertionService.insertTextAt(element: element, text: result)
                         ? .insertedViaAccessibility
                         : .failed
-                } else {
-#if APPSTORE
+                } else if Self.pastesWithoutFocusedElement || !textInsertionService.isAccessibilityGranted {
                     // The sandbox cannot reach the focused element, so paste at the caret instead.
+                    // Without Accessibility, this leaves the text on the clipboard.
                     insertionOutcome = try await activateAndInsertText(
                         result,
                         bundleId: ctx.activeApp.bundleId,
@@ -439,9 +454,8 @@ final class PromptPaletteHandler {
                         outputFormat: resolvedOutputFormat,
                         deferredClipboardRestore: ctx.deferredClipboardRestore
                     )
-#else
+                } else {
                     insertionOutcome = .failed
-#endif
                 }
 
                 if workflow.output.autoEnter, insertionOutcome == .insertedViaAccessibility {
@@ -449,13 +463,11 @@ final class PromptPaletteHandler {
                     textInsertionService.simulateReturn()
                 }
 
-#if APPSTORE
                 if insertionOutcome == .copiedToClipboard {
                     soundService.play(.transcriptionSuccess, enabled: soundFeedbackEnabled)
-                    onShowNotchFeedback?(AppStoreInputAccess.manualPasteMessage, "doc.on.clipboard.fill", 4, false, nil)
+                    onShowNotchFeedback?(TextInsertionService.manualPasteMessage, "doc.on.clipboard.fill", 4, false, nil)
                     return
                 }
-#endif
 
                 if insertionOutcome == .failed && !preserveClipboard {
                     copyWorkflowResultToClipboard(result, outputFormat: resolvedOutputFormat)
@@ -590,14 +602,20 @@ final class PromptPaletteHandler {
         return Self.insertionOutcome(forPasteResult: result)
     }
 
+    /// The App Store edition cannot read the focused element of other apps, so finding none
+    /// does not mean that no text field is focused.
+#if APPSTORE
+    private static let pastesWithoutFocusedElement = true
+#else
+    private static let pastesWithoutFocusedElement = false
+#endif
+
     private static func insertionOutcome(
         forPasteResult result: TextInsertionService.InsertionResult
     ) -> InsertionOutcome {
-#if APPSTORE
         if result == .copiedToClipboard {
             return .copiedToClipboard
         }
-#endif
         return .insertedViaPaste
     }
 }

@@ -120,6 +120,7 @@ jobs:
             file-job-script) TARGET="FileJobScriptPlugin" ;;
             livetranscript) TARGET="LiveTranscriptPlugin" ;;
             granite) TARGET="GranitePlugin" ;;
+            sov-transcribe) TARGET="SOVTranscribePlugin" ;;
             canary) TARGET="CanaryPlugin" ;;
             gigaam) TARGET="GigaAMPlugin" ;;
             cloudflare-asr) TARGET="CloudflareASRPlugin" ;;
@@ -139,6 +140,7 @@ jobs:
             soniox) TARGET="SonioxPlugin" ;;
             sber-salutespeech) TARGET="SaluteSpeechPlugin" ;;
             reson8) TARGET="Reson8Plugin" ;;
+            zoom) TARGET="ZoomPlugin" ;;
             cohere) TARGET="CoherePlugin" ;;
             cohere-transcribe) TARGET="CohereLocalPlugin" ;;
             speechmatics) TARGET="SpeechmaticsPlugin" ;;
@@ -154,13 +156,13 @@ jobs:
           # All plugins use Xcode 27.1 (mlx-swift 0.31.6 requires Swift 6.3+ for package resolution,
           # and workspace-state.json v7 from Xcode 26.x is incompatible with Xcode 16.2)
           # - SpeechAnalyzer: macOS 26 deployment target
-          # - Qwen3/Voxtral/Granite/Canary/LocalLLM: macOS 14 + embed Swift compat libs (MLX uses Swift 6.2 features)
+          # - Qwen3/Voxtral/Granite/SOV-Transcribe/Canary/LocalLLM: macOS 14 + embed Swift compat libs (MLX uses Swift 6.2 features)
           # - All others: macOS 14, no compat libs needed (simple Foundation/SDK code)
           EMBED_SWIFT_LIBS="NO"
           XCODE_VERSION="27.1"
           if [ "$TARGET" = "SpeechAnalyzerPlugin" ]; then
             DEPLOY_TARGET="26.0"
-          elif [ "$TARGET" = "Qwen3Plugin" ] || [ "$TARGET" = "VoxtralPlugin" ] || [ "$TARGET" = "GranitePlugin" ] || [ "$TARGET" = "CanaryPlugin" ] || [ "$TARGET" = "LocalLLMPlugin" ]; then
+          elif [ "$TARGET" = "Qwen3Plugin" ] || [ "$TARGET" = "VoxtralPlugin" ] || [ "$TARGET" = "GranitePlugin" ] || [ "$TARGET" = "SOVTranscribePlugin" ] || [ "$TARGET" = "CanaryPlugin" ] || [ "$TARGET" = "LocalLLMPlugin" ]; then
             DEPLOY_TARGET="14.0"
             EMBED_SWIFT_LIBS="YES"
           else
@@ -234,6 +236,9 @@ jobs:
 
       - name: Ensure Metal toolchain
         run: bash scripts/ensure_metal_toolchain.sh
+
+      - name: Seed onnxruntime binaries
+        run: bash scripts/seed_onnxruntime_artifacts.sh
 
       - name: Resolve Swift packages
         run: |

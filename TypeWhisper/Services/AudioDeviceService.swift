@@ -22,7 +22,7 @@ enum AudioInputDeviceCompatibilityIssue: Sendable, Equatable {
         case .cannotSetDevice, .invalidInputFormat, .engineStartFailed:
             return localizedAppText(
                 "This microphone can't be used by TypeWhisper for preview or recording.",
-                de: "Dieses Mikrofon kann von TypeWhisper nicht für Test oder Aufnahme verwendet werden."
+                de: "TypeWhisper kann dieses Mikrofon nicht für Test oder Aufnahme verwenden."
             )
         }
     }
@@ -273,6 +273,15 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     @Published var previewAudioLevel: Float = 0
     @Published var previewRawLevel: Float = 0
     @Published private(set) var previewError: SelectedInputDeviceError?
+
+    /// The microphone gain the "Test Microphone" level applies, so the meter shows what
+    /// dictation hears. Read on the audio thread.
+    var previewMicrophoneGain: MicrophoneGainSetting {
+        get { previewMicrophoneGainLock.withLock { $0 } }
+        set { previewMicrophoneGainLock.withLock { $0 = newValue } }
+    }
+    private let previewMicrophoneGainLock = OSAllocatedUnfairLock(initialState: MicrophoneGainSetting.off)
+    private let previewGainProcessor = MicrophoneBoostProcessor()
 
     var hasMicrophonePermissionOverride: Bool?
     var audioDeviceIDResolverOverride: ((String) -> AudioDeviceID?)?
@@ -714,6 +723,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     func startPreview() {
         guard !isPreviewActive else { return }
         previewError = nil
+        previewGainProcessor.reset()
         guard hasMicrophonePermission else {
             logger.warning("Microphone permission not granted, cannot start preview")
             return
@@ -911,13 +921,8 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     private func processPreviewBuffer(_ buffer: AVAudioPCMBuffer) {
         guard let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer),
               let channelData = monoBuffer.floatChannelData?[0] else { return }
-        let frames = Int(monoBuffer.frameLength)
-        var sum: Float = 0
-        for i in 0..<frames {
-            let sample = channelData[i]
-            sum += sample * sample
-        }
-        let rms = sqrt(sum / Float(max(frames, 1)))
+        var samples = Array(UnsafeBufferPointer(start: channelData, count: Int(monoBuffer.frameLength)))
+        let rms = previewGainProcessor.processInPlace(&samples, gain: previewMicrophoneGain).outputRMS
         let level = AudioLevelMeter.normalizedLevel(rms: rms)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isPreviewActive else { return }
@@ -3789,6 +3794,16 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
     }
 }
 
+/// Engines whose input device switch failed; they are never released.
+///
+/// A switch can fail after the AUHAL has already left its previous device (for example
+/// AVAudioEngine's default aggregate) without removing its listeners there. CoreAudio
+/// identifies those listeners by the AUHAL's address. Once the engine is freed, the next
+/// AUHAL allocated at that address cannot connect to the same device ("listener was already
+/// added", 'nope'), and AVAudioEngine then loops forever reading its input format, so every
+/// later recording start hangs. Keeping the engine alive keeps that address taken.
+let failedInputDeviceSwitchEngines = ProcessLifetimeRetainer<AVAudioEngine>()
+
 /// Sets the CoreAudio input device on an AVAudioEngine's input node AUHAL.
 /// Checks the return status and verifies the device was actually set.
 /// Returns true if the device was set successfully.
@@ -3809,6 +3824,8 @@ func setInputDevice(_ deviceID: AudioDeviceID, on engine: AVAudioEngine, label: 
 
     if setStatus != noErr {
         deviceHelperLogger.error("[\(label)] AudioUnitSetProperty failed: status=\(setStatus) (\(audioStatusString(setStatus))), deviceID=\(deviceID)")
+        let retainedCount = failedInputDeviceSwitchEngines.retain(engine)
+        deviceHelperLogger.warning("[\(label)] Keeping the engine of the failed device switch alive (\(retainedCount) kept)")
         return false
     }
 

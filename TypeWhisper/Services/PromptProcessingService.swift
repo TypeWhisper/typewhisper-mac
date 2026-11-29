@@ -64,6 +64,17 @@ struct LLMFallbackAttemptFailure: Equatable, Sendable {
     let reason: String
     /// The provider rejected the input as longer than its context window.
     var exceededContext = false
+    /// The provider is missing, unavailable on this Mac or lacks its key.
+    var isNotSetUp = false
+}
+
+/// Ask History skipped a provider the user has not allowed to receive excerpts.
+struct AskHistoryConsentMissing: LocalizedError, Equatable {
+    let providerName: String
+
+    var errorDescription: String? {
+        String(format: String(localized: "askHistory.consent.missing"), providerName)
+    }
 }
 
 struct LLMFallbackExhaustedError: LocalizedError, Equatable {
@@ -442,6 +453,41 @@ class PromptProcessingService: ObservableObject {
         return !setupStatus.requiresExternalCredentials
     }
 
+    /// Set by the app from `AllowHistoryAsk`: false stops every Ask History
+    /// request before it reaches a provider. Asked right before each request.
+    var isHistoryAskAllowed: @MainActor () -> Bool = { true }
+
+    /// Set by the app: Ask History then sends nothing to a provider off this Mac
+    /// that the user has not allowed, whatever the panel showed.
+    var requiresHistoryConsent = false
+
+    /// Whether Ask History may send excerpts to a provider.
+    func historyMaySend(to providerId: String) -> Bool {
+        guard requiresHistoryConsent else { return true }
+        switch historyProviderKind(of: providerId) {
+        case .appleIntelligence, .local:
+            return true
+        case .cloud, .openAICompatible:
+            return (userDefaults.stringArray(forKey: UserDefaultsKeys.askHistoryCloudConsents) ?? []).contains(providerId)
+        }
+    }
+
+    /// The providers Ask History would try that send text off this Mac, by ID
+    /// and name, in the order of the list. An OpenAI-compatible server counts
+    /// as one, because its address can point anywhere.
+    func historyCloudProviders(providerOverride: String? = nil) -> [(id: String, name: String)] {
+        var seen = Set<String>()
+        return candidates(providerOverride: providerOverride, cloudModelOverride: nil, effortOverride: nil)
+            .map { normalizeProviderId($0.providerId) }
+            .filter { id in
+                switch historyProviderKind(of: id) {
+                case .cloud, .openAICompatible: seen.insert(id).inserted
+                case .appleIntelligence, .local: false
+                }
+            }
+            .map { ($0, displayName(for: $0)) }
+    }
+
     /// Prewarms Apple Intelligence when a workflow request with `providerOverride` tries it
     /// first, so its model loads while recording instead of after the stop.
     func prewarmWorkflowLLMProvider(providerOverride: String?) {
@@ -784,6 +830,462 @@ class PromptProcessingService: ObservableObject {
         throw LLMFallbackExhaustedError(failures: failures)
     }
 
+    // MARK: - History questions
+
+    private static let openAICompatiblePluginId = "com.typewhisper.openai-compatible"
+
+    /// Answers a question from excerpts of History.
+    ///
+    /// The providers are tried like those of `process`: the enforced pair, the
+    /// given provider, or the fallback list in its order. Each gets as many
+    /// excerpts as its context holds, and one that reports the input as too
+    /// long is asked once more with fewer. Memories are not added, and the
+    /// question is not wrapped as dictated text, which must not be answered.
+    /// - Parameter candidates: The positions in the provider list to try, all by default.
+    func answerHistoryQuestion(
+        _ request: AskHistoryRequest,
+        providerOverride: String? = nil,
+        cloudModelOverride: String? = nil,
+        effortOverride: String? = nil,
+        candidates range: Range<Int>? = nil
+    ) async throws -> AskHistoryAnswer {
+        try await tryingHistoryProviders(
+            providerOverride: providerOverride, cloudModelOverride: cloudModelOverride, effortOverride: effortOverride,
+            candidates: range
+        ) { candidate, onLocalProviderUsed in
+            try await self.historyAnswer(to: request, from: candidate, onLocalProviderUsed: onLocalProviderUsed)
+        }
+    }
+
+    /// The provider an overview is tried with first, and whether the overview
+    /// is made from a summary of each recording. Apple Intelligence and the
+    /// local models lose recordings when one prompt holds several; cloud
+    /// models take them in one prompt.
+    /// The provider list in runs of providers that write an overview the same
+    /// way: Apple Intelligence and local models from summaries of each
+    /// recording, the others from the recordings' beginnings.
+    func historyOverviewRuns(providerOverride: String? = nil) -> [(candidates: Range<Int>, usesSummaries: Bool)] {
+        let kinds = candidates(providerOverride: providerOverride, cloudModelOverride: nil, effortOverride: nil).map {
+            switch historyProviderKind(of: normalizeProviderId($0.providerId)) {
+            case .appleIntelligence, .local: true
+            case .openAICompatible, .cloud: false
+            }
+        }
+        var runs: [(candidates: Range<Int>, usesSummaries: Bool)] = []
+        for (index, usesSummaries) in kinds.enumerated() {
+            if let last = runs.last, last.usesSummaries == usesSummaries {
+                runs[runs.count - 1].candidates = last.candidates.lowerBound..<index + 1
+            } else {
+                runs.append((index..<index + 1, usesSummaries))
+            }
+        }
+        return runs
+    }
+
+    /// Summarizes one recording for an overview. `passages` hold its text in
+    /// order; a recording longer than the provider's context is summarized in
+    /// parts, and the parts' summaries are then made into one.
+    func summarizeHistoryRecording(
+        passages: [String],
+        title: String?,
+        language: String? = nil,
+        providerOverride: String? = nil,
+        cloudModelOverride: String? = nil,
+        effortOverride: String? = nil,
+        candidates range: Range<Int>? = nil
+    ) async throws -> (text: String, providerId: String) {
+        try await tryingHistoryProviders(
+            providerOverride: providerOverride, cloudModelOverride: cloudModelOverride, effortOverride: effortOverride,
+            candidates: range
+        ) { candidate, onLocalProviderUsed in
+            let providerId = self.normalizeProviderId(candidate.providerId)
+            var maximumCharacters = AskHistoryBudget.summaryCharacters(for: self.historyProviderKind(of: providerId))
+            while true {
+                do {
+                    let summary = try await self.summary(
+                        of: AskHistoryBudget.parts(of: passages, maximumCharacters: maximumCharacters), title: title,
+                        language: language, maximumCharacters: maximumCharacters,
+                        from: candidate, onLocalProviderUsed: onLocalProviderUsed
+                    )
+                    // A summary cites nothing; one that is only a citation is empty.
+                    let text = AskHistoryCitations.withoutCitations(summary).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { throw LLMFallbackAttemptError.emptyResult }
+                    return (text, providerId)
+                } catch where !Task.isCancelled && LLMContextLimit.isReported(by: error)
+                    && maximumCharacters > AskHistoryBudget.minimumSummaryCharacters {
+                    // Text such as Chinese takes more tokens per character.
+                    maximumCharacters /= 2
+                    logger.info("History summary exceeded the context of \(providerId, privacy: .public); trying smaller parts")
+                }
+            }
+        }
+    }
+
+    private func summary(
+        of parts: [String],
+        title: String?,
+        language: String?,
+        maximumCharacters: Int,
+        from candidate: LLMFallbackPriorityItem,
+        onLocalProviderUsed: (any LLMProviderPlugin) -> Void
+    ) async throws -> String {
+        var summaries: [String] = []
+        for (offset, part) in parts.enumerated() {
+            try Task.checkCancellation()
+            summaries.append(try await historyCompletion(
+                from: candidate,
+                instructions: AskHistoryPromptBuilder.summaryInstructions(language: language),
+                prompt: AskHistoryPromptBuilder.summaryPrompt(of: part, title: title, part: offset + 1, partCount: parts.count),
+                onLocalProviderUsed: onLocalProviderUsed
+            ))
+        }
+        // The summaries of a very long recording are combined in batches that
+        // fit like its parts, as the prompt writes them, and those again, until
+        // one is left. A summary longer than half a batch is cut, so every
+        // batch holds two or more.
+        let longest = max((maximumCharacters - AskHistoryPromptBuilder.combinedSummaryPrompt(of: ["", ""]).count) / 2, 1)
+        while summaries.count > 1 {
+            summaries = summaries.map { $0.count > longest ? String($0.prefix(longest)) : $0 }
+            var batches: [[String]] = []
+            for summary in summaries {
+                if let last = batches.last,
+                   AskHistoryPromptBuilder.combinedSummaryPrompt(of: last + [summary]).count <= maximumCharacters {
+                    batches[batches.count - 1].append(summary)
+                } else {
+                    batches.append([summary])
+                }
+            }
+            var combined: [String] = []
+            for batch in batches {
+                guard batch.count > 1 else {
+                    combined += batch
+                    continue
+                }
+                try Task.checkCancellation()
+                combined.append(try await historyCompletion(
+                    from: candidate,
+                    instructions: AskHistoryPromptBuilder.combinedSummaryInstructions(language: language),
+                    prompt: AskHistoryPromptBuilder.combinedSummaryPrompt(of: batch),
+                    onLocalProviderUsed: onLocalProviderUsed
+                ))
+            }
+            summaries = combined
+        }
+        return summaries.first ?? ""
+    }
+
+    /// Asks a model to make a follow-up question stand alone and to name what
+    /// to search for. Nil when no provider gave a usable plan, so the search
+    /// goes on with the words of the question alone.
+    func planHistoryFollowUp(
+        question: String,
+        history: [AskHistoryTurn],
+        providerOverride: String? = nil,
+        cloudModelOverride: String? = nil,
+        effortOverride: String? = nil
+    ) async -> AskHistoryFollowUpPlan? {
+        let prompt = AskHistoryFollowUpPlan.prompt(question: question, history: history)
+        return try? await tryingHistoryProviders(
+            providerOverride: providerOverride, cloudModelOverride: cloudModelOverride, effortOverride: effortOverride
+        ) { candidate, onLocalProviderUsed in
+            let reply = try await self.historyCompletion(
+                from: candidate,
+                instructions: AskHistoryFollowUpPlan.instructions,
+                prompt: prompt,
+                onLocalProviderUsed: onLocalProviderUsed
+            )
+            // A reply that is no plan leaves the next provider to try.
+            guard let plan = AskHistoryFollowUpPlan(reply: reply) else { throw LLMFallbackAttemptError.emptyResult }
+            return plan
+        }
+    }
+
+    /// A provider's reply to a prompt that is answered as it is. An empty reply is a failure.
+    private func historyCompletion(
+        from candidate: LLMFallbackPriorityItem,
+        instructions: String,
+        prompt: String,
+        onLocalProviderUsed: (any LLMProviderPlugin) -> Void
+    ) async throws -> String {
+        // Measuring a prompt or an earlier step may have taken a moment.
+        try Task.checkCancellation()
+        // Also between the parts of one summary and before a retry.
+        guard isHistoryAskAllowed() else {
+            throw ManagedPolicyRefusal(reason: String(localized: "askHistory.managed.message"))
+        }
+        let reply = try await processSingleProvider(
+            providerId: normalizeProviderId(candidate.providerId),
+            requestedModelId: candidate.modelId,
+            requestedEffortId: candidate.effortId,
+            prompt: instructions,
+            text: prompt,
+            temperatureDirective: .inheritProviderSetting,
+            answersPrompt: true,
+            onLocalProviderUsed: onLocalProviderUsed
+        )
+        try Task.checkCancellation()
+        let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            throw LLMFallbackAttemptError.emptyResult
+        }
+        return text
+    }
+
+    /// Runs `attempt` with the providers `process` would try: the enforced
+    /// pair, the given provider, or the fallback list in its order, until one
+    /// succeeds.
+    private func tryingHistoryProviders<Result>(
+        providerOverride: String?,
+        cloudModelOverride: String?,
+        effortOverride: String?,
+        candidates range: Range<Int>? = nil,
+        attempt: @MainActor (LLMFallbackPriorityItem, (any LLMProviderPlugin) -> Void) async throws -> Result
+    ) async throws -> Result {
+        if let reason = PluginManager.shared?.enforcedLlmResolution?.unavailableReason {
+            throw ManagedPolicyRefusal(reason: reason)
+        }
+        let usesFallbackList = Self.trimmedOrNil(providerOverride) == nil
+            && PluginManager.shared?.enforcedLlmResolution == nil
+        var candidates = self.candidates(
+            providerOverride: providerOverride,
+            cloudModelOverride: cloudModelOverride,
+            effortOverride: effortOverride
+        )
+        if let range {
+            candidates = Array(candidates[range.clamped(to: candidates.indices)])
+        }
+        guard !candidates.isEmpty else {
+            throw LLMFallbackExhaustedError(failures: [])
+        }
+
+        var localProvidersUsed: [any LLMProviderPlugin] = []
+        defer {
+            for provider in localProvidersUsed {
+                modelManagerService?.endAutoUnloadProtectedUse(of: provider)
+            }
+        }
+        var failures: [LLMFallbackAttemptFailure] = []
+        var policyRefusals: [ManagedPolicyRefusal] = []
+        for candidate in candidates {
+            try Task.checkCancellation()
+            do {
+                guard isHistoryAskAllowed() else {
+                    throw ManagedPolicyRefusal(reason: String(localized: "askHistory.managed.message"))
+                }
+                let providerId = normalizeProviderId(candidate.providerId)
+                guard historyMaySend(to: providerId) else {
+                    throw AskHistoryConsentMissing(providerName: displayName(for: providerId))
+                }
+                return try await attempt(candidate) { provider in
+                    guard !localProvidersUsed.contains(where: { $0 === provider }) else { return }
+                    localProvidersUsed.append(provider)
+                    modelManagerService?.beginAutoUnloadProtectedUse(of: provider)
+                }
+            } catch {
+                if Task.isCancelled {
+                    throw CancellationError()
+                }
+                guard usesFallbackList, !Self.isCancellation(error) else {
+                    throw error
+                }
+                if let refusal = error as? ManagedPolicyRefusal {
+                    policyRefusals.append(refusal)
+                }
+                let failure = LLMFallbackAttemptFailure(
+                    providerId: normalizeProviderId(candidate.providerId),
+                    modelId: candidate.modelId,
+                    effortId: candidate.effortId,
+                    reason: Self.failureReason(for: error),
+                    exceededContext: LLMContextLimit.isReported(by: error),
+                    isNotSetUp: Self.isNotSetUp(error)
+                )
+                failures.append(failure)
+                logger.warning("History request failed for \(failure.providerId, privacy: .public): \(failure.reason, privacy: .private(mask: .hash))")
+            }
+        }
+        if let refusal = policyRefusals.first, policyRefusals.count == failures.count {
+            throw refusal
+        }
+        throw LLMFallbackExhaustedError(failures: failures)
+    }
+
+    private func historyAnswer(
+        to request: AskHistoryRequest,
+        from candidate: LLMFallbackPriorityItem,
+        onLocalProviderUsed: (any LLMProviderPlugin) -> Void
+    ) async throws -> AskHistoryAnswer {
+        let providerId = normalizeProviderId(candidate.providerId)
+        let kind = historyProviderKind(of: providerId)
+        var budget = AskHistoryBudget.initial(for: kind, isOverview: request.overviewRecordCount != nil)
+        var prompt = AskHistoryPromptBuilder.prompt(for: request, budget: budget)
+        if kind == .appleIntelligence, let provider = appleIntelligenceProvider {
+            (budget, prompt) = await measured(budget, prompt, of: request, for: provider)
+        }
+
+        var isRetry = false
+        while true {
+            do {
+                let reply = try await historyCompletion(
+                    from: candidate,
+                    instructions: prompt.instructions,
+                    prompt: prompt.singlePrompt,
+                    onLocalProviderUsed: onLocalProviderUsed
+                )
+                // An answer of nothing but a citation of a missing source is empty.
+                let text = AskHistoryCitations.withoutUnknownSources(reply, sourceCount: prompt.sources.count)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else {
+                    throw LLMFallbackAttemptError.emptyResult
+                }
+                return AskHistoryAnswer(
+                    text: text,
+                    sources: prompt.sources,
+                    citedSources: AskHistoryCitations.numbers(in: text, sourceCount: prompt.sources.count),
+                    providerId: providerId,
+                    providerName: displayName(for: providerId)
+                )
+            } catch where !isRetry && !Task.isCancelled && LLMContextLimit.isReported(by: error) {
+                logger.info("History answer exceeded the context of \(providerId, privacy: .public); asking again with fewer sources")
+                isRetry = true
+                budget = budget.compact(for: kind)
+                prompt = AskHistoryPromptBuilder.prompt(for: request, budget: budget)
+            }
+        }
+    }
+
+    /// Fewer sources until the request fills no more of Apple Intelligence's
+    /// context than answers stay correct with.
+    private func measured(
+        _ budget: AskHistoryBudget,
+        _ prompt: AskHistoryPrompt,
+        of request: AskHistoryRequest,
+        for provider: LLMProvider
+    ) async -> (AskHistoryBudget, AskHistoryPrompt) {
+        var budget = budget
+        var prompt = prompt
+        for _ in 0..<8 {
+            guard let tokens = await provider.inputTokens(instructions: prompt.instructions, prompt: prompt.singlePrompt) else {
+                budget.sourceCharacters = min(budget.sourceCharacters, AskHistoryBudget.unmeasuredAppleIntelligenceSources)
+                return (budget, AskHistoryPromptBuilder.prompt(for: request, budget: budget))
+            }
+            let limit = AskHistoryBudget.appleIntelligenceContextShare * Double(tokens.contextSize)
+            guard Double(tokens.count) > limit, budget.sourceCharacters > 1_000 else { break }
+            // By the characters the sources take now, and a little below the
+            // share, because tokens per character vary.
+            let fitting = Double(prompt.sourcesSection.count) * limit / Double(tokens.count) * 0.95
+            budget.sourceCharacters = max(1_000, Int(fitting))
+            prompt = AskHistoryPromptBuilder.prompt(for: request, budget: budget)
+        }
+        return (budget, prompt)
+    }
+
+    // MARK: - Requests from modules
+
+    /// One provider a module's request can try.
+    struct LanguageModelAttempt: Equatable, Sendable {
+        var providerId: String
+        var modelId: String?
+        var effortId: String?
+        var name: String
+        var isLocal: Bool
+        /// Nil for Apple Intelligence.
+        var pluginId: String?
+    }
+
+    /// The providers a module's request can try, in the order `process` would:
+    /// the pair an organization enforces, or the fallback list.
+    func languageModelAttempts() throws -> [LanguageModelAttempt] {
+        if let reason = PluginManager.shared?.enforcedLlmResolution?.unavailableReason {
+            throw ManagedPolicyRefusal(reason: reason)
+        }
+        return candidates(providerOverride: nil, cloudModelOverride: nil, effortOverride: nil).map { candidate in
+            let providerId = normalizeProviderId(candidate.providerId)
+            let plugin = providerId == Self.appleIntelligenceId ? nil : PluginManager.shared?.llmProvider(for: providerId)
+            return LanguageModelAttempt(
+                providerId: providerId,
+                modelId: Self.normalizedModelId(candidate.modelId),
+                effortId: Self.normalizedEffortId(candidate.effortId),
+                name: displayName(for: providerId),
+                isLocal: isLocalLLMProviderId(providerId),
+                pluginId: plugin.flatMap { PluginManager.shared?.pluginId(ofLLMProvider: $0) }
+            )
+        }
+    }
+
+    /// A provider's reply to a prompt that is answered as it is, trimmed. The
+    /// managed policies for providers apply; memories are not added. A local
+    /// model is kept loaded for the request.
+    func answerModuleRequest(instructions: String, prompt: String, with attempt: LanguageModelAttempt) async throws -> String {
+        // The organization may have enforced another pair since the module read the providers.
+        try checkEnforcedPair(allows: attempt)
+        var localProvidersUsed: [any LLMProviderPlugin] = []
+        defer {
+            for provider in localProvidersUsed {
+                modelManagerService?.endAutoUnloadProtectedUse(of: provider)
+            }
+        }
+        try Task.checkCancellation()
+        let reply = try await processSingleProvider(
+            providerId: attempt.providerId,
+            requestedModelId: attempt.modelId,
+            requestedEffortId: attempt.effortId,
+            prompt: instructions,
+            text: prompt,
+            temperatureDirective: .inheritProviderSetting,
+            answersPrompt: true,
+            appliesHistoryAskPolicy: false,
+            // Also once a local model has loaded, which can take a while.
+            checkBeforeDispatch: { [weak self] in try self?.checkEnforcedPair(allows: attempt) }
+        ) { [weak self] provider in
+            guard !localProvidersUsed.contains(where: { $0 === provider }) else { return }
+            localProvidersUsed.append(provider)
+            self?.modelManagerService?.beginAutoUnloadProtectedUse(of: provider)
+        }
+        try Task.checkCancellation()
+        return reply.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Throws when the organization blocks its enforced pair or enforces one other than `attempt`.
+    private func checkEnforcedPair(allows attempt: LanguageModelAttempt) throws {
+        guard let resolution = PluginManager.shared?.enforcedLlmResolution else { return }
+        if let reason = resolution.unavailableReason {
+            throw ManagedPolicyRefusal(reason: reason)
+        }
+        if case .resolved(let providerId, let modelId) = resolution {
+            let enforcedProviderId = normalizeProviderId(providerId)
+            let enforcedModelId = enforcedProviderId == Self.appleIntelligenceId ? nil : Self.normalizedModelId(modelId)
+            guard attempt.providerId == enforcedProviderId, Self.normalizedModelId(attempt.modelId) == enforcedModelId else {
+                throw ManagedPolicyRefusal(
+                    reason: String(localized: "Your organization does not allow this language model provider.")
+                )
+            }
+        }
+    }
+
+    /// The tokens a module's request takes with Apple Intelligence. Nil for
+    /// other providers, which cannot count them.
+    func moduleRequestInputTokens(
+        instructions: String, prompt: String, with attempt: LanguageModelAttempt
+    ) async -> (count: Int, contextSize: Int)? {
+        guard attempt.providerId == Self.appleIntelligenceId, let provider = appleIntelligenceProvider else { return nil }
+        return await provider.inputTokens(instructions: instructions, prompt: prompt)
+    }
+
+    private func historyProviderKind(of providerId: String) -> AskHistoryProviderKind {
+        if providerId == Self.appleIntelligenceId {
+            return .appleIntelligence
+        }
+        guard let plugin = PluginManager.shared?.llmProvider(for: providerId) else {
+            return .cloud
+        }
+        if Self.isLocalLLMProvider(plugin) {
+            return .local
+        }
+        return PluginManager.shared?.pluginId(ofLLMProvider: plugin) == Self.openAICompatiblePluginId
+            ? .openAICompatible
+            : .cloud
+    }
+
     private func processSingleProvider(
         providerId: String,
         requestedModelId: String?,
@@ -791,6 +1293,9 @@ class PromptProcessingService: ObservableObject {
         prompt: String,
         text: String,
         temperatureDirective: PluginLLMTemperatureDirective,
+        answersPrompt: Bool = false,
+        appliesHistoryAskPolicy: Bool = true,
+        checkBeforeDispatch: (() throws -> Void)? = nil,
         onLocalProviderUsed: (any LLMProviderPlugin) -> Void
     ) async throws -> String {
         if providerId == Self.appleIntelligenceId {
@@ -808,7 +1313,9 @@ class PromptProcessingService: ObservableObject {
             logger.info("Processing prompt with Apple Intelligence")
             let providerStart = ContinuousClock.now
             do {
-                let result = try await provider.process(systemPrompt: prompt, userText: text)
+                let result = answersPrompt
+                    ? try await provider.answer(instructions: prompt, prompt: text)
+                    : try await provider.process(systemPrompt: prompt, userText: text)
                 logger.info("Prompt provider call finished in \(ContinuousClock.now - providerStart)")
                 // On-device: no token counts, but the provider still made the text.
                 recordLLMRequest(
@@ -845,6 +1352,11 @@ class PromptProcessingService: ObservableObject {
             throw LLMError.noApiKey
         }
 
+        try checkBeforeDispatch?()
+        // A local model may have taken a while to load; Ask History may be off by now.
+        if answersPrompt, appliesHistoryAskPolicy, !isHistoryAskAllowed() {
+            throw ManagedPolicyRefusal(reason: String(localized: "askHistory.managed.message"))
+        }
         let model = try resolvedModelId(
             for: plugin,
             providerId: providerId,
@@ -1268,11 +1780,18 @@ class PromptProcessingService: ObservableObject {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func isCancellation(_ error: Error) -> Bool {
+    static func isCancellation(_ error: Error) -> Bool {
         if error is CancellationError { return true }
         if let urlError = error as? URLError, urlError.code == .cancelled { return true }
         let nsError = error as NSError
         return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+
+    static func isNotSetUp(_ error: Error) -> Bool {
+        switch error as? LLMError {
+        case .notAvailable, .noProviderConfigured, .noApiKey, .providerNotReady: true
+        default: false
+        }
     }
 
     private static func failureReason(for error: Error) -> String {

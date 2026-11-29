@@ -154,6 +154,39 @@ enum ManagedPromptPolicy {
     }
 }
 
+/// Whether the organization allows Ask History. Off, the panel says so and the
+/// search index takes in no records and loses those it has as History changes.
+enum ManagedAskHistoryPolicy {
+    /// A value that cannot be read turns Ask History off, as for the other enforced keys.
+    static func allowsAskHistory(_ snapshot: ManagedPolicySnapshot) -> Bool {
+        guard !snapshot.isBlocked(ManagedPolicyKeys.allowHistoryAsk) else { return false }
+        return snapshot.resolveBoolean(ManagedPolicyKeys.allowHistoryAsk, applicationDefault: true).value
+    }
+
+    /// Reads the managed preferences afresh, so a profile change applies to the next
+    /// request instead of after the next periodic refresh. A changed policy is published too.
+    @MainActor
+    static func allowsAskHistoryNow(_ service: ManagedPolicyService) -> Bool {
+        allowsAskHistory(service.refresh())
+    }
+}
+
+/// Whether the organization allows API key sync through iCloud Keychain. The same rule as
+/// TypeWhisper for iOS, so one payload covers both apps.
+enum ManagedAPIKeySyncPolicy {
+    /// Forbidden by `AllowAPIKeySync = false`, by a value that is not a Boolean or cannot be read,
+    /// and when both cloud transcription and cloud text processing are off: then no key is used.
+    static func allowsAPIKeySync(_ snapshot: ManagedPolicySnapshot) -> Bool {
+        guard isAllowed(ManagedPolicyKeys.allowAPIKeySync, in: snapshot) else { return false }
+        return isAllowed(ManagedPolicyKeys.allowCloudTranscription, in: snapshot)
+            || isAllowed(ManagedPolicyKeys.allowCloudTextProcessing, in: snapshot)
+    }
+
+    private static func isAllowed(_ key: String, in snapshot: ManagedPolicySnapshot) -> Bool {
+        !snapshot.isBlocked(key) && snapshot.enforced(key)?.booleanValue != false
+    }
+}
+
 /// What first-time setup needs before `SkipOnboardingWhenReady` may keep it closed.
 struct ManagedSetupReadiness: Equatable, Sendable {
     var engineReady: Bool

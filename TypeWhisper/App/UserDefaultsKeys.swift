@@ -18,12 +18,17 @@ enum UserDefaultsKeys {
     static let indicatorTranscriptPreviewFontSizeOffset = "indicatorTranscriptPreviewFontSizeOffset"
     static let livePreviewEngineId = "livePreviewEngineId"
     static let preserveClipboard = "preserveClipboard"
+    /// Bundle identifiers of terminals the user added to the built-in ones (#1974).
+    static let terminalAppBundleIdentifiers = "terminalAppBundleIdentifiers"
     static let mediaPauseEnabled = "mediaPauseEnabled"
     static let dictationHotkeysPaused = "dictationHotkeysPaused"
     static let toggleDictationSilenceStopEnabled = "toggleDictationSilenceStopEnabled"
     static let toggleDictationSilenceStopDuration = "toggleDictationSilenceStopDuration"
     static let transcribeShortQuietClipsAggressively = "transcribeShortQuietClipsAggressively"
+    /// Legacy Whisper Mode toggle. Still written for older builds and backups.
     static let microphoneBoostEnabled = "microphoneBoostEnabled"
+    static let microphoneGainMode = "microphoneGainMode"
+    static let microphoneManualGainDB = "microphoneManualGainDB"
     static let cancellationBehavior = "cancellationBehavior"
     // Legacy preference, retained for migration and old settings backups.
     static let requireSecondEscapeToCancelRecording = "requireSecondEscapeToCancelRecording"
@@ -40,6 +45,9 @@ enum UserDefaultsKeys {
     static let undoLastDictationHotkey = "undoLastDictationHotkey"
     static let restoreRawTranscriptHotkey = "restoreRawTranscriptHotkey"
     static let correctLastDictationHotkey = "correctLastDictationHotkey"
+    static let askHistoryHotkey = "askHistoryHotkey"
+    /// Never written: modules' actions keep their shortcuts under `moduleActionHotkeysPrefix`.
+    static let moduleActionHotkey = "moduleActionHotkey"
 
     // MARK: - Hotkeys (JSON-encoded [UnifiedHotkey] per slot)
     static let hybridHotkeys = "hybridHotkeys"
@@ -53,6 +61,11 @@ enum UserDefaultsKeys {
     static let undoLastDictationHotkeys = "undoLastDictationHotkeys"
     static let restoreRawTranscriptHotkeys = "restoreRawTranscriptHotkeys"
     static let correctLastDictationHotkeys = "correctLastDictationHotkeys"
+    static let askHistoryHotkeys = "askHistoryHotkeys"
+    /// Never written, see `moduleActionHotkey`.
+    static let moduleActionHotkeys = "moduleActionHotkeys"
+    /// Followed by the identifier of a module's hotkey action: its `[UnifiedHotkey]`.
+    static let moduleActionHotkeysPrefix = "moduleHotkeys."
 
     // MARK: - Model / Engine
     static let selectedEngine = "selectedEngine"
@@ -65,6 +78,8 @@ enum UserDefaultsKeys {
     static let selectedTask = "selectedTask"
     static let translationEnabled = "translationEnabled"
     static let translationTargetLanguage = "translationTargetLanguage"
+    /// The workflow that replaced the translation setting, so a later backup import updates it.
+    static let migratedTranslationWorkflowId = "migratedTranslationWorkflowId"
     static let preferredAppLanguage = "preferredAppLanguage"
 
     // MARK: - API Server
@@ -130,7 +145,13 @@ enum UserDefaultsKeys {
     // MARK: - History
     static let historyEnabled = "historyEnabled"
     static let historyRetentionDays = "historyRetentionDays"
+    /// Whether History's search index is kept. Off until a feature that searches it is used.
+    static let historySearchIndexEnabled = "historySearchIndexEnabled"
+    /// IDs of the cloud providers the user allowed Ask History to send excerpts to.
+    static let askHistoryCloudConsents = "askHistoryCloudConsents"
     static let saveAudioWithHistory = "saveAudioWithHistory"
+    /// Whether History's version comparison marks the words that differ. On by default.
+    static let historyComparisonHighlightsDifferences = "historyComparisonHighlightsDifferences"
 
     // MARK: - Notch Indicator
     static let overlayPosition = "overlayPosition"
@@ -181,6 +202,8 @@ enum UserDefaultsKeys {
     static let recorderMicDuckingMode = "recorderMicDuckingMode"
     static let recorderTrackMode = "recorderTrackMode"
     static let recorderDetectSpeakers = "recorderDetectSpeakers"
+    /// Set once the transcripts of earlier recordings were added to History.
+    static let recorderHistoryImportCompleted = "recorderHistoryImportCompleted"
     /// Security-scoped bookmark of the folder for new recordings; absent for the default folder.
     static let recorderFolderBookmark = "recorderFolderBookmark"
     static let recorderFolderPath = "recorderFolderPath"
@@ -194,6 +217,9 @@ enum UserDefaultsKeys {
     static let fileTranscriptionModel = "fileTranscriptionModel"
     static let fileTranscriptionLanguage = "fileTranscriptionLanguage"
     static let fileTranscriptionTranslationTarget = "fileTranscriptionTranslationTarget"
+    static let fileTranscriptionAutoSave = "fileTranscriptionAutoSave"
+    static let fileTranscriptionAutoSaveFormat = "fileTranscriptionAutoSaveFormat"
+    static let fileTranscriptionAutoSaveFolderBookmark = "fileTranscriptionAutoSaveFolderBookmark"
 
     // MARK: - Dictation Recovery
     static let dictationRecoveryEngine = "dictationRecoveryEngine"
@@ -237,6 +263,8 @@ enum UserDefaultsKeys {
     static let lastAcknowledgedPostUpdatePromptRelease = "lastAcknowledgedPostUpdatePromptRelease"
     static let lastSeenWhatsNewContentVersion = "lastSeenWhatsNewContentVersion"
     static let iOSCompanionPromoCampaign = "iOSCompanionPromoCampaign"
+    /// The Settings page a restart from Settings opens again; read once by the next launch.
+    static let relaunchSettingsPage = "relaunchSettingsPage"
 
     // MARK: - Managed settings
     /// The login item state before an enforced `LaunchAtLogin` policy changed it; restored once

@@ -1338,6 +1338,41 @@ struct RecordingSettingsView: View {
                         .font(.caption)
                 }
 
+                Picker(selection: $dictation.microphoneGainMode) {
+                    ForEach(MicrophoneGainMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                } label: {
+                    SettingsInfoLabel(
+                        title: localizedAppText("Microphone gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"),
+                        info: localizedAppText(
+                            "Raises the microphone level before the level meter, the live preview and transcription. Automatic (Whisper Mode) lifts quiet speech on its own. Manual adds a fixed boost; a limiter keeps loud sounds from clipping. Louder settings also raise room noise. Use Test Microphone to check the level.",
+                            de: "Hebt den Mikrofonpegel vor Pegelanzeige, Live-Vorschau und Transkription an. Automatisch (Whisper-Modus) hebt leise Sprache selbstständig an. Manuell verstärkt um einen festen Wert; ein Limiter verhindert Übersteuerung bei lauten Geräuschen. Höhere Werte verstärken auch Umgebungsgeräusche. Mit „Mikrofon testen“ lässt sich der Pegel prüfen.",
+                            es: "Sube el nivel del micrófono antes del medidor de nivel, la vista previa en vivo y la transcripción. Automático (modo Whisper) sube la voz baja por sí solo. Manual aplica un aumento fijo; un limitador evita que los sonidos fuertes saturen. Los valores altos también suben el ruido de la sala. Usa Probar micrófono para comprobar el nivel."
+                        )
+                    )
+                }
+
+                if dictation.microphoneGainMode == .manual {
+                    LabeledContent(localizedAppText("Boost", de: "Verstärkung", es: "Aumento")) {
+                        HStack(spacing: 8) {
+                            Slider(
+                                value: $dictation.microphoneManualGainDB,
+                                in: MicrophoneGainSetting.manualGainRangeDB,
+                                step: 1
+                            )
+                            .accessibilityLabel(localizedAppText("Microphone boost", de: "Mikrofonverstärkung", es: "Aumento del micrófono"))
+                            .accessibilityValue(MicrophoneGainSetting.formattedGainDB(dictation.microphoneManualGainDB))
+
+                            Text(MicrophoneGainSetting.formattedGainDB(dictation.microphoneManualGainDB))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(minWidth: 48, alignment: .trailing)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+
                 if audioDevice.isPreviewActive {
                     HStack(spacing: 8) {
                         Image(systemName: "mic.fill")
@@ -1430,6 +1465,8 @@ struct RecordingSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+                TerminalAppsSettingsSection()
 
                 Section(String(localized: "Output Formatting")) {
                 Toggle(String(localized: "App-aware formatting"), isOn: Binding(
@@ -1572,6 +1609,72 @@ struct RecordingSettingsView: View {
         }
     }
 
+}
+
+// MARK: - Terminal Apps
+
+/// Terminals the user adds to the built-in ones (#1974). TypeWhisper pastes into them instead of
+/// writing through accessibility, and an unchanged window after the paste does not count as a
+/// missed text field. The list lives in UserDefaults, so a restored backup shows up here too.
+private struct TerminalAppsSettingsSection: View {
+    @ObservedObject private var installedAppsViewModel = ServiceContainer.shared.installedAppsViewModel
+    @State private var bundleIdentifiers = TerminalAppsSettingsSection.savedBundleIdentifiers()
+    @State private var isPickingApps = false
+
+    var body: some View {
+        Section(String(localized: "Terminal Apps")) {
+            ForEach(bundleIdentifiers, id: \.self) { bundleId in
+                WorkflowSelectionRow(
+                    title: appName(for: bundleId),
+                    subtitle: bundleId,
+                    icon: installedApp(for: bundleId)?.icon
+                ) {
+                    bundleIdentifiers.removeAll { $0 == bundleId }
+                }
+            }
+
+            Button(String(localized: "Select Apps…")) {
+                isPickingApps = true
+            }
+            .sheet(isPresented: $isPickingApps) {
+                WorkflowAppPickerSheet(
+                    installedApps: installedAppsViewModel.installedApps,
+                    selectedBundleIdentifiers: $bundleIdentifiers
+                )
+            }
+
+            Text(String(localized: "TypeWhisper pastes dictations into terminal apps and does not report “No text field detected” for them, because a terminal often shows pasted text only once the shell echoes it. Terminal, iTerm2, WezTerm, Warp, Ghostty, cmux and agterm are always included. Add another terminal if dictating into it ends with that message."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .task {
+            await installedAppsViewModel.loadIfNeeded()
+        }
+        .onAppear {
+            bundleIdentifiers = Self.savedBundleIdentifiers()
+        }
+        // A backup restored while this page stays open changes the saved list; editing a stale
+        // copy would drop the restored terminals.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let saved = Self.savedBundleIdentifiers()
+            if saved != bundleIdentifiers { bundleIdentifiers = saved }
+        }
+        .onChange(of: bundleIdentifiers) { _, newValue in
+            UserDefaults.standard.set(newValue, forKey: UserDefaultsKeys.terminalAppBundleIdentifiers)
+        }
+    }
+
+    private static func savedBundleIdentifiers() -> [String] {
+        UserDefaults.standard.stringArray(forKey: UserDefaultsKeys.terminalAppBundleIdentifiers) ?? []
+    }
+
+    private func installedApp(for bundleId: String) -> InstalledApp? {
+        installedAppsViewModel.installedApps.first { $0.id == bundleId }
+    }
+
+    private func appName(for bundleId: String) -> String {
+        installedApp(for: bundleId)?.name ?? workflowAppDisplayName(for: bundleId)
+    }
 }
 
 // MARK: - Silence Duration
@@ -1813,7 +1916,7 @@ struct PermissionsBanner: View {
             if dictation.needsAccessibilityPermission {
                 HStack {
                     Label(
-                        AccessibilityPermissionPane.accessRequiredText(),
+                        AccessibilityPermissionPane.neededToPasteText(),
                         systemImage: "lock.shield"
                     )
                     .foregroundStyle(.red)

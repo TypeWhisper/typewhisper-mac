@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import os
+import TypeWhisperModuleKit
 
 /// Launch-phase signposts for Instruments. They appear in the Points of Interest
 /// lane of the Time Profiler and App Launch templates.
@@ -62,6 +63,8 @@ final class ServiceContainer: ObservableObject {
     let textInsertionService: TextInsertionService
     let historyService: HistoryService
     let historySyncPreferences: HistorySyncPreferences
+    let historySearchIndexer: HistorySearchIndexer
+    let askHistorySession: AskHistorySession
     let usageStatisticsService: UsageStatisticsService
     let recentTranscriptionStore: RecentTranscriptionStore
     let textDiffService: TextDiffService
@@ -81,6 +84,7 @@ final class ServiceContainer: ObservableObject {
     let promptActionService: PromptActionService
     let promptProcessingService: PromptProcessingService
     let pluginManager: PluginManager
+    let apiKeySyncService: APIKeySyncService
     let pluginRegistryService: PluginRegistryService
     let termPackRegistryService: TermPackRegistryService
     let localTermPackStore: LocalTermPackStore
@@ -107,6 +111,9 @@ final class ServiceContainer: ObservableObject {
     let speakerVoiceProfileService: SpeakerVoiceProfileService
     let calendarMeetingCountdownModel: CalendarMeetingCountdownModel
     let calendarMeetingAutomationController: CalendarMeetingAutomationController
+    let moduleRegistry: ModuleRegistry
+    /// Erases and exports the data modules registered with the user's data.
+    let moduleUserData: AppModuleUserDataLifecycle
 
     // HTTP API
     let httpServer: HTTPServer
@@ -123,6 +130,38 @@ final class ServiceContainer: ObservableObject {
     let dictationViewModel: DictationViewModel
     let historyViewModel: HistoryViewModel
     lazy var historyRetranscriptionService = HistoryRetranscriptionEnvironment.makeService(self)
+    /// Made on first use, so the launch builds no panel.
+    lazy var askHistoryPanelController = AskHistoryPanelController(
+        session: askHistorySession,
+        environment: AskHistoryPanelEnvironment(
+            hasPremiumAccess: { [licenseService, premiumAccountService] in
+                AskHistoryPremiumAccess.isGranted(
+                    hasCommercialLicense: licenseService.hasCommercialLicense,
+                    hasPremiumEntitlement: premiumAccountService.hasPremiumEntitlement
+                )
+            },
+            cloudProviders: { [promptProcessingService] in promptProcessingService.historyCloudProviders() },
+            prewarm: { [promptProcessingService] in promptProcessingService.prewarmWorkflowLLMProvider(providerOverride: nil) },
+            openRecord: { id, seconds in
+                HistoryViewModel.shared.requestOpenRecord(withID: id, at: seconds)
+                ManagedAppWindowOpener.shared.open(id: "history")
+            },
+            openLanguageModelSettings: {
+                SettingsNavigationCoordinator.shared.navigate(to: .workflows)
+                ManagedAppWindowOpener.shared.open(id: "settings")
+            },
+            openPremium: { PremiumSettingsWindowManager.shared.present(.access) },
+            isAllowedByPolicy: { [managedPolicyService] in
+                ManagedAskHistoryPolicy.allowsAskHistory(managedPolicyService.current)
+            },
+            accessChanges: Publishers.Merge3(
+                licenseService.objectWillChange.map { _ in () },
+                premiumAccountService.objectWillChange.map { _ in () },
+                managedPolicyService.objectWillChange.map { _ in () }
+            )
+            .eraseToAnyPublisher()
+        )
+    )
     let installedAppsViewModel: InstalledAppsViewModel
     let dictionaryViewModel: DictionaryViewModel
     let snippetsViewModel: SnippetsViewModel
@@ -200,6 +239,7 @@ final class ServiceContainer: ObservableObject {
         )
         promptProcessingService = PromptProcessingService()
         pluginManager = PluginManager()
+        apiKeySyncService = APIKeySyncService()
         pluginRegistryService = PluginRegistryService()
         termPackRegistryService = TermPackRegistryService()
         localTermPackStore = LocalTermPackStore(
@@ -222,6 +262,12 @@ final class ServiceContainer: ObservableObject {
             folderStore: recorderFolderStore
         )
         promptProcessingService.memoryService = memoryService
+        promptProcessingService.requiresHistoryConsent = true
+        promptProcessingService.isHistoryAskAllowed = { [managedPolicyService] in
+            // A profile change would reach the snapshot only on the next refresh, up to
+            // 30 seconds later. A changed policy is also published, which stops the panel.
+            ManagedAskHistoryPolicy.allowsAskHistoryNow(managedPolicyService)
+        }
         promptProcessingService.modelManagerService = modelManagerService
         watchFolderService = WatchFolderService(audioFileService: audioFileService, modelManagerService: modelManagerService)
         accessibilityAnnouncementService = AccessibilityAnnouncementService()
@@ -407,6 +453,40 @@ final class ServiceContainer: ObservableObject {
         watchFolderService.speakerLabeler = { [speakerCoordinator] result, samples in
             try await speakerCoordinator.labelingSpeakers(in: result, samples: samples)
         }
+        // One index for writing and searching, so a search sees the indexer's
+        // last write and both share one connection.
+        let historySearchIndex = HistorySearchIndex()
+        // Modules read the index only while the indexer may fill it.
+        let historySearchIndexIsEnabled: @MainActor () -> Bool = { [speakerCoordinator, managedPolicyService] in
+            UserDefaults.standard.bool(forKey: UserDefaultsKeys.historySearchIndexEnabled)
+                && speakerCoordinator.hasPremiumAccess
+                && ManagedAskHistoryPolicy.allowsAskHistory(managedPolicyService.current)
+        }
+        let historySearchIndexer = HistorySearchIndexer(
+            historyService: historyService,
+            index: historySearchIndex,
+            isEnabled: historySearchIndexIsEnabled,
+            isBusy: { [dictationViewModel, audioRecorderViewModel] in
+                let isDictating = switch dictationViewModel.state {
+                case .recording, .processing, .inserting, .promptProcessing: true
+                case .idle, .promptSelection, .error: false
+                }
+                return isDictating || audioRecorderViewModel.state != .idle || audioRecorderViewModel.isTranscribing
+            }
+        )
+        self.historySearchIndexer = historySearchIndexer
+        askHistorySession = AskHistorySession(
+            index: historySearchIndex,
+            retriever: HistoryRetriever(index: historySearchIndex, reader: historyService.searchRecordReader),
+            service: promptProcessingService,
+            prepareIndex: { [managedPolicyService] in
+                guard ManagedAskHistoryPolicy.allowsAskHistory(managedPolicyService.current) else { return }
+                // Ask keeps the index from its first use on.
+                UserDefaults.standard.set(true, forKey: UserDefaultsKeys.historySearchIndexEnabled)
+                await historySearchIndexer.reconcile()
+                await historySearchIndexer.waitForQueuedWork()
+            }
+        )
         speakerTranscriptionViewModel = FileTranscriptionViewModel(
             modelManager: modelManagerService,
             audioFileService: audioFileService,
@@ -423,6 +503,12 @@ final class ServiceContainer: ObservableObject {
         }
         audioRecorderViewModel.speakerRecordIntake = { [speakerCoordinator] in
             await speakerCoordinator.addRecording($0)
+        }
+        audioRecorderViewModel.recorderTranscriptIntake = { [historyService] in
+            historyService.saveRecorderTranscript($0)
+        }
+        audioRecorderViewModel.recorderTranscriptImport = { [historyService] in
+            historyService.importRecorderTranscripts($0)
         }
         audioRecorderViewModel.addingRecorderSpeakers = { [speakerCoordinator] payload, waits in
             await speakerCoordinator.addingSpeakers(to: payload, waitsForDetection: waits)
@@ -466,6 +552,10 @@ final class ServiceContainer: ObservableObject {
             },
             cancellationBehaviorDidChange: { [dictationViewModel] behavior in
                 dictationViewModel.cancellationBehavior = behavior
+            },
+            microphoneGainDidChange: { [dictationViewModel] mode, gainDB in
+                dictationViewModel.microphoneGainMode = mode
+                dictationViewModel.microphoneManualGainDB = gainDB
             },
             indicatorThemeDidChange: { [dictationViewModel] theme in
                 dictationViewModel.indicatorTheme = theme
@@ -525,6 +615,8 @@ final class ServiceContainer: ObservableObject {
             dictionaryService: dictionaryService,
             syncController: cloudFolderSyncController
         )
+        historyViewModel.recorderFolders = { [audioRecorderService] in audioRecorderService.recordingsDirectories }
+        historyViewModel.observeRecorderRecordings(audioRecorderViewModel.$recordings.dropFirst().map { _ in })
         installedAppsViewModel = InstalledAppsViewModel()
         dictionaryViewModel = DictionaryViewModel(
             dictionaryService: dictionaryService,
@@ -550,6 +642,46 @@ final class ServiceContainer: ObservableObject {
             modelManager: modelManagerService
         )
 
+        // The stub package, linked by default, has no modules.
+        let moduleUserData = AppModuleUserDataLifecycle()
+        #if APPSTORE
+        let premiumAccessReading = AppPremiumAccessReading(
+            appStorePremiumService: appStorePremiumService,
+            licenseService: licenseService,
+            premiumAccountService: premiumAccountService
+        )
+        #else
+        let premiumAccessReading = AppPremiumAccessReading(
+            licenseService: licenseService,
+            premiumAccountService: premiumAccountService
+        )
+        #endif
+        self.moduleUserData = moduleUserData
+        moduleRegistry = ModuleRegistry(host: AppModuleHost(
+            historyReading: AppHistoryReading(historyService: historyService),
+            historySearching: AppHistorySearching(
+                index: historySearchIndex,
+                isEnabled: historySearchIndexIsEnabled
+            ) {
+                UserDefaults.standard.set(true, forKey: UserDefaultsKeys.historySearchIndexEnabled)
+                await historySearchIndexer.reconcile()
+                await historySearchIndexer.waitForQueuedWork()
+            },
+            languageModelAnswering: AppLanguageModelAnswering(service: promptProcessingService),
+            managedPolicyReading: AppModuleManagedPolicyReading(service: managedPolicyService),
+            premiumAccessReading: premiumAccessReading,
+            userDataLifecycle: moduleUserData
+        ))
+        historyViewModel.setModuleSidebarGroups(moduleRegistry.contributions.historySidebarGroups)
+        if !moduleRegistry.contributions.managedPolicyKeys.isEmpty {
+            moduleRegistry.registerManagedPolicyKeys()
+            managedPolicyService.refresh()
+        }
+        hotkeyService.registerModuleHotkeyActions(moduleRegistry.contributions.hotkeyActions.map(\.id))
+        hotkeyService.onModuleHotkeyAction = { [moduleRegistry] id in
+            MainActor.assumeIsolated { moduleRegistry.performHotkeyAction(withID: id) }
+        }
+
         // Set shared references
         FileTranscriptionViewModel._shared = fileTranscriptionViewModel
         DictationRecoveryViewModel._shared = dictationRecoveryViewModel
@@ -574,6 +706,10 @@ final class ServiceContainer: ObservableObject {
         PluginManager.shared = pluginManager
         PluginRegistryService.shared = pluginRegistryService
         TermPackRegistryService.shared = termPackRegistryService
+        apiKeySyncService.pluginKeys = { [pluginManager] in pluginManager.syncablePluginKeys }
+        apiKeySyncService.reloadPlugins = { [pluginManager] pluginIds in
+            pluginManager.reloadCredentials(ofPluginIds: pluginIds)
+        }
 
         modelManagerService.observePluginManager()
         promptProcessingService.observePluginManager()
@@ -595,6 +731,8 @@ final class ServiceContainer: ObservableObject {
             // At launch these run after the plugins are loaded.
             modelManagerService.restoreProviderSelection()
             promptProcessingService.applyRecommendedLlmPairIfNeeded()
+            // At launch API key sync reads the policy right before plugins activate.
+            apiKeySyncService.applyManagedPolicy(snapshot)
         }
         launchAtLoginController.apply(
             snapshot,
@@ -632,6 +770,7 @@ final class ServiceContainer: ObservableObject {
         calendarMeetingAutomationController.initialize()
         historyService.failInterruptedSpeakerTranscripts()
         speakerVoiceProfileService.removeEmbeddingsOfDeletedRecordings()
+        historySearchIndexer.checkAfterLaunch()
 
         hotkeyService.setup()
         dictationViewModel.registerInitialTriggerHotkeys()
@@ -652,7 +791,11 @@ final class ServiceContainer: ObservableObject {
         pluginManager.setWorkflowProvider { [weak self] in
             self?.workflowService.workflows.map(\.pluginWorkflowInfo) ?? []
         }
+        // Plugins read their API key while they activate; with API key sync on it comes from
+        // iCloud Keychain. Returns at once while sync is off.
+        await apiKeySyncService.prepareForPluginActivation(policy: managedPolicyService.current)
         pluginManager.scanAndLoadPlugins()
+        apiKeySyncService.pluginsDidLoad()
 
         // Activation hydrates credentials and custom profiles before selection can settle.
         // Reconciliation also requests passive restore from the final selected engine.

@@ -381,14 +381,16 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
 
     /// Saves a recording with its audio to History. Speaker labels the engine
     /// returned itself are used as they are; otherwise detection is queued.
-    /// A Recorder recording that already has its record keeps that record,
-    /// whose ID is returned.
+    /// A Recorder recording that already has its speaker record keeps that record,
+    /// whose ID is returned. A record without speakers is replaced.
     func addRecording(_ input: SpeakerRecordingInput) async -> UUID? {
         guard premiumAccess() else { return nil }
+        var replaced: (id: UUID, timestamp: Date)?
         if let recordingID = input.recorderRecordingID {
             do {
-                if let existing = try historyService.speakerRecord(forRecorderRecordingID: recordingID) {
-                    return existing.id
+                if let existing = try historyService.record(forRecorderRecordingID: recordingID) {
+                    guard existing.speakerTranscriptState == nil else { return existing.id }
+                    replaced = (existing.id, existing.timestamp)
                 }
             } catch {
                 // Without the lookup a second record for the same recording could be saved.
@@ -422,6 +424,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         }.value
         guard didWriteAudio, historyService.addSpeakerRecord(
             id: id,
+            timestamp: replaced?.timestamp ?? Date(),
             text: input.result.text,
             title: input.title,
             source: input.source,
@@ -437,6 +440,10 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             transcript: providerTranscript,
             capturedInClearGeneration: clearGeneration
         ) else { return nil }
+        // The record without speakers goes only once the one with speakers is saved.
+        if let replaced {
+            historyService.deleteRecord(withID: replaced.id)
+        }
 
         if providerTranscript == nil {
             start(recordID: id)
@@ -607,13 +614,23 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             try Task.checkCancellation()
             guard isCurrent() else { return }
             stages[recordID] = .detecting(0)
-            let result = try await provider.diarize(
-                PluginDiarizationRequest(audioURL: audioURL, duration: duration, speakerCount: speakerCount)
-            ) { [weak self] progress in
+            let request = PluginDiarizationRequest(audioURL: audioURL, duration: duration, speakerCount: speakerCount)
+            let onProgress: @Sendable (Double) -> Void = { [weak self] progress in
                 Task { @MainActor in
                     guard self?.stages[recordID] != nil else { return }
                     self?.stages[recordID] = .detecting(progress)
                 }
+            }
+            // A call recorded with the microphone has the user and someone else.
+            // Only word timing tells: a segment also spans the pauses inside it.
+            let speech = record.speakerWords.map { $0.start...max($0.start, $0.end) }
+            let result: PluginDiarizationResult
+            if speakerCount == nil,
+               let provider = provider as? any SpeakerDiarizationMinimumCountProviding,
+               SpeakerChannelAttribution.othersSpeak(in: speech, besides: ownSpeech) {
+                result = try await provider.diarize(request, minimumSpeakerCount: 2, onProgress: onProgress)
+            } else {
+                result = try await provider.diarize(request, onProgress: onProgress)
             }
             try Task.checkCancellation()
             guard isCurrent() else { return }
@@ -711,7 +728,7 @@ extension SpeakerTranscriptCoordinator {
     ) async -> RecorderTranscriptReadyPayload {
         func record() -> TranscriptionRecord? {
             do {
-                return try historyService.speakerRecord(forRecorderRecordingID: payload.recordingID)
+                return try historyService.record(forRecorderRecordingID: payload.recordingID)
             } catch {
                 speakerLogger.error("Failed to look up the speaker record of a recording: \(error.localizedDescription, privacy: .public)")
                 return nil
@@ -734,14 +751,15 @@ extension SpeakerTranscriptCoordinator {
 enum RecorderSpeakerSnapshot {
     static func adding(
         _ record: TranscriptionRecord?,
-        to payload: RecorderTranscriptReadyPayload
+        to payload: RecorderTranscriptReadyPayload,
+        defaults: UserDefaults = .standard
     ) -> RecorderTranscriptReadyPayload {
         var payload = payload
         guard let record, !record.isDeleted, let state = record.speakerTranscriptState else { return payload }
         payload.speakerState = state.rawValue
         guard let transcript = record.speakerTranscript else { return payload }
         let names = record.speakerNames
-        let me = SpeakerWorkspaceModel.microphoneSpeaker(
+        let microphoneSpeaker = SpeakerWorkspaceModel.microphoneSpeaker(
             of: SpeakerTranscriptPresentation.turns(of: transcript),
             ownSpeech: record.speakerOwnSpeech
         )
@@ -753,7 +771,15 @@ enum RecorderSpeakerSnapshot {
                 id: speakerID,
                 name: (isSuggestion ? nil : entry?.displayName) ?? SpeakerTranscriptBuilder.outputLabel(for: speakerID),
                 suggestedName: isSuggestion ? entry?.displayName : nil,
-                isMe: speakerID == me
+                // The speaker the Speakers view shows as the user's own, but
+                // not for a name a voice profile only suggested.
+                isMe: SpeakerWorkspaceModel.isOwnSpeaker(
+                    speakerID,
+                    microphoneSpeakerID: microphoneSpeaker,
+                    names: names,
+                    countsSuggestions: false,
+                    defaults: defaults
+                )
             )
         }
         payload.speakerSegments = transcript.segments.map {

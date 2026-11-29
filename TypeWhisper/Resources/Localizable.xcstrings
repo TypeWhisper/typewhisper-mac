@@ -1,6 +1,2200 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "API keys changed while sync was switching. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Schlüssel haben sich beim Umschalten der Synchronisierung geändert. Versuche es noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves API cambiaron mientras se cambiaba la sincronización. Vuelve a intentarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期の切り替え中にAPIキーが変更されました。もう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换同步时 API 密钥发生了变化。请再试一次。"
+          }
+        }
+      }
+    },
+    "Delete the %@ API Key?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-API-Schlüssel löschen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar la clave API de %@?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のAPIキーを削除しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %@ API 密钥？"
+          }
+        }
+      }
+    },
+    "API key sync is on, so this also deletes the key on your devices that sync API keys." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Synchronisierung der API-Schlüssel ist aktiviert, daher wird der Schlüssel auch auf deinen Geräten gelöscht, die API-Schlüssel synchronisieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronización de claves API está activada, así que la clave también se eliminará en tus dispositivos que sincronizan claves API."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APIキーの同期がオンのため、APIキーを同期しているほかのデバイスからもこのキーが削除されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥同步已开启，因此这也会在你同步 API 密钥的其他设备上删除此密钥。"
+          }
+        }
+      }
+    },
+    "The API key was kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der API-Schlüssel wurde behalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha conservado la clave API."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APIキーは削除されませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保留 API 密钥。"
+          }
+        }
+      }
+    },
+    "API Keys" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Schlüssel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claves API"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APIキー"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥"
+          }
+        }
+      }
+    },
+    "Sync with iCloud Keychain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iCloud-Schlüsselbund synchronisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar con el Llavero de iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudキーチェーンと同期"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 iCloud 钥匙串同步"
+          }
+        }
+      }
+    },
+    "Couldn't Change API Key Sync" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisierung der API-Schlüssel konnte nicht geändert werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cambiar la sincronización de claves API"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APIキーの同期を変更できませんでした"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更改 API 密钥同步"
+          }
+        }
+      }
+    },
+    "API key sync isn't available in your region." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Synchronisierung der API-Schlüssel ist in deiner Region nicht verfügbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronización de claves API no está disponible en tu región."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APIキーの同期はお住まいの地域ではご利用いただけません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥同步在你所在的地区不可用。"
+          }
+        }
+      }
+    },
+    "Your organization keeps API keys on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Organisation sorgt dafür, dass die API-Schlüssel auf diesem Mac bleiben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu organización mantiene las claves API en este Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "組織の設定により、APIキーはこのMacに保存されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的组织要求 API 密钥保留在这台 Mac 上。"
+          }
+        }
+      }
+    },
+    "This build of TypeWhisper can't reach iCloud Keychain, so API keys stay on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser TypeWhisper-Build erreicht den iCloud-Schlüsselbund nicht, daher bleiben die API-Schlüssel auf diesem Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta compilación de TypeWhisper no puede acceder al Llavero de iCloud, así que las claves API se quedan en este Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTypeWhisperのビルドはiCloudキーチェーンにアクセスできないため、APIキーはこのMacに残ります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 TypeWhisper 版本无法访问 iCloud 钥匙串，因此 API 密钥会保留在这台 Mac 上。"
+          }
+        }
+      }
+    },
+    "API keys of TypeWhisper plugins sync through iCloud Keychain, which is end-to-end encrypted. Other devices receive them only while iCloud Keychain is on. If it's off on this Mac, the keys stay here and keep working. Deleting a key here also deletes it on your devices that sync API keys. Turning this off keeps the keys on this Mac and on your other devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-Schlüssel der TypeWhisper-Plugins werden über den iCloud-Schlüsselbund synchronisiert, der Ende-zu-Ende-verschlüsselt ist. Andere Geräte erhalten sie nur, wenn der iCloud-Schlüsselbund aktiviert ist. Ist er auf diesem Mac aus, bleiben die Schlüssel hier und funktionieren weiter. Löschst du hier einen Schlüssel, wird er auch auf deinen Geräten gelöscht, die API-Schlüssel synchronisieren. Schaltest du das aus, bleiben die Schlüssel auf diesem Mac und auf deinen anderen Geräten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves API de los plugins de TypeWhisper se sincronizan a través del Llavero de iCloud, que está cifrado de extremo a extremo. Los demás dispositivos solo las reciben si el Llavero de iCloud está activado. Si está desactivado en este Mac, las claves se quedan aquí y siguen funcionando. Si eliminas una clave aquí, también se elimina en tus dispositivos que sincronizan claves API. Si desactivas esta opción, las claves se quedan en este Mac y en tus otros dispositivos."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperプラグインのAPIキーは、エンドツーエンドで暗号化されたiCloudキーチェーンを通じて同期されます。ほかのデバイスがキーを受け取れるのは、iCloudキーチェーンがオンのときだけです。このMacでオフになっていても、キーはここに残り、そのまま使えます。ここでキーを削除すると、APIキーを同期しているほかのデバイスからも削除されます。この設定をオフにしても、キーはこのMacとほかのデバイスに残ります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 插件的 API 密钥通过端到端加密的 iCloud 钥匙串同步。只有在 iCloud 钥匙串开启时，其他设备才会收到这些密钥。如果这台 Mac 上的 iCloud 钥匙串已关闭，密钥会保留在这里并继续可用。在这里删除密钥，也会在你同步 API 密钥的其他设备上删除它。关闭此选项后，密钥仍会保留在这台 Mac 和你的其他设备上。"
+          }
+        }
+      }
+    },
+    "Syncs the API keys of TypeWhisper plugins, such as OpenAI and Groq, with your iPhone, iPad and other Macs through iCloud Keychain. iCloud Keychain is end-to-end encrypted, so only your devices signed in to your Apple Account can read the keys. Keys for custom servers and plugins from other developers stay on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisiert die API-Schlüssel der TypeWhisper-Plugins wie OpenAI und Groq über den iCloud-Schlüsselbund mit deinem iPhone, iPad und deinen anderen Macs. Der iCloud-Schlüsselbund ist Ende-zu-Ende-verschlüsselt, daher können nur deine Geräte, die bei deinem Apple Account angemeldet sind, die Schlüssel lesen. Schlüssel für eigene Server und für Plugins anderer Entwickler bleiben auf diesem Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincroniza las claves API de los plugins de TypeWhisper, como OpenAI y Groq, con tu iPhone, iPad y otros Mac a través del Llavero de iCloud. El Llavero de iCloud está cifrado de extremo a extremo, así que solo tus dispositivos con sesión iniciada en tu cuenta de Apple pueden leer las claves. Las claves de servidores personalizados y de plugins de otros desarrolladores se quedan en este Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAIやGroqなど、TypeWhisperプラグインのAPIキーをiCloudキーチェーンでiPhone、iPad、ほかのMacと同期します。iCloudキーチェーンはエンドツーエンドで暗号化されているため、キーを読み取れるのは同じAppleアカウントでサインインしているあなたのデバイスだけです。カスタムサーバーのキーと、ほかの開発者のプラグインのキーはこのMacに残ります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 iCloud 钥匙串，将 OpenAI 和 Groq 等 TypeWhisper 插件的 API 密钥同步到你的 iPhone、iPad 和其他 Mac。iCloud 钥匙串采用端到端加密，因此只有登录了你的 Apple 账户的设备才能读取这些密钥。自定义服务器的密钥以及其他开发者插件的密钥会保留在这台 Mac 上。"
+          }
+        }
+      }
+    },
+    "This build of TypeWhisper can't reach iCloud Keychain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser TypeWhisper-Build erreicht den iCloud-Schlüsselbund nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta compilación de TypeWhisper no puede acceder al Llavero de iCloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTypeWhisperのビルドはiCloudキーチェーンにアクセスできません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 TypeWhisper 版本无法访问 iCloud 钥匙串。"
+          }
+        }
+      }
+    },
+    "TypeWhisper couldn't save the API key in iCloud Keychain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper konnte den API-Schlüssel nicht im iCloud-Schlüsselbund speichern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper no pudo guardar la clave API en el Llavero de iCloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperはAPIキーをiCloudキーチェーンに保存できませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 无法将 API 密钥保存到 iCloud 钥匙串。"
+          }
+        }
+      }
+    },
+    "iCloud Keychain refused the change (error %lld)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der iCloud-Schlüsselbund hat die Änderung abgelehnt (Fehler %lld)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Llavero de iCloud rechazó el cambio (error %lld)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudキーチェーンが変更を拒否しました（エラー %lld）。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 钥匙串拒绝了此更改（错误 %lld）。"
+          }
+        }
+      }
+    },
+    "iCloud Keychain didn't answer in time. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der iCloud-Schlüsselbund hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Llavero de iCloud no respondió a tiempo. Vuelve a intentarlo en un momento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudキーチェーンから時間内に応答がありませんでした。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 钥匙串未及时响应。请稍后再试。"
+          }
+        }
+      }
+    },
+    "Terminal Apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal-Apps"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps de terminal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターミナルアプリ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终端应用"
+          }
+        }
+      }
+    },
+    "The private iCloud sync helper is unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die private iCloud-Sync-Hilfe ist nicht verfügbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El asistente privado de sincronización de iCloud no está disponible."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プライベートiCloud同期ヘルパーを利用できません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私有 iCloud 同步辅助程序不可用。"
+          }
+        }
+      }
+    },
+    "The shared TypeWhisper container is unavailable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der gemeinsame TypeWhisper-Container ist nicht verfügbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contenedor compartido de TypeWhisper no está disponible."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperの共有コンテナを利用できません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 共享容器不可用。"
+          }
+        }
+      }
+    },
+    "This Mac is out of storage space, so TypeWhisper can't sync. Free up space and TypeWhisper tries again automatically." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Mac ist kein Speicherplatz mehr frei, daher kann TypeWhisper nicht synchronisieren. Gib Speicherplatz frei, dann versucht es TypeWhisper automatisch erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac no tiene espacio de almacenamiento disponible, así que TypeWhisper no puede sincronizar. Libera espacio y TypeWhisper lo volverá a intentar automáticamente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacのストレージ容量が不足しているため、TypeWhisperは同期できません。空き容量を確保すると、TypeWhisperが自動的に再試行します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 的储存空间不足，TypeWhisper 无法同步。请释放空间，TypeWhisper 会自动重试。"
+          }
+        }
+      }
+    },
+    "TypeWhisper pastes dictations into terminal apps and does not report “No text field detected” for them, because a terminal often shows pasted text only once the shell echoes it. Terminal, iTerm2, WezTerm, Warp, Ghostty, cmux and agterm are always included. Add another terminal if dictating into it ends with that message." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper fügt Diktate in Terminal-Apps per Einsetzen ein und meldet dort nicht „Kein Textfeld erkannt“, weil ein Terminal eingesetzten Text oft erst zeigt, wenn die Shell ihn ausgibt. Terminal, iTerm2, WezTerm, Warp, Ghostty, cmux und agterm sind immer dabei. Füge ein anderes Terminal hinzu, wenn Diktate dort mit dieser Meldung enden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper pega los dictados en las apps de terminal y no muestra «No se detectó ningún campo de texto» en ellas, porque una terminal suele mostrar el texto pegado solo cuando el shell lo repite. Terminal, iTerm2, WezTerm, Warp, Ghostty, cmux y agterm siempre están incluidas. Añade otra terminal si al dictar en ella aparece ese mensaje."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper はターミナルアプリには音声入力をペーストで挿入し、「テキストフィールドが見つかりません」を表示しません。ターミナルはペーストしたテキストを、シェルがエコーしてから表示することが多いためです。Terminal、iTerm2、WezTerm、Warp、Ghostty、cmux、agterm は常に含まれます。ほかのターミナルで音声入力のたびにこのメッセージが出る場合は、ここに追加してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 会把听写内容粘贴到终端应用中，并且不会对它们提示“未检测到文本字段”，因为终端通常要等 shell 回显后才显示粘贴的文本。Terminal、iTerm2、WezTerm、Warp、Ghostty、cmux 和 agterm 始终包含在内。如果在其他终端中听写后出现该提示，请将它添加到这里。"
+          }
+        }
+      }
+    },
+    "Your iCloud storage is full. TypeWhisper keeps your changes on this Mac and uploads them once iCloud has space again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein iCloud-Speicher ist voll. TypeWhisper behält deine Änderungen auf diesem Mac und lädt sie hoch, sobald in iCloud wieder Platz ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu almacenamiento de iCloud está lleno. TypeWhisper conserva tus cambios en este Mac y los sube cuando vuelva a haber espacio en iCloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudのストレージがいっぱいです。TypeWhisperは変更をこのMacに保持し、iCloudに空きができたらアップロードします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 iCloud 储存空间已满。TypeWhisper 会将更改保留在这台 Mac 上，并在 iCloud 有可用空间后上传。"
+          }
+        }
+      }
+    },
+    "askHistory.answer.omitted" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere Aufnahme ist nicht enthalten."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere Aufnahmen sind nicht enthalten."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more recording is not included."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more recordings are not included."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se incluye %lld grabación más."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se incluyen %lld grabaciones más."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかに %lld 件の録音は含まれていません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另有 %lld 条录音未包含在内。"
+          }
+        }
+      }
+    },
+    "askHistory.answer.provider" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beantwortet von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered by %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respondido por %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ による回答"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 %@ 回答"
+          }
+        }
+      }
+    },
+    "askHistory.askAboutRecording" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zu dieser Aufnahme"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask About This Recording"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar sobre esta grabación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この録音について質問"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问这条录音"
+          }
+        }
+      }
+    },
+    "askHistory.askAboutRecordings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zu diesen Aufnahmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask About These Recordings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar sobre estas grabaciones"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらの録音について質問"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问这些录音"
+          }
+        }
+      }
+    },
+    "askHistory.askAboutRecordings.tooMany" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle bis zu %lld Aufnahmen aus, um Fragen zu ihnen zu stellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select up to %lld recordings to ask about them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona hasta %lld grabaciones para preguntar sobre ellas."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "質問するには %lld 件までの録音を選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多选择 %lld 条录音即可就其提问。"
+          }
+        }
+      }
+    },
+    "askHistory.consent.allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlauben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许"
+          }
+        }
+      }
+    },
+    "askHistory.consent.decline" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はしない"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不"
+          }
+        }
+      }
+    },
+    "askHistory.consent.message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zum Verlauf sendet bei jeder Frage deine Frage, die früheren Fragen und Antworten des Gesprächs und Auszüge aus deinem Verlauf an %@: die passenden Stellen oder die der Aufnahmen, zu denen du fragst. Audio, der übrige Verlauf, das Wörterbuch, Statistiken und Gerätekennungen werden nicht gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History sends your question, the earlier questions and answers of the conversation, and excerpts from your History to %@ for each question: the passages that match it, or those of the recordings you chose to ask about. Audio, the rest of your History, Dictionary, statistics, and device identifiers are not sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar al historial envía tu pregunta, las preguntas y respuestas anteriores de la conversación y fragmentos de tu historial a %@ en cada pregunta: los que coinciden con ella o los de las grabaciones sobre las que preguntas. No se envían el audio, el resto de tu historial, el diccionario, las estadísticas ni los identificadores del dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴への質問では、質問ごとに質問内容、会話内のこれまでの質問と回答、履歴の抜粋（質問に一致する箇所、または質問対象として選んだ録音の箇所）を %@ に送信します。音声、その他の履歴、辞書、統計、デバイス識別子は送信されません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次提问时，询问历史记录会将你的问题、对话中之前的问题和回答，以及历史记录中的摘录（与问题匹配的段落，或你选择提问的录音中的段落）发送给 %@。音频、其余历史记录、词典、统计数据和设备标识符不会被发送。"
+          }
+        }
+      }
+    },
+    "askHistory.consent.missing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zum Verlauf darf noch keine Auszüge an %@ senden. Erlaube es zuerst im Fenster."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History may not send excerpts to %@ yet. Allow it in the panel first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar al historial aún no puede enviar fragmentos a %@. Permítelo primero en el panel."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴への質問はまだ %@ に抜粋を送信できません。先にパネルで許可してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问历史记录尚不能向 %@ 发送摘录。请先在面板中允许。"
+          }
+        }
+      }
+    },
+    "askHistory.consent.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auszüge an einen Cloud-Anbieter senden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send excerpts to a cloud provider?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Enviar fragmentos a un proveedor en la nube?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抜粋をクラウドプロバイダに送信しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将摘录发送给云服务提供商吗？"
+          }
+        }
+      }
+    },
+    "askHistory.empty.message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stell eine Frage zu deinen Diktaten und Aufnahmen. Jede Antwort nennt ihre Quellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask a question about your dictations and recordings. Every answer names its sources."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz una pregunta sobre tus dictados y grabaciones. Cada respuesta indica sus fuentes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力や録音について質問してください。回答には必ず出典が示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "就你的听写和录音提问。每个回答都会注明来源。"
+          }
+        }
+      }
+    },
+    "askHistory.footer.hide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esc Ausblenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esc Hide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esc Ocultar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esc 隠す"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esc 隐藏"
+          }
+        }
+      }
+    },
+    "askHistory.footer.newConversation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘N Neues Gespräch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘N New Conversation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘N Nueva conversación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘N 新しい会話"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘N 新对话"
+          }
+        }
+      }
+    },
+    "askHistory.input.placeholder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frag deinen Verlauf …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask your History…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pregunta a tu historial…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴に質問…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向你的历史记录提问…"
+          }
+        }
+      }
+    },
+    "askHistory.locked.message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stell Fragen zu allem, was du diktiert und aufgenommen hast, mit den Quellen jeder Antwort."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask questions about everything you dictated and recorded, with the sources of every answer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz preguntas sobre todo lo que dictaste y grabaste, con las fuentes de cada respuesta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力や録音したすべての内容について質問でき、回答ごとに出典が示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "就你听写和录制的所有内容提问，每个回答都附有来源。"
+          }
+        }
+      }
+    },
+    "askHistory.locked.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zum Verlauf gehört zu Premium"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History is part of Premium"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar al historial forma parte de Premium"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴への質問は Premium の機能です"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问历史记录是 Premium 功能"
+          }
+        }
+      }
+    },
+    "askHistory.locked.unlock" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium freischalten …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock Premium…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquear Premium…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium を有効にする…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁 Premium…"
+          }
+        }
+      }
+    },
+    "askHistory.managed.message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Organisation hat Fragen zum Verlauf auf diesem Mac ausgeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your organization turned off Ask History on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu organización desactivó Preguntar al historial en este Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "組織がこの Mac で履歴への質問をオフにしています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的组织已在这台 Mac 上关闭询问历史记录。"
+          }
+        }
+      }
+    },
+    "askHistory.managed.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zum Verlauf ist ausgeschaltet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History is turned off"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar al historial está desactivado"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴への質問はオフになっています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问历史记录已关闭"
+          }
+        }
+      }
+    },
+    "askHistory.menu" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zum Verlauf …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar al historial…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴に質問…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问历史记录…"
+          }
+        }
+      }
+    },
+    "askHistory.needsLanguageModel.message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richte ein Sprachmodell ein, um Antworten zu erhalten. Diese Stellen passen zu deiner Frage."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up a language model to get answers. These passages match your question."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configura un modelo de lenguaje para obtener respuestas. Estos fragmentos coinciden con tu pregunta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答を得るには言語モデルを設定してください。次の箇所が質問に一致しています。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置语言模型以获取回答。以下段落与你的问题匹配。"
+          }
+        }
+      }
+    },
+    "askHistory.needsLanguageModel.settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachmodell-Einstellungen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language Model Settings…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes del modelo de lenguaje…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語モデルの設定…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语言模型设置…"
+          }
+        }
+      }
+    },
+    "askHistory.scope.clear" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den ganzen Verlauf fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask All of History"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar a todo el historial"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴全体に質問"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问全部历史记录"
+          }
+        }
+      }
+    },
+    "askHistory.scope.records" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ausgewählte Aufnahmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Selected Recordings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld grabaciones seleccionadas"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択した %lld 件の録音"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选择 %lld 条录音"
+          }
+        }
+      }
+    },
+    "askHistory.send" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "質問"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提问"
+          }
+        }
+      }
+    },
+    "askHistory.shortcut.description" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet ein Fenster für Fragen zu deinen Diktaten und Aufnahmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a panel to ask questions about your dictations and recordings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre un panel para hacer preguntas sobre tus dictados y grabaciones."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力と録音について質問できるパネルを開きます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开一个面板，就你的听写和录音提问。"
+          }
+        }
+      }
+    },
+    "askHistory.shortcut.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurzbefehl für Fragen zum Verlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History shortcut"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atajo para preguntar al historial"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴に質問するショートカット"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问历史记录快捷键"
+          }
+        }
+      }
+    },
+    "askHistory.source.openHint" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Aufnahme im Verlauf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the recording in History."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la grabación en el historial."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴で録音を開きます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在历史记录中打开录音。"
+          }
+        }
+      }
+    },
+    "askHistory.source.untitled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音"
+          }
+        }
+      }
+    },
+    "askHistory.sources.more" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere Stelle durchsucht"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere Stellen durchsucht"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more passage searched"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more passages searched"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fragmento más revisado"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fragmentos más revisados"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかに %lld 件の箇所を検索"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另搜索了 %lld 个段落"
+          }
+        }
+      }
+    },
+    "askHistory.sources.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuentes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出典"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来源"
+          }
+        }
+      }
+    },
+    "askHistory.stage.answering" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort wird geschrieben …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respondiendo…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在回答…"
+          }
+        }
+      }
+    },
+    "askHistory.stage.preparing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf wird vorbereitet …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing History…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando el historial…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴を準備中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在准备历史记录…"
+          }
+        }
+      }
+    },
+    "askHistory.stage.searching" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf wird durchsucht …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching History…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando en el historial…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴を検索中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索历史记录…"
+          }
+        }
+      }
+    },
+    "askHistory.stage.stopped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestoppt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已停止。"
+          }
+        }
+      }
+    },
+    "askHistory.stage.summarizing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fasse %lld von %lld zusammen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summarizing %lld of %lld…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resumiendo %lld de %lld…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld / %lld 件を要約中…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在总结第 %lld 条，共 %lld 条…"
+          }
+        }
+      }
+    },
+    "askHistory.stop" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
+          }
+        }
+      }
+    },
+    "askHistory.suggestion.lastMeeting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fasse mein letztes Meeting zusammen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summarize my last meeting"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume mi última reunión"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の会議を要約して"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "总结我上次的会议"
+          }
+        }
+      }
+    },
+    "askHistory.suggestion.tasks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welche Aufgaben habe ich diese Woche erwähnt?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which tasks did I mention this week?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué tareas mencioné esta semana?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今週どんなタスクに触れた？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我这周提到了哪些任务？"
+          }
+        }
+      }
+    },
+    "askHistory.suggestion.today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was habe ich heute diktiert?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What did I dictate today?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué dicté hoy?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日は何を音声入力した？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我今天听写了什么？"
+          }
+        }
+      }
+    },
+    "askHistory.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen zum Verlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask History"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar al historial"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴に質問"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问历史记录"
+          }
+        }
+      }
+    },
+    "Auto-Save" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisches Speichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado automático"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动保存"
+          }
+        }
+      }
+    },
+    "Auto-save folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner für automatisches Speichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta de guardado automático"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動保存フォルダ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动保存文件夹"
+          }
+        }
+      }
+    },
+    "Auto-save format" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format für automatisches Speichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato de guardado automático"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動保存の形式"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动保存格式"
+          }
+        }
+      }
+    },
+    "Auto-save transcripts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripte automatisch speichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar transcripciones automáticamente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字起こしを自動保存"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动保存转录"
+          }
+        }
+      }
+    },
     "Billing" : {
       "localizations" : {
         "es" : {
@@ -173,6 +2367,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "包含团队版的全部内容"
+          }
+        }
+      }
+    },
+    "Export All as Markdown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle als Markdown exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar todo como Markdown"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてMarkdownで書き出し"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部导出为 Markdown"
+          }
+        }
+      }
+    },
+    "Export All as Text" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle als Text exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar todo como texto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてテキストで書き出し"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部导出为文本"
+          }
+        }
+      }
+    },
+    "Export Transcript" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar transcripción"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字起こしを書き出し"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出转录"
+          }
+        }
+      }
+    },
+    "fileTranscription.autoSave.failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Transkript konnte nicht automatisch gespeichert werden. Wähle einen Ordner für automatisches Speichern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the transcript automatically. Choose an auto-save folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar la transcripción automáticamente. Elige una carpeta de guardado automático."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字起こしを自動保存できませんでした。自動保存フォルダを選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法自动保存转录。请选择自动保存文件夹。"
           }
         }
       }
@@ -485,6 +2797,34 @@
         }
       }
     },
+    "Next to the original file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neben der Originaldatei"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Junto al archivo original"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元のファイルと同じ場所"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与原始文件相同的位置"
+          }
+        }
+      }
+    },
     "No account needed" : {
       "localizations" : {
         "es" : {
@@ -503,6 +2843,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无需账户"
+          }
+        }
+      }
+    },
+    "No text found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Text gefunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró texto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストが見つかりません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到文本"
           }
         }
       }
@@ -705,6 +3073,90 @@
         }
       }
     },
+    "Saved as %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert als %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado como %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@として保存済み"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存为 %@"
+          }
+        }
+      }
+    },
+    "These transcripts weren't saved:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Transkripte wurden nicht gespeichert:\n%@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estas transcripciones no se guardaron:\n%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の文字起こしは保存されませんでした:\n%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下转录未保存：\n%@"
+          }
+        }
+      }
+    },
+    "Saves each file transcribed at the top of this page when it finishes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichert jede oben auf dieser Seite transkribierte Datei, sobald sie fertig ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda cada archivo transcrito en la parte superior de esta página cuando termina."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このページ上部で文字起こししたファイルを、完了時にそれぞれ保存します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本页顶部转录的每个文件完成后自动保存。"
+          }
+        }
+      }
+    },
     "Sync Dictionary & Snippets, Learn from Corrections" : {
       "localizations" : {
         "es" : {
@@ -811,6 +3263,68 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最多 50 台设备"
+          }
+        }
+      }
+    },
+    "iCloud Drive hasn't made the TypeWhisper sync folder available on this Mac yet. TypeWhisper tries again automatically. Check that this Mac is online." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Drive hat den TypeWhisper-Sync-Ordner auf diesem Mac noch nicht bereitgestellt. TypeWhisper versucht es automatisch erneut. Prüfe, ob dieser Mac online ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Drive todavía no ha puesto a disposición la carpeta de sincronización de TypeWhisper en este Mac. TypeWhisper lo volverá a intentar automáticamente. Comprueba que este Mac esté conectado a internet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud DriveはまだこのMacでTypeWhisperの同期フォルダを利用可能にしていません。TypeWhisperは自動的に再試行します。このMacがオンラインになっているか確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 云盘尚未在这台 Mac 上提供 TypeWhisper 同步文件夹。TypeWhisper 会自动重试。请检查这台 Mac 是否已联网。"
+          }
+        }
+      }
+    },
+    "watchFolder.settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen für überwachten Ordner"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Folder Settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes de la carpeta vigilada"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウォッチフォルダの設定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "监控文件夹设置"
           }
         }
       }
@@ -3346,6 +5860,427 @@
         }
       }
     },
+    "history.retranscribe.engineTime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcription %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkription %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcripción %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字起こし %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转写 %@"
+          }
+        }
+      }
+    },
+    "history.retranscribe.realTimeFactor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@× real time"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@× Echtzeit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@× tiempo real"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実時間の%@倍"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时速度的 %@ 倍"
+          }
+        }
+      }
+    },
+    "history.timing.dictationHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop to transcript counts from when you stopped recording until the transcript was ready. For cloud engines that includes the upload and the wait. Workflow counts the text step after it."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp bis Transkript zählt vom Ende der Aufnahme bis zum fertigen Transkript. Bei Cloud-Engines gehören Upload und Wartezeit dazu. Workflow zählt den Textschritt danach."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcripción tras detener cuenta desde que detuviste la grabación hasta que la transcripción estuvo lista. En los motores en la nube incluye la subida y la espera. Flujo de trabajo cuenta el paso de texto posterior."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止から文字起こしまでは、録音を停止してから文字起こしが完成するまでの時間です。クラウドエンジンではアップロードと待ち時間を含みます。ワークフローはその後のテキスト処理の時間です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止到转写完成指从停止录音到转写文本就绪的时间。云端引擎包含上传和等待时间。工作流时间指之后的文本处理步骤。"
+          }
+        }
+      }
+    },
+    "history.timing.stopToTranscript" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop to transcript %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp bis Transkript %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcripción tras detener %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止から文字起こしまで %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止到转写完成 %@"
+          }
+        }
+      }
+    },
+    "history.retranscribe.workflowTime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workflow %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workflow %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flujo de trabajo %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフロー %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作流 %@"
+          }
+        }
+      }
+    },
+    "history.retranscribe.timingHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcription counts from handing the audio to the engine until the text comes back. For cloud engines that includes the upload and the wait, but not loading the model beforehand. Workflow counts the text step after it."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkription zählt von der Übergabe des Audios an die Engine bis zum fertigen Text. Bei Cloud-Engines gehören Upload und Wartezeit dazu, das vorherige Laden des Modells nicht. Workflow zählt den Textschritt danach."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcripción cuenta desde que el audio se entrega al motor hasta que vuelve el texto. En los motores en la nube incluye la subida y la espera, pero no la carga previa del modelo. Flujo de trabajo cuenta el paso de texto posterior."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字起こしは、音声をエンジンに渡してからテキストが返るまでの時間です。クラウドエンジンではアップロードと待ち時間を含み、事前のモデル読み込みは含みません。ワークフローはその後のテキスト処理の時間です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转写时间指从把音频交给引擎到返回文本的时间。云端引擎包含上传和等待时间，但不包含事先加载模型。工作流时间指之后的文本处理步骤。"
+          }
+        }
+      }
+    },
+    "history.retranscribe.highlightDifferences" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight differences"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterschiede markieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resaltar diferencias"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "違いをハイライト"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "突出显示差异"
+          }
+        }
+      }
+    },
+    "history.retranscribe.highlightHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marks words, punctuation and capitalization that differ. Removed text is struck through in the current text, new text is underlined in the result."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markiert abweichende Wörter, Satzzeichen und Groß- und Kleinschreibung. Entferntes ist im aktuellen Text durchgestrichen, Neues im Ergebnis unterstrichen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marca las palabras, los signos de puntuación y las mayúsculas que difieren. Lo eliminado aparece tachado en el texto actual y lo nuevo, subrayado en el resultado."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "異なる単語、句読点、大文字と小文字をマークします。削除された部分は現在のテキストに取り消し線で、新しい部分は結果に下線で表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标记不同的词语、标点和大小写。删除的内容在当前文本中显示删除线，新增的内容在结果中显示下划线。"
+          }
+        }
+      }
+    },
+    "history.retranscribe.differences" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld difference highlighted"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld differences highlighted"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Unterschied markiert"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Unterschiede markiert"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld diferencia resaltada"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld diferencias resaltadas"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 箇所の違いをハイライトしています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已突出显示 %lld 处差异"
+          }
+        }
+      }
+    },
+    "history.retranscribe.whitespaceOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only spaces or line breaks differ."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Leerzeichen oder Zeilenumbrüche unterscheiden sich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo difieren los espacios o los saltos de línea."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スペースまたは改行だけが異なります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅空格或换行不同。"
+          }
+        }
+      }
+    },
+    "history.retranscribe.tooManyChanges" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The texts differ too much to highlight word by word."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Texte weichen zu stark ab, um sie Wort für Wort zu markieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los textos difieren demasiado para resaltarlos palabra por palabra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "違いが多すぎるため、単語ごとにハイライトできません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本差异过大，无法逐词突出显示。"
+          }
+        }
+      }
+    },
     "history.retranscribe.details" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3673,7 +6608,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gespeichertes Audio erneut transkribieren oder Versionen vergleichen. Offene Änderungen zuerst speichern."
+            "value" : "Gespeichertes Audio erneut transkribieren oder Versionen vergleichen. Speichere offene Änderungen zuerst."
           }
         },
         "es" : {
@@ -4093,7 +7028,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abbruch läuft – der Anbieter wird noch beendet…"
+            "value" : "Abbruch läuft, der Anbieter wird noch beendet…"
           }
         },
         "es" : {
@@ -5036,6 +7971,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设备 ID"
+          }
+        }
+      }
+    },
+    "This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dies kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta acción no se puede deshacer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この操作は取り消せません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作无法撤销。"
           }
         }
       }
@@ -14948,63 +17911,6 @@
         }
       }
     },
-    "Accessibility access is required to paste text into other apps." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bedienungshilfen-Zugriff wird benötigt, um Text in andere Apps einzufügen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se necesita acceso de Accesibilidad para pegar texto en otras apps."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "他のアプリへテキストを貼り付けるには、アクセシビリティ権限が必要です。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "需要辅助功能权限才能将文本粘贴到其他应用。"
-          }
-        }
-      }
-    },
-    "Accessibility access required" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bedienungshilfen-Zugriff erforderlich"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se necesita acceso de Accesibilidad"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アクセシビリティ権限が必要です"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "需要辅助功能权限"
-          }
-        }
-      }
-    },
     "Action Items" : {
       "localizations" : {
         "es" : {
@@ -15378,7 +18284,35 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "活动图表：总计 %@，%@ 达到峰值 %@。"
+            "value" : "活动图表：总计 %1$@，%3$@ 达到峰值 %2$@。"
+          }
+        }
+      }
+    },
+    "Activity chart, no recording time in this period." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivitätsdiagramm, keine Aufnahmezeit in diesem Zeitraum."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfico de actividad, sin tiempo de grabación en este periodo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティビティチャート、この期間の録音時間はありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活动图表，此时间段暂无录音时长。"
           }
         }
       }
@@ -16731,7 +19665,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API-Key erforderlich - in Integrationen konfigurieren"
+            "value" : "API-Schlüssel nötig. Richte ihn unter Integrationen ein."
           }
         },
         "es" : {
@@ -17348,7 +20282,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio %1$@s – verarbeitet in %2$@s"
+            "value" : "Audio %1$@s, verarbeitet in %2$@s"
           }
         },
         "en" : {
@@ -17980,7 +20914,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pausiert automatisch Musik und Videos während der Aufnahme und setzt die Wiedergabe fort, wenn fertig. Verwendet macOS-Systemsteuerung - funktioniert möglicherweise nicht mit allen Apps."
+            "value" : "Pausiert während der Aufnahme automatisch Musik und Videos und setzt sie danach fort. Verwendet die macOS-Systemsteuerung, funktioniert möglicherweise nicht mit allen Apps."
           }
         },
         "es" : {
@@ -20861,7 +23795,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Begriff-Paket-JSON-Datei zum Importieren auswählen."
+            "value" : "Wähle eine Begriff-Paket-JSON-Datei zum Importieren aus."
           }
         },
         "es" : {
@@ -25403,34 +28337,6 @@
         }
       }
     },
-    "Enable translation" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übersetzung aktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar traducción"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "翻訳を有効にする"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启用翻译"
-          }
-        }
-      }
-    },
     "Effort" : {
       "comment" : "Label of the reasoning-effort picker for a language model.",
       "localizations" : {
@@ -25805,7 +28711,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fehler - %1$@"
+            "value" : "Fehler: %1$@"
           }
         },
         "es" : {
@@ -26268,34 +29174,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定を書き出す…"
-          }
-        }
-      }
-    },
-    "Export Subtitles" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Untertitel exportieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportar subtítulos"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "字幕を書き出し"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出字幕"
           }
         }
       }
@@ -29857,7 +32735,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installiere..."
+            "value" : "Wird installiert..."
           }
         },
         "es" : {
@@ -29969,7 +32847,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anstatt das LLM-Ergebnis als Text einzufügen, wird es an ein Action-Plugin gesendet."
+            "value" : "Sendet das LLM-Ergebnis an ein Action-Plugin, statt es als Text einzufügen."
           }
         },
         "es" : {
@@ -31034,7 +33912,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lasse die Engine die gesprochene Sprache ohne Einschränkungen erkennen."
+            "value" : "Lass die Engine die gesprochene Sprache ohne Einschränkungen erkennen."
           }
         },
         "es" : {
@@ -35035,7 +37913,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine Transkriptions-Engines installiert. Engines über Integrationen installieren."
+            "value" : "Keine Transkriptions-Engines installiert. Installiere Engines unter Integrationen."
           }
         },
         "es" : {
@@ -35270,7 +38148,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht verfügbar - Apple Intelligence muss in den Systemeinstellungen aktiviert werden"
+            "value" : "Nicht verfügbar: Aktiviere Apple Intelligence in den Systemeinstellungen"
           }
         },
         "es" : {
@@ -35698,7 +38576,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "KI-Verarbeitung auf dem Gerät. Kein API-Key nötig."
+            "value" : "KI-Verarbeitung auf dem Gerät. Kein API-Schlüssel nötig."
           }
         },
         "es" : {
@@ -36450,7 +39328,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den Standard-Anbieter für diesen Prompt überschreiben. Auf „Standard“ lassen, um die globale Einstellung zu verwenden."
+            "value" : "Überschreibt den Standard-Anbieter für diesen Prompt. Lass es auf „Standard“, um die globale Einstellung zu verwenden."
           }
         },
         "es" : {
@@ -38778,24 +41656,24 @@
         }
       }
     },
-    "Pressing the shortcut transforms the current selection or clipboard without recording." : {
+    "Pressing the shortcut transforms the current selection without recording. With nothing selected, it shows the clipboard text and waits for Return." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al presionar el atajo se transforma la selección actual o el portapapeles sin grabar."
+            "value" : "Al presionar el atajo se transforma la selección actual sin grabar. Si no hay nada seleccionado, muestra el texto del portapapeles y espera a que pulses Return."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ショートカットを押すと、録音せずに現在の選択範囲またはクリップボードを変換します。"
+            "value" : "ショートカットを押すと、録音せずに現在の選択範囲を変換します。何も選択されていない場合は、クリップボードのテキストを表示し、Return を押すまで待機します。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按下快捷键直接处理当前选中文本或剪贴板内容，无需录音。"
+            "value" : "按下快捷键直接处理当前选中文本，无需录音。未选中任何内容时，会显示剪贴板中的文本，并等待按下 Return 键。"
           }
         }
       }
@@ -38985,7 +41863,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verarbeite diktierten Text mit KI - übersetzen, formatieren, zusammenfassen und mehr."
+            "value" : "Verarbeite diktierten Text mit KI: übersetzen, formatieren, zusammenfassen und mehr."
           }
         },
         "es" : {
@@ -39116,7 +41994,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verarbeite..."
+            "value" : "Wird verarbeitet..."
           }
         },
         "es" : {
@@ -39737,7 +42615,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Liest den finalen transkribierten Text nach jeder Diktation über den ausgewählten Sprachprovider vor. Aufnahme-, Fehler- und Prompt-Ansagen werden nur über die VoiceOver-Bedienungshilfen gesprochen."
+            "value" : "Liest den finalen transkribierten Text nach jedem Diktat über den ausgewählten Sprachanbieter vor. Aufnahme-, Fehler- und Prompt-Ansagen werden nur über die VoiceOver-Bedienungshilfen gesprochen."
           }
         },
         "es" : {
@@ -41359,7 +44237,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installiere das Live Transcript Plugin unter Integrations für ein Live-Transkript-Fenster."
+            "value" : "Installiere das Live Transcript Plugin unter Integrationen für ein Live-Transkript-Fenster."
           }
         },
         "en" : {
@@ -42142,7 +45020,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transkribiere..."
+            "value" : "Wird transkribiert..."
           }
         },
         "en" : {
@@ -42528,7 +45406,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tastenkürzel wird aufgezeichnet – drücke eine Taste oder Escape zum Abbrechen"
+            "value" : "Tastenkürzel wird aufgezeichnet. Drücke eine Taste oder Escape zum Abbrechen"
           }
         },
         "es" : {
@@ -43637,7 +46515,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zweites Drücken von Esc zum Abbrechen erforderlich"
+            "value" : "Zum Abbrechen der Aufnahme zweimal Esc drücken"
           }
         },
         "es" : {
@@ -43708,28 +46586,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用于采集你的语音。"
-          }
-        }
-      }
-    },
-    "Required to type into other apps." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Necesario para escribir en otras apps."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "他のアプリに入力するために必要です。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用于向其他应用输入文字。"
           }
         }
       }
@@ -43859,7 +46715,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jetzt neustarten"
+            "value" : "Jetzt neu starten"
           }
         },
         "es" : {
@@ -45148,7 +48004,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wörterbuch-JSON-Datei zum Importieren auswählen."
+            "value" : "Wähle eine Wörterbuch-JSON-Datei zum Importieren aus."
           }
         },
         "es" : {
@@ -45303,6 +48159,12 @@
     },
     "Select Apps…" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps auswählen…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46155,6 +49017,12 @@
       "comment" : "Error message displayed when automatic iCloud sync is not available.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melde dich bei iCloud an und aktiviere iCloud Drive, um die automatische Synchronisierung zu verwenden."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46707,32 +49575,30 @@
         }
       }
     },
-    "SRT" : {
-      "comment" : "A button that exports a file's subtitles in SubRip (SRT) format.",
-      "isCommentAutoGenerated" : true,
+    "Subtitles with timecodes (.srt)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SRT"
+            "value" : "Untertitel mit Zeitmarken (.srt)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SRT"
+            "value" : "Subtítulos con marcas de tiempo (.srt)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SRT"
+            "value" : "タイムコード付き字幕 (.srt)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SRT"
+            "value" : "带时间码的字幕 (.srt)"
           }
         }
       }
@@ -47392,30 +50258,30 @@
         }
       }
     },
-    "Supported text fields are updated while you speak. The field focused when recording starts remains the final insertion target, including apps that require paste. If it can no longer be restored safely, the final transcript remains in Recent Transcriptions." : {
+    "Works in standard macOS text fields, such as in Notes and TextEdit. Text fields on web pages, Microsoft Office, Electron apps and terminals ignore live updates and receive the transcript when you stop. When TypeWhisper can read the field focused at the start of the recording, that field stays the final insertion target, also in apps that require paste. Otherwise, the transcript goes to the field focused when you stop. If the start field can no longer be restored safely, the final transcript remains in Recent Transcriptions." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unterstützte Textfelder werden während des Sprechens aktualisiert. Das beim Aufnahmestart fokussierte Feld bleibt das endgültige Einfügeziel – auch in Apps, die Einfügen benötigen. Wenn es nicht mehr sicher wiederhergestellt werden kann, bleibt das endgültige Transkript unter „Letzte Transkriptionen“ verfügbar."
+            "value" : "Funktioniert in normalen macOS-Textfeldern, etwa in Notizen und TextEdit. Textfelder auf Webseiten, Microsoft Office, Electron-Apps und Terminals ignorieren Live-Updates und erhalten das Transkript, wenn du die Aufnahme beendest. Kann TypeWhisper das beim Aufnahmestart fokussierte Feld lesen, bleibt es das endgültige Einfügeziel, auch in Apps, die Einfügen benötigen. Sonst geht das Transkript in das Feld, das beim Beenden fokussiert ist. Wenn das Startfeld nicht mehr sicher wiederhergestellt werden kann, bleibt das endgültige Transkript unter „Letzte Transkriptionen“ verfügbar."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los campos de texto compatibles se actualizan mientras hablas. El campo activo al empezar la grabación sigue siendo el destino final de la inserción, también en apps que requieren pegar. Si ya no se puede restaurar de forma segura, la transcripción final queda disponible en Transcripciones recientes."
+            "value" : "Funciona en los campos de texto estándar de macOS, como en Notas y TextEdit. Los campos de texto de páginas web, Microsoft Office, las apps de Electron y los terminales ignoran las actualizaciones en directo y reciben la transcripción al detener la grabación. Si TypeWhisper puede leer el campo activo al empezar la grabación, ese campo sigue siendo el destino final de la inserción, también en apps que requieren pegar. Si no, la transcripción va al campo activo al detener la grabación. Si el campo inicial ya no se puede restaurar de forma segura, la transcripción final queda disponible en Transcripciones recientes."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "対応するテキストフィールドは話している間に更新されます。録音開始時にフォーカスされていたフィールドは、ペーストが必要なアプリでも最終的な挿入先として維持されます。安全に復元できなくなった場合、最終的な文字起こしは「最近の文字起こし」に残ります。"
+            "value" : "メモやテキストエディットなど、macOS の標準テキストフィールドで動作します。Web ページのテキストフィールド、Microsoft Office、Electron アプリ、ターミナルはライブ更新を無視し、録音を停止したときに文字起こしを受け取ります。録音開始時にフォーカスされていたフィールドを TypeWhisper が読み取れる場合、ペーストが必要なアプリでも、そのフィールドが最終的な挿入先になります。読み取れない場合は、停止時にフォーカスされているフィールドに挿入されます。開始時のフィールドを安全に復元できなくなった場合、最終的な文字起こしは「最近の文字起こし」に残ります。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "支持的文本字段会在您说话时更新。录音开始时聚焦的字段会保持为最终插入目标，包括需要粘贴的应用。如果无法再安全恢复该字段，最终转录会保留在“最近的转录”中。"
+            "value" : "适用于 macOS 标准文本字段，例如备忘录和文本编辑。网页中的文本字段、Microsoft Office、Electron 应用和终端会忽略实时更新，并在您停止录音时接收转录。如果 TypeWhisper 能读取录音开始时聚焦的字段，该字段会保持为最终插入目标，包括需要粘贴的应用。否则，转录会插入停止时聚焦的字段。如果无法再安全恢复起始字段，最终转录会保留在“最近的转录”中。"
           }
         }
       }
@@ -48083,7 +50949,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausgabe"
+            "value" : "Aufgabe"
           }
         },
         "es" : {
@@ -48707,6 +51573,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "测试 口语标点…"
+          }
+        }
+      }
+    },
+    "Text from the clipboard" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto del portapapeles"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップボードのテキスト"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板中的文本"
           }
         }
       }
@@ -50006,7 +52894,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Engine unterstützt keine mehreren Sprachhinweise. Sie verwendet Nr. 1 als gesprochene Sprache. Das Plugin „Language Detection“ kann stattdessen die Sprache wählen, die du sprichst."
+            "value" : "Diese Engine unterstützt nicht mehrere Sprachhinweise. Sie verwendet Nr. 1 als gesprochene Sprache. Das Plugin „Language Detection“ kann stattdessen die Sprache wählen, die du sprichst."
           }
         },
         "es" : {
@@ -50141,30 +53029,30 @@
         }
       }
     },
-    "This engine takes one language. The Language Detection plugin picks the one you speak from this list." : {
+    "This engine takes one language. The Language Detection plugin picks the one you speak from this list. When the plugin is unsure or hears no speech, the engine uses #1." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Engine nimmt nur eine Sprache. Das Plugin „Language Detection“ wählt daraus die Sprache, die du sprichst."
+            "value" : "Diese Engine nimmt nur eine Sprache. Das Plugin „Language Detection“ wählt daraus die Sprache, die du sprichst. Ist das Plugin unsicher oder hört es keine Sprache, verwendet die Engine Nr. 1."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este motor admite un solo idioma. El plugin Language Detection elige de esta lista el idioma que hablas."
+            "value" : "Este motor admite un solo idioma. El plugin Language Detection elige de esta lista el idioma que hablas. Si el plugin no está seguro o no oye voz, el motor usa el n.º 1."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このエンジンは1つの言語しか受け付けません。Language Detection プラグインがこのリストから話している言語を選びます。"
+            "value" : "このエンジンは1つの言語しか受け付けません。Language Detection プラグインがこのリストから話している言語を選びます。プラグインが判断できない場合や音声が聞き取れない場合は、1番目を使います。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此引擎只接受一种语言。Language Detection 插件会从此列表中选择你正在说的语言。"
+            "value" : "此引擎只接受一种语言。Language Detection 插件会从此列表中选择你正在说的语言。插件无法确定或未听到语音时，引擎会使用第一种语言。"
           }
         }
       }
@@ -51009,6 +53897,34 @@
         }
       }
     },
+    "Recording Time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmezeit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo de grabación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音時間"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音时长"
+          }
+        }
+      }
+    },
     "Time Saved" : {
       "localizations" : {
         "de" : {
@@ -51596,7 +54512,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transkribiere..."
+            "value" : "Wird transkribiert..."
           }
         },
         "es" : {
@@ -52584,7 +55500,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper kann jetzt in jeder App verwendet werden."
+            "value" : "Du kannst TypeWhisper jetzt in jeder App verwenden."
           }
         },
         "es" : {
@@ -53214,7 +56130,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unbegrenzt Geräte"
+            "value" : "Unbegrenzt viele Geräte"
           }
         },
         "es" : {
@@ -53515,7 +56431,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktualisiere %1$lld von %2$lld …"
+            "value" : "%1$lld von %2$lld wird aktualisiert …"
           }
         },
         "es" : {
@@ -53866,34 +56782,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用户类型"
-          }
-        }
-      }
-    },
-    "Uses Apple Translate (on-device)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verwendet Apple Translate (lokal)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa Apple Translate (en el dispositivo)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple翻訳を使用します（オンデバイス）"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用 Apple 翻译（设备端）"
           }
         }
       }
@@ -54254,32 +57142,30 @@
         }
       }
     },
-    "VTT" : {
-      "comment" : "The label for a subtitle export format option.",
-      "isCommentAutoGenerated" : true,
+    "Subtitles with timecodes (.vtt)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "VTT"
+            "value" : "Untertitel mit Zeitmarken (.vtt)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "VTT"
+            "value" : "Subtítulos con marcas de tiempo (.vtt)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "VTT"
+            "value" : "タイムコード付き字幕 (.vtt)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "VTT"
+            "value" : "带时间码的字幕 (.vtt)"
           }
         }
       }
@@ -54472,40 +57358,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所选字幕格式需要时间戳，但引擎未返回分段信息。"
-          }
-        }
-      }
-    },
-    "watchFolder.folders" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordner"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folders"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carpetas"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フォルダー"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件夹"
           }
         }
       }
@@ -54949,40 +57801,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择转录文件的输出文件夹"
-          }
-        }
-      }
-    },
-    "watchFolder.settings" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einstellungen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustes"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设置"
           }
         }
       }
@@ -56243,7 +59061,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du hast eine Transkriptions-Engine, die einsatzbereit ist."
+            "value" : "Eine Transkriptions-Engine ist bereit."
           }
         },
         "es" : {
@@ -56775,7 +59593,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeting erkannt – Aufnahme starten?"
+            "value" : "Meeting erkannt. Aufnahme starten?"
           }
         },
         "en" : {
@@ -59010,6 +61828,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动录制预定会议、从你的修正中学习，并同步词典和文本片段。"
+          }
+        }
+      }
+    },
+    "premium.hub.modulesMissing" : {
+      "comment" : "Premium page of builds without the Premium modules. Names no feature.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige Premium-Funktionen sind in diesem Build nicht enthalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some Premium features are not included in this build."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunas funciones Premium no están incluidas en esta compilación."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドには一部のPremium機能が含まれていません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本未包含部分高级功能。"
           }
         }
       }
@@ -62861,7 +65714,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausgeschaltet starten und stoppen Aufnahmen nach denselben Countdowns, ohne dass etwas auf dem Bildschirm erscheint. Du kannst dann keinen Start abbrechen und keine Aufnahme fortsetzen. Die Anzeige beim Diktieren folgt weiter ihrer eigenen Einstellung, und macOS zeigt weiterhin, dass das Mikrofon benutzt wird."
+            "value" : "Ist die Option aus, starten und stoppen Aufnahmen nach denselben Countdowns, ohne dass etwas auf dem Bildschirm erscheint. Du kannst dann keinen Start abbrechen und keine Aufnahme fortsetzen. Die Anzeige beim Diktieren folgt weiter ihrer eigenen Einstellung, und macOS zeigt weiterhin, dass das Mikrofon benutzt wird."
           }
         },
         "en" : {

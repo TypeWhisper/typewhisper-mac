@@ -45,7 +45,23 @@ enum SettingsBackupExporter {
         UserDefaultsKeys.undoLastDictationHotkeys,
         UserDefaultsKeys.restoreRawTranscriptHotkeys,
         UserDefaultsKeys.correctLastDictationHotkeys,
+        UserDefaultsKeys.askHistoryHotkeys,
     ]
+
+    /// The slots' keys and those of the modules' hotkey actions that have shortcuts.
+    static func hotkeyKeys(in userDefaults: UserDefaults) -> [String] {
+        hotkeySlotKeys + userDefaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(UserDefaultsKeys.moduleActionHotkeysPrefix) }
+            .sorted()
+    }
+
+    /// Whether a backup may write shortcuts under `key`: a slot's key, or a module
+    /// action's, also of a module this build does not have.
+    static func isHotkeyKey(_ key: String) -> Bool {
+        if hotkeySlotKeys.contains(key) { return true }
+        guard key.hasPrefix(UserDefaultsKeys.moduleActionHotkeysPrefix) else { return false }
+        return ModuleIdentifier.isValid(key.dropFirst(UserDefaultsKeys.moduleActionHotkeysPrefix.count))
+    }
 
     // MARK: - DTOs
 
@@ -184,11 +200,14 @@ enum SettingsBackupExporter {
         var liveFieldTranscriptEnabled: Bool? = nil
         var indicatorTranscriptPreviewFontSizeOffset: Int? = nil
         var preserveClipboard: Bool? = nil
+        var terminalAppBundleIdentifiers: [String]? = nil
         var transcriptionNumberNormalizationEnabled: Bool? = nil
         var transcriptionNumberNormalizationMinimumValue: Int? = nil
         var mediaPauseEnabled: Bool? = nil
         var transcribeShortQuietClipsAggressively: Bool? = nil
         var microphoneBoostEnabled: Bool? = nil
+        var microphoneGainMode: String? = nil
+        var microphoneManualGainDB: Double? = nil
         var cancellationBehavior: String? = nil
         var requireSecondEscapeToCancelRecording: Bool? = nil
         // Dictation Recovery
@@ -238,11 +257,13 @@ enum SettingsBackupExporter {
             if liveFieldTranscriptEnabled != nil { count += 1 }
             if indicatorTranscriptPreviewFontSizeOffset != nil { count += 1 }
             if preserveClipboard != nil { count += 1 }
+            if terminalAppBundleIdentifiers != nil { count += 1 }
             if transcriptionNumberNormalizationEnabled != nil { count += 1 }
             if transcriptionNumberNormalizationMinimumValue != nil { count += 1 }
             if mediaPauseEnabled != nil { count += 1 }
             if transcribeShortQuietClipsAggressively != nil { count += 1 }
-            if microphoneBoostEnabled != nil { count += 1 }
+            if microphoneBoostEnabled != nil || microphoneGainMode != nil { count += 1 }
+            if microphoneManualGainDB != nil { count += 1 }
             if cancellationBehavior != nil || requireSecondEscapeToCancelRecording != nil { count += 1 }
             if dictationRecoveryLanguage != nil { count += 1 }
             if dictationRecoveryAutomaticFallbackEnabled != nil { count += 1 }
@@ -507,7 +528,7 @@ enum SettingsBackupExporter {
         let profiles = profileService.profiles.map(ProfileDTO.init)
 
         var hotkeys: [String: [UnifiedHotkey]] = [:]
-        for key in hotkeySlotKeys {
+        for key in hotkeyKeys(in: userDefaults) {
             guard let data = userDefaults.data(forKey: key),
                   let decoded = try? JSONDecoder().decode([UnifiedHotkey].self, from: data),
                   !decoded.isEmpty else { continue }
@@ -579,6 +600,7 @@ enum SettingsBackupExporter {
                 liveFieldTranscriptEnabled: userDefaults.object(forKey: UserDefaultsKeys.liveFieldTranscriptEnabled) as? Bool,
                 indicatorTranscriptPreviewFontSizeOffset: userDefaults.object(forKey: UserDefaultsKeys.indicatorTranscriptPreviewFontSizeOffset) as? Int,
                 preserveClipboard: userDefaults.object(forKey: UserDefaultsKeys.preserveClipboard) as? Bool,
+                terminalAppBundleIdentifiers: userDefaults.stringArray(forKey: UserDefaultsKeys.terminalAppBundleIdentifiers),
                 transcriptionNumberNormalizationEnabled: userDefaults.object(forKey: UserDefaultsKeys.transcriptionNumberNormalizationEnabled) as? Bool,
                 transcriptionNumberNormalizationMinimumValue: userDefaults.object(forKey: UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue) == nil
                     ? nil
@@ -586,6 +608,8 @@ enum SettingsBackupExporter {
                 mediaPauseEnabled: userDefaults.object(forKey: UserDefaultsKeys.mediaPauseEnabled) as? Bool,
                 transcribeShortQuietClipsAggressively: userDefaults.object(forKey: UserDefaultsKeys.transcribeShortQuietClipsAggressively) as? Bool,
                 microphoneBoostEnabled: userDefaults.object(forKey: UserDefaultsKeys.microphoneBoostEnabled) as? Bool,
+                microphoneGainMode: userDefaults.string(forKey: UserDefaultsKeys.microphoneGainMode),
+                microphoneManualGainDB: userDefaults.object(forKey: UserDefaultsKeys.microphoneManualGainDB) as? Double,
                 cancellationBehavior: DictationViewModel.loadCancellationBehavior(defaults: userDefaults).rawValue,
                 dictationRecoveryLanguage: userDefaults.string(forKey: UserDefaultsKeys.dictationRecoveryLanguage),
                 dictationRecoveryAutomaticFallbackEnabled: userDefaults.object(forKey: UserDefaultsKeys.dictationRecoveryAutomaticFallbackEnabled) as? Bool,
@@ -645,6 +669,7 @@ enum SettingsBackupExporter {
         userDefaults: UserDefaults = .standard,
         liveFieldTranscriptEnabledDidChange: ((Bool) -> Void)? = nil,
         cancellationBehaviorDidChange: ((CancellationBehavior) -> Void)? = nil,
+        microphoneGainDidChange: ((MicrophoneGainMode, Double) -> Void)? = nil,
         indicatorThemeDidChange: ((IndicatorTheme) -> Void)? = nil,
         recoveryRetentionPolicyDidChange: ((DictationRecoveryRetentionPolicy) -> Void)? = nil,
         dictationRecoveryPreferencesDidChange: (() -> Void)? = nil,
@@ -844,7 +869,7 @@ enum SettingsBackupExporter {
         // contained in the backup. A backup is user-editable JSON, so only
         // known hotkey slots are written.
         var hotkeysBySlot: [String: [UnifiedHotkey]] = [:]
-        for key in hotkeySlotKeys {
+        for key in hotkeyKeys(in: userDefaults) {
             hotkeysBySlot[key] = userDefaults.data(forKey: key)
                 .flatMap { try? JSONDecoder().decode([UnifiedHotkey].self, from: $0) } ?? []
         }
@@ -854,7 +879,7 @@ enum SettingsBackupExporter {
             case .merge: userDefaults.data(forKey: key) == nil
             case .replace: hotkeysBySlot[key] != hotkeys
             }
-            guard hotkeySlotKeys.contains(key), canWrite, !hotkeys.isEmpty else {
+            guard isHotkeyKey(key), canWrite, !hotkeys.isEmpty else {
                 result.hotkeysSkipped += 1
                 continue
             }
@@ -1009,6 +1034,8 @@ enum SettingsBackupExporter {
         apply(preferences.selectedTask, forKey: UserDefaultsKeys.selectedTask)
         apply(preferences.translationEnabled, forKey: UserDefaultsKeys.translationEnabled)
         apply(preferences.translationTargetLanguage, forKey: UserDefaultsKeys.translationTargetLanguage)
+        // Backups from before the translation setting was retired turn it into a workflow.
+        workflowService.migrateLegacyTranslationSetting()
         apply(preferences.showMenuBarIcon, forKey: UserDefaultsKeys.showMenuBarIcon)
         apply(preferences.dockIconBehaviorWhenMenuBarHidden, forKey: UserDefaultsKeys.dockIconBehaviorWhenMenuBarHidden)
         apply(preferences.audioDuckingEnabled, forKey: UserDefaultsKeys.audioDuckingEnabled)
@@ -1032,6 +1059,7 @@ enum SettingsBackupExporter {
         }
         apply(preferences.indicatorTranscriptPreviewFontSizeOffset, forKey: UserDefaultsKeys.indicatorTranscriptPreviewFontSizeOffset)
         apply(preferences.preserveClipboard, forKey: UserDefaultsKeys.preserveClipboard)
+        apply(preferences.terminalAppBundleIdentifiers, forKey: UserDefaultsKeys.terminalAppBundleIdentifiers)
         apply(preferences.transcriptionNumberNormalizationEnabled, forKey: UserDefaultsKeys.transcriptionNumberNormalizationEnabled)
         if let minimumValue = preferences.transcriptionNumberNormalizationMinimumValue,
            [0, 10, 100].contains(minimumValue) {
@@ -1039,7 +1067,25 @@ enum SettingsBackupExporter {
         }
         apply(preferences.mediaPauseEnabled, forKey: UserDefaultsKeys.mediaPauseEnabled)
         apply(preferences.transcribeShortQuietClipsAggressively, forKey: UserDefaultsKeys.transcribeShortQuietClipsAggressively)
-        apply(preferences.microphoneBoostEnabled, forKey: UserDefaultsKeys.microphoneBoostEnabled)
+        // Backups from before the gain picker only carry the Whisper Mode toggle; it maps to
+        // automatic or off. An unknown mode from user-edited JSON keeps the current one.
+        let importedMicrophoneGainMode = preferences.microphoneGainMode.flatMap(MicrophoneGainMode.init(rawValue:))
+            ?? preferences.microphoneBoostEnabled.map({ $0 ? MicrophoneGainMode.automatic : .off })
+        if let mode = importedMicrophoneGainMode {
+            DictationViewModel.persistMicrophoneGainMode(mode, defaults: userDefaults)
+            result.preferencesApplied += 1
+        }
+        if let gainDB = preferences.microphoneManualGainDB {
+            DictationViewModel.persistMicrophoneManualGainDB(gainDB, defaults: userDefaults)
+            result.preferencesApplied += 1
+        }
+        if importedMicrophoneGainMode != nil || preferences.microphoneManualGainDB != nil {
+            // The running view model loaded the gain at launch; hand it the imported values.
+            microphoneGainDidChange?(
+                DictationViewModel.loadMicrophoneGainMode(defaults: userDefaults),
+                DictationViewModel.loadMicrophoneManualGainDB(defaults: userDefaults)
+            )
+        }
         let cancellationBehavior = preferences.cancellationBehavior.flatMap(CancellationBehavior.init(rawValue:))
             ?? preferences.requireSecondEscapeToCancelRecording.map { $0 ? .doubleEscape : .singleEscape }
         if let cancellationBehavior {
@@ -1212,8 +1258,19 @@ extension SettingsBackupExporter.WorkflowDTO {
         name == other.name
             && template == other.template
             && Self.hasSameSelectors(trigger, other.trigger)
-            && behavior == other.behavior
+            && Self.hasSameEffect(behavior, other.behavior)
             && Self.hasSameEffect(output, other.output)
+    }
+
+    /// Workflows saved before the gain picker store their Whisper Mode override only as
+    /// `microphoneBoostOverride`. Saving them in the current editor also writes the
+    /// equivalent gain mode, which must not make an unchanged workflow look different.
+    private static func hasSameEffect(_ lhs: WorkflowBehavior, _ rhs: WorkflowBehavior) -> Bool {
+        var normalizedLhs = lhs
+        normalizedLhs.microphoneGainOverride = lhs.microphoneGainOverride
+        var normalizedRhs = rhs
+        normalizedRhs.microphoneGainOverride = rhs.microphoneGainOverride
+        return normalizedLhs == normalizedRhs
     }
 
     /// Older workflows store the auto-enter mode only as a flag. Saving them
@@ -1392,6 +1449,7 @@ final class SettingsBackupAutomationService {
     private let liveFieldTranscriptEnabledDidChange: ((Bool) -> Void)?
     private let recoveryRetentionPolicyDidChange: ((DictationRecoveryRetentionPolicy) -> Void)?
     private let cancellationBehaviorDidChange: ((CancellationBehavior) -> Void)?
+    private let microphoneGainDidChange: ((MicrophoneGainMode, Double) -> Void)?
     private let indicatorThemeDidChange: ((IndicatorTheme) -> Void)?
     private let dictationRecoveryPreferencesDidChange: (() -> Void)?
     private let hotkeysDidChange: (() -> Void)?
@@ -1410,6 +1468,7 @@ final class SettingsBackupAutomationService {
         liveFieldTranscriptEnabledDidChange: ((Bool) -> Void)? = nil,
         recoveryRetentionPolicyDidChange: ((DictationRecoveryRetentionPolicy) -> Void)? = nil,
         cancellationBehaviorDidChange: ((CancellationBehavior) -> Void)? = nil,
+        microphoneGainDidChange: ((MicrophoneGainMode, Double) -> Void)? = nil,
         indicatorThemeDidChange: ((IndicatorTheme) -> Void)? = nil,
         dictationRecoveryPreferencesDidChange: (() -> Void)? = nil,
         hotkeysDidChange: (() -> Void)? = nil
@@ -1427,6 +1486,7 @@ final class SettingsBackupAutomationService {
         self.liveFieldTranscriptEnabledDidChange = liveFieldTranscriptEnabledDidChange
         self.recoveryRetentionPolicyDidChange = recoveryRetentionPolicyDidChange
         self.cancellationBehaviorDidChange = cancellationBehaviorDidChange
+        self.microphoneGainDidChange = microphoneGainDidChange
         self.indicatorThemeDidChange = indicatorThemeDidChange
         self.dictationRecoveryPreferencesDidChange = dictationRecoveryPreferencesDidChange
         self.hotkeysDidChange = hotkeysDidChange
@@ -1466,6 +1526,7 @@ final class SettingsBackupAutomationService {
             userDefaults: userDefaults,
             liveFieldTranscriptEnabledDidChange: liveFieldTranscriptEnabledDidChange,
             cancellationBehaviorDidChange: cancellationBehaviorDidChange,
+            microphoneGainDidChange: microphoneGainDidChange,
             indicatorThemeDidChange: indicatorThemeDidChange,
             recoveryRetentionPolicyDidChange: recoveryRetentionPolicyDidChange,
             dictationRecoveryPreferencesDidChange: dictationRecoveryPreferencesDidChange,

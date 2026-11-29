@@ -229,6 +229,58 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
     }
 }
 
+private final class PremiumAccountTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Date
+
+    init(_ date: Date) { value = date }
+
+    var date: Date {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+}
+
+private final class PremiumAccountTestTriggers: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: AsyncStream<Void>.Continuation?
+    private var terminated = false
+
+    var wasTerminated: Bool { lock.withLock { terminated } }
+
+    func stream() -> AsyncStream<Void> {
+        AsyncStream { continuation in
+            lock.withLock { self.continuation = continuation }
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                self.lock.withLock { self.terminated = true }
+            }
+        }
+    }
+
+    func yield() {
+        _ = lock.withLock { continuation }?.yield()
+    }
+}
+
+private actor PremiumAccountRequestGate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var isOpen = false
+
+    var isWaiting: Bool { waiter != nil }
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiter = $0 }
+    }
+
+    func open() {
+        isOpen = true
+        waiter?.resume()
+        waiter = nil
+    }
+}
+
 private actor PremiumAccountHTTPRecorder {
     private let responses: [String: String]
     private let statusCodes: [String: Int]
@@ -316,9 +368,34 @@ private final class RecordingPremiumICloudBridge: PremiumICloudBridging, @unchec
         self.localFolderURL = localFolderURL
     }
 
-    func synchronize() async throws {
-        lock.withLock { storedSynchronizeCount += 1 }
+    /// Thrown by every mirror pass while set.
+    var synchronizeError: PremiumICloudBridgeError? {
+        get { lock.withLock { storedSynchronizeError } }
+        set { lock.withLock { storedSynchronizeError = newValue } }
     }
+    /// Reported by every completed mirror pass.
+    var report: PremiumICloudBridgeReport {
+        get { lock.withLock { storedReport } }
+        set { lock.withLock { storedReport = newValue } }
+    }
+    private var storedSynchronizeError: PremiumICloudBridgeError?
+    private var storedReport = PremiumICloudBridgeReport()
+
+    @discardableResult
+    func synchronize() async throws -> PremiumICloudBridgeReport {
+        let (error, report) = lock.withLock {
+            storedSynchronizeCount += 1
+            return (storedSynchronizeError, storedReport)
+        }
+        if let synchronizeGate {
+            await synchronizeGate.wait()
+        }
+        if let error { throw error }
+        return report
+    }
+
+    /// Holds mirror passes until opened, to act while one is running.
+    var synchronizeGate: RemovalGate?
 
     func deleteRemotePackage() async throws {
         lock.withLock { storedDeleteCount += 1 }
@@ -333,6 +410,43 @@ private final class RecordingPremiumICloudBridge: PremiumICloudBridging, @unchec
 
     /// Holds removals until opened, to request a sync while one is running.
     var removalGate: RemovalGate?
+}
+
+/// iCloud access for tests: preparing a folder unlocks it, standing in for iCloud Drive
+/// fetching the listing of a dataless folder, and every prepared folder is recorded.
+private final class LockedFolderAccess: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedPrepared: [String] = []
+
+    var prepared: Set<String> { lock.withLock { Set(storedPrepared) } }
+
+    func access(
+        unlocks: Bool = true,
+        uploadStatus: @escaping @Sendable (URL) -> PremiumICloudBridgeUploadStatus = { _ in .uploaded }
+    ) -> PremiumICloudBridgeFolderAccess {
+        PremiumICloudBridgeFolderAccess(
+            prepareDirectory: { [self] url in
+                lock.withLock { storedPrepared.append(url.standardizedFileURL.path) }
+                let permissions = try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions]
+                if unlocks, (permissions as? NSNumber)?.intValue == 0 {
+                    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+                }
+            },
+            coordinatesChanges: true,
+            uploadStatus: uploadStatus
+        )
+    }
+}
+
+/// A flag shared with an upload status closure.
+private final class UploadedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedIsUploaded = false
+
+    var isUploaded: Bool {
+        get { lock.withLock { storedIsUploaded } }
+        set { lock.withLock { storedIsUploaded = newValue } }
+    }
 }
 
 private actor RemovalGate {
@@ -586,6 +700,427 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertEqual(service.entitlement, entitlement)
         let requests = await recorder.recordedRequests()
         XCTAssertTrue(requests.isEmpty)
+    }
+
+    @MainActor
+    func testPremiumAccountPassesTheSignedEnvelopeOnlyWhileSignedIn() throws {
+        let suiteName = "PremiumSignedEnvelope-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+        defaults.set(try Self.entitlementEncoder.encode(entitlement), forKey: "premium.account.cachedEntitlement")
+
+        func service(signedIn: Bool) -> PremiumAccountService {
+            PremiumAccountService(
+                defaults: defaults,
+                keychainService: suiteName,
+                entitlementPublicKeyBase64: privateKey.publicKey.rawRepresentation.base64EncodedString(),
+                isSignedInOverride: signedIn,
+                automaticallyRefresh: false
+            )
+        }
+
+        // A cached entitlement without an account token stays with the host.
+        XCTAssertNil(service(signedIn: false).signedEntitlement)
+        XCTAssertEqual(service(signedIn: true).signedEntitlement, entitlement.signature)
+    }
+
+    @MainActor
+    func testPremiumAccountRefreshesOncePerDayWhileRunning() async throws {
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+        let clock = PremiumAccountTestClock(Self.date(0))
+        let recorder = PremiumAccountHTTPRecorder(responses: [
+            "/v1/entitlements/current": try Self.entitlementResponse(entitlement),
+        ])
+        let service = try makeSignedInPremiumAccount(
+            cached: entitlement,
+            lastRefresh: Self.date(0),
+            privateKey: privateKey,
+            recorder: recorder,
+            clock: clock
+        )
+        defer { service.signOut() }
+
+        XCTAssertEqual(service.signedEntitlement, entitlement.signature)
+        clock.date = Self.date(PremiumAccountService.refreshInterval - 60)
+        await service.refreshIfDue()
+        var requests = await recorder.recordedRequests()
+        XCTAssertTrue(requests.isEmpty)
+
+        clock.date = Self.date(PremiumAccountService.refreshInterval)
+        await service.refreshIfDue()
+        await service.refreshIfDue()
+        requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.compactMap(\.url?.path), ["/v1/entitlements/current"])
+        XCTAssertEqual(service.entitlement, entitlement)
+
+        // A launch the same day does not reach the server either.
+        await service.refreshIfNeeded()
+        requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.count, 1)
+    }
+
+    @MainActor
+    func testPremiumAccountKeepsEntitlementWhenDailyRefreshFails() async throws {
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+        let clock = PremiumAccountTestClock(Self.date(PremiumAccountService.refreshInterval))
+        let recorder = PremiumAccountHTTPRecorder(
+            responses: ["/v1/entitlements/current": #"{"error": "unavailable"}"#],
+            statusCodes: ["/v1/entitlements/current": 503]
+        )
+        let service = try makeSignedInPremiumAccount(
+            cached: entitlement,
+            lastRefresh: Self.date(0),
+            privateKey: privateKey,
+            recorder: recorder,
+            clock: clock
+        )
+        defer { service.signOut() }
+
+        await service.refreshIfDue()
+        XCTAssertEqual(service.entitlement, entitlement)
+        XCTAssertTrue(service.isSignedIn)
+        XCTAssertNil(service.errorMessage)
+
+        clock.date = clock.date.addingTimeInterval(PremiumAccountService.refreshRetryInterval - 60)
+        await service.refreshIfDue()
+        clock.date = clock.date.addingTimeInterval(60)
+        await service.refreshIfDue()
+
+        let requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(service.entitlement, entitlement)
+    }
+
+    @MainActor
+    func testPremiumAccountRetriesAFailedLaunchRefreshBeforeTheDailyInterval() async throws {
+        let privateKey = P256.Signing.PrivateKey()
+        let clock = PremiumAccountTestClock(Self.date(60 * 60))
+        let recorder = PremiumAccountHTTPRecorder(
+            responses: ["/v1/entitlements/current": #"{"error": "unavailable"}"#],
+            statusCodes: ["/v1/entitlements/current": 503]
+        )
+        // Refreshed an hour ago, but no active entitlement, so launch refreshes early.
+        let service = try makeSignedInPremiumAccount(
+            cached: nil,
+            lastRefresh: Self.date(0),
+            privateKey: privateKey,
+            recorder: recorder,
+            clock: clock
+        )
+        defer { service.signOut() }
+
+        await service.refreshIfNeeded()
+        clock.date = clock.date.addingTimeInterval(PremiumAccountService.refreshRetryInterval - 60)
+        await service.refreshIfDue()
+        var requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.count, 1)
+
+        clock.date = clock.date.addingTimeInterval(60)
+        await service.refreshIfDue()
+        requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.count, 2)
+    }
+
+    @MainActor
+    func testPremiumAccountWaitsBeforeRetryingAFailedSignInRefresh() async throws {
+        let suiteName = "PremiumSignInRefreshRetry-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let clock = PremiumAccountTestClock(Self.date(0))
+        let recorder = PremiumAccountHTTPRecorder(
+            responses: [
+                "/v1/auth/apple/web/start": """
+                {
+                  "authorizationURL": "https://appleid.apple.com/auth/authorize?state=server-state",
+                  "state": "server-state",
+                  "expiresAt": "2099-07-19T12:10:00.000Z"
+                }
+                """,
+                "/v1/auth/apple/web/exchange": #"{"accessToken": "account-token", "entitlement": null}"#,
+                "/v1/entitlements/current": #"{"error": "unavailable"}"#,
+            ],
+            statusCodes: ["/v1/entitlements/current": 503]
+        )
+        let service = PremiumAccountService(
+            defaults: defaults,
+            baseURL: URL(string: "https://app.typewhisper.com"),
+            requestExecutor: { request in try await recorder.execute(request) },
+            appleWebAuthenticator: PremiumAppleWebAuthenticator(
+                callbackURL: try XCTUnwrap(URL(
+                    string: "typewhisper://premium-auth/callback?state=server-state&code=exchange-code"
+                ))
+            ),
+            keychainService: suiteName,
+            entitlementPublicKeyBase64: P256.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString(),
+            isSignedInOverride: false,
+            automaticallyRefresh: false,
+            now: { clock.date }
+        )
+        defer { service.signOut() }
+
+        await service.signInWithApple(commercialLicenseProof: nil)
+        XCTAssertTrue(service.isSignedIn)
+        clock.date = Self.date(PremiumAccountService.refreshRetryInterval - 60)
+        await service.refreshIfDue()
+        var refreshes = await recorder.recordedRequests().filter { $0.url?.path == "/v1/entitlements/current" }
+        XCTAssertEqual(refreshes.count, 1)
+
+        clock.date = Self.date(PremiumAccountService.refreshRetryInterval)
+        await service.refreshIfDue()
+        refreshes = await recorder.recordedRequests().filter { $0.url?.path == "/v1/entitlements/current" }
+        XCTAssertEqual(refreshes.count, 2)
+    }
+
+    @MainActor
+    func testPremiumAccountFollowsDailyRefreshTriggersWhileSignedIn() async throws {
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+        let clock = PremiumAccountTestClock(Self.date(0))
+        let recorder = PremiumAccountHTTPRecorder(responses: [
+            "/v1/entitlements/current": try Self.entitlementResponse(entitlement),
+        ])
+        let triggers = PremiumAccountTestTriggers()
+        let service = try makeSignedInPremiumAccount(
+            cached: entitlement,
+            lastRefresh: Self.date(0),
+            privateKey: privateKey,
+            recorder: recorder,
+            clock: clock,
+            triggers: triggers
+        )
+        defer { service.signOut() }
+        // Let the launch refresh find the entitlement current.
+        try await Task.sleep(for: .milliseconds(50))
+        let launchRequests = await recorder.recordedRequests()
+        XCTAssertTrue(launchRequests.isEmpty)
+
+        // Waking after a night asleep.
+        clock.date = Self.date(PremiumAccountService.refreshInterval + 8 * 60 * 60)
+        triggers.yield()
+        for _ in 0..<200 {
+            if await recorder.recordedRequests().count == 1 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.compactMap(\.url?.path), ["/v1/entitlements/current"])
+
+        service.signOut()
+        for _ in 0..<200 where !triggers.wasTerminated {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(triggers.wasTerminated)
+    }
+
+    @MainActor
+    func testPremiumAccountKeepsEntitlementWhenRefreshSignatureFails() async throws {
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+        let forged = try Self.signedEntitlement(privateKey: P256.Signing.PrivateKey())
+        let recorder = PremiumAccountHTTPRecorder(responses: [
+            "/v1/entitlements/current": try Self.entitlementResponse(forged),
+        ])
+        let service = try makeSignedInPremiumAccount(
+            cached: entitlement,
+            lastRefresh: Self.date(0),
+            privateKey: privateKey,
+            recorder: recorder,
+            clock: PremiumAccountTestClock(Self.date(PremiumAccountService.refreshInterval))
+        )
+        defer { service.signOut() }
+
+        await service.refreshIfDue()
+
+        let requests = await recorder.recordedRequests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(service.entitlement, entitlement)
+        XCTAssertEqual(service.signedEntitlement, entitlement.signature)
+    }
+
+    @MainActor
+    func testPremiumAccountDiscardsARefreshThatFinishesAfterSignOut() async throws {
+        // A late answer, a late failure and a late rejection of the old token.
+        let answers: [(body: String?, status: Int)] = [
+            (nil, 200),
+            (#"{"error": "unavailable"}"#, 503),
+            (#"{"error": "unauthorized"}"#, 401),
+        ]
+        for answer in answers {
+            let privateKey = P256.Signing.PrivateKey()
+            let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+            let body = try answer.body ?? Self.entitlementResponse(entitlement)
+            let recorder = PremiumAccountHTTPRecorder(
+                responses: ["/v1/entitlements/current": body],
+                statusCodes: ["/v1/entitlements/current": answer.status]
+            )
+            let gate = PremiumAccountRequestGate()
+            let suiteName = "PremiumLateRefresh-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+            let service = try makeSignedInPremiumAccount(
+                cached: entitlement,
+                lastRefresh: Self.date(0),
+                privateKey: privateKey,
+                recorder: recorder,
+                clock: PremiumAccountTestClock(Self.date(PremiumAccountService.refreshInterval)),
+                gate: gate,
+                suiteName: suiteName
+            )
+
+            let refresh = Task { await service.refreshIfDue() }
+            for _ in 0..<200 {
+                if await gate.isWaiting { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let reachedServer = await gate.isWaiting
+            XCTAssertTrue(reachedServer, "HTTP \(answer.status)")
+            service.signOut()
+            // Signed in again with a new token before the old answer arrives.
+            Self.storeAccountToken("new-account-token", service: suiteName)
+            await gate.open()
+            await refresh.value
+
+            XCTAssertNil(service.entitlement, "HTTP \(answer.status)")
+            XCTAssertNil(service.errorMessage, "HTTP \(answer.status)")
+            XCTAssertNil(defaults.data(forKey: "premium.account.cachedEntitlement"), "HTTP \(answer.status)")
+            XCTAssertNil(defaults.object(forKey: "premium.account.lastRefresh"), "HTTP \(answer.status)")
+            XCTAssertEqual(Self.accountToken(service: suiteName), "new-account-token", "HTTP \(answer.status)")
+            service.signOut()
+        }
+    }
+
+    @MainActor
+    func testPremiumAccountKeepsALinkedEntitlementOverAnOlderRefreshAnswer() async throws {
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(privateKey: privateKey)
+        let recorder = PremiumAccountHTTPRecorder(responses: [
+            "/v1/entitlements/current": #"{"entitlement": null}"#,
+            "/v1/entitlements/polar/device/attach": try Self.entitlementResponse(entitlement),
+        ])
+        let gate = PremiumAccountRequestGate()
+        let service = try makeSignedInPremiumAccount(
+            cached: nil,
+            lastRefresh: Self.date(0),
+            privateKey: privateKey,
+            recorder: recorder,
+            clock: PremiumAccountTestClock(Self.date(60)),
+            gate: gate
+        )
+        defer { service.signOut() }
+
+        // The refresh sent before the license was linked answers last.
+        let refresh = Task { await service.refreshIfNeeded() }
+        for _ in 0..<200 {
+            if await gate.isWaiting { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await service.linkCommercialLicense(CommercialLicenseLinkProof(key: "polar-license", activationId: "polar-activation"))
+        XCTAssertEqual(service.entitlement, entitlement)
+        await gate.open()
+        await refresh.value
+
+        XCTAssertEqual(service.entitlement, entitlement)
+        XCTAssertNil(service.errorMessage)
+    }
+
+    @MainActor
+    func testPremiumAccountPublishesWhenTheEntitlementExpires() async throws {
+        let suiteName = "PremiumEntitlementExpiry-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let privateKey = P256.Signing.PrivateKey()
+        let entitlement = try Self.signedEntitlement(
+            privateKey: privateKey,
+            expiresAt: Date().addingTimeInterval(0.3)
+        )
+        defaults.set(try Self.entitlementEncoder.encode(entitlement), forKey: "premium.account.cachedEntitlement")
+        let service = PremiumAccountService(
+            defaults: defaults,
+            keychainService: suiteName,
+            entitlementPublicKeyBase64: privateKey.publicKey.rawRepresentation.base64EncodedString(),
+            isSignedInOverride: true,
+            automaticallyRefresh: false
+        )
+        var changes = 0
+        let observation = service.objectWillChange.sink { changes += 1 }
+        defer { observation.cancel() }
+        XCTAssertTrue(service.hasPremiumEntitlement)
+
+        for _ in 0..<200 where changes == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(changes, 1)
+        XCTAssertFalse(service.hasPremiumEntitlement)
+    }
+
+    @MainActor
+    private func makeSignedInPremiumAccount(
+        cached entitlement: CrossDevicePremiumEntitlement?,
+        lastRefresh: Date,
+        privateKey: P256.Signing.PrivateKey,
+        recorder: PremiumAccountHTTPRecorder,
+        clock: PremiumAccountTestClock,
+        triggers: PremiumAccountTestTriggers? = nil,
+        gate: PremiumAccountRequestGate? = nil,
+        suiteName: String = "PremiumDailyRefresh-\(UUID().uuidString)"
+    ) throws -> PremiumAccountService {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
+        if let entitlement {
+            defaults.set(try Self.entitlementEncoder.encode(entitlement), forKey: "premium.account.cachedEntitlement")
+        }
+        defaults.set(lastRefresh, forKey: "premium.account.lastRefresh")
+        // Requests need a stored account token; signing out removes it.
+        Self.storeAccountToken("account-token", service: suiteName)
+
+        return PremiumAccountService(
+            defaults: defaults,
+            baseURL: URL(string: "https://app.typewhisper.com"),
+            requestExecutor: { request in
+                // The gate holds only the refresh.
+                if request.url?.path == "/v1/entitlements/current" { await gate?.wait() }
+                return try await recorder.execute(request)
+            },
+            keychainService: suiteName,
+            entitlementPublicKeyBase64: privateKey.publicKey.rawRepresentation.base64EncodedString(),
+            isSignedInOverride: true,
+            automaticallyRefresh: triggers != nil,
+            now: { clock.date },
+            dailyRefreshTriggers: { triggers?.stream() ?? AsyncStream { $0.finish() } }
+        )
+    }
+
+    private static func storeAccountToken(_ token: String, service: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "access-token",
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = Data(token.utf8)
+        XCTAssertEqual(SecItemAdd(item as CFDictionary, nil), errSecSuccess)
+    }
+
+    private static func accountToken(service: String) -> String? {
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "access-token",
+            kSecReturnData as String: true,
+        ] as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func entitlementResponse(_ entitlement: CrossDevicePremiumEntitlement) throws -> String {
+        let object = try JSONSerialization.jsonObject(with: entitlementEncoder.encode(entitlement))
+        let data = try JSONSerialization.data(withJSONObject: ["entitlement": object])
+        return try XCTUnwrap(String(data: data, encoding: .utf8))
     }
 
     @MainActor
@@ -1089,6 +1624,129 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertNil(controller.errorMessage)
     }
 
+    @MainActor
+    func testAutomaticSyncCompletesAndReportsFullICloudStorage() async throws {
+        let suiteName = "PremiumSyncICloudFull-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncICloudFull")
+        defer { TestSupport.remove(folder) }
+        let bridge = RecordingPremiumICloudBridge(localFolderURL: folder)
+        bridge.report = PremiumICloudBridgeReport(iCloudStorageFull: true)
+        let controller = try Self.makeAutomaticSyncController(
+            suiteName: suiteName,
+            defaults: defaults,
+            folder: folder,
+            store: InMemoryUserDataSyncStore(dictionaryEntries: [
+                Self.dictionaryEntry(original: "Full", updatedAt: Self.date(10)),
+            ]),
+            bridge: bridge
+        )
+        defer { controller.deactivate() }
+        try await XCTUnwrap(controller.initialSyncTask).value
+
+        // The pass completed; only the upload waits for space in iCloud.
+        XCTAssertEqual(bridge.synchronizeCount, 2)
+        XCTAssertNotNil(controller.lastSyncDate)
+        XCTAssertEqual(controller.deviceCount, 1)
+        XCTAssertEqual(
+            controller.errorMessage,
+            PremiumICloudBridgeError.iCloudStorageFull.localizedDescription
+        )
+
+        bridge.report = PremiumICloudBridgeReport()
+        await controller.syncIfNeeded()
+
+        XCTAssertNil(controller.errorMessage)
+    }
+
+    @MainActor
+    func testFullICloudReportDoesNotReturnAfterThePrivateFolderWasDeleted() async throws {
+        let suiteName = "PremiumSyncICloudFullDelete-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncICloudFullDelete")
+        defer { TestSupport.remove(folder) }
+        let bridge = RecordingPremiumICloudBridge(localFolderURL: folder)
+        let controller = try Self.makeAutomaticSyncController(
+            suiteName: suiteName,
+            defaults: defaults,
+            folder: folder,
+            store: InMemoryUserDataSyncStore(),
+            bridge: bridge
+        )
+        defer { controller.deactivate() }
+        try await XCTUnwrap(controller.initialSyncTask).value
+        // Nothing changed, so the next check only mirrors and compares.
+        let checkedOnly = await controller.syncIfNeeded()
+        XCTAssertFalse(checkedOnly)
+
+        // The idle check waits for the helper while the user deletes the sync folder.
+        let gate = RemovalGate()
+        bridge.synchronizeGate = gate
+        bridge.report = PremiumICloudBridgeReport(iCloudStorageFull: true)
+        let passesBefore = bridge.synchronizeCount
+        let check = Task { await controller.syncIfNeeded() }
+        var yields = 0
+        while bridge.synchronizeCount == passesBefore, yields < 10_000 {
+            await Task.yield()
+            yields += 1
+        }
+        XCTAssertGreaterThan(bridge.synchronizeCount, passesBefore)
+        bridge.synchronizeGate = nil
+        await controller.deletePrivateSyncFolder()
+        await gate.open()
+        _ = await check.value
+
+        XCTAssertEqual(controller.mode, .off)
+        XCTAssertNil(controller.errorMessage)
+    }
+
+    @MainActor
+    func testSwitchingTheSyncLocationClearsTheDevicesOfThePreviousOne() async throws {
+        let suiteName = "PremiumSyncSwitchDevices-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let cloudFolder = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncSwitchCloud")
+        let mirror = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncSwitchMirror")
+        defer {
+            TestSupport.remove(cloudFolder)
+            TestSupport.remove(mirror)
+        }
+        defaults.set(
+            try cloudFolder.bookmarkData(
+                options: .withSecurityScope,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            ),
+            forKey: "cloudFolderSync.folderBookmark"
+        )
+        let bridge = RecordingPremiumICloudBridge(localFolderURL: mirror)
+        bridge.synchronizeError = .iCloudFolderNotReady
+        let controller = try Self.makeAutomaticSyncController(
+            suiteName: suiteName,
+            defaults: defaults,
+            folder: mirror,
+            store: InMemoryUserDataSyncStore(),
+            mode: .cloudFolder,
+            bridge: bridge
+        )
+        defer { controller.deactivate() }
+        try await XCTUnwrap(controller.initialSyncTask).value
+        XCTAssertEqual(controller.deviceCount, 1)
+
+        await controller.setMode(.automaticICloud)
+
+        // The first automatic sync failed, so no device has been read from iCloud yet.
+        XCTAssertEqual(controller.mode, .automaticICloud)
+        XCTAssertEqual(controller.deviceCount, 0)
+        XCTAssertTrue(controller.devices.isEmpty)
+        XCTAssertEqual(
+            controller.errorMessage,
+            PremiumICloudBridgeError.iCloudFolderNotReady.localizedDescription
+        )
+    }
+
     func testDeviceRemovalRemovesTheRecordsOfOneInstallationOnly() throws {
         let package = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncDeviceRemoval")
         defer { TestSupport.remove(package) }
@@ -1127,6 +1785,26 @@ final class CloudFolderSyncTests: XCTestCase {
 
         XCTAssertEqual(try Self.deviceRecordNames(in: mirror), [])
         XCTAssertEqual(try Self.deviceRecordNames(in: cloud), ["mac.json"])
+    }
+
+    func testDeviceRemovalPreparesICloudFoldersWithoutAListing() throws {
+        let root = try TestSupport.makeTemporaryDirectory(prefix: "PremiumSyncDeviceRemovalICloud")
+        defer {
+            Self.unlockTree(root)
+            TestSupport.remove(root)
+        }
+        let package = root.appendingPathComponent("typewhisper-sync", isDirectory: true)
+        try Self.writeDeviceRecord("phone", origin: "phone-origin", in: package)
+        try Self.writeDeviceRecord("mac", origin: "mac-origin", in: package)
+        try Self.lock([package.appendingPathComponent("devices", isDirectory: true), package, root])
+
+        try PremiumSyncDeviceRemoval.removeRecords(
+            of: "phone",
+            inPackages: [package],
+            access: LockedFolderAccess().access()
+        )
+
+        XCTAssertEqual(try Self.deviceRecordNames(in: package), ["mac.json"])
     }
 
     private static func writeDeviceRecord(_ deviceID: String, origin: String?, in package: URL) throws {
@@ -1857,6 +2535,313 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    func testICloudBridgeNamesTheCauseOfFileErrors() throws {
+        func error(_ domain: String, _ code: Int, underlying: NSError? = nil) -> NSError {
+            NSError(domain: domain, code: code, userInfo: underlying.map { [NSUnderlyingErrorKey: $0] } ?? [:])
+        }
+        let posix = { (code: Int32) in error(NSPOSIXErrorDomain, Int(code)) }
+        let classify = PremiumICloudBridgeError.classify
+
+        // Creating the package in a container folder iCloud Drive has not fetched yet.
+        let datalessFolder = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: [
+            NSFilePathErrorKey: "/Users/me/Library/Mobile Documents/iCloud~com~typewhisper~sync/Documents/typewhisper-sync",
+            NSUnderlyingErrorKey: posix(EDEADLK),
+        ])
+        XCTAssertEqual(classify(datalessFolder), .iCloudFolderNotReady)
+        XCTAssertEqual(classify(POSIXError(.EDEADLK)), .iCloudFolderNotReady)
+        XCTAssertEqual(classify(error(NSCocoaErrorDomain, NSUbiquitousFileUbiquityServerNotAvailable)), .iCloudFolderNotReady)
+        XCTAssertEqual(classify(error(NSCocoaErrorDomain, NSUbiquitousFileNotUploadedDueToQuotaError)), .iCloudStorageFull)
+        XCTAssertEqual(classify(error("NSFileProviderErrorDomain", -1003)), .iCloudStorageFull)
+        XCTAssertEqual(classify(error(NSCocoaErrorDomain, NSFileWriteOutOfSpaceError, underlying: posix(EDQUOT))), .iCloudStorageFull)
+        XCTAssertEqual(classify(error(NSCocoaErrorDomain, NSFileWriteOutOfSpaceError, underlying: posix(ENOSPC))), .macStorageFull)
+        XCTAssertEqual(classify(error(NSCocoaErrorDomain, NSFileWriteOutOfSpaceError)), .macStorageFull)
+        XCTAssertEqual(classify(error("NSFileProviderErrorDomain", -1000)), .iCloudUnavailable)
+        XCTAssertEqual(classify(PremiumICloudBridgeError.appGroupUnavailable), .appGroupUnavailable)
+        XCTAssertEqual(
+            classify(PremiumSyncDeviceRemoval.Failure.recordUnreadable),
+            .operationFailed(PremiumSyncDeviceRemoval.Failure.recordUnreadable.localizedDescription)
+        )
+
+        // Other errors keep their description and gain their codes.
+        let unknown = classify(error(NSCocoaErrorDomain, NSFileReadNoPermissionError, underlying: posix(EACCES)))
+        guard case let .operationFailed(message) = unknown else {
+            return XCTFail("Unexpected cause \(unknown)")
+        }
+        XCTAssertTrue(message.hasSuffix("(NSCocoaErrorDomain 257, NSPOSIXErrorDomain 13)"), message)
+    }
+
+    func testICloudBridgeReplyCarriesTheCauseAndTheReport() {
+        let replies = [
+            PremiumICloudBridgeReply(),
+            PremiumICloudBridgeReply(failure: .iCloudFolderNotReady),
+            PremiumICloudBridgeReply(failure: .operationFailed("The disk failed. (NSCocoaErrorDomain 512)")),
+            PremiumICloudBridgeReply(report: PremiumICloudBridgeReport(iCloudStorageFull: true)),
+        ]
+        for reply in replies {
+            XCTAssertEqual(PremiumICloudBridgeReply.decoded(from: reply.encoded()), reply)
+        }
+        XCTAssertEqual(PremiumICloudBridgeReply.decoded(from: Data("not json".utf8)).failure, .serviceUnavailable)
+    }
+
+    func testICloudBridgePreparesICloudFoldersBeforeLookingIntoThem() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            Self.unlockTree(remoteRoot)
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        try Self.writeBridgeFile("manifest.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("devices/mac.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("ops/mac/1700000010000-op.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("devices/iphone.json", in: remoteRoot, seconds: 20)
+        try Self.writeBridgeFile("ops/iphone/1700000020000-op.json", in: remoteRoot, seconds: 20)
+        // The iPhone created the package; on this Mac none of its folders has a listing yet.
+        let remotePackage = remoteRoot.appendingPathComponent("typewhisper-sync", isDirectory: true)
+        let fetchedFolders = [
+            remotePackage.appendingPathComponent("ops/iphone", isDirectory: true),
+            remotePackage.appendingPathComponent("ops", isDirectory: true),
+            remotePackage.appendingPathComponent("devices", isDirectory: true),
+            remotePackage,
+            remoteRoot,
+        ]
+        try Self.lock(fetchedFolders)
+        let folders = LockedFolderAccess()
+
+        try PremiumICloudBridgeFileMirror.synchronize(
+            localRoot: localRoot,
+            remoteRoot: remoteRoot,
+            remoteAccess: folders.access()
+        )
+
+        XCTAssertTrue(folders.prepared.isSuperset(of: fetchedFolders.map(\.standardizedFileURL.path)))
+        XCTAssertTrue(Self.bridgeFileExists("devices/mac.json", in: remoteRoot))
+        XCTAssertTrue(Self.bridgeFileExists("ops/mac/1700000010000-op.json", in: remoteRoot))
+        XCTAssertTrue(Self.bridgeFileExists("devices/iphone.json", in: localRoot))
+        XCTAssertTrue(Self.bridgeFileExists("ops/iphone/1700000020000-op.json", in: localRoot))
+    }
+
+    func testICloudBridgeKeepsLocalFilesWhenICloudCannotListItsFolder() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            Self.unlockTree(remoteRoot)
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        try Self.writeBridgeFile("manifest.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("devices/iphone.json", in: remoteRoot, seconds: 10)
+        try PremiumICloudBridgeFileMirror.synchronize(localRoot: localRoot, remoteRoot: remoteRoot)
+
+        // iCloud Drive cannot provide the container folder's listing, for example while the
+        // Mac is offline. The package in it must not count as deleted.
+        try Self.lock([remoteRoot])
+        XCTAssertThrowsError(try PremiumICloudBridgeFileMirror.synchronize(
+            localRoot: localRoot,
+            remoteRoot: remoteRoot,
+            remoteAccess: LockedFolderAccess().access(unlocks: false)
+        ))
+
+        for path in ["manifest.json", "devices/iphone.json"] {
+            XCTAssertTrue(Self.bridgeFileExists(path, in: localRoot), path)
+        }
+    }
+
+    func testICloudBridgeReportsUploadsRefusedBecauseICloudIsFull() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        try Self.writeBridgeFile("manifest.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("devices/mac.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("assets/history/history-v1/record/audio.m4a", in: localRoot, seconds: 10)
+        let folders = LockedFolderAccess()
+        func synchronize(_ uploadStatus: @escaping @Sendable (URL) -> PremiumICloudBridgeUploadStatus) throws -> Bool {
+            try PremiumICloudBridgeFileMirror.synchronize(
+                localRoot: localRoot,
+                remoteRoot: remoteRoot,
+                remoteAccess: folders.access(uploadStatus: uploadStatus)
+            ).iCloudStorageFull
+        }
+        // Only the large audio file no longer fits; the small records upload.
+        let audioRefused: @Sendable (URL) -> PremiumICloudBridgeUploadStatus = { file in
+            file.pathExtension == "m4a"
+                ? .waiting(lastError: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileNotUploadedDueToQuotaError))
+                : .uploaded
+        }
+
+        XCTAssertTrue(try synchronize(audioRefused))
+        XCTAssertTrue(Self.bridgeFileExists("assets/history/history-v1/record/audio.m4a", in: remoteRoot))
+        // A later pass copies nothing and still checks the waiting file.
+        XCTAssertTrue(try synchronize(audioRefused))
+        // An unreadable status keeps the file listed with its known refusal.
+        XCTAssertTrue(try synchronize { _ in .unknown })
+        XCTAssertTrue(try synchronize(audioRefused))
+        // Offline, iCloud also keeps files back, but its storage is not full.
+        XCTAssertFalse(try synchronize { _ in
+            .waiting(lastError: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUbiquityServerNotAvailable))
+        })
+        // Once uploaded, the file is no longer checked.
+        XCTAssertFalse(try synchronize { _ in .uploaded })
+        XCTAssertFalse(try synchronize(audioRefused))
+    }
+
+    func testICloudBridgeKeepsUncheckedUploadsForTheNextPass() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        try Self.writeBridgeFile("devices/mac.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("manifest.json", in: localRoot, seconds: 10)
+        // Both files wait for an upload; only the manifest is refused for quota.
+        let uploads = UploadedFlag()
+        let access = LockedFolderAccess().access(uploadStatus: { file in
+            if uploads.isUploaded { return .uploaded }
+            return file.lastPathComponent == "manifest.json"
+                ? .waiting(lastError: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileNotUploadedDueToQuotaError))
+                : .waiting(lastError: nil)
+        })
+        func synchronize() throws -> Bool {
+            try PremiumICloudBridgeFileMirror.synchronize(
+                localRoot: localRoot,
+                remoteRoot: remoteRoot,
+                remoteAccess: access,
+                uploadChecksPerPass: 1
+            ).iCloudStorageFull
+        }
+
+        // One check per pass: the first pass looks at the device record only.
+        XCTAssertFalse(try synchronize())
+        // The manifest stayed listed although nothing is copied again.
+        XCTAssertTrue(try synchronize())
+        // A pass that checks only the device record keeps the known refusal.
+        XCTAssertTrue(try synchronize())
+
+        uploads.isUploaded = true
+        // Checked again, the manifest uploaded; the device record still waits for its check.
+        XCTAssertFalse(try synchronize())
+        XCTAssertFalse(try synchronize())
+    }
+
+    func testICloudBridgeTracksUploadsOfAPassThatFailedLater() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            Self.unlockTree(remoteRoot)
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        let audio = "assets/history/history-v1/record/audio.m4a"
+        try Self.writeBridgeFile(audio, in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("ops/iphone/1700000010000-op.json", in: remoteRoot, seconds: 10)
+        // The audio file is copied into iCloud, then reading the iPhone's folder fails.
+        let iPhoneOperations = remoteRoot.appendingPathComponent("typewhisper-sync/ops/iphone", isDirectory: true)
+        try Self.lock([iPhoneOperations])
+        let folders = LockedFolderAccess()
+        XCTAssertThrowsError(try PremiumICloudBridgeFileMirror.synchronize(
+            localRoot: localRoot,
+            remoteRoot: remoteRoot,
+            remoteAccess: folders.access(unlocks: false)
+        ))
+        XCTAssertTrue(Self.bridgeFileExists(audio, in: remoteRoot))
+
+        // The next pass does not copy the audio file again but still checks its upload.
+        Self.unlockTree(remoteRoot)
+        let report = try PremiumICloudBridgeFileMirror.synchronize(
+            localRoot: localRoot,
+            remoteRoot: remoteRoot,
+            remoteAccess: folders.access(uploadStatus: { file in
+                file.pathExtension == "m4a"
+                    ? .waiting(lastError: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileNotUploadedDueToQuotaError))
+                    : .uploaded
+            })
+        )
+        XCTAssertTrue(report.iCloudStorageFull)
+    }
+
+    func testICloudBridgeDeletesAPackageWhoseFoldersHaveNoListingYet() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            Self.unlockTree(remoteRoot)
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        try Self.writeBridgeFile("devices/iphone.json", in: remoteRoot, seconds: 10)
+        try Self.writeBridgeFile("ops/iphone/1700000010000-op.json", in: remoteRoot, seconds: 10)
+        let remotePackage = remoteRoot.appendingPathComponent("typewhisper-sync", isDirectory: true)
+        try Self.lock([
+            remotePackage.appendingPathComponent("ops/iphone", isDirectory: true),
+            remotePackage.appendingPathComponent("ops", isDirectory: true),
+            remotePackage.appendingPathComponent("devices", isDirectory: true),
+            remotePackage,
+            remoteRoot,
+        ])
+
+        try PremiumICloudBridgeFileMirror.deletePackages(
+            localRoot: localRoot,
+            remoteRoot: remoteRoot,
+            remoteAccess: LockedFolderAccess().access()
+        )
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: remotePackage.path))
+    }
+
+    func testICloudBridgeMirrorCarriesFoldersOfNewerClients() throws {
+        let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
+        defer {
+            TestSupport.remove(localRoot)
+            TestSupport.remove(remoteRoot)
+        }
+        try Self.writeBridgeFile("manifest.json", in: localRoot, seconds: 10)
+        try Self.writeBridgeFile("ops/mac-main/1700000010000-op.json", in: localRoot, seconds: 10)
+        try PremiumICloudBridgeFileMirror.synchronize(localRoot: localRoot, remoteRoot: remoteRoot)
+
+        // A newer client adds a folder of its own after the base was recorded: a phone in
+        // iCloud, and a Mac in the local mirror.
+        let phoneFiles = [
+            "newer/v1/devices/ios-phone.json",
+            "newer/v1/ops/ios-phone/1700000020000-phone-op.json",
+            "newer/v1/ops/ios-phone/nested/deeper/extra.json",
+        ]
+        let macFiles = [
+            "newer/v1/devices/mac-main.json",
+            "newer/v1/ops/mac-main/1700000021000-mac-op.json",
+        ]
+        for path in phoneFiles {
+            try Self.writeBridgeFile(path, in: remoteRoot, seconds: 20)
+        }
+        for path in macFiles {
+            try Self.writeBridgeFile(path, in: localRoot, seconds: 21)
+        }
+        // The second pass compares against a base that includes the new files.
+        for _ in 0..<2 {
+            try PremiumICloudBridgeFileMirror.synchronize(localRoot: localRoot, remoteRoot: remoteRoot)
+        }
+
+        for path in phoneFiles + macFiles {
+            for root in [localRoot, remoteRoot] {
+                XCTAssertEqual(try Data(contentsOf: Self.bridgeFileURL(path, in: root)), Data(path.utf8), path)
+            }
+        }
+
+        // Pruned operations and rewritten device files follow the phone, as in ops/ and devices/.
+        try FileManager.default.removeItem(
+            at: Self.bridgeFileURL("newer/v1/ops/ios-phone/nested/deeper/extra.json", in: remoteRoot)
+        )
+        try Self.writeBridgeFile("newer/v1/devices/ios-phone.json", in: remoteRoot, contents: "phone-v2", seconds: 30)
+        for _ in 0..<2 {
+            try PremiumICloudBridgeFileMirror.synchronize(localRoot: localRoot, remoteRoot: remoteRoot)
+        }
+
+        for root in [localRoot, remoteRoot] {
+            XCTAssertFalse(Self.bridgeFileExists("newer/v1/ops/ios-phone/nested/deeper/extra.json", in: root))
+            XCTAssertEqual(
+                try Data(contentsOf: Self.bridgeFileURL("newer/v1/devices/ios-phone.json", in: root)),
+                Data("phone-v2".utf8)
+            )
+            XCTAssertTrue(Self.bridgeFileExists("newer/v1/ops/ios-phone/1700000020000-phone-op.json", in: root))
+        }
+    }
+
     func testICloudBridgeDeletesNothingWhenICloudCannotBeListed() throws {
         let (localRoot, remoteRoot) = try Self.makeBridgeRoots()
         let unreadable = Self.bridgeFileURL("devices", in: remoteRoot)
@@ -2277,6 +3262,110 @@ final class CloudFolderSyncTests: XCTestCase {
 
         XCTAssertEqual(result.mutationsApplied, 0)
         XCTAssertTrue(result.diagnostics.isEmpty)
+    }
+
+    @MainActor
+    func testSyncLeavesFoldersOfNewerClientsAloneWithoutDiagnostics() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNewerFolder")
+        defer { TestSupport.remove(folder) }
+
+        // A phone that syncs an ordinary snippet next to a folder of its own.
+        let package = CloudFolderSyncEngine.packageURL(for: folder)
+        let devicesURL = package.appendingPathComponent("devices", isDirectory: true)
+        let phoneOperations = package.appendingPathComponent("ops/ios-phone", isDirectory: true)
+        for directory in [devicesURL, phoneOperations] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try Self.entitlementEncoder.encode(CloudFolderSyncDeviceRecord(
+            deviceId: "ios-phone",
+            platform: "iOS",
+            appVersion: "1.3.0",
+            updatedAt: Self.date(15),
+            capabilities: [CloudFolderSyncDeviceRecord.speakerTranscriptCapability]
+        )).write(to: devicesURL.appendingPathComponent("ios-phone.json"))
+        let snippet = Self.snippet(trigger: ";addr", replacement: "Example Street 1", updatedAt: Self.date(10))
+        let snippetOperation = CloudFolderSyncOperation.upsertSnippet(
+            snippet,
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger),
+            deviceId: "ios-phone"
+        )
+        try Self.entitlementEncoder.encode(snippetOperation).write(
+            to: phoneOperations.appendingPathComponent("1700000010000-\(snippetOperation.operationId).json")
+        )
+
+        // A newer client keeps its own versioned folder beside devices/ and ops/.
+        let newerURL = package.appendingPathComponent("newer", isDirectory: true)
+        let newerV1 = newerURL.appendingPathComponent("v1", isDirectory: true)
+        try Self.writeDeviceRecord("ios-phone", origin: "ios-phone-origin", in: newerV1)
+        let itemID = UUID().uuidString.lowercased()
+        let newerOperationID = UUID().uuidString.lowercased()
+        let newerFiles = [
+            "ops/ios-phone/1700000012000-\(newerOperationID).json": """
+            {"schemaVersion":1,"operationId":"\(newerOperationID)","deviceId":"ios-phone",
+             "itemId":"newerItem:\(itemID)","collection":"newerItems",
+             "kind":"upsertItem","updatedAt":"2023-11-14T22:13:32.000Z",
+             "payload":{"title":"Example","values":["one","two"]}}
+            """,
+            // Partially downloaded, as a cloud provider can leave a file.
+            "ops/ios-phone/1700000013000-\(UUID().uuidString.lowercased()).json": #"{"schemaVersion":1,"operationId":"#,
+            "ops/ios-phone/nested/deeper/extra.json": #"{"nested":true}"#,
+        ]
+        for (path, contents) in newerFiles {
+            let file = newerV1.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(contents.utf8).write(to: file)
+        }
+
+        // Every file and folder under newer/, with the bytes and modification date of each.
+        struct FolderEntry: Equatable {
+            let contents: Data?
+            let modificationDate: Date?
+        }
+        func newerEntries() throws -> [String: FolderEntry] {
+            var entries: [String: FolderEntry] = [:]
+            for path in try FileManager.default.subpathsOfDirectory(atPath: newerURL.path) {
+                let url = newerURL.appendingPathComponent(path)
+                let values = try url.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
+                entries[path] = FolderEntry(
+                    contents: try values.isDirectory == true ? nil : Data(contentsOf: url),
+                    modificationDate: values.contentModificationDate
+                )
+            }
+            return entries
+        }
+        let newerBefore = try newerEntries()
+        XCTAssertEqual(newerBefore.values.filter { $0.contents != nil }.count, 4)
+
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac-main")
+        func syncMac(at seconds: TimeInterval) async throws -> CloudFolderSyncResult {
+            try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: store,
+                state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: Self.date(seconds)
+            )
+        }
+
+        let first = try await syncMac(at: 20)
+        XCTAssertEqual(try newerEntries(), newerBefore)
+        let second = try await syncMac(at: 30)
+        XCTAssertEqual(try newerEntries(), newerBefore)
+
+        XCTAssertEqual(first.diagnostics, [])
+        XCTAssertEqual(second.diagnostics, [])
+        XCTAssertEqual(first.operationsRead, 1)
+        XCTAssertEqual(first.mutationsApplied, 1)
+        XCTAssertEqual(second.mutationsApplied, 0)
+        XCTAssertEqual(store.snippets.map(\.replacement), ["Example Street 1"])
+        XCTAssertEqual(first.devices.map(\.deviceId).sorted(), ["ios-phone", "mac-main"])
+        // Files under newer/ are not part of the fingerprint, so changing them never starts a sync.
+        let fingerprint = try XCTUnwrap(second.packageFingerprint)
+        XCTAssertFalse(fingerprint.files.keys.contains { $0.contains("/typewhisper-sync/newer/") })
     }
 
     @MainActor
@@ -5249,14 +6338,16 @@ final class CloudFolderSyncTests: XCTestCase {
         suiteName: String,
         defaults: UserDefaults,
         folder: URL,
-        store: InMemoryUserDataSyncStore
+        store: InMemoryUserDataSyncStore,
+        mode: PremiumSyncMode = .automaticICloud,
+        bridge: RecordingPremiumICloudBridge? = nil
     ) throws -> CloudFolderSyncController {
         let privateKey = P256.Signing.PrivateKey()
         defaults.set(
             try entitlementEncoder.encode(signedEntitlement(privateKey: privateKey)),
             forKey: "premium.account.cachedEntitlement"
         )
-        defaults.set(PremiumSyncMode.automaticICloud.rawValue, forKey: "premiumSync.mode")
+        defaults.set(mode.rawValue, forKey: "premiumSync.mode")
         let account = PremiumAccountService(
             defaults: defaults,
             keychainService: suiteName,
@@ -5268,7 +6359,7 @@ final class CloudFolderSyncTests: XCTestCase {
             premiumAccountService: account,
             syncStore: store,
             defaults: defaults,
-            automaticICloudBridge: RecordingPremiumICloudBridge(localFolderURL: folder),
+            automaticICloudBridge: bridge ?? RecordingPremiumICloudBridge(localFolderURL: folder),
             automaticICloudAvailable: true
         )
     }
@@ -5282,6 +6373,26 @@ final class CloudFolderSyncTests: XCTestCase {
             try TestSupport.makeTemporaryDirectory(prefix: "ICloudBridgeLocal"),
             try TestSupport.makeTemporaryDirectory(prefix: "ICloudBridgeRemote")
         )
+    }
+
+    /// Locks folders, deepest first: a locked folder cannot be listed or looked into, as a
+    /// dataless iCloud Drive folder cannot until something fetches its listing.
+    private static func lock(_ folders: [URL]) throws {
+        for folder in folders {
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        }
+    }
+
+    /// Unlocks every folder below `root`, so the test can remove it.
+    private static func unlockTree(_ root: URL) {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )) ?? []
+        for child in children where (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            unlockTree(child)
+        }
     }
 
     private static func bridgeFileURL(_ path: String, in root: URL) -> URL {
@@ -5312,14 +6423,15 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     private static func signedEntitlement(
-        privateKey: P256.Signing.PrivateKey
+        privateKey: P256.Signing.PrivateKey,
+        expiresAt: Date? = nil
     ) throws -> CrossDevicePremiumEntitlement {
         let entitlement = CrossDevicePremiumEntitlement(
             status: "active",
             tier: "individual",
             source: "polar",
-            isLifetime: true,
-            expiresAt: nil,
+            isLifetime: expiresAt == nil,
+            expiresAt: expiresAt,
             deviceLimit: 3,
             verifiedAt: date(10),
             signature: nil

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TypeWhisper
+import TypeWhisperPluginSDK
 
 final class SpeakerWorkspaceTests: XCTestCase {
     private func segment(_ text: String, _ start: TimeInterval, _ end: TimeInterval, _ speaker: String?) -> SpeakerTranscriptSegment {
@@ -373,6 +374,24 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         return SpeakerWorkspaceModel(recordID: recordID, historyService: history, defaults: defaults)
     }
 
+    func testRevealingATimeAsksForItsParagraphEachTimeAndClearsTheFilter() throws {
+        let model = try makeModel()
+        model.filteredSpeaker = "S2"
+
+        model.reveal(at: 6.5)
+        let first = try XCTUnwrap(model.revealRequest)
+        XCTAssertEqual(model.rows.first { $0.id == first.paragraphID }?.paragraph.speakerID, "S2")
+        XCTAssertNil(model.filteredSpeaker)
+        XCTAssertFalse(model.playback.isPlaying)
+
+        // The same passage again is a new request, so the view scrolls again.
+        model.didReveal(first)
+        XCTAssertNil(model.revealRequest)
+        model.reveal(at: 6.5)
+        XCTAssertNotEqual(model.revealRequest, first)
+        XCTAssertEqual(model.revealRequest?.paragraphID, first.paragraphID)
+    }
+
     func testAssignMergeAndEditAreStoredAndUndone() throws {
         let model = try makeModel()
         let undoManager = UndoManager()
@@ -492,6 +511,27 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
 
         XCTAssertTrue(model.isOwnSpeaker("S2"))
         XCTAssertFalse(model.isOwnSpeaker("S1"))
+    }
+
+    /// The Recorder's `is_me` follows the Speakers view, also without a microphone
+    /// channel, but a name a voice profile only suggested does not count.
+    func testRecorderPayloadMarksTheSpeakerNamedAsTheUser() throws {
+        _ = try makeModel()
+        let me = String(localized: "speakers.me")
+        history.setSpeakerName(me, for: "S1", profileID: UUID(), isSuggestion: true, inRecordID: recordID)
+        history.setSpeakerName(me, for: "S2", inRecordID: recordID)
+        let payload = RecorderTranscriptReadyPayload(
+            recordingID: UUID(),
+            completedAt: Date(),
+            text: "",
+            audioFilePath: "/tmp/a.m4a",
+            transcriptFilePath: "/tmp/a.txt"
+        )
+
+        let result = RecorderSpeakerSnapshot.adding(history.record(withID: recordID), to: payload)
+
+        XCTAssertEqual(result.speakers?.map(\.id), ["S1", "S2"])
+        XCTAssertEqual(result.speakers?.map(\.isMe), [false, true])
     }
 
     /// Renaming the microphone speaker names the user in later recordings too;

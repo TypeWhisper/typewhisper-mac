@@ -34,9 +34,9 @@ enum WatchFolderOutputFormat: String, CaseIterable {
         case .plainText:
             String(localized: "watchFolder.plainText")
         case .srt:
-            String(localized: "SRT")
+            String(localized: "Subtitles with timecodes (.srt)")
         case .vtt:
-            String(localized: "VTT")
+            String(localized: "Subtitles with timecodes (.vtt)")
         }
     }
 }
@@ -56,6 +56,9 @@ struct FileJobAutomationPipeline {
     }) {
         self.automationsProvider = automationsProvider
     }
+
+    /// True when no enabled plugin automates file jobs, so callers can skip building a context.
+    var hasNoAutomations: Bool { automationsProvider().isEmpty }
 
     func process(artifact: FileJobArtifact, context: FileJobContext) async -> FileJobAutomationResult {
         var currentArtifact = artifact

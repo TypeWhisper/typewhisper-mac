@@ -1,6 +1,8 @@
 import AppKit
 import Combine
 import Foundation
+import SwiftUI
+import TypeWhisperModuleKit
 
 enum HistoryDateGroup: Int, CaseIterable, Identifiable {
     case today, yesterday, thisWeek, thisMonth, older
@@ -27,6 +29,13 @@ struct HistorySection: Identifiable {
 struct HistoryRecordScrollRequest: Equatable {
     let id = UUID()
     let recordID: UUID
+}
+
+/// A time in a record that its detail view brings into view once it shows the record.
+struct HistoryRecordTimeRequest: Equatable {
+    let id = UUID()
+    let recordID: UUID
+    let seconds: TimeInterval
 }
 
 enum HistoryTimeRange: Int, CaseIterable, Identifiable {
@@ -148,6 +157,28 @@ enum HistoryNavigationSelection: Hashable {
     case smartMailbox(HistoryCollectionScope)
     case device(String)
     case deviceSource(deviceID: String, source: RecordingSource)
+    /// A module's group (`ModuleHistorySidebarGroup.id`).
+    case moduleGroup(String)
+}
+
+/// A module's sidebar group while it is visible, with its entries newest first.
+struct HistoryModuleGroup: Identifiable {
+    let group: ModuleHistorySidebarGroup
+    let entries: [ModuleHistorySidebarEntry]
+
+    var id: String { group.id }
+}
+
+/// The view of the selected entry of a module's group, made once per selection.
+struct HistoryModuleEntryContent: Identifiable {
+    let id: String
+    let view: AnyView
+}
+
+/// An entry the user is asked to confirm deleting, with the group it belongs to.
+struct HistoryModuleEntryDeletion {
+    let groupID: String
+    let entry: ModuleHistorySidebarEntry
 }
 
 struct HistoryDeviceSourceSection: Identifiable, Hashable {
@@ -201,6 +232,8 @@ final class HistoryViewModel: ObservableObject {
     }
 
     @Published var records: [TranscriptionRecord] = []
+    /// Set by a source of Ask History, consumed by the record's detail view.
+    @Published var recordTimeRequest: HistoryRecordTimeRequest?
     @Published var selectedRecordIDs: Set<UUID> = [] {
         didSet {
             guard selectedRecordIDs != oldValue else { return }
@@ -212,7 +245,22 @@ final class HistoryViewModel: ObservableObject {
     @Published var correctionSuggestions: [CorrectionSuggestion] = []
     @Published var showCorrectionBanner = false
     @Published var detailViewMode: HistoryDetailViewMode = .final
-    @Published private(set) var navigationSelection: HistoryNavigationSelection = .smartMailbox(.all)
+    @Published private(set) var navigationSelection: HistoryNavigationSelection = .smartMailbox(.all) {
+        didSet {
+            guard navigationSelection != oldValue else { return }
+            selectedModuleEntryID = nil
+            createdModuleEntryID = nil
+        }
+    }
+    /// The modules' visible sidebar groups, in the order of the modules.
+    @Published private(set) var moduleGroups: [HistoryModuleGroup] = []
+    @Published private(set) var selectedModuleEntryID: String? {
+        didSet {
+            guard selectedModuleEntryID != oldValue else { return }
+            updateModuleEntryContent()
+        }
+    }
+    @Published private(set) var moduleEntryContent: HistoryModuleEntryContent?
     @Published var selectedAppFilter: String?
     @Published var selectedTimeRange: HistoryTimeRange = .all
     @Published var selectedSortOrder: HistorySortOrder = .newest
@@ -262,6 +310,11 @@ final class HistoryViewModel: ObservableObject {
     private var pendingWork: [UUID: Task<Void, Never>] = [:]
     private var diffCache: [UUID: CachedDiff] = [:]
     private var diffCacheOrder: [UUID] = []
+    private var moduleSidebarGroups: [ModuleHistorySidebarGroup] = []
+    private var moduleGroupObservations: [AnyCancellable] = []
+    private var isObservingModuleGroups = false
+    /// An entry the user just created, which stays selected until its module lists it.
+    private var createdModuleEntryID: String?
 
     private struct CachedDiff {
         let rawText: String
@@ -347,14 +400,32 @@ final class HistoryViewModel: ObservableObject {
         case .deviceSource(let id, let source):
             deviceSections.first { $0.id == id }?.sources.first { $0.source == source }?.title
                 ?? source.displayName
+        case .moduleGroup(let id): moduleGroups.first { $0.id == id }?.group.title ?? ""
         }
     }
 
     var navigationSummary: String {
         String.localizedStringWithFormat(
             String(localized: "%lld entries"),
-            Int64(totalMatchingRecordCount)
+            Int64(isShowingModuleGroup ? filteredModuleEntries.count : totalMatchingRecordCount)
         )
+    }
+
+    /// Whether a module's group is selected instead of History records.
+    var isShowingModuleGroup: Bool {
+        if case .moduleGroup = navigationSelection { return true }
+        return false
+    }
+
+    var selectedModuleGroup: HistoryModuleGroup? {
+        guard case .moduleGroup(let id) = navigationSelection else { return nil }
+        return moduleGroups.first { $0.id == id }
+    }
+
+    /// The selected group's entries that match the search field, newest first.
+    var filteredModuleEntries: [ModuleHistorySidebarEntry] {
+        guard let group = selectedModuleGroup else { return [] }
+        return Self.moduleEntries(group.entries, matching: searchQuery)
     }
 
     var selectedSmartMailbox: HistoryCollectionScope? {
@@ -380,12 +451,17 @@ final class HistoryViewModel: ObservableObject {
     func activate() {
         guard !isActive else { return }
         isActive = true
+        observeModuleGroupsIfNeeded()
         reloadCurrentQuery(resetListIdentity: false)
         refreshFacets()
+        refreshRecorderAudioAvailability()
     }
 
     func deactivate() {
         isActive = false
+        // Activating again reads the groups anew.
+        moduleGroupObservations = []
+        isObservingModuleGroups = false
         cancelPendingQueryWork()
         records = historyService.recentRecords
         totalMatchingRecordCount = historyService.totalRecords
@@ -457,9 +533,114 @@ final class HistoryViewModel: ObservableObject {
         prepare(.navigation(selection))
     }
 
+    // MARK: - Module groups
+
+    /// The modules' sidebar groups. Their entries are read when History first
+    /// opens, so launching the app does not ask the modules for them.
+    func setModuleSidebarGroups(_ groups: [ModuleHistorySidebarGroup]) {
+        moduleSidebarGroups = groups
+        moduleGroupObservations = []
+        isObservingModuleGroups = false
+        if isActive {
+            observeModuleGroupsIfNeeded()
+        }
+    }
+
+    func requestModuleEntrySelection(_ id: String?) {
+        selectedModuleEntryID = id
+    }
+
+    /// Creates an entry in the selected group and selects it.
+    func createModuleEntry() {
+        guard let group = selectedModuleGroup?.group, let newEntry = group.newEntry,
+              let id = newEntry.perform(),
+              // Creating the entry can hide the group, reported now or later.
+              selectedModuleGroup?.id == group.id, group.isVisible else { return }
+        // A search the new entry does not match would hide it in the list.
+        searchQuery = ""
+        // A module that lists the entry right away needs no pending marker.
+        let isListed = selectedModuleGroup?.entries.contains { $0.id == id } == true
+        createdModuleEntryID = isListed ? nil : id
+        selectedModuleEntryID = id
+    }
+
+    /// Deletes an entry of the selected group. The view asks for confirmation
+    /// first and passes the group it asked for.
+    func deleteModuleEntry(withID id: String, inGroup groupID: String) {
+        guard let group = selectedModuleGroup?.group, group.id == groupID, group.canDelete,
+              // The group can be hidden by now, reported or not.
+              group.isVisible else { return }
+        if selectedModuleEntryID == id {
+            selectedModuleEntryID = nil
+        }
+        if createdModuleEntryID == id {
+            createdModuleEntryID = nil
+        }
+        group.delete(entryID: id)
+    }
+
+    /// Entries whose title or subtitle contains every word of the query,
+    /// ignoring case and diacritics.
+    static func moduleEntries(
+        _ entries: [ModuleHistorySidebarEntry], matching query: String
+    ) -> [ModuleHistorySidebarEntry] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return entries }
+        return entries.filter { entry in
+            words.allSatisfy { word in
+                entry.title.localizedStandardContains(word)
+                    || entry.subtitle?.localizedStandardContains(word) == true
+            }
+        }
+    }
+
+    private func observeModuleGroupsIfNeeded() {
+        guard !isObservingModuleGroups else { return }
+        isObservingModuleGroups = true
+        moduleGroupObservations = moduleSidebarGroups.map { group in
+            group.observeChanges { [weak self] in self?.refreshModuleGroups() }
+        }
+        refreshModuleGroups()
+    }
+
+    private func refreshModuleGroups() {
+        moduleGroups = moduleSidebarGroups.filter(\.isVisible).map { group in
+            HistoryModuleGroup(group: group, entries: group.entries().sorted { $0.date > $1.date })
+        }
+        guard case .moduleGroup(let id) = navigationSelection else { return }
+        guard let group = moduleGroups.first(where: { $0.id == id }) else {
+            // The group is gone; History shows all records again.
+            execute(.navigation(.smartMailbox(.all)))
+            return
+        }
+        let entryIDs = Set(group.entries.map(\.id))
+        if let created = createdModuleEntryID, entryIDs.contains(created) {
+            createdModuleEntryID = nil
+        }
+        if let selected = selectedModuleEntryID, !entryIDs.contains(selected), selected != createdModuleEntryID {
+            selectedModuleEntryID = nil
+        }
+    }
+
+    private func updateModuleEntryContent() {
+        guard let id = selectedModuleEntryID, let group = selectedModuleGroup?.group else {
+            moduleEntryContent = nil
+            return
+        }
+        moduleEntryContent = HistoryModuleEntryContent(id: id, view: group.makeContent(forEntryID: id))
+    }
+
     func requestRecordSelection(_ selection: Set<UUID>) {
         guard selection != selectedRecordIDs else { return }
+        // Choosing a record by hand opens it at the top, not at an earlier citation.
+        recordTimeRequest = nil
         prepare(.recordSelection(selection))
+    }
+
+    /// Opens a record, at `seconds` into its speaker transcript when given.
+    func requestOpenRecord(withID id: UUID, at seconds: TimeInterval?) {
+        recordTimeRequest = seconds.map { HistoryRecordTimeRequest(recordID: id, seconds: $0) }
+        requestOpenRecord(withID: id)
     }
 
     func requestOpenRecord(withID id: UUID) {
@@ -522,6 +703,8 @@ final class HistoryViewModel: ObservableObject {
 
     func cancelPendingTransition() {
         pendingTransition = nil
+        // A cited time belongs to the opening the user just cancelled.
+        recordTimeRequest = nil
         objectWillChange.send()
     }
 
@@ -647,6 +830,55 @@ final class HistoryViewModel: ObservableObject {
 
     func audioFileURL(for record: TranscriptionRecord) -> URL? {
         historyService.audioFileURL(for: record)
+    }
+
+    /// The folders the Recorder lists recordings from, set by the service container.
+    /// Without them, records without History audio have no player.
+    var recorderFolders: (@Sendable () -> [URL])?
+    private var recorderAudioRefresh: Task<Void, Never>?
+    private var needsRecorderAudioRefresh = false
+
+    /// The audio of a Recorder recording that History saved as text only, which
+    /// stays in the Recorder's folder. Nil when the file was moved or deleted.
+    func recorderAudioURL(for record: TranscriptionRecord) async -> URL? {
+        guard record.audioFileName == nil, let recordingID = record.recorderRecordingID,
+              let recorderFolders else { return nil }
+        let title = record.appName
+        let url = await Task.detached(priority: .userInitiated) {
+            AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: recorderFolders())
+        }.value
+        // The audio icon and the With Audio filter follow what the lookup found.
+        historyService.setRecorderAudioAvailable(url != nil, forRecordID: record.id)
+        return url
+    }
+
+    /// Checks which Recorder recordings still have their audio file, for the audio
+    /// icon and the With Audio filter. Runs while History is shown.
+    func refreshRecorderAudioAvailability() {
+        guard isActive, let recorderFolders else { return }
+        guard recorderAudioRefresh == nil else {
+            needsRecorderAudioRefresh = true
+            return
+        }
+        recorderAudioRefresh = Task { [weak self] in
+            let recordingIDs = await Task.detached(priority: .utility) {
+                AudioRecorderViewModel.recordingIDsWithAudio(in: recorderFolders())
+            }.value
+            guard let self else { return }
+            historyService.updateRecorderAudioAvailability(recordingIDs: recordingIDs)
+            recorderAudioRefresh = nil
+            if needsRecorderAudioRefresh {
+                needsRecorderAudioRefresh = false
+                refreshRecorderAudioAvailability()
+            }
+        }
+    }
+
+    /// Checks again when the Recorder's list of recordings changes while History is shown.
+    func observeRecorderRecordings(_ changes: some Publisher<Void, Never>) {
+        changes
+            .sink { [weak self] in self?.refreshRecorderAudioAvailability() }
+            .store(in: &cancellables)
     }
 
     /// Returns the diff for the record's current texts from the cache. Small inputs are
@@ -901,6 +1133,9 @@ final class HistoryViewModel: ObservableObject {
             query.originDeviceID = deviceID
             query.includeLegacyCurrentMacRecords = deviceID == currentDeviceID
             query.source = source
+        case .moduleGroup:
+            // The list shows the group's entries; records load for all of History.
+            break
         }
         return query
     }
@@ -1025,7 +1260,8 @@ final class HistoryViewModel: ObservableObject {
     }
 
     private func matchesCurrentNavigation(_ record: TranscriptionRecord) -> Bool {
-        !Self.applyCollectionScope(selectedSmartMailbox ?? .all, to: [record]).isEmpty
+        guard !isShowingModuleGroup else { return false }
+        return !Self.applyCollectionScope(selectedSmartMailbox ?? .all, to: [record]).isEmpty
             && HistoryPostFilter(query: navigationQuery).matches(record)
     }
 
@@ -1101,7 +1337,8 @@ final class HistoryViewModel: ObservableObject {
             .dropFirst()
             .debounce(for: .milliseconds(120), scheduler: DispatchQueue.main)
             .sink { [weak self] query in
-                guard let self, query != self.lastRequestedSearchQuery else { return }
+                // A module's group filters its entries itself; records load on leaving it.
+                guard let self, !self.isShowingModuleGroup, query != self.lastRequestedSearchQuery else { return }
                 self.pendingRecordToRevealID = nil
                 self.recordScrollRequest = nil
                 self.reloadCurrentQuery()
@@ -1270,9 +1507,18 @@ final class HistoryViewModel: ObservableObject {
             selectedRecordIDs = selection
         case .openRecord(let id):
             openRecord(withID: id)
-        case .navigation(let selection):
+        case .navigation(var selection):
+            if case .moduleGroup(let id) = selection, !moduleGroups.contains(where: { $0.id == id }) {
+                // The group went away while the user decided about unsaved changes.
+                selection = .smartMailbox(.all)
+            }
             navigationSelection = selection
-            reloadCurrentQuery()
+            if case .moduleGroup = selection {
+                // Record actions in the toolbar act on the selection.
+                selectedRecordIDs = []
+            } else {
+                reloadCurrentQuery()
+            }
         case .appFilter(let bundleID):
             selectedAppFilter = bundleID
             reloadCurrentQuery()
@@ -1351,7 +1597,7 @@ final class HistoryViewModel: ObservableObject {
     }
 
     private static func hasAudio(_ record: TranscriptionRecord) -> Bool {
-        record.audioFileName != nil || record.hasRemoteAudio
+        record.audioFileName != nil || record.hasRemoteAudio || record.recorderAudioAvailable
     }
 
     private static func visibleRecordIDs(

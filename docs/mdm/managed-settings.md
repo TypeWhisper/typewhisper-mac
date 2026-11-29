@@ -114,6 +114,8 @@ and provider and model pairs that cannot be used are listed only in Settings.
 | `AllowedPlugins` | Array | enforced | Plugin IDs that may be installed, loaded and enabled. A plugin outside the list never loads; one that is running when the list changes stops and loads again once the list allows it. |
 | `AllowPluginDownloads` | Boolean | enforced | `false` refuses installing and updating plugins from the Marketplace, from settings backups, from setup and from files. Installed plugins keep running. |
 | `AllowModelDownloads` | Boolean | enforced | `false` refuses model downloads: models a plugin downloads from its settings, while loading or when restoring, Hugging Face imports, and the speaker detection models. Installed models keep working. Requires plugin versions built for TypeWhisper 1.8. |
+| `AllowHistoryAsk` | Boolean | enforced | `false` turns Ask History off: the panel shows that the organization turned it off, nothing is sent to a language model from it, and the search index of History takes in no recordings and loses those it holds as History changes. Mac only. `AllowCloudTextProcessing` and `AllowedLlmProviders` also apply to Ask History while it is on. |
+| `AllowAPIKeySync` | Boolean | enforced | `false` keeps plugin API keys on the Mac: Settings > General > API Keys > Sync with iCloud Keychain turns off and is locked. If sync was on, the keys are first copied back to the Mac; the copies in iCloud Keychain stay for the user's other devices. Sync is also off while both `AllowCloudTranscription` and `AllowCloudTextProcessing` are `false`. TypeWhisper for iOS reads the same key from its managed app configuration. |
 | `SuppressOptionalPrompts` | Boolean | enforced or recommended | `true` hides the automatic What's New window, the iPhone app promotion, the work-use license card on the dashboard and the Unlock button on the Premium page. License, setup, permission, policy and error messages stay visible; What's New and access management remain available from Settings. |
 
 The App Store edition is updated by the App Store and has its plugins built in:
@@ -379,7 +381,7 @@ The app itself contacts these hosts over HTTPS, using the system proxy settings.
 | `app.typewhisper.com` | Premium account sign-in and status, and the Improve TypeWhisper plugin. |
 | `typewhisper.github.io` | App updates (`/typewhisper-mac/appcast.xml`, unless `UpdateMode` is 0), the plugin catalog and term packs. |
 | `github.com` and `release-assets.githubusercontent.com` | App update and plugin downloads. |
-| `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels) | Model downloads of the local plugins: Parakeet, WhisperKit, Qwen3, Canary, Granite, Voxtral, Cohere Transcribe, Local LLM, Supertonic, Speaker Detection and Hugging Face imports. |
+| `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels) | Model downloads of the local plugins: Parakeet, WhisperKit, Qwen3, Canary, Granite, Voxtral, SOV-Transcribe, Cohere Transcribe, Local LLM, Supertonic, Speaker Detection and Hugging Face imports. |
 | `www.typewhisper.com` | Documentation opened in the browser. |
 
 The Remote Link for paired iPhones and iPads listens on the local network when a user
@@ -405,7 +407,7 @@ command or service the user configures.
 | Groq | `api.groq.com` |
 | Linear | `api.linear.app` |
 | Meta | `api.meta.ai` |
-| Microsoft AI | the configured Azure resource, `*.cognitiveservices.azure.com` or `<region>.api.cognitive.microsoft.com` |
+| Microsoft AI | the configured Azure resource and the optional backup endpoint, `*.cognitiveservices.azure.com` or `<region>.api.cognitive.microsoft.com` |
 | Mistral AI | `api.mistral.ai` |
 | OpenAI / ChatGPT, OpenAI Vector Memory | `api.openai.com`; `auth.openai.com` and `chatgpt.com` for ChatGPT sign-in |
 | OpenRouter | `openrouter.ai` |

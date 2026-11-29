@@ -14,6 +14,8 @@ struct SystemAudioSampleProcessingResult {
     let rms: Float
     let level: Float
     let transcriptionSamples: [Float]
+    /// Pass to the next buffer's `process` call; see `transcriptionPhase` there.
+    let nextTranscriptionPhase: Int
 }
 
 enum SystemAudioSampleProcessingError: LocalizedError {
@@ -49,9 +51,12 @@ enum SystemAudioSampleProcessingError: LocalizedError {
 }
 
 struct SystemAudioSampleProcessor {
+    /// - Parameter transcriptionPhase: The previous buffer's `nextTranscriptionPhase`,
+    ///   0 for a stream's first buffer.
     static func process(
         _ sampleBuffer: CMSampleBuffer,
-        transcriptionSampleRate: Double = AudioRecorderService.transcriptionSampleRate
+        transcriptionSampleRate: Double = AudioRecorderService.transcriptionSampleRate,
+        transcriptionPhase: Int = 0
     ) throws -> SystemAudioSampleProcessingResult {
         guard sampleBuffer.isValid else {
             throw SystemAudioSampleProcessingError.invalidSampleBuffer
@@ -102,14 +107,16 @@ struct SystemAudioSampleProcessor {
         return try process(
             audioBufferList: audioBufferList,
             asbd: asbdPointer.pointee,
-            transcriptionSampleRate: transcriptionSampleRate
+            transcriptionSampleRate: transcriptionSampleRate,
+            transcriptionPhase: transcriptionPhase
         )
     }
 
     static func process(
         audioBufferList: UnsafeMutableAudioBufferListPointer,
         asbd: AudioStreamBasicDescription,
-        transcriptionSampleRate: Double
+        transcriptionSampleRate: Double,
+        transcriptionPhase: Int = 0
     ) throws -> SystemAudioSampleProcessingResult {
         guard asbd.mFormatID == kAudioFormatLinearPCM,
               asbd.mSampleRate > 0,
@@ -181,18 +188,21 @@ struct SystemAudioSampleProcessor {
         }
 
         let rms = rms(outputChannels: outputChannels, channelCount: channelCount, frameCount: frameCount)
+        let transcription = transcriptionSamples(
+            outputChannels: outputChannels,
+            channelCount: channelCount,
+            frameCount: frameCount,
+            sampleRate: asbd.mSampleRate,
+            targetSampleRate: transcriptionSampleRate,
+            phase: transcriptionPhase
+        )
         return SystemAudioSampleProcessingResult(
             pcmBuffer: pcmBuffer,
             frameCount: frameCount,
             rms: rms,
             level: min(1, rms * 5),
-            transcriptionSamples: transcriptionSamples(
-                outputChannels: outputChannels,
-                channelCount: channelCount,
-                frameCount: frameCount,
-                sampleRate: asbd.mSampleRate,
-                targetSampleRate: transcriptionSampleRate
-            )
+            transcriptionSamples: transcription.samples,
+            nextTranscriptionPhase: transcription.nextPhase
         )
     }
 
@@ -303,27 +313,36 @@ struct SystemAudioSampleProcessor {
         return sqrt(sum / Float(frameCount * channelCount))
     }
 
+    /// Every `decimationFactor`-th frame of the stream, starting `phase` frames
+    /// into this buffer. The phase carries the stride across buffers. Started
+    /// anew at each buffer's first frame, it takes 342 samples from a
+    /// 1024-frame buffer at 48 kHz instead of 341⅓, and the system audio
+    /// gains 0.2 % on the microphone.
     private static func transcriptionSamples(
         outputChannels: UnsafePointer<UnsafeMutablePointer<Float>>,
         channelCount: Int,
         frameCount: Int,
         sampleRate: Double,
-        targetSampleRate: Double
-    ) -> [Float] {
-        guard frameCount > 0, channelCount > 0, sampleRate > 0, targetSampleRate > 0 else { return [] }
+        targetSampleRate: Double,
+        phase: Int
+    ) -> (samples: [Float], nextPhase: Int) {
+        guard frameCount > 0, channelCount > 0, sampleRate > 0, targetSampleRate > 0 else { return ([], 0) }
         let decimationFactor = max(1, Int(sampleRate / targetSampleRate))
+        let start = min(max(0, phase), decimationFactor - 1)
         var samples: [Float] = []
-        samples.reserveCapacity(frameCount / decimationFactor)
+        samples.reserveCapacity(frameCount / decimationFactor + 1)
 
-        for frame in stride(from: 0, to: frameCount, by: decimationFactor) {
+        var frame = start
+        while frame < frameCount {
             var sample: Float = 0
             for channel in 0..<channelCount {
                 sample += outputChannels[channel][frame]
             }
             samples.append(sample / Float(channelCount))
+            frame += decimationFactor
         }
 
-        return samples
+        return (samples, frame - frameCount)
     }
 }
 
@@ -727,14 +746,24 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
 
     /// Thread-safe snapshot of the current 16kHz mono buffer for streaming transcription.
     func getCurrentBuffer() -> [Float] {
+        currentBuffer(micDuckingMode: nil)
+    }
+
+    /// - Parameter fixedMode: The ducking to mix with, or nil for the live mix's.
+    private func currentBuffer(micDuckingMode fixedMode: MicDuckingMode?) -> [Float] {
         if let currentBufferOverride {
             return currentBufferOverride()
         }
         let micEnabled = self.micEnabled
         let systemAudioEnabled = self.systemAudioEnabled
-        let micDuckingMode = self.micDuckingMode
+        let configuredMode = self.micDuckingMode
         return transcriptionBufferLock.withLock { buffer in
-            buffer.currentBuffer(
+            let micDuckingMode = fixedMode ?? Self.liveMicDuckingMode(
+                configuredMode,
+                buffer: &buffer,
+                measures: micEnabled && systemAudioEnabled
+            )
+            return buffer.currentBuffer(
                 micEnabled: micEnabled,
                 systemAudioEnabled: systemAudioEnabled,
                 mixer: { range, micSamples, systemSamples in
@@ -758,10 +787,15 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
         let micEnabled = self.micEnabled
         let systemAudioEnabled = self.systemAudioEnabled
-        let micDuckingMode = self.micDuckingMode
+        let configuredMode = self.micDuckingMode
         let maxSampleCount = Int(maxDuration * Self.transcriptionSampleRate)
         return transcriptionBufferLock.withLock { buffer in
-            buffer.recentBuffer(
+            let micDuckingMode = Self.liveMicDuckingMode(
+                configuredMode,
+                buffer: &buffer,
+                measures: micEnabled && systemAudioEnabled
+            )
+            return buffer.recentBuffer(
                 maxSampleCount: maxSampleCount,
                 micEnabled: micEnabled,
                 systemAudioEnabled: systemAudioEnabled,
@@ -786,9 +820,14 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
         let micEnabled = self.micEnabled
         let systemAudioEnabled = self.systemAudioEnabled
-        let micDuckingMode = self.micDuckingMode
+        let configuredMode = self.micDuckingMode
         return transcriptionBufferLock.withLock { buffer in
-            buffer.delta(
+            let micDuckingMode = Self.liveMicDuckingMode(
+                configuredMode,
+                buffer: &buffer,
+                measures: micEnabled && systemAudioEnabled
+            )
+            return buffer.delta(
                 since: sampleOffset,
                 micEnabled: micEnabled,
                 systemAudioEnabled: systemAudioEnabled,
@@ -802,6 +841,19 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 }
             )
         }
+    }
+
+    /// The ducking of the live mix while recording: none once the microphone
+    /// is measured not to hear the system audio, as at stop
+    /// (`effectiveMicDuckingMode`). Until then the setting applies.
+    private static func liveMicDuckingMode(
+        _ mode: MicDuckingMode,
+        buffer: inout RecorderTranscriptionBuffer,
+        measures: Bool
+    ) -> MicDuckingMode {
+        guard mode != .off, measures else { return mode }
+        buffer.measureLiveEcho(sampleRate: transcriptionSampleRate)
+        return buffer.liveMicrophoneHearsSystemAudio == false ? .off : mode
     }
 
     /// Total duration of transcription buffer in seconds.
@@ -933,7 +985,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let stoppedFinalOutputURL = finalOutputURL
         let stoppedOutputFormat = outputFormat
         let stoppedTrackMode = trackMode
-        let stoppedMicDuckingMode = micDuckingMode
 
         // Test overrides own their capture lifecycle. Production capture must be fully
         // stopped before any live-session or file finalization work begins.
@@ -960,7 +1011,12 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             micInputActivationGuard.restore(reason: "recorder-mic-stop")
         }
 
-        let transcriptionSamples = includeTranscriptionSamples ? getCurrentBuffer() : []
+        let stoppedMicDuckingMode = stoppedTrackMode == .mixed && stoppedMicEnabled && stoppedSystemAudioEnabled
+            ? effectiveMicDuckingMode(micDuckingMode)
+            : micDuckingMode
+        let transcriptionSamples = includeTranscriptionSamples
+            ? currentBuffer(micDuckingMode: stoppedMicDuckingMode)
+            : []
         let ownSpeech = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
             ? transcriptionBufferLock.withLock { buffer in
                 SpeakerChannelAttribution.ownSpeechRanges(
@@ -1271,22 +1327,23 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
 
         // 16kHz mono for the transcription buffer
-        guard let transcriptionFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: Self.transcriptionSampleRate,
-            channels: 1,
-            interleaved: false
+        guard let transcriptionResampler = RecorderTranscriptionResampler(
+            inputFormat: captureFormat,
+            sampleRate: Self.transcriptionSampleRate
         ) else {
             throw RecorderError.engineStartFailed(String(localized: "Cannot create transcription format"))
         }
 
         // A restarted capture can run at another rate than the mic file, for example after the
         // input switched devices.
-        let fileConverter: AVAudioConverter?
+        let fileResampler: RecorderTranscriptionResampler?
         if Self.audioFormatsMatch(captureFormat, fileFormat) {
-            fileConverter = nil
-        } else if let converter = AVAudioConverter(from: captureFormat, to: fileFormat) {
-            fileConverter = converter
+            fileResampler = nil
+        } else if let resampler = RecorderTranscriptionResampler(
+            inputFormat: captureFormat,
+            sampleRate: fileFormat.sampleRate
+        ) {
+            fileResampler = resampler
         } else {
             throw RecorderError.engineStartFailed("Cannot convert the microphone to the recording's sample rate.")
         }
@@ -1295,9 +1352,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             generation: generation,
             captureFormat: captureFormat,
             fileFormat: fileFormat,
-            fileConverter: fileConverter,
-            transcriptionFormat: transcriptionFormat,
-            transcriptionConverter: AVAudioConverter(from: captureFormat, to: transcriptionFormat),
+            fileResampler: fileResampler,
+            transcriptionResampler: transcriptionResampler,
             resumesAfterUptime: resumesAfterUptime
         )
 #if DEBUG
@@ -2134,6 +2190,26 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// The ducking a mixed recording gets: none when the microphone didn't
+    /// pick up the system audio. Ducking keeps a call on loudspeakers from
+    /// being heard twice, but on headphones it only lowered the user's voice
+    /// whenever the system audio had sound, such as another voice or noise
+    /// on the line, and the transcript lost the user's words there.
+    private func effectiveMicDuckingMode(_ mode: MicDuckingMode) -> MicDuckingMode {
+        guard mode != .off else { return mode }
+        let hearsSystemAudio = transcriptionBufferLock.withLock { buffer in
+            SpeakerChannelAttribution.microphoneHearsSystemAudio(
+                microphone: buffer.micSamples,
+                system: buffer.systemSamples,
+                sampleRate: Self.transcriptionSampleRate
+            )
+        }
+        // Without enough audio to measure, the setting applies as it is.
+        guard hearsSystemAudio == false else { return mode }
+        logger.info("Microphone didn't pick up the system audio; mixing without ducking")
+        return .off
+    }
+
     private func createDirectoryIfNeeded(_ url: URL) throws {
         if !FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -2221,10 +2297,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let leftSample = left[index]
         guard let right else { return leftSample }
         return (leftSample + right[index]) * 0.5
-    }
-
-    private func appendMicTranscriptionSamples(_ samples: [Float]) {
-        transcriptionBufferLock.withLock { $0.appendMic(samples) }
     }
 
     private func appendSystemTranscriptionSamples(_ samples: [Float]) {
@@ -2438,11 +2510,14 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, SCStreamD
     var transcriptionBufferCallback: (([Float]) -> Void)?
     var processingResultCallback: ((SystemAudioSampleProcessingResult) -> Void)?
     var processingErrorCallback: ((Error) -> Void)?
+    /// Only touched on the stream's serial sample handler queue.
+    private var transcriptionPhase = 0
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .audio else { return }
         do {
-            let result = try SystemAudioSampleProcessor.process(sampleBuffer)
+            let result = try SystemAudioSampleProcessor.process(sampleBuffer, transcriptionPhase: transcriptionPhase)
+            transcriptionPhase = result.nextTranscriptionPhase
             processingResultCallback?(result)
             levelCallback?(result.level)
 
@@ -2575,9 +2650,8 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
     let resumesAfterUptime: UInt64?
     let historyDecimation: Int
     var historySampleRate: Double { captureFormat.sampleRate / Double(historyDecimation) }
-    private let fileConverter: AVAudioConverter?
-    private let transcriptionFormat: AVAudioFormat
-    private let transcriptionConverter: AVAudioConverter?
+    private let fileResampler: RecorderTranscriptionResampler?
+    private let transcriptionResampler: RecorderTranscriptionResampler
     private let lastBuffer = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
     private let start = OSAllocatedUnfairLock<StartPosition?>(initialState: nil)
     private let history = OSAllocatedUnfairLock(initialState: History())
@@ -2589,17 +2663,15 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
         generation: Int,
         captureFormat: AVAudioFormat,
         fileFormat: AVAudioFormat,
-        fileConverter: AVAudioConverter?,
-        transcriptionFormat: AVAudioFormat,
-        transcriptionConverter: AVAudioConverter?,
+        fileResampler: RecorderTranscriptionResampler?,
+        transcriptionResampler: RecorderTranscriptionResampler,
         resumesAfterUptime: UInt64?
     ) {
         self.generation = generation
         self.captureFormat = captureFormat
         self.fileFormat = fileFormat
-        self.fileConverter = fileConverter
-        self.transcriptionFormat = transcriptionFormat
-        self.transcriptionConverter = transcriptionConverter
+        self.fileResampler = fileResampler
+        self.transcriptionResampler = transcriptionResampler
         self.resumesAfterUptime = resumesAfterUptime
         self.historyDecimation = RecorderMicrophoneRepetitionDetector.decimation(forSampleRate: captureFormat.sampleRate)
     }
@@ -2665,25 +2737,18 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
     }
 
     func fileBuffer(from buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard let fileConverter else { return buffer }
-        let frameCapacity = AVAudioFrameCount(
-            (Double(buffer.frameLength) * fileFormat.sampleRate / captureFormat.sampleRate).rounded(.up)
-        ) + 1
-        return Self.convert(buffer, using: fileConverter, to: fileFormat, frameCapacity: frameCapacity)
+        guard let fileResampler else { return buffer }
+        let samples = fileResampler.convert(buffer)
+        guard !samples.isEmpty,
+              let converted = AVAudioPCMBuffer(pcmFormat: fileFormat, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = converted.floatChannelData?[0] else { return nil }
+        converted.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+        return converted
     }
 
     func transcriptionSamples(from buffer: AVAudioPCMBuffer) -> [Float] {
-        guard let transcriptionConverter else { return [] }
-        let frameCapacity = AVAudioFrameCount(
-            Double(buffer.frameLength) * transcriptionFormat.sampleRate / captureFormat.sampleRate
-        )
-        guard let converted = Self.convert(
-            buffer,
-            using: transcriptionConverter,
-            to: transcriptionFormat,
-            frameCapacity: frameCapacity
-        ), let data = converted.floatChannelData?[0] else { return [] }
-        return Array(UnsafeBufferPointer(start: data, count: Int(converted.frameLength)))
+        transcriptionResampler.convert(buffer)
     }
 
     /// Converts one buffer with a converter that keeps its state from one buffer to the next.

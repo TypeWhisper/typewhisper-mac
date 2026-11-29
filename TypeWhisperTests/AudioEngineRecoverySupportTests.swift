@@ -2,6 +2,7 @@ import AudioToolbox
 import AudioUnit
 @preconcurrency import AVFoundation
 import Combine
+import os
 import XCTest
 import os
 @testable import TypeWhisper
@@ -1084,6 +1085,98 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         XCTAssertEqual(error.domain, AudioEngineRecoveryErrorDomains.transientFormatMismatch)
         XCTAssertTrue(error.localizedDescription.contains("expected 48000.0 Hz/1 ch"))
         XCTAssertTrue(error.localizedDescription.contains("got 0.0 Hz/0 ch"))
+    }
+
+    /// Audio that arrives after a key stop belongs to the recording (#1896).
+    func testReleaseTailKeepsRecordingAudioThatArrivesAfterTheStop() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        service.startRecordingOverride = {}
+        try service.startRecording()
+        service.startRecordingOverride = nil
+        service.engineTeardownOverride = { _ in }
+        service.testingSetAudioEngine(RunningAudioEngine())
+        let speech = Array(repeating: 0.05 as Float, count: 16_000)
+        service.testingProcessConvertedSamples(speech)
+
+        let tail = AudioRecordingService.ReleaseTail(
+            maxDuration: 2,
+            quietDuration: 0.15,
+            minimumRecordingDuration: 0.3
+        )
+        let stopTask = Task {
+            await service.stopRecording(policy: .finalizeShortSpeech(releaseTail: tail))
+        }
+        let didClaimRecordingEngine = await waitUntil(timeout: 1) {
+            service.testingCurrentAudioEngine() == nil
+        }
+        XCTAssertTrue(didClaimRecordingEngine)
+        XCTAssertTrue(service.testingIsRecordingActive, "The recording stays active during the tail")
+
+        // The end of the last word, then the quiet that ends the tail early.
+        let lastWord = Array(repeating: 0.05 as Float, count: 4_000)
+        let quiet = Array(repeating: 0.001 as Float, count: 2_400)
+        service.testingProcessConvertedSamples(lastWord)
+        service.testingProcessConvertedSamples(quiet)
+        let samples = await stopTask.value
+
+        XCTAssertEqual(samples.count, speech.count + lastWord.count + quiet.count)
+        XCTAssertFalse(service.testingIsRecordingActive)
+        guard case .settled(let duration) = service.lastStopReleaseTail else {
+            return XCTFail("Expected a settled tail, got \(service.lastStopReleaseTail)")
+        }
+        XCTAssertLessThan(duration, tail.maxDuration)
+    }
+
+    func testReleaseTailEndsAtOnceWhenTheRecordingAlreadyEndsQuiet() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        service.startRecordingOverride = {}
+        try service.startRecording()
+        service.startRecordingOverride = nil
+        service.engineTeardownOverride = { _ in }
+        service.testingSetAudioEngine(RunningAudioEngine())
+        service.testingProcessConvertedSamples(Array(repeating: 0.05 as Float, count: 16_000))
+        service.testingProcessConvertedSamples(Array(repeating: 0.001 as Float, count: 4_000))
+
+        let samples = await service.stopRecording(policy: .finalizeShortSpeech(releaseTail: .hotkeyStop))
+
+        XCTAssertEqual(samples.count, 20_000)
+        XCTAssertEqual(service.lastStopReleaseTail, .settled(duration: service.lastStopReleaseTail.duration))
+        XCTAssertLessThan(service.lastStopReleaseTail.duration, 0.05)
+    }
+
+    func testReleaseTailEndsWhenTheStopIsCancelled() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        service.startRecordingOverride = {}
+        try service.startRecording()
+        service.startRecordingOverride = nil
+        service.engineTeardownOverride = { _ in }
+        service.testingSetAudioEngine(RunningAudioEngine())
+        service.testingProcessConvertedSamples(Array(repeating: 0.05 as Float, count: 16_000))
+
+        let tail = AudioRecordingService.ReleaseTail(
+            maxDuration: 5,
+            quietDuration: 0.15,
+            minimumRecordingDuration: 0.3
+        )
+        let stopTask = Task {
+            await service.stopRecording(policy: .finalizeShortSpeech(releaseTail: tail))
+        }
+        let didClaimRecordingEngine = await waitUntil(timeout: 1) {
+            service.testingCurrentAudioEngine() == nil
+        }
+        XCTAssertTrue(didClaimRecordingEngine)
+        stopTask.cancel()
+        let samples = await stopTask.value
+
+        XCTAssertEqual(samples.count, 16_000)
+        XCTAssertFalse(service.testingIsRecordingActive)
+        guard case .cancelled(let duration) = service.lastStopReleaseTail else {
+            return XCTFail("Expected a cancelled tail, got \(service.lastStopReleaseTail)")
+        }
+        XCTAssertLessThan(duration, 1)
     }
 
     func testRecordingSuccessDiscardDeletesRecoveryAudio() async throws {
@@ -3192,6 +3285,42 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
             XCTAssertTrue(AudioEngineRecoveryPolicy.isRetryable(error: error))
         }
         XCTAssertGreaterThanOrEqual(engineRunningProbeCalls, 2)
+    }
+
+    /// An idle engine on the default route sits on an aggregate that follows the system default
+    /// input, and that rebuild alone switches AirPods to call-quality audio (#1958).
+    func testPreparedBuiltInInputIsBoundToTheDeviceInsteadOfTheDefaultRoute() async {
+        let deviceID = AudioDeviceID(733)
+        let preferenceKey = UserDefaultsKeys.microphonePrerollEnabled
+        let originalPreference = UserDefaults.standard.object(forKey: preferenceKey)
+        UserDefaults.standard.set(false, forKey: preferenceKey)
+        defer {
+            if let originalPreference {
+                UserDefaults.standard.set(originalPreference, forKey: preferenceKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: preferenceKey)
+            }
+        }
+        let service = AudioRecordingService(
+            defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [deviceID: kAudioDeviceTransportTypeBuiltIn]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.engineTeardownOverride = { _ in }
+        // Binding a real device would ask for microphone access and block coreaudiod until the
+        // prompt is answered, so the preparation stops right after recording the binding.
+        let boundDeviceIDs = OSAllocatedUnfairLock(initialState: [AudioDeviceID]())
+        service.pinnedInputDeviceBindingOverride = { deviceID in
+            boundDeviceIDs.withLock { $0.append(deviceID) }
+            throw CancellationError()
+        }
+
+        service.prepareRecordingInputIfEligible()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+
+        XCTAssertEqual(boundDeviceIDs.withLock { $0 }, [deviceID])
     }
 
     func testIneligibleBluetoothClaimPreservesPreparedBuiltInInputAcrossDictations() {
@@ -5401,7 +5530,7 @@ final class CoreAudioHALInputRingTests: XCTestCase {
 }
 
 final class AudioInputSliceConverterTests: XCTestCase {
-    func testSliceConverterMatchesLegacyPerSliceConversion() throws {
+    func testSliceConverterMatchesPerSliceReferenceConversion() throws {
         let formats: [(sampleRate: Double, channels: AVAudioChannelCount)] = [
             (16_000, 1),
             (44_100, 1),
@@ -5433,7 +5562,7 @@ final class AudioInputSliceConverterTests: XCTestCase {
                 )
             }
             let converter = try XCTUnwrap(AudioInputSliceConverter(inputFormat: format, targetSampleRate: 16_000))
-            let legacy = try LegacyInputSliceConversion(inputFormat: format)
+            let reference = try PerSliceReferenceConversion(inputFormat: format)
             var startFrame = 0
             var convertedFrameCount = 0
 
@@ -5455,13 +5584,41 @@ final class AudioInputSliceConverterTests: XCTestCase {
                 let converted = converter.convert(deliveredBuffer) ?? []
                 XCTAssertEqual(
                     converted,
-                    legacy.convert(slice),
+                    reference.convert(slice),
                     "sampleRate=\(sampleRate) channels=\(channels) slice=\(sliceIndex)"
                 )
                 convertedFrameCount += converted.count
             }
             XCTAssertGreaterThan(convertedFrameCount, 0, "sampleRate=\(sampleRate) channels=\(channels)")
         }
+    }
+
+    /// With room for each slice's frames rounded down, 512-frame slices at 48 kHz lost
+    /// 0.4 % of the audio.
+    func testSliceConverterKeepsEveryFrameOverAMinute() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 2,
+            interleaved: false
+        ))
+        let converter = try XCTUnwrap(AudioInputSliceConverter(inputFormat: format, targetSampleRate: 16_000))
+        let sliceFrames = 512
+        let sliceCount = 48_000 * 60 / sliceFrames
+        var convertedFrameCount = 0
+        for sliceIndex in 0..<sliceCount {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sliceFrames)))
+            try fill(buffer, with: makeSyntheticInputSlice(
+                channelCount: 2,
+                frameCount: sliceFrames,
+                sliceIndex: sliceIndex,
+                startFrame: sliceIndex * sliceFrames
+            ))
+            convertedFrameCount += converter.convert(buffer)?.count ?? 0
+        }
+
+        // Only the converter's filter delay of a few frames is missing.
+        XCTAssertEqual(Double(convertedFrameCount), Double(sliceCount * sliceFrames) / 3, accuracy: 32)
     }
 }
 
@@ -5515,8 +5672,8 @@ final class AudioRecordingServiceInputOnlyCaptureTests: XCTestCase {
 
         let samples = await service.stopRecording(policy: .immediate)
 
-        let legacy = try LegacyInputSliceConversion(inputFormat: format)
-        let expected = renderedSlices.flatMap { legacy.convert($0) }
+        let reference = try PerSliceReferenceConversion(inputFormat: format)
+        let expected = renderedSlices.flatMap { reference.convert($0) }
         XCTAssertFalse(expected.isEmpty)
         XCTAssertEqual(samples, expected)
 
@@ -6759,9 +6916,10 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
     }
 }
 
-/// The pre-#1027 conversion that ran on the IO thread: fresh buffers per slice, the
-/// strongest channel per slice, and an output capacity of `frames * 16 kHz / inputRate`.
-private final class LegacyInputSliceConversion {
+/// Converts like the former IO-thread path, with fresh buffers and the strongest channel
+/// per slice, and keeps every frame: the output has room for `frames * 16 kHz / inputRate`
+/// rounded up and is read out until the converter needs more input.
+private final class PerSliceReferenceConversion {
     private final class ConsumedFlag: @unchecked Sendable {
         var value = false
     }
@@ -6819,30 +6977,31 @@ private final class LegacyInputSliceConversion {
             destination.update(from: source.baseAddress!, count: mono.count)
         }
 
-        let frameCount = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate)
-        guard frameCount > 0,
-              let convertedBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: frameCount) else {
+        let frameCount = AVAudioFrameCount((Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate).rounded(.up)) + 16
+        guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: frameCount) else {
             return []
         }
 
-        var error: NSError?
         let consumed = ConsumedFlag()
-        converter.convert(to: convertedBuffer, error: &error) { _, outStatus in
-            if consumed.value {
-                outStatus.pointee = .noDataNow
-                return nil
+        var samples: [Float] = []
+        while true {
+            var error: NSError?
+            convertedBuffer.frameLength = 0
+            let status = converter.convert(to: convertedBuffer, error: &error) { _, outStatus in
+                if consumed.value {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                consumed.value = true
+                outStatus.pointee = .haveData
+                return buffer
             }
-            consumed.value = true
-            outStatus.pointee = .haveData
-            return buffer
+            guard error == nil else { return [] }
+            if let channelData = convertedBuffer.floatChannelData?[0] {
+                samples += UnsafeBufferPointer(start: channelData, count: Int(convertedBuffer.frameLength))
+            }
+            guard status == .haveData, convertedBuffer.frameLength == frameCount else { return samples }
         }
-
-        guard error == nil,
-              convertedBuffer.frameLength > 0,
-              let channelData = convertedBuffer.floatChannelData?[0] else {
-            return []
-        }
-        return Array(UnsafeBufferPointer(start: channelData, count: Int(convertedBuffer.frameLength)))
     }
 }
 

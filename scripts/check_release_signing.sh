@@ -6,8 +6,11 @@ bundle_id="com.typewhisper.mac"
 helper_bundle_id="com.typewhisper.typewhisper-mac"
 widget_bundle_id="com.typewhisper.mac.widgets"
 action_bundle_id="com.typewhisper.mac.transcribe-action"
+safari_bundle_id="com.typewhisper.mac.safari-extension"
 app_group="$team_id.com.typewhisper.mac"
 icloud_container="iCloud.com.typewhisper.sync"
+# API key sync: shared with TypeWhisper for iOS, used only by the iCloud helper.
+keychain_access_group="$team_id.com.typewhisper.writing-services"
 require_notarization=false
 spawn_test=false
 app_path=""
@@ -192,6 +195,7 @@ fi
 
 widget_path="$app_path/Contents/PlugIns/TypeWhisperWidgetExtension.appex"
 action_path="$app_path/Contents/PlugIns/TypeWhisperTranscribeAction.appex"
+safari_path="$app_path/Contents/PlugIns/TypeWhisperSafariExtension.appex"
 helper_path="$app_path/Contents/XPCServices/TypeWhisperICloudBridge.xpc"
 main_profile_path="$app_path/Contents/embedded.provisionprofile"
 helper_profile_path="$helper_path/Contents/embedded.provisionprofile"
@@ -202,6 +206,10 @@ if [[ ! -d "$widget_path" ]]; then
 fi
 if [[ ! -d "$action_path" ]]; then
   echo "error: Finder transcription action is missing" >&2
+  exit 1
+fi
+if [[ ! -f "$safari_path/Contents/Resources/manifest.json" ]]; then
+  echo "error: Safari web extension or its manifest is missing" >&2
   exit 1
 fi
 if [[ ! -d "$helper_path" ]]; then
@@ -219,10 +227,12 @@ decoded_profile="$temporary_dir/profile.plist"
 main_entitlements="$temporary_dir/main-entitlements.plist"
 widget_entitlements="$temporary_dir/widget-entitlements.plist"
 action_entitlements="$temporary_dir/action-entitlements.plist"
+safari_entitlements="$temporary_dir/safari-entitlements.plist"
 helper_entitlements="$temporary_dir/helper-entitlements.plist"
 codesign -d --entitlements :- "$app_path" > "$main_entitlements" 2>/dev/null
 codesign -d --entitlements :- "$widget_path" > "$widget_entitlements" 2>/dev/null
 codesign -d --entitlements :- "$action_path" > "$action_entitlements" 2>/dev/null
+codesign -d --entitlements :- "$safari_path" > "$safari_entitlements" 2>/dev/null
 codesign -d --entitlements :- "$helper_path" > "$helper_entitlements" 2>/dev/null
 
 actual_bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$info_plist")"
@@ -238,6 +248,10 @@ icloud_enabled="$(/usr/libexec/PlistBuddy -c 'Print :TypeWhisperICloudEnabled' "
 }
 if plutil -convert xml1 -o - "$main_entitlements" | main_has_icloud_entitlement; then
   echo "error: main app contains iCloud entitlements; its existing TCC identity must stay unchanged" >&2
+  exit 1
+fi
+if /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$main_entitlements" >/dev/null 2>&1; then
+  echo "error: main app contains keychain access groups; only the iCloud helper may use them" >&2
   exit 1
 fi
 [[ -f "$helper_profile_path" ]] || {
@@ -290,6 +304,17 @@ plist_array_contains_or_wildcard \
   "Entitlements:com.apple.developer.icloud-services" \
   "CloudDocuments" || {
   echo "error: profile does not enable CloudDocuments" >&2
+  exit 1
+}
+plist_array_contains \
+  "$decoded_profile" \
+  "Entitlements:keychain-access-groups" \
+  "$keychain_access_group" ||
+  plist_array_contains \
+    "$decoded_profile" \
+    "Entitlements:keychain-access-groups" \
+    "$team_id.*" || {
+  echo "error: profile does not allow keychain access group '$keychain_access_group'" >&2
   exit 1
 }
 expiration_epoch="$(date -j -f '%Y-%m-%dT%H:%M:%SZ' "$profile_expiration" '+%s')"
@@ -365,6 +390,13 @@ if ! plist_array_equals_single_value \
   echo "error: signed helper iCloud containers are incorrect" >&2
   exit 1
 fi
+plist_array_equals_single_value \
+  "$helper_entitlements" \
+  "keychain-access-groups" \
+  "$keychain_access_group" || {
+  echo "error: signed helper keychain access group is incorrect (API key sync)" >&2
+  exit 1
+}
 if /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.applesignin' "$main_entitlements" >/dev/null 2>&1; then
   echo "error: native Sign in with Apple entitlement must not be signed into the Developer ID app" >&2
   exit 1
@@ -432,7 +464,34 @@ if plutil -convert xml1 -o - "$action_entitlements" | widget_has_forbidden_entit
   exit 1
 fi
 
-plists_to_check=("$info_plist" "$main_entitlements" "$widget_entitlements" "$action_info_plist" "$action_entitlements" "$helper_entitlements")
+safari_info_plist="$safari_path/Contents/Info.plist"
+safari_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$safari_info_plist")"
+safari_extension_point="$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$safari_info_plist")"
+safari_group_key="$(/usr/libexec/PlistBuddy -c 'Print :AppGroupIdentifier' "$safari_info_plist")"
+safari_sandbox="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$safari_entitlements")"
+# The handler finds its app's connection file by removing this suffix from its identifier.
+[[ "$safari_id" == "$safari_bundle_id" && "$safari_id" == "$bundle_id.safari-extension" ]] || {
+  echo "error: Safari web extension bundle identifier is '$safari_id'" >&2
+  exit 1
+}
+[[ "$safari_extension_point" == "com.apple.Safari.web-extension" ]] || {
+  echo "error: Safari web extension point is '$safari_extension_point'" >&2
+  exit 1
+}
+if [[ "$safari_sandbox" != "true" || "$safari_group_key" != "$app_group" ]] ||
+  ! plist_array_equals_single_value \
+    "$safari_entitlements" \
+    "com.apple.security.application-groups" \
+    "$app_group"; then
+  echo "error: Safari web extension sandbox or app group is incorrect" >&2
+  exit 1
+fi
+if plutil -convert xml1 -o - "$safari_entitlements" | widget_has_forbidden_entitlement; then
+  echo "error: Safari web extension contains main-app-only entitlements" >&2
+  exit 1
+fi
+
+plists_to_check=("$info_plist" "$main_entitlements" "$widget_entitlements" "$action_info_plist" "$action_entitlements" "$safari_info_plist" "$safari_entitlements" "$helper_entitlements")
 if [[ -f "$decoded_profile" ]]; then
   plists_to_check+=("$decoded_profile")
 fi

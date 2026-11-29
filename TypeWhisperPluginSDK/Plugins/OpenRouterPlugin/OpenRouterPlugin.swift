@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SwiftUI
 import TypeWhisperPluginSDK
@@ -9,7 +10,7 @@ final class OpenRouterPlugin: NSObject,
     TranscriptionEnginePlugin,
     DictionaryTermsCapabilityProviding,
     LLMProviderPlugin,
-    LLMTemperatureControllableProvider,
+    LLMTemperatureAndEffortControllableProvider,
     LLMModelSelectable,
     @unchecked Sendable
 {
@@ -22,8 +23,24 @@ final class OpenRouterPlugin: NSObject,
     fileprivate var _selectedLLMModelId: String?
     fileprivate var _llmTemperatureModeRaw: String = PluginLLMTemperatureMode.providerDefault.rawValue
     fileprivate var _llmTemperatureValue: Double = 0.3
-    fileprivate var _fetchedLLMModels: [OpenRouterFetchedModel] = []
+    /// The LLM catalog. The settings and the background refresh replace it on
+    /// the main thread while requests read it, so every access goes through
+    /// `fetchedLLMModelsLock`.
+    private let fetchedLLMModelsLock = NSLock()
+    private var fetchedLLMModelsStorage: [OpenRouterFetchedModel] = []
+    fileprivate var _fetchedLLMModels: [OpenRouterFetchedModel] {
+        get { fetchedLLMModelsLock.withLock { fetchedLLMModelsStorage } }
+        set { fetchedLLMModelsLock.withLock { fetchedLLMModelsStorage = newValue } }
+    }
     fileprivate var _fetchedTranscriptionModels: [OpenRouterFetchedModel] = []
+    fileprivate var _elevenLabsCleanTranscript = true
+    /// The Reasoning Effort picked in the plugin settings, per model ID. The
+    /// settings write it on the main thread while requests read it, so every
+    /// access goes through `reasoningEffortsLock`.
+    private var _reasoningEfforts: [String: String] = [:]
+    private let reasoningEffortsLock = NSLock()
+    /// Background refresh of a model list cached before it carried reasoning levels.
+    private(set) var llmModelRefreshTask: Task<Void, Never>?
 
     private static let chatRequestTimeout: TimeInterval = 30
     private static let transcriptionRequestTimeout: TimeInterval = 120
@@ -36,6 +53,10 @@ final class OpenRouterPlugin: NSObject,
         static let llmTemperatureValue = "llmTemperatureValue"
         static let fetchedModels = "fetchedModels"
         static let fetchedTranscriptionModels = "fetchedTranscriptionModels"
+        static let elevenLabsCleanTranscript = "elevenLabsCleanTranscript"
+        static let reasoningEfforts = "reasoningEfforts"
+        /// Set once the cached LLM list carries each model's reasoning levels.
+        static let fetchedModelsIncludeReasoning = "fetchedModelsIncludeReasoning"
     }
 
     required override init() {
@@ -69,6 +90,28 @@ final class OpenRouterPlugin: NSObject,
             ?? PluginLLMTemperatureMode.providerDefault.rawValue
         _llmTemperatureValue = host.userDefault(forKey: Self.StorageKeys.llmTemperatureValue) as? Double
             ?? 0.3
+        _elevenLabsCleanTranscript = host.userDefault(forKey: Self.StorageKeys.elevenLabsCleanTranscript) as? Bool
+            ?? true
+        let savedEfforts = host.userDefault(forKey: Self.StorageKeys.reasoningEfforts) as? [String: String] ?? [:]
+        reasoningEffortsLock.withLock { _reasoningEfforts = savedEfforts }
+        refreshLLMModelsWithoutReasoningLevels()
+    }
+
+    /// A list cached by an earlier plugin version lacks the reasoning levels, so
+    /// no model would offer a Reasoning Effort until the user pressed Refresh.
+    /// Fetch it once in the background instead.
+    private func refreshLLMModelsWithoutReasoningLevels() {
+        guard let host, isConfigured, !_fetchedLLMModels.isEmpty,
+              host.userDefault(forKey: Self.StorageKeys.fetchedModelsIncludeReasoning) as? Bool != true
+        else { return }
+        llmModelRefreshTask?.cancel()
+        llmModelRefreshTask = Task { [weak self] in
+            guard let models = await self?.fetchLLMModels(), !models.isEmpty, !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, self.host != nil else { return }
+                self.setFetchedLLMModels(models)
+            }
+        }
     }
 
     private static func resolvedStoredModelId(
@@ -90,6 +133,8 @@ final class OpenRouterPlugin: NSObject,
     }
 
     func deactivate() {
+        llmModelRefreshTask?.cancel()
+        llmModelRefreshTask = nil
         host = nil
     }
 
@@ -128,6 +173,18 @@ final class OpenRouterPlugin: NSObject,
 
     var supportsTranslation: Bool { false }
     var dictionaryTermsSupport: DictionaryTermsSupport { .unsupported }
+
+    /// ElevenLabs' non-verbatim mode, on by default as in the ElevenLabs plugin.
+    var elevenLabsCleanTranscript: Bool { _elevenLabsCleanTranscript }
+
+    func setElevenLabsCleanTranscript(_ enabled: Bool) {
+        _elevenLabsCleanTranscript = enabled
+        host?.setUserDefault(enabled, forKey: Self.StorageKeys.elevenLabsCleanTranscript)
+    }
+
+    static func isElevenLabsModel(_ modelId: String) -> Bool {
+        modelId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("elevenlabs/")
+    }
 
     func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
         guard let apiKey = _apiKey, !apiKey.isEmpty else {
@@ -182,8 +239,9 @@ final class OpenRouterPlugin: NSObject,
     ) async throws -> (Data, URLResponse) {
         let uploadAudio = PluginAudioUploadEncoder.normalizedAudioForUpload(audio)
         let preferredUpload: PluginAudioUploadFile
-        if modelId == "microsoft/mai-transcribe-2" {
-            preferredUpload = PluginAudioUploadEncoder.wavUpload(from: uploadAudio)
+        if Self.requiresLosslessUpload(modelId: modelId) {
+            preferredUpload = (try? Self.flacUpload(from: uploadAudio.samples))
+                ?? PluginAudioUploadEncoder.wavUpload(from: uploadAudio)
         } else {
             preferredUpload = (try? PluginAudioUploadEncoder.compressedM4AUpload(from: uploadAudio))
                 ?? PluginAudioUploadEncoder.wavUpload(from: uploadAudio)
@@ -193,6 +251,7 @@ final class OpenRouterPlugin: NSObject,
             apiKey: apiKey,
             modelId: modelId,
             language: language,
+            cleanTranscript: _elevenLabsCleanTranscript,
             timeout: Self.transcriptionRequestTimeout
         )
         var (data, response) = try await PluginHTTPClient.data(for: request)
@@ -207,11 +266,85 @@ final class OpenRouterPlugin: NSObject,
                 apiKey: apiKey,
                 modelId: modelId,
                 language: language,
+                cleanTranscript: _elevenLabsCleanTranscript,
                 timeout: Self.transcriptionRequestTimeout
             )
             (data, response) = try await PluginHTTPClient.data(for: request)
         }
         return (data, response)
+    }
+
+    /// MAI-Transcribe accepts only WAV, MP3 and FLAC, so it gets no M4A attempt.
+    /// FLAC instead of WAV keeps the request small: OpenRouter answers bodies
+    /// above about 5 MB several seconds later (#1880).
+    static func requiresLosslessUpload(modelId: String) -> Bool {
+        modelId.lowercased().hasPrefix("microsoft/mai-transcribe")
+    }
+
+    /// FLAC is about half the size of WAV for speech. Same encoder as the
+    /// Vercel AI Gateway plugin; plugins built for TypeWhisper 1.8 cannot
+    /// share it through the SDK.
+    static func flacUpload(from samples: [Float]) throws -> PluginAudioUploadFile {
+        guard !samples.isEmpty else {
+            throw PluginTranscriptionError.apiError("Cannot encode empty audio upload")
+        }
+
+        let sampleRate = Double(PluginAudioUploadEncoder.sampleRate)
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("typewhisper-upload-\(UUID().uuidString).flac")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatFLAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+        ]
+        // Writing Int16 buffers makes the encoder use a 16-bit source; Float32
+        // buffers produce 24-bit FLAC that is larger than the 16-bit WAV.
+        guard let format = AVAudioFormat(
+            commonFormat: .pcmFormatInt16,
+            sampleRate: sampleRate,
+            channels: 1,
+            interleaved: false
+        ) else {
+            throw PluginTranscriptionError.apiError("Failed to create FLAC upload format")
+        }
+
+        do {
+            // The file is finalized when it goes out of scope, before it is read back.
+            let file = try AVAudioFile(
+                forWriting: url,
+                settings: settings,
+                commonFormat: .pcmFormatInt16,
+                interleaved: false
+            )
+
+            let chunkFrames = PluginAudioUploadEncoder.sampleRate * 30
+            var offset = 0
+            while offset < samples.count {
+                let count = min(chunkFrames, samples.count - offset)
+                guard let buffer = AVAudioPCMBuffer(
+                    pcmFormat: format,
+                    frameCapacity: AVAudioFrameCount(count)
+                ), let channel = buffer.int16ChannelData?[0] else {
+                    throw PluginTranscriptionError.apiError("Failed to create FLAC upload buffer")
+                }
+                buffer.frameLength = AVAudioFrameCount(count)
+                for index in 0..<count {
+                    let clamped = max(-1.0, min(1.0, samples[offset + index]))
+                    channel[index] = Int16(clamped * 32767)
+                }
+                try file.write(from: buffer)
+                offset += count
+            }
+        }
+
+        return PluginAudioUploadFile(
+            data: try Data(contentsOf: url),
+            filename: "audio.flac",
+            contentType: "audio/flac",
+            format: "flac"
+        )
     }
 
     private static func shouldRetryTranscriptionWithWav(statusCode: Int, responseData: Data) -> Bool {
@@ -233,6 +366,7 @@ final class OpenRouterPlugin: NSObject,
         apiKey: String,
         modelId: String,
         language: String?,
+        cleanTranscript: Bool = true,
         timeout: TimeInterval
     ) throws -> URLRequest {
         guard let url = URL(string: "https://openrouter.ai/api/v1/audio/transcriptions") else {
@@ -254,13 +388,20 @@ final class OpenRouterPlugin: NSObject,
         if let trimmedLanguage, !trimmedLanguage.isEmpty {
             body["language"] = trimmedLanguage
         }
+        // OpenRouter forwards provider options only to the matching provider and
+        // drops keys it does not know, so other models never see this.
+        if Self.isElevenLabsModel(modelId) {
+            body["provider"] = ["options": ["elevenlabs": ["no_verbatim": cleanTranscript]]]
+        }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = timeout
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        // Base64 contains many "/" characters. Escaping each as "\/" adds about 14%
+        // to the body, and OpenRouter answers large bodies noticeably later.
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .withoutEscapingSlashes)
         return request
     }
 
@@ -377,16 +518,43 @@ final class OpenRouterPlugin: NSObject,
         model: String?,
         temperatureDirective: PluginLLMTemperatureDirective
     ) async throws -> String {
+        try await process(
+            systemPrompt: systemPrompt,
+            userText: userText,
+            model: model,
+            temperatureDirective: temperatureDirective,
+            effort: nil
+        )
+    }
+
+    func process(systemPrompt: String, userText: String, model: String?, effort: String?) async throws -> String {
+        try await process(
+            systemPrompt: systemPrompt,
+            userText: userText,
+            model: model,
+            temperatureDirective: .inheritProviderSetting,
+            effort: effort
+        )
+    }
+
+    func process(
+        systemPrompt: String,
+        userText: String,
+        model: String?,
+        temperatureDirective: PluginLLMTemperatureDirective,
+        effort: String?
+    ) async throws -> String {
         guard let apiKey = _apiKey, !apiKey.isEmpty else {
             throw PluginChatError.notConfigured
         }
-        let modelId = model ?? _selectedLLMModelId ?? supportedModels.first!.id
+        let modelId = llmModelId(for: model)
         let request = try Self.makeChatRequest(
             apiKey: apiKey,
             model: modelId,
             systemPrompt: systemPrompt,
             userText: userText,
             temperature: providerTemperatureDirective.resolvedTemperature(applying: temperatureDirective),
+            reasoningEffort: requestReasoningEffort(effort, forModelId: modelId),
             timeout: Self.chatRequestTimeout
         )
         let (data, response) = try await PluginHTTPClient.data(for: request)
@@ -394,6 +562,84 @@ final class OpenRouterPlugin: NSObject,
         // Reported before parsing: a reply cut off at the token limit still used the tokens.
         PluginLLMUsageReporting.report(.openAICompatible(from: data))
         return try Self.parseChatResponse(data)
+    }
+
+    private func llmModelId(for model: String?) -> String {
+        model ?? _selectedLLMModelId ?? supportedModels.first!.id
+    }
+
+    // MARK: - Reasoning Effort
+
+    /// The effort levels OpenRouter lists for a model, lowest first. Models
+    /// without levels, and lists cached before they carried them, offer none.
+    func reasoningEffortLevels(forModelId modelId: String) -> [String] {
+        llmModelInfo(forId: modelId)?.reasoningEffortLevels ?? []
+    }
+
+    private func llmModelInfo(forId modelId: String) -> OpenRouterFetchedModel? {
+        let models = _fetchedLLMModels.isEmpty ? Self.fallbackLLMModels : _fetchedLLMModels
+        return models.first(where: { $0.id == modelId })
+    }
+
+    func supportedEfforts(for model: String?) -> [PluginLLMEffortInfo] {
+        let bundle = Bundle(for: OpenRouterPlugin.self)
+        return reasoningEffortLevels(forModelId: llmModelId(for: model)).map { effort in
+            PluginLLMEffortInfo(id: effort, displayName: Self.effortDisplayName(effort, bundle: bundle))
+        }
+    }
+
+    /// The level a request without an explicit effort uses: the one picked in the
+    /// plugin settings for that model, otherwise the model's own default.
+    func defaultEffortId(for model: String?) -> String? {
+        savedReasoningEffort(forModelId: llmModelId(for: model))
+    }
+
+    func savedReasoningEffort(forModelId modelId: String) -> String? {
+        let supported = reasoningEffortLevels(forModelId: modelId)
+        guard !supported.isEmpty else { return nil }
+        if let saved = storedReasoningEffort(forModelId: modelId), supported.contains(saved) {
+            return saved
+        }
+        return llmModelInfo(forId: modelId)?.defaultReasoningEffort.flatMap { supported.contains($0) ? $0 : nil }
+    }
+
+    func setReasoningEffort(_ effort: String, forModelId modelId: String) {
+        let efforts = reasoningEffortsLock.withLock {
+            _reasoningEfforts[modelId] = effort
+            return _reasoningEfforts
+        }
+        host?.setUserDefault(efforts, forKey: Self.StorageKeys.reasoningEfforts)
+    }
+
+    private func storedReasoningEffort(forModelId modelId: String) -> String? {
+        reasoningEffortsLock.withLock { _reasoningEfforts[modelId] }
+    }
+
+    /// The effort a request sends: the workflow's level, else the one picked in
+    /// the plugin settings. Nil leaves `reasoning` out, so a model keeps its
+    /// default until a level is picked, and models without levels never get it.
+    func requestReasoningEffort(_ requested: String?, forModelId modelId: String) -> String? {
+        let supported = reasoningEffortLevels(forModelId: modelId)
+        if let requested, supported.contains(requested) {
+            return requested
+        }
+        if let saved = storedReasoningEffort(forModelId: modelId), supported.contains(saved) {
+            return saved
+        }
+        return nil
+    }
+
+    static func effortDisplayName(_ effort: String, bundle: Bundle) -> String {
+        switch effort {
+        case "none": String(localized: "Off", bundle: bundle)
+        case "minimal": String(localized: "Minimal", bundle: bundle)
+        case "low": String(localized: "Low", bundle: bundle)
+        case "medium": String(localized: "Medium", bundle: bundle)
+        case "high": String(localized: "High", bundle: bundle)
+        case "xhigh": String(localized: "Extra High", bundle: bundle)
+        case "max": String(localized: "Max", bundle: bundle)
+        default: effort
+        }
     }
 
     func selectLLMModel(_ modelId: String) {
@@ -428,6 +674,7 @@ final class OpenRouterPlugin: NSObject,
         systemPrompt: String,
         userText: String,
         temperature: Double?,
+        reasoningEffort: String? = nil,
         timeout: TimeInterval
     ) throws -> URLRequest {
         guard let url = URL(string: "https://openrouter.ai/api/v1/chat/completions") else {
@@ -444,6 +691,12 @@ final class OpenRouterPlugin: NSObject,
         ]
         if let temperature {
             body["temperature"] = temperature
+        }
+        // OpenRouter's unified reasoning object; it translates the level for
+        // each provider. The reasoning text comes back in `message.reasoning`,
+        // which parseChatResponse ignores.
+        if let reasoningEffort, !reasoningEffort.isEmpty {
+            body["reasoning"] = ["effort": reasoningEffort]
         }
 
         var request = URLRequest(url: url)
@@ -546,6 +799,7 @@ final class OpenRouterPlugin: NSObject,
         _fetchedLLMModels = models
         if let data = try? JSONEncoder().encode(models) {
             host?.setUserDefault(data, forKey: Self.StorageKeys.fetchedModels)
+            host?.setUserDefault(true, forKey: Self.StorageKeys.fetchedModelsIncludeReasoning)
         }
         host?.notifyCapabilitiesChanged()
     }
@@ -580,7 +834,9 @@ final class OpenRouterPlugin: NSObject,
                         id: model.id,
                         name: model.name,
                         promptPrice: model.pricing?.prompt ?? "0",
-                        completionPrice: model.pricing?.completion ?? "0"
+                        completionPrice: model.pricing?.completion ?? "0",
+                        reasoningEfforts: model.reasoning?.supported_efforts,
+                        defaultReasoningEffort: model.reasoning?.default_effort
                     )
                 }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -673,6 +929,14 @@ private struct OpenRouterAPIModel: Decodable {
     let name: String
     let pricing: OpenRouterPricing?
     let architecture: OpenRouterArchitecture?
+    let reasoning: OpenRouterReasoning?
+}
+
+/// A model's reasoning controls. Only models that list `supported_efforts`
+/// take an effort level; the others omit the list or the whole object.
+private struct OpenRouterReasoning: Decodable {
+    let supported_efforts: [String]?
+    let default_effort: String?
 }
 
 private struct OpenRouterPricing: Decodable {
@@ -691,6 +955,19 @@ struct OpenRouterFetchedModel: Codable, Sendable {
     let name: String
     let promptPrice: String
     let completionPrice: String
+    /// The effort levels OpenRouter lists for the model, nil when it offers none.
+    var reasoningEfforts: [String]? = nil
+    var defaultReasoningEffort: String? = nil
+
+    /// The known effort levels from lowest to highest, as the settings list them.
+    static let reasoningEffortOrder = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+    /// The model's effort levels, lowest first. Levels this version does not
+    /// name are left out rather than shown as raw IDs.
+    var reasoningEffortLevels: [String] {
+        guard let reasoningEfforts else { return [] }
+        return Self.reasoningEffortOrder.filter(reasoningEfforts.contains)
+    }
 
     var formattedPricing: String {
         let promptPer1M = (Double(promptPrice) ?? 0) * 1_000_000
@@ -712,6 +989,7 @@ private struct OpenRouterSettingsView: View {
     @State private var showApiKey = false
     @State private var selectedLLMModel = ""
     @State private var selectedTranscriptionModel = ""
+    @State private var elevenLabsCleanTranscript = true
     @State private var llmTemperatureMode: PluginLLMTemperatureMode = .providerDefault
     @State private var llmTemperatureValue: Double = 0.3
     @State private var fetchedLLMModels: [OpenRouterFetchedModel] = []
@@ -719,6 +997,7 @@ private struct OpenRouterSettingsView: View {
     @State private var llmSearchText = ""
     @State private var transcriptionSearchText = ""
     @State private var remainingCredits: Double?
+    @State private var reasoningEffort: String = ""
     private let bundle = Bundle(for: OpenRouterPlugin.self)
 
     private var llmModels: [OpenRouterFetchedModel] {
@@ -865,6 +1144,20 @@ private struct OpenRouterSettingsView: View {
                         plugin.selectModel(selectedTranscriptionModel)
                     }
 
+                    if OpenRouterPlugin.isElevenLabsModel(selectedTranscriptionModel) {
+                        Toggle(isOn: $elevenLabsCleanTranscript) {
+                            Text("Clean transcript", bundle: bundle)
+                        }
+                        .onChange(of: elevenLabsCleanTranscript) {
+                            plugin.setElevenLabsCleanTranscript(elevenLabsCleanTranscript)
+                        }
+
+                        Text("Removes filler words, false starts, and other speech disfluencies using ElevenLabs' native non-verbatim mode.", bundle: bundle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
                     if fetchedTranscriptionModels.isEmpty {
                         Text("Using default models. Press Refresh to fetch all available models.", bundle: bundle)
                             .font(.caption)
@@ -903,6 +1196,7 @@ private struct OpenRouterSettingsView: View {
                     }
                     .labelsHidden()
                     .onChange(of: selectedLLMModel) {
+                        showReasoningEffort()
                         guard !selectedLLMModel.isEmpty else { return }
                         plugin.selectLLMModel(selectedLLMModel)
                     }
@@ -911,6 +1205,37 @@ private struct OpenRouterSettingsView: View {
                         Text("Using default models. Press Refresh to fetch all available models.", bundle: bundle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+                }
+
+                if !reasoningEfforts.isEmpty {
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Reasoning Effort", bundle: bundle)
+                            .font(.headline)
+
+                        Picker(selection: Binding(
+                            get: { reasoningEffort },
+                            set: { effort in
+                                reasoningEffort = effort
+                                plugin.setReasoningEffort(effort, forModelId: selectedLLMModel)
+                            }
+                        )) {
+                            ForEach(reasoningEfforts, id: \.self) { effort in
+                                Text(OpenRouterPlugin.effortDisplayName(effort, bundle: bundle)).tag(effort)
+                            }
+                        } label: {
+                            Text("Reasoning Effort", bundle: bundle)
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+
+                        Text("Lower levels answer faster and use fewer tokens. Workflows can pick their own level.", bundle: bundle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
@@ -961,8 +1286,10 @@ private struct OpenRouterSettingsView: View {
             fetchedTranscriptionModels = plugin._fetchedTranscriptionModels
             selectedLLMModel = plugin.selectedLLMModelId ?? plugin.supportedModels.first?.id ?? ""
             selectedTranscriptionModel = plugin.selectedModelId ?? plugin.transcriptionModels.first?.id ?? ""
+            elevenLabsCleanTranscript = plugin.elevenLabsCleanTranscript
             llmTemperatureMode = plugin.llmTemperatureMode
             llmTemperatureValue = plugin.llmTemperatureValue
+            showReasoningEffort()
 
             if plugin.isAvailable {
                 Task {
@@ -1038,6 +1365,18 @@ private struct OpenRouterSettingsView: View {
             selectedLLMModel = first.id
             plugin.selectLLMModel(first.id)
         }
+        showReasoningEffort()
+    }
+
+    private var reasoningEfforts: [String] {
+        guard !selectedLLMModel.isEmpty else { return [] }
+        return plugin.reasoningEffortLevels(forModelId: selectedLLMModel)
+    }
+
+    private func showReasoningEffort() {
+        reasoningEffort = selectedLLMModel.isEmpty
+            ? ""
+            : plugin.savedReasoningEffort(forModelId: selectedLLMModel) ?? ""
     }
 
     private func applyTranscriptionModels(_ models: [OpenRouterFetchedModel]) {

@@ -123,6 +123,65 @@ enum BluetoothRecordingInputPreparationPolicy {
     }
 }
 
+/// How dictation raises the microphone level before metering, live preview and transcription.
+enum MicrophoneGainMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    /// The input is passed through unchanged.
+    case off
+    /// Whisper Mode: an automatic gain control that lifts quiet speech toward a target level.
+    case automatic
+    /// A fixed gain in decibels, like an input volume slider, with peak protection.
+    case manual
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off:
+            localizedAppText("Off", de: "Aus", es: "Desactivado")
+        case .automatic:
+            localizedAppText("Automatic (Whisper Mode)", de: "Automatisch (Whisper-Modus)", es: "Automático (modo Whisper)")
+        case .manual:
+            localizedAppText("Manual", de: "Manuell", es: "Manual")
+        }
+    }
+}
+
+/// The effective microphone gain for one recording: a mode plus the manual gain in decibels.
+struct MicrophoneGainSetting: Equatable, Sendable {
+    static let manualGainRangeDB: ClosedRange<Double> = 0...20
+    static let defaultManualGainDB: Double = 6
+
+    static let off = MicrophoneGainSetting(mode: .off)
+    static let automatic = MicrophoneGainSetting(mode: .automatic)
+
+    static func manual(gainDB: Double) -> MicrophoneGainSetting {
+        MicrophoneGainSetting(mode: .manual, manualGainDB: gainDB)
+    }
+
+    var mode: MicrophoneGainMode
+    var manualGainDB: Double
+
+    init(mode: MicrophoneGainMode, manualGainDB: Double = MicrophoneGainSetting.defaultManualGainDB) {
+        self.mode = mode
+        self.manualGainDB = Self.clampedGainDB(manualGainDB)
+    }
+
+    static func clampedGainDB(_ gainDB: Double) -> Double {
+        guard gainDB.isFinite else { return defaultManualGainDB }
+        return min(max(gainDB, manualGainRangeDB.lowerBound), manualGainRangeDB.upperBound)
+    }
+
+    /// The linear factor for the manual gain, e.g. about 2 for +6 dB and 4 for +12 dB.
+    var manualLinearGain: Float {
+        Float(pow(10, manualGainDB / 20))
+    }
+
+    static func formattedGainDB(_ gainDB: Double) -> String {
+        let rounded = Int(clampedGainDB(gainDB).rounded())
+        return rounded == 0 ? "0 dB" : "+\(rounded) dB"
+    }
+}
+
 struct MicrophoneBoostProcessingResult {
     let samples: [Float]
     let inputRMS: Float
@@ -146,6 +205,10 @@ final class MicrophoneBoostProcessor: @unchecked Sendable {
     private struct State {
         var gain: Float = 1
         var recentPeak: Float = 0
+        /// The mode the gain state belongs to, so switching modes starts from a clean state.
+        var mode: MicrophoneGainMode = .off
+        /// The manual gain the state was set up for; a new slider value applies at once.
+        var manualTarget: Float = 1
     }
 
     private let stateLock = OSAllocatedUnfairLock(initialState: State())
@@ -156,9 +219,9 @@ final class MicrophoneBoostProcessor: @unchecked Sendable {
         }
     }
 
-    func process(_ samples: [Float], enabled: Bool) -> MicrophoneBoostProcessingResult {
+    func process(_ samples: [Float], gain setting: MicrophoneGainSetting) -> MicrophoneBoostProcessingResult {
         var processedSamples = samples
-        let levels = processInPlace(&processedSamples, enabled: enabled)
+        let levels = processInPlace(&processedSamples, gain: setting)
         return MicrophoneBoostProcessingResult(
             samples: processedSamples,
             inputRMS: levels.inputRMS,
@@ -167,20 +230,42 @@ final class MicrophoneBoostProcessor: @unchecked Sendable {
         )
     }
 
-    /// Applies the boost to `samples` in place so the capture path does not copy each buffer.
-    func processInPlace(_ samples: inout [Float], enabled: Bool) -> (inputRMS: Float, outputRMS: Float, gain: Float) {
+    /// Applies the gain to `samples` in place so the capture path does not copy each buffer.
+    func processInPlace(
+        _ samples: inout [Float],
+        gain setting: MicrophoneGainSetting
+    ) -> (inputRMS: Float, outputRMS: Float, gain: Float) {
         guard !samples.isEmpty else {
             return (inputRMS: 0, outputRMS: 0, gain: 1)
         }
 
         let inputRMS = Self.rms(samples)
-        guard enabled else {
+        let gain: Float
+        switch setting.mode {
+        case .off:
             reset()
+            return (inputRMS: inputRMS, outputRMS: inputRMS, gain: 1)
+        case .automatic:
+            gain = automaticGain(inputRMS: inputRMS, inputPeak: Self.peak(samples))
+        case .manual:
+            gain = manualGain(target: setting.manualLinearGain, inputPeak: Self.peak(samples))
+        }
+
+        // Automatic gain never drops below 1; a manual boost may, while its limiter
+        // attenuates a buffer that is already louder than the ceiling.
+        guard gain != 1 else {
             return (inputRMS: inputRMS, outputRMS: inputRMS, gain: 1)
         }
 
-        let inputPeak = samples.reduce(Float.zero) { max($0, abs($1)) }
-        let gain = stateLock.withLock { state -> Float in
+        Self.applyGain(gain, to: &samples)
+        return (inputRMS: inputRMS, outputRMS: Self.rms(samples), gain: gain)
+    }
+
+    private func automaticGain(inputRMS: Float, inputPeak: Float) -> Float {
+        stateLock.withLock { state -> Float in
+            if state.mode != .automatic {
+                state = State(mode: .automatic)
+            }
             state.recentPeak = max(inputPeak, state.recentPeak * Self.peakDecay)
 
             // Hold the current gain through near-silence instead of normalizing each
@@ -207,13 +292,36 @@ final class MicrophoneBoostProcessor: @unchecked Sendable {
             state.gain = min(max(state.gain, Self.minimumGain), Self.maximumGain)
             return state.gain
         }
+    }
 
-        guard gain > 1 else {
-            return (inputRMS: inputRMS, outputRMS: inputRMS, gain: 1)
+    /// A fixed gain with a peak limiter: a loud buffer lowers the gain at once so it stays
+    /// below the ceiling, and the gain then recovers gently toward the chosen value.
+    private func manualGain(target: Float, inputPeak: Float) -> Float {
+        let target = min(max(target, Self.minimumGain), Self.maximumGain)
+        // 0 dB passes the input through unchanged, as before the gain picker. Clear the
+        // limiter state so a later boost starts at its full value.
+        guard target > Self.minimumGain else {
+            reset()
+            return Self.minimumGain
         }
+        return stateLock.withLock { state -> Float in
+            if state.mode != .manual || state.manualTarget != target {
+                state = State(gain: target, mode: .manual, manualTarget: target)
+            }
 
-        Self.applyGain(gain, to: &samples)
-        return (inputRMS: inputRMS, outputRMS: Self.rms(samples), gain: gain)
+            var allowedGain = target
+            if inputPeak > 0 {
+                allowedGain = min(allowedGain, Self.peakCeiling / inputPeak)
+            }
+
+            if allowedGain < state.gain {
+                state.gain = allowedGain
+            } else {
+                state.gain += (allowedGain - state.gain) * Self.gainRelease
+            }
+            state.gain = min(max(state.gain, 0), target)
+            return state.gain
+        }
     }
 
     /// Equivalent to `samples.map { softLimited($0 * gain) }` without a new allocation.
@@ -245,21 +353,26 @@ final class MicrophoneBoostProcessor: @unchecked Sendable {
     private static func rms(_ samples: [Float]) -> Float {
         sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
     }
+
+    private static func peak(_ samples: [Float]) -> Float {
+        samples.reduce(Float.zero) { max($0, abs($1)) }
+    }
 }
 
 /// Converts input-only HAL capture slices to mono samples at the target rate on the
-/// delivery queue. Each slice is handled exactly like the former render-thread path: the
-/// strongest channel is selected per slice and the converter output capacity is
-/// `frames * targetRate / inputRate`, so the audio is unchanged. Only the output buffer is
-/// reused; input buffers must stay untouched because the converter may read them again.
+/// delivery queue. The strongest channel is selected per slice, as on the former
+/// render-thread path. Only the output buffer is reused; input buffers must stay untouched
+/// because the converter may read them again.
 final class AudioInputSliceConverter {
     private final class PendingInput: @unchecked Sendable {
         var buffer: AVAudioPCMBuffer?
     }
 
+    /// Extra output room for the converter's varying frame count per slice.
+    static let headroomFrames: AVAudioFrameCount = 16
+
     private let converter: AVAudioConverter
     private let targetFormat: AVAudioFormat
-    private let pendingInput = PendingInput()
     private var convertedBuffer: AVAudioPCMBuffer?
 
     init?(inputFormat: AVAudioFormat, targetSampleRate: Double) {
@@ -279,40 +392,60 @@ final class AudioInputSliceConverter {
 
     /// Returns the converted samples for one slice. `buffer` must not be modified afterwards.
     func convert(_ buffer: AVAudioPCMBuffer) -> [Float]? {
-        guard let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer) else {
+        guard let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer),
+              monoBuffer.frameLength > 0,
+              let outputBuffer = reusableConvertedBuffer(frameCapacity: Self.outputCapacity(
+                  for: monoBuffer,
+                  targetSampleRate: targetFormat.sampleRate
+              )) else {
             return nil
         }
-        let frameCount = AVAudioFrameCount(
-            Double(monoBuffer.frameLength) * targetFormat.sampleRate / monoBuffer.format.sampleRate
-        )
-        guard frameCount > 0, let outputBuffer = reusableConvertedBuffer(frameCapacity: frameCount) else {
-            return nil
-        }
-        outputBuffer.frameLength = 0
-
-        var error: NSError?
-        pendingInput.buffer = monoBuffer
-        converter.convert(to: outputBuffer, error: &error) { [pendingInput] _, outStatus in
-            guard let input = pendingInput.buffer else {
-                outStatus.pointee = .noDataNow
-                return nil
-            }
-            pendingInput.buffer = nil
-            outStatus.pointee = .haveData
-            return input
-        }
-        pendingInput.buffer = nil
-
-        guard error == nil,
-              outputBuffer.frameLength > 0,
-              let channelData = outputBuffer.floatChannelData?[0] else {
-            return nil
-        }
-        return Array(UnsafeBufferPointer(start: channelData, count: Int(outputBuffer.frameLength)))
+        return Self.convert(monoBuffer, with: converter, into: outputBuffer)
     }
 
-    /// The converter emits at most `frameCapacity` frames per call, so the capacity must
-    /// match the per-slice frame count exactly; it only changes with the slice size.
+    /// Room for a slice's frames at the target rate, rounded up, plus `headroomFrames`.
+    ///
+    /// With room for the count rounded down, every slice lost the fraction of a frame left
+    /// over: 0.4 % of the audio at 48 kHz in 512-frame slices.
+    static func outputCapacity(for buffer: AVAudioPCMBuffer, targetSampleRate: Double) -> AVAudioFrameCount {
+        AVAudioFrameCount(
+            (Double(buffer.frameLength) * targetSampleRate / buffer.format.sampleRate).rounded(.up)
+        ) + headroomFrames
+    }
+
+    /// Offers `input` to `converter` once and collects all it emits for it. A full output
+    /// buffer can leave converted frames behind, so it is read out and filled again until
+    /// the converter asks for more input. Nil on a conversion error or without output.
+    static func convert(
+        _ input: AVAudioPCMBuffer,
+        with converter: AVAudioConverter,
+        into output: AVAudioPCMBuffer
+    ) -> [Float]? {
+        let pendingInput = PendingInput()
+        pendingInput.buffer = input
+        var samples: [Float] = []
+        while true {
+            output.frameLength = 0
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { [pendingInput] _, outStatus in
+                guard let input = pendingInput.buffer else {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                pendingInput.buffer = nil
+                outStatus.pointee = .haveData
+                return input
+            }
+            guard error == nil else { return nil }
+            if output.frameLength > 0, let channelData = output.floatChannelData?[0] {
+                samples.append(contentsOf: UnsafeBufferPointer(start: channelData, count: Int(output.frameLength)))
+            }
+            guard status == .haveData, output.frameLength == output.frameCapacity else { break }
+        }
+        return samples.isEmpty ? nil : samples
+    }
+
+    /// The capacity only changes with the slice size.
     private func reusableConvertedBuffer(frameCapacity: AVAudioFrameCount) -> AVAudioPCMBuffer? {
         if let convertedBuffer, convertedBuffer.frameCapacity == frameCapacity {
             return convertedBuffer
@@ -332,25 +465,121 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         return queue
     }()
 
+    /// Audio kept recording after the user released or pressed the shortcut, so the end of
+    /// the last word that is still on its way through the input is not cut off (#1896).
+    struct ReleaseTail: Equatable {
+        /// The tail a hotkey stop gets: at most 350 ms, ending early after 150 ms of quiet.
+        static let hotkeyStop = ReleaseTail(
+            maxDuration: 0.35,
+            quietDuration: 0.15,
+            minimumRecordingDuration: 0.3
+        )
+
+        /// The longest the tail records, counted from the stop request.
+        var maxDuration: TimeInterval
+        /// The tail ends as soon as this much audio at the end of the recording is quiet.
+        var quietDuration: TimeInterval
+        /// Shorter recordings get no tail, so a quick tap of the shortcut keeps the
+        /// short-speech handling of #157 and is still discarded as too short.
+        var minimumRecordingDuration: TimeInterval
+
+        var quietSampleCount: Int {
+            max(1, Int((quietDuration * AudioRecordingService.targetSampleRate).rounded()))
+        }
+
+        func appliesToRecording(bufferedDuration: TimeInterval) -> Bool {
+            bufferedDuration >= minimumRecordingDuration
+        }
+
+        /// The quiet window is judged in 50 ms frames, so speech at its end is never averaged
+        /// away by the quiet before it.
+        static let quietFrameSampleCount = Int(AudioRecordingService.targetSampleRate) / 20
+
+        /// True once every 50 ms frame in the last `quietDuration` of the recording stays below
+        /// the speech floor the live preview and the silence stop use.
+        func isSettled(trailingSamples: ArraySlice<Float>) -> Bool {
+            guard trailingSamples.count >= quietSampleCount else { return false }
+            let window = trailingSamples.suffix(quietSampleCount)
+            var frameStart = window.startIndex
+            while frameStart < window.endIndex {
+                let frameEnd = min(frameStart + Self.quietFrameSampleCount, window.endIndex)
+                let frame = window[frameStart..<frameEnd]
+                let rms = sqrt(frame.reduce(Float(0)) { $0 + $1 * $1 } / Float(frame.count))
+                if rms >= DictationSpeechActivity.speechRMSFloor { return false }
+                frameStart = frameEnd
+            }
+            return true
+        }
+    }
+
+    enum ReleaseTailOutcome: Equatable {
+        /// The policy asked for no tail.
+        case notRequested
+        /// The recording was too short for a tail.
+        case skippedShortRecording
+        /// The end of the recording was quiet, so the tail ended early.
+        case settled(duration: TimeInterval)
+        /// The tail ran for its full length.
+        case reachedMaxDuration(duration: TimeInterval)
+        /// The stop was cancelled during the tail, for example with Escape.
+        case cancelled(duration: TimeInterval)
+
+        var duration: TimeInterval {
+            switch self {
+            case .notRequested, .skippedShortRecording:
+                0
+            case .settled(let duration), .reachedMaxDuration(let duration), .cancelled(let duration):
+                duration
+            }
+        }
+
+        var logDescription: String {
+            switch self {
+            case .notRequested:
+                "none"
+            case .skippedShortRecording:
+                "skipped-short"
+            case .settled(let duration):
+                String(format: "settled(%.0fms)", duration * 1000)
+            case .reachedMaxDuration(let duration):
+                String(format: "max(%.0fms)", duration * 1000)
+            case .cancelled(let duration):
+                String(format: "cancelled(%.0fms)", duration * 1000)
+            }
+        }
+    }
+
     enum StopPolicy {
         case immediate
         case finalizeShortSpeech(
             minBufferedDuration: TimeInterval = 0.05,
             maxExtraCapture: TimeInterval = 0.06,
-            pollInterval: TimeInterval = 0.01
+            pollInterval: TimeInterval = 0.01,
+            releaseTail: ReleaseTail? = nil
         )
 
         var logDescription: String {
             switch self {
             case .immediate:
                 "immediate"
-            case .finalizeShortSpeech(let minBufferedDuration, let maxExtraCapture, let pollInterval):
-                String(
-                    format: "finalizeShortSpeech(min=%.3f,max=%.3f,poll=%.3f)",
-                    minBufferedDuration,
-                    maxExtraCapture,
-                    pollInterval
-                )
+            case .finalizeShortSpeech(let minBufferedDuration, let maxExtraCapture, let pollInterval, let releaseTail):
+                if let releaseTail {
+                    String(
+                        format: "finalizeShortSpeech(min=%.3f,max=%.3f,poll=%.3f,tail=%.3f,quiet=%.3f)",
+                        minBufferedDuration,
+                        maxExtraCapture,
+                        pollInterval,
+                        releaseTail.maxDuration,
+                        releaseTail.quietDuration
+                    )
+                } else {
+                    String(
+                        format: "finalizeShortSpeech(min=%.3f,max=%.3f,poll=%.3f)",
+                        minBufferedDuration,
+                        maxExtraCapture,
+                        pollInterval
+                    )
+                }
             }
         }
 
@@ -358,8 +587,17 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             switch self {
             case .immediate:
                 false
-            case .finalizeShortSpeech(let minBufferedDuration, _, _):
+            case .finalizeShortSpeech(let minBufferedDuration, _, _, _):
                 bufferedDuration < minBufferedDuration
+            }
+        }
+
+        var releaseTail: ReleaseTail? {
+            switch self {
+            case .immediate:
+                nil
+            case .finalizeShortSpeech(_, _, _, let releaseTail):
+                releaseTail
             }
         }
     }
@@ -419,6 +657,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private(set) var testingLastBluetoothStopBehavior: BluetoothStopBehavior?
 #endif
     var engineTeardownOverride: ((AVAudioEngine) -> Void)?
+    /// Replaces binding an idle engine to its input device, so tests never touch real hardware.
+    var pinnedInputDeviceBindingOverride: ((AudioDeviceID) throws -> Void)?
     /// Called on the main queue with the uptime at which the first audio buffer arrived.
     var onFirstRecordingAudioBuffer: ((UInt64) -> Void)?
 
@@ -457,9 +697,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             if changed { invalidatePreparedRecordingInputs(reason: "input-transport-changed") }
         }
     }
-    var microphoneBoostEnabled: Bool {
-        get { microphoneBoostEnabledLock.withLock { $0 } }
-        set { microphoneBoostEnabledLock.withLock { $0 = newValue } }
+    var microphoneGain: MicrophoneGainSetting {
+        get { microphoneGainLock.withLock { $0 } }
+        set { microphoneGainLock.withLock { $0 = newValue } }
     }
     private var _selectedDeviceID: AudioDeviceID?
     private var _hasExplicitDeviceSelection = false
@@ -558,7 +798,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private var sampleBuffer: [Float] = []
     private var _peakRawAudioLevel: Float = 0
     private let bufferLock = NSLock()
-    private let microphoneBoostEnabledLock = OSAllocatedUnfairLock(initialState: false)
+    private let microphoneGainLock = OSAllocatedUnfairLock(initialState: MicrophoneGainSetting.off)
     private let microphoneBoostProcessor = MicrophoneBoostProcessor()
     private let configLock = NSLock()
     private let stopStateLock = NSLock()
@@ -588,6 +828,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private let inputTransportResolver: AudioDeviceTransportResolving
     private let bluetoothInputStartupTracker = BluetoothInputStartupTracker()
     private var _lastStopGraceCaptureApplied = false
+    private var _lastStopReleaseTail: ReleaseTailOutcome = .notRequested
     /// Newest `prerollDuration` of converted audio while the input is armed between dictations.
     private let prerollRing = MicrophonePrerollRingBuffer(
         duration: AudioRecordingService.prerollDuration,
@@ -714,6 +955,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
     var lastStopGraceCaptureApplied: Bool {
         stopStateLock.withLock { _lastStopGraceCaptureApplied }
+    }
+
+    /// How the release tail of the last stop ended, for the stop log.
+    var lastStopReleaseTail: ReleaseTailOutcome {
+        stopStateLock.withLock { _lastStopReleaseTail }
     }
 
     var hasMicrophonePermission: Bool {
@@ -1050,11 +1296,17 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         do {
             // A voice-processing input ducks other apps' audio (for example a call) for as long
             // as it exists, even when it is only prepared, so it is set up at recording start.
+            // The idle prewarm is bound to the built-in microphone itself. On the default route
+            // it would sit on an aggregate that follows the system default input, and when
+            // AirPods become the default that rebuild alone switches them to call-quality
+            // audio (#1958). The opt-in pre-roll stays on the default route: its configuration
+            // observer releases it when the default input changes.
             let configuredCapture = try configureEngineCapture(
                 engine,
                 label: wantsStreaming ? "built-in-preroll" : "built-in-prewarm",
                 readinessDeadline: nil,
                 allowsVoiceProcessing: false,
+                pinnedInputDeviceID: wantsStreaming ? nil : defaultInputDeviceID,
                 shouldCancel: { false }
             )
 
@@ -1732,7 +1984,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             var samples = prerollRing.drain()
             heldSampleCount = samples.count
             guard !samples.isEmpty else { return }
-            let boostResult = microphoneBoostProcessor.processInPlace(&samples, enabled: microphoneBoostEnabled)
+            let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: microphoneGain)
             bufferLock.withLock {
                 sampleBuffer.append(contentsOf: samples)
                 if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
@@ -2297,6 +2549,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
 
             setLastStopGraceCaptureApplied(false)
+            setLastStopReleaseTail(.notRequested)
             setRecordingActive(false)
             resetAudioLevelPublishing()
             DispatchQueue.main.async { [weak self] in
@@ -2327,22 +2580,20 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             startupConfigurationChangeGuard = nil
             return capture
         }
+        guard capture.inputCaptureSession != nil || capture.engine != nil else {
+            setRecordingActive(false)
+            if bluetoothBehavior == .release {
+                invalidatePreparedRecordingInputs(reason: "bluetooth-recording-release-without-engine")
+                await waitForRecordingInputPreparationCleanup()
+            }
+            outputVolumeGuard.clear()
+            return []
+        }
+        // The recording stays active through the short-speech grace and the release tail, so
+        // the audio still arriving goes into the recording and never into the pre-roll ring.
+        await captureAudioAfterStopRequest(policy: policy)
         setRecordingActive(false)
         if let inputCaptureSession = capture.inputCaptureSession {
-            let bufferedDuration = postRequestBufferDuration
-            var graceApplied = false
-
-            if policy.shouldApplyGracePeriod(bufferedDuration: bufferedDuration),
-               case .finalizeShortSpeech(_, let maxExtraCapture, let pollInterval) = policy {
-                let deadline = Date().addingTimeInterval(maxExtraCapture)
-                graceApplied = true
-
-                while Date() < deadline, policy.shouldApplyGracePeriod(bufferedDuration: postRequestBufferDuration) {
-                    try? await Task.sleep(for: .seconds(pollInterval))
-                }
-            }
-
-            setLastStopGraceCaptureApplied(graceApplied)
             recoveryCoordinator.transitionToIdle()
             removeConfigurationObserver()
             outputVolumeGuard.captureBaseline()
@@ -2369,29 +2620,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             return samples
         }
 
-        guard let engine = capture.engine else {
-            if bluetoothBehavior == .release {
-                invalidatePreparedRecordingInputs(reason: "bluetooth-recording-release-without-engine")
-                await waitForRecordingInputPreparationCleanup()
-            }
-            outputVolumeGuard.clear()
-            return []
-        }
+        guard let engine = capture.engine else { return [] }
 
-        let bufferedDuration = postRequestBufferDuration
-        var graceApplied = false
-
-        if policy.shouldApplyGracePeriod(bufferedDuration: bufferedDuration),
-           case .finalizeShortSpeech(_, let maxExtraCapture, let pollInterval) = policy {
-            let deadline = Date().addingTimeInterval(maxExtraCapture)
-            graceApplied = true
-
-            while Date() < deadline, policy.shouldApplyGracePeriod(bufferedDuration: postRequestBufferDuration) {
-                try? await Task.sleep(for: .seconds(pollInterval))
-            }
-        }
-
-        setLastStopGraceCaptureApplied(graceApplied)
         recoveryCoordinator.transitionToIdle()
 
         removeConfigurationObserver()
@@ -2849,6 +3079,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         readinessDeadline: TimeInterval?,
         allowsVoiceProcessing: Bool = true,
         bindsCurrentDefaultInput: Bool = false,
+        pinnedInputDeviceID: AudioDeviceID? = nil,
         shouldCancel: @escaping () -> Bool
     ) throws -> ConfiguredEngineCapture {
         try throwIfRecordingStartCancelled(shouldCancel)
@@ -2862,6 +3093,13 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             try configureExplicitInputDevice(deviceID, on: engine, label: label)
         } else if inputRoute.selectedDeviceID != nil {
             logger.info("\(label, privacy: .public) using default aggregate input route for selected Bluetooth input")
+        } else if let pinnedInputDeviceID {
+            if let pinnedInputDeviceBindingOverride {
+                try pinnedInputDeviceBindingOverride(pinnedInputDeviceID)
+            } else {
+                try configureExplicitInputDevice(pinnedInputDeviceID, on: engine, label: label)
+            }
+            formatDeviceID = pinnedInputDeviceID
         } else if bindsCurrentDefaultInput {
             formatDeviceID = bindCurrentDefaultInput(on: engine, label: label)
         }
@@ -3353,38 +3591,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         stream: CaptureStreamToken? = nil
     ) {
         // Convert sample rate on the render thread (AVAudioConverter requires thread consistency)
-        let frameCount = AVAudioFrameCount(
-            Double(buffer.frameLength) * Self.targetSampleRate / buffer.format.sampleRate
-        )
-        guard frameCount > 0 else { return }
-
-        guard let convertedBuffer = AVAudioPCMBuffer(
-            pcmFormat: targetFormat,
-            frameCapacity: frameCount
-        ) else { return }
-
-        var error: NSError?
-        let consumed = OSAllocatedUnfairLock(initialState: false)
-
-        converter.convert(to: convertedBuffer, error: &error) { _, outStatus in
-            let wasConsumed = consumed.withLock { flag in
-                let prev = flag
-                flag = true
-                return prev
-            }
-            if wasConsumed {
-                outStatus.pointee = .noDataNow
-                return nil
-            }
-            outStatus.pointee = .haveData
-            return buffer
-        }
-
-        guard error == nil, convertedBuffer.frameLength > 0 else { return }
-        guard let channelData = convertedBuffer.floatChannelData?[0] else { return }
-
-        // Quick copy of converted samples, then dispatch heavy work off the render thread
-        let samples = Array(UnsafeBufferPointer(start: channelData, count: Int(convertedBuffer.frameLength)))
+        guard buffer.frameLength > 0,
+              let convertedBuffer = AVAudioPCMBuffer(
+                  pcmFormat: targetFormat,
+                  frameCapacity: AudioInputSliceConverter.outputCapacity(
+                      for: buffer,
+                      targetSampleRate: Self.targetSampleRate
+                  )
+              ),
+              // Quick copy of converted samples, then dispatch heavy work off the render thread
+              let samples = AudioInputSliceConverter.convert(buffer, with: converter, into: convertedBuffer) else { return }
 
         processingQueue.async { [weak self] in
             var samples = samples
@@ -3568,7 +3784,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             return
         }
 
-        let boostResult = microphoneBoostProcessor.processInPlace(&samples, enabled: microphoneBoostEnabled)
+        let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: microphoneGain)
         let processedSamples = samples
         let rms = boostResult.outputRMS
         let normalizedLevel = AudioLevelMeter.normalizedLevel(rms: rms)
@@ -3713,6 +3929,78 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private func setLastStopGraceCaptureApplied(_ applied: Bool) {
         stopStateLock.withLock {
             _lastStopGraceCaptureApplied = applied
+        }
+    }
+
+    private func setLastStopReleaseTail(_ outcome: ReleaseTailOutcome) {
+        stopStateLock.withLock {
+            _lastStopReleaseTail = outcome
+        }
+    }
+
+    /// Keeps capturing for a moment after the stop request: the short-speech grace (#157) for
+    /// a recording that has barely any audio yet, then the release tail the policy asks for.
+    /// Both are measured from the stop request, so the grace counts toward the tail.
+    private func captureAudioAfterStopRequest(policy: StopPolicy) async {
+        guard case .finalizeShortSpeech(_, let maxExtraCapture, let pollInterval, let releaseTail) = policy else {
+            setLastStopGraceCaptureApplied(false)
+            setLastStopReleaseTail(.notRequested)
+            return
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        func elapsed() -> TimeInterval {
+            let duration = clock.now - start
+            return Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+        }
+
+        var graceApplied = false
+        if policy.shouldApplyGracePeriod(bufferedDuration: postRequestBufferDuration) {
+            graceApplied = true
+            // A cancelled stop ends the wait; the capture teardown still runs after it.
+            while !Task.isCancelled,
+                  elapsed() < maxExtraCapture,
+                  policy.shouldApplyGracePeriod(bufferedDuration: postRequestBufferDuration) {
+                try? await Task.sleep(for: .seconds(pollInterval))
+            }
+        }
+        setLastStopGraceCaptureApplied(graceApplied)
+
+        guard let releaseTail else {
+            setLastStopReleaseTail(.notRequested)
+            return
+        }
+        guard releaseTail.appliesToRecording(bufferedDuration: postRequestBufferDuration) else {
+            setLastStopReleaseTail(.skippedShortRecording)
+            return
+        }
+        let outcome: ReleaseTailOutcome
+        while true {
+            if Task.isCancelled {
+                outcome = .cancelled(duration: elapsed())
+                break
+            }
+            if releaseTail.isSettled(trailingSamples: trailingRecordedSamples(count: releaseTail.quietSampleCount)) {
+                outcome = .settled(duration: elapsed())
+                break
+            }
+            let elapsedSoFar = elapsed()
+            if elapsedSoFar >= releaseTail.maxDuration {
+                outcome = .reachedMaxDuration(duration: elapsedSoFar)
+                break
+            }
+            try? await Task.sleep(for: .seconds(min(pollInterval, releaseTail.maxDuration - elapsedSoFar)))
+        }
+        setLastStopReleaseTail(outcome)
+        logger.info(
+            "Stop release tail: outcome=\(outcome.logDescription, privacy: .public), postRequestDuration=\(String(format: "%.3f", self.postRequestBufferDuration), privacy: .public)s"
+        )
+    }
+
+    /// The newest `count` samples of the recording, for the release-tail quiet check.
+    private func trailingRecordedSamples(count: Int) -> ArraySlice<Float> {
+        bufferLock.withLock {
+            ArraySlice(sampleBuffer.suffix(count))
         }
     }
 
@@ -4285,6 +4573,8 @@ extension AudioRecordingService {
     func testingCurrentAudioEngine() -> AVAudioEngine? {
         engineLock.withLock { audioEngine }
     }
+
+    var testingIsRecordingActive: Bool { isRecordingActive }
 
     var testingIsMicrophonePrerollActive: Bool { isMicrophonePrerollActive }
 

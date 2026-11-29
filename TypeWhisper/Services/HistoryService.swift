@@ -148,6 +148,32 @@ struct HistoryFacets: Sendable {
     let devices: [HistoryDeviceFacet]
 }
 
+/// A saved change to History's records, for code that keeps data derived from them,
+/// such as a search index.
+enum HistoryRecordChange: Equatable, Sendable {
+    /// Records that were added, or whose text, title, timing, speakers or speaker
+    /// names changed. Inbox, audio and detection-state changes are not reported.
+    case upserted(Set<UUID>)
+    case removed(Set<UUID>)
+    /// Every record was removed.
+    case cleared
+}
+
+/// A Recorder recording's transcript for History, without audio or speakers.
+struct RecorderTranscript: Equatable, Sendable {
+    /// The Recorder's `recording_id` for the audio file.
+    let recordingID: UUID
+    let text: String
+    /// The recording's file name without its extension.
+    let title: String?
+    let recordedAt: Date?
+    let durationSeconds: Double
+    var language: String? = nil
+    /// Empty when the engine is not known, as for recordings from earlier versions.
+    var engineUsed = ""
+    var modelUsed: String? = nil
+}
+
 @MainActor
 final class HistoryService: ObservableObject {
     static let pluginSyncActionID = "com.typewhisper.history.transcription-updated"
@@ -181,9 +207,12 @@ final class HistoryService: ObservableObject {
 
     private(set) var totalRecords: Int = 0
 
-    /// Called with the IDs of records right after they were deleted, so data
-    /// kept elsewhere for them, such as voice embeddings, goes too.
-    var onRecordsDeleted: (([UUID]) -> Void)?
+    /// Sends each change on the main actor, after the save. A failed save is only
+    /// logged and its change is still sent, so code that reads records on a context
+    /// of its own may not find the change there.
+    let changes = PassthroughSubject<HistoryRecordChange, Never>()
+    /// Reads records for the search index off the main actor.
+    var searchRecordReader: HistorySearchRecordReader { HistorySearchRecordReader(container: modelContainer) }
     /// Preserve local enrollment evidence before a name or speaker correction.
     var onSpeakerNamesWillChange: ((TranscriptionRecord) throws -> Void)?
     /// A pending detector must finish before a version replaces the text it captured.
@@ -295,6 +324,7 @@ final class HistoryService: ObservableObject {
         audioFileName: String?,
         pipelineSteps: [String]? = nil,
         llmUsage: HistoryLLMUsage? = nil,
+        dictationTiming: HistoryDictationTiming? = nil,
         capturedInClearGeneration: Int? = nil
     ) -> Bool {
         let wasCleared = capturedInClearGeneration.map { $0 != clearGeneration } ?? false
@@ -326,7 +356,8 @@ final class HistoryService: ObservableObject {
             modelUsed: modelUsed,
             audioFileName: audioFileName,
             pipelineSteps: pipelineSteps,
-            llmUsage: llmUsage
+            llmUsage: llmUsage,
+            dictationTiming: dictationTiming
         )
         return true
     }
@@ -412,7 +443,8 @@ final class HistoryService: ObservableObject {
         modelUsed: String?,
         audioFileName: String?,
         pipelineSteps: [String]?,
-        llmUsage: HistoryLLMUsage?
+        llmUsage: HistoryLLMUsage?,
+        dictationTiming: HistoryDictationTiming? = nil
     ) {
         let record = TranscriptionRecord(
             id: id,
@@ -431,6 +463,8 @@ final class HistoryService: ObservableObject {
         record.pipelineStepList = pipelineSteps ?? []
         // Set before the first save so the first synchronized content carries it.
         record.llmUsage = llmUsage
+        record.dictationStopToTranscriptSeconds = dictationTiming?.stopToTranscriptSeconds
+        record.dictationWorkflowSeconds = dictationTiming?.workflowSeconds
         record.originDeviceID = historySyncPreferences?.deviceID ?? ""
         record.originPlatformRaw = "macOS"
         record.source = .mac
@@ -440,6 +474,7 @@ final class HistoryService: ObservableObject {
         modelContext.insert(record)
         save()
         refreshRecentRecords()
+        changes.send(.upserted([id]))
     }
 
     // MARK: - Speaker transcripts
@@ -514,6 +549,7 @@ final class HistoryService: ObservableObject {
         modelContext.insert(record)
         save()
         refreshRecentRecords()
+        changes.send(.upserted([id]))
         return true
     }
 
@@ -537,6 +573,7 @@ final class HistoryService: ObservableObject {
         record.speakerWords = words
         record.speakerWordsAreFromSecondPass = wordsAreFromSecondPass ? true : nil
         save()
+        changes.send(.upserted([id]))
     }
 
     /// Stores the result of a detection run. Names given for an earlier run
@@ -557,6 +594,7 @@ final class HistoryService: ObservableObject {
         record.speakerTranscriptUpdatedAt = now
         save()
         refreshRecentRecords()
+        changes.send(.upserted([id]))
         return true
     }
 
@@ -601,6 +639,7 @@ final class HistoryService: ObservableObject {
         }
         save()
         refreshRecentRecords()
+        changes.send(.upserted([id]))
         if updatesText { emitPluginSyncEvent(for: record) }
         return true
     }
@@ -615,16 +654,145 @@ final class HistoryService: ObservableObject {
         return (try? modelContext.fetch(descriptor)) ?? []
     }
 
-    /// The record a Recorder recording was saved as with speaker detection.
+    /// The record a Recorder recording was saved as, with or without speakers.
     /// Throws when the lookup fails, so a failed fetch is not mistaken for a
     /// recording without a record.
-    func speakerRecord(forRecorderRecordingID recordingID: UUID) throws -> TranscriptionRecord? {
+    func record(forRecorderRecordingID recordingID: UUID) throws -> TranscriptionRecord? {
         var descriptor = FetchDescriptor<TranscriptionRecord>(
             predicate: #Predicate { $0.recorderRecordingID == recordingID },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
         descriptor.fetchLimit = 1
         return try modelContext.fetch(descriptor).first
+    }
+
+    // MARK: - Recorder transcripts
+
+    /// Saves a Recorder recording's transcript as a record without audio or speakers.
+    /// A recording that already has such a record gets the new text; a record with
+    /// speakers is left as it is. Returns the record's ID, or nil when nothing was saved.
+    @discardableResult
+    func saveRecorderTranscript(_ transcript: RecorderTranscript) -> UUID? {
+        let existing: TranscriptionRecord?
+        do {
+            existing = try record(forRecorderRecordingID: transcript.recordingID)
+        } catch {
+            // Without the lookup a second record for the same recording could be saved.
+            logger.error("Failed to look up the record of a recording: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        guard let texts = Self.validatedRecordTexts(
+            rawText: transcript.text,
+            finalText: transcript.text,
+            durationSeconds: transcript.durationSeconds
+        ) else { return nil }
+        guard let existing else {
+            let record = makeRecorderRecord(transcript, text: texts.finalText)
+            modelContext.insert(record)
+            save()
+            refreshRecentRecords()
+            changes.send(.upserted([record.id]))
+            return record.id
+        }
+        guard existing.speakerTranscriptState == nil, existing.rawText != texts.rawText else { return existing.id }
+        existing.rawText = texts.rawText
+        existing.finalText = texts.finalText
+        existing.renderedDocument = nil
+        existing.synchronizedStructuredDocument = nil
+        existing.wordsCount = WordCount.count(in: texts.finalText)
+        existing.language = transcript.language ?? existing.language
+        if !transcript.engineUsed.isEmpty { existing.engineUsed = transcript.engineUsed }
+        existing.modelUsed = transcript.modelUsed ?? existing.modelUsed
+        existing.contentUpdatedAt = Date()
+        save()
+        refreshRecentRecords()
+        changes.send(.upserted([existing.id]))
+        emitPluginSyncEvent(for: existing)
+        return existing.id
+    }
+
+    /// Adds records for recordings that were transcribed before the Recorder saved
+    /// to History. Recordings that have a record keep it. Returns how many were added.
+    @discardableResult
+    func importRecorderTranscripts(_ transcripts: [RecorderTranscript]) -> Int {
+        guard !transcripts.isEmpty else { return 0 }
+        let descriptor = FetchDescriptor<TranscriptionRecord>(
+            predicate: #Predicate { $0.recorderRecordingID != nil }
+        )
+        guard let existing = try? modelContext.fetch(descriptor) else {
+            logger.error("Failed to look up the records of earlier recordings")
+            return 0
+        }
+        var knownRecordingIDs = Set(existing.compactMap(\.recorderRecordingID))
+        var addedIDs = Set<UUID>()
+        for transcript in transcripts where knownRecordingIDs.insert(transcript.recordingID).inserted {
+            guard let texts = Self.validatedRecordTexts(
+                rawText: transcript.text,
+                finalText: transcript.text,
+                durationSeconds: transcript.durationSeconds
+            ) else { continue }
+            let record = makeRecorderRecord(transcript, text: texts.finalText)
+            modelContext.insert(record)
+            addedIDs.insert(record.id)
+        }
+        guard !addedIDs.isEmpty else { return 0 }
+        save()
+        refreshRecentRecords()
+        changes.send(.upserted(addedIDs))
+        return addedIDs.count
+    }
+
+    /// Marks which records of Recorder recordings can play the Recorder's file, for the
+    /// audio icon and the With Audio filter. `recordingIDs` are the recordings whose
+    /// audio the Recorder's folders hold. Records with History audio are left as they are.
+    func updateRecorderAudioAvailability(recordingIDs: Set<UUID>) {
+        let descriptor = FetchDescriptor<TranscriptionRecord>(
+            predicate: #Predicate { $0.recorderRecordingID != nil && $0.audioFileName == nil }
+        )
+        guard let records = try? modelContext.fetch(descriptor) else {
+            logger.error("Failed to look up the records of Recorder recordings")
+            return
+        }
+        var changed = false
+        for record in records {
+            let isAvailable = record.recorderRecordingID.map(recordingIDs.contains) ?? false
+            guard record.recorderAudioAvailable != isAvailable else { continue }
+            record.recorderAudioAvailable = isAvailable
+            changed = true
+        }
+        guard changed else { return }
+        // Not a content change: no `changes` event, so sync and the search index skip it.
+        save()
+        refreshRecentRecords()
+    }
+
+    func setRecorderAudioAvailable(_ isAvailable: Bool, forRecordID id: UUID) {
+        guard let record = record(withID: id), record.audioFileName == nil,
+              record.recorderAudioAvailable != isAvailable else { return }
+        record.recorderAudioAvailable = isAvailable
+        save()
+        refreshRecentRecords()
+    }
+
+    private func makeRecorderRecord(_ transcript: RecorderTranscript, text: String) -> TranscriptionRecord {
+        let record = TranscriptionRecord(
+            timestamp: transcript.recordedAt ?? Date(),
+            rawText: text,
+            finalText: text,
+            appName: transcript.title.flatMap { let s = Self.sanitize($0); return s.isEmpty ? nil : s },
+            durationSeconds: transcript.durationSeconds,
+            language: transcript.language,
+            engineUsed: transcript.engineUsed.isEmpty ? "unknown" : transcript.engineUsed,
+            modelUsed: transcript.modelUsed
+        )
+        record.originDeviceID = historySyncPreferences?.deviceID ?? ""
+        record.originPlatformRaw = "macOS"
+        record.source = .recorder
+        // The audio stays in the Recorder's folder.
+        record.historySyncAudioEligible = false
+        record.recorderRecordingID = transcript.recordingID
+        record.recorderAudioAvailable = true
+        return record
     }
 
     /// Records that have speaker names, newest first.
@@ -638,22 +806,23 @@ final class HistoryService: ObservableObject {
 
     /// Renames the speakers linked to a voice profile in every recording.
     func renameSpeakers(linkedTo profileID: UUID, to name: String) {
-        var changed = false
+        var changedIDs = Set<UUID>()
         let now = Date()
         for record in recordsWithSpeakerNames() {
             guard let original = record.speakerNames else { continue }
             var names = original
             for entry in names.entries where entry.profileID == profileID && entry.displayName != name {
                 names.setName(name, for: entry.speakerID, profileID: profileID, isSuggestion: entry.isSuggestion == true)
-                changed = true
+                changedIDs.insert(record.id)
                 // A renamed suggestion is still only a suggestion and is not synced.
                 if entry.isSuggestion != true { record.speakerNamesUpdatedAt = now }
             }
             record.speakerNames = names.stamped(against: original, at: now)
         }
-        guard changed else { return }
+        guard !changedIDs.isEmpty else { return }
         save()
         refreshRecentRecords()
+        changes.send(.upserted(changedIDs))
     }
 
     func setSpeakerName(
@@ -701,6 +870,7 @@ final class HistoryService: ObservableObject {
             throw error
         }
         refreshRecentRecords()
+        changes.send(.upserted([id]))
     }
 
     /// Removes a name a voice profile suggested and keeps that profile from
@@ -721,6 +891,7 @@ final class HistoryService: ObservableObject {
             return
         }
         refreshRecentRecords()
+        changes.send(.upserted([id]))
     }
 
     /// Speaker detection does not survive a quit; such records can be retried.
@@ -765,6 +936,7 @@ final class HistoryService: ObservableObject {
         record.contentUpdatedAt = Date()
         save()
         refreshRecentRecords()
+        changes.send(.upserted([record.id]))
         emitPluginSyncEvent(for: record)
     }
 
@@ -808,7 +980,7 @@ final class HistoryService: ObservableObject {
         modelContext.delete(record)
         save()
         refreshRecentRecords()
-        onRecordsDeleted?([id])
+        changes.send(.removed([id]))
     }
 
     func deleteRecords(_ records: [TranscriptionRecord]) {
@@ -820,7 +992,7 @@ final class HistoryService: ObservableObject {
         }
         save()
         refreshRecentRecords()
-        onRecordsDeleted?(ids)
+        if !ids.isEmpty { changes.send(.removed(Set(ids))) }
     }
 
     /// Returns false when the records could not be read, so nothing was deleted.
@@ -837,7 +1009,7 @@ final class HistoryService: ObservableObject {
             }
             save()
             refreshRecentRecords()
-            onRecordsDeleted?(ids)
+            changes.send(.cleared)
             return true
         } catch {
             logger.error("Failed to clear records: \(error.localizedDescription)")
@@ -1063,6 +1235,7 @@ final class HistoryService: ObservableObject {
             \TranscriptionRecord.processingStateRaw,
             \TranscriptionRecord.audioFileName,
             \TranscriptionRecord.remoteAudioRelativePath,
+            \TranscriptionRecord.recorderAudioAvailable,
             \TranscriptionRecord.speakerTranscriptStateRaw,
         ]
 
@@ -1070,7 +1243,7 @@ final class HistoryService: ObservableObject {
             if checksCancellation, totalCount.isMultiple(of: 500) { try Task.checkCancellation() }
             totalCount += 1
             if record.isOpenInInbox { inboxCount += 1 }
-            if record.audioFileName != nil || record.hasRemoteAudio { audioCount += 1 }
+            if record.audioFileName != nil || record.hasRemoteAudio || record.recorderAudioAvailable { audioCount += 1 }
             if record.speakerTranscriptStateRaw != nil { speakerCount += 1 }
             if record.processingState == .failed { failedCount += 1 }
 
@@ -1254,7 +1427,7 @@ final class HistoryService: ObservableObject {
         }
         save()
         refreshRecentRecords()
-        onRecordsDeleted?(ids)
+        changes.send(.removed(Set(ids)))
     }
 
     func completeInbox(_ record: TranscriptionRecord) {
@@ -1403,6 +1576,7 @@ final class HistoryService: ObservableObject {
 
     func applyUserDataSyncMutations(_ mutations: [UserDataSyncMutation]) throws {
         var deletedIDs: [UUID] = []
+        var upsertedIDs = Set<UUID>()
         for mutation in mutations {
             switch mutation {
             case .upsertHistoryContent(let content):
@@ -1412,9 +1586,10 @@ final class HistoryService: ObservableObject {
                     record.contentUpdatedAt,
                     fallback: record.timestamp
                 ) else { continue }
+                upsertedIDs.insert(content.recordID)
                 let previousContent = HistoryTranscriptionVersion.capture(record)
                 if let reset = content.alignmentResetAt,
-                   reset > (record.transcriptionAlignmentResetAt ?? .distantPast) {
+                   Self.isSyncedDate(reset, laterThan: record.transcriptionAlignmentResetAt) {
                     // Microphone-channel evidence describes the unchanged audio and survives this reset.
                     record.speakerTranscriptData = nil
                     record.speakerTranscriptStateRaw = nil
@@ -1454,6 +1629,12 @@ final class HistoryService: ObservableObject {
                     // A remote replacement has no known local version provenance.
                     // An unchanged sync echo can retain the active local source.
                     record.activeTranscriptionVersionID = nil
+                    // The dictation's times only stay where a saved original keeps its text.
+                    if !record.hasText(of: previousContent),
+                       (try? record.savedTranscriptionVersions())?.contains(where: { $0.id == record.id }) != true {
+                        record.dictationStopToTranscriptSeconds = nil
+                        record.dictationWorkflowSeconds = nil
+                    }
                 }
             case .upsertHistoryInbox(let inbox):
                 guard historySyncPreferences?.isSuppressed(inbox.recordID) != true else { continue }
@@ -1491,6 +1672,7 @@ final class HistoryService: ObservableObject {
                       transcript.isValid else { continue }
                 let record = remoteRecord(for: transcript.recordID, timestamp: transcript.updatedAt)
                 guard transcript.updatedAt >= record.speakerTranscriptUpdatedAt else { continue }
+                upsertedIDs.insert(transcript.recordID)
                 let replacedRevision = record.speakerTranscript?.revision
                 record.speakerTranscript = transcript.speakerTranscript
                 record.speakerTranscriptState = .ready
@@ -1503,6 +1685,7 @@ final class HistoryService: ObservableObject {
                       speakers.isValid else { continue }
                 let record = remoteRecord(for: speakers.recordID, timestamp: speakers.updatedAt)
                 applySynchronizedSpeakerNames(speakers, to: record)
+                upsertedIDs.insert(speakers.recordID)
             case .deleteHistory(let recordID):
                 if let record = record(withID: recordID) {
                     deleteAudioFile(for: record)
@@ -1519,7 +1702,10 @@ final class HistoryService: ObservableObject {
         }
         try modelContext.save()
         refreshRecentRecords()
-        if !deletedIDs.isEmpty { onRecordsDeleted?(deletedIDs) }
+        // A record changed and deleted in one batch is only reported as removed.
+        upsertedIDs.subtract(deletedIDs)
+        if !upsertedIDs.isEmpty { changes.send(.upserted(upsertedIDs)) }
+        if !deletedIDs.isEmpty { changes.send(.removed(Set(deletedIDs))) }
     }
 
     /// Names another device gave. Names for another transcript than the
@@ -1694,6 +1880,17 @@ final class HistoryService: ObservableObject {
         return record
     }
 
+    /// Sync files keep dates to the millisecond and round them, so this
+    /// Mac's own change reads back up to half a millisecond later than it
+    /// happened. Taken for another device's newer choice of version, it threw
+    /// away the word timing and speakers of the version just chosen. At the
+    /// files' precision both are the same moment.
+    static func isSyncedDate(_ synced: Date, laterThan local: Date?) -> Bool {
+        guard let local else { return true }
+        return (synced.timeIntervalSinceReferenceDate * 1_000).rounded()
+            > (local.timeIntervalSinceReferenceDate * 1_000).rounded()
+    }
+
     private func synchronizedTimestamp(_ value: Date, fallback: Date) -> Date {
         value.timeIntervalSince1970 > 0 ? value : fallback
     }
@@ -1751,7 +1948,9 @@ final class HistoryService: ObservableObject {
         case .inbox:
             predicate = #Predicate { $0.inboxStateRaw == openInboxState }
         case .withAudio:
-            predicate = #Predicate { $0.audioFileName != nil || $0.remoteAudioRelativePath != nil }
+            predicate = #Predicate {
+                $0.audioFileName != nil || $0.remoteAudioRelativePath != nil || $0.recorderAudioAvailable
+            }
         case .withSpeakers:
             predicate = #Predicate { $0.speakerTranscriptStateRaw != nil }
         case .failed:
@@ -1942,6 +2141,9 @@ final class HistoryService: ObservableObject {
             var edited = HistoryTranscriptionVersion.capture(record, provenance: source)
             edited.id = UUID()
             edited.createdAt = record.contentUpdatedAt
+            // The source run's times did not produce the edited text.
+            edited.engineSeconds = nil
+            edited.workflowSeconds = nil
             versions.append(edited)
         }
         try onSpeakerNamesWillChange?(record)
@@ -1965,6 +2167,7 @@ final class HistoryService: ObservableObject {
             throw error
         }
         refreshRecentRecords()
+        changes.send(.upserted([record.id]))
     }
 
     func discardTranscriptionVersion(_ id: UUID, in record: TranscriptionRecord) throws {
@@ -2055,6 +2258,7 @@ final class HistoryService: ObservableObject {
             DemoEntry(dayOffset: 6, hourOffset: 15, rawText: "Check the server logs for the memory leak. It seems to happen after about two hours of continuous use.", finalText: "Check the server logs for the memory leak. It seems to happen after about two hours of continuous use.", appName: "Terminal", bundleId: "com.apple.Terminal", appURL: nil, duration: 7.8, language: "en", engine: "parakeet"),
         ]
 
+        var seededIDs = Set<UUID>()
         for entry in entries {
             let dayStart = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -entry.dayOffset, to: now)!)
             let timestamp = calendar.date(byAdding: .hour, value: entry.hourOffset, to: dayStart)!
@@ -2071,10 +2275,12 @@ final class HistoryService: ObservableObject {
                 engineUsed: entry.engine
             )
             modelContext.insert(record)
+            seededIDs.insert(record.id)
         }
 
         save()
         refreshRecentRecords()
+        changes.send(.upserted(seededIDs))
     }
     #endif
 }

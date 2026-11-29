@@ -169,7 +169,7 @@ Highlights from 1.8.0 to 1.8.2. Full details are in the
 - **Dictionary** - Terms improve cloud recognition accuracy. Corrections fix common transcription mistakes automatically. Auto-learns high-confidence local single-word manual corrections, while broader rewrites and deletions are skipped. Includes importable term packs and vocabulary import from Wispr Flow, Handy, and compatible CSV files
 - **Localized term packs** - Built-in term pack names and descriptions are localized in English and German
 - **Snippets** - Text shortcuts with trigger/replacement. Supports placeholders like `{{DATE}}`, `{{TIME}}`, and `{{CLIPBOARD}}`
-- **History** - Searchable transcription history with inline editing, correction detection, app context tracking, timeline grouping, device grouping, filters, bulk delete, multi-select export, auto-retention, and a standalone window accessible from the tray menu
+- **History** - Searchable transcription history with inline editing, correction detection, app context tracking, timeline grouping, device grouping, filters, bulk delete, multi-select export, auto-retention, and a standalone window accessible from the tray menu. Transcripts of Recorder recordings are saved to History too
 
 ### Premium
 
@@ -229,7 +229,7 @@ Installed builds can switch channels in `Settings -> About` via the `Update Chan
 ## Quick Start
 
 1. Install TypeWhisper from Homebrew or the latest DMG.
-2. Open Settings and grant Microphone plus Accessibility access (System Settings > Privacy & Security > Accessibility, named Device Control and Data Access on macOS 27 and later).
+2. Open Settings and grant Microphone access. Accessibility access (System Settings > Privacy & Security > Accessibility, named Device Control and Data Access on macOS 27 and later) is optional: it lets TypeWhisper paste into other apps and use Fn or modifier-only shortcuts. Without it, the text is copied to the clipboard for you to paste with ⌘V.
 3. Pick an engine and, if needed, download a local model.
 4. Trigger the global hotkey and complete your first dictation.
 
@@ -862,13 +862,13 @@ Each successful retranscription keeps the `recording_id`, assigns a new `complet
 
 `recorded_at` is when the recording started and `duration_seconds` its length; both are absent when the audio file does not tell. `calendar_event` is present for recordings started from the calendar, with `title`, `start` and `end` in Unix seconds, `location`, `organizer` and `attendees`.
 
-Recordings with speaker detection carry `speaker_state` (`pending`, `ready` or `failed`) and, once speakers were found, `speakers` and `speaker_segments` in the shape `GET /v1/history` uses. `is_me` marks the speaker heard on the microphone, the user of this Mac; its `name` is the localized name for yourself until you rename it. The speakers come from the recording's History record, so renaming a speaker there shows up in the next response. A recording transcribed again keeps its History record and the speakers found for it.
+Recordings with speaker detection carry `speaker_state` (`pending`, `ready` or `failed`) and, once speakers were found, `speakers` and `speaker_segments` in the shape `GET /v1/history` uses. `is_me` marks the user of this Mac, the same speakers History shows as yours: the speaker heard on the microphone and any speaker named as you (the localized name for yourself, or your own name once you renamed the microphone speaker). A name a voice profile only suggested does not set `is_me`. The microphone speaker's `name` is the localized name for yourself until you rename it. The speakers come from the recording's History record, so renaming a speaker there shows up in the next response. A recording transcribed again keeps its History record and the speakers found for it.
 
 Completion receipts are saved alongside recordings as `<audio filename>.transcript-ready.json`. A separate `<audio filename>.recording-id.json` preserves the recording ID if the receipt is damaged, so retranscription can repair it without changing the ID. Both files are committed with the transcript and removed when the recording is deleted in TypeWhisper. Existing recordings become available here after their next successful transcription. Recordings without a saved transcript are omitted. The endpoint uses the same API token as the other private routes.
 
 The Plugin SDK emits **`recorderTranscriptReady`** after the transcript and receipt have been saved. When the recording gets speaker detection, the event waits until detection has finished and carries `speaker_state` and the speakers, so it arrives later than the transcript files; the next recording is transcribed meanwhile. If TypeWhisper quits before detection finishes, the event is not sent. It does not emit the dictation `transcriptionCompleted` event or run Recorder Workflows. Event delivery is best effort while TypeWhisper and the plugin are running; use the API to catch up on missed completions.
 
-In **Webhook Notifications**, enable **Also send completed Recorder transcripts** for each destination that should receive this event. The JSON body has the same fields as an entry above. Webhook retries keep the same `completion_id`.
+In **Webhook Notifications**, enable **Also send completed Recorder transcripts** for each destination that should receive this event. To keep dictations away from a destination, set **Send webhook for** to **No dictations**. The JSON body has the same fields as an entry above. Webhook retries keep the same `completion_id`.
 
 In **Script Runner**, enable **Also run for completed Recorder transcripts** for each export command. Both options default to off, including for existing configurations, and operate independently of dictation rule/workflow filters. Recorder scripts receive the saved original through stdin and these environment variables:
 
@@ -881,8 +881,29 @@ In **Script Runner**, enable **Also run for completed Recorder transcripts** for
 | `TYPEWHISPER_AUDIO_FILE` | Audio file path |
 | `TYPEWHISPER_TRANSCRIPT_FILE` | Plain-text transcript path |
 | `TYPEWHISPER_MARKDOWN_FILE` | Markdown path, when available; otherwise unset |
+| `TYPEWHISPER_MEETING_TITLE` | Calendar event title |
+| `TYPEWHISPER_MEETING_START` | Event start in whole Unix seconds |
+| `TYPEWHISPER_MEETING_END` | Event end in whole Unix seconds |
+| `TYPEWHISPER_MEETING_ATTENDEES` | Attendees, one per line: the name, or the email address when the calendar has none |
+
+The `TYPEWHISPER_MEETING_*` variables come from `calendar_event` above and are set only for recordings started from the calendar. For all other recordings they stay unset, so a script can tell the two apart. Start and end have no decimal places, so `date -r "$TYPEWHISPER_MEETING_START" +%H:%M` works.
 
 Recorder scripts export the original transcript independently; stdout is ignored and may be empty. A nonzero exit status is logged as a failure. The existing five-second script timeout applies, so enqueue longer processing in a separate worker. Ordinary dictation scripts continue to transform text through stdout.
+
+Files from the Watch Folder reach webhooks too. In **Webhook Notifications**, enable **Also send file transcripts** for each destination that should receive them; files transcribed in File Transcription follow from TypeWhisper 1.9. The option defaults to off and operates independently of workflow filters. The webhook can arrive before the transcript file exists, so read the text from the body rather than from `output_file`. The JSON body has these fields:
+
+| Field | Value |
+| --- | --- |
+| `source` | `watch-folder` or `file-transcription` |
+| `completion_id` | UUID for this delivery; retries keep it |
+| `completed_at` | Completion time in Unix seconds |
+| `text` | Transcript text from the engine; plugins that change the saved file do not change it |
+| `source_file`, `source_file_name` | Path and name of the transcribed file, when known |
+| `output_file`, `output_format` | Where the transcript is saved and its format, when it is saved |
+| `engine`, `model`, `language` | Engine, model and detected language, when known |
+| `segments` | Timed segments with `text`, `start`, `end` and, after speaker detection, `speaker` |
+
+Dictation webhooks carry `"source": "dictation"`, so one endpoint can tell all three kinds apart.
 
 ## CLI Tool
 
@@ -986,7 +1007,7 @@ Workflows let you configure transcription, transformation, and automation behavi
 - **github.com** - English cleanup workflow that matches in any browser
 - **docs.google.com** - German dictation workflow that translates to English
 
-Create workflows in Settings > Workflows. Choose a template, then use Automatic to enable app, website, hotkey, or any combination of those trigger components. Always stays the global fallback, and Manual keeps the workflow palette-only. Hotkey workflows choose whether the shortcut starts dictation or processes the current selection/clipboard through the same insertion path as the Workflow Palette. Spoken language can be left on full auto-detect, fixed to one exact language, or restricted to a shortlist of likely languages for better detection accuracy. Website patterns support subdomain matching - e.g. `google.com` also matches `docs.google.com`.
+Create workflows in Settings > Workflows. Choose a template, then use Automatic to enable app, website, hotkey, or any combination of those trigger components. Always stays the global fallback, and Manual keeps the workflow palette-only. Hotkey workflows choose whether the shortcut starts dictation or processes the current selection/clipboard through the same insertion path as the Workflow Palette. With nothing selected, the shortcut opens the Workflow Palette with the clipboard text under "Text from the clipboard" and runs the workflow only after you press Return, so clipboard contents never reach a provider without a look first. Spoken language can be left on full auto-detect, fixed to one exact language, or restricted to a shortlist of likely languages for better detection accuracy. Website patterns support subdomain matching - e.g. `google.com` also matches `docs.google.com`.
 
 LLM Prompt workflows inherit the ordered global LLM fallback list shown at the top of Settings > Workflows. TypeWhisper moves to the next provider/model when an inherited attempt is unavailable, cannot restore, is rate-limited, hits a network or API error, or returns no text. Selecting a provider inside a workflow disables that fallback behavior for the workflow and makes one strict provider call instead.
 

@@ -384,10 +384,21 @@ final class DictationViewModel: ObservableObject {
             }
         }
     }
-    @Published var microphoneBoostEnabled: Bool {
+    @Published var microphoneGainMode: MicrophoneGainMode {
         didSet {
-            Self.persistMicrophoneBoostEnabled(microphoneBoostEnabled)
-            applyEffectiveMicrophoneBoostToAudioService()
+            Self.persistMicrophoneGainMode(microphoneGainMode)
+            applyEffectiveMicrophoneGainToAudioServices()
+        }
+    }
+    @Published var microphoneManualGainDB: Double {
+        didSet {
+            // Assigning inside didSet does not run the observer again, so continue below.
+            let clamped = MicrophoneGainSetting.clampedGainDB(microphoneManualGainDB)
+            if clamped != microphoneManualGainDB {
+                microphoneManualGainDB = clamped
+            }
+            Self.persistMicrophoneManualGainDB(microphoneManualGainDB)
+            applyEffectiveMicrophoneGainToAudioServices()
         }
     }
     @Published var spokenFeedbackEnabled: Bool {
@@ -430,6 +441,7 @@ final class DictationViewModel: ObservableObject {
     var undoLastDictationHotkeyLabel: String { Self.loadHotkeyLabel(for: .undoLastDictation) }
     var restoreRawTranscriptHotkeyLabel: String { Self.loadHotkeyLabel(for: .restoreRawTranscript) }
     var correctLastDictationHotkeyLabel: String { Self.loadHotkeyLabel(for: .correctLastDictation) }
+    var askHistoryHotkeyLabel: String { Self.loadHotkeyLabel(for: .askHistory) }
     @Published var activeRuleName: String?
     @Published var activeRuleReasonLabel: String?
     @Published var activeRuleExplanation: String?
@@ -804,28 +816,33 @@ final class DictationViewModel: ObservableObject {
             Self.defaultTranscriptionDeadline(forAudioDuration: duration)
         }
         self.primaryTranscriptionRunner = primaryTranscriptionRunner ?? { [modelManager] samples, languageSelection, task, engineOverrideId, cloudModelOverride, prompt, dictionaryTermHints, normalizeNumbers in
-            try await modelManager.transcribe(
-                audioSamples: samples,
-                languageSelection: languageSelection,
-                task: task,
-                engineOverrideId: engineOverrideId,
-                cloudModelOverride: cloudModelOverride,
-                prompt: prompt,
-                dictionaryTermHints: dictionaryTermHints,
-                normalizeNumbers: normalizeNumbers
-            )
+            // Dictated text has no speaker labels, so engines leave out the diarization they bill for.
+            try await PluginSpeakerLabels.$areRequested.withValue(false) {
+                try await modelManager.transcribe(
+                    audioSamples: samples,
+                    languageSelection: languageSelection,
+                    task: task,
+                    engineOverrideId: engineOverrideId,
+                    cloudModelOverride: cloudModelOverride,
+                    prompt: prompt,
+                    dictionaryTermHints: dictionaryTermHints,
+                    normalizeNumbers: normalizeNumbers
+                )
+            }
         }
         self.recoveryFallbackRunner = recoveryFallbackRunner ?? { [modelManager] samples, languageSelection, task, configuration, prompt, dictionaryTermHints, normalizeNumbers in
-            try await modelManager.transcribe(
-                audioSamples: samples,
-                languageSelection: languageSelection,
-                task: task,
-                engineOverrideId: configuration.engineId,
-                cloudModelOverride: configuration.modelId,
-                prompt: prompt,
-                dictionaryTermHints: dictionaryTermHints,
-                normalizeNumbers: normalizeNumbers
-            )
+            try await PluginSpeakerLabels.$areRequested.withValue(false) {
+                try await modelManager.transcribe(
+                    audioSamples: samples,
+                    languageSelection: languageSelection,
+                    task: task,
+                    engineOverrideId: configuration.engineId,
+                    cloudModelOverride: configuration.modelId,
+                    prompt: prompt,
+                    dictionaryTermHints: dictionaryTermHints,
+                    normalizeNumbers: normalizeNumbers
+                )
+            }
         }
         self.postProcessingPipeline = PostProcessingPipeline(
             snippetService: snippetService,
@@ -847,7 +864,8 @@ final class DictationViewModel: ObservableObject {
             },
             bufferedDurationProvider: { [weak audioRecordingService] in
                 audioRecordingService?.totalBufferDuration ?? 0
-            }
+            },
+            requestsSpeakerLabels: false
         )
         self.silenceEndpointMonitor = DictationSilenceEndpointMonitor { [weak audioRecordingService] offset in
             audioRecordingService?.getBufferDelta(since: offset) ?? ([], offset)
@@ -888,7 +906,8 @@ final class DictationViewModel: ObservableObject {
         self.mediaPauseEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.mediaPauseEnabled)
         self.transcribeShortQuietClipsAggressively = Self.loadTranscribeShortQuietClipsAggressively()
         self.cancellationBehavior = Self.loadCancellationBehavior()
-        self.microphoneBoostEnabled = Self.loadMicrophoneBoostEnabled()
+        self.microphoneGainMode = Self.loadMicrophoneGainMode()
+        self.microphoneManualGainDB = Self.loadMicrophoneManualGainDB()
         self.spokenFeedbackEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.spokenFeedbackEnabled)
         self.toggleSilenceStopEnabled = Self.loadToggleSilenceStopEnabled()
         self.toggleSilenceStopDuration = Self.loadToggleSilenceStopDuration()
@@ -904,7 +923,7 @@ final class DictationViewModel: ObservableObject {
             .flatMap { NotchIndicatorDisplay(rawValue: $0) } ?? .activeScreen
         self.overlayPosition = UserDefaults.standard.string(forKey: UserDefaultsKeys.overlayPosition)
             .flatMap { OverlayPosition(rawValue: $0) } ?? .bottom
-        audioRecordingService.microphoneBoostEnabled = microphoneBoostEnabled
+        applyEffectiveMicrophoneGainToAudioServices()
 
         setupBindings()
 
@@ -1086,12 +1105,31 @@ final class DictationViewModel: ObservableObject {
         defaults.set(behavior.rawValue, forKey: UserDefaultsKeys.cancellationBehavior)
     }
 
-    nonisolated static func loadMicrophoneBoostEnabled(defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: UserDefaultsKeys.microphoneBoostEnabled) as? Bool ?? false
+    /// Reads the gain mode, migrating the former Whisper Mode toggle when no mode is stored.
+    nonisolated static func loadMicrophoneGainMode(defaults: UserDefaults = .standard) -> MicrophoneGainMode {
+        if let mode = defaults.string(forKey: UserDefaultsKeys.microphoneGainMode)
+            .flatMap(MicrophoneGainMode.init(rawValue:)) {
+            return mode
+        }
+        let legacyBoostEnabled = defaults.object(forKey: UserDefaultsKeys.microphoneBoostEnabled) as? Bool ?? false
+        return legacyBoostEnabled ? .automatic : .off
     }
 
-    nonisolated static func persistMicrophoneBoostEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
-        defaults.set(enabled, forKey: UserDefaultsKeys.microphoneBoostEnabled)
+    /// Also writes the former Whisper Mode toggle, so older builds and backups keep working.
+    nonisolated static func persistMicrophoneGainMode(_ mode: MicrophoneGainMode, defaults: UserDefaults = .standard) {
+        defaults.set(mode.rawValue, forKey: UserDefaultsKeys.microphoneGainMode)
+        defaults.set(mode == .automatic, forKey: UserDefaultsKeys.microphoneBoostEnabled)
+    }
+
+    nonisolated static func loadMicrophoneManualGainDB(defaults: UserDefaults = .standard) -> Double {
+        guard let value = defaults.object(forKey: UserDefaultsKeys.microphoneManualGainDB) as? Double else {
+            return MicrophoneGainSetting.defaultManualGainDB
+        }
+        return MicrophoneGainSetting.clampedGainDB(value)
+    }
+
+    nonisolated static func persistMicrophoneManualGainDB(_ gainDB: Double, defaults: UserDefaults = .standard) {
+        defaults.set(MicrophoneGainSetting.clampedGainDB(gainDB), forKey: UserDefaultsKeys.microphoneManualGainDB)
     }
 
     nonisolated static func loadToggleSilenceStopEnabled(defaults: UserDefaults = .standard) -> Bool {
@@ -1189,16 +1227,19 @@ final class DictationViewModel: ObservableObject {
 
     /// Rechecks permissions, e.g. when the user returns from System Settings.
     func refreshInputPermissions() { settingsHandler.pollPermissionStatus() }
+#endif
 
-    private func showManualPasteFeedback() {
+    /// - Parameter leadingMessage: Shown before the paste hint, e.g. a post-processing failure.
+    private func showManualPasteFeedback(leadingMessage: String? = nil) {
         showNotchFeedback(
-            message: AppStoreInputAccess.manualPasteMessage,
+            message: [leadingMessage, TextInsertionService.manualPasteMessage]
+                .compactMap { $0 }
+                .joined(separator: " "),
             icon: "doc.on.clipboard.fill",
             duration: 4.0,
-            action: AppStoreInputAccess.isAutoPasteEnabled ? .openSettings(.home) : nil
+            action: TextInsertionService.canEnableAutomaticPaste ? .openSettings(.home) : nil
         )
     }
-#endif
 
     // MARK: - HTTP API
 
@@ -1207,7 +1248,11 @@ final class DictationViewModel: ObservableObject {
     }
 
     var canStartAPIRecording: Bool {
-        HistoryRetranscriptionActivity.recordID == nil && (state == .idle || canReplaceUndeliveredTranscriptOffer)
+        // A queued hotkey start runs first, even after the reset has already set the state to
+        // idle, so an API start cannot drop it and its workflow.
+        HistoryRetranscriptionActivity.recordID == nil
+            && pendingHotkeyDictationStart == nil
+            && (state == .idle || canReplaceUndeliveredTranscriptOffer || canDismissActionFeedback)
     }
 
     /// The Insert offer stays up for a while, so a new dictation replaces it, as the dictation
@@ -1246,8 +1291,13 @@ final class DictationViewModel: ObservableObject {
     }
 
     func apiStartRecording(forcedWorkflowId: UUID? = nil) -> UUID {
-        if canReplaceUndeliveredTranscriptOffer {
+        // A new API dictation replaces a passive feedback banner, such as "No speech
+        // recognized", as the dictation hotkey does (#1959).
+        if canReplaceUndeliveredTranscriptOffer || canDismissActionFeedback {
             indicatorFeedbackLifetime.finishImmediately()
+            if state == .inserting {
+                resetDictationState()
+            }
         }
         let sessionID = UUID()
         startRecording(
@@ -1409,6 +1459,8 @@ final class DictationViewModel: ObservableObject {
         let audioSamples: [Float]?
         let pipelineSteps: [String]?
         let llmUsage: HistoryLLMUsage?
+        /// Stop to transcript and the Workflow's time, which History shows with the entry.
+        let timing: HistoryDictationTiming?
         /// Set when `.transcriptionCompleted` went out before persistence, so it is emitted once.
         var completionEventEmitted = false
     }
@@ -1533,6 +1585,7 @@ final class DictationViewModel: ObservableObject {
                 audioFileName: historyAudioFileName,
                 pipelineSteps: dictation.pipelineSteps,
                 llmUsage: dictation.llmUsage,
+                dictationTiming: dictation.timing,
                 capturedInClearGeneration: dictation.historyClearGeneration
             )
         }
@@ -1603,6 +1656,12 @@ final class DictationViewModel: ObservableObject {
             usesBluetoothInput: recordingUsesBluetoothInput,
             restoresSystemAudio: recordingRestoresSystemAudio
         )
+    }
+
+    /// The stop policy of a stop that transcribes the recording. Key stops add the release
+    /// tail; API and silence stops do not, since nobody spoke right up to them.
+    nonisolated static func finalizingStopPolicy(capturesReleaseTail: Bool) -> AudioRecordingService.StopPolicy {
+        .finalizeShortSpeech(releaseTail: capturesReleaseTail ? .hotkeyStop : nil)
     }
 
     static func bluetoothStopBehavior(
@@ -1846,7 +1905,8 @@ final class DictationViewModel: ObservableObject {
                 self.pendingHotkeyStartTask = nil
                 return
             }
-            self.stopDictation()
+            // The user lets go of (or presses) the shortcut right after the last word.
+            self.stopDictation(capturesReleaseTail: true)
         }
 
         hotkeyService.onWorkflowDictationStart = { [weak self] workflowId, requestTimestamp in
@@ -1866,7 +1926,7 @@ final class DictationViewModel: ObservableObject {
             guard let self, self.activeDictationSessionID == sessionID,
                   self.state == .recording else { return }
             self.hotkeyService.cancelDictation()
-            self.stopDictation(submitRequested: true)
+            self.stopDictation(submitRequested: true, capturesReleaseTail: true)
         }
 
         hotkeyService.onCancelPressed = { [weak self] in
@@ -2200,7 +2260,7 @@ final class DictationViewModel: ObservableObject {
         dictationLatencyTraces[sessionID]?.inputTransport = audioDeviceService
             .recordingInputTransportName(for: resolvedInputSelection)
         let initialForcedWorkflow = forcedWorkflow(for: forcedWorkflowId)
-        audioRecordingService.microphoneBoostEnabled = microphoneBoostEnabled(for: initialForcedWorkflow)
+        audioRecordingService.microphoneGain = microphoneGain(for: initialForcedWorkflow)
         let selectedInputUsesBluetooth = resolvedInputSelection.usesBluetoothTransport
         audioRecordingService.configureInputSelection(
             deviceID: resolvedInputSelection.deviceID,
@@ -2485,7 +2545,7 @@ final class DictationViewModel: ObservableObject {
         beginTargetAppAccessibilityObservationIfNeeded(
             bundleIdentifier: activeApp.bundleId
         )
-        applyEffectiveMicrophoneBoostToAudioService()
+        applyEffectiveMicrophoneGainToAudioServices()
         if selectedInputUsesBluetooth {
             // The asynchronous Bluetooth start only returns after the current
             // engine generation has produced a confirmed ready stream.
@@ -2695,13 +2755,6 @@ final class DictationViewModel: ObservableObject {
         return settingsViewModel.selectedTask
     }
 
-    private var effectiveTranslationTarget: String? {
-        if settingsViewModel.translationEnabled {
-            return settingsViewModel.translationTargetLanguage
-        }
-        return nil
-    }
-
     private var effectiveEngineOverrideId: String? {
         DictationTranscriptionOverrideResolver.engineId(for: matchedWorkflow)
     }
@@ -2710,8 +2763,8 @@ final class DictationViewModel: ObservableObject {
         DictationTranscriptionOverrideResolver.modelId(for: matchedWorkflow)
     }
 
-    private var effectiveMicrophoneBoostEnabled: Bool {
-        microphoneBoostEnabled(for: matchedWorkflow)
+    private var effectiveMicrophoneGain: MicrophoneGainSetting {
+        microphoneGain(for: matchedWorkflow)
     }
 
     private var effectiveRuleName: String? {
@@ -2882,8 +2935,7 @@ final class DictationViewModel: ObservableObject {
     }
 
     private var requiresVisiblePostProcessingPhase: Bool {
-        effectiveTranslationTarget != nil
-            || matchedWorkflow?.isManuallyRunnable == true
+        matchedWorkflow?.isManuallyRunnable == true
             || effectiveOutputFormat != nil
             || effectiveActionPluginId != nil
             || !PluginManager.shared.postProcessors.isEmpty
@@ -2911,27 +2963,67 @@ final class DictationViewModel: ObservableObject {
     }
 
     private func ensureSubmitKeySuppressionAvailable() -> Bool {
-        guard effectiveAutoEnterMode == .duringDictation, !hotkeyService.canSuppressExternalKeyEvents else { return true }
-        let message = AccessibilityPermissionPane.text(
-            legacy: localizedAppText(
-                "Enter submission is unavailable. Check Accessibility access and restart TypeWhisper, or choose another Enter option.",
-                de: "Absenden mit Enter ist nicht verfügbar. Prüfe die Bedienungshilfen und starte TypeWhisper neu oder wähle eine andere Enter-Option."
-            ),
-            deviceControl: localizedAppText(
-                "Enter submission is unavailable. Check the Device Control and Data Access permission and restart TypeWhisper, or choose another Enter option.",
-                de: "Absenden mit Enter ist nicht verfügbar. Prüfe die Berechtigung „Gerätesteuerung und Datenzugriff“ und starte TypeWhisper neu oder wähle eine andere Enter-Option.",
-                ja: "Enter キーで送信できません。「デバイスの制御とデータへのアクセス」の権限を確認して TypeWhisper を再起動するか、別の Enter オプションを選択してください。",
-                zh: "无法使用 Enter 发送。请检查“设备控制和数据访问”权限并重启 TypeWhisper，或选择其他 Enter 选项。"
-            )
-        )
+        guard effectiveAutoEnterMode == .duringDictation,
+              var reason = hotkeyService.keySuppressionUnavailableReason else { return true }
+        if reason.isEventTapFailure {
+            // The watchdog would re-arm or replace the tap within two seconds anyway.
+            hotkeyService.recoverEventTapNow()
+            guard let remainingReason = hotkeyService.keySuppressionUnavailableReason else {
+                logger.info("Enter submission: event tap recovered before rejecting the recording, reason=\(reason.rawValue, privacy: .public)")
+                return true
+            }
+            reason = remainingReason
+        }
+        logger.warning("Enter submission unavailable, ending the recording: reason=\(reason.rawValue, privacy: .public)")
+        let message = Self.submitKeySuppressionUnavailableMessage(for: reason)
         abortActiveRecordingImmediately(sessionMessage: message)
-        showError(message, category: "recording")
+        showError(message, category: "recording", code: reason.rawValue)
         return false
+    }
+
+    static func submitKeySuppressionUnavailableMessage(for reason: HotkeyService.KeySuppressionUnavailableReason) -> String {
+        switch reason {
+        case .accessibilityNotGranted:
+            return AccessibilityPermissionPane.text(
+                legacy: localizedAppText(
+                    "Enter submission is unavailable. Check Accessibility access and restart TypeWhisper, or choose another Enter option.",
+                    de: "Absenden mit Enter ist nicht verfügbar. Prüfe die Bedienungshilfen und starte TypeWhisper neu oder wähle eine andere Enter-Option."
+                ),
+                deviceControl: localizedAppText(
+                    "Enter submission is unavailable. Check the Device Control and Data Access permission and restart TypeWhisper, or choose another Enter option.",
+                    de: "Absenden mit Enter ist nicht verfügbar. Prüfe die Berechtigung „Gerätesteuerung und Datenzugriff“ und starte TypeWhisper neu oder wähle eine andere Enter-Option.",
+                    ja: "Enter キーで送信できません。「デバイスの制御とデータへのアクセス」の権限を確認して TypeWhisper を再起動するか、別の Enter オプションを選択してください。",
+                    zh: "无法使用 Enter 发送。请检查“设备控制和数据访问”权限并重启 TypeWhisper，或选择其他 Enter 选项。"
+                )
+            )
+        case .secureInput:
+            return localizedAppText(
+                "Enter submission is unavailable while Secure Input is on, for example in a password field. Leave that field or choose another Enter option.",
+                de: "Absenden mit Enter ist nicht verfügbar, solange die sichere Eingabe aktiv ist, etwa in einem Passwortfeld. Verlasse das Feld oder wähle eine andere Enter-Option.",
+                ja: "セキュア入力が有効な間 (パスワードフィールドなど) は Enter キーで送信できません。そのフィールドから移動するか、別の Enter オプションを選択してください。",
+                zh: "“安全输入”启用期间（例如在密码栏中）无法使用 Enter 发送。请离开该输入栏，或选择其他 Enter 选项。",
+                es: "El envío con Intro no está disponible mientras la entrada segura está activa, por ejemplo en un campo de contraseña. Sal de ese campo o elige otra opción de Intro."
+            )
+        case .eventTapUnavailable, .eventTapDisabled, .listenOnlyEventTap:
+            return localizedAppText(
+                "Enter submission is unavailable because TypeWhisper can't intercept keys right now. Try again in a moment or choose another Enter option.",
+                de: "Absenden mit Enter ist nicht verfügbar, weil TypeWhisper Tasten gerade nicht abfangen kann. Versuche es gleich noch einmal oder wähle eine andere Enter-Option.",
+                ja: "TypeWhisper が現在キー入力を捕捉できないため、Enter キーで送信できません。しばらくしてからもう一度試すか、別の Enter オプションを選択してください。",
+                zh: "TypeWhisper 目前无法拦截按键，因此无法使用 Enter 发送。请稍后重试，或选择其他 Enter 选项。",
+                es: "El envío con Intro no está disponible porque TypeWhisper no puede interceptar teclas en este momento. Vuelve a intentarlo en un momento o elige otra opción de Intro."
+            )
+        }
     }
 
     /// `stoppedAfterSilence` marks the silence stop of a toggle dictation, which takes the same
     /// path as a second press of the shortcut and only announces its own reason.
-    private func stopDictation(submitRequested: Bool = false, stoppedAfterSilence: Bool = false) {
+    /// `capturesReleaseTail` keeps recording for a moment after a key stop, so the end of the
+    /// last word still in the input is not cut off (#1896).
+    private func stopDictation(
+        submitRequested: Bool = false,
+        stoppedAfterSilence: Bool = false,
+        capturesReleaseTail: Bool = false
+    ) {
         if state == .processing, recordingStartTask != nil, !isStopInFlight {
             cancelCurrentOperation()
             return
@@ -2960,7 +3052,9 @@ final class DictationViewModel: ObservableObject {
         markActiveDictationSessionProcessingIfNeeded()
         // A push-to-talk recording interrupted by other keys is discarded without
         // transcription; its discard banner is announced instead.
-        if pendingPushToTalkDiscardMessage == nil {
+        // After a key stop the microphone still records the release tail, so a spoken
+        // announcement would end up in the recording. It follows once capture ends.
+        if pendingPushToTalkDiscardMessage == nil, !capturesReleaseTail {
             if stoppedAfterSilence {
                 accessibilityAnnouncementService.announceRecordingStoppedAfterSilence()
             } else {
@@ -2971,12 +3065,17 @@ final class DictationViewModel: ObservableObject {
             guard let self else { return }
             await finalizeStopDictation(
                 submitRequested: submitRequested,
-                hiddenLiveSessionWasDeferred: hiddenLiveSessionWasDeferred
+                hiddenLiveSessionWasDeferred: hiddenLiveSessionWasDeferred,
+                capturesReleaseTail: capturesReleaseTail
             )
         }
     }
 
-    private func finalizeStopDictation(submitRequested: Bool, hiddenLiveSessionWasDeferred: Bool) async {
+    private func finalizeStopDictation(
+        submitRequested: Bool,
+        hiddenLiveSessionWasDeferred: Bool,
+        capturesReleaseTail: Bool
+    ) async {
         var didStartTranscriptionTask = false
         defer {
             if Task.isCancelled {
@@ -3029,15 +3128,19 @@ final class DictationViewModel: ObservableObject {
         let streamingPreviewWasHidden = lastStreamingPreviewHidden || hiddenLiveSessionWasDeferred
         lastStreamingPreviewHidden = false
         stopRecordingTimer()
-        let previewText = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stopPolicy = AudioRecordingService.StopPolicy.finalizeShortSpeech()
+        let stopPolicy = Self.finalizingStopPolicy(capturesReleaseTail: capturesReleaseTail)
         var samples = await audioRecordingService.stopRecording(
             policy: stopPolicy,
             bluetoothBehavior: bluetoothStopBehavior
         )
+        // Taken after the release tail, so a last word the preview shows during it is kept.
+        let previewText = partialText.trimmingCharacters(in: .whitespacesAndNewlines)
         let recordingUsedBluetoothInput = recordingUsesBluetoothInput
         restoreRecordingSideEffects()
         guard !Task.isCancelled else { return }
+        if capturesReleaseTail {
+            accessibilityAnnouncementService.announceRecordingStopped()
+        }
         logger.info("Stop timing: stopRecording done elapsedMs=\(stopElapsedMs(), privacy: .public), previewTextLength=\(previewText.count, privacy: .public)")
         let recordingIsDigitalSilence = !samples.isEmpty && isDigitalSilence(samples)
         let liveSessionResultBeforePreviewFallback: TranscriptionResult?
@@ -3116,9 +3219,10 @@ final class DictationViewModel: ObservableObject {
             transcribeShortQuietClipsAggressively: transcribeShortQuietClipsAggressively
         )
         let graceApplied = audioRecordingService.lastStopGraceCaptureApplied
+        let releaseTail = audioRecordingService.lastStopReleaseTail
 
         logger.info(
-            "Stop finalized: rawDuration=\(String(format: "%.3f", rawDuration), privacy: .public)s, bufferedSamples=\(samples.count), peakLevel=\(String(format: "%.4f", peakLevel), privacy: .public), hasPreviewText=\(hasPreviewText, privacy: .public), previewTextLength=\(previewText.count, privacy: .public), hasConfirmedText=\(hasConfirmedText, privacy: .public), stopPolicy=\(stopPolicy.logDescription, privacy: .public), graceApplied=\(graceApplied, privacy: .public), decision=\(decision.logDescription, privacy: .public)"
+            "Stop finalized: rawDuration=\(String(format: "%.3f", rawDuration), privacy: .public)s, bufferedSamples=\(samples.count), peakLevel=\(String(format: "%.4f", peakLevel), privacy: .public), hasPreviewText=\(hasPreviewText, privacy: .public), previewTextLength=\(previewText.count, privacy: .public), hasConfirmedText=\(hasConfirmedText, privacy: .public), stopPolicy=\(stopPolicy.logDescription, privacy: .public), graceApplied=\(graceApplied, privacy: .public), releaseTail=\(releaseTail.logDescription, privacy: .public), decision=\(decision.logDescription, privacy: .public)"
         )
 
         if decision != .transcribe {
@@ -3234,7 +3338,6 @@ final class DictationViewModel: ObservableObject {
                 let task = effectiveTask
                 let engineOverride = effectiveEngineOverrideId
                 let cloudModelOverride = effectiveCloudModelOverride
-                let translationTarget = effectiveTranslationTarget
                 let primaryEngineId = engineOverride ?? modelManager.selectedProviderId
                 let dictionaryProviderId = primaryEngineId
 
@@ -3322,7 +3425,6 @@ final class DictationViewModel: ObservableObject {
                 // whether the model ran rather than whether a handler exists.
                 let modelPostProcessingRan = OSAllocatedUnfairLock(initialState: false)
                 let llmHandler = buildLLMHandler(
-                    translationTarget: translationTarget,
                     detectedLanguage: result.detectedLanguage,
                     configuredLanguage: language,
                     resolvedOutputFormat: resolvedOutputFormat,
@@ -3400,6 +3502,10 @@ final class DictationViewModel: ObservableObject {
                     trace.postProcessingDoneUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
                     trace.llmPostProcessing = modelPostProcessingRan.withLock { $0 }
                 }
+                // The same measurements as the "Dictation latency" log line, kept with the entry.
+                let dictationTiming = sessionID
+                    .flatMap { dictationLatencyTraces[$0] }
+                    .map(HistoryDictationTiming.init(trace:))
                 let transcriptionID = sessionID ?? UUID()
                 let completionTimestamp = Date()
                 recentTranscriptionStore.recordTranscription(
@@ -3413,6 +3519,7 @@ final class DictationViewModel: ObservableObject {
                 partialText = ""
                 var insertedTextForCorrectionTracking: String?
                 var undeliveredTranscript: UndeliveredTranscript?
+                var copiedForManualPaste = false
                 let makeUndeliveredTranscript = { (reason: UndeliveredTranscript.Reason, outputFormat: String?) in
                     UndeliveredTranscript(
                         text: text,
@@ -3572,11 +3679,7 @@ final class DictationViewModel: ObservableObject {
                                 "Text insertion paste could not be verified; continuing with clipboard paste fallback. reason=\(reason.rawValue, privacy: .public), app=\(activeApp.bundleId ?? "nil", privacy: .public)"
                             )
                         }
-#if APPSTORE
-                        if insertionResult == .copiedToClipboard {
-                            showManualPasteFeedback()
-                        }
-#endif
+                        copiedForManualPaste = insertionResult == .copiedToClipboard
                         if insertionResult?.missedTextField == true {
                             undeliveredTranscript = makeUndeliveredTranscript(.noTextField, resolvedOutputFormat)
                         } else {
@@ -3599,11 +3702,14 @@ final class DictationViewModel: ObservableObject {
                             modelId: transcription.modelId
                         )
                         logger.info("Stop timing: text inserted elapsedMs=\(stopElapsedMs(), privacy: .public)")
-                        EventBus.shared.emit(.textInserted(TextInsertedPayload(
-                            text: insertionText,
-                            appName: activeApp.name,
-                            bundleIdentifier: activeApp.bundleId
-                        )))
+                        // Text left on the clipboard is not inserted until the user pastes it.
+                        if !copiedForManualPaste {
+                            EventBus.shared.emit(.textInserted(TextInsertedPayload(
+                                text: insertionText,
+                                appName: activeApp.name,
+                                bundleIdentifier: activeApp.bundleId
+                            )))
+                        }
                         // Action-plugin runs never insert text and are out of scope for
                         // undo/restore (issue #999). A snapshot is only recorded when the
                         // insertion is verifiable: formatted output may transform the
@@ -3618,12 +3724,8 @@ final class DictationViewModel: ObservableObject {
                             switch insertionResult {
                             case .insertedViaAccessibility, .pasted(.verified):
                                 insertionIsVerifiable = true
-                            case .pasted(.unverified), .pasted(.notAwaited):
+                            case .pasted(.unverified), .pasted(.notAwaited), .copiedToClipboard:
                                 insertionIsVerifiable = false
-#if APPSTORE
-                            case .copiedToClipboard:
-                                insertionIsVerifiable = false
-#endif
                             }
                         } else {
                             insertionIsVerifiable = true
@@ -3671,20 +3773,42 @@ final class DictationViewModel: ObservableObject {
                 lastTranscriptionLanguage = detectedLang
 
                 if postProcessingFallback != nil {
-                    let fallbackMessage = localizedAppText(
-                        "AI post-processing failed — raw transcription inserted",
-                        de: "KI-Nachbearbeitung fehlgeschlagen – Rohtext eingefügt",
-                        ja: "AI後処理に失敗しました — 未処理の文字起こしを挿入しました"
-                    )
-                    showNotchFeedback(
-                        message: fallbackMessage,
-                        icon: "exclamationmark.triangle.fill",
-                        duration: 4.0
-                    )
+                    let fallbackMessage = copiedForManualPaste
+                        ? localizedAppText(
+                            "AI post-processing failed. Raw transcription copied to the clipboard.",
+                            de: "KI-Nachbearbeitung fehlgeschlagen. Rohtext in die Zwischenablage kopiert.",
+                            ja: "AI後処理に失敗しました。未処理の文字起こしをクリップボードにコピーしました。",
+                            zh: "AI 后处理失败。已将原始转录复制到剪贴板。",
+                            es: "Falló el posprocesamiento con IA. Se copió la transcripción sin procesar al portapapeles."
+                        )
+                        : localizedAppText(
+                            "AI post-processing failed — raw transcription inserted",
+                            de: "KI-Nachbearbeitung fehlgeschlagen, Rohtext eingefügt",
+                            ja: "AI後処理に失敗しました — 未処理の文字起こしを挿入しました"
+                        )
+                    // Without Accessibility, the paste hint below replaces this banner.
+                    if !copiedForManualPaste {
+                        showNotchFeedback(
+                            message: fallbackMessage,
+                            icon: "exclamationmark.triangle.fill",
+                            duration: 4.0
+                        )
+                    }
                     // The text was delivered, so this stays a warning banner (the failure is
                     // already in the Error Log above), but the menu bar keeps it with a way to
                     // the LLM fallbacks on the Workflows page.
                     lastDictationError = ErrorSummary(message: fallbackMessage, settingsTab: .workflows)
+                }
+                // Shown after the fallback warning so the ⌘V hint stays visible, and names
+                // the post-processing failure, whose own banner is skipped above.
+                if copiedForManualPaste {
+                    showManualPasteFeedback(leadingMessage: postProcessingFallback == nil ? nil : localizedAppText(
+                        "AI post-processing failed.",
+                        de: "KI-Nachbearbeitung fehlgeschlagen.",
+                        ja: "AI後処理に失敗しました。",
+                        zh: "AI 后处理失败。",
+                        es: "Falló el posprocesamiento con IA."
+                    ))
                 }
                 // Shown last so it is not replaced: the transcript still needs a text field.
                 if let undeliveredTranscript {
@@ -3712,13 +3836,16 @@ final class DictationViewModel: ObservableObject {
                         historyClearGeneration: historyService.clearGeneration,
                         audioSamples: audioSamplesForHistory,
                         pipelineSteps: pipelineSteps.isEmpty ? nil : pipelineSteps,
-                        llmUsage: llmUsage.usage
+                        llmUsage: llmUsage.usage,
+                        timing: dictationTiming
                     ),
                     pendingURLResolution: activeApp.url == nil ? pendingURLResolution : nil
                 )
 
                 state = .inserting
-                if actionFeedbackMessage != nil {
+                // A hotkey press queued during transcription starts now instead of waiting for
+                // the feedback to expire, as it does when it arrives while feedback is shown.
+                if actionFeedbackMessage != nil, pendingHotkeyDictationStart == nil {
                     startActionFeedbackLifetime(duration: actionDisplayDuration)
                 } else {
                     scheduleInsertingReset(after: .seconds(1.5))
@@ -4374,7 +4501,7 @@ final class DictationViewModel: ObservableObject {
         activeRuleName = match?.workflow.name
         activeRuleReasonLabel = match?.kind.label
         activeRuleExplanation = match.map { workflowExplanation(for: $0, activeApp: activeApp) }
-        applyEffectiveMicrophoneBoostToAudioService()
+        applyEffectiveMicrophoneGainToAudioServices()
         prewarmWorkflowLLMIfNeeded()
     }
 
@@ -4394,12 +4521,21 @@ final class DictationViewModel: ObservableObject {
         return workflowService.workflows.first { $0.id == id && $0.isEnabled }
     }
 
-    private func microphoneBoostEnabled(for workflow: Workflow?) -> Bool {
-        return workflow?.behavior.microphoneBoostOverride ?? microphoneBoostEnabled
+    private func microphoneGain(for workflow: Workflow?) -> MicrophoneGainSetting {
+        MicrophoneGainSetting(
+            mode: workflow?.behavior.microphoneGainOverride ?? microphoneGainMode,
+            manualGainDB: microphoneManualGainDB
+        )
     }
 
-    private func applyEffectiveMicrophoneBoostToAudioService() {
-        audioRecordingService.microphoneBoostEnabled = effectiveMicrophoneBoostEnabled
+    /// Dictation follows the matched workflow; the microphone test in Settings shows the
+    /// global setting so the slider can be tuned against the live level.
+    private func applyEffectiveMicrophoneGainToAudioServices() {
+        audioRecordingService.microphoneGain = effectiveMicrophoneGain
+        audioDeviceService.previewMicrophoneGain = MicrophoneGainSetting(
+            mode: microphoneGainMode,
+            manualGainDB: microphoneManualGainDB
+        )
     }
 
     /// Starts the live streaming handler with the currently effective workflow/global params
@@ -4657,6 +4793,10 @@ final class DictationViewModel: ObservableObject {
         // An offer expiring mid-paste would return to idle and let a new dictation start
         // before this paste lands. The result feedback starts a new lifetime.
         indicatorFeedbackLifetime.cancel()
+        // A reset queued for a pending hotkey press would start that dictation mid-paste;
+        // the Insert task starts it once the paste lands.
+        insertingResetTask?.cancel()
+        insertingResetTask = nil
 
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -4707,12 +4847,10 @@ final class DictationViewModel: ObservableObject {
             // A dictation started in the meantime owns the indicator.
             guard !startQueuedDictationAfterUndeliveredTranscriptInsertion(),
                   state == .idle || state == .inserting else { return }
-#if APPSTORE
             if result == .copiedToClipboard {
                 showManualPasteFeedback()
                 return
             }
-#endif
             if result.missedTextField {
                 showUndeliveredTranscriptFeedback(transcript.with(reason: .noTextField))
             } else if result.hasUnverifiableUnchangedField {
@@ -4731,11 +4869,14 @@ final class DictationViewModel: ObservableObject {
         activeApp: (name: String?, bundleId: String?, url: String?)
     ) {
         lastSuccessfulDictationInsertion = transcript.completion
-        EventBus.shared.emit(.textInserted(TextInsertedPayload(
-            text: insertedText,
-            appName: activeApp.name,
-            bundleIdentifier: activeApp.bundleId
-        )))
+        // Text left on the clipboard is not inserted until the user pastes it.
+        if result != .copiedToClipboard {
+            EventBus.shared.emit(.textInserted(TextInsertedPayload(
+                text: insertedText,
+                appName: activeApp.name,
+                bundleIdentifier: activeApp.bundleId
+            )))
+        }
         // As after a dictation, Undo needs unformatted text whose insertion was verified.
         let insertionIsVerifiable = result == .insertedViaAccessibility || result == .pasted(verification: .verified)
         if transcript.outputFormat == nil, insertionIsVerifiable {
@@ -5006,7 +5147,7 @@ final class DictationViewModel: ObservableObject {
         case .manualOverride:
             base = localizedAppText(
                 "This workflow was manually triggered via its keyboard shortcut.",
-                de: "Dieser Workflow wurde manuell ueber seine Tastenkombination ausgeloest.",
+                de: "Dieser Workflow wurde manuell über seine Tastenkombination ausgelöst.",
                 ja: "このワークフローはキーボードショートカットで手動実行されました。"
             )
         }
@@ -5021,10 +5162,9 @@ final class DictationViewModel: ObservableObject {
 
     // MARK: - Shared Helpers
 
-    /// Builds an LLM handler for the post-processing pipeline.
-    /// Priority: workflow > translation > nil.
+    /// Builds the workflow handler for the post-processing pipeline, or nil when no
+    /// matched workflow processes the text.
     private func buildLLMHandler(
-        translationTarget: String?,
         detectedLanguage: String?,
         configuredLanguage: String?,
         resolvedOutputFormat: String?,
@@ -5032,54 +5172,17 @@ final class DictationViewModel: ObservableObject {
         stopTimingStart: CFAbsoluteTime? = nil,
         modelPostProcessingRan: OSAllocatedUnfairLock<Bool>? = nil
     ) -> ((String) async throws -> String)? {
-        if let workflowHandler = buildWorkflowTextProcessingHandler(
-            translationTarget: translationTarget,
+        buildWorkflowTextProcessingHandler(
             detectedLanguage: detectedLanguage,
             configuredLanguage: configuredLanguage,
             resolvedOutputFormat: resolvedOutputFormat,
             incrementalPostProcessing: incrementalPostProcessing,
             stopTimingStart: stopTimingStart,
             modelPostProcessingRan: modelPostProcessingRan
-        ) {
-            return workflowHandler
-        }
-
-        #if canImport(Translation)
-        if let targetCode = translationTarget {
-            if #available(macOS 15, *), let ts = translationService as? TranslationService {
-                let sourceRaw = detectedLanguage ?? configuredLanguage
-                let sourceNormalized = TranslationService.normalizedLanguageIdentifier(from: sourceRaw)
-                if let sourceRaw {
-                    if let sourceNormalized {
-                        if sourceRaw.caseInsensitiveCompare(sourceNormalized) != .orderedSame {
-                            logger.info("Translation source normalized \(sourceRaw, privacy: .public) -> \(sourceNormalized, privacy: .public)")
-                        }
-                    } else {
-                        logger.warning("Translation source language \(sourceRaw, privacy: .public) invalid, using auto source")
-                    }
-                }
-                let sourceLanguage = sourceNormalized.map { Locale.Language(identifier: $0) }
-                return { text in
-                    guard let targetNormalized = TranslationService.normalizedLanguageIdentifier(from: targetCode) else {
-                        logger.error("Translation target language invalid: \(targetCode, privacy: .public)")
-                        return text
-                    }
-                    modelPostProcessingRan?.withLock { $0 = true }
-                    if targetCode.caseInsensitiveCompare(targetNormalized) != .orderedSame {
-                        logger.info("Translation target normalized \(targetCode, privacy: .public) -> \(targetNormalized, privacy: .public)")
-                    }
-                    let target = Locale.Language(identifier: targetNormalized)
-                    return try await ts.translate(text: text, to: target, source: sourceLanguage)
-                }
-            }
-        }
-        #endif
-
-        return nil
+        )
     }
 
     private func buildWorkflowTextProcessingHandler(
-        translationTarget: String?,
         detectedLanguage: String?,
         configuredLanguage: String?,
         resolvedOutputFormat: String?,
@@ -5093,7 +5196,6 @@ final class DictationViewModel: ObservableObject {
         let workflowService = workflowService
         guard workflowProcessor.canProcess(
             workflow: workflow,
-            fallbackTranslationTarget: translationTarget,
             detectedLanguage: detectedLanguage,
             configuredLanguage: configuredLanguage,
             resolvedOutputFormat: resolvedOutputFormat
@@ -5104,7 +5206,6 @@ final class DictationViewModel: ObservableObject {
         let segmentedRequest = workflow.usesSegmentedPostProcessing
             ? workflowProcessor.segmentedPromptRequest(
                 workflow: workflow,
-                fallbackTranslationTarget: translationTarget,
                 detectedLanguage: detectedLanguage,
                 configuredLanguage: configuredLanguage,
                 resolvedOutputFormat: resolvedOutputFormat
@@ -5115,7 +5216,6 @@ final class DictationViewModel: ObservableObject {
             ? nil
             : workflowProcessor.segmentedPromptRequest(
                 workflow: workflow,
-                fallbackTranslationTarget: translationTarget,
                 detectedLanguage: nil,
                 configuredLanguage: configuredLanguage,
                 resolvedOutputFormat: resolvedOutputFormat
@@ -5124,7 +5224,7 @@ final class DictationViewModel: ObservableObject {
         let screenContextTask = workflow.usesScreenContext ? self.screenContextTask : nil
 
         return { text in
-            if workflowService.shouldSkipAIProcessingForShortDictation(text: text) {
+            if workflowService.shouldSkipAIProcessingForShortDictation(text: text, workflow: workflow) {
                 incrementalPostProcessing?.cancel()
                 logger.info("Skipping workflow AI processing for short dictation")
                 return text
@@ -5137,7 +5237,6 @@ final class DictationViewModel: ObservableObject {
                 return try await workflowProcessor.process(
                     workflow: workflow,
                     text: text,
-                    fallbackTranslationTarget: translationTarget,
                     detectedLanguage: detectedLanguage,
                     configuredLanguage: configuredLanguage,
                     resolvedOutputFormat: resolvedOutputFormat,
@@ -5145,23 +5244,31 @@ final class DictationViewModel: ObservableObject {
                 )
             }
 
-            let llmStart = CFAbsoluteTimeGetCurrent()
-            let outcome = try await WorkflowSegmentedPostProcessor(policy: segmentationPolicy).process(
+            return try await workflowProcessor.withAppleTranslateFallback(
+                workflow: workflow,
                 text: text,
-                incrementalSession: incrementalPostProcessing,
-                incrementalRequest: incrementalRequest,
-                segmentProcessor: { segment in
-                    try await workflowProcessor.process(request: segmentedRequest, text: segment)
-                },
-                // Same request `process(workflow:)` builds for this workflow and text.
-                wholeTextProcessor: {
-                    try await workflowProcessor.process(request: segmentedRequest, text: text)
-                }
-            )
-            let llmMs = String(format: "%.0f", (CFAbsoluteTimeGetCurrent() - llmStart) * 1000)
-            let elapsedMs = stopTimingStart.map { String(format: "%.0f", (CFAbsoluteTimeGetCurrent() - $0) * 1000) } ?? "n/a"
-            logger.info("Stop timing: segmented workflow LLM done elapsedMs=\(elapsedMs, privacy: .public), llmMs=\(llmMs, privacy: .public), \(outcome.report.logDescription, privacy: .public)")
-            return outcome.text
+                fallbackTranslationTarget: nil,
+                detectedLanguage: detectedLanguage,
+                configuredLanguage: configuredLanguage
+            ) {
+                let llmStart = CFAbsoluteTimeGetCurrent()
+                let outcome = try await WorkflowSegmentedPostProcessor(policy: segmentationPolicy).process(
+                    text: text,
+                    incrementalSession: incrementalPostProcessing,
+                    incrementalRequest: incrementalRequest,
+                    segmentProcessor: { segment in
+                        try await workflowProcessor.process(request: segmentedRequest, text: segment)
+                    },
+                    // Same request `process(workflow:)` builds for this workflow and text.
+                    wholeTextProcessor: {
+                        try await workflowProcessor.process(request: segmentedRequest, text: text)
+                    }
+                )
+                let llmMs = String(format: "%.0f", (CFAbsoluteTimeGetCurrent() - llmStart) * 1000)
+                let elapsedMs = stopTimingStart.map { String(format: "%.0f", (CFAbsoluteTimeGetCurrent() - $0) * 1000) } ?? "n/a"
+                logger.info("Stop timing: segmented workflow LLM done elapsedMs=\(elapsedMs, privacy: .public), llmMs=\(llmMs, privacy: .public), \(outcome.report.logDescription, privacy: .public)")
+                return outcome.text
+            }
         }
     }
 
@@ -5231,7 +5338,6 @@ final class DictationViewModel: ObservableObject {
         let configuredLanguage = languageSelection.requestedLanguage
         guard let request = workflowTextProcessingService.segmentedPromptRequest(
             workflow: workflow,
-            fallbackTranslationTarget: effectiveTranslationTarget,
             detectedLanguage: nil,
             configuredLanguage: configuredLanguage,
             resolvedOutputFormat: outputFormat
@@ -5684,6 +5790,7 @@ final class DictationViewModel: ObservableObject {
         duration: TimeInterval = 2.5,
         isError: Bool = false,
         errorCategory: String = "general",
+        errorCode: String? = nil,
         action: ActionFeedbackAction? = nil
     ) {
         actionFeedbackMessage = message
@@ -5696,7 +5803,7 @@ final class DictationViewModel: ObservableObject {
         state = .inserting
 
         if isError {
-            errorLogService.addEntry(message: message, category: errorCategory)
+            errorLogService.addEntry(message: message, category: errorCategory, code: errorCode)
             // Every error banner, not only those from showError, stays visible in the menu bar.
             lastDictationError = ErrorSummary(message: message, settingsTab: action?.settingsTab)
         }
@@ -5783,6 +5890,7 @@ final class DictationViewModel: ObservableObject {
         duration: TimeInterval,
         isError: Bool = false,
         errorCategory: String = "general",
+        errorCode: String? = nil,
         recoveryPreservation: DictationRecoveryPreservationResult,
         fallbackAction: ActionFeedbackAction? = nil
     ) {
@@ -5793,6 +5901,7 @@ final class DictationViewModel: ObservableObject {
                 duration: duration,
                 isError: isError,
                 errorCategory: errorCategory,
+                errorCode: errorCode,
                 action: fallbackAction
             )
             return
@@ -5805,6 +5914,7 @@ final class DictationViewModel: ObservableObject {
             duration: 12.0,
             isError: isError,
             errorCategory: errorCategory,
+            errorCode: errorCode,
             action: .openDictationRecovery
         )
     }
@@ -5817,9 +5927,11 @@ final class DictationViewModel: ObservableObject {
         lastDictationError = nil
     }
 
+    /// `code` is a privacy-safe reason for support diagnostics, written to the error log only.
     private func showError(
         _ message: String,
         category: String = "general",
+        code: String? = nil,
         recoveryPreservation: DictationRecoveryPreservationResult? = nil,
         settingsTab: SettingsTab? = nil
     ) {
@@ -5838,6 +5950,7 @@ final class DictationViewModel: ObservableObject {
                 duration: duration,
                 isError: true,
                 errorCategory: category,
+                errorCode: code,
                 recoveryPreservation: recoveryPreservation,
                 fallbackAction: settingsAction
             )
@@ -5848,6 +5961,7 @@ final class DictationViewModel: ObservableObject {
                 duration: duration,
                 isError: true,
                 errorCategory: category,
+                errorCode: code,
                 action: settingsAction
             )
         }

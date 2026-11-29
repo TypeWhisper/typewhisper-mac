@@ -169,30 +169,30 @@
         }
       }
     },
-    "Auto streams while you dictate, so the live preview and the final text come from one realtime session, and falls back to batch REST. With active dictionary terms, the final text comes from batch REST, so dictations with a live preview are billed for both. REST only avoids realtime concurrency limits and bills the batch rate.": {
+    "Auto streams while you dictate and falls back to batch REST. REST only avoids realtime concurrency limits and bills the batch rate.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch streamt bereits während des Diktats, sodass Live-Vorschau und Endtext aus einer Echtzeit-Sitzung stammen, und wechselt bei Fehlern zu Batch-REST. Mit aktiven Wörterbuchbegriffen kommt der Endtext von Batch-REST, sodass Diktate mit Live-Vorschau doppelt abgerechnet werden. Nur REST vermeidet Echtzeit-Parallelitätslimits und wird zum Batch-Tarif abgerechnet."
+            "value": "Automatisch streamt bereits während des Diktats und wechselt bei Fehlern zu Batch-REST. Nur REST vermeidet Echtzeit-Parallelitätslimits und wird zum Batch-Tarif abgerechnet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto transmite mientras dictas, de modo que la vista previa en vivo y el texto final salen de una sola sesión en tiempo real, y recurre a REST por lotes si falla. Con términos del diccionario activos, el texto final viene de REST por lotes, por lo que los dictados con vista previa en vivo se facturan dos veces. Solo REST evita los límites de simultaneidad en tiempo real y se factura con la tarifa por lotes."
+            "value": "Auto transmite mientras dictas y recurre a REST por lotes si falla. Solo REST evita los límites de simultaneidad en tiempo real y se factura con la tarifa por lotes."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動モードでは音声入力中にストリーミングするため、ライブプレビューと最終テキストが同じリアルタイムセッションから得られます。失敗時はバッチRESTに切り替えます。辞書の用語が有効な場合、最終テキストはバッチRESTで作成されるため、ライブプレビュー付きの音声入力は二重に課金されます。RESTのみではリアルタイムの同時実行制限を回避し、バッチ料金で課金されます。"
+            "value": "自動モードでは音声入力中にストリーミングし、失敗時はバッチRESTに切り替えます。RESTのみではリアルタイムの同時実行制限を回避し、バッチ料金で課金されます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动模式在听写时即进行流式传输，因此实时预览和最终文本来自同一个实时会话，失败时回退到批量 REST。启用词典术语时，最终文本由批量 REST 生成，因此带实时预览的听写会被计费两次。仅 REST 模式可避免实时并发限制，并按批量费率计费。"
+            "value": "自动模式在听写时进行流式传输，失败时回退到批量 REST。仅 REST 模式可避免实时并发限制，并按批量费率计费。"
           }
         }
       }
@@ -309,30 +309,30 @@
         }
       }
     },
-    "REST only (Batch Scribe v2)": {
+    "REST only (Batch)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur REST (Batch Scribe v2)"
+            "value": "Nur REST (Batch)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo REST (Scribe v2 por lotes)"
+            "value": "Solo REST (por lotes)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "RESTのみ（バッチScribe v2）"
+            "value": "RESTのみ（バッチ）"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅 REST（批量 Scribe v2）"
+            "value": "仅 REST（批量）"
           }
         }
       }
@@ -538,7 +538,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie „Automatisch“ oder die maximale Anzahl der Sprecher (1–32). Gilt nur für die REST-Transkription."
+            "value": "Wähle „Automatisch“ oder die maximale Anzahl der Sprecher (1–32). Gilt nur für die REST-Transkription."
           }
         },
         "es": {
@@ -645,30 +645,114 @@
         }
       }
     },
-    "Sends active TypeWhisper dictionary terms to ElevenLabs as recognition keyterms. ElevenLabs adds a 20% keyterm surcharge.": {
+    "Sends up to 1,000 active dictionary terms to ElevenLabs as keyterms. Keyterms cost 20% extra. With more than 100 keyterms, each request is billed for at least 20 seconds of audio.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sendet aktive TypeWhisper-Wörterbucheinträge als Erkennungsschlüsselbegriffe an ElevenLabs. ElevenLabs berechnet für Schlüsselbegriffe einen Aufschlag von 20 %."
+            "value": "Sendet bis zu 1.000 aktive Wörterbuchbegriffe als Schlüsselbegriffe an ElevenLabs. Schlüsselbegriffe kosten 20 % Aufschlag. Bei mehr als 100 Schlüsselbegriffen wird jede Anfrage mit mindestens 20 Sekunden Audio abgerechnet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envía los términos activos del diccionario de TypeWhisper a ElevenLabs como términos clave de reconocimiento. ElevenLabs aplica un recargo del 20 % por los términos clave."
+            "value": "Envía hasta 1000 términos activos del diccionario a ElevenLabs como términos clave. Los términos clave cuestan un 20 % más. Con más de 100 términos clave, cada solicitud se factura como mínimo por 20 segundos de audio."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "有効なTypeWhisper辞書用語を認識キータームとしてElevenLabsに送信します。ElevenLabsではキータームに20%の追加料金がかかります。"
+            "value": "有効な辞書の用語を最大1,000件、キータームとしてElevenLabsに送信します。キータームには20%の追加料金がかかります。キータームが100件を超えると、各リクエストは最低20秒分の音声として課金されます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将启用的 TypeWhisper 词典术语作为识别关键词发送给 ElevenLabs。ElevenLabs 会对关键词提示加收 20% 的费用。"
+            "value": "最多将 1,000 个启用的词典术语作为关键词发送给 ElevenLabs。关键词会加收 20% 的费用。关键词超过 100 个时，每个请求至少按 20 秒音频计费。"
+          }
+        }
+      }
+    },
+    "Sends up to 10,000 active dictionary terms to %@. Up to 100 terms with 1,000 characters in total go as keyterms, the rest as a keyterm library, which the model only consults when it hears a likely match. The final text comes straight from %@, without a second batch upload. Batch REST is only billed when the live session fails or cannot start. Keyterms cost 20% extra.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendet bis zu 10.000 aktive Wörterbuchbegriffe an %@. Bis zu 100 Begriffe mit zusammen 1.000 Zeichen gehen als Schlüsselbegriffe mit, der Rest als Schlüsselbegriff-Bibliothek, die das Modell nur heranzieht, wenn es einen passenden Begriff zu hören glaubt. Der Endtext kommt direkt von %@, ohne zweiten Batch-Upload. Batch-REST wird nur abgerechnet, wenn die Live-Sitzung fehlschlägt oder nicht starten kann. Schlüsselbegriffe kosten 20 % Aufschlag."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía hasta 10 000 términos activos del diccionario a %@. Hasta 100 términos con 1000 caracteres en total van como términos clave y el resto como biblioteca de términos clave, que el modelo solo consulta cuando oye una coincidencia probable. El texto final viene directamente de %@, sin una segunda subida por lotes. REST por lotes solo se factura si la sesión en vivo falla o no puede iniciarse. Los términos clave cuestan un 20 % más."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効な辞書の用語を最大10,000件、%@に送信します。合計1,000文字以内で最大100件の用語はキータームとして、残りはキータームライブラリとして送信されます。モデルはライブラリを、一致しそうな語が聞こえたときにだけ参照します。最終テキストは%@から直接得られ、バッチへの再アップロードは行われません。バッチRESTが課金されるのは、ライブセッションが失敗した場合や開始できない場合のみです。キータームには20%の追加料金がかかります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多将 10,000 个启用的词典术语发送给 %@。总字符数不超过 1,000 的最多 100 个术语作为关键词发送，其余作为关键词库发送，模型只有在听到可能匹配的词时才会参考关键词库。最终文本直接来自 %@，不会再次上传进行批量转写。只有实时会话失败或无法启动时，才会产生批量 REST 费用。关键词会加收 20% 的费用。"
+          }
+        }
+      }
+    },
+    "REST only (Batch) sends up to 1,000 terms as keyterms instead of a keyterm library, but shows no live preview from ElevenLabs. There, each request with more than 100 keyterms is billed for at least 20 seconds of audio.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Nur REST (Batch)“ sendet bis zu 1.000 Begriffe als Schlüsselbegriffe statt als Schlüsselbegriff-Bibliothek, zeigt aber keine Live-Vorschau von ElevenLabs. Dort wird jede Anfrage mit mehr als 100 Schlüsselbegriffen mit mindestens 20 Sekunden Audio abgerechnet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Solo REST (por lotes)» envía hasta 1000 términos como términos clave en lugar de una biblioteca de términos clave, pero no muestra la vista previa en vivo de ElevenLabs. Allí, cada solicitud con más de 100 términos clave se factura como mínimo por 20 segundos de audio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「RESTのみ（バッチ）」は最大1,000件の用語をキータームライブラリではなくキータームとして送信しますが、ElevenLabsのライブプレビューは表示されません。このモードでは、キータームが100件を超える各リクエストは最低20秒分の音声として課金されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“仅 REST（批量）”最多将 1,000 个术语作为关键词而不是关键词库发送，但不显示 ElevenLabs 的实时预览。在该模式下，关键词超过 100 个的每个请求至少按 20 秒音频计费。"
+          }
+        }
+      }
+    },
+    "With keyterms, %@ only shows the live preview: after you stop, batch REST transcribes the recording again for the final text, so both are billed and the text takes longer to appear. Without keyterms, the final text comes straight from %@. If batch REST fails, the realtime text without keyterms is used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Schlüsselbegriffen zeigt %@ nur die Live-Vorschau: Nach dem Stopp transkribiert Batch-REST die Aufnahme erneut für den Endtext. Dadurch wird beides abgerechnet, und der Text erscheint später. Ohne Schlüsselbegriffe kommt der Endtext direkt von %@. Schlägt Batch-REST fehl, wird der Echtzeittext ohne Schlüsselbegriffe verwendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con términos clave, %@ solo muestra la vista previa en vivo: al detener, REST por lotes vuelve a transcribir la grabación para el texto final, así que se facturan ambos y el texto tarda más en aparecer. Sin términos clave, el texto final viene directamente de %@. Si REST por lotes falla, se usa el texto en tiempo real sin términos clave."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キータームを使うと、%@はライブプレビューのみを表示します。停止後にバッチRESTが録音全体をもう一度文字起こしして最終テキストを作成するため、両方が課金され、テキストの表示にも時間がかかります。キータームなしでは、最終テキストは%@から直接得られます。バッチRESTが失敗した場合は、キータームなしのリアルタイムテキストが使われます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用关键词时，%@ 仅显示实时预览：停止后，批量 REST 会重新转写整段录音以生成最终文本，因此两者都会计费，文本也会更晚出现。不使用关键词时，最终文本直接来自 %@。如果批量 REST 失败，则使用不含关键词的实时文本。"
           }
         }
       }
@@ -781,6 +865,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "针对临床音频优化，价格与 Scribe v2 相同。仅支持批处理，不支持实时流式转写。"
+          }
+        }
+      }
+    },
+    "In Auto mode, dictations stream with %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Modus Automatisch streamen Diktate mit %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo Auto, los dictados se transmiten con %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動モードでは、音声入力を%@でストリーミングします。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在自动模式下，听写使用 %@ 进行流式传输。"
+          }
+        }
+      }
+    },
+    "Mixed languages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemischte Sprachen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idiomas mezclados"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複数言語の混在"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混合语言"
+          }
+        }
+      }
+    },
+    "For dictations that switch languages within a sentence. Applies to Scribe v3 Live in Auto mode, not to batch REST.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Diktate, die innerhalb eines Satzes die Sprache wechseln. Gilt für Scribe v3 Live im Modus Automatisch, nicht für Batch-REST."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para dictados que cambian de idioma dentro de una frase. Se aplica a Scribe v3 Live en modo Auto, no a REST por lotes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文の途中で言語が切り替わる音声入力向けです。自動モードのScribe v3 Liveに適用され、バッチRESTには適用されません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适用于在一句话中切换语言的听写。在自动模式下作用于 Scribe v3 Live，不适用于批量 REST。"
           }
         }
       }

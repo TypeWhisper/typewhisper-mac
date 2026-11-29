@@ -87,6 +87,144 @@ final class RecorderTranscriptionBufferTests: XCTestCase {
     }
 }
 
+final class RecorderTranscriptionResamplerTests: XCTestCase {
+    /// A microphone in 512-frame IO buffers at 48 kHz lost 0.4 % of its samples,
+    /// so its own-speech ranges drifted 14 seconds an hour from the recording.
+    func testKeepsTimeAcrossBuffersThatDontDivideEvenly() throws {
+        for (sampleRate, frames) in [(48_000.0, 512), (44_100.0, 512), (48_000.0, 4096)] {
+            let format = try XCTUnwrap(AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: sampleRate,
+                channels: 1,
+                interleaved: false
+            ))
+            let resampler = try XCTUnwrap(RecorderTranscriptionResampler(inputFormat: format, sampleRate: 16_000))
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+            buffer.frameLength = AVAudioFrameCount(frames)
+            let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+            var phase = 0.0
+            var inputFrames = 0
+            var outputFrames = 0
+            while Double(inputFrames) < sampleRate * 60 {
+                for index in 0..<frames {
+                    channel[index] = Float(sin(phase)) * 0.3
+                    phase += 2 * .pi * 440 / sampleRate
+                }
+                outputFrames += resampler.convert(buffer).count
+                inputFrames += frames
+            }
+
+            // Only the converter's filter delay of a few frames is missing.
+            let expected = Double(inputFrames) * 16_000 / sampleRate
+            XCTAssertEqual(Double(outputFrames), expected, accuracy: 32, "\(sampleRate) Hz, \(frames)-frame buffers")
+        }
+    }
+}
+
+final class RecorderLiveEchoTests: XCTestCase {
+    private let sampleRate = 16_000.0
+
+    /// Bursts of uneven length from `start`, like words, as a tone `delay` seconds late.
+    private func speech(duration: TimeInterval, from start: TimeInterval, every gap: TimeInterval, level: Float, delay: TimeInterval = 0) -> [Float] {
+        let lengths = [0.21, 0.35, 0.18, 0.42, 0.27, 0.5, 0.24, 0.31]
+        var words: [ClosedRange<TimeInterval>] = []
+        var time = start
+        var index = 0
+        while time < duration {
+            let length = lengths[index % lengths.count]
+            words.append(time...(time + length))
+            time += length + gap * Double(1 + index % 3) / 2
+            index += 1
+        }
+        return (0..<Int(duration * sampleRate)).map { sample in
+            let time = Double(sample) / sampleRate - delay
+            return (words.contains { $0.contains(time) } ? level : 0.0005) * Float(sin(Double(sample) * 0.3))
+        }
+    }
+
+    /// The live mix stops ducking once the recording shows that the
+    /// microphone doesn't hear the system audio, and keeps it near loudspeakers.
+    func testLiveMixMeasuresWhetherTheMicrophoneHearsTheSystemAudio() {
+        let remote = speech(duration: 20, from: 1, every: 0.6, level: 0.3)
+        let user = speech(duration: 20, from: 1.3, every: 0.9, level: 0.05)
+        let echo = speech(duration: 20, from: 1, every: 0.6, level: 0.05, delay: 0.24)
+
+        var headset = RecorderTranscriptionBuffer()
+        headset.appendMic(Array(user.prefix(Int(5 * sampleRate))))
+        headset.appendSystem(Array(remote.prefix(Int(5 * sampleRate))))
+        headset.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertNil(headset.liveMicrophoneHearsSystemAudio, "less than the measuring interval")
+
+        headset.appendMic(Array(user.dropFirst(Int(5 * sampleRate))))
+        headset.appendSystem(Array(remote.dropFirst(Int(5 * sampleRate))))
+        headset.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertEqual(headset.liveMicrophoneHearsSystemAudio, false)
+
+        var loudspeakers = RecorderTranscriptionBuffer()
+        loudspeakers.appendMic(zip(user, echo).map { $0 + $1 })
+        loudspeakers.appendSystem(remote)
+        loudspeakers.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertEqual(loudspeakers.liveMicrophoneHearsSystemAudio, true)
+
+        loudspeakers.reset()
+        XCTAssertNil(loudspeakers.liveMicrophoneHearsSystemAudio)
+    }
+
+    /// The live mix measures again after every ten seconds of new audio,
+    /// over the last minute only, and keeps its answer through a minute
+    /// with nothing to measure.
+    func testLiveEchoIsMeasuredEveryTenSecondsOverTheLastMinute() {
+        let remote = speech(duration: 20, from: 1, every: 0.6, level: 0.3)
+        let user = speech(duration: 20, from: 1.3, every: 0.9, level: 0.05)
+        let echo = speech(duration: 20, from: 1, every: 0.6, level: 0.05, delay: 0.24)
+        let loudspeakers = zip(user, echo).map { $0 + $1 }
+        let tenSeconds = Int(10 * sampleRate)
+        var buffer = RecorderTranscriptionBuffer()
+
+        buffer.appendMic(Array(loudspeakers.prefix(tenSeconds - 1)))
+        buffer.appendSystem(Array(remote.prefix(tenSeconds - 1)))
+        buffer.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertNil(buffer.liveMicrophoneHearsSystemAudio, "one sample short of ten seconds")
+
+        buffer.appendMic([loudspeakers[tenSeconds - 1]])
+        buffer.appendSystem([remote[tenSeconds - 1]])
+        buffer.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertEqual(buffer.liveMicrophoneHearsSystemAudio, true, "at ten seconds")
+
+        buffer.appendMic(Array(loudspeakers[tenSeconds...]))
+        buffer.appendSystem(Array(remote[tenSeconds...]))
+        buffer.measureLiveEcho(sampleRate: sampleRate)
+        for _ in 0..<9 {
+            buffer.appendMic(loudspeakers)
+            buffer.appendSystem(remote)
+            buffer.measureLiveEcho(sampleRate: sampleRate)
+        }
+
+        // Headphones from here on: once the loudspeaker part has left the
+        // last minute, the microphone doesn't hear the system audio, although
+        // the whole recording is mostly loudspeaker echo.
+        for _ in 0..<3 {
+            buffer.appendMic(user)
+            buffer.appendSystem(remote)
+            buffer.measureLiveEcho(sampleRate: sampleRate)
+        }
+        XCTAssertEqual(buffer.liveMicrophoneHearsSystemAudio, false)
+
+        // A minute without system audio leaves nothing to measure.
+        let silentMinute = [Float](repeating: 0, count: Int(60 * sampleRate))
+        buffer.appendMic(silentMinute)
+        buffer.appendSystem(silentMinute)
+        buffer.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertEqual(buffer.liveMicrophoneHearsSystemAudio, false)
+
+        buffer.reset()
+        buffer.appendMic(loudspeakers)
+        buffer.appendSystem(remote)
+        buffer.measureLiveEcho(sampleRate: sampleRate)
+        XCTAssertEqual(buffer.liveMicrophoneHearsSystemAudio, true)
+    }
+}
+
 final class SystemAudioSampleProcessorTests: XCTestCase {
     func testProcessesStereoInterleavedFloat32Buffers() throws {
         var samples: [Float] = [
@@ -236,6 +374,41 @@ final class SystemAudioSampleProcessorTests: XCTestCase {
             -0.5,
             (expectedLeft[3] + expectedRight[3]) * 0.5,
         ])
+    }
+
+    /// Each buffer's decimation started at its first frame, so buffers whose
+    /// length isn't a multiple of the factor added samples and the system
+    /// audio ran ahead of the microphone.
+    func testDecimationContinuesAcrossBuffers() throws {
+        let asbd = makeAudioDescription(
+            sampleRate: 48_000,
+            channels: 1,
+            bitsPerChannel: 32,
+            flags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            bytesPerFrame: 4
+        )
+        let stream = (0..<10).map(Float.init)
+        var phase = 0
+        var transcription: [Float] = []
+        for range in [0..<4, 4..<5, 5..<10] {
+            var samples = Array(stream[range])
+            let result = try samples.withUnsafeMutableBytes { bytes in
+                try withAudioBufferList([
+                    .init(channels: 1, byteSize: UInt32(bytes.count), data: bytes.baseAddress)
+                ]) { bufferList in
+                    try SystemAudioSampleProcessor.process(
+                        audioBufferList: bufferList,
+                        asbd: asbd,
+                        transcriptionSampleRate: 16_000,
+                        transcriptionPhase: phase
+                    )
+                }
+            }
+            transcription += result.transcriptionSamples
+            phase = result.nextTranscriptionPhase
+        }
+
+        XCTAssertFloats(transcription, [0, 3, 6, 9])
     }
 
     func testSystemAudioDiagnosticsWarnsWhenNoUsableAudioArrivesAfterGracePeriod() {

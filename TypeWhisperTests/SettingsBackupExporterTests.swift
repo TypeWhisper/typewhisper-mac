@@ -641,6 +641,58 @@ final class SettingsBackupExporterTests: XCTestCase {
         }
     }
 
+    func testMicrophoneGainBackupRoundTripAndLegacyWhisperMode() async throws {
+        let source = try makeFixture()
+        defer { teardown(source) }
+        DictationViewModel.persistMicrophoneGainMode(.manual, defaults: source.userDefaults)
+        DictationViewModel.persistMicrophoneManualGainDB(12, defaults: source.userDefaults)
+        let backup = try SettingsBackupExporter.buildBackup(
+            workflowService: source.workflowService,
+            dictionaryService: source.dictionaryService,
+            snippetService: source.snippetService,
+            profileService: source.profileService,
+            promptActionService: source.promptActionService,
+            pluginManager: source.pluginManager,
+            historyService: source.historyService,
+            userDefaults: source.userDefaults
+        )
+        var legacyJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(backup)) as? [String: Any])
+        // A backup from before the gain picker only knows the Whisper Mode toggle.
+        legacyJSON["preferences"] = ["microphoneBoostEnabled": true]
+        let legacyBackup = try JSONDecoder().decode(
+            SettingsBackupExporter.SettingsBackup.self,
+            from: JSONSerialization.data(withJSONObject: legacyJSON)
+        )
+
+        for (candidate, expectedMode, expectedGainDB) in [
+            (backup, MicrophoneGainMode.manual, 12.0),
+            (legacyBackup, MicrophoneGainMode.automatic, 6.0)
+        ] {
+            let destination = try makeFixture()
+            defer { teardown(destination) }
+            DictationViewModel.persistMicrophoneGainMode(.off, defaults: destination.userDefaults)
+            var appliedGain: (MicrophoneGainMode, Double)?
+            await SettingsBackupExporter.importBackup(
+                try SettingsBackupExporter.parse(SettingsBackupExporter.encodedJSON(candidate)),
+                workflowService: destination.workflowService,
+                dictionaryService: destination.dictionaryService,
+                snippetService: destination.snippetService,
+                profileService: destination.profileService,
+                promptActionService: destination.promptActionService,
+                pluginManager: destination.pluginManager,
+                pluginRegistryService: destination.pluginRegistryService,
+                historyService: destination.historyService,
+                usageStatisticsService: destination.usageStatisticsService,
+                userDefaults: destination.userDefaults,
+                microphoneGainDidChange: { appliedGain = ($0, $1) }
+            )
+            XCTAssertEqual(appliedGain?.0, expectedMode)
+            XCTAssertEqual(appliedGain?.1, expectedGainDB)
+            XCTAssertEqual(DictationViewModel.loadMicrophoneGainMode(defaults: destination.userDefaults), expectedMode)
+            XCTAssertEqual(DictationViewModel.loadMicrophoneManualGainDB(defaults: destination.userDefaults), expectedGainDB)
+        }
+    }
+
     func testNumberNormalizationPreferencesRoundTrip() async throws {
         for minimumValue in [0, 10, 100] {
             let source = try makeFixture()
@@ -795,7 +847,12 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.preferencesApplied, 8)
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.updateChannel), AppConstants.ReleaseChannel.daily.rawValue)
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.selectedLanguage), "de")
-        XCTAssertEqual(destination.userDefaults.bool(forKey: UserDefaultsKeys.translationEnabled), true)
+        // The retired translation setting comes back as an Always Translation workflow.
+        XCTAssertNil(destination.userDefaults.object(forKey: UserDefaultsKeys.translationEnabled))
+        XCTAssertEqual(
+            destination.workflowService.workflows.filter { $0.template == .translation && $0.trigger?.kind == .global }.count,
+            1
+        )
         XCTAssertEqual(destination.userDefaults.bool(forKey: UserDefaultsKeys.showMenuBarIcon), false)
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.indicatorStyle), "overlay")
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.indicatorTheme), "glass")
@@ -1480,6 +1537,36 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(secondImport.historyImported, 0)
         XCTAssertEqual(secondImport.historySkippedAsDuplicate, 2)
         XCTAssertEqual(try destination.historyService.allRecordsThrowing().count, 2)
+    }
+
+    func testWorkflowWithLegacyWhisperModeOverrideMatchesGainMode() async throws {
+        let fixture = try makeFixture()
+        defer { teardown(fixture) }
+        fixture.workflowService.addWorkflow(
+            name: "Quiet",
+            template: .dictation,
+            trigger: .app("com.apple.Notes"),
+            behavior: WorkflowBehavior(microphoneBoostOverride: true)
+        )
+        let backup = try exportBackup(from: fixture)
+        let workflow = try XCTUnwrap(backup.workflows.first)
+        XCTAssertNil(workflow.behavior.microphoneGainModeRaw)
+        var resavedBehavior = workflow.behavior
+        resavedBehavior.microphoneGainOverride = .automatic
+        let edited = editedBackup(backup, workflows: [SettingsBackupExporter.WorkflowDTO(
+            name: workflow.name,
+            isEnabled: workflow.isEnabled,
+            sortOrder: workflow.sortOrder,
+            template: workflow.template,
+            trigger: workflow.trigger,
+            behavior: resavedBehavior,
+            output: workflow.output
+        )])
+
+        let result = await importBackup(edited, into: fixture)
+
+        XCTAssertEqual(result.workflowsSkipped, 1)
+        XCTAssertEqual(fixture.workflowService.workflows.count, 1)
     }
 
     func testWorkflowWithLegacyAutoEnterFlagMatchesExplicitMode() async throws {

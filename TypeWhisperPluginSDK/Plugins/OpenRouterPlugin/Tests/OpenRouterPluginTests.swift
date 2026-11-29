@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import TypeWhisperPluginSDK
 import XCTest
@@ -229,6 +230,131 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertNotNil(host.userDefault(forKey: "fetchedTranscriptionModels") as? Data)
     }
 
+    func testModelFetchKeepsReasoningLevelsAndRequestsSendThePickedLevel() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "openrouter-key"])
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+        XCTAssertTrue(plugin.supportedEfforts(for: nil).isEmpty, "The built-in models list no levels")
+
+        let store = PluginHTTPClientSessionStore()
+        let reply = Data(#"{"choices":[{"message":{"content":"Done.","reasoning":"Thinking."},"finish_reason":"stop"}]}"#.utf8)
+        let chatResponse = Self.httpResponse(url: "https://openrouter.ai/api/v1/chat/completions", statusCode: 200)
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(
+                        """
+                        {
+                          "data": [
+                            {
+                              "id": "openai/gpt-oss-120b",
+                              "name": "OpenAI: gpt-oss-120b",
+                              "architecture": { "modality": "text->text" },
+                              "reasoning": {
+                                "supported_efforts": ["high", "medium", "low"],
+                                "default_effort": "medium",
+                                "mandatory": true
+                              }
+                            },
+                            {
+                              "id": "anthropic/claude-sonnet-4.6",
+                              "name": "Anthropic: Claude Sonnet 4.6",
+                              "architecture": { "modality": "text->text" },
+                              "reasoning": {
+                                "supported_efforts": ["max", "future-level", "high", "medium", "low", "none"],
+                                "default_effort": "medium",
+                                "mandatory": false
+                              }
+                            },
+                            {
+                              "id": "anthropic/claude-sonnet-4.5",
+                              "name": "Anthropic: Claude Sonnet 4.5",
+                              "architecture": { "modality": "text->text" },
+                              "reasoning": { "mandatory": false }
+                            },
+                            {
+                              "id": "openai/gpt-4o",
+                              "name": "OpenAI: GPT-4o",
+                              "architecture": { "modality": "text->text" }
+                            }
+                          ]
+                        }
+                        """.utf8
+                    ),
+                    Self.httpResponse(url: "https://openrouter.ai/api/v1/models", statusCode: 200)
+                ),
+                .success(reply, chatResponse),
+                .success(reply, chatResponse),
+                .success(reply, chatResponse),
+            ])
+        }
+
+        plugin.setFetchedLLMModels(await plugin.fetchLLMModels())
+
+        XCTAssertEqual(plugin.supportedEfforts(for: "openai/gpt-oss-120b").map(\.id), ["low", "medium", "high"])
+        XCTAssertEqual(
+            plugin.supportedEfforts(for: "anthropic/claude-sonnet-4.6").map(\.id),
+            ["none", "low", "medium", "high", "max"],
+            "Lowest first, without levels this version cannot name"
+        )
+        XCTAssertTrue(plugin.supportedEfforts(for: "anthropic/claude-sonnet-4.5").isEmpty)
+        XCTAssertTrue(plugin.supportedEfforts(for: "openai/gpt-4o").isEmpty)
+        XCTAssertEqual(plugin.defaultEffortId(for: "openai/gpt-oss-120b"), "medium")
+        XCTAssertNil(plugin.requestReasoningEffort("low", forModelId: "openai/gpt-4o"))
+
+        // A reloaded cache keeps the levels and does not fetch them again.
+        let reloaded = OpenRouterPlugin()
+        reloaded.activate(host: host)
+        XCTAssertNil(reloaded.llmModelRefreshTask)
+        XCTAssertEqual(reloaded.supportedEfforts(for: "openai/gpt-oss-120b").map(\.id), ["low", "medium", "high"])
+
+        _ = try await plugin.process(systemPrompt: "Fix.", userText: "text", model: "openai/gpt-oss-120b")
+        plugin.setReasoningEffort("low", forModelId: "openai/gpt-oss-120b")
+        let result = try await plugin.process(systemPrompt: "Fix.", userText: "text", model: "openai/gpt-oss-120b")
+        _ = try await plugin.process(systemPrompt: "Fix.", userText: "text", model: "openai/gpt-oss-120b", effort: "high")
+
+        XCTAssertEqual(result, "Done.", "Reasoning text never becomes the reply")
+        let chatRequests = try XCTUnwrap(store.sessions.first?.requestedRequests).dropFirst()
+        let reasoning = try chatRequests.map { try Self.jsonBody(from: $0)["reasoning"] as? [String: String] }
+        XCTAssertEqual(reasoning, [nil, ["effort": "low"], ["effort": "high"]])
+    }
+
+    func testModelListCachedWithoutReasoningLevelsRefreshesOnActivation() async throws {
+        let cached = try JSONEncoder().encode([
+            OpenRouterFetchedModel(id: "openai/gpt-oss-120b", name: "OpenAI: gpt-oss-120b", promptPrice: "0", completionPrice: "0"),
+        ])
+        let host = try PluginTestHostServices(
+            defaults: ["fetchedModels": cached],
+            secrets: ["api-key": "openrouter-key"]
+        )
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(
+                        """
+                        {"data": [{
+                          "id": "openai/gpt-oss-120b",
+                          "name": "OpenAI: gpt-oss-120b",
+                          "architecture": { "modality": "text->text" },
+                          "reasoning": { "supported_efforts": ["high", "medium", "low"], "default_effort": "medium" }
+                        }]}
+                        """.utf8
+                    ),
+                    Self.httpResponse(url: "https://openrouter.ai/api/v1/models", statusCode: 200)
+                ),
+            ])
+        }
+
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+        XCTAssertTrue(plugin.supportedEfforts(for: "openai/gpt-oss-120b").isEmpty)
+        await plugin.llmModelRefreshTask?.value
+
+        XCTAssertEqual(plugin.supportedEfforts(for: "openai/gpt-oss-120b").map(\.id), ["low", "medium", "high"])
+        XCTAssertEqual(host.userDefault(forKey: "fetchedModelsIncludeReasoning") as? Bool, true)
+    }
+
     func testTranscribeFailsWithoutAPIKey() async throws {
         let host = try PluginTestHostServices()
         let plugin = OpenRouterPlugin()
@@ -344,6 +470,102 @@ final class OpenRouterPluginTests: XCTestCase {
         }
     }
 
+    func testElevenLabsRequestSendsCleanTranscriptOptionByDefault() throws {
+        for modelId in ["elevenlabs/scribe-v2", "elevenlabs/scribe-v2-medical", "ElevenLabs/Scribe-v2"] {
+            let request = try OpenRouterPlugin.makeTranscriptionRequest(
+                uploadFile: Self.m4aUpload(),
+                apiKey: "openrouter-key",
+                modelId: modelId,
+                language: nil,
+                timeout: 120
+            )
+
+            let body = try Self.jsonBody(from: request)
+            XCTAssertEqual(Self.elevenLabsNoVerbatim(in: body), true, modelId)
+            XCTAssertNil(body["response_format"], modelId)
+        }
+    }
+
+    func testElevenLabsRequestSendsVerbatimWhenCleanTranscriptIsOff() throws {
+        let request = try OpenRouterPlugin.makeTranscriptionRequest(
+            uploadFile: Self.m4aUpload(),
+            apiKey: "openrouter-key",
+            modelId: "elevenlabs/scribe-v2",
+            language: "pl",
+            cleanTranscript: false,
+            timeout: 120
+        )
+
+        let body = try Self.jsonBody(from: request)
+        XCTAssertEqual(Self.elevenLabsNoVerbatim(in: body), false)
+        XCTAssertEqual(body["language"] as? String, "pl")
+    }
+
+    func testOtherModelsSendNoProviderOptions() throws {
+        for modelId in ["openai/whisper-1", "deepgram/nova-3", "microsoft/mai-transcribe-2", "assemblyai/universal-3-6-pro"] {
+            for cleanTranscript in [true, false] {
+                let request = try OpenRouterPlugin.makeTranscriptionRequest(
+                    uploadFile: Self.m4aUpload(),
+                    apiKey: "openrouter-key",
+                    modelId: modelId,
+                    language: nil,
+                    cleanTranscript: cleanTranscript,
+                    timeout: 120
+                )
+
+                let body = try Self.jsonBody(from: request)
+                XCTAssertNil(body["provider"], modelId)
+            }
+        }
+    }
+
+    func testCleanTranscriptDefaultsOnAndPersistsAcrossActivation() throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertTrue(plugin.elevenLabsCleanTranscript)
+        XCTAssertNil(host.userDefault(forKey: "elevenLabsCleanTranscript"))
+
+        plugin.setElevenLabsCleanTranscript(false)
+        plugin.deactivate()
+
+        let reloaded = OpenRouterPlugin()
+        reloaded.activate(host: host)
+
+        XCTAssertEqual(host.userDefault(forKey: "elevenLabsCleanTranscript") as? Bool, false)
+        XCTAssertFalse(reloaded.elevenLabsCleanTranscript)
+    }
+
+    func testTranscribeWithElevenLabsModelSendsStoredCleanTranscriptSetting() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "openrouter-key"])
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+        plugin.setFetchedTranscriptionModels([
+            OpenRouterFetchedModel(id: "elevenlabs/scribe-v2", name: "ElevenLabs: Scribe v2", promptPrice: "0", completionPrice: "0"),
+        ])
+        plugin.selectModel("elevenlabs/scribe-v2")
+        plugin.setElevenLabsCleanTranscript(false)
+
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(#"{"text":"um so uh hello","usage":{"seconds":1.0}}"#.utf8),
+                    Self.httpResponse(url: "https://openrouter.ai/api/v1/audio/transcriptions", statusCode: 200)
+                ),
+            ])
+        }
+
+        let result = try await plugin.transcribe(audio: Self.audio(), language: nil, translate: false, prompt: nil)
+
+        XCTAssertEqual(result.text, "um so uh hello")
+        let request = try XCTUnwrap(store.sessions.first?.requestedRequests.first)
+        let body = try Self.jsonBody(from: request)
+        XCTAssertEqual(body["model"] as? String, "elevenlabs/scribe-v2")
+        XCTAssertEqual(Self.elevenLabsNoVerbatim(in: body), false)
+    }
+
     func testTranscribeRequestsAndParsesTimedSegments() async throws {
         let host = try PluginTestHostServices(
             defaults: ["selectedModel": "openai/whisper-1"],
@@ -395,7 +617,7 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertEqual(inputAudio["format"] as? String, "m4a")
     }
 
-    func testMAITranscribe2SendsWavOnFirstRequest() async throws {
+    func testMAITranscribe2SendsFlacOnFirstRequest() async throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "openrouter-key"])
         let plugin = OpenRouterPlugin()
         plugin.activate(host: host)
@@ -421,9 +643,43 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertEqual(body["model"] as? String, "microsoft/mai-transcribe-2")
         XCTAssertEqual(body["language"] as? String, "en")
         let inputAudio = try XCTUnwrap(body["input_audio"] as? [String: Any])
-        XCTAssertEqual(inputAudio["format"] as? String, "wav")
+        XCTAssertEqual(inputAudio["format"] as? String, "flac")
         let encodedAudio = try XCTUnwrap(inputAudio["data"] as? String)
-        XCTAssertEqual(Data(base64Encoded: encodedAudio), PluginAudioUploadEncoder.wavUpload(from: audio).data)
+        let flacData = try XCTUnwrap(Data(base64Encoded: encodedAudio))
+        XCTAssertEqual(try Self.decodedFlacSamples(flacData), Self.int16Samples(audio.samples))
+    }
+
+    func testFlacUploadIsLosslessSixteenBitAndSmallerThanWav() throws {
+        // Longer than one 30 s encoder chunk, with a speech-like varying signal.
+        let samples = (0..<(16_000 * 35)).map { index -> Float in
+            let time = Float(index) / 16_000
+            return 0.4 * sinf(2 * .pi * 220 * time) * (0.5 + 0.5 * sinf(2 * .pi * 3 * time))
+        }
+
+        let upload = try OpenRouterPlugin.flacUpload(from: samples)
+
+        XCTAssertEqual(upload.format, "flac")
+        XCTAssertEqual(upload.data.prefix(4), Data("fLaC".utf8))
+        XCTAssertLessThan(upload.data.count, PluginWavEncoder.encode(samples).count)
+        XCTAssertEqual(try Self.decodedFlacSamples(upload.data), Self.int16Samples(samples))
+    }
+
+    func testTranscriptionRequestDoesNotEscapeSlashesInBase64Audio() throws {
+        let audioBytes = Data([0xFF, 0xFF, 0xFF])
+        XCTAssertEqual(audioBytes.base64EncodedString(), "////")
+
+        let request = try OpenRouterPlugin.makeTranscriptionRequest(
+            uploadFile: PluginAudioUploadFile(data: audioBytes, filename: "audio.flac", contentType: "audio/flac", format: "flac"),
+            apiKey: "openrouter-key",
+            modelId: "microsoft/mai-transcribe-2",
+            language: nil,
+            timeout: 120
+        )
+
+        let bodyText = try XCTUnwrap(request.httpBody.flatMap { String(data: $0, encoding: .utf8) })
+        XCTAssertTrue(bodyText.contains(#""data":"////""#))
+        XCTAssertTrue(bodyText.contains(#""model":"microsoft/mai-transcribe-2""#))
+        XCTAssertFalse(bodyText.contains(#"\/"#))
     }
 
     func testChunkLengthKeepsEveryRequestWithinTheUpstreamTimeout() {
@@ -510,7 +766,7 @@ final class OpenRouterPluginTests: XCTestCase {
         }
     }
 
-    func testMAITranscribe2SplitsLongRecordingsIntoWavChunks() async throws {
+    func testMAITranscribe2SplitsLongRecordingsIntoFlacChunks() async throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "openrouter-key"])
         let plugin = OpenRouterPlugin()
         plugin.activate(host: host)
@@ -536,11 +792,12 @@ final class OpenRouterPluginTests: XCTestCase {
         let uploadedAudio = try requests.map { request -> Data in
             let body = try Self.jsonBody(from: request)
             let inputAudio = try XCTUnwrap(body["input_audio"] as? [String: Any])
-            XCTAssertEqual(inputAudio["format"] as? String, "wav")
+            XCTAssertEqual(inputAudio["format"] as? String, "flac")
             return try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(inputAudio["data"] as? String)))
         }
-        // Each chunk carries only its own samples, as 16-bit WAV with a 44-byte header.
-        XCTAssertEqual(uploadedAudio.map(\.count).reduce(0, +), samples.count * 2 + 2 * 44)
+        // Each chunk carries only its own samples.
+        let uploadedSampleCounts = try uploadedAudio.map { try Self.decodedFlacSamples($0).count }
+        XCTAssertEqual(uploadedSampleCounts.reduce(0, +), samples.count)
         XCTAssertTrue(uploadedAudio.allSatisfy { $0.count < 25 * 1_024 * 1_024 })
     }
 
@@ -665,7 +922,12 @@ final class OpenRouterPluginTests: XCTestCase {
                 }
                 XCTAssertEqual(message, "HTTP 400: Provider returned 400")
             }
-            XCTAssertEqual(store.sessions.flatMap(\.requestedRequests).count, model == "microsoft/mai-transcribe-2" ? 1 : 2)
+            // M4A for other models and FLAC for MAI-Transcribe each get one WAV retry.
+            let formats = try store.sessions.flatMap(\.requestedRequests).map { request in
+                let inputAudio = try XCTUnwrap(Self.jsonBody(from: request)["input_audio"] as? [String: Any])
+                return inputAudio["format"] as? String
+            }
+            XCTAssertEqual(formats, [model == "microsoft/mai-transcribe-2" ? "flac" : "m4a", "wav"])
         }
     }
 
@@ -769,6 +1031,13 @@ final class OpenRouterPluginTests: XCTestCase {
         return AudioData(samples: samples, wavData: PluginWavEncoder.encode(samples), duration: duration)
     }
 
+    private static func elevenLabsNoVerbatim(in body: [String: Any]) -> Bool? {
+        let provider = body["provider"] as? [String: Any]
+        let options = provider?["options"] as? [String: Any]
+        let elevenLabs = options?["elevenlabs"] as? [String: Any]
+        return elevenLabs?["no_verbatim"] as? Bool
+    }
+
     private static func m4aUpload() -> PluginAudioUploadFile {
         PluginAudioUploadFile(
             data: Data("m4a".utf8),
@@ -827,6 +1096,25 @@ final class OpenRouterPluginTests: XCTestCase {
             try await plugin.process(systemPrompt: "System prompt", userText: "User text", model: nil)
         }
         return (reply, collector.reports)
+    }
+
+    private static func int16Samples(_ samples: [Float]) -> [Int16] {
+        samples.map { Int16(max(-1.0, min(1.0, $0)) * 32767) }
+    }
+
+    private static func decodedFlacSamples(_ data: Data) throws -> [Int16] {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("openrouter-upload-test-\(UUID().uuidString).flac")
+        try data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatInt16, interleaved: false)
+        XCTAssertEqual(file.fileFormat.sampleRate, 16_000)
+        XCTAssertEqual(file.fileFormat.channelCount, 1)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let channel = try XCTUnwrap(buffer.int16ChannelData?[0])
+        return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
     }
 
     private static func jsonBody(from request: URLRequest) throws -> [String: Any] {

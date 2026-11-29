@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TypeWhisperModuleKit
 
 struct HistorySectionHeader: View {
     let group: HistoryDateGroup
@@ -94,7 +95,7 @@ struct HistoryRecordRow: View {
         if record.processingState == .failed {
             statuses.append(String(localized: "Processing failed"))
         }
-        if record.audioFileName != nil {
+        if record.audioFileName != nil || record.recorderAudioAvailable {
             statuses.append(String(localized: "Audio available"))
         }
         if isSynchronizedFromOtherDevice {
@@ -154,7 +155,7 @@ struct HistoryRecordRow: View {
                 .help(String(localized: "Processing failed"))
                 .accessibilityLabel(String(localized: "Processing failed"))
         }
-        if record.audioFileName != nil {
+        if record.audioFileName != nil || record.recorderAudioAvailable {
             Image(systemName: "waveform")
                 .help(String(localized: "Audio available"))
                 .accessibilityLabel(String(localized: "Audio available"))
@@ -178,6 +179,14 @@ struct HistoryRecordDetailView: View {
         let finalText: String
     }
 
+    /// The Recorder lookup runs again when History finds the file gone or back, and
+    /// when the file it found is no longer there, as after a rename.
+    private struct RecorderAudioInput: Equatable {
+        let recordID: UUID
+        let isAvailable: Bool
+        let foundFileIsGone: Bool
+    }
+
     let record: TranscriptionRecord
     @ObservedObject var viewModel: HistoryViewModel
     @ObservedObject private var coordinator: SpeakerTranscriptCoordinator
@@ -185,6 +194,8 @@ struct HistoryRecordDetailView: View {
     @StateObject private var speakers: SpeakerWorkspaceModel
     @State private var showsSpeakers = true
     @State private var pendingSpeakerCount: SpeakerCountChoice?
+    /// A Recorder recording saved as text only keeps its audio in the Recorder's folder.
+    @State private var recorderAudioURL: URL?
 
     private enum SpeakerCountChoice: Identifiable, Equatable {
         case automatic
@@ -209,8 +220,21 @@ struct HistoryRecordDetailView: View {
         ))
     }
 
+    /// Brings the time a source cited into view, once the record is shown.
+    private func revealRequestedTime() {
+        guard let request = viewModel.recordTimeRequest, request.recordID == record.id else { return }
+        viewModel.recordTimeRequest = nil
+        // The cited paragraph is in the speaker transcript, which the user may have hidden.
+        showsSpeakers = true
+        speakers.reveal(at: request.seconds)
+    }
+
     var body: some View {
-        let audioURL = viewModel.audioFileURL(for: record)
+        let historyAudioURL = viewModel.audioFileURL(for: record)
+        let foundRecorderAudioURL = recorderAudioURL.flatMap {
+            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        }
+        let audioURL = historyAudioURL ?? foundRecorderAudioURL
         VStack(spacing: 0) {
             identityHeader
             Divider()
@@ -223,9 +247,10 @@ struct HistoryRecordDetailView: View {
                 Divider()
             }
 
+            // Speaker detection reads History's own audio only.
             HistorySpeakerDetectionRow(
                 record: record,
-                hasAudio: audioURL != nil,
+                hasAudio: historyAudioURL != nil,
                 coordinator: coordinator,
                 onStart: { showsSpeakers = true }
             )
@@ -253,7 +278,16 @@ struct HistoryRecordDetailView: View {
         .background(Color(nsColor: .textBackgroundColor))
         .onAppear {
             if let audioURL { speakers.playback.load(url: audioURL) }
+            revealRequestedTime()
         }
+        .task(id: RecorderAudioInput(
+            recordID: record.id,
+            isAvailable: record.recorderAudioAvailable,
+            foundFileIsGone: recorderAudioURL != nil && foundRecorderAudioURL == nil
+        )) {
+            recorderAudioURL = await viewModel.recorderAudioURL(for: record)
+        }
+        .onChange(of: viewModel.recordTimeRequest) { revealRequestedTime() }
         .onDisappear { speakers.playback.unload() }
         .onChange(of: audioURL) { _, url in
             if let url { speakers.playback.load(url: url) } else { speakers.playback.unload() }
@@ -353,6 +387,10 @@ struct HistoryRecordDetailView: View {
             .foregroundStyle(.secondary)
             .accessibilityElement(children: .combine)
 
+            if let timing = record.dictationTimingForActiveText {
+                HistoryTimingLabel(dictationTiming: timing)
+            }
+
             DisclosureGroup(String(localized: "Details")) {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
                     metadataRow(
@@ -424,6 +462,19 @@ struct HistoryRecordDetailView: View {
     /// text, and the speaker actions.
     private var headerControls: some View {
         HStack(spacing: 10) {
+            Button {
+                ServiceContainer.shared.askHistoryPanelController.show(scope: AskHistoryConversationScope([record]))
+            } label: {
+                Label(String(localized: "askHistory.askAboutRecording"), systemImage: "text.magnifyingglass")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help(String(localized: "askHistory.askAboutRecording"))
+
+            ForEach(ServiceContainer.shared.moduleRegistry.contributions.recordActions) { action in
+                ModuleRecordActionButton(action: action, recordIDs: [record.id], style: .icon)
+            }
+
             if record.wasPostProcessed, !showsSpeakerTranscript {
                 Picker(String(localized: "Text Version"), selection: $viewModel.detailViewMode) {
                     Text(String(localized: "Final")).tag(HistoryDetailViewMode.final)
@@ -583,8 +634,7 @@ struct HistoryRecordDetailView: View {
                 .accessibilityHidden(true)
             // Read as one "label, value" pair instead of two unrelated texts.
             Text(value).textSelection(.enabled)
-                .accessibilityLabel(label)
-                .accessibilityValue(spokenValue ?? value)
+                .selectableTextAccessibilityLabel(label, value: spokenValue ?? value)
         }
     }
 
@@ -645,6 +695,65 @@ enum HistoryAccessibilityText {
             ja: "長さ \(spoken)",
             zh: "时长 \(spoken)",
             es: "Duración \(spoken)"
+        )
+    }
+}
+
+/// Processing times in History, shown only where they were measured.
+enum HistoryTimingText {
+    /// "Stop to transcript 1.2s · Workflow 0.8s" for a dictation on this Mac.
+    static func dictationParts(_ timing: HistoryDictationTiming, spoken: Bool) -> [String] {
+        var parts: [String] = []
+        if let seconds = timing.stopToTranscriptSeconds {
+            parts.append(String(format: String(localized: "history.timing.stopToTranscript"),
+                                formattedSeconds(seconds, spoken: spoken)))
+        }
+        if let seconds = timing.workflowSeconds {
+            parts.append(String(format: String(localized: "history.retranscribe.workflowTime"),
+                                formattedSeconds(seconds, spoken: spoken)))
+        }
+        return parts
+    }
+
+    /// "2.4s" or "3m 5s"; VoiceOver hears "2.4 seconds". Below 0.1 s shows 0.1 s, not 0.
+    static func formattedSeconds(_ seconds: Double, spoken: Bool) -> String {
+        let shown = max(seconds, 0.1)
+        return Duration.milliseconds(Int64((shown * 1_000).rounded())).formatted(.units(
+            allowed: [.hours, .minutes, .seconds], width: spoken ? .wide : .narrow, maximumUnitCount: 2,
+            fractionalPart: shown < 10 ? .show(length: 1) : .hide
+        ))
+    }
+}
+
+/// A stopwatch line with processing times, read by VoiceOver as one sentence with its help.
+struct HistoryTimingLabel: View {
+    let parts: [String]
+    let spokenParts: [String]
+    let help: String
+
+    var body: some View {
+        if !parts.isEmpty {
+            Label {
+                Text(parts.joined(separator: " · "))
+            } icon: {
+                Image(systemName: "stopwatch")
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenParts.joined(separator: ", "))
+            .accessibilityHint(help)
+        }
+    }
+}
+
+extension HistoryTimingLabel {
+    init(dictationTiming timing: HistoryDictationTiming) {
+        self.init(
+            parts: HistoryTimingText.dictationParts(timing, spoken: false),
+            spokenParts: HistoryTimingText.dictationParts(timing, spoken: true),
+            help: String(localized: "history.timing.dictationHelp")
         )
     }
 }

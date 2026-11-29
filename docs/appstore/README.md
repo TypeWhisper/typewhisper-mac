@@ -122,6 +122,10 @@ release workflow refuses a tag that names another version. A release goes like t
 4. After approval, tag the approved commit `v1.8.0` for the stable Sparkle release
    and release the App Store version the same day. Release notes that change after
    the candidate go into a draft GitHub release for that tag before pushing it.
+5. Start the next development line on `main` right after the stable tag: bump
+   both editions in one pull request. App Store Connect accepts no more builds
+   for an approved version, so nightly TestFlight runs skip with a warning until
+   `main` carries a version without a stable tag.
 
 An urgent direct fix can skip the wait: tag it stable right away and submit the
 same commit to App Review afterwards.
@@ -180,7 +184,7 @@ is managed on the Speakers page and is not listed in the marketplace.
 | Status | Plugins |
 |---|---|
 | Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechmatics, Vercel AI Gateway, xAI, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
-| Not included by policy | Community plugins (MemPalace, R2T2), SaluteSpeech (sanctions) and the niche local models Canary, Granite and Voxtral (each adds its own MLX copy, about 46 MB) |
+| Not included by policy | Community plugins (MemPalace, R2T2), SaluteSpeech (sanctions) and the niche local models Canary, Granite, Voxtral and SOV-Transcribe (each adds its own MLX copy, about 46 MB; SOV-Transcribe also needs 32 GB of memory) |
 | Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Cohere Transcribe (Local), Local LLM (llama.cpp): they run external programs or downloaded binaries |
 
 GigaAM and Supertonic share one ONNX Runtime. The `onnxruntime` package is a
@@ -241,8 +245,18 @@ commercial term packs) and cloud sync follow it.
   hints to buy outside the App Store. The server must accept the `macos`
   platform for this flow (`POLAR_WEB_FLOW_PLATFORMS` in `app.typewhisper.com`).
   Code: `AppStoreLicenseLink`, `PremiumAccountService.connectExistingLicense()`.
+- **Redeem Code** on the Premium page (macOS 15 and later, shown without
+  Premium access) opens Apple's offer code sheet. macOS 27 returns the redeemed
+  transaction, macOS 15 to 26 post it to `Transaction.updates`. After the sheet
+  closes the app also reads StoreKit back, because in StoreKit Testing the
+  returned transaction failed device verification and no update arrived. If
+  an unverified redemption still leaves Premium locked, the page says that the
+  transaction could not be verified. macOS 14 has no sheet; codes redeemed in the App Store app still arrive
+  through `Transaction.updates`.
 - The scheme uses `AppStore/Resources/TypeWhisperAppStore.storekit` for local
-  StoreKit testing in Xcode.
+  StoreKit testing in Xcode. It includes the offer code `Free Month Code` for
+  the monthly subscription; Debug > StoreKit > Manage Transactions deletes the
+  redeemed transaction for another run.
 
 ## Host app differences
 
@@ -251,7 +265,7 @@ commercial term packs) and cloud sync follow it.
 | Updates | No Sparkle; updates come from the App Store. |
 | Media pause | MediaRemote is private API and stays disabled (`MediaPlaybackService`). |
 | CLI | Not shipped; the local HTTP API stays available (`network.server`). |
-| Keychain | Own service names (`com.typewhisper.typewhisper-app.*`), never the direct app's items. |
+| Keychain | Own service names (`com.typewhisper.typewhisper-app.*`), never the direct app's items. API key sync uses the access group `2D8ALY3LCL.com.typewhisper.writing-services` itself (`keychain-access-groups` in `TypeWhisperAppStore.entitlements`), shared with TypeWhisper for iOS and the direct app's iCloud bridge. Builds from `build-dev.sh` lack the entitlement and show the switch as unavailable. |
 | Licensing | StoreKit Premium instead of license key entry and supporter tiers. An existing Polar license connects through the TypeWhisper account web page. |
 | iCloud | The app uses the iCloud container directly instead of the iCloud bridge XPC service. |
 | Browser URL | No AppleScript or `osascript`: browsers report no URL and no open tabs, so the Website workflow trigger is hidden and meeting detection relies on native apps. |

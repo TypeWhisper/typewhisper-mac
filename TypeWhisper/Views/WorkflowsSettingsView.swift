@@ -1353,7 +1353,8 @@ private struct WorkflowEditorPage: View {
 
     init(workflow: Workflow?) {
         self.workflow = workflow
-        let initialDraft = workflow.map(WorkflowDraft.init) ?? WorkflowDraft(template: .cleanedText)
+        var initialDraft = workflow.map(WorkflowDraft.init) ?? WorkflowDraft(template: .cleanedText)
+        initialDraft.adoptCurrentTranscriptionModelId(pluginManager: PluginManager.shared)
         _draft = State(initialValue: initialDraft)
         _savedDraft = State(initialValue: initialDraft)
     }
@@ -1620,7 +1621,7 @@ private struct WorkflowEditorPage: View {
                     }
                 }
 
-                if !isRunningTest, workflowService.shouldSkipAIProcessingForShortDictation(text: testInput) {
+                if !isRunningTest, workflowService.shouldSkipAIProcessingForShortDictation(text: testInput, workflow: makeTestWorkflow()) {
                     Text(
                         localizedAppText(
                             "A real dictation this short is inserted without AI processing. The test still runs it.",
@@ -1745,26 +1746,18 @@ private struct WorkflowEditorPage: View {
         )
     }
 
-    /// The translation target a real dictation would fall back to when the workflow has none.
-    private var testFallbackTranslationTarget: String? {
-        settingsViewModel.translationEnabled ? settingsViewModel.translationTargetLanguage : nil
-    }
-
     /// Whether the draft sends a prompt to an LLM, so the prompt preview has something to show.
     private var testPromptAvailable: Bool {
         guard draftCanBeTested, !draft.usesAppleTranslate else { return false }
         let workflow = makeTestWorkflow()
         return workflow.usesInlineCommands
-            || workflow.systemPrompt(fallbackTranslationTarget: testFallbackTranslationTarget) != nil
+            || workflow.systemPrompt() != nil
     }
 
     /// The prompt a run of the draft sends, built the same way as in a real dictation.
     private var testSystemPrompt: String? {
         guard testPromptAvailable else { return nil }
-        return makeTestProcessor().systemPrompt(
-            workflow: makeTestWorkflow(),
-            fallbackTranslationTarget: testFallbackTranslationTarget
-        )
+        return makeTestProcessor().systemPrompt(workflow: makeTestWorkflow())
     }
 
     private func makeTestProcessor() -> WorkflowTextProcessingService {
@@ -1789,7 +1782,6 @@ private struct WorkflowEditorPage: View {
 
         let processor = makeTestProcessor()
         let workflow = makeTestWorkflow()
-        let fallbackTranslationTarget = testFallbackTranslationTarget
 
         let runID = UUID()
         testRunID = runID
@@ -1807,11 +1799,7 @@ private struct WorkflowEditorPage: View {
                 }
             }
             do {
-                let result = try await processor.process(
-                    workflow: workflow,
-                    text: text,
-                    fallbackTranslationTarget: fallbackTranslationTarget
-                )
+                let result = try await processor.process(workflow: workflow, text: text)
                 guard !Task.isCancelled, testRunID == runID else { return }
                 testOutput = result
                 testDurationMs = Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
@@ -1878,7 +1866,7 @@ private struct WorkflowEditorPage: View {
                     }
 
                     Divider()
-                    workflowMicrophoneBoostSection
+                    workflowMicrophoneGainSection
 
                     if draft.template == .custom {
                         Divider()
@@ -1929,12 +1917,13 @@ private struct WorkflowEditorPage: View {
         if draft.template == .dictation, let engineId = draft.transcriptionEngineId {
             items.append(pluginManager.transcriptionEngine(for: engineId)?.providerDisplayName ?? engineId)
         }
-        if draft.microphoneBoostOverride != nil {
+        if draft.microphoneGainOverride != nil {
+            let title = WorkflowMicrophoneGainOverride(value: draft.microphoneGainOverride).title
             items.append(
                 localizedAppText(
-                    "Whisper Mode: \(WorkflowMicrophoneBoostOverride(value: draft.microphoneBoostOverride).title)",
-                    de: "Whisper-Modus: \(WorkflowMicrophoneBoostOverride(value: draft.microphoneBoostOverride).title)",
-                    es: "Modo susurro: \(WorkflowMicrophoneBoostOverride(value: draft.microphoneBoostOverride).title)"
+                    "Microphone gain: \(title)",
+                    de: "Mikrofonverstärkung: \(title)",
+                    es: "Ganancia del micrófono: \(title)"
                 )
             )
         }
@@ -2190,30 +2179,32 @@ private struct WorkflowEditorPage: View {
         }
     }
 
-    private var workflowMicrophoneBoostSection: some View {
+    private var workflowMicrophoneGainSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(localizedAppText("Whisper Mode (AGC)", de: "Whisper-Modus (AGC)"))
+            Text(localizedAppText("Microphone Gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"))
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
 
             Picker(
-                localizedAppText("Whisper Mode", de: "Whisper-Modus"),
-                selection: workflowMicrophoneBoostBinding
+                localizedAppText("Microphone Gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"),
+                selection: workflowMicrophoneGainBinding
             ) {
-                ForEach(WorkflowMicrophoneBoostOverride.allCases) { option in
+                ForEach(WorkflowMicrophoneGainOverride.allCases) { option in
                     Text(option.title).tag(option)
                 }
             }
 
             Text(
-                draft.microphoneBoostOverride == nil
+                draft.microphoneGainOverride == nil
                     ? localizedAppText(
-                        "This workflow follows the global Whisper Mode setting.",
-                        de: "Dieser Workflow folgt der globalen Whisper-Modus-Einstellung."
+                        "This workflow follows the global microphone gain setting.",
+                        de: "Dieser Workflow folgt der globalen Einstellung für die Mikrofonverstärkung.",
+                        es: "Este flujo de trabajo sigue el ajuste global de ganancia del micrófono."
                     )
                     : localizedAppText(
-                        "This workflow overrides Whisper Mode while it records.",
-                        de: "Dieser Workflow überschreibt den Whisper-Modus während der Aufnahme."
+                        "This workflow overrides the microphone gain while it records.",
+                        de: "Dieser Workflow überschreibt die Mikrofonverstärkung während der Aufnahme.",
+                        es: "Este flujo de trabajo cambia la ganancia del micrófono mientras graba."
                     )
             )
             .font(.caption)
@@ -2233,7 +2224,7 @@ private struct WorkflowEditorPage: View {
                     )
                     : localizedAppText(
                         "Dictated text is inserted unchanged. Turn on to detect a spoken transformation instruction in the dictation.",
-                        de: "Diktierter Text wird unverändert eingefügt. Aktivieren, um eine gesprochene Umwandlungsanweisung im Diktat zu erkennen."
+                        de: "Diktierter Text wird unverändert eingefügt. Aktiviere es, um eine gesprochene Umwandlungsanweisung im Diktat zu erkennen."
                     )
             )
             .font(.caption)
@@ -3041,6 +3032,8 @@ private struct WorkflowEditorPage: View {
     }
 
     private func save() {
+        // Again here: the plugin may have loaded or renamed the model after the editor opened.
+        draft.adoptCurrentTranscriptionModelId(pluginManager: pluginManager)
         if let validationError = draft.validationError(
             hotkeyService: hotkeyService,
             workflowService: workflowService,
@@ -3244,18 +3237,27 @@ private struct WorkflowEditorPage: View {
 
     private var workflowTranscriptionModelBinding: Binding<String?> {
         Binding(
-            get: { draft.transcriptionModelId },
+            // A plugin that loads after the editor opened can still rename the saved model;
+            // the picker shows the current one, and save() writes it.
+            get: {
+                guard let modelId = draft.transcriptionModelId,
+                      let engineId = draft.transcriptionEngineId,
+                      let engine = pluginManager.transcriptionEngine(for: engineId) else {
+                    return draft.transcriptionModelId
+                }
+                return engine.currentModelId(for: modelId)
+            },
             set: { modelId in
                 draft.transcriptionModelId = modelId
             }
         )
     }
 
-    private var workflowMicrophoneBoostBinding: Binding<WorkflowMicrophoneBoostOverride> {
+    private var workflowMicrophoneGainBinding: Binding<WorkflowMicrophoneGainOverride> {
         Binding(
-            get: { WorkflowMicrophoneBoostOverride(value: draft.microphoneBoostOverride) },
+            get: { WorkflowMicrophoneGainOverride(value: draft.microphoneGainOverride) },
             set: { option in
-                draft.microphoneBoostOverride = option.value
+                draft.microphoneGainOverride = option.value
             }
         )
     }
@@ -3333,7 +3335,7 @@ private struct WorkflowTemplateCard: View {
     }
 }
 
-private struct WorkflowSelectionRow: View {
+struct WorkflowSelectionRow: View {
     let title: String
     let subtitle: String?
     var icon: NSImage? = nil
@@ -3442,7 +3444,7 @@ private struct WorkflowTextEditorField: View {
     }
 }
 
-private struct WorkflowAppPickerSheet: View {
+struct WorkflowAppPickerSheet: View {
     let installedApps: [InstalledApp]
     @Binding var selectedBundleIdentifiers: [String]
 
@@ -3658,30 +3660,35 @@ enum WorkflowTriggerMode: String, CaseIterable, Hashable {
     case global
 }
 
-enum WorkflowMicrophoneBoostOverride: String, CaseIterable, Hashable, Identifiable {
+enum WorkflowMicrophoneGainOverride: String, CaseIterable, Hashable, Identifiable {
     case inherit
-    case on
     case off
+    case automatic
+    case manual
 
     var id: String { rawValue }
 
-    var value: Bool? {
+    var value: MicrophoneGainMode? {
         switch self {
         case .inherit:
             nil
-        case .on:
-            true
         case .off:
-            false
+            .off
+        case .automatic:
+            .automatic
+        case .manual:
+            .manual
         }
     }
 
-    init(value: Bool?) {
+    init(value: MicrophoneGainMode?) {
         switch value {
-        case .some(true):
-            self = .on
-        case .some(false):
+        case .off:
             self = .off
+        case .automatic:
+            self = .automatic
+        case .manual:
+            self = .manual
         case .none:
             self = .inherit
         }
@@ -3690,11 +3697,11 @@ enum WorkflowMicrophoneBoostOverride: String, CaseIterable, Hashable, Identifiab
     var title: String {
         switch self {
         case .inherit:
-            localizedAppText("Use Global Whisper Mode", de: "Globalen Whisper-Modus verwenden")
-        case .on:
-            localizedAppText("Whisper Mode On", de: "Whisper-Modus ein")
-        case .off:
-            localizedAppText("Whisper Mode Off", de: "Whisper-Modus aus")
+            localizedAppText("Use Global Setting", de: "Globale Einstellung verwenden", es: "Usar ajuste global")
+        case .off, .automatic:
+            value?.title ?? ""
+        case .manual:
+            localizedAppText("Manual (global dB value)", de: "Manuell (globaler dB-Wert)", es: "Manual (valor global en dB)")
         }
     }
 }
@@ -3773,7 +3780,7 @@ struct WorkflowDraft {
     var numberNormalizationMode: WorkflowNumberNormalizationMode
     var transcriptionEngineId: String?
     var transcriptionModelId: String?
-    var microphoneBoostOverride: Bool?
+    var microphoneGainOverride: MicrophoneGainMode?
     var inlineCommandsEnabled: Bool?
     var segmentedPostProcessingEnabled: Bool?
     var screenContextEnabled: Bool?
@@ -3814,7 +3821,7 @@ struct WorkflowDraft {
         self.numberNormalizationMode = .inherit
         self.transcriptionEngineId = nil
         self.transcriptionModelId = nil
-        self.microphoneBoostOverride = nil
+        self.microphoneGainOverride = nil
         self.inlineCommandsEnabled = nil
         self.segmentedPostProcessingEnabled = nil
         self.screenContextEnabled = nil
@@ -3850,7 +3857,7 @@ struct WorkflowDraft {
         self.numberNormalizationMode = output.numberNormalizationMode
         self.transcriptionEngineId = workflow.template == .dictation ? behavior.transcriptionEngineId : nil
         self.transcriptionModelId = workflow.template == .dictation ? behavior.transcriptionModelId : nil
-        self.microphoneBoostOverride = behavior.microphoneBoostOverride
+        self.microphoneGainOverride = behavior.microphoneGainOverride
         self.inlineCommandsEnabled = workflow.template == .dictation ? behavior.inlineCommandsEnabled : nil
         self.segmentedPostProcessingEnabled = behavior.segmentedPostProcessingEnabled
         self.screenContextEnabled = behavior.screenContextEnabled
@@ -4024,6 +4031,18 @@ struct WorkflowDraft {
         }
     }
 
+    /// A workflow saved with a model the plugin has since renamed shows and saves the
+    /// current model, so the picker shows it and saving does not fail on the old ID.
+    @MainActor
+    mutating func adoptCurrentTranscriptionModelId(pluginManager: PluginManager) {
+        guard let transcriptionEngineId,
+              let transcriptionModelId,
+              let engine = pluginManager.transcriptionEngine(for: transcriptionEngineId) else {
+            return
+        }
+        self.transcriptionModelId = engine.currentModelId(for: transcriptionModelId)
+    }
+
     @MainActor
     func validationError(
         hotkeyService: HotkeyService,
@@ -4053,7 +4072,7 @@ struct WorkflowDraft {
 
             if let transcriptionModelId,
                !transcriptionModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               !engine.modelCatalog.contains(where: { $0.id == transcriptionModelId }) {
+               !engine.modelCatalog.contains(where: { $0.id == engine.currentModelId(for: transcriptionModelId) }) {
                 return localizedAppText(
                     "The selected transcription model is not available for this engine.",
                     de: "Das ausgewählte Transkriptionsmodell ist für diese Engine nicht verfügbar."
@@ -4230,7 +4249,7 @@ struct WorkflowDraft {
         let trimmedEffortId = effortId?.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTranscriptionEngineId = template == .dictation ? Self.trimmedOptional(transcriptionEngineId) : nil
 
-        return WorkflowBehavior(
+        var behavior = WorkflowBehavior(
             settings: settings,
             fineTuning: usesLLMProcessing ? fineTuning.trimmingCharacters(in: .whitespacesAndNewlines) : "",
             providerId: usesLLMProcessing && trimmedProviderId?.isEmpty == false ? trimmedProviderId : nil,
@@ -4238,7 +4257,6 @@ struct WorkflowDraft {
             effortId: usesLLMProcessing && trimmedEffortId?.isEmpty == false ? trimmedEffortId : nil,
             transcriptionEngineId: trimmedTranscriptionEngineId,
             transcriptionModelId: trimmedTranscriptionEngineId != nil ? Self.trimmedOptional(transcriptionModelId) : nil,
-            microphoneBoostOverride: microphoneBoostOverride,
             inlineCommandsEnabled: template == .dictation ? inlineCommandsEnabled : nil,
             temperatureModeRaw: temperatureModeRaw,
             temperatureValue: temperatureValue,
@@ -4247,6 +4265,8 @@ struct WorkflowDraft {
                 : nil,
             screenContextEnabled: usesLLMProcessing && screenContextEnabled == true ? true : nil
         )
+        behavior.microphoneGainOverride = microphoneGainOverride
+        return behavior
     }
 
     func resolvedOutput() -> WorkflowOutput {
@@ -4647,7 +4667,7 @@ private func workflowReviewText(for workflow: Workflow) -> String {
     )
 }
 
-private func workflowAppDisplayName(for bundleIdentifier: String) -> String {
+func workflowAppDisplayName(for bundleIdentifier: String) -> String {
     if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier),
        let bundle = Bundle(url: appURL),
        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String

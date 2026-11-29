@@ -139,6 +139,78 @@ final class HistoryRetranscriptionTests: XCTestCase {
         }
     }
 
+    func testProcessingTimesBelongToTheirRunAndArchivesWithoutThemStillDecode() async throws {
+        let f = try await fixture()
+        defer { TestSupport.remove(f.directory) }
+        var timed = alternative()
+        timed.engineSeconds = 2.4
+        timed.workflowSeconds = 1.1
+        try append(timed, to: f)
+        // A version archived before the times existed has no keys for them.
+        let legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(alternative())) as? [String: Any])
+        XCTAssertNil(legacy["engineSeconds"])
+        XCTAssertNil(legacy["workflowSeconds"])
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: XCTUnwrap(f.record.transcriptionVersionsData)
+        ) as? [[String: Any]])
+        XCTAssertEqual(archive[1]["engineSeconds"] as? Double, 2.4)
+        archive.append(legacy)
+        f.record.transcriptionVersionsData = try JSONSerialization.data(withJSONObject: archive)
+        let versions = try f.record.savedTranscriptionVersions()
+        XCTAssertEqual(versions.map(\.engineSeconds), [nil, 2.4, nil])
+        XCTAssertEqual(versions.map(\.workflowSeconds), [nil, 1.1, nil])
+
+        try f.history.promoteTranscriptionVersion(timed.id, in: f.record)
+        XCTAssertTrue(timed.isActive(in: f.record))
+        let restored = try XCTUnwrap(HistoryService(appSupportDirectory: f.directory).record(withID: f.record.id))
+        XCTAssertEqual(try restored.savedTranscriptionVersions().map(\.engineSeconds), [nil, 2.4, nil])
+        XCTAssertTrue(timed.isActive(in: restored))
+
+        // The edited text did not come out of that run, so its archive keeps no time.
+        f.history.updateRecord(f.record, finalText: "manual correction")
+        try f.history.promoteTranscriptionVersion(versions[2].id, in: f.record)
+        let edited = try XCTUnwrap(f.record.savedTranscriptionVersions().last)
+        XCTAssertEqual(edited.finalText, "manual correction")
+        XCTAssertEqual(edited.engineName, timed.engineName)
+        XCTAssertNil(edited.engineSeconds)
+        XCTAssertNil(edited.workflowSeconds)
+        XCTAssertTrue(versions[2].isActive(in: f.record))
+    }
+
+    func testRunMeasuresEngineAndWorkflowSeparately() async throws {
+        let engine = HistoryComparisonSlowEngine()
+        engine.delay = .milliseconds(50)
+        engine.resultOverride = PluginTranscriptionResult(text: "timed text")
+        let llm = HistoryComparisonLLM()
+        llm.handler = { text in
+            try await Task.sleep(for: .milliseconds(30))
+            return text.uppercased()
+        }
+        let environment = try makeEnvironment(plugins: [engine, llm])
+        let plain = try HistoryRetranscriptionEnvironment.plan(.init(engineID: engine.providerId),
+            manager: environment.manager, dictionary: environment.dictionary, workflows: [], promptProcessing: environment.promptProcessing)
+        let version = try await plain.run([0.1])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(version.engineSeconds), 0.045)
+        XCTAssertNil(version.workflowSeconds)
+
+        // The engine takes far longer than the Workflow, so a Workflow time that included the
+        // engine call would exceed the engine time.
+        engine.delay = .seconds(1)
+
+        let workflow = Workflow(name: "Cleanup", template: .cleanedText, trigger: .manual(),
+            behavior: WorkflowBehavior(providerId: llm.providerName, cloudModel: "test"),
+            output: WorkflowOutput(format: "plaintext"))
+        let processed = try await HistoryRetranscriptionEnvironment.plan(.init(engineID: engine.providerId, workflowID: workflow.id),
+            manager: environment.manager, dictionary: environment.dictionary, workflows: [workflow],
+            promptProcessing: environment.promptProcessing).run([0.1])
+        XCTAssertEqual(processed.finalText, "TIMED TEXT")
+        let engineSeconds = try XCTUnwrap(processed.engineSeconds)
+        XCTAssertGreaterThanOrEqual(engineSeconds, 0.99)
+        let workflowSeconds = try XCTUnwrap(processed.workflowSeconds)
+        XCTAssertGreaterThanOrEqual(workflowSeconds, 0.025)
+        XCTAssertLessThan(workflowSeconds, engineSeconds, "The Workflow time must not include the engine call.")
+    }
+
     func testSanitizedVersionSurvivesReopenAndPromotion() async throws {
         let f = try await fixture()
         defer { TestSupport.remove(f.directory) }
@@ -544,6 +616,54 @@ final class HistoryRetranscriptionTests: XCTestCase {
         }
         XCTAssertEqual(loads, 0)
         XCTAssertNil(f.record.transcriptionVersionsData)
+    }
+
+    /// The entry's own sync file brings a promotion back with its dates
+    /// rounded to the millisecond, here half a millisecond later.
+    func testOwnPromotionReadBackFromSyncKeepsWordTimingAndSpeakerDetection() async throws {
+        let suite = "HistoryRetranscriptionTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = HistorySyncPreferences(defaults: defaults)
+        preferences.isEnabled = true
+        let f = try await fixture(sync: preferences)
+        defer { TestSupport.remove(f.directory) }
+        let version = alternative()
+        try append(version, to: f)
+        try f.history.promoteTranscriptionVersion(version.id, in: f.record)
+        let promotedAt = Date(timeIntervalSinceReferenceDate: 816_878_248.4996)
+        f.record.transcriptionAlignmentResetAt = promotedAt
+        f.record.contentUpdatedAt = promotedAt
+        let timing = try JSONEncoder().encode([
+            TimedTextEntry(text: "new", start: 0, end: 1, utf16Location: 0, utf16Length: 3)
+        ])
+        f.record.timedTextData = timing
+        f.record.timedTextGranularityRaw = TimedTextGranularity.word.rawValue
+        f.record.speakerTranscriptState = .pending
+
+        let exported = try XCTUnwrap(f.history.userDataSyncHistoryRecords().first).content
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var container = encoder.singleValueContainer()
+            try container.encode(formatter.string(from: date))
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter.date(from: try decoder.singleValueContainer().decode(String.self)) ?? .distantPast
+        }
+        let echo = try decoder.decode(UserDataSyncHistoryContentV1.self, from: encoder.encode(exported))
+        XCTAssertGreaterThan(try XCTUnwrap(echo.alignmentResetAt), promotedAt)
+
+        try f.history.applyUserDataSyncMutations([.upsertHistoryContent(echo)])
+
+        XCTAssertEqual(f.record.timedTextData, timing)
+        XCTAssertEqual(f.record.timedTextGranularityRaw, TimedTextGranularity.word.rawValue)
+        XCTAssertEqual(f.record.speakerTranscriptState, .pending)
+        XCTAssertEqual(f.record.activeTranscriptionVersionID, version.id)
     }
 
     func testOnlyPromotedTextIsSearchedExportedAndSyncedAndOldAlignmentIsRejected() async throws {
@@ -1460,6 +1580,14 @@ private final class HistoryEnforcedTestEngine: NSObject, TranscriptionEnginePlug
     func selectModel(_ modelId: String) {}
     func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
         PluginTranscriptionResult(text: "enforced", detectedLanguage: language)
+    }
+}
+
+private final class HistoryComparisonSlowEngine: HistoryComparisonTestEngine, @unchecked Sendable {
+    var delay: Duration = .zero
+    override func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
+        try await Task.sleep(for: delay)
+        return try await super.transcribe(audio: audio, language: language, translate: translate, prompt: prompt)
     }
 }
 

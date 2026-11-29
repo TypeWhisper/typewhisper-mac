@@ -35,7 +35,7 @@ enum WorkflowTemplate: String, CaseIterable, Codable, Sendable {
                 name: localizedAppText("Cleaned Text", de: "Bereinigter Text"),
                 description: localizedAppText(
                     "Clean up dictated text for readability and punctuation.",
-                    de: "Bereinigt diktierten Text fuer bessere Lesbarkeit und Zeichensetzung."
+                    de: "Bereinigt diktierten Text für bessere Lesbarkeit und Zeichensetzung."
                 ),
                 systemImage: "text.badge.checkmark"
             )
@@ -45,7 +45,7 @@ enum WorkflowTemplate: String, CaseIterable, Codable, Sendable {
                 name: localizedAppText("Translation", de: "Übersetzung"),
                 description: localizedAppText(
                     "Translate dictated text into the target language.",
-                    de: "Uebersetzt diktierten Text in die Zielsprache."
+                    de: "Übersetzt diktierten Text in die Zielsprache."
                 ),
                 systemImage: "globe"
             )
@@ -178,8 +178,8 @@ enum WorkflowHotkeyBehavior: String, CaseIterable, Codable, Hashable, Sendable {
             )
         case .processSelectedText:
             localizedAppText(
-                "Pressing the shortcut transforms the current selection or clipboard without recording.",
-                de: "Der Shortcut verarbeitet die aktuelle Auswahl oder Zwischenablage ohne Aufnahme."
+                "Pressing the shortcut transforms the current selection without recording. With nothing selected, it shows the clipboard text and waits for Return.",
+                de: "Der Shortcut verarbeitet die aktuelle Auswahl ohne Aufnahme. Ist nichts markiert, zeigt er den Text aus der Zwischenablage und wartet auf Return."
             )
         }
     }
@@ -355,7 +355,12 @@ struct WorkflowBehavior: Codable, Equatable, Sendable {
     var effortId: String?
     var transcriptionEngineId: String?
     var transcriptionModelId: String?
+    /// Whisper Mode override written by builds before the microphone gain picker:
+    /// `true` is automatic gain, `false` is off. Still written for older builds.
     var microphoneBoostOverride: Bool?
+    /// Raw `MicrophoneGainMode` override. Stored as a string so an unknown future mode
+    /// does not make the whole behavior undecodable.
+    var microphoneGainModeRaw: String?
     var inlineCommandsEnabled: Bool?
     var temperatureModeRaw: String?
     var temperatureValue: Double?
@@ -376,6 +381,7 @@ struct WorkflowBehavior: Codable, Equatable, Sendable {
         transcriptionEngineId: String? = nil,
         transcriptionModelId: String? = nil,
         microphoneBoostOverride: Bool? = nil,
+        microphoneGainModeRaw: String? = nil,
         inlineCommandsEnabled: Bool? = nil,
         temperatureModeRaw: String? = nil,
         temperatureValue: Double? = nil,
@@ -390,6 +396,7 @@ struct WorkflowBehavior: Codable, Equatable, Sendable {
         self.transcriptionEngineId = transcriptionEngineId
         self.transcriptionModelId = transcriptionModelId
         self.microphoneBoostOverride = microphoneBoostOverride
+        self.microphoneGainModeRaw = microphoneGainModeRaw
         self.inlineCommandsEnabled = inlineCommandsEnabled
         self.temperatureModeRaw = temperatureModeRaw
         self.temperatureValue = temperatureValue
@@ -399,6 +406,28 @@ struct WorkflowBehavior: Codable, Equatable, Sendable {
 
     var temperatureMode: PluginLLMTemperatureMode {
         PluginLLMTemperatureMode(rawValue: temperatureModeRaw ?? "") ?? .inheritProviderSetting
+    }
+
+    /// The microphone gain mode this workflow forces while it records, or `nil` to follow
+    /// the global setting. Falls back to the legacy Whisper Mode override.
+    var microphoneGainOverride: MicrophoneGainMode? {
+        get {
+            if let mode = microphoneGainModeRaw.flatMap(MicrophoneGainMode.init(rawValue:)) {
+                return mode
+            }
+            return microphoneBoostOverride.map { $0 ? .automatic : .off }
+        }
+        set {
+            microphoneGainModeRaw = newValue?.rawValue
+            switch newValue {
+            case .automatic:
+                microphoneBoostOverride = true
+            case .off:
+                microphoneBoostOverride = false
+            case .manual, .none:
+                microphoneBoostOverride = nil
+            }
+        }
     }
 
     var temperatureDirective: PluginLLMTemperatureDirective {
@@ -1005,14 +1034,63 @@ extension Workflow {
         return "\nOutput requirements:\n" + lines.joined(separator: "\n")
     }
 
-    private func workflowLanguageHint(detectedLanguage: String?, configuredLanguage: String?) -> String {
-        if let detectedLanguage, !detectedLanguage.isEmpty {
-            return "\nDetected source language: \(Self.languageHintName(detectedLanguage))."
+    /// How the prompt names the dictation's language, or nil when no prompt is sent.
+    var languageHintStyle: WorkflowLanguageHintStyle? {
+        switch template {
+        case .dictation:
+            return nil
+        case .translation, .json, .custom:
+            return .sourceLanguage
+        case .cleanedText, .emailReply, .meetingNotes, .checklist, .summary:
+            // Apple's on-device model ignores fine-tuning that asks for another
+            // language once the prompt asks for the dictation's language.
+            let hasUserInstructions = !workflowFineTuningInstruction(for: behavior.fineTuning).isEmpty
+                || !workflowSettingsInstruction(for: behavior.settings).isEmpty
+            return hasUserInstructions ? .sourceLanguage : .outputLanguage
         }
-        if let configuredLanguage, !configuredLanguage.isEmpty {
-            return "\nConfigured source language: \(Self.languageHintName(configuredLanguage))."
+    }
+
+    /// Whether a request without a detected or configured language guesses it from
+    /// the dictated text. Translation keeps its prompt as it is.
+    var infersLanguageFromDictation: Bool {
+        template != .translation && languageHintStyle != nil
+    }
+
+    private func workflowLanguageHint(detectedLanguage: String?, configuredLanguage: String?) -> String {
+        let style = languageHintStyle ?? .sourceLanguage
+        if let detectedLanguage = Self.languageIdentifier(detectedLanguage) {
+            return Self.languageHint(detectedLanguage, style: style, origin: "Detected")
+        }
+        if let configuredLanguage = Self.languageIdentifier(configuredLanguage) {
+            return Self.languageHint(configuredLanguage, style: style, origin: "Configured")
         }
         return ""
+    }
+
+    /// The prompt line that names `identifier`, starting with a newline. `origin`
+    /// says where a source language came from ("Detected", "Configured").
+    static func languageHint(
+        _ identifier: String,
+        style: WorkflowLanguageHintStyle,
+        origin: String = "Detected"
+    ) -> String {
+        let name = languageHintName(identifier)
+        switch style {
+        case .outputLanguage:
+            return "\nThe dictated text is in \(name). Write the result in \(name)."
+        case .sourceLanguage:
+            return "\n\(origin) source language: \(name)."
+        }
+    }
+
+    /// `identifier` without surrounding whitespace, or nil when it names no language.
+    static func languageIdentifier(_ identifier: String?) -> String? {
+        guard let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              trimmed.caseInsensitiveCompare("auto") != .orderedSame else {
+            return nil
+        }
+        return trimmed
     }
 
     /// Small local models follow "German (de)" far more reliably than a bare "de".
@@ -1023,6 +1101,16 @@ extension Workflow {
         }
         return "\(name) (\(identifier))"
     }
+}
+
+/// How a workflow prompt names the language of the dictation.
+enum WorkflowLanguageHintStyle: Equatable, Sendable {
+    /// Asks for the result in the dictation's language. The prompts are English, and
+    /// Apple's on-device model answered German dictations in English without it.
+    case outputLanguage
+    /// Only names the source language, for workflows whose instructions may ask
+    /// for another language, such as translations or custom instructions.
+    case sourceLanguage
 }
 
 private extension WorkflowTrigger {
