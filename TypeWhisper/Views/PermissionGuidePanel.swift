@@ -308,7 +308,16 @@ final class PermissionGuideModel: ObservableObject {
     }
 
     var title: String {
-        localizedAppText(
+        if kind == .accessibility, AppProtectionOverride.isActive() {
+            return localizedAppText(
+                "Add \(appName)",
+                de: "\(appName) hinzuf\u{00FC}gen",
+                ja: "\(appName) を追加",
+                zh: "添加 \(appName)",
+                es: "A\u{00F1}ade \(appName)"
+            )
+        }
+        return localizedAppText(
             "Turn on \(appName)",
             de: "\(appName) einschalten",
             ja: "\(appName) をオンにする",
