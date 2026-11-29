@@ -762,15 +762,25 @@ enum IndicatorWindowFrameLookup {
         let systemWide = AXUIElementCreateSystemWide()
 
         var focusedApplication: AnyObject?
-        guard AXUIElementCopyAttributeValue(
+        let applicationError = AXUIElementCopyAttributeValue(
             systemWide,
             kAXFocusedApplicationAttribute as CFString,
             &focusedApplication
-        ) == .success,
-              let focusedApplication else {
+        )
+        let applicationElement: AXUIElement
+        if applicationError == .success, let focusedApplication {
+            applicationElement = focusedApplication as! AXUIElement
+        } else if TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: applicationError,
+            usesAppProtectionOverride: AppProtectionOverride.isActive()
+        ),
+        let processIdentifier = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            // With chosen apps under System & App Protection Override, the system-wide element
+            // fails even for a chosen app, while the app's own element answers (#2058).
+            applicationElement = AXUIElementCreateApplication(processIdentifier)
+        } else {
             return nil
         }
-        let applicationElement = focusedApplication as! AXUIElement
 
         var focusedWindow: AnyObject?
         guard AXUIElementCopyAttributeValue(

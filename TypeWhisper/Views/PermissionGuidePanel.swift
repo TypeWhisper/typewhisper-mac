@@ -308,7 +308,16 @@ final class PermissionGuideModel: ObservableObject {
     }
 
     var title: String {
-        localizedAppText(
+        if kind == .accessibility, AppProtectionOverride.appliesToThisEdition() {
+            return localizedAppText(
+                "Add \(appName)",
+                de: "\(appName) hinzuf\u{00FC}gen",
+                ja: "\(appName) を追加",
+                zh: "添加 \(appName)",
+                es: "A\u{00F1}ade \(appName)"
+            )
+        }
+        return localizedAppText(
             "Turn on \(appName)",
             de: "\(appName) einschalten",
             ja: "\(appName) をオンにする",
@@ -319,6 +328,16 @@ final class PermissionGuideModel: ObservableObject {
 
     var instruction: String {
         let list = kind.listName
+        if kind == .accessibility, AppProtectionOverride.appliesToThisEdition() {
+            // macOS 27.3 lists no switch: the user adds the app, then chooses what it may control.
+            return localizedAppText(
+                "In \u{201C}\(list)\u{201D}, click + and add \(appName). Then choose the apps you dictate into.",
+                de: "Klicke unter \u{201E}\(list)\u{201C} auf + und f\u{00FC}ge \(appName) hinzu. W\u{00E4}hle dann die Apps, in die du diktierst.",
+                ja: "「\(list)」で + をクリックして \(appName) を追加し、音声入力するアプリを選択してください。",
+                zh: "在“\(list)”中点按 +，添加 \(appName)，然后选择你要听写输入的应用。",
+                es: "En \u{201C}\(list)\u{201D}, haz clic en + y a\u{00F1}ade \(appName). Despu\u{00E9}s elige las apps en las que dictas."
+            )
+        }
         return localizedAppText(
             "In \u{201C}\(list)\u{201D}, turn on the switch next to \(appName).",
             de: "Schalte unter \u{201E}\(list)\u{201C} den Schalter neben \(appName) ein.",
