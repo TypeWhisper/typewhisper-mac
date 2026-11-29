@@ -1717,8 +1717,11 @@ final class TextInsertionService {
             markerTypes: Self.generatedPasteboardMarkerTypes(preserveClipboard: preserveClipboard)
         )
         let ownedChangeCount = pasteboard.changeCount
+        // macOS 27.3 may grant posting keys separately from Accessibility (#2054). A paste
+        // posted without it is dropped silently, so the log records the preflight answer.
+        let postEventAccess = CGPreflightPostEventAccess()
         logger.info(
-            "insertText using synthetic paste: bundle=\(bundleId ?? "nil", privacy: .public), preserveClipboard=\(preserveClipboard, privacy: .public), changeCountBefore=\(initialChangeCount, privacy: .public), changeCountAfterWrite=\(ownedChangeCount, privacy: .public)"
+            "insertText using synthetic paste: bundle=\(bundleId ?? "nil", privacy: .public), preserveClipboard=\(preserveClipboard, privacy: .public), changeCountBefore=\(initialChangeCount, privacy: .public), changeCountAfterWrite=\(ownedChangeCount, privacy: .public), postEventAccess=\(postEventAccess, privacy: .public)"
         )
         simulatePaste()
         let pastedUptime = DispatchTime.now().uptimeNanoseconds
