@@ -1745,6 +1745,69 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertFalse(translation.infersLanguageFromDictation)
     }
 
+    func testEmailReplyDropsALeadingSubjectLine() async throws {
+        // Apple's on-device model adds a subject line although the prompt forbids one.
+        var reply = "Subject: Re: Files  \n\nDear Sarah,\n\nThanks for the files.\n\nBest regards"
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in reply },
+            appleTranslator: nil
+        )
+        let email = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        let summary = Workflow(name: "Summary", template: .summary, trigger: .manual())
+        let askedForSubject = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Start with a subject line.")
+        )
+
+        let cleaned = try await service.process(workflow: email, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(cleaned, "Dear Sarah,\n\nThanks for the files.\n\nBest regards")
+        let kept = try await service.process(workflow: summary, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(kept, reply)
+        let requested = try await service.process(workflow: askedForSubject, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(requested, reply)
+
+        let topicOnly = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Keep the subject matter concise.")
+        )
+        let incidental = try await service.process(workflow: topicOnly, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(incidental, "Dear Sarah,\n\nThanks for the files.\n\nBest regards")
+
+        let labeled = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Start with Subject: and a short summary.")
+        )
+        let labeledRequest = try await service.process(workflow: labeled, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(labeledRequest, reply)
+
+        reply = "Betreff:\nHallo,\n\nTest\n\nViele Grüße"
+        let emptyGerman = try await service.process(workflow: email, text: "Test")
+        XCTAssertEqual(emptyGerman, "Hallo,\n\nTest\n\nViele Grüße")
+        XCTAssertEqual(WorkflowTextProcessingService.removingLeadingSubjectLine("Subject: Only this"), "Subject: Only this")
+        XCTAssertEqual(
+            WorkflowTextProcessingService.removingLeadingSubjectLine("\r\nSubject: Files\r\n\r\nHello Sarah,\r\nThanks"),
+            "Hello Sarah,\r\nThanks"
+        )
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Do not include a subject line."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Ohne Betreffzeile."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line. Do not use bullet points."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line and do not use bullet points."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Keep it short and don't add a subject line."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Die Betreffzeile bitte weglassen."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Mit Betreffzeile und ohne Aufzählungen."))
+        XCTAssertEqual(
+            WorkflowTextProcessingService.removingLeadingSubjectLine("Hallo Jan,\nder Betreff: Folien"),
+            "Hallo Jan,\nder Betreff: Folien"
+        )
+    }
+
     func testWorkflowGuessesTheLanguageFromTheDictationWhenNoneIsKnown() async throws {
         let workflow = Workflow(name: "Email", template: .emailReply, trigger: .manual())
         var capturedPrompts: [String] = []
