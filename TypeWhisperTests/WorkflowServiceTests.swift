@@ -1699,6 +1699,15 @@ final class WorkflowServiceTests: XCTestCase {
         let requested = try await service.process(workflow: askedForSubject, text: "reply to sarah thanks for the files")
         XCTAssertEqual(requested, reply)
 
+        let topicOnly = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Keep the subject matter concise.")
+        )
+        let incidental = try await service.process(workflow: topicOnly, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(incidental, "Dear Sarah,\n\nThanks for the files.\n\nBest regards")
+
         reply = "Betreff:\nHallo,\n\nTest\n\nViele Grüße"
         let emptyGerman = try await service.process(workflow: email, text: "Test")
         XCTAssertEqual(emptyGerman, "Hallo,\n\nTest\n\nViele Grüße")

@@ -285,6 +285,15 @@ struct WorkflowTextProcessingService {
     /// Negations that may follow the subject line in the same clause, lowercased.
     private static let trailingNegations = ["nicht", "weglassen", "entfernen", "streichen"]
 
+    /// Phrases that name the subject line itself in a fine-tuning, lowercased. Bare
+    /// words such as "subject" or "asunto" also mean "topic", so they do not count.
+    private static let subjectLineMentions = [
+        "subject line", "subject:", "betreff", "línea de asunto", "asunto:", "ligne d'objet",
+        "objet :", "objet:", "riga dell'oggetto", "oggetto:", "linha de assunto", "assunto:",
+        "onderwerpregel", "temat wiadomości", "ämnesrad", "emnelinje", "aiherivi",
+        "тема письма", "件名", "主题行", "主旨", "제목"
+    ]
+
     /// Words that join two instructions in one sentence, lowercased.
     private static let clauseJoiners = [" and ", " but ", " und ", " aber ", " y ", " et ", " e "]
 
@@ -300,7 +309,7 @@ struct WorkflowTextProcessingService {
         return text
             .components(separatedBy: CharacterSet(charactersIn: ".!?;,:\n。！？；，"))
             .contains { clause in
-                guard let label = subjectLineLabels.compactMap({ clause.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) else {
+                guard let label = subjectLineMentions.compactMap({ clause.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) else {
                     return false
                 }
                 let beforeLabel = " " + clause[..<label.lowerBound]
