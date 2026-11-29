@@ -1020,7 +1020,7 @@ extension Workflow {
             // A chosen tone replaces the formality the speaker implies.
             let formality = toneInstruction.isEmpty ? ", and match the formality the speaker implies" : ""
             return """
-            Turn the dictated text into a complete reply email, written in the same language as the dictated text unless instructed otherwise. If the speaker describes what to tell someone (for example "tell Tom that ..." or "reply to Ms. Lee ..."), write the email directly to that person. Start with an appropriate greeting, end with a closing phrase without a name or signature\(formality). Do not add a subject line, placeholders such as [Name], or facts that are not in the dictated text. Return only the email body.
+            Turn the dictated text into a complete reply email, written in the same language as the dictated text unless instructed otherwise. If the speaker describes what to tell someone (for example "tell Tom that ..." or "reply to Ms. Lee ..."), write the email directly to that person. Start with an appropriate greeting, end with a closing phrase without a name or signature\(formality). Do not add a subject line, placeholders such as [Name], or facts that are not in the dictated text. If the dictated text holds no message to send (for example only a test word such as "Test"), do not invent a topic or content; write only a greeting, the dictated words, and a closing phrase. Return only the email body.
             \(inputBoundaryInstruction)\(languageHint)\(toneInstruction)\(settingsInstruction)\(fineTuningInstruction)\(outputInstruction)
             """
         case .meetingNotes:
