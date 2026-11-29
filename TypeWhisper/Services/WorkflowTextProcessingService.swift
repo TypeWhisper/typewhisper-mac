@@ -254,7 +254,7 @@ struct WorkflowTextProcessingService {
         }
 
         let llmRequest = request
-        return try await withAppleTranslateFallback(
+        let result = try await withAppleTranslateFallback(
             workflow: workflow,
             text: text,
             fallbackTranslationTarget: fallbackTranslationTarget,
@@ -263,6 +263,46 @@ struct WorkflowTextProcessingService {
         ) {
             try await process(request: llmRequest, text: text)
         }
+        guard workflow.template == .emailReply,
+              !Self.mentionsSubjectLine(workflow.behavior.fineTuning) else {
+            return result
+        }
+        return Self.removingLeadingSubjectLine(result)
+    }
+
+    /// Labels a model puts before an email's subject line, lowercased.
+    private static let subjectLineLabels = [
+        "subject", "betreff", "asunto", "objet", "oggetto", "assunto", "onderwerp",
+        "temat", "ämne", "emne", "aihe", "тема", "件名", "主题", "主題", "제목"
+    ]
+
+    /// Whether `fineTuning` names a subject line, so the user asked for one.
+    static func mentionsSubjectLine(_ fineTuning: String) -> Bool {
+        let lowercased = fineTuning.lowercased()
+        return subjectLineLabels.contains { lowercased.contains($0) }
+    }
+
+    /// `email` without a leading subject line such as "Subject: Re: Files" or an empty
+    /// "Betreff:". The Email Reply prompt forbids one, but Apple's on-device model adds
+    /// it anyway. Returns `email` unchanged when nothing would remain.
+    static func removingLeadingSubjectLine(_ email: String) -> String {
+        var lines = email.components(separatedBy: "\n")
+        guard let first = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
+            return email
+        }
+        let line = lines[first].trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "*", with: "")
+            .lowercased()
+        let isSubjectLine = subjectLineLabels.contains { label in
+            line.hasPrefix(label + ":") || line.hasPrefix(label + " :") || line.hasPrefix(label + "：")
+        }
+        guard isSubjectLine else { return email }
+        lines.removeSubrange(...first)
+        while let next = lines.first, next.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeFirst()
+        }
+        let remaining = lines.joined(separator: "\n")
+        return remaining.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? email : remaining
     }
 
     /// Runs `operation`, the LLM request(s) of a workflow. When a translation workflow's

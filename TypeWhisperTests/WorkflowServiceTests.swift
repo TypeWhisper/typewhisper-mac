@@ -1676,6 +1676,39 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertFalse(translation.infersLanguageFromDictation)
     }
 
+    func testEmailReplyDropsALeadingSubjectLine() async throws {
+        // Apple's on-device model adds a subject line although the prompt forbids one.
+        var reply = "Subject: Re: Files  \n\nDear Sarah,\n\nThanks for the files.\n\nBest regards"
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in reply },
+            appleTranslator: nil
+        )
+        let email = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        let summary = Workflow(name: "Summary", template: .summary, trigger: .manual())
+        let askedForSubject = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Start with a subject line.")
+        )
+
+        let cleaned = try await service.process(workflow: email, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(cleaned, "Dear Sarah,\n\nThanks for the files.\n\nBest regards")
+        let kept = try await service.process(workflow: summary, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(kept, reply)
+        let requested = try await service.process(workflow: askedForSubject, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(requested, reply)
+
+        reply = "Betreff:\nHallo,\n\nTest\n\nViele Grüße"
+        let emptyGerman = try await service.process(workflow: email, text: "Test")
+        XCTAssertEqual(emptyGerman, "Hallo,\n\nTest\n\nViele Grüße")
+        XCTAssertEqual(WorkflowTextProcessingService.removingLeadingSubjectLine("Subject: Only this"), "Subject: Only this")
+        XCTAssertEqual(
+            WorkflowTextProcessingService.removingLeadingSubjectLine("Hallo Jan,\nder Betreff: Folien"),
+            "Hallo Jan,\nder Betreff: Folien"
+        )
+    }
+
     func testWorkflowGuessesTheLanguageFromTheDictationWhenNoneIsKnown() async throws {
         let workflow = Workflow(name: "Email", template: .emailReply, trigger: .manual())
         var capturedPrompts: [String] = []
