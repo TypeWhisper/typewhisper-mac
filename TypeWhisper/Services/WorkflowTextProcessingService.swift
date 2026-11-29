@@ -276,10 +276,18 @@ struct WorkflowTextProcessingService {
         "temat", "ämne", "emne", "aihe", "тема", "件名", "主题", "主題", "제목"
     ]
 
-    /// Whether `fineTuning` names a subject line, so the user asked for one.
+    /// Words that turn a mention of the subject line into a prohibition, lowercased.
+    private static let negations = [
+        "no ", "not ", "n't", "never", "without", "omit", "skip", "remove",
+        "kein", "nicht", "ohne", "weglassen", "sin ", "sans ", "senza"
+    ]
+
+    /// Whether `fineTuning` asks for a subject line: it names one and does not
+    /// forbid it, as "Do not include a subject line." does.
     static func mentionsSubjectLine(_ fineTuning: String) -> Bool {
         let lowercased = fineTuning.lowercased()
-        return subjectLineLabels.contains { lowercased.contains($0) }
+        guard subjectLineLabels.contains(where: { lowercased.contains($0) }) else { return false }
+        return !negations.contains { lowercased.contains($0) }
     }
 
     /// `email` without a leading subject line such as "Subject: Re: Files" or an empty
@@ -287,10 +295,10 @@ struct WorkflowTextProcessingService {
     /// it anyway. Returns `email` unchanged when nothing would remain.
     static func removingLeadingSubjectLine(_ email: String) -> String {
         var lines = email.components(separatedBy: "\n")
-        guard let first = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
+        guard let first = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             return email
         }
-        let line = lines[first].trimmingCharacters(in: .whitespaces)
+        let line = lines[first].trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "*", with: "")
             .lowercased()
         let isSubjectLine = subjectLineLabels.contains { label in
@@ -298,7 +306,7 @@ struct WorkflowTextProcessingService {
         }
         guard isSubjectLine else { return email }
         lines.removeSubrange(...first)
-        while let next = lines.first, next.trimmingCharacters(in: .whitespaces).isEmpty {
+        while let next = lines.first, next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             lines.removeFirst()
         }
         let remaining = lines.joined(separator: "\n")

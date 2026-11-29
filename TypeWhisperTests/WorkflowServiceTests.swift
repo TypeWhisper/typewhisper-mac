@@ -1704,6 +1704,13 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(emptyGerman, "Hallo,\n\nTest\n\nViele Grüße")
         XCTAssertEqual(WorkflowTextProcessingService.removingLeadingSubjectLine("Subject: Only this"), "Subject: Only this")
         XCTAssertEqual(
+            WorkflowTextProcessingService.removingLeadingSubjectLine("\r\nSubject: Files\r\n\r\nHello Sarah,\r\nThanks"),
+            "Hello Sarah,\r\nThanks"
+        )
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Do not include a subject line."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Ohne Betreffzeile."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line."))
+        XCTAssertEqual(
             WorkflowTextProcessingService.removingLeadingSubjectLine("Hallo Jan,\nder Betreff: Folien"),
             "Hallo Jan,\nder Betreff: Folien"
         )
