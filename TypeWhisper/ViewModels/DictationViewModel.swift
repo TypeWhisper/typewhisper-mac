@@ -1227,6 +1227,25 @@ final class DictationViewModel: ObservableObject {
 
     /// Rechecks permissions, e.g. when the user returns from System Settings.
     func refreshInputPermissions() { settingsHandler.pollPermissionStatus() }
+#else
+    /// macOS 27.3 may grant posting keys separately from Accessibility (#2054). It is asked for
+    /// even while Accessibility is missing, in case 27.3 lists TypeWhisper only under the new
+    /// permission.
+    var needsKeystrokePostingPermission: Bool {
+        if AppConstants.isScreenshotAutomation { return false }
+        return textInsertionService.isKeystrokePostingBlocked
+    }
+
+    /// Whether posting keys was requested but CoreGraphics does not report it yet, which may
+    /// take a restart of TypeWhisper.
+    var keystrokePostingGrantPending: Bool {
+        textInsertionService.keystrokePostingGrantPending
+    }
+
+    func requestKeystrokePostingPermission() {
+        textInsertionService.requestKeystrokePostingPermission()
+        objectWillChange.send()
+    }
 #endif
 
     /// - Parameter leadingMessage: Shown before the paste hint, e.g. a post-processing failure.

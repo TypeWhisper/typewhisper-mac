@@ -522,6 +522,28 @@ struct SetupWizardView: View {
                 isRequired: false,
                 action: { dictation.requestAccessibilityPermission() }
             )
+
+            // macOS 27.3 may grant posting keys separately (#2054). Stays visible once granted,
+            // so the step does not change layout while the user works through it.
+            if KeystrokePostingAccess.requiresSeparateGrant() {
+                permissionCard(
+                    title: KeystrokePostingAccess.localizedName(),
+                    description: localizedAppText(
+                        "Lets TypeWhisper press ⌘V and Return in other apps. Without it, text is copied to the clipboard.",
+                        de: "Erlaubt TypeWhisper, in anderen Apps ⌘V und Return zu drücken. Ohne diesen Zugriff wird der Text in die Zwischenablage kopiert.",
+                        ja: "TypeWhisper が他のアプリで ⌘V と Return を押せるようにします。許可しない場合、テキストはクリップボードにコピーされます。",
+                        zh: "允许 TypeWhisper 在其他应用中按下 ⌘V 和 Return。未授权时，文本会复制到剪贴板。",
+                        es: "Permite que TypeWhisper pulse ⌘V y Return en otras apps. Sin este acceso, el texto se copia al portapapeles."
+                    ),
+                    systemImage: "keyboard.badge.ellipsis",
+                    isGranted: !dictation.needsKeystrokePostingPermission,
+                    isRequired: false,
+                    action: { dictation.requestKeystrokePostingPermission() }
+                )
+
+                KeystrokePostingRestartHint(dictation: dictation)
+                    .padding(.horizontal, 4)
+            }
 #endif
 
             Label(

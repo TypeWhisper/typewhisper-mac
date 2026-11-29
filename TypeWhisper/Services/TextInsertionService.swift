@@ -246,6 +246,17 @@ final class TextInsertionService {
     typealias FocusedTextSnapshot = (value: String?, selectedText: String?, selectedRange: NSRange?)
 
     var accessibilityGrantedOverride: Bool?
+#if !APPSTORE
+    /// Stands in for `CGPreflightPostEventAccess()` in tests.
+    var keystrokePostingGrantedOverride: Bool?
+    /// Whether this macOS may grant posting keys separately from Accessibility (#2054). Off in
+    /// tests, so a test host on macOS 27.3 without the permission keeps its simulated pastes.
+    var requiresSeparateKeystrokePostingGrant = !AppConstants.isRunningTests
+        && KeystrokePostingAccess.requiresSeparateGrant()
+    /// Set once posting keys was requested in this session. CoreGraphics may keep its first
+    /// answer until TypeWhisper restarts, so the UI then offers a restart.
+    private(set) var hasRequestedKeystrokePosting = false
+#endif
     var pasteboardProvider: () -> NSPasteboard = { .general }
     var focusedTextElementOverride: (() -> AXUIElement?)?
     /// Whether the app behind a nil `focusedTextElementOverride` hides its focused element.
@@ -433,7 +444,11 @@ final class TextInsertionService {
 #if APPSTORE
         AppStoreInputAccess.manualPasteMessage
 #else
-        AccessibilityPermissionPane.manualPasteMessage()
+        // With Accessibility granted, the paste was held back for the separate permission.
+        if KeystrokePostingAccess.requiresSeparateGrant(), AXIsProcessTrusted(), !CGPreflightPostEventAccess() {
+            return KeystrokePostingAccess.manualPasteMessage()
+        }
+        return AccessibilityPermissionPane.manualPasteMessage()
 #endif
     }
 
@@ -452,6 +467,31 @@ final class TextInsertionService {
         accessibilityGrantedOverride ?? AppStoreInputAccess.canPostEvents
 #else
         accessibilityGrantedOverride ?? AXIsProcessTrusted()
+#endif
+    }
+
+    /// Whether macOS drops keyboard events that TypeWhisper posts to other apps although
+    /// Accessibility is granted. Up to macOS 27.2, Accessibility alone covers posting.
+    var isKeystrokePostingBlocked: Bool {
+#if APPSTORE
+        false
+#else
+        requiresSeparateKeystrokePostingGrant
+            && !(keystrokePostingGrantedOverride ?? CGPreflightPostEventAccess())
+#endif
+    }
+
+    /// Whether the synthetic Cmd+V, Cmd+C and Return reach other apps.
+    var canPostKeystrokes: Bool {
+        isAccessibilityGranted && !isKeystrokePostingBlocked
+    }
+
+    /// Whether posting keys was requested and is still not in effect.
+    var keystrokePostingGrantPending: Bool {
+#if APPSTORE
+        false
+#else
+        hasRequestedKeystrokePosting && isKeystrokePostingBlocked
 #endif
     }
 
@@ -483,6 +523,21 @@ final class TextInsertionService {
         }
 #endif
     }
+
+#if !APPSTORE
+    /// Asks for permission to post keys to other apps (System & App Protection Override from
+    /// macOS 27.3). CoreGraphics may report a grant only after a restart, so the guide beside
+    /// System Settings offers one instead of waiting for it.
+    func requestKeystrokePostingPermission() {
+        guard requiresSeparateKeystrokePostingGrant else { return }
+        hasRequestedKeystrokePosting = true
+        guard !CGRequestPostEventAccess() else { return }
+        if let url = KeystrokePostingAccess.settingsURL {
+            NSWorkspace.shared.open(url)
+        }
+        PermissionGuideController.shared.begin(kind: .keystrokePosting, isGranted: nil)
+    }
+#endif
 
     func captureActiveApp() -> (name: String?, bundleId: String?, url: String?) {
         if let captureActiveAppOverride {
@@ -1663,7 +1718,10 @@ final class TextInsertionService {
         defer {
             if holdsAccessibilityVerification { isVerifyingAccessibilityInsertion = false }
         }
-        if preserveClipboard, !requiresPasteboardInsertion, !prefersSyntheticPaste,
+        // Without permission to post keys (#2054), writing through Accessibility is the only way
+        // to insert the text, so it is tried even when the clipboard need not be preserved.
+        let canPaste = !isKeystrokePostingBlocked
+        if preserveClipboard || !canPaste, !requiresPasteboardInsertion, !prefersSyntheticPaste,
            let focusedElement = getFocusedTextElement(),
            !isHiddenTextInputProxy(focusedElement),
            !processIgnoresAccessibilityInsertion(focusedElement, bundleIdentifier: bundleId) {
@@ -1690,6 +1748,17 @@ final class TextInsertionService {
 
         // A cancelled insertion must not paste text its AX write may have inserted already.
         try Task.checkCancellation()
+
+        // A Cmd+V that macOS would drop leaves the text on the clipboard for a manual paste
+        // instead, as without Accessibility (#1906).
+        guard canPaste else {
+            logger.info("insertText not posting Cmd+V: keystroke posting not granted")
+            return copyTextForManualPaste(
+                text,
+                outputFormat: outputFormat,
+                deferredClipboardRestore: deferredClipboardRestore
+            )
+        }
 
         let pasteboard = pasteboardProvider()
         // Resolve an earlier restore before touching the clipboard so this insertion never
@@ -1938,6 +2007,7 @@ final class TextInsertionService {
         let eventSource: CGEventSource? = nil
         let tapLocation: CGEventTapLocation = .cgSessionEventTap
 #else
+        guard !isKeystrokePostingBlocked else { return }
         let eventSource = CGEventSource(stateID: .combinedSessionState)
         let tapLocation: CGEventTapLocation = .cghidEventTap
 #endif
@@ -1965,6 +2035,8 @@ final class TextInsertionService {
         }
 #if APPSTORE
         guard isAccessibilityGranted else { return }
+#else
+        guard !isKeystrokePostingBlocked else { return }
 #endif
         let vKeyCode = virtualKeyCode(for: "v") ?? 0x09 // Fallback to QWERTY
         // Use nil source + .cgSessionEventTap for App Sandbox compatibility
@@ -1986,6 +2058,8 @@ final class TextInsertionService {
         }
 #if APPSTORE
         guard isAccessibilityGranted else { return }
+#else
+        guard !isKeystrokePostingBlocked else { return }
 #endif
         let cKeyCode = virtualKeyCode(for: "c") ?? 0x08 // Fallback to QWERTY
         let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: cKeyCode, keyDown: true)
@@ -2074,9 +2148,9 @@ final class TextInsertionService {
             }
             return CopiedTextSelection(text: text, deferredClipboardRestore: deferredRestore)
         }
-        // Without Accessibility the copy never arrives, and an unrelated clipboard change
-        // could pass for the selection; do not wait for it.
-        guard isAccessibilityGranted else { return nil }
+        // Without Accessibility or permission to post keys the copy never arrives, and an
+        // unrelated clipboard change could pass for the selection; do not wait for it.
+        guard canPostKeystrokes else { return nil }
 
         let pasteboard = pasteboardProvider()
 

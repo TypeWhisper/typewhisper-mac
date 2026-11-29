@@ -33,6 +33,15 @@ final class AccessibilityPermissionPaneTests: XCTestCase {
         XCTAssertTrue(AccessibilityPermissionPane.usesDeviceControlName(osVersion: macOS28))
     }
 
+    func testKeystrokePostingNeedsSeparateGrantFromMacOS27_3() {
+        let macOS27_2 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)
+        let macOS27_3 = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        XCTAssertFalse(KeystrokePostingAccess.requiresSeparateGrant(osVersion: tahoe))
+        XCTAssertFalse(KeystrokePostingAccess.requiresSeparateGrant(osVersion: macOS27_2))
+        XCTAssertTrue(KeystrokePostingAccess.requiresSeparateGrant(osVersion: macOS27_3))
+        XCTAssertTrue(KeystrokePostingAccess.requiresSeparateGrant(osVersion: macOS28))
+    }
+
     func testTextSelectsVariantForOSVersion() {
         XCTAssertEqual(
             AccessibilityPermissionPane.text(legacy: "legacy", deviceControl: "new", osVersion: tahoe),

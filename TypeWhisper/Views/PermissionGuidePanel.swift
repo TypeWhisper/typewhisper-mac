@@ -7,6 +7,8 @@ enum PermissionGuideKind: Equatable {
     case accessibility
     /// Input Monitoring.
     case inputMonitoring
+    /// System & App Protection Override from macOS 27.3, for posting keys to other apps (#2054).
+    case keystrokePosting
 
     var listName: String {
         switch self {
@@ -14,6 +16,8 @@ enum PermissionGuideKind: Equatable {
             AccessibilityPermissionPane.localizedName()
         case .inputMonitoring:
             localizedAppText("Input Monitoring", de: "Eingabeüberwachung", ja: "入力監視", zh: "输入监控", es: "Monitorización de entrada")
+        case .keystrokePosting:
+            KeystrokePostingAccess.localizedName()
         }
     }
 }

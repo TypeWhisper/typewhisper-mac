@@ -5649,6 +5649,75 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(pasteCount, 0)
     }
 
+#if !APPSTORE
+    /// Issue #2054: from macOS 27.3, Accessibility may be granted while posting keys is not.
+    /// A Cmd+V that macOS would drop leaves the text on the clipboard instead, as in #1906.
+    @MainActor
+    func testInsertTextWithoutKeystrokePostingLeavesTextOnClipboard() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+        var pasteCount = 0
+        service.accessibilityGrantedOverride = true
+        service.requiresSeparateKeystrokePostingGrant = true
+        service.keystrokePostingGrantedOverride = false
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { nil }
+        service.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+        service.returnSimulatorOverride = { XCTFail("Auto Enter must not run without a paste") }
+
+        let result = try await service.insertText("dictated text", preserveClipboard: true, autoEnter: true)
+
+        XCTAssertEqual(result, .copiedToClipboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "dictated text")
+        XCTAssertEqual(pasteCount, 0)
+        XCTAssertFalse(service.canPostKeystrokes)
+    }
+
+    /// Issue #2054: without permission to post keys, an Accessibility write still inserts the
+    /// text, also when the clipboard need not be preserved.
+    @MainActor
+    func testInsertTextWithoutKeystrokePostingWritesThroughAccessibility() async throws {
+        let harness = makeAccessibilityInsertionHarness { _ in
+            (value: "Hello", selectedText: nil, selectedRange: NSRange(location: 5, length: 0))
+        }
+        harness.service.requiresSeparateKeystrokePostingGrant = true
+        harness.service.keystrokePostingGrantedOverride = false
+
+        let result = try await harness.service.insertText("Hello")
+
+        XCTAssertEqual(result, .insertedViaAccessibility)
+        XCTAssertEqual(harness.pasteCount(), 0)
+        XCTAssertEqual(harness.pasteboard.string(forType: .string), "Existing")
+    }
+
+    /// Issue #2054: before macOS 27.3, Accessibility alone covers posting keys, so the
+    /// PostEvent preflight does not hold back the paste.
+    @MainActor
+    func testInsertTextBeforeMacOS27_3IgnoresKeystrokePostingPreflight() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        var pasteCount = 0
+        service.accessibilityGrantedOverride = true
+        service.requiresSeparateKeystrokePostingGrant = false
+        service.keystrokePostingGrantedOverride = false
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { nil }
+        service.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+
+        let result = try await service.insertText("dictated text")
+
+        XCTAssertEqual(result, .pasted(verification: .notAwaited))
+        XCTAssertEqual(pasteCount, 1)
+        XCTAssertTrue(service.canPostKeystrokes)
+    }
+#endif
+
     @MainActor
     func testCaptureInsertionContextIncludesCharactersAroundSelectionRange() throws {
         let service = TextInsertionService()
