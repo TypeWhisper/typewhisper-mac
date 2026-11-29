@@ -3335,6 +3335,35 @@ final class AudioRecorderViewModelTests: XCTestCase {
         } catch {}
     }
 
+    /// #1863: the live session transcribed a frozen microphone's repeats while they played;
+    /// the recording, which silenced them, is transcribed again instead.
+    func testLiveTranscriptIsReplacedAfterTheMicrophoneFroze() async throws {
+        try preserveStandardDefaults()
+        let livePlugin = setupAnsweringLivePlugin()
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider(livePlugin.providerId)
+        let samples = Array(repeating: Float(0.25), count: Int(AudioRecorderService.transcriptionSampleRate * 6))
+        let recorderService = makeRecorderService(recordingsDirectory: makeTemporaryDirectory(), samples: samples)
+        recorderService.micSilencedFrameRangesOverride = [48_000..<192_000]
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: recorderService,
+            audioSamplesLoader: { _ in samples },
+            recordingDurationReader: { _ in 6 }
+        )
+        viewModel.transcriptionEnabled = true
+        viewModel.livePreviewEnabled = true
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        try await waitUntil("the live session started") { livePlugin.liveSessionCreateCount == 1 }
+        _ = try viewModel.apiStopRecording()
+
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        XCTAssertEqual(session.text, "batch transcript")
+        XCTAssertEqual(livePlugin.batchTranscriptionCount, 1)
+    }
+
     /// A live transcript's speaker record reads the complete file when its turn comes.
     func testLiveTranscriptSpeakerRecordReadsTheCompleteFile() async throws {
         try preserveStandardDefaults()

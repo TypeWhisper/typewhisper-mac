@@ -1116,8 +1116,11 @@ final class AudioRecorderViewModel: ObservableObject {
                 let engine = startedEngineIsLoaded ? Self.validated(startedEngine!) : currentRecordingEngine
                 // A live result or preview from an engine or model that is gone by
                 // now does not belong to this request; the full recording is transcribed.
-                let keepsLiveSession = startedEngine == nil
-                    || (startedEngineIsLoaded && engine.modelId == startedEngine?.modelId)
+                // So it is after the microphone froze: the live session transcribed the
+                // repeats, which the recording silenced afterwards.
+                let keepsLiveSession = (startedEngine == nil
+                    || (startedEngineIsLoaded && engine.modelId == startedEngine?.modelId))
+                    && stoppedRecording.micSilencedFrameRanges.isEmpty
                 let liveSessionResult = keepsLiveSession ? liveResultFromStart : nil
                 if !keepsLiveSession { partialText = "" }
                 let providerId = engine.providerId

@@ -668,6 +668,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     var microphoneWatchdogUptime: @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
     /// Tests run the watchdog's checks themselves.
     var runsMicrophoneWatchdogTimer = true
+    /// Stands in for the frames a frozen capture's repeats left silenced when tests own the
+    /// capture through the overrides above.
+    var micSilencedFrameRangesOverride: [Range<AVAudioFramePosition>] = []
 
     /// The running microphone capture, which the watchdog replaces when it stops updating.
     private let micCaptureLock = OSAllocatedUnfairLock(uncheckedState: MicrophoneCaptureState())
@@ -994,6 +997,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             if stoppedMicEnabled {
                 micSilencedFrameRanges = silencedFrameRanges
             }
+        } else if stoppedMicEnabled {
+            micSilencedFrameRanges = micSilencedFrameRangesOverride
         }
 
         if !usesFinalizationOverride, stoppedSystemAudioEnabled, let stream = scStream {
