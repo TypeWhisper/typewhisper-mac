@@ -374,6 +374,8 @@ final class AudioInputSliceConverter {
     private let converter: AVAudioConverter
     private let targetFormat: AVAudioFormat
     private var convertedBuffer: AVAudioPCMBuffer?
+    /// The mono buffer of the previous slice, released by the next one. See `convert(_:)`.
+    private var previousInput: AVAudioPCMBuffer?
 
     init?(inputFormat: AVAudioFormat, targetSampleRate: Double) {
         guard let monoFormat = AudioInputBufferNormalizer.monoFloatFormat(for: inputFormat),
@@ -391,6 +393,11 @@ final class AudioInputSliceConverter {
     }
 
     /// Returns the converted samples for one slice. `buffer` must not be modified afterwards.
+    ///
+    /// The slice's mono buffer stays referenced until the next slice. It is allocated per
+    /// slice, and freed right after its conversion it was often the last buffer on its
+    /// allocator page, so the page went back to the system on every slice, which cost more
+    /// than the conversion itself.
     func convert(_ buffer: AVAudioPCMBuffer) -> [Float]? {
         guard let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer),
               monoBuffer.frameLength > 0,
@@ -400,6 +407,7 @@ final class AudioInputSliceConverter {
               )) else {
             return nil
         }
+        previousInput = monoBuffer
         return Self.convert(monoBuffer, with: converter, into: outputBuffer)
     }
 

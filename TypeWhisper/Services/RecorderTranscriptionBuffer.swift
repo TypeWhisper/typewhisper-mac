@@ -17,6 +17,10 @@ final class RecorderTranscriptionResampler: @unchecked Sendable {
 
     private let converter: AVAudioConverter
     let outputFormat: AVAudioFormat
+    /// Filled again on every call; the capacity only changes with the buffer size.
+    private var outputBuffer: AVAudioPCMBuffer?
+    /// The buffer of the previous call, released by the next one. See `convert(_:)`.
+    private var previousInput: AVAudioPCMBuffer?
 
     init?(inputFormat: AVAudioFormat, sampleRate: Double) {
         guard let outputFormat = AVAudioFormat(
@@ -32,14 +36,22 @@ final class RecorderTranscriptionResampler: @unchecked Sendable {
     }
 
     /// The samples `buffer` adds at the output rate. Calls must come in capture order.
+    ///
+    /// `buffer` stays referenced until the next call. Each capture callback allocates a
+    /// new buffer and frees it when it returns. Freed right after its conversion, it was
+    /// often the last buffer on its allocator page, and the page went back to the system
+    /// on every call, which cost more than the conversion itself.
     func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
         guard buffer.frameLength > 0, buffer.format.sampleRate > 0 else { return [] }
+        previousInput = buffer
         let capacity = AVAudioFrameCount(
             (Double(buffer.frameLength) * outputFormat.sampleRate / buffer.format.sampleRate).rounded(.up)
         ) + Self.headroomFrames
+        guard let output = reusableOutputBuffer(frameCapacity: capacity) else { return [] }
         let offered = OSAllocatedUnfairLock(initialState: false)
         var samples: [Float] = []
-        while let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) {
+        while true {
+            output.frameLength = 0
             var error: NSError?
             let status = converter.convert(to: output, error: &error) { _, outStatus in
                 let wasOffered = offered.withLock { flag in
@@ -61,6 +73,14 @@ final class RecorderTranscriptionResampler: @unchecked Sendable {
             guard status == .haveData, output.frameLength == capacity else { break }
         }
         return samples
+    }
+
+    private func reusableOutputBuffer(frameCapacity: AVAudioFrameCount) -> AVAudioPCMBuffer? {
+        if let outputBuffer, outputBuffer.frameCapacity == frameCapacity {
+            return outputBuffer
+        }
+        outputBuffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: frameCapacity)
+        return outputBuffer
     }
 }
 
