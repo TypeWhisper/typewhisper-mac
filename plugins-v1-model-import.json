@@ -7,7 +7,7 @@
       "author": "TypeWhisper",
       "description": "Local Canary speech recognition on Apple Silicon. Supports Sophea for Greek and English and compatible imported models.",
       "category": "transcription",
-      "downloadCount": 54,
+      "downloadCount": 57,
       "descriptions": {
         "de": "Lokale Canary-Spracherkennung auf Apple Silicon. Unterst\u00fctzt Sophea f\u00fcr Griechisch und Englisch sowie kompatible importierte Modelle.",
         "es": "Reconocimiento de voz local con Canary en Apple Silicon. Admite Sophea para griego e ingl\u00e9s y modelos importados compatibles.",
@@ -25,7 +25,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 12
+          "downloadCount": 15
         },
         {
           "version": "1.1.1",
@@ -210,7 +210,7 @@
       "author": "TypeWhisper",
       "description": "Local Qwen3-ASR speech-to-text powered by MLX on Apple Silicon. 30 languages plus Chinese dialect coverage, no API key required.",
       "category": "transcription",
-      "downloadCount": 5975,
+      "downloadCount": 6002,
       "descriptions": {
         "de": "Lokale Qwen3-ASR-Spracherkennung mit MLX auf Apple Silicon. 30 Sprachen plus chinesische Dialektabdeckung, kein API-Key n\u00f6tig.",
         "es": "Voz a texto local con Qwen3-ASR y MLX en Apple Silicon. 30 idiomas m\u00e1s dialectos del chino, no necesita clave de API.",
@@ -229,7 +229,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 155
+          "downloadCount": 182
         },
         {
           "version": "1.2.0",
@@ -324,7 +324,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text powered by Voxtral MLX on Apple Silicon. Fast and accurate.",
       "category": "transcription",
-      "downloadCount": 2307,
+      "downloadCount": 2309,
       "descriptions": {
         "de": "Lokale Spracherkennung mit Voxtral MLX auf Apple Silicon. Schnell und pr\u00e4zise.",
         "es": "Voz a texto local con Voxtral MLX en Apple Silicon. R\u00e1pido y preciso.",
@@ -343,7 +343,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 55
+          "downloadCount": 56
         },
         {
           "version": "1.0.20",
@@ -402,7 +402,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text powered by NVIDIA Parakeet TDT. Fast and accurate, 25 languages.",
       "category": "transcription",
-      "downloadCount": 43784,
+      "downloadCount": 43897,
       "descriptions": {
         "de": "Lokale Spracherkennung mit NVIDIA Parakeet TDT. Schnell und pr\u00e4zise, 25 Sprachen.",
         "es": "Voz a texto local con NVIDIA Parakeet TDT. R\u00e1pido y preciso, 25 idiomas.",
@@ -422,7 +422,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 1233
+          "downloadCount": 1337
         },
         {
           "version": "1.7.0",
