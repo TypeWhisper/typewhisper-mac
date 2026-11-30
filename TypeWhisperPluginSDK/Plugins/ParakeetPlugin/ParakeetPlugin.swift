@@ -502,6 +502,8 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         }
         defer { progressTask?.cancel() }
 
+        let keywordSpotting = startKeywordSpotting(in: normalizedSamples)
+        defer { keywordSpotting?.task.cancel() }
         let result = try await runInference(
             normalizedSamples,
             manager: asrManager,
@@ -509,7 +511,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         )
         let finalResult = await applyVocabularyRescoringIfNeeded(
             to: result,
-            audioSamples: normalizedSamples,
+            keywordSpotting: keywordSpotting,
             language: language
         )
         let text = Self.removingUnknownTokens(from: finalResult.text)
@@ -1067,31 +1069,58 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         )
     }
 
-    private func applyVocabularyRescoringIfNeeded(
-        to result: ASRResult,
-        audioSamples: [Float],
-        language: String?
-    ) async -> ASRResult {
+    /// CTC keyword spotting for one transcription, with the vocabulary it searches for.
+    private struct KeywordSpotting {
+        let task: Task<CtcKeywordSpotter.SpotKeywordsResult, Error>
+        let rescorer: VocabularyRescorer
+        let vocabulary: CustomVocabularyContext
+        let vocabConfig: ContextBiasingConstants.VocabSizeConfig
+    }
+
+    /// Starts the keyword spotting for vocabulary rescoring, or nil without a vocabulary.
+    /// It needs only the audio, so the CTC model runs on the CPU while the TDT model
+    /// transcribes the same audio, instead of after it.
+    private func startKeywordSpotting(in audioSamples: [Float]) -> KeywordSpotting? {
         guard vocabularyBoostingEnabled,
               let spotter = ctcSpotter,
               let rescorer = vocabularyRescorer,
-              let vocab = customVocabulary,
+              let vocab = customVocabulary
+        else {
+            return nil
+        }
+        return KeywordSpotting(
+            task: Task {
+                try await spotter.spotKeywordsWithLogProbs(
+                    audioSamples: audioSamples,
+                    customVocabulary: vocab,
+                    minScore: nil
+                )
+            },
+            rescorer: rescorer,
+            vocabulary: vocab,
+            vocabConfig: vocabSizeConfig ?? ContextBiasingConstants.rescorerConfig(forVocabSize: vocab.terms.count)
+        )
+    }
+
+    private func applyVocabularyRescoringIfNeeded(
+        to result: ASRResult,
+        keywordSpotting: KeywordSpotting?,
+        language: String?
+    ) async -> ASRResult {
+        guard let keywordSpotting,
               let tokenTimings = result.tokenTimings,
               !tokenTimings.isEmpty
         else {
             return result
         }
+        let rescorer = keywordSpotting.rescorer
+        let vocab = keywordSpotting.vocabulary
 
         do {
-            let spotResult = try await spotter.spotKeywordsWithLogProbs(
-                audioSamples: audioSamples,
-                customVocabulary: vocab,
-                minScore: nil
-            )
+            let spotResult = try await keywordSpotting.task.value
             guard !spotResult.logProbs.isEmpty else { return result }
 
-            let vocabConfig = vocabSizeConfig
-                ?? ContextBiasingConstants.rescorerConfig(forVocabSize: vocab.terms.count)
+            let vocabConfig = keywordSpotting.vocabConfig
             let rescoreOutput = rescorer.ctcTokenRescore(
                 transcript: result.text,
                 tokenTimings: tokenTimings,
