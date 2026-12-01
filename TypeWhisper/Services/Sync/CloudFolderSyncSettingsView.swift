@@ -313,7 +313,18 @@ final class PremiumAccountService: ObservableObject {
     private static let productionEntitlementPublicKeyBase64 =
         "8ZwFh+yrpkZZ1VsZgjpZcOz2h3jKpGG93MTdRaCPqXFn/Loqh8u36hB9FLho+ozwuHbaNeoN1MxM2/AJKyBNvQ=="
 
-    var hasPremiumEntitlement: Bool { entitlement?.isActive == true }
+    var hasPremiumEntitlement: Bool {
+        #if DEBUG
+        if Self.debugGrantsPremium { return true }
+        #endif
+        return entitlement?.isActive == true
+    }
+
+    #if DEBUG
+    /// Debug builds started with `--debug-premium` have Premium for that run,
+    /// without an account. Nothing is stored or sent to the server.
+    static let debugGrantsPremium = ProcessInfo.processInfo.arguments.contains("--debug-premium")
+    #endif
 
     /// The verified entitlement exactly as the server signed it, for modules
     /// that check it themselves. Nil without a signed-in account, also while
