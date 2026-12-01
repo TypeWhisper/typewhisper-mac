@@ -17,16 +17,27 @@ public struct ModuleRecordingSession: Identifiable, Hashable, Sendable {
     /// The recording's identifier. A History record made from the recording
     /// carries it as `ModuleHistoryRecord.recordingID`.
     public var id: UUID
-    /// When the Recorder captured second 0 of the recording, to the nearest
-    /// fraction of a second. Times in the recording count from here.
+    /// When the first source began capturing, to the nearest fraction of a
+    /// second: second 0 of the recording.
     public var startedAt: Date
+    /// When capturing the sound of other apps began, nil without it. It starts
+    /// a moment after the microphone, yet the recording places that sound from
+    /// second 0 as well, so times of what other apps played count from here.
+    public var systemAudioStartedAt: Date?
     public var capturesMicrophone: Bool
     /// Whether the recording holds the sound of other apps.
     public var capturesSystemAudio: Bool
 
-    public init(id: UUID, startedAt: Date, capturesMicrophone: Bool, capturesSystemAudio: Bool) {
+    public init(
+        id: UUID,
+        startedAt: Date,
+        systemAudioStartedAt: Date? = nil,
+        capturesMicrophone: Bool,
+        capturesSystemAudio: Bool
+    ) {
         self.id = id
         self.startedAt = startedAt
+        self.systemAudioStartedAt = systemAudioStartedAt
         self.capturesMicrophone = capturesMicrophone
         self.capturesSystemAudio = capturesSystemAudio
     }

@@ -133,8 +133,11 @@ private func isRegularRecorderAutomationFile(_ url: URL) throws -> Bool {
 /// the recording's `recording_id`.
 struct RecorderSession: Equatable, Sendable {
     let id: UUID
-    /// When the Recorder captured second 0 of the recording.
+    /// When the first source began capturing: second 0 of the recording.
     let startedAt: Date
+    /// When capturing other apps' sound began. The file places that sound from
+    /// second 0 too, so its times count from here.
+    var systemAudioStartedAt: Date?
     let capturesMicrophone: Bool
     let capturesSystemAudio: Bool
 }
@@ -993,7 +996,9 @@ final class AudioRecorderViewModel: ObservableObject {
         currentOutputURL = url
         let session = RecorderSession(
             id: UUID(),
-            startedAt: recorderService.recordingStartDate ?? Date(),
+            startedAt: [recorderService.microphoneStartDate, recorderService.systemAudioStartDate]
+                .compactMap { $0 }.min() ?? Date(),
+            systemAudioStartedAt: recorderService.systemAudioStartDate,
             capturesMicrophone: requestedMicEnabled,
             capturesSystemAudio: requestedSystemAudioEnabled
         )
@@ -1077,6 +1082,9 @@ final class AudioRecorderViewModel: ObservableObject {
             )
             async let finalizedURLTask = recorderService.finalizeRecording(stoppedRecording)
             let (liveSessionFinish, url) = await (liveSessionFinishTask, finalizedURLTask)
+            if let url, let session {
+                keepRecordingID(session.id, for: url)
+            }
             let liveResultFromStart = liveSessionFinish.result
             let liveSessionFailed = if case .failed = liveSessionFinish { true } else { false }
             // A complete file stands in for the captured audio, so a job waiting in
@@ -2503,6 +2511,19 @@ final class AudioRecorderViewModel: ObservableObject {
 
     private func recordingIdentityURL(for audioURL: URL) -> URL {
         audioURL.appendingPathExtension("recording-id.json")
+    }
+
+    /// Writes the ID the recording got at its start beside the finished file, so a
+    /// transcript made later, also after a failed or skipped first one, keeps it.
+    /// An ID already there stays.
+    private func keepRecordingID(_ id: UUID, for audioURL: URL) {
+        let identityURL = recordingIdentityURL(for: audioURL.resolvingSymlinksInPath())
+        guard !FileManager.default.fileExists(atPath: identityURL.path) else { return }
+        do {
+            try JSONEncoder().encode(RecordingIdentity(recordingID: id)).write(to: identityURL, options: .withoutOverwriting)
+        } catch {
+            logger.error("Failed to save the recording ID: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func recordingIdentity(for audioURL: URL, newID: UUID? = nil) throws -> RecordingIdentity {

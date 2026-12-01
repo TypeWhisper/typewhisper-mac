@@ -673,8 +673,12 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     private let sysFileLock = OSAllocatedUnfairLock<AVAudioFile?>(uncheckedState: nil)
     private var durationTimer: Timer?
     private var startTime: Date?
-    /// When the running recording started capturing, nil while none runs.
-    var recordingStartDate: Date? { startTime }
+    /// When the running recording's microphone began capturing, nil without it.
+    private(set) var microphoneStartDate: Date?
+    /// When the running recording began capturing the sound of other apps, nil
+    /// without it. It starts after the microphone, yet the final file places both
+    /// from its first second.
+    private(set) var systemAudioStartDate: Date?
     private let systemAudioDiagnosticsLock = OSAllocatedUnfairLock(initialState: SystemAudioCaptureDiagnostics())
 
     private var micTempURL: URL?
@@ -871,6 +875,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         self.micEnabled = micEnabled
         self.systemAudioEnabled = systemAudioEnabled
         self.outputFormat = format
+        microphoneStartDate = nil
+        systemAudioStartDate = nil
         resetSystemAudioMonitoring(systemAudioEnabled: systemAudioEnabled)
 
         // Clear transcription buffer
@@ -899,6 +905,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                     outputURL,
                     microphoneSelection
                 )
+                let now = Date()
+                microphoneStartDate = micEnabled ? now : nil
+                systemAudioStartDate = systemAudioEnabled ? now : nil
             } catch {
                 await rollbackFailedStart()
                 throw error
@@ -917,6 +926,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                     let micURL = UserDataLocations.temporaryItemURL("Recorder-mic-\(sessionId).wav")
                     self.micTempURL = micURL
                     try startMicRecording(outputURL: micURL, microphoneSelection: microphoneSelection)
+                    microphoneStartDate = Date()
                 }
 
                 // Start system audio recording
@@ -924,6 +934,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                     let sysURL = UserDataLocations.temporaryItemURL("Recorder-sys-\(sessionId).wav")
                     self.systemTempURL = sysURL
                     try await startSystemAudioRecording(outputURL: sysURL)
+                    systemAudioStartDate = Date()
                 }
             } catch {
                 await rollbackFailedStart()

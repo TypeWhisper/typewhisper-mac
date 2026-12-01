@@ -344,6 +344,40 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(inputs.first?.recorderRecordingID, session.id)
     }
 
+    func testARecordingKeepsItsSessionIDWhenItIsTranscribedOnlyLater() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Meeting notes"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let directory = makeTemporaryDirectory()
+        let defaults = try makeDefaults()
+        let first = makeFinalTranscriptionViewModel(defaults: defaults, modelManager: modelManager, recordingsDirectory: directory)
+        first.transcriptionEnabled = false
+        _ = try await first.apiStartRecording(micEnabled: true, systemAudioEnabled: true)
+        let session = try XCTUnwrap(first.currentSession)
+        _ = try first.apiStopRecording()
+        try await waitForRecorderState(first, .idle)
+
+        XCTAssertNotNil(session.systemAudioStartedAt)
+        XCTAssertLessThanOrEqual(session.startedAt, try XCTUnwrap(session.systemAudioStartedAt))
+        let reloaded = makeViewModel(
+            defaults: defaults, modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: directory),
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        reloaded.detectSpeakers = true
+        var inputs: [SpeakerRecordingInput] = []
+        reloaded.speakerRecordIntake = { input in
+            inputs.append(input)
+            return UUID()
+        }
+        try await waitForRecordingsToLoad(reloaded, count: 1)
+        reloaded.transcribeRecording(try XCTUnwrap(reloaded.recordings.first))
+        try await waitForRetranscriptionToFinish(reloaded)
+
+        XCTAssertEqual(inputs.first?.recorderRecordingID, session.id)
+    }
+
     func testRecordingWithoutSpeakerRecordIsSavedToHistoryUnlessHistoryIsOff() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Meeting notes"))

@@ -118,6 +118,7 @@ extension ModuleRecordingSession {
         self.init(
             id: session.id,
             startedAt: session.startedAt,
+            systemAudioStartedAt: session.systemAudioStartedAt,
             capturesMicrophone: session.capturesMicrophone,
             capturesSystemAudio: session.capturesSystemAudio
         )
