@@ -364,6 +364,9 @@ final class AudioRecorderViewModel: ObservableObject {
     private(set) var currentSession: RecorderSession?
     /// Each recording when it starts and when it stops.
     let sessionChanges = PassthroughSubject<RecorderSessionChange, Never>()
+    /// IDs of finished recordings whose ID file could not be written, by audio
+    /// path. A transcription made in this launch still gives the recording that ID.
+    private var unsavedRecordingIDs: [String: UUID] = [:]
     /// True while Meeting Automation records; set before the state changes so a
     /// hidden meeting recording never flashes the indicator.
     private var isMeetingRecording = false {
@@ -1049,7 +1052,9 @@ final class AudioRecorderViewModel: ObservableObject {
         let session = currentSession
         currentSession = nil
         if let session {
-            sessionChanges.send(.stopped(session, duration: recordingDuration))
+            // The duration timer starts once every source runs; the session starts with the first.
+            let sessionDuration = max(recordingDuration, Date().timeIntervalSince(session.startedAt))
+            sessionChanges.send(.stopped(session, duration: sessionDuration))
         }
         let shouldTranscribe = transcriptionEnabled
         let livePreviewEnabled = livePreviewEnabled
@@ -1529,7 +1534,8 @@ final class AudioRecorderViewModel: ObservableObject {
                 liveSessionResult: nil,
                 liveSessionFailed: false,
                 calendarEvent: item.calendarEvent,
-                detectsSpeakers: self.wantsSpeakerRecord(calendarEvent: item.calendarEvent)
+                detectsSpeakers: self.wantsSpeakerRecord(calendarEvent: item.calendarEvent),
+                recordingID: self.unsavedRecordingIDs[url.resolvingSymlinksInPath().path]
             )
 
             _ = await self.runRetranscription(request)
@@ -2521,11 +2527,13 @@ final class AudioRecorderViewModel: ObservableObject {
     /// transcript made later, also after a failed or skipped first one, keeps it.
     /// An ID already there stays.
     private func keepRecordingID(_ id: UUID, for audioURL: URL) {
-        let identityURL = recordingIdentityURL(for: audioURL.resolvingSymlinksInPath())
+        let audioURL = audioURL.resolvingSymlinksInPath()
+        let identityURL = recordingIdentityURL(for: audioURL)
         guard !FileManager.default.fileExists(atPath: identityURL.path) else { return }
         do {
             try JSONEncoder().encode(RecordingIdentity(recordingID: id)).write(to: identityURL, options: .withoutOverwriting)
         } catch {
+            unsavedRecordingIDs[audioURL.path] = id
             logger.error("Failed to save the recording ID: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -2737,6 +2745,7 @@ final class AudioRecorderViewModel: ObservableObject {
                 timestamps: timestamps,
                 recordingID: request.recordingID
             )
+            unsavedRecordingIDs[audioURL.resolvingSymlinksInPath().path] = nil
             return (.transcriptSaved(recordingID: payload.recordingID), payload)
         } catch {
             logger.error("Failed to save transcript: \(error.localizedDescription)")

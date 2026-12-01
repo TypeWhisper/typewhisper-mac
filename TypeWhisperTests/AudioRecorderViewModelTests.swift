@@ -378,6 +378,47 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(inputs.first?.recorderRecordingID, session.id)
     }
 
+    func testARecordingWhoseIDFileFailsKeepsItsIDForATranscriptionLater() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Meeting notes"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let directory = makeTemporaryDirectory()
+        let recorderService = makeRecorderService(recordingsDirectory: directory)
+        recorderService.stopRecordingOverride = { outputURL in
+            try Data("recorded".utf8).write(to: outputURL)
+            // Nothing else can be written beside the finished recording.
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+            return outputURL
+        }
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(), modelManager: modelManager,
+            recorderService: recorderService,
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        viewModel.transcriptionEnabled = false
+        viewModel.livePreviewEnabled = false
+        _ = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: true)
+        let session = try XCTUnwrap(viewModel.currentSession)
+        _ = try viewModel.apiStopRecording()
+        try await waitForRecorderState(viewModel, .idle)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        let audioFiles = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertFalse(audioFiles.contains { $0.hasSuffix(".recording-id.json") })
+
+        viewModel.detectSpeakers = true
+        var inputs: [SpeakerRecordingInput] = []
+        viewModel.speakerRecordIntake = { input in
+            inputs.append(input)
+            return UUID()
+        }
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(viewModel)
+
+        XCTAssertEqual(inputs.first?.recorderRecordingID, session.id)
+    }
+
     func testRecordingWithoutSpeakerRecordIsSavedToHistoryUnlessHistoryIsOff() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Meeting notes"))
