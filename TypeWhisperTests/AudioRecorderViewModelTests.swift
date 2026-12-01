@@ -1962,13 +1962,10 @@ final class AudioRecorderViewModelTests: XCTestCase {
         let startTask = Task { try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: true) }
         // A busy machine can take a while to reach the recorder. A stop before
         // that would leave the start waiting at the gate for good.
-        var startupDidSuspend = false
-        for _ in 0..<1000 {
-            if await startGate.hasStarted() {
-                startupDidSuspend = true
-                break
-            }
+        var startupDidSuspend = await startGate.hasStarted()
+        for _ in 0..<1000 where !startupDidSuspend {
             try await Task.sleep(for: .milliseconds(10))
+            startupDidSuspend = await startGate.hasStarted()
         }
         XCTAssertTrue(startupDidSuspend, "The start reached the recorder")
         guard startupDidSuspend else {
