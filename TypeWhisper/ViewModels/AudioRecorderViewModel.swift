@@ -958,6 +958,7 @@ final class AudioRecorderViewModel: ObservableObject {
         partialText = ""
         // The preview is this recording's now, also while an earlier transcript is pending.
         recordingGeneration += 1
+        let generation = recordingGeneration
         activeCalendarMeetingTranscriptMetadata = transcriptMetadata
         reconcileSelectionWithAvailablePlugins()
         recordingEngine = currentRecordingEngine
@@ -994,16 +995,19 @@ final class AudioRecorderViewModel: ObservableObject {
             throw error
         }
         currentOutputURL = url
-        let session = RecorderSession(
-            id: UUID(),
-            startedAt: [recorderService.microphoneStartDate, recorderService.systemAudioStartDate]
-                .compactMap { $0 }.min() ?? Date(),
-            systemAudioStartedAt: recorderService.systemAudioStartDate,
-            capturesMicrophone: requestedMicEnabled,
-            capturesSystemAudio: requestedSystemAudioEnabled
-        )
-        currentSession = session
-        sessionChanges.send(.started(session))
+        // A stop while the capture was starting has ended this recording already.
+        if state == .recording, recordingGeneration == generation {
+            let session = RecorderSession(
+                id: UUID(),
+                startedAt: [recorderService.microphoneStartDate, recorderService.systemAudioStartDate]
+                    .compactMap { $0 }.min() ?? Date(),
+                systemAudioStartedAt: recorderService.systemAudioStartDate,
+                capturesMicrophone: requestedMicEnabled,
+                capturesSystemAudio: requestedSystemAudioEnabled
+            )
+            currentSession = session
+            sessionChanges.send(.started(session))
+        }
         accessibilityAnnouncementService?.announce(localizedAppText(
             "Recorder started",
             de: "Recorder gestartet",

@@ -1887,6 +1887,39 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertNil(recording.transcript)
     }
 
+    func testAStopDuringStartupReportsNoSession() async throws {
+        try preserveStandardDefaults()
+        let recorderService = AudioRecorderService()
+        recorderService.recordingsDirectoryOverride = makeTemporaryDirectory()
+        let startGate = RecorderStartGate()
+        recorderService.startRecordingOverride = { _, _, _, outputURL, _ in
+            try Data("starting".utf8).write(to: outputURL)
+            return await startGate.wait(outputURL: outputURL)
+        }
+        recorderService.stopRecordingOverride = { outputURL in
+            try Data("recorded".utf8).write(to: outputURL)
+            return outputURL
+        }
+        let viewModel = makeViewModel(defaults: try makeDefaults(), recorderService: recorderService)
+        viewModel.transcriptionEnabled = false
+        viewModel.livePreviewEnabled = false
+        var changes: [RecorderSessionChange] = []
+        let observation = viewModel.sessionChanges.sink { changes.append($0) }
+        defer { observation.cancel() }
+
+        let startTask = Task { try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: true) }
+        for _ in 0..<100 where !(await startGate.hasStarted()) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        viewModel.stopRecording()
+        await startGate.resume()
+        _ = try? await startTask.value
+        try await waitForRecorderState(viewModel, .idle)
+
+        XCTAssertNil(viewModel.currentSession)
+        XCTAssertTrue(changes.isEmpty, "The stopped startup never became a session")
+    }
+
     func testCalendarMetadataPersistsWithoutTranscriptionAndIsDeletedWithRecording() async throws {
         try preserveStandardDefaults()
         let defaults = try makeDefaults()
