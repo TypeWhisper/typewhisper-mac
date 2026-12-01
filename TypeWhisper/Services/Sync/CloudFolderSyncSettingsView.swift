@@ -313,7 +313,24 @@ final class PremiumAccountService: ObservableObject {
     private static let productionEntitlementPublicKeyBase64 =
         "8ZwFh+yrpkZZ1VsZgjpZcOz2h3jKpGG93MTdRaCPqXFn/Loqh8u36hB9FLho+ozwuHbaNeoN1MxM2/AJKyBNvQ=="
 
-    var hasPremiumEntitlement: Bool { entitlement?.isActive == true }
+    /// Whether Premium features are available: an active account entitlement,
+    /// or the Debug grant of `--debug-premium`.
+    var hasPremiumEntitlement: Bool { Self.debugGrantsPremium || hasActiveEntitlement }
+
+    /// The account's own entitlement, without the Debug grant, for refreshes
+    /// and license links.
+    private var hasActiveEntitlement: Bool { entitlement?.isActive == true }
+
+    /// Debug builds started with `--debug-premium` have Premium for that run,
+    /// without an account. Nothing is stored or sent to the server. Always
+    /// false in Release builds.
+    static let debugGrantsPremium: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("--debug-premium")
+        #else
+        false
+        #endif
+    }()
 
     /// The verified entitlement exactly as the server signed it, for modules
     /// that check it themselves. Nil without a signed-in account, also while
@@ -496,7 +513,7 @@ final class PremiumAccountService: ObservableObject {
     /// entitlement, otherwise once per `refreshInterval`.
     func refreshIfNeeded() async {
         guard isSignedIn else { return }
-        if hasPremiumEntitlement, !isRefreshDue(at: now()) { return }
+        if hasActiveEntitlement, !isRefreshDue(at: now()) { return }
         await refreshKeepingLastState()
     }
 
@@ -643,7 +660,7 @@ final class PremiumAccountService: ObservableObject {
         await perform {
             let entitlement = try await attachCommercialLicense(proof)
             try acceptEntitlement(entitlement)
-            guard hasPremiumEntitlement else {
+            guard hasActiveEntitlement else {
                 throw PremiumAccountServiceError.commercialLicenseLinkFailed
             }
             defaults.set(Date(), forKey: Keys.lastRefresh)
@@ -926,7 +943,7 @@ extension PremiumAccountService {
             ])
         )
         try acceptEntitlement(response.entitlement)
-        guard hasPremiumEntitlement else { throw AppStoreLicenseLink.Failure.notConnected }
+        guard hasActiveEntitlement else { throw AppStoreLicenseLink.Failure.notConnected }
         defaults.set(Date(), forKey: Keys.lastRefresh)
     }
 }
@@ -993,7 +1010,8 @@ final class CloudFolderSyncController: ObservableObject {
         #if APPSTORE
         // An App Store purchase also unlocks sync; the account connects the devices.
         AppConstants.isPremiumSyncSmokeTest
-            || (premiumAccountService.isSignedIn && AppStorePremiumService.shared?.hasPremiumAccess == true)
+            || (premiumAccountService.isSignedIn
+                && (AppStorePremiumService.shared?.hasPremiumAccess == true || PremiumAccountService.debugGrantsPremium))
         #else
         AppConstants.isPremiumSyncSmokeTest
             || (premiumAccountService.isSignedIn && premiumAccountService.hasPremiumEntitlement)
@@ -1072,11 +1090,14 @@ final class CloudFolderSyncController: ObservableObject {
         #endif
         // Entitlement refreshes republish unchanged values; only gaining access starts a sync.
         #if APPSTORE
-        let premiumAccess = AppStorePremiumService.shared?.$hasPremiumAccess.eraseToAnyPublisher()
-            ?? Just(false).eraseToAnyPublisher()
+        let premiumAccess = (AppStorePremiumService.shared?.$hasPremiumAccess.eraseToAnyPublisher()
+            ?? Just(false).eraseToAnyPublisher())
+            .map { $0 || PremiumAccountService.debugGrantsPremium }
+            .eraseToAnyPublisher()
         #else
+        // The same access `canUseSync` sees, the Debug grant included.
         let premiumAccess = premiumAccountService.$entitlement
-            .map { $0?.isActive == true }
+            .map { $0?.isActive == true || PremiumAccountService.debugGrantsPremium }
             .eraseToAnyPublisher()
         #endif
         entitlementCancellable = premiumAccess

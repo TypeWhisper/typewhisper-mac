@@ -32,11 +32,13 @@ private actor RecorderStopFinalizationGate {
 private actor RecorderStartGate {
     private var continuation: CheckedContinuation<URL, Never>?
     private var started = false
+    private var isOpen = false
     private var outputURL: URL?
 
     func wait(outputURL: URL) async -> URL {
         started = true
         self.outputURL = outputURL
+        if isOpen { return outputURL }
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
         }
@@ -46,7 +48,9 @@ private actor RecorderStartGate {
         started
     }
 
+    /// Lets a waiting start continue, and one that arrives later pass at once.
     func resume() {
+        isOpen = true
         guard let continuation, let outputURL else { return }
         continuation.resume(returning: outputURL)
         self.continuation = nil
@@ -1956,8 +1960,18 @@ final class AudioRecorderViewModelTests: XCTestCase {
         defer { observation.cancel() }
 
         let startTask = Task { try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: true) }
-        for _ in 0..<100 where !(await startGate.hasStarted()) {
+        // A busy machine can take a while to reach the recorder. A stop before
+        // that would leave the start waiting at the gate for good.
+        var startupDidSuspend = await startGate.hasStarted()
+        for _ in 0..<1000 where !startupDidSuspend {
             try await Task.sleep(for: .milliseconds(10))
+            startupDidSuspend = await startGate.hasStarted()
+        }
+        XCTAssertTrue(startupDidSuspend, "The start reached the recorder")
+        guard startupDidSuspend else {
+            await startGate.resume()
+            startTask.cancel()
+            return
         }
         viewModel.stopRecording()
         await startGate.resume()

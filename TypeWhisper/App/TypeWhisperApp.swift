@@ -1257,9 +1257,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// and opens the pairing sheet with its QR code, so it can be shown
     /// without clicking. The secret stays in memory like a normal pairing.
     private func openRemoteLinkPairingForDebugging() {
-        // `--debug-premium` grants Premium in memory for this run, like the
-        // screenshot fixtures, so a dev build without an account can pair.
-        if ProcessInfo.processInfo.arguments.contains("--debug-premium") {
+        // `--debug-premium` grants Premium for this run (see
+        // `PremiumAccountService.debugGrantsPremium`); the screenshot fixture
+        // adds a signed-in account, so a dev build without one can pair.
+        if PremiumAccountService.debugGrantsPremium {
             ServiceContainer.shared.premiumAccountService.prepareScreenshotFixture(hasPremiumAccess: true)
         }
         let remoteLink = ServiceContainer.shared.remoteLinkViewModel
