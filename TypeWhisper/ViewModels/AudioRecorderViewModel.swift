@@ -365,8 +365,21 @@ final class AudioRecorderViewModel: ObservableObject {
     /// Each recording when it starts and when it stops.
     let sessionChanges = PassthroughSubject<RecorderSessionChange, Never>()
     /// IDs of finished recordings whose ID file could not be written, by audio
-    /// path. A transcription made in this launch still gives the recording that ID.
-    private var unsavedRecordingIDs: [String: UUID] = [:]
+    /// path. Kept in the preferences, so a transcript made later, also after a
+    /// relaunch, still gives the recording that ID.
+    private var unsavedRecordingIDs: [String: UUID] {
+        get {
+            (defaults.dictionary(forKey: UserDefaultsKeys.recorderUnsavedRecordingIDs) as? [String: String] ?? [:])
+                .compactMapValues(UUID.init(uuidString:))
+        }
+        set {
+            if newValue.isEmpty {
+                defaults.removeObject(forKey: UserDefaultsKeys.recorderUnsavedRecordingIDs)
+            } else {
+                defaults.set(newValue.mapValues(\.uuidString), forKey: UserDefaultsKeys.recorderUnsavedRecordingIDs)
+            }
+        }
+    }
     /// True while Meeting Automation records; set before the state changes so a
     /// hidden meeting recording never flashes the indicator.
     private var isMeetingRecording = false {
@@ -1465,6 +1478,8 @@ final class AudioRecorderViewModel: ObservableObject {
             transientTranscriptionFailures.removeValue(
                 forKey: transcriptionFailureKey(for: item.url)
             )
+            let path = item.url.resolvingSymlinksInPath().path
+            if unsavedRecordingIDs[path] != nil { unsavedRecordingIDs[path] = nil }
             recordings.removeAll { $0.id == item.id }
         } catch {
             // Keep the recording complete: move the files trashed so far back.
@@ -2753,7 +2768,8 @@ final class AudioRecorderViewModel: ObservableObject {
                 timestamps: timestamps,
                 recordingID: request.recordingID
             )
-            unsavedRecordingIDs[audioURL.resolvingSymlinksInPath().path] = nil
+            let path = audioURL.resolvingSymlinksInPath().path
+            if unsavedRecordingIDs[path] != nil { unsavedRecordingIDs[path] = nil }
             return (.transcriptSaved(recordingID: payload.recordingID), payload)
         } catch {
             logger.error("Failed to save transcript: \(error.localizedDescription)")
