@@ -78,7 +78,90 @@ extension ModuleHistoryRecord {
             bundleID: bundleID,
             domain: record.appDomain,
             text: record.finalText,
-            document: record.renderedDocument
+            document: record.renderedDocument,
+            recordingID: record.recorderRecordingID
+        )
+    }
+}
+
+// MARK: - Recorder
+
+@MainActor
+final class AppRecordingSessionReading: RecordingSessionReading {
+    private let recorder: AudioRecorderViewModel
+
+    init(recorder: AudioRecorderViewModel) {
+        self.recorder = recorder
+    }
+
+    var currentSession: ModuleRecordingSession? {
+        recorder.currentSession.map(ModuleRecordingSession.init)
+    }
+
+    func observeSessions(_ handler: @escaping @MainActor (ModuleRecordingSessionChange) -> Void) -> AnyCancellable {
+        // The Recorder sends its changes on the main actor.
+        recorder.sessionChanges.sink { change in
+            MainActor.assumeIsolated {
+                switch change {
+                case .started(let session):
+                    handler(.started(ModuleRecordingSession(session)))
+                case .stopped(let session, let duration):
+                    handler(.stopped(ModuleRecordingSession(session), duration: duration))
+                }
+            }
+        }
+    }
+}
+
+extension ModuleRecordingSession {
+    init(_ session: RecorderSession) {
+        self.init(
+            id: session.id,
+            startedAt: session.startedAt,
+            capturesMicrophone: session.capturesMicrophone,
+            capturesSystemAudio: session.capturesSystemAudio
+        )
+    }
+}
+
+// MARK: - Speakers
+
+@MainActor
+final class AppSpeakerTranscriptReading: SpeakerTranscriptReading {
+    private let historyService: HistoryService
+    private let voiceProfileName: @MainActor (UUID) -> String?
+
+    init(historyService: HistoryService, voiceProfileName: @escaping @MainActor (UUID) -> String?) {
+        self.historyService = historyService
+        self.voiceProfileName = voiceProfileName
+    }
+
+    func speakerTranscript(ofRecord id: UUID) -> ModuleSpeakerTranscript? {
+        guard let record = historyService.record(withID: id),
+              let transcript = record.speakerTranscript else { return nil }
+        let names = record.speakerNames
+        let microphoneSpeakerID = SpeakerWorkspaceModel.microphoneSpeaker(
+            of: SpeakerTranscriptPresentation.turns(of: transcript),
+            ownSpeech: record.speakerOwnSpeech
+        )
+        return ModuleSpeakerTranscript(
+            recordID: record.id,
+            recordingID: record.recorderRecordingID,
+            version: transcript.automationVersion,
+            segments: transcript.segments.compactMap { segment in
+                segment.speakerID.map { ModuleSpeakerSegment(speakerID: $0, start: segment.start, end: segment.end) }
+            },
+            speakers: transcript.speakerIDs.map { speakerID in
+                let name = names?.displayName(for: speakerID)
+                let isSuggestion = names?.isSuggestion(for: speakerID) == true
+                return ModuleTranscriptSpeaker(
+                    id: speakerID,
+                    name: isSuggestion ? nil : name,
+                    suggestedName: isSuggestion ? name : nil,
+                    voiceProfileName: names?.profileID(for: speakerID).flatMap(voiceProfileName),
+                    isMicrophone: speakerID == microphoneSpeakerID
+                )
+            }
         )
     }
 }

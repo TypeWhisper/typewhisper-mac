@@ -78,7 +78,9 @@ final class ModuleRegistry {
             recordActions: unique(new.recordActions, existing.recordActions),
             premiumCards: unique(new.premiumCards, existing.premiumCards),
             managedPolicyKeys: new.managedPolicyKeys,
-            historySidebarGroups: unique(new.historySidebarGroups, existing.historySidebarGroups)
+            historySidebarGroups: unique(new.historySidebarGroups, existing.historySidebarGroups),
+            speakerNameSuggestions: unique(new.speakerNameSuggestions, existing.speakerNameSuggestions),
+            settingsSections: unique(new.settingsSections, existing.settingsSections)
         )
     }
 }
@@ -103,6 +105,8 @@ final class AppModuleHost: ModuleHost {
     let managedPolicyReading: (any TypeWhisperModuleKit.ManagedPolicyReading)?
     let premiumAccessReading: (any PremiumAccessReading)?
     let userDataLifecycle: (any UserDataLifecycle)?
+    let recordingSessionReading: (any RecordingSessionReading)?
+    let speakerTranscriptReading: (any SpeakerTranscriptReading)?
 
     /// The panels of all modules. Set by `ModuleRegistry` once it has them.
     var panels: [ModulePanel] = []
@@ -114,7 +118,9 @@ final class AppModuleHost: ModuleHost {
         languageModelAnswering: (any LanguageModelAnswering)? = nil,
         managedPolicyReading: (any TypeWhisperModuleKit.ManagedPolicyReading)? = nil,
         premiumAccessReading: (any PremiumAccessReading)? = nil,
-        userDataLifecycle: (any UserDataLifecycle)? = nil
+        userDataLifecycle: (any UserDataLifecycle)? = nil,
+        recordingSessionReading: (any RecordingSessionReading)? = nil,
+        speakerTranscriptReading: (any SpeakerTranscriptReading)? = nil
     ) {
         self.historyReading = historyReading
         self.historySearching = historySearching
@@ -122,6 +128,8 @@ final class AppModuleHost: ModuleHost {
         self.managedPolicyReading = managedPolicyReading
         self.premiumAccessReading = premiumAccessReading
         self.userDataLifecycle = userDataLifecycle
+        self.recordingSessionReading = recordingSessionReading
+        self.speakerTranscriptReading = speakerTranscriptReading
     }
 
     func showPanel(withID id: String) {

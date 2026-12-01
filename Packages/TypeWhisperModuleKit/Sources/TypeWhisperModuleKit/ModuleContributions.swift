@@ -10,6 +10,10 @@ public struct ModuleContributions: Sendable {
     public var premiumCards: [ModulePremiumCard]
     public var managedPolicyKeys: [ModuleManagedPolicyKey]
     public var historySidebarGroups: [ModuleHistorySidebarGroup]
+    /// Since ModuleKit 2.4.
+    public var speakerNameSuggestions: [ModuleSpeakerNameSuggestionSource]
+    /// Since ModuleKit 2.4.
+    public var settingsSections: [ModuleSettingsSection]
 
     public init(
         hotkeyActions: [ModuleHotkeyAction] = [],
@@ -18,7 +22,9 @@ public struct ModuleContributions: Sendable {
         recordActions: [ModuleRecordAction] = [],
         premiumCards: [ModulePremiumCard] = [],
         managedPolicyKeys: [ModuleManagedPolicyKey] = [],
-        historySidebarGroups: [ModuleHistorySidebarGroup] = []
+        historySidebarGroups: [ModuleHistorySidebarGroup] = [],
+        speakerNameSuggestions: [ModuleSpeakerNameSuggestionSource] = [],
+        settingsSections: [ModuleSettingsSection] = []
     ) {
         self.hotkeyActions = hotkeyActions
         self.menuItems = menuItems
@@ -27,12 +33,14 @@ public struct ModuleContributions: Sendable {
         self.premiumCards = premiumCards
         self.managedPolicyKeys = managedPolicyKeys
         self.historySidebarGroups = historySidebarGroups
+        self.speakerNameSuggestions = speakerNameSuggestions
+        self.settingsSections = settingsSections
     }
 
     public var isEmpty: Bool {
         hotkeyActions.isEmpty && menuItems.isEmpty && panels.isEmpty
             && recordActions.isEmpty && premiumCards.isEmpty && managedPolicyKeys.isEmpty
-            && historySidebarGroups.isEmpty
+            && historySidebarGroups.isEmpty && speakerNameSuggestions.isEmpty && settingsSections.isEmpty
     }
 
     /// Adds the contributions of another module after these.
@@ -44,6 +52,8 @@ public struct ModuleContributions: Sendable {
         premiumCards += other.premiumCards
         managedPolicyKeys += other.managedPolicyKeys
         historySidebarGroups += other.historySidebarGroups
+        speakerNameSuggestions += other.speakerNameSuggestions
+        settingsSections += other.settingsSections
     }
 }
 

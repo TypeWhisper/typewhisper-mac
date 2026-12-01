@@ -670,7 +670,11 @@ final class ServiceContainer: ObservableObject {
             languageModelAnswering: AppLanguageModelAnswering(service: promptProcessingService),
             managedPolicyReading: AppModuleManagedPolicyReading(service: managedPolicyService),
             premiumAccessReading: premiumAccessReading,
-            userDataLifecycle: moduleUserData
+            userDataLifecycle: moduleUserData,
+            recordingSessionReading: AppRecordingSessionReading(recorder: audioRecorderViewModel),
+            speakerTranscriptReading: AppSpeakerTranscriptReading(historyService: historyService) {
+                [voiceStore = speakerVoiceProfileService.store] in voiceStore.profile(withID: $0)?.name
+            }
         ))
         historyViewModel.setModuleSidebarGroups(moduleRegistry.contributions.historySidebarGroups)
         if !moduleRegistry.contributions.managedPolicyKeys.isEmpty {

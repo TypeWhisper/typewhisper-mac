@@ -311,6 +311,39 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertTrue(transcripts.isEmpty, "The speaker record is the recording's History record")
     }
 
+    func testARecordingReportsItsSessionAndItsRecordKeepsTheSessionID() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Meeting notes"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        viewModel.detectSpeakers = true
+        var inputs: [SpeakerRecordingInput] = []
+        viewModel.speakerRecordIntake = { input in
+            inputs.append(input)
+            return UUID()
+        }
+        var changes: [RecorderSessionChange] = []
+        let observation = viewModel.sessionChanges.sink { changes.append($0) }
+        defer { observation.cancel() }
+        let beforeStart = Date()
+
+        let apiSessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        let session = try XCTUnwrap(viewModel.currentSession)
+        _ = try viewModel.apiStopRecording()
+        XCTAssertNil(viewModel.currentSession)
+        _ = try await waitForRecorderSession(viewModel, id: apiSessionID, status: .completed)
+
+        XCTAssertGreaterThanOrEqual(session.startedAt, beforeStart.addingTimeInterval(-1))
+        XCTAssertTrue(session.capturesMicrophone)
+        XCTAssertFalse(session.capturesSystemAudio)
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(changes.first, .started(session))
+        guard case .stopped(let stopped, _) = changes.last else { return XCTFail("No stop") }
+        XCTAssertEqual(stopped, session)
+        XCTAssertEqual(inputs.first?.recorderRecordingID, session.id)
+    }
+
     func testRecordingWithoutSpeakerRecordIsSavedToHistoryUnlessHistoryIsOff() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Meeting notes"))

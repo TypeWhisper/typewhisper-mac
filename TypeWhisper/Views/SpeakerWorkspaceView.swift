@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TypeWhisperModuleKit
 
 /// The transcript of a History record by speaker: the speakers in a row at
 /// the top, then the conversation as speech bubbles, own speech on the right.
@@ -556,6 +557,9 @@ private struct SpeakerChip: View {
                 if model.voiceState(of: speakerID) == .suggestion {
                     Image(systemName: "waveform.badge.magnifyingglass").font(.caption2).foregroundStyle(.orange)
                 }
+                if !model.nameSuggestions(for: speakerID).isEmpty {
+                    Image(systemName: "person.text.rectangle").font(.caption2).foregroundStyle(Color.accentColor)
+                }
             }
             .padding(.leading, 4)
             .padding(.trailing, 9)
@@ -617,6 +621,15 @@ private struct SpeakerChip: View {
         }
         if model.voiceState(of: speakerID) == .suggestion {
             parts.append(String(localized: "speakers.voice.recognized"))
+        }
+        if !model.nameSuggestions(for: speakerID).isEmpty {
+            parts.append(localizedAppText(
+                "Name suggested",
+                de: "Name vorgeschlagen",
+                ja: "名前の候補あり",
+                zh: "有建议的名称",
+                es: "Nombre sugerido"
+            ))
         }
         if isFiltered {
             parts.append(localizedAppText(
@@ -693,6 +706,15 @@ private struct SpeakerInspectorRow: View {
                         Button(String(localized: "speakers.voice.reject")) { model.rejectVoice(of: speakerID) }
                     }
                     .controlSize(.small)
+                }
+            }
+
+            let suggestions = model.nameSuggestions(for: speakerID)
+            if !suggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        nameSuggestion(suggestion)
+                    }
                 }
             }
 
@@ -789,6 +811,38 @@ private struct SpeakerInspectorRow: View {
     private func commitName() {
         model.rename(speakerID, to: nameDraft, undoManager: undoManager)
         nameDraft = model.names?.displayName(for: speakerID) ?? ""
+    }
+
+    /// A module's name for the speaker; a click gives the speaker that name.
+    private func nameSuggestion(_ suggestion: ModuleSpeakerNameSuggestion) -> some View {
+        let help = localizedAppText(
+            "Give the speaker this name",
+            de: "Dem Sprecher diesen Namen geben",
+            ja: "この名前を話者に付ける",
+            zh: "为说话人使用此名称",
+            es: "Dar este nombre al hablante"
+        )
+        return VStack(alignment: .leading, spacing: 1) {
+            Button {
+                nameDraft = suggestion.name
+                commitName()
+            } label: {
+                Label(suggestion.label, systemImage: suggestion.systemImage)
+                    .font(.caption)
+                    .multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.link)
+            .disabled(!canCorrect)
+            .help(help)
+            .accessibilityHint(help)
+            if let detail = suggestion.detail {
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 20)
+            }
+        }
     }
 
     private func iconButton(_ systemImage: String, help: String.LocalizationValue, action: @escaping () -> Void) -> some View {

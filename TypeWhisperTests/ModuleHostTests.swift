@@ -26,6 +26,8 @@ final class ModuleHostTests: XCTestCase {
         XCTAssertEqual(contributions.panels.map(\.id), ["shared.panel", "third.panel"])
         XCTAssertEqual(contributions.recordActions.map(\.id), ["shared.record", "third.record"])
         XCTAssertEqual(contributions.premiumCards.map(\.id), ["shared.card", "third.card"])
+        XCTAssertEqual(contributions.speakerNameSuggestions.map(\.id), ["shared.names", "third.names"])
+        XCTAssertEqual(contributions.settingsSections.map(\.id), ["shared.settings", "third.settings"])
     }
 
     func testHotkeyActionRunsThroughTheRegistry() {
@@ -660,6 +662,97 @@ final class ModuleHostTests: XCTestCase {
         observation.cancel()
     }
 
+    func testHistoryReadingTellsWhichRecordingARecordCameFrom() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let history = HistoryService(appSupportDirectory: directory)
+        let reading = AppHistoryReading(historyService: history) { _, _ in }
+        let id = UUID()
+        let recordingID = UUID()
+        XCTAssertTrue(history.addSpeakerRecord(
+            id: id, text: "Hello.", title: "Call", source: .recorder, durationSeconds: 2, language: "en",
+            engineUsed: "test", timedText: [], granularity: .segment, recorderRecordingID: recordingID
+        ))
+
+        let records = try await reading.records(withIDs: [id])
+
+        XCTAssertEqual(records.first?.recordingID, recordingID)
+    }
+
+    // MARK: - Speakers
+
+    func testSpeakerTranscriptsShowVoicesNamesAndTheMicrophone() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let history = HistoryService(appSupportDirectory: directory)
+        let profileID = UUID()
+        let reading = AppSpeakerTranscriptReading(historyService: history) { $0 == profileID ? "Maya Chen" : nil }
+        let id = UUID()
+        let recordingID = UUID()
+        let transcript = SpeakerTranscript(source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: "Hi.", start: 0, end: 4, speakerID: "S1"),
+            SpeakerTranscriptSegment(text: "Hello.", start: 4, end: 9, speakerID: "S2"),
+            SpeakerTranscriptSegment(text: "Welcome.", start: 9, end: 12, speakerID: "S3"),
+            SpeakerTranscriptSegment(text: "", start: 12, end: 13, speakerID: nil),
+        ])
+        XCTAssertTrue(history.addSpeakerRecord(
+            id: id, text: transcript.joinedText, title: "Call", source: .recorder, durationSeconds: 13,
+            language: "en", engineUsed: "test", timedText: [], granularity: .segment,
+            ownSpeech: [0...4], recorderRecordingID: recordingID, transcript: transcript
+        ))
+        history.setSpeakerName("Maya Chen", for: "S2", profileID: profileID, isSuggestion: true, inRecordID: id)
+        history.setSpeakerName("Jonas", for: "S3", inRecordID: id)
+
+        let read = try XCTUnwrap(reading.speakerTranscript(ofRecord: id))
+
+        XCTAssertEqual(read.recordID, id)
+        XCTAssertEqual(read.recordingID, recordingID)
+        XCTAssertEqual(read.version, transcript.automationVersion)
+        XCTAssertEqual(read.segments, [
+            ModuleSpeakerSegment(speakerID: "S1", start: 0, end: 4),
+            ModuleSpeakerSegment(speakerID: "S2", start: 4, end: 9),
+            ModuleSpeakerSegment(speakerID: "S3", start: 9, end: 12),
+        ])
+        XCTAssertEqual(read.speakers, [
+            ModuleTranscriptSpeaker(id: "S1", isMicrophone: true),
+            ModuleTranscriptSpeaker(id: "S2", suggestedName: "Maya Chen", voiceProfileName: "Maya Chen"),
+            ModuleTranscriptSpeaker(id: "S3", name: "Jonas"),
+        ])
+        XCTAssertNil(reading.speakerTranscript(ofRecord: UUID()))
+    }
+
+    func testModuleNameSuggestionsSkipTheCurrentNameAndRepeats() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let history = HistoryService(appSupportDirectory: directory)
+        let id = UUID()
+        let transcript = SpeakerTranscript(source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: "Hi.", start: 0, end: 4, speakerID: "S1"),
+            SpeakerTranscriptSegment(text: "Hello.", start: 4, end: 9, speakerID: "S2"),
+        ])
+        XCTAssertTrue(history.addSpeakerRecord(
+            id: id, text: transcript.joinedText, title: "Call", source: .recorder, durationSeconds: 9,
+            language: "en", engineUsed: "test", timedText: [], granularity: .segment, transcript: transcript
+        ))
+        history.setSpeakerName("Maya Chen", for: "S1", inRecordID: id)
+        let suggest = { (name: String) in
+            ModuleSpeakerNameSuggestion(name: name, label: "Shown: \(name)", systemImage: "person")
+        }
+        let first = ModuleSpeakerNameSuggestionSource(id: "first") { recordID, _ in
+            recordID == id ? [suggest("maya chen"), suggest("Jonas")] : []
+        }
+        let second = ModuleSpeakerNameSuggestionSource(id: "second") { _, _ in [suggest("JONAS"), suggest(" ")] }
+        let model = SpeakerWorkspaceModel(recordID: id, historyService: history, nameSuggestionSources: [first, second])
+
+        XCTAssertEqual(model.nameSuggestions(for: "S1").map(\.name), ["Jonas"], "Maya Chen is the name already")
+        XCTAssertEqual(model.nameSuggestions(for: "S2").map(\.name), ["maya chen", "Jonas"])
+
+        model.rename("S2", to: "Jonas", undoManager: nil)
+
+        XCTAssertEqual(model.names?.displayName(for: "S2"), "Jonas")
+        XCTAssertFalse(model.names?.isSuggestion(for: "S2") ?? true)
+    }
+
     func testHistorySearchingFindsIndexedRecordsInScope() async throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         let history = HistoryService(appSupportDirectory: directory)
@@ -973,7 +1066,11 @@ private final class TestModule: HostModule {
             menuItems: [ModuleMenuItem(id: "\(prefix).menu", title: "Menu") {}],
             panels: [ModulePanel(id: "\(prefix).panel", title: "Panel") { AnyView(EmptyView()) }],
             recordActions: [ModuleRecordAction(id: "\(prefix).record", title: "Record", systemImage: "star") { _ in }],
-            premiumCards: [ModulePremiumCard(id: "\(prefix).card", title: "Card", summary: "Summary", systemImage: "star")]
+            premiumCards: [ModulePremiumCard(id: "\(prefix).card", title: "Card", summary: "Summary", systemImage: "star")],
+            speakerNameSuggestions: [ModuleSpeakerNameSuggestionSource(id: "\(prefix).names") { _, _ in [] }],
+            settingsSections: [ModuleSettingsSection(id: "\(prefix).settings", page: .speakers, title: "Settings") {
+                AnyView(EmptyView())
+            }]
         )
     }
 }

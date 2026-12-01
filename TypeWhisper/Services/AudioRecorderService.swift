@@ -673,6 +673,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     private let sysFileLock = OSAllocatedUnfairLock<AVAudioFile?>(uncheckedState: nil)
     private var durationTimer: Timer?
     private var startTime: Date?
+    /// When the running recording started capturing, nil while none runs.
+    var recordingStartDate: Date? { startTime }
     private let systemAudioDiagnosticsLock = OSAllocatedUnfairLock(initialState: SystemAudioCaptureDiagnostics())
 
     private var micTempURL: URL?

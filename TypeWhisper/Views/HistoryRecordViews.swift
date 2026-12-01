@@ -216,7 +216,8 @@ struct HistoryRecordDetailView: View {
         _speakers = StateObject(wrappedValue: SpeakerWorkspaceModel(
             recordID: record.id,
             historyService: ServiceContainer.shared.historyService,
-            voices: coordinator.voices
+            voices: coordinator.voices,
+            nameSuggestionSources: ServiceContainer.shared.moduleRegistry.contributions.speakerNameSuggestions
         ))
     }
 
