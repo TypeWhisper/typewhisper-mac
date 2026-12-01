@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import TypeWhisperModuleKit
 
 /// State of the speaker workspace of one History record: the transcript by
 /// speaker, what is selected, which speakers play, and the corrections with
@@ -55,6 +56,7 @@ final class SpeakerWorkspaceModel: ObservableObject {
     private let recordID: UUID
     private let historyService: HistoryService
     private let voices: SpeakerVoiceProfileService?
+    private let nameSuggestionSources: [ModuleSpeakerNameSuggestionSource]
     private let defaults: UserDefaults
     private var cancellables = Set<AnyCancellable>()
     private var lastSelectedTurn: Int?
@@ -66,11 +68,13 @@ final class SpeakerWorkspaceModel: ObservableObject {
         recordID: UUID,
         historyService: HistoryService,
         voices: SpeakerVoiceProfileService? = nil,
+        nameSuggestionSources: [ModuleSpeakerNameSuggestionSource] = [],
         defaults: UserDefaults = .standard
     ) {
         self.recordID = recordID
         self.historyService = historyService
         self.voices = voices
+        self.nameSuggestionSources = nameSuggestionSources
         self.defaults = defaults
         playback.clock.$time
             .sink { [weak self] time in self?.updateActivePosition(at: time) }
@@ -416,6 +420,24 @@ final class SpeakerWorkspaceModel: ObservableObject {
         undoManager?.registerUndo(withTarget: self) { model in
             model.setOwnName(previous, undoManager: undoManager)
         }
+    }
+
+    // MARK: - Suggested names
+
+    /// Names modules suggest for a speaker, best first, without the name the
+    /// speaker already has and without repeats.
+    func nameSuggestions(for speakerID: String) -> [ModuleSpeakerNameSuggestion] {
+        guard transcript != nil, !nameSuggestionSources.isEmpty else { return [] }
+        var seen = Set<String>()
+        if let names, !names.isSuggestion(for: speakerID), let name = names.displayName(for: speakerID) {
+            seen.insert(SpeakerTranscriptPresentation.nameKey(name))
+        }
+        return nameSuggestionSources
+            .flatMap { $0.suggestions(recordID, speakerID) }
+            .filter { suggestion in
+                let key = SpeakerTranscriptPresentation.nameKey(suggestion.name)
+                return !key.isEmpty && seen.insert(key).inserted
+            }
     }
 
     // MARK: - Voice profiles

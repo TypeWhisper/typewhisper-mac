@@ -202,6 +202,9 @@ enum UserDefaultsKeys {
     static let recorderMicDuckingMode = "recorderMicDuckingMode"
     static let recorderTrackMode = "recorderTrackMode"
     static let recorderDetectSpeakers = "recorderDetectSpeakers"
+    /// Recording IDs that could not be written beside their recording, by audio path:
+    /// `[String: String]`. A transcript made later still gets the ID.
+    static let recorderUnsavedRecordingIDs = "recorderUnsavedRecordingIDs"
     /// Set once the transcripts of earlier recordings were added to History.
     static let recorderHistoryImportCompleted = "recorderHistoryImportCompleted"
     /// Security-scoped bookmark of the folder for new recordings; absent for the default folder.
