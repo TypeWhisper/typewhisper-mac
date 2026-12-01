@@ -289,6 +289,13 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(scan.mainThreadCallCount, 0)
     }
 
+    func testInstalledAppsScanFindsSafariInTheSystemCryptex() {
+        // /Applications/Safari.app is a hidden symlink into the cryptex volume since macOS 13.
+        let apps = InstalledAppsViewModel.scanInstalledApps()
+
+        XCTAssertTrue(apps.contains { $0.id == "com.apple.Safari" })
+    }
+
     func testWorkflowDraftPreservesSpokenAutoEnterMode() {
         let workflow = Workflow(
             name: "Spoken Submit",
@@ -1641,6 +1648,86 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertFalse(prompt.contains("Write the result in German"))
     }
 
+    func testEmailReplyPromptDoesNotInventAnEmailForContentlessDictation() throws {
+        // A test dictation such as "Test" once came back as a made-up email about self-care.
+        let workflow = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt())
+
+        XCTAssertTrue(prompt.contains(
+            "If the dictated text holds no message to send (for example only a test word such as \"Test\"), do not invent a topic, recipient, or content"
+        ))
+    }
+
+    func testEmailReplyToneReplacesTheImpliedFormality() throws {
+        let automatic = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        let professional = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: [WorkflowBehavior.writingToneSettingKey: "professional"])
+        )
+
+        let automaticPrompt = try XCTUnwrap(automatic.systemPrompt(detectedLanguage: "de"))
+        let professionalPrompt = try XCTUnwrap(professional.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(automaticPrompt.contains("match the formality the speaker implies"))
+        XCTAssertFalse(automaticPrompt.contains("\nTone:\n"))
+        XCTAssertFalse(professionalPrompt.contains("match the formality the speaker implies"))
+        XCTAssertTrue(professionalPrompt.contains("\nTone:\nUse a clear, polished professional tone."))
+        // The tone is no free-text setting: no settings list, and the result keeps the dictation's language.
+        XCTAssertFalse(professionalPrompt.contains("Additional workflow settings"))
+        XCTAssertTrue(professionalPrompt.contains("Write the result in German (de)."))
+    }
+
+    func testProfessionalToneLetsFineTuningChooseTheEmailLanguage() throws {
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(
+                settings: [WorkflowBehavior.writingToneSettingKey: "professional"],
+                fineTuning: "Write the email in English."
+            )
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt(detectedLanguage: "de"))
+
+        XCTAssertTrue(prompt.contains("Do not translate the email unless the fine-tuning asks for another language."))
+        XCTAssertFalse(prompt.contains("Never translate"))
+        XCTAssertFalse(prompt.contains("Write the result in German"))
+        XCTAssertTrue(prompt.contains("Detected source language: German (de)."))
+        XCTAssertTrue(prompt.contains("Fine-tuning:\nWrite the email in English."))
+    }
+
+    func testEmailReplyRecipientRulesLeaveRoomForScreenContextAndFineTuning() throws {
+        let workflow = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(settings: [WorkflowBehavior.writingToneSettingKey: "professional"])
+        )
+
+        let prompt = try XCTUnwrap(workflow.systemPrompt())
+
+        XCTAssertTrue(prompt.contains("Do not invent a name for the recipient, and never use a name only because it appears in an example"))
+        XCTAssertTrue(prompt.contains("unless the fine-tuning asks for another form of address"))
+    }
+
+    func testWorkflowDraftStoresTheToneOnlyForEmailReply() {
+        var draft = WorkflowDraft(template: .emailReply)
+        XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
+
+        draft.writingTone = .casual
+        let behavior = draft.resolvedBehavior()
+        XCTAssertEqual(behavior.settings[WorkflowBehavior.writingToneSettingKey], "casual")
+        let saved = Workflow(name: "Email", template: .emailReply, trigger: .manual(), behavior: behavior)
+        XCTAssertEqual(WorkflowDraft(saved).writingTone, .casual)
+
+        draft.template = .summary
+        XCTAssertNil(draft.resolvedBehavior().settings[WorkflowBehavior.writingToneSettingKey])
+    }
+
     func testTranslationAndCustomPromptsOnlyNameTheSourceLanguage() throws {
         let translation = Workflow(name: "Translate", template: .translation, trigger: .manual())
         let custom = Workflow(
@@ -1656,6 +1743,69 @@ final class WorkflowServiceTests: XCTestCase {
             XCTAssertFalse(prompt.contains("Write the result in"))
         }
         XCTAssertFalse(translation.infersLanguageFromDictation)
+    }
+
+    func testEmailReplyDropsALeadingSubjectLine() async throws {
+        // Apple's on-device model adds a subject line although the prompt forbids one.
+        var reply = "Subject: Re: Files  \n\nDear Sarah,\n\nThanks for the files.\n\nBest regards"
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in reply },
+            appleTranslator: nil
+        )
+        let email = Workflow(name: "Email", template: .emailReply, trigger: .manual())
+        let summary = Workflow(name: "Summary", template: .summary, trigger: .manual())
+        let askedForSubject = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Start with a subject line.")
+        )
+
+        let cleaned = try await service.process(workflow: email, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(cleaned, "Dear Sarah,\n\nThanks for the files.\n\nBest regards")
+        let kept = try await service.process(workflow: summary, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(kept, reply)
+        let requested = try await service.process(workflow: askedForSubject, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(requested, reply)
+
+        let topicOnly = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Keep the subject matter concise.")
+        )
+        let incidental = try await service.process(workflow: topicOnly, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(incidental, "Dear Sarah,\n\nThanks for the files.\n\nBest regards")
+
+        let labeled = Workflow(
+            name: "Email",
+            template: .emailReply,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(fineTuning: "Start with Subject: and a short summary.")
+        )
+        let labeledRequest = try await service.process(workflow: labeled, text: "reply to sarah thanks for the files")
+        XCTAssertEqual(labeledRequest, reply)
+
+        reply = "Betreff:\nHallo,\n\nTest\n\nViele Grüße"
+        let emptyGerman = try await service.process(workflow: email, text: "Test")
+        XCTAssertEqual(emptyGerman, "Hallo,\n\nTest\n\nViele Grüße")
+        XCTAssertEqual(WorkflowTextProcessingService.removingLeadingSubjectLine("Subject: Only this"), "Subject: Only this")
+        XCTAssertEqual(
+            WorkflowTextProcessingService.removingLeadingSubjectLine("\r\nSubject: Files\r\n\r\nHello Sarah,\r\nThanks"),
+            "Hello Sarah,\r\nThanks"
+        )
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Do not include a subject line."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Ohne Betreffzeile."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line. Do not use bullet points."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Start with a subject line and do not use bullet points."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Keep it short and don't add a subject line."))
+        XCTAssertFalse(WorkflowTextProcessingService.mentionsSubjectLine("Die Betreffzeile bitte weglassen."))
+        XCTAssertTrue(WorkflowTextProcessingService.mentionsSubjectLine("Mit Betreffzeile und ohne Aufzählungen."))
+        XCTAssertEqual(
+            WorkflowTextProcessingService.removingLeadingSubjectLine("Hallo Jan,\nder Betreff: Folien"),
+            "Hallo Jan,\nder Betreff: Folien"
+        )
     }
 
     func testWorkflowGuessesTheLanguageFromTheDictationWhenNoneIsKnown() async throws {
@@ -2031,6 +2181,111 @@ final class WorkflowServiceTests: XCTestCase {
         let disabledPrompt = try await capturedPrompt(screenContextEnabled: nil)
         XCTAssertNotNil(disabledPrompt)
         XCTAssertFalse(disabledPrompt?.contains("screen_context") == true)
+    }
+
+    func testScreenContextSpellingHintsPairOnlyDictatedNamesWithSoundAlikeNamesOnScreen() {
+        let screen = """
+            Lynda Whitfield
+            See you soon at the fair
+            Reply to Lynda
+            Stephen Clarke
+            Marc Dubois
+            Tom Mayer
+            June 12
+            Инна
+            Send
+            """
+        func hints(_ dictation: String) -> [String] {
+            ScreenContextService.spellingHints(dictation: dictation, screenText: screen) {
+                ScreenContextService.isOrdinaryWord($0, languages: ["en"])
+            }
+            .map { "\($0.dictated)→\($0.screen)" }
+        }
+
+        XCTAssertEqual(hints("See you soon, Linda. Thanks, Steven and Ryan."), ["Linda→Lynda", "Steven→Stephen"])
+        XCTAssertEqual(hints("I asked Mr. Steven about it."), ["Steven→Stephen"])
+        XCTAssertEqual(hints("Thanks, Herr Meier."), ["Meier→Mayer"])
+        // Other vowels make other names, and Cyrillic names have no sound key to compare.
+        XCTAssertEqual(hints("Please ask Tim, Jane and Анна about it."), [])
+        // Speech recognition capitalizes every sentence start, so there only a name that is
+        // no ordinary word counts: "linda" is none in English, "mark" is one.
+        XCTAssertEqual(hints("Mark my words. Linda will reply."), ["Linda→Lynda"])
+        // Lowercase words and spellings that are on screen already need no hint.
+        XCTAssertEqual(hints("I'll mark it and see you soon, Lynda."), [])
+    }
+
+    func testScreenContextSpellingHintsPairNamesAtASentenceStartButNotOrdinaryWords() {
+        // Vision's text of a chat window with the conversation with Sofya open; it read the
+        // selected chat in the list as "Sotya".
+        let screen = """
+            Search or start a new chat
+            Sotya
+            Perfect, see you on Monday then
+            12:41
+            Marc Dubois
+            Can you send me the invoice again?
+            Sofya
+            last seen today at 12:41
+            Hi! Did you have a chance to look at the contract draft? 12:30
+            Type a message
+            """
+        func hints(_ dictation: String) -> [String] {
+            ScreenContextService.spellingHints(dictation: dictation, screenText: screen) {
+                ScreenContextService.isOrdinaryWord($0, languages: ["en"])
+            }
+            .map { "\($0.dictated)→\($0.screen)" }
+        }
+
+        XCTAssertEqual(hints("Sofia, I'll go through the contract tonight."), ["Sofia→Sofya"])
+        XCTAssertEqual(hints("Thanks. Sofia, see you on Monday."), ["Sofia→Sofya"])
+        XCTAssertEqual(hints("I'll send the draft to Sofia tonight."), ["Sofia→Sofya"])
+        // Whisper mostly writes the name as "Sophia"; ph and f are one sound.
+        XCTAssertEqual(hints("Sophia, I'll go through the contract tonight."), ["Sophia→Sofya"])
+        XCTAssertEqual(hints("Mark my words, they will sign it."), [])
+        XCTAssertEqual(hints("Sure. Mark the date in the calendar."), [])
+        // The OpenAI API reports the detected language as a lowercase name.
+        XCTAssertEqual(
+            ScreenContextService.ordinaryWordLanguages(dictationLanguage: "french"),
+            ScreenContextService.ordinaryWordLanguages(dictationLanguage: "fr")
+        )
+        XCTAssertTrue(
+            WorkflowTextProcessingService.screenContextInstruction(
+                screen,
+                dictation: "Sofia, can you send me the signed contract?",
+                dictationLanguage: "en"
+            ).contains("\n- \"Sofia\" → \"Sofya\"")
+        )
+    }
+
+    func testScreenContextPromptKeepsTheWindowEndAndListsNameSpellings() async throws {
+        let workflow = Workflow(
+            name: "Clean",
+            template: .cleanedText,
+            trigger: .manual(),
+            behavior: WorkflowBehavior(screenContextEnabled: true)
+        )
+        var prompt: String?
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { capturedPrompt, _, _, _, _ in
+                prompt = capturedPrompt
+                return "See you soon, Lynda."
+            },
+            appleTranslator: nil
+        )
+        // Vision returns a chat popup at the bottom right after the rest of the window.
+        let feed = String(repeating: "Hotel rates climb ahead of the holidays\n", count: 300)
+        _ = try await service.process(
+            workflow: workflow,
+            text: "See you soon, Linda.",
+            screenContext: "Home\n" + feed + "Lynda Whitfield\nReply to Lynda"
+        )
+
+        let sentPrompt = try XCTUnwrap(prompt)
+        XCTAssertTrue(sentPrompt.contains("<screen_context>\nHome\n"))
+        XCTAssertTrue(sentPrompt.contains("\n…\n"))
+        XCTAssertTrue(sentPrompt.contains("Reply to Lynda\n</screen_context>"))
+        XCTAssertLessThan(sentPrompt.count, ScreenContextService.maxCharacters + 3_000)
+        XCTAssertTrue(sentPrompt.contains("\n- \"Linda\" → \"Lynda\""))
     }
 
     func testWorkflowTextProcessingServiceAppendsProtectedVocabularyToLLMPrompt() async throws {

@@ -5649,6 +5649,80 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(pasteCount, 0)
     }
 
+#if !APPSTORE
+    /// Issue #2054: with chosen apps under System & App Protection Override (macOS 27.3),
+    /// Accessibility counts as granted, but macOS drops a Cmd+V into any other app. The text
+    /// stays on the clipboard, and the hint names the app to allow.
+    @MainActor
+    func testInsertTextIntoAppTypeWhisperMayNotControlLeavesTextOnClipboard() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+        var pasteCount = 0
+        service.accessibilityGrantedOverride = true
+        service.usesAppProtectionOverride = true
+        service.frontmostApplicationControlOverride = { .notAllowed(appName: "Stickies") }
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { AXUIElementCreateSystemWide() }
+        service.insertTextAtOverride = { _, _ in
+            XCTFail("The Accessibility write must not run for an app TypeWhisper may not control")
+            return false
+        }
+        service.captureActiveAppOverride = { ("Stickies", "com.apple.Stickies", nil) }
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+        service.returnSimulatorOverride = { XCTFail("Auto Enter must not run without a paste") }
+
+        let result = try await service.insertText("dictated text", preserveClipboard: true, autoEnter: true)
+
+        XCTAssertEqual(result, .copiedToClipboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "dictated text")
+        XCTAssertEqual(pasteCount, 0)
+        XCTAssertTrue(TextInsertionService.manualPasteMessage.contains("Stickies"))
+    }
+
+    /// Issue #2054: before macOS 27.3, Accessibility covers every app, so the frontmost app is
+    /// not asked and the paste runs as before.
+    @MainActor
+    func testInsertTextBeforeMacOS27_3SkipsFrontmostApplicationCheck() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        var pasteCount = 0
+        service.accessibilityGrantedOverride = true
+        service.usesAppProtectionOverride = false
+        service.frontmostApplicationControlOverride = { .notAllowed(appName: "Stickies") }
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { nil }
+        service.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+
+        let result = try await service.insertText("dictated text")
+
+        XCTAssertEqual(result, .pasted(verification: .notAwaited))
+        XCTAssertEqual(pasteCount, 1)
+        XCTAssertFalse(TextInsertionService.manualPasteMessage.contains("Stickies"))
+    }
+
+    /// Issue #2058: only with System & App Protection Override does a failed system-wide focus
+    /// query fall back to the frontmost app's element.
+    func testFocusQueryAsksFrontmostApplicationOnlyUnderAppProtectionOverride() {
+        XCTAssertTrue(TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: .cannotComplete,
+            usesAppProtectionOverride: true
+        ))
+        XCTAssertFalse(TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: .cannotComplete,
+            usesAppProtectionOverride: false
+        ))
+        XCTAssertFalse(TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: .noValue,
+            usesAppProtectionOverride: true
+        ))
+    }
+#endif
+
     @MainActor
     func testCaptureInsertionContextIncludesCharactersAroundSelectionRange() throws {
         let service = TextInsertionService()
@@ -7027,6 +7101,28 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         ))
         // A focused link on a web page still shows that the paste missed a text field.
         XCTAssertTrue(TextInsertionService.focusedElementShowsKeyboardTarget(role: "AXLink"))
+    }
+
+    func testFocusedWebElementWithSettableValueAndCaretTakesText() {
+        // Safari names a contenteditable composer with role="group" as a focused AXGroup without
+        // an editable ancestor, although the paste lands in it (#2031).
+        XCTAssertTrue(TextInsertionService.focusedWebElementTakesText(
+            valueSettable: true,
+            holdsTextMarkerSelection: true
+        ))
+        // A focused slider has a settable value but no caret; a button or link has neither.
+        XCTAssertFalse(TextInsertionService.focusedWebElementTakesText(
+            valueSettable: true,
+            holdsTextMarkerSelection: false
+        ))
+        XCTAssertFalse(TextInsertionService.focusedWebElementTakesText(
+            valueSettable: false,
+            holdsTextMarkerSelection: false
+        ))
+        XCTAssertFalse(TextInsertionService.focusedWebElementTakesText(
+            valueSettable: nil,
+            holdsTextMarkerSelection: true
+        ))
     }
 
     @MainActor

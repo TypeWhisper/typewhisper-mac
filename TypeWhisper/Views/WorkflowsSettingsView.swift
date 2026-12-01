@@ -1505,6 +1505,10 @@ private struct WorkflowEditorPage: View {
                     translationProcessorSection
                 }
 
+                if draft.template.supportsWritingTone {
+                    writingToneSection
+                }
+
                 if draft.template == .custom {
                     customInstructionEditor
                 } else if draft.usesLLMProcessing {
@@ -1515,6 +1519,29 @@ private struct WorkflowEditorPage: View {
                     workflowScreenContextSection
                 }
             }
+        }
+    }
+
+    private var writingToneSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localizedAppText("Tone", de: "Ton", ja: "トーン", zh: "语气", es: "Tono"))
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Picker(
+                localizedAppText("Tone", de: "Ton", ja: "トーン", zh: "语气", es: "Tono"),
+                selection: $draft.writingTone
+            ) {
+                ForEach(WorkflowWritingTone.allCases, id: \.self) { tone in
+                    Text(tone.label).tag(tone)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("workflow.writingTone")
+            Text(draft.writingTone.example)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -3774,6 +3801,7 @@ struct WorkflowDraft {
     var inputLanguageSelection: LanguageSelection
     var translationTargetLanguage: String
     var translationProcessor: WorkflowTranslationProcessor
+    var writingTone: WorkflowWritingTone
     var customInstruction: String
     var outputFormat: String
     var autoEnterMode: WorkflowAutoEnterMode
@@ -3815,6 +3843,7 @@ struct WorkflowDraft {
         self.translationTargetLanguage = template == .translation
             ? Self.defaultTranslationTargetLanguage(for: translationProcessor)
             : ""
+        self.writingTone = .automatic
         self.customInstruction = ""
         self.outputFormat = ""
         self.autoEnterMode = .never
@@ -3851,6 +3880,7 @@ struct WorkflowDraft {
         } else {
             self.translationTargetLanguage = rawTranslationTargetLanguage
         }
+        self.writingTone = workflow.writingTone
         self.customInstruction = behavior.settings["instruction"] ?? behavior.settings["goal"] ?? behavior.settings["prompt"] ?? ""
         self.outputFormat = output.format ?? ""
         self.autoEnterMode = output.autoEnterMode
@@ -4225,6 +4255,7 @@ struct WorkflowDraft {
         settings.removeValue(forKey: "target")
         settings.removeValue(forKey: WorkflowBehavior.translationProcessorSettingKey)
         settings.removeValue(forKey: WorkflowBehavior.inputLanguageSettingKey)
+        settings.removeValue(forKey: WorkflowBehavior.writingToneSettingKey)
         settings.removeValue(forKey: "instruction")
         settings.removeValue(forKey: "goal")
         settings.removeValue(forKey: "prompt")
@@ -4237,6 +4268,10 @@ struct WorkflowDraft {
         if template == .translation && !trimmedTargetLanguage.isEmpty {
             settings[WorkflowBehavior.targetLanguageSettingKey] = trimmedTargetLanguage
             settings[WorkflowBehavior.translationProcessorSettingKey] = translationProcessor.rawValue
+        }
+
+        if template.supportsWritingTone && writingTone != .automatic {
+            settings[WorkflowBehavior.writingToneSettingKey] = writingTone.rawValue
         }
 
         let trimmedInstruction = customInstruction.trimmingCharacters(in: .whitespacesAndNewlines)

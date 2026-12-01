@@ -5619,6 +5619,41 @@ final class AudioInputSliceConverterTests: XCTestCase {
         // Only the converter's filter delay of a few frames is missing.
         XCTAssertEqual(Double(convertedFrameCount), Double(sliceCount * sliceFrames) / 3, accuracy: 32)
     }
+
+    /// A slice's mono buffer stays referenced until the next slice instead of being freed
+    /// right after its conversion, and is released then. A mono slice is its own mono buffer.
+    func testSliceConverterKeepsTheLastSliceUntilTheNextOne() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let converter = try XCTUnwrap(AudioInputSliceConverter(inputFormat: format, targetSampleRate: 16_000))
+        func makeSlice(_ sliceIndex: Int) throws -> AVAudioPCMBuffer {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512))
+            try fill(buffer, with: makeSyntheticInputSlice(
+                channelCount: 1,
+                frameCount: 512,
+                sliceIndex: sliceIndex,
+                startFrame: sliceIndex * 512
+            ))
+            return buffer
+        }
+
+        weak var first: AVAudioPCMBuffer?
+        try autoreleasepool {
+            let slice = try makeSlice(0)
+            first = slice
+            XCTAssertNotNil(converter.convert(slice))
+        }
+        XCTAssertNotNil(first)
+
+        try autoreleasepool {
+            _ = converter.convert(try makeSlice(1))
+        }
+        XCTAssertNil(first)
+    }
 }
 
 final class AudioRecordingServiceInputOnlyCaptureTests: XCTestCase {
