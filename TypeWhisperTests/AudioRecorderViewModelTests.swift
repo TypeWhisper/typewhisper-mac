@@ -360,6 +360,9 @@ final class AudioRecorderViewModelTests: XCTestCase {
 
         XCTAssertNotNil(session.systemAudioStartedAt)
         XCTAssertLessThanOrEqual(session.startedAt, try XCTUnwrap(session.systemAudioStartedAt))
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(files.filter { $0.hasSuffix(".recording-id.json") }.count, 1)
+        XCTAssertFalse(files.contains { $0.hasSuffix(".tmp") }, "No draft of the ID file stays behind")
         let reloaded = makeViewModel(
             defaults: defaults, modelManager: modelManager,
             recorderService: makeRecorderService(recordingsDirectory: directory),

@@ -2530,8 +2530,16 @@ final class AudioRecorderViewModel: ObservableObject {
         let audioURL = audioURL.resolvingSymlinksInPath()
         let identityURL = recordingIdentityURL(for: audioURL)
         guard !FileManager.default.fileExists(atPath: identityURL.path) else { return }
+        // Written whole beside it first, then linked into place: the ID file is complete
+        // or absent, never partly written, and one that appeared meanwhile stays.
+        let draftURL = identityURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(identityURL.lastPathComponent).\(UUID().uuidString).tmp")
+        defer { try? FileManager.default.removeItem(at: draftURL) }
         do {
-            try JSONEncoder().encode(RecordingIdentity(recordingID: id)).write(to: identityURL, options: .withoutOverwriting)
+            try JSONEncoder().encode(RecordingIdentity(recordingID: id)).write(to: draftURL, options: .atomic)
+            try FileManager.default.linkItem(at: draftURL, to: identityURL)
+        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            return
         } catch {
             unsavedRecordingIDs[audioURL.path] = id
             logger.error("Failed to save the recording ID: \(error.localizedDescription, privacy: .public)")
