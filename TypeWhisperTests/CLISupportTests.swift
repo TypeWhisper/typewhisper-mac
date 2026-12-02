@@ -1635,6 +1635,29 @@ final class CLISupportTests: XCTestCase {
     }
 
     @MainActor
+    func testManagedKeyArrivingDuringDeactivationIsProvisionedAfterwards() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+        _ = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        await fixture.server.configureDeactivation(.slow)
+
+        let deactivation = Task { await fixture.service.deactivateLicense() }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(fixture.service.isDeactivating)
+        await fixture.rotate(to: "managed-key")
+        let activationsDuringDeactivation = await fixture.server.activationCount
+        XCTAssertEqual(activationsDuringDeactivation, 1)
+        await deactivation.value
+
+        for _ in 0..<100 where fixture.service.licenseStatus != .active || fixture.service.isActivating {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(fixture.service.hasCommercialLicense)
+        let stored = try XCTUnwrap(Self.loadKeychainValue(service: fixture.suite, account: "polar-license"))
+        XCTAssertTrue(stored.contains("\"key\":\"managed-key\""))
+    }
+
+    @MainActor
     func testManagedLicenseEmptyConfigurationLeavesManualActivationAvailable() async throws {
         let fixture = try ManagedLicenseFixture(key: " \n")
         defer { fixture.cleanup() }

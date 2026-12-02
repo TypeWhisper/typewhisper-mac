@@ -168,6 +168,8 @@ final class LicenseService: ObservableObject {
     /// Set while a manual deactivation waits for Polar. Activation must not reuse or save the
     /// activation that is being removed, so the two never overlap.
     @Published private(set) var isDeactivating = false
+    /// Set when a managed provisioning pass was skipped because another license request ran.
+    private var isManagedProvisioningDeferred = false
 
     /// Old activations are only retried during validation passes (launch, Settings retry), so
     /// these bound how often a long-unreachable or rejecting activation is requested.
@@ -366,7 +368,10 @@ final class LicenseService: ObservableObject {
         deactivationError = nil
         supporterActivationError = nil
         supporterDeactivationError = nil
-        defer { isActivating = false }
+        defer {
+            isActivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             let entitlement = try await activateKey(trimmedKey, expecting: .any)
@@ -387,7 +392,10 @@ final class LicenseService: ObservableObject {
         isActivating = true
         activationError = nil
         deactivationError = nil
-        defer { isActivating = false }
+        defer {
+            isActivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             _ = try await activateKey(trimmedKey, expecting: .commercial)
@@ -465,6 +473,17 @@ final class LicenseService: ObservableObject {
         await retirePendingActivations()
     }
 
+    /// Reruns a managed provisioning pass that was skipped while another license request ran.
+    private func scheduleDeferredManagedProvisioning() {
+        guard isManagedProvisioningDeferred else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.isManagedProvisioningDeferred,
+                  !self.isActivating, !self.isSupporterActivating, !self.isDeactivating else { return }
+            self.isManagedProvisioningDeferred = false
+            await self.validateIfNeeded()
+        }
+    }
+
     private static func configuredLicenseKey(defaults: UserDefaults) -> String? {
         let key = (defaults.object(forKey: UserDefaultsKeys.managedLicenseKey) as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -477,8 +496,12 @@ final class LicenseService: ObservableObject {
         isLicenseManaged = key != nil
         managedLicenseError = nil
         guard let key else { return false }
-        // A running deactivation would clear the record this pass saves. The next pass provisions.
-        guard !isDeactivating, !isActivating else { return true }
+        // A running deactivation would clear the record this pass saves. Run the pass again
+        // as soon as the other request ends.
+        guard !isDeactivating, !isActivating else {
+            isManagedProvisioningDeferred = true
+            return true
+        }
         isActivating = true
         defer { isActivating = false }
 
@@ -546,7 +569,10 @@ final class LicenseService: ObservableObject {
         guard let (key, activationId) = loadLicenseFromKeychain() else { return }
         deactivationError = nil
         isDeactivating = true
-        defer { isDeactivating = false }
+        defer {
+            isDeactivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             try await polarDeactivate(key: key, activationId: activationId)
@@ -574,7 +600,10 @@ final class LicenseService: ObservableObject {
         isSupporterActivating = true
         supporterActivationError = nil
         supporterDeactivationError = nil
-        defer { isSupporterActivating = false }
+        defer {
+            isSupporterActivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             _ = try await activateKey(trimmedKey, expecting: .supporter)
@@ -649,7 +678,10 @@ final class LicenseService: ObservableObject {
         guard let (key, activationId) = loadSupporterFromKeychain() else { return }
         supporterDeactivationError = nil
         isDeactivating = true
-        defer { isDeactivating = false }
+        defer {
+            isDeactivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             try await polarDeactivate(key: key, activationId: activationId)

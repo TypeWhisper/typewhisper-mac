@@ -413,6 +413,7 @@ struct LicenseSettingsView: View {
                     actionButton(title: localizedAppText("Deactivate License on This Mac", de: "Lizenz auf diesem Mac deaktivieren"), systemImage: "trash", role: .destructive) {
                         Task { await license.deactivateLicense() }
                     }
+                    .disabled(isLicenseRequestRunning)
                 }
                 .fixedSize()
 
@@ -481,6 +482,7 @@ struct LicenseSettingsView: View {
                         ) {
                             Task { await license.deactivateSupporterLicense() }
                         }
+                        .disabled(isLicenseRequestRunning)
                     }
                     .fixedSize()
 
@@ -603,6 +605,11 @@ struct LicenseSettingsView: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Deactivation is ignored while another license request runs, so its buttons wait for it.
+    private var isLicenseRequestRunning: Bool {
+        license.isActivating || license.isSupporterActivating || license.isDeactivating
     }
 
     private var hasActiveKey: Bool {

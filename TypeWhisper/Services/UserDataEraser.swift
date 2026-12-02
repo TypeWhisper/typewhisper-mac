@@ -67,13 +67,16 @@ enum UserDataEraser {
     /// this Mac from the premium account, so the slots can be used on another
     /// Mac. The wipe proceeds either way, but an activation Polar did not
     /// release keeps its license record, so it can still be freed later.
+    /// `licenseWaitTimeout` exists for tests; the app waits for running license requests.
     static func releaseRemoteActivations(
         licenseService: LicenseService,
         premiumAccountService: PremiumAccountService,
-        licenseWaitTimeout: Duration = .seconds(30)
+        licenseWaitTimeout: Duration? = nil
     ) async -> Preparation {
         // Deactivation is a no-op while another license request runs. Wait for it, so the wipe
-        // never removes a record whose activation is still being created or released.
+        // never removes a record whose activation is still being created or released. There is
+        // no fixed limit: a timeout could leave an activation Polar accepted without a record.
+        // Each Polar request ends on its own, as URLSession fails it after 60 s without data.
         await waitUntil(timeout: licenseWaitTimeout) {
             !licenseService.isActivating && !licenseService.isSupporterActivating && !licenseService.isDeactivating
         }
@@ -101,11 +104,11 @@ enum UserDataEraser {
     }
 
     private static func waitUntil(
-        timeout: Duration = .seconds(30),
+        timeout: Duration? = .seconds(30),
         _ condition: () -> Bool
     ) async {
-        let deadline = ContinuousClock.now + timeout
-        while !condition(), ContinuousClock.now < deadline {
+        let deadline = timeout.map { ContinuousClock.now + $0 }
+        while !condition(), deadline.map({ ContinuousClock.now < $0 }) ?? true {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
