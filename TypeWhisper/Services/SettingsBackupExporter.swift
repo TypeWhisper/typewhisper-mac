@@ -663,7 +663,10 @@ enum SettingsBackupExporter {
             guard !filename.isEmpty, filename == (filename as NSString).lastPathComponent,
                   !filename.hasPrefix(".") else { return nil }
             let url = SoundChoice.customSoundsDirectory.appendingPathComponent(filename)
-            return FileManager.default.fileExists(atPath: url.path) ? storageKey : nil
+            // A folder or a file that isn't audio would leave the cue silent.
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  NSSound(contentsOf: url, byReference: true) != nil else { return nil }
+            return storageKey
         }
     }
 

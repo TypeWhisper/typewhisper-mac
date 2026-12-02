@@ -917,6 +917,25 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("loud"))
     }
 
+    @MainActor
+    func testCustomSoundChoiceIsRestoredOnlyForAPlayableFile() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer {
+            AppConstants.testAppSupportDirectoryOverride = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+        AppConstants.testAppSupportDirectoryOverride = appSupportDirectory
+        let sounds = SoundChoice.customSoundsDirectory
+        try FileManager.default.createDirectory(at: sounds.appendingPathComponent("Folder.wav"), withIntermediateDirectories: true)
+        try Data("not audio".utf8).write(to: sounds.appendingPathComponent("Text.wav"))
+        let bundledCue = try XCTUnwrap(Bundle.main.url(forResource: "recording_start", withExtension: "wav"))
+        try FileManager.default.copyItem(at: bundledCue, to: sounds.appendingPathComponent("Chime.wav"))
+
+        XCTAssertEqual(SettingsBackupExporter.restorableSoundChoice("custom:Chime.wav"), "custom:Chime.wav")
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("custom:Folder.wav"))
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("custom:Text.wav"))
+    }
+
     func testUnknownIndicatorThemeInBackupPreservesDestinationTheme() async throws {
         let destination = try makeFixture()
         defer { teardown(destination) }
