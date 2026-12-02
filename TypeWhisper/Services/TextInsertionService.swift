@@ -1879,8 +1879,15 @@ final class TextInsertionService {
         }
 
         if autoEnter {
-            try? await Task.sleep(for: autoEnterDelay)
-            simulateReturn()
+            // A readable native field that stayed unchanged still holds its earlier content, so
+            // Return would submit that instead of the dictation (#1860). Every other result keeps
+            // Return: the paste may still have landed there.
+            if verification == .unverified(.focusedTextUnchanged) {
+                logger.info("insertText skipped Auto Enter: the paste missed the focused field")
+            } else {
+                try? await Task.sleep(for: autoEnterDelay)
+                simulateReturn()
+            }
         }
 
         lastInsertionTiming = InsertionTiming(

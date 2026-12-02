@@ -7264,6 +7264,38 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testAutoEnterSkipsReturnWhenThePasteMissedANativeField() async throws {
+        // A chat field that still holds an earlier draft must not be submitted (#1860).
+        for pasteLands in [false, true] {
+            let service = TextInsertionService()
+            let field = AXUIElementCreateApplication(1)
+            let window = AXUIElementCreateApplication(2)
+            let pasteboard = NSPasteboard.withUniqueName()
+            var value = "Earlier draft"
+            service.accessibilityGrantedOverride = true
+            service.pasteboardProvider = { pasteboard }
+            service.captureActiveAppOverride = { ("Chat", "com.example.chat", nil) }
+            service.focusedTextElementOverride = { field }
+            service.accessibilityRoleOverride = { $0 == field ? "AXTextArea" : "AXWindow" }
+            service.accessibilityParentOverride = { $0 == field ? window : nil }
+            service.focusedTextStateOverride = { _ in
+                (value: value, selectedText: "", selectedRange: NSRange(location: value.count, length: 0))
+            }
+            service.pasteVerificationAttempts = 1
+            service.pasteVerificationPollingDelay = .milliseconds(1)
+            service.pasteSimulatorOverride = { if pasteLands { value += " Hello" } }
+            service.autoEnterDelay = .milliseconds(1)
+            var returnCount = 0
+            service.returnSimulatorOverride = { returnCount += 1 }
+
+            let result = try await service.insertText("Hello", autoEnter: true)
+
+            XCTAssertEqual(result, .pasted(verification: pasteLands ? .verified : .unverified(.focusedTextUnchanged)))
+            XCTAssertEqual(returnCount, pasteLands ? 1 : 0, pasteLands ? "paste landed" : "paste missed")
+        }
+    }
+
+    @MainActor
     func testUnchangedInputProxyDoesNotReportMissedTextField() async throws {
         // kitty exposes its terminal as a text area whose value can be set but that takes no
         // text at the caret. The pasted text appears only after the shell echoes it (#1793).
