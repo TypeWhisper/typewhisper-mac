@@ -3734,6 +3734,7 @@
       "description": "Cloud LLM, speech-to-text, and text-to-speech via xAI Grok APIs. Requires an xAI API key.",
       "descriptions": {
         "de": "Cloud-LLM, Speech-to-Text und Text-to-Speech \u00fcber xAI-Grok-APIs. Erfordert einen xAI API-Key.",
+        "es": "LLM, voz a texto y texto a voz en la nube con las API de xAI Grok. Requiere una clave de API de xAI.",
         "ja": "xAI Grok API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9LLM\u3001\u97f3\u58f0\u8a8d\u8b58\u3001\u97f3\u58f0\u5408\u6210\u3067\u3059\u3002xAI API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "transcription",
@@ -3745,6 +3746,14 @@
       "hosting": "cloud",
       "detailsURL": "https://www.typewhisper.com/addons/xai-grok/",
       "releases": [
+        {
+          "version": "1.1.1",
+          "minHostVersion": "1.8.1",
+          "sdkCompatibilityVersion": "v1",
+          "size": 333333,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-xai-v1.1.1/XAIPlugin.zip",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "1.0.4",
           "minHostVersion": "1.8.0",
