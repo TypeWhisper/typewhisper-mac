@@ -16537,6 +16537,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     func testLanguageSelectionFallsBackFromRegionalCodeToSpokenLanguage() {
         XCTAssertEqual(LanguageSelection.exact("zh-TW").normalizedForSupportedLanguages(["en", "zh"]), .exact("zh"))
         XCTAssertEqual(LanguageSelection.exact("zh-HK").normalizedForSupportedLanguages(["en", "zh"]), .auto)
+        // A bare language keeps its language under the engine's regional spelling (#2012).
+        XCTAssertEqual(LanguageSelection.exact("de").normalizedForSupportedLanguages(["en-US", "de-DE", "de-AT"]), .exact("de-DE"))
+        XCTAssertEqual(
+            LanguageSelection.hints(["de", "ru", "en"]).normalizedForSupportedLanguages(["en-US", "de-DE"]),
+            .hints(["de-DE", "en-US"])
+        )
+        XCTAssertEqual(LanguageSelection.exact("zh").normalizedForSupportedLanguages(["zh-HK", "zh-CN"]), .exact("zh-CN"))
+        XCTAssertEqual(LanguageSelection.exact("zh").normalizedForSupportedLanguages(["zh-Hant-TW"]), .auto)
         XCTAssertEqual(
             LanguageSelection.hints(["zh-HK", "zh-TW", "en"]).normalizedForSupportedLanguages(["en", "yue", "zh"]),
             .hints(["yue", "zh", "en"])

@@ -2043,9 +2043,10 @@ final class ModelManagerService: ObservableObject {
     /// An engine that relies on TypeWhisper's language detection gets one of the user's macOS
     /// languages when detection is unclear. A saved language the engine doesn't offer took the
     /// same path, so Russian speech reached the engine as English without an error (#2012). It
-    /// fails instead, naming the engine's languages. A language the engine lists under another
-    /// spelling or region, such as "de" for "de-DE", counts as offered; automatic detection is
-    /// unchanged.
+    /// fails instead, naming the engine's languages: exactly when the normalization would turn
+    /// the saved selection into automatic detection. A language the engine lists under another
+    /// spelling or region, such as "de" for "de-DE", is sent in the engine's spelling; automatic
+    /// detection is unchanged.
     private func throwIfSavedLanguageIsNotOffered(
         _ selection: LanguageSelection,
         by plugin: TranscriptionEnginePlugin
@@ -2053,9 +2054,8 @@ final class ModelManagerService: ObservableObject {
         guard let engine = plugin as? HostLanguageDetectionEnginePlugin,
               !engine.languagesForHostDetection.isEmpty else { return }
         let savedLanguages = selection.selectedCodes
-        let offeredLanguages = Set(plugin.supportedLanguages.map(Self.baseLanguageCode))
-        guard !savedLanguages.isEmpty, !offeredLanguages.isEmpty,
-              !savedLanguages.contains(where: { offeredLanguages.contains(Self.baseLanguageCode($0)) }) else {
+        guard !savedLanguages.isEmpty, !plugin.supportedLanguages.isEmpty,
+              selection.normalizedForSupportedLanguages(plugin.supportedLanguages) == .auto else {
             return
         }
         throw TranscriptionEngineError.languageNotOffered(

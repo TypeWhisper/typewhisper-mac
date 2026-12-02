@@ -695,13 +695,17 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
             languageSelection: .auto,
             task: .transcribe
         )
-        XCTAssertEqual(engine.receivedLanguages.count, 3)
-        XCTAssertEqual(engine.receivedLanguages.last, "en-US", "Automatic detection keeps the macOS language fallback")
-        XCTAssertTrue(
-            TranscriptionEngineError.languageNotOffered(
-                engineName: "Cohere Transcribe", languages: ["ru"], engineLanguages: ["en", "de"]
-            ).localizedDescription.hasPrefix("Cohere Transcribe can't transcribe Russian.")
+        XCTAssertEqual(
+            engine.receivedLanguages, ["de-DE", "el", "en-US"],
+            "A saved de is sent as the engine's de-DE; automatic detection keeps the macOS language fallback"
         )
+        let message = TranscriptionEngineError.languageNotOffered(
+            engineName: "Cohere Transcribe", languages: ["ru"], engineLanguages: ["en", "de"]
+        ).localizedDescription
+        XCTAssertTrue(message.contains("Cohere Transcribe"))
+        for code in ["ru", "en", "de"] {
+            XCTAssertTrue(message.contains(localizedAppLanguageName(for: code)), code)
+        }
     }
 
     func testPreferredMacOSLanguageFallbackUsesTheLanguagesOfTheOverrideModel() async throws {
