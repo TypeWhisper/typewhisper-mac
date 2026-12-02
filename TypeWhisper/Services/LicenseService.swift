@@ -167,7 +167,7 @@ final class LicenseService: ObservableObject {
     private var isRetiringActivations = false
     /// Set while a manual deactivation waits for Polar. Activation must not reuse or save the
     /// activation that is being removed, so the two never overlap.
-    private var isDeactivating = false
+    @Published private(set) var isDeactivating = false
 
     /// Old activations are only retried during validation passes (launch, Settings retry), so
     /// these bound how often a long-unreachable or rejecting activation is requested.
@@ -477,7 +477,8 @@ final class LicenseService: ObservableObject {
         isLicenseManaged = key != nil
         managedLicenseError = nil
         guard let key else { return false }
-        guard !isActivating else { return true }
+        // A running deactivation would clear the record this pass saves. The next pass provisions.
+        guard !isDeactivating, !isActivating else { return true }
         isActivating = true
         defer { isActivating = false }
 

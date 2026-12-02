@@ -507,6 +507,7 @@ struct LicenseSettingsView: View {
                             await license.activateSupporterKey(licenseKeyInput)
                             if license.isSupporter { licenseKeyInput = "" }
                         }
+                        .disabled(license.isDeactivating)
                     } else {
                         Text(localizedAppText(
                             "If you already bought a supporter key, enter it below. GitHub Sponsors can still be claimed on the web.",
@@ -564,6 +565,7 @@ struct LicenseSettingsView: View {
                     ) {
                         await activateDetectedKey()
                     }
+                    .disabled(license.isDeactivating)
                     .frame(maxWidth: 520)
 
                     if let activationNotice {
@@ -640,6 +642,7 @@ struct LicenseSettingsView: View {
                 // The field only exists after this update.
                 Task { @MainActor in focusedField = .licenseKey }
             }
+            .disabled(license.isDeactivating)
             .buttonStyle(.link)
             .modifier(PointingHandCursorModifier())
         }

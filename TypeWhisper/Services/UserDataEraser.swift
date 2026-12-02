@@ -61,6 +61,11 @@ enum UserDataEraser {
         licenseService: LicenseService,
         premiumAccountService: PremiumAccountService
     ) async {
+        // Deactivation is a no-op while another license request runs. Wait for it, so the wipe
+        // never removes a record whose activation is still being created or released.
+        await waitUntil {
+            !licenseService.isActivating && !licenseService.isSupporterActivating && !licenseService.isDeactivating
+        }
         await licenseService.deactivateLicense()
         await licenseService.deactivateSupporterLicense()
         // `signOutFromAccount()` is a no-op while another account operation runs.
