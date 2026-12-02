@@ -652,6 +652,58 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         )
     }
 
+    func testSavedLanguageTheEngineDoesNotOfferFailsInsteadOfBecomingAMacOSLanguage() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let engine = HostDetectedLanguageModelManagerPlugin()
+        let modelManager = installBatchPlugin(engine, appSupportDirectory: appSupportDirectory)
+        modelManager.preferredLanguages = { ["en-US"] }
+
+        // Russian was saved while the engine offered it; it must not reach the engine as English (#2012).
+        for selection in [LanguageSelection.exact("ru"), .hints(["ru", "uk"])] {
+            do {
+                _ = try await modelManager.transcribe(
+                    audioSamples: [Float](repeating: 0, count: 16_000),
+                    languageSelection: selection,
+                    task: .transcribe
+                )
+                XCTFail("\(selection) must fail")
+            } catch TranscriptionEngineError.languageNotOffered(let engineName, let languages, let engineLanguages) {
+                XCTAssertEqual(engineName, HostDetectedLanguageModelManagerPlugin.pluginName)
+                XCTAssertEqual(languages, selection.selectedCodes)
+                XCTAssertEqual(engineLanguages, ["en-US", "de-DE"])
+            }
+        }
+        XCTAssertEqual(engine.receivedLanguages, [], "No other language is sent")
+
+        // Another spelling of an offered language, an override model that offers it, and
+        // automatic detection keep working.
+        _ = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0, count: 16_000),
+            languageSelection: .exact("de"),
+            task: .transcribe
+        )
+        _ = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0, count: 16_000),
+            languageSelection: .exact("el"),
+            task: .transcribe,
+            cloudModelOverride: "greek"
+        )
+        _ = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0, count: 16_000),
+            languageSelection: .auto,
+            task: .transcribe
+        )
+        XCTAssertEqual(engine.receivedLanguages.count, 3)
+        XCTAssertEqual(engine.receivedLanguages.last, "en-US", "Automatic detection keeps the macOS language fallback")
+        XCTAssertTrue(
+            TranscriptionEngineError.languageNotOffered(
+                engineName: "Cohere Transcribe", languages: ["ru"], engineLanguages: ["en", "de"]
+            ).localizedDescription.hasPrefix("Cohere Transcribe can't transcribe Russian.")
+        )
+    }
+
     func testPreferredMacOSLanguageFallbackUsesTheLanguagesOfTheOverrideModel() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }

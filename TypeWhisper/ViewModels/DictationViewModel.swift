@@ -110,7 +110,9 @@ enum AutomaticRecoveryFallbackErrorPolicy {
                  .appleSpeechModelNotLoaded,
                  .transcriptionFailed(_),
                  .modelLoadFailed(_),
-                 .modelDownloadFailed(_):
+                 .modelDownloadFailed(_),
+                 // The fallback engine may offer the saved language.
+                 .languageNotOffered(_, _, _):
                 return true
             }
         }
@@ -5978,7 +5980,7 @@ final class DictationViewModel: ObservableObject {
 
         if let transcriptionError = error as? TranscriptionEngineError {
             switch transcriptionError {
-            case .noEngineSelected, .modelNotLoaded, .modelLoadFailed(_):
+            case .noEngineSelected, .modelNotLoaded, .modelLoadFailed(_), .languageNotOffered(_, _, _):
                 return .dictation
             case .engineUnavailable(_, _), .appleSpeechModelNotLoaded:
                 return engineSettingsTab(providerId: providerId)
