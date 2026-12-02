@@ -1803,6 +1803,7 @@ final class DictionaryService: ObservableObject {
             case .deleteDictionary(let itemID):
                 deleteSyncedDictionaryEntry(itemID: itemID, context: context)
             case .upsertSnippet,
+                 .restoreSnippetTags,
                  .deleteSnippet,
                  .upsertHistoryContent,
                  .upsertHistoryInbox,

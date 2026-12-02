@@ -258,16 +258,19 @@ final class SnippetService: ObservableObject {
     }
 
     func userDataSyncSnippets() -> [UserDataSyncSnippet] {
-        snippets.map { snippet in
-            UserDataSyncSnippet(
-                trigger: snippet.trigger,
-                replacement: snippet.replacement,
-                caseSensitive: snippet.caseSensitive,
-                isEnabled: snippet.isEnabled,
-                createdAt: snippet.createdAt,
-                updatedAt: snippet.effectiveUpdatedAt
-            )
-        }
+        snippets.map(userDataSyncSnippet)
+    }
+
+    private func userDataSyncSnippet(_ snippet: Snippet) -> UserDataSyncSnippet {
+        UserDataSyncSnippet(
+            trigger: snippet.trigger,
+            replacement: snippet.replacement,
+            caseSensitive: snippet.caseSensitive,
+            isEnabled: snippet.isEnabled,
+            tags: snippet.tags,
+            createdAt: snippet.createdAt,
+            updatedAt: snippet.effectiveUpdatedAt
+        )
     }
 
     func applyUserDataSyncMutations(_ mutations: [UserDataSyncMutation]) throws {
@@ -278,6 +281,11 @@ final class SnippetService: ObservableObject {
             switch mutation {
             case .upsertSnippet(let synced):
                 upsertSyncedSnippet(synced, context: context)
+            case .restoreSnippetTags(let synced):
+                // Only an unchanged copy takes the tags. A local edit since then wins.
+                if let snippet = snippets.first(where: { userDataSyncSnippet($0).isTaglessCopy(of: synced) }) {
+                    snippet.tags = synced.tags
+                }
             case .deleteSnippet(let itemID):
                 deleteSyncedSnippet(itemID: itemID, context: context)
             case .upsertDictionary,
@@ -312,6 +320,7 @@ final class SnippetService: ObservableObject {
             snippet.caseSensitive = synced.caseSensitive
             snippet.isEnabled = synced.isEnabled
             snippet.updatedAt = synced.updatedAt
+            snippet.tags = synced.tags
             return
         }
 
@@ -321,7 +330,8 @@ final class SnippetService: ObservableObject {
             caseSensitive: synced.caseSensitive,
             isEnabled: synced.isEnabled,
             createdAt: synced.createdAt,
-            updatedAt: synced.updatedAt
+            updatedAt: synced.updatedAt,
+            tags: synced.tags
         ))
     }
 

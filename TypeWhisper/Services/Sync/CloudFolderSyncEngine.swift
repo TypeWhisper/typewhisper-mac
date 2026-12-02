@@ -786,6 +786,12 @@ enum CloudFolderSyncEngine {
                 records[itemID] = Self.records(
                     from: UserDataSyncSnapshot(snippets: [snippet])
                 )[itemID]
+            case .restoreSnippetTags(let snippet):
+                let itemID = UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)
+                guard records[itemID]?.snippet?.isTaglessCopy(of: snippet) == true else { break }
+                records[itemID] = Self.records(
+                    from: UserDataSyncSnapshot(snippets: [snippet])
+                )[itemID]
             case .upsertHistoryContent,
                  .upsertHistoryInbox,
                  .upsertHistoryAudio,
@@ -1094,8 +1100,16 @@ enum CloudFolderSyncEngine {
         for operation in winners.values
             .filter({ $0.collection != .history })
             .sorted(by: { $0.itemId < $1.itemId }) {
-            guard !appliedOperationIDs.contains(operation.operationId) else { continue }
             let local = localRecords[operation.itemId]
+            guard !appliedOperationIDs.contains(operation.operationId) else {
+                // Macs before tag support applied this snippet without its tags.
+                // Restore them so the next edit here does not clear them elsewhere.
+                if operation.kind == .upsert, let snippet = operation.snippet,
+                   local?.snippet?.isTaglessCopy(of: snippet) == true {
+                    mutations.append(.restoreSnippetTags(snippet))
+                }
+                continue
+            }
             guard shouldApply(operation, over: local, localDeviceId: localDeviceId) else { continue }
 
             switch (operation.kind, operation.collection) {
@@ -1640,6 +1654,10 @@ enum CloudFolderSyncEngine {
                 continue
             case .upsertSnippet(let snippet):
                 keys.insert(UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger))
+                continue
+            case .restoreSnippetTags:
+                // Restored tags keep the exported version. A local edit or deletion that
+                // made the store skip the restoration stays pending for the next sync.
                 continue
             case .upsertHistoryContent(let content):
                 historyRecordID = content.recordID

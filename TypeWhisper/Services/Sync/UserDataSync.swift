@@ -193,6 +193,15 @@ struct UserDataSyncSnippet: Codable, Equatable, Sendable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         updatedAt = try container.decode(Date.self, forKey: .updatedAt)
     }
+
+    /// Macs before tag support stored received snippets without their tags.
+    /// An edited snippet is not such a copy and keeps its own (empty) tags.
+    func isTaglessCopy(of synced: Self) -> Bool {
+        tags.isEmpty && !synced.tags.isEmpty
+            && trigger == synced.trigger && replacement == synced.replacement
+            && caseSensitive == synced.caseSensitive && isEnabled == synced.isEnabled
+            && updatedAt == synced.updatedAt
+    }
 }
 
 struct UserDataSyncSnapshot: Codable, Equatable, Sendable {
@@ -219,6 +228,7 @@ enum UserDataSyncMutation: Equatable, Sendable {
     case restoreLegacyDictionaryRegex(UserDataSyncDictionaryEntry)
     case deleteDictionary(itemID: String)
     case upsertSnippet(UserDataSyncSnippet)
+    case restoreSnippetTags(UserDataSyncSnippet)
     case deleteSnippet(itemID: String)
     case upsertHistoryContent(UserDataSyncHistoryContentV1)
     case upsertHistoryInbox(UserDataSyncHistoryInboxV1)

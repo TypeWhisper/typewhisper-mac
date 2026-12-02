@@ -1696,6 +1696,7 @@ final class HistoryService: ObservableObject {
                  .restoreLegacyDictionaryRegex,
                  .deleteDictionary,
                  .upsertSnippet,
+                 .restoreSnippetTags,
                  .deleteSnippet:
                 continue
             }
