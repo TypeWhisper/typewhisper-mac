@@ -7265,10 +7265,18 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
     @MainActor
     func testAutoEnterSkipsReturnWhenThePasteMissedANativeField() async throws {
-        // A chat field that still holds an earlier draft must not be submitted (#1860). Without a
-        // readable selection, an unchanged value doesn't prove a miss: the paste may have replaced
-        // selected text with the same text.
-        for (pasteLands, exposesSelection, expectedReturns) in [(false, true, 0), (true, true, 1), (false, false, 1)] {
+        // A chat field that still holds an earlier draft must not be submitted (#1860). An
+        // unchanged field proves the miss only when a landed paste would have changed what it
+        // exposes: its selected range, a non-empty selection, or its value next to an empty one.
+        typealias FocusedState = (value: String?, selectedText: String?, selectedRange: NSRange?)
+        let cases: [(label: String, pasteLands: Bool, state: (String) -> FocusedState, returns: Int)] = [
+            ("missed, range readable", false, { ($0, "", NSRange(location: $0.count, length: 0)) }, 0),
+            ("landed, range readable", true, { ($0, "", NSRange(location: $0.count, length: 0)) }, 1),
+            ("missed, value and empty selection", false, { ($0, "", nil) }, 0),
+            ("unchanged, value only", false, { ($0, nil, nil) }, 1),
+            ("unchanged, empty selection only", false, { _ in (nil, "", nil) }, 1),
+        ]
+        for testCase in cases {
             let service = TextInsertionService()
             let field = AXUIElementCreateApplication(1)
             let window = AXUIElementCreateApplication(2)
@@ -7280,23 +7288,22 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             service.focusedTextElementOverride = { field }
             service.accessibilityRoleOverride = { $0 == field ? "AXTextArea" : "AXWindow" }
             service.accessibilityParentOverride = { $0 == field ? window : nil }
-            service.focusedTextStateOverride = { _ in
-                exposesSelection
-                    ? (value: value, selectedText: "", selectedRange: NSRange(location: value.count, length: 0))
-                    : (value: value, selectedText: nil, selectedRange: nil)
-            }
+            service.focusedTextStateOverride = { _ in testCase.state(value) }
             service.pasteVerificationAttempts = 1
             service.pasteVerificationPollingDelay = .milliseconds(1)
-            service.pasteSimulatorOverride = { if pasteLands { value += " Hello" } }
+            service.pasteSimulatorOverride = { if testCase.pasteLands { value += " Hello" } }
             service.autoEnterDelay = .milliseconds(1)
             var returnCount = 0
             service.returnSimulatorOverride = { returnCount += 1 }
 
             let result = try await service.insertText("Hello", autoEnter: true)
 
-            let label = "pasteLands=\(pasteLands), exposesSelection=\(exposesSelection)"
-            XCTAssertEqual(result, .pasted(verification: pasteLands ? .verified : .unverified(.focusedTextUnchanged)), label)
-            XCTAssertEqual(returnCount, expectedReturns, label)
+            XCTAssertEqual(
+                result,
+                .pasted(verification: testCase.pasteLands ? .verified : .unverified(.focusedTextUnchanged)),
+                testCase.label
+            )
+            XCTAssertEqual(returnCount, testCase.returns, testCase.label)
         }
     }
 
