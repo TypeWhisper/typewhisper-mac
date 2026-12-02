@@ -1452,7 +1452,7 @@ struct RecordingSettingsView: View {
                             Image(systemName: "speaker.fill")
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
-                            Slider(value: $dictation.soundFeedbackVolume, in: 0...1, step: 0.05) { isEditing in
+                            Slider(value: $dictation.soundFeedbackVolume, in: 0...1) { isEditing in
                                 // Letting go plays a cue at the new volume.
                                 if !isEditing {
                                     soundService.play(.recordingStarted, enabled: true)
