@@ -7264,6 +7264,50 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testAutoEnterSkipsReturnWhenThePasteMissedANativeField() async throws {
+        // A chat field that still holds an earlier draft must not be submitted (#1860). An
+        // unchanged field proves the miss only when a landed paste would have changed what it
+        // exposes: its selected range, a non-empty selection, or its value next to an empty one.
+        typealias FocusedState = (value: String?, selectedText: String?, selectedRange: NSRange?)
+        let cases: [(label: String, pasteLands: Bool, state: (String) -> FocusedState, returns: Int)] = [
+            ("missed, range readable", false, { ($0, "", NSRange(location: $0.count, length: 0)) }, 0),
+            ("landed, range readable", true, { ($0, "", NSRange(location: $0.count, length: 0)) }, 1),
+            ("missed, value and empty selection", false, { ($0, "", nil) }, 0),
+            ("unchanged, value only", false, { ($0, nil, nil) }, 1),
+            ("unchanged, empty selection only", false, { _ in (nil, "", nil) }, 1),
+        ]
+        for testCase in cases {
+            let service = TextInsertionService()
+            let field = AXUIElementCreateApplication(1)
+            let window = AXUIElementCreateApplication(2)
+            let pasteboard = NSPasteboard.withUniqueName()
+            var value = "Earlier draft"
+            service.accessibilityGrantedOverride = true
+            service.pasteboardProvider = { pasteboard }
+            service.captureActiveAppOverride = { ("Chat", "com.example.chat", nil) }
+            service.focusedTextElementOverride = { field }
+            service.accessibilityRoleOverride = { $0 == field ? "AXTextArea" : "AXWindow" }
+            service.accessibilityParentOverride = { $0 == field ? window : nil }
+            service.focusedTextStateOverride = { _ in testCase.state(value) }
+            service.pasteVerificationAttempts = 1
+            service.pasteVerificationPollingDelay = .milliseconds(1)
+            service.pasteSimulatorOverride = { if testCase.pasteLands { value += " Hello" } }
+            service.autoEnterDelay = .milliseconds(1)
+            var returnCount = 0
+            service.returnSimulatorOverride = { returnCount += 1 }
+
+            let result = try await service.insertText("Hello", autoEnter: true)
+
+            XCTAssertEqual(
+                result,
+                .pasted(verification: testCase.pasteLands ? .verified : .unverified(.focusedTextUnchanged)),
+                testCase.label
+            )
+            XCTAssertEqual(returnCount, testCase.returns, testCase.label)
+        }
+    }
+
+    @MainActor
     func testUnchangedInputProxyDoesNotReportMissedTextField() async throws {
         // kitty exposes its terminal as a text area whose value can be set but that takes no
         // text at the caret. The pasted text appears only after the shell echoes it (#1793).
@@ -16537,6 +16581,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     func testLanguageSelectionFallsBackFromRegionalCodeToSpokenLanguage() {
         XCTAssertEqual(LanguageSelection.exact("zh-TW").normalizedForSupportedLanguages(["en", "zh"]), .exact("zh"))
         XCTAssertEqual(LanguageSelection.exact("zh-HK").normalizedForSupportedLanguages(["en", "zh"]), .auto)
+        // A bare language keeps its language under the engine's regional spelling (#2012).
+        XCTAssertEqual(LanguageSelection.exact("de").normalizedForSupportedLanguages(["en-US", "de-DE", "de-AT"]), .exact("de-DE"))
+        XCTAssertEqual(
+            LanguageSelection.hints(["de", "ru", "en"]).normalizedForSupportedLanguages(["en-US", "de-DE"]),
+            .hints(["de-DE", "en-US"])
+        )
+        XCTAssertEqual(LanguageSelection.exact("zh").normalizedForSupportedLanguages(["zh-HK", "zh-CN"]), .exact("zh-CN"))
+        XCTAssertEqual(LanguageSelection.exact("zh").normalizedForSupportedLanguages(["zh-Hant-TW"]), .auto)
         XCTAssertEqual(
             LanguageSelection.hints(["zh-HK", "zh-TW", "en"]).normalizedForSupportedLanguages(["en", "yue", "zh"]),
             .hints(["yue", "zh", "en"])

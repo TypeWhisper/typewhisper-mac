@@ -73,3 +73,50 @@ extension DictionaryEntryType {
         }
     }
 }
+
+/// Local items by sync item ID, built once per batch of sync mutations. Deriving an ID folds
+/// and encodes the key, so finding each mutation's item by deriving the ID of every local item
+/// grew with items times mutations (#2072). Callers keep the index in step with the items they
+/// insert, change or delete during the batch.
+struct UserDataSyncItemIndex<Item: AnyObject> {
+    private var itemsByID: [String: [(order: Int, item: Item)]] = [:]
+    private var nextOrder = 0
+    private let itemID: (Item) -> String
+
+    init(_ items: [Item], itemID: @escaping (Item) -> String) {
+        self.itemID = itemID
+        for item in items { insert(item) }
+    }
+
+    /// The first item with this ID in the order of the local list. Inserted items come last.
+    func first(withID id: String, where predicate: (Item) -> Bool = { _ in true }) -> Item? {
+        itemsByID[id]?.first { predicate($0.item) }?.item
+    }
+
+    mutating func insert(_ item: Item) {
+        itemsByID[itemID(item), default: []].append((nextOrder, item))
+        nextOrder += 1
+    }
+
+    /// Call it before the item is deleted, while its properties still give its ID.
+    mutating func remove(_ item: Item) {
+        let id = itemID(item)
+        itemsByID[id]?.removeAll { $0.item === item }
+        if itemsByID[id]?.isEmpty == true { itemsByID[id] = nil }
+    }
+
+    /// Files a changed item under its current ID and keeps its place in the order.
+    mutating func reindex(_ item: Item, previousID: String) {
+        let currentID = itemID(item)
+        guard currentID != previousID else { return }
+        guard let position = itemsByID[previousID]?.firstIndex(where: { $0.item === item }),
+              let entry = itemsByID[previousID]?.remove(at: position) else {
+            insert(item)
+            return
+        }
+        if itemsByID[previousID]?.isEmpty == true { itemsByID[previousID] = nil }
+        var items = itemsByID[currentID, default: []]
+        items.insert(entry, at: items.firstIndex { $0.order > entry.order } ?? items.endIndex)
+        itemsByID[currentID] = items
+    }
+}

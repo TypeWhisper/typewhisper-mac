@@ -208,6 +208,43 @@ final class SnippetServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testSyncMutationBatchMatchesApplyingEachMutationAlone() throws {
+        // The batch looks snippets up through an index built once per call (#2072).
+        func snippet(_ trigger: String, _ replacement: String = "Regards", updatedAt: TimeInterval = 10) -> UserDataSyncSnippet {
+            UserDataSyncSnippet(
+                trigger: trigger, replacement: replacement, caseSensitive: false, isEnabled: true,
+                createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: updatedAt)
+            )
+        }
+        let mutations: [UserDataSyncMutation] = [
+            .upsertSnippet(snippet(";SIG-3", "Thanks", updatedAt: 20)),
+            .deleteSnippet(itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig-5")),
+            .upsertSnippet(snippet(";new", updatedAt: 20)),
+            .deleteSnippet(itemID: UserDataSyncIdentity.snippetItemID(trigger: ";missing")),
+        ]
+        func apply(batched: Bool) throws -> [UserDataSyncSnippet] {
+            let directory = try TestSupport.makeTemporaryDirectory()
+            defer { TestSupport.remove(directory) }
+            let service = SnippetService(appSupportDirectory: directory)
+            try service.applyUserDataSyncMutations((0..<20).map { .upsertSnippet(snippet(";sig-\($0)")) })
+            if batched {
+                try service.applyUserDataSyncMutations(mutations)
+            } else {
+                for mutation in mutations { try service.applyUserDataSyncMutations([mutation]) }
+            }
+            return service.userDataSyncSnippets().sorted { $0.trigger < $1.trigger }
+        }
+
+        let batched = try apply(batched: true)
+
+        XCTAssertEqual(batched, try apply(batched: false))
+        XCTAssertEqual(batched.count, 20)
+        XCTAssertEqual(batched.first { $0.trigger == ";SIG-3" }?.replacement, "Thanks")
+        XCTAssertTrue(batched.contains { $0.trigger == ";new" })
+        XCTAssertFalse(batched.contains { $0.trigger == ";sig-5" })
+    }
+
+    @MainActor
     func testTagRestorationOnlyFillsAnUnchangedTaglessCopy() throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(directory) }

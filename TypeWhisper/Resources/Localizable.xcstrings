@@ -1,6 +1,35 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ can't transcribe %@. Choose one of its languages or automatic detection instead: %@." : {
+      "comment" : "Transcription error when the saved spoken language is one the engine does not offer. 1: engine name, 2: saved language names, 3: the engine's language names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ kann %2$@ nicht transkribieren. Wähle stattdessen eine seiner Sprachen oder die automatische Erkennung: %3$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ no puede transcribir %2$@. Elige uno de sus idiomas o la detección automática: %3$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@は%2$@を文字起こしできません。代わりに次のいずれかの言語か自動検出を選択してください: %3$@。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 无法转录%2$@。请改为选择它支持的语言或自动检测：%3$@。"
+          }
+        }
+      }
+    },
     "API keys changed while sync was switching. Try again." : {
       "localizations" : {
         "de" : {
