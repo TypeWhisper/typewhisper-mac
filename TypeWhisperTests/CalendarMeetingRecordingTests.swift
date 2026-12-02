@@ -85,6 +85,23 @@ final class CalendarMeetingRecordingTests: XCTestCase {
         XCTAssertEqual(result.lastPathComponent, "Planning 3.wav")
     }
 
+    func testFilesLeftByAMovedRecordingKeepItsNameTaken() throws {
+        // The audio of the earlier "Teams call" was moved away; its transcript and ID file stayed (#1774).
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        for name in ["Teams call.txt", "Teams call.m4a.recording-id.json", "Teams call review.m4a"] {
+            try Data().write(to: directory.appendingPathComponent(name))
+        }
+
+        let result = CalendarMeetingRecordingFilename.availableURL(
+            in: directory,
+            preferredBaseName: "Teams call",
+            fileExtension: "m4a"
+        )
+
+        XCTAssertEqual(result.lastPathComponent, "Teams call 2.m4a")
+    }
+
     func testRecorderBridgeOnlyAcceptsCurrentCalendarHandleAndManualStopInvalidatesIt() async throws {
         let suiteName = "CalendarMeetingRecordingTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
