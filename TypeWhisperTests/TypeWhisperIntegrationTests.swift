@@ -9848,6 +9848,19 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.dictationViewModel.state, .recording)
         XCTAssertEqual(heldActivities, 1, "The display stays awake while recording (#1942)")
 
+        // A prompt palette error that arrives after the dictation started leaves the recording alone.
+        context.dictationViewModel.showPromptPaletteFeedback(
+            message: "Please select or copy some text first.", icon: "xmark.circle.fill",
+            duration: 0.01, isError: true, category: "workflow"
+        )
+        context.dictationViewModel.showPromptPaletteError("Please select or copy some text first.")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(heldActivities, 1, "The display stays awake until the capture ends")
+        // A recording that lost its state could no longer be stopped below.
+        guard context.dictationViewModel.state == .recording else {
+            return XCTFail("The palette feedback replaced the recording state")
+        }
+
         _ = context.dictationViewModel.apiStopRecording()
         await stopGate.waitForFirstEntry()
         XCTAssertEqual(context.dictationViewModel.state, .processing)

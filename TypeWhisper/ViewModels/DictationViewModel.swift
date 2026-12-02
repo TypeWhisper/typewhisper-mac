@@ -972,10 +972,12 @@ final class DictationViewModel: ObservableObject {
             self?.setStandaloneWorkflowProcessing(isProcessing)
         }
         promptPaletteHandler.onShowNotchFeedback = { [weak self] message, icon, duration, isError, category in
-            self?.showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+            self?.showPromptPaletteFeedback(
+                message: message, icon: icon, duration: duration, isError: isError, category: category
+            )
         }
         promptPaletteHandler.onShowError = { [weak self] message in
-            self?.showError(message, category: "prompt")
+            self?.showPromptPaletteError(message)
         }
         promptPaletteHandler.executeActionPlugin = { [weak self] plugin, pluginId, text, activeApp, originalText, language in
             try await self?.executeActionPlugin(plugin, pluginId: pluginId, text: text, activeApp: activeApp, language: language, originalText: originalText)
@@ -5794,6 +5796,24 @@ final class DictationViewModel: ObservableObject {
         case .insertUndeliveredTranscript(let transcript):
             insertUndeliveredTranscript(transcript)
         }
+    }
+
+    /// The prompt palette looks up the selected text before it shows anything, and a dictation
+    /// can start meanwhile. Its late feedback, such as "Please select or copy some text first.",
+    /// must not replace a recording or processing dictation: the state would leave the
+    /// recording, and the capture and the display activity would keep running without it.
+    private var acceptsPromptPaletteFeedback: Bool {
+        state != .recording && state != .processing
+    }
+
+    func showPromptPaletteFeedback(message: String, icon: String, duration: TimeInterval, isError: Bool, category: String?) {
+        guard acceptsPromptPaletteFeedback else { return }
+        showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+    }
+
+    func showPromptPaletteError(_ message: String) {
+        guard acceptsPromptPaletteFeedback else { return }
+        showError(message, category: "prompt")
     }
 
     private func showNotchFeedback(
