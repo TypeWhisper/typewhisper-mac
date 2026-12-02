@@ -503,7 +503,11 @@ final class LicenseService: ObservableObject {
             return true
         }
         isActivating = true
-        defer { isActivating = false }
+        defer {
+            isActivating = false
+            // A key change during this pass was skipped; provision it now.
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             // A locked/unavailable Keychain is not an absent activation. Do not consume another seat.
