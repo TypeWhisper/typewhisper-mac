@@ -54,6 +54,8 @@ enum UserDataEraser {
         await waitUntil { !container.cloudFolderSyncController.isSyncing }
         container.cloudFolderSyncController.deactivate()
 
+        // From here on, no license activation may create a record the wipe would not know of.
+        container.licenseService.suspendForErase()
         let release = await releaseRemoteActivations(
             licenseService: container.licenseService,
             premiumAccountService: container.premiumAccountService

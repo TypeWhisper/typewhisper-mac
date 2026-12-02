@@ -1633,6 +1633,21 @@ final class CLISupportTests: XCTestCase {
         XCTAssertEqual(released.failures, [])
     }
 
+    @MainActor
+    func testEraseSuspensionStopsNewActivations() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+        fixture.service.suspendForErase()
+
+        let manual = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        await fixture.rotate(to: "managed-key")
+
+        XCTAssertNil(manual)
+        let activations = await fixture.server.activationCount
+        XCTAssertEqual(activations, 0)
+        XCTAssertNil(Self.loadKeychainValue(service: fixture.suite, account: "polar-license"))
+    }
+
     func testDeleteAllKeychainItemsLeavesKeptServicesUntouched() throws {
         let prefix = "erase-test-\(UUID().uuidString)"
         let kept = AppConstants.keychainServicePrefix + prefix + "-license"

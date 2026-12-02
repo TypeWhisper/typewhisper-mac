@@ -170,6 +170,9 @@ final class LicenseService: ObservableObject {
     @Published private(set) var isDeactivating = false
     /// Set when a managed provisioning pass was skipped because another license request ran.
     private var isManagedProvisioningDeferred = false
+    /// Set once "Erase all data" starts. No new activation may begin after that, because the
+    /// wipe decides which records to keep before it deletes them.
+    private(set) var isSuspendedForErase = false
 
     /// Old activations are only retried during validation passes (launch, Settings retry), so
     /// these bound how often a long-unreachable or rejecting activation is requested.
@@ -359,7 +362,7 @@ final class LicenseService: ObservableObject {
     // MARK: - Polar License Key
 
     func activateAnyKey(_ key: String) async -> ActivatedEntitlement? {
-        guard !isLicenseManaged, !isActivating, !isDeactivating else { return nil }
+        guard !isLicenseManaged, !isActivating, !isDeactivating, !isSuspendedForErase else { return nil }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return nil }
 
@@ -385,7 +388,7 @@ final class LicenseService: ObservableObject {
     }
 
     func activateLicenseKey(_ key: String) async {
-        guard !isLicenseManaged, !isActivating, !isDeactivating else { return }
+        guard !isLicenseManaged, !isActivating, !isDeactivating, !isSuspendedForErase else { return }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return }
 
@@ -475,13 +478,19 @@ final class LicenseService: ObservableObject {
 
     /// Reruns a managed provisioning pass that was skipped while another license request ran.
     private func scheduleDeferredManagedProvisioning() {
-        guard isManagedProvisioningDeferred else { return }
+        guard isManagedProvisioningDeferred, !isSuspendedForErase else { return }
         Task { @MainActor [weak self] in
             guard let self, self.isManagedProvisioningDeferred,
                   !self.isActivating, !self.isSupporterActivating, !self.isDeactivating else { return }
             self.isManagedProvisioningDeferred = false
             await self.validateIfNeeded()
         }
+    }
+
+    /// Stops new activations for the rest of this process. Running requests still finish.
+    func suspendForErase() {
+        isSuspendedForErase = true
+        isManagedProvisioningDeferred = false
     }
 
     private static func configuredLicenseKey(defaults: UserDefaults) -> String? {
@@ -496,6 +505,7 @@ final class LicenseService: ObservableObject {
         isLicenseManaged = key != nil
         managedLicenseError = nil
         guard let key else { return false }
+        guard !isSuspendedForErase else { return true }
         // A running deactivation would clear the record this pass saves. Run the pass again
         // as soon as the other request ends.
         guard !isDeactivating, !isActivating else {
@@ -597,7 +607,7 @@ final class LicenseService: ObservableObject {
     // MARK: - Supporter License
 
     func activateSupporterKey(_ key: String) async {
-        guard !isSupporterActivating, !isDeactivating else { return }
+        guard !isSupporterActivating, !isDeactivating, !isSuspendedForErase else { return }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return }
 
