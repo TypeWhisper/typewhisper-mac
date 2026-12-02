@@ -4458,6 +4458,9 @@ final class DictationViewModel: ObservableObject {
         activeDictationSessionID = nil
         pendingPushToTalkDiscardMessage = nil
         stopSilenceEndpointMonitor()
+        // A reset can come while a recording runs, such as a prompt palette error that
+        // arrives after a dictation started, so the display is not kept awake past it.
+        releaseRecordingDisplayActivity()
         clearRecordingStartCueState()
         clearCancelWarning()
         state = .idle
@@ -6038,6 +6041,12 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    private func releaseRecordingDisplayActivity() {
+        guard let recordingDisplayActivity else { return }
+        endRecordingDisplayActivity(recordingDisplayActivity)
+        self.recordingDisplayActivity = nil
+    }
+
     /// The indicator shows whole seconds and only checks whether half a second has
     /// passed. Publishing the other ticks of the 10 Hz timer re-rendered every view
     /// that observes this view model without a visible change.
@@ -6051,10 +6060,7 @@ final class DictationViewModel: ObservableObject {
     private func stopRecordingTimer() {
         recordingTimer?.invalidate()
         recordingTimer = nil
-        if let recordingDisplayActivity {
-            endRecordingDisplayActivity(recordingDisplayActivity)
-            self.recordingDisplayActivity = nil
-        }
+        releaseRecordingDisplayActivity()
         recordingDuration = 0
         isRecordingInputSilent = false
         stopSilenceEndpointMonitor()
