@@ -600,6 +600,14 @@ final class DictationViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var recordingTimer: Timer?
     private var recordingStartTime: Date?
+    /// Keeps the display awake from the recording's start until it stops, is cancelled or fails,
+    /// as a dictation takes no keyboard or mouse input (#1942). Only display sleep: the
+    /// transcription afterwards and system sleep settings are not affected.
+    var beginRecordingDisplayActivity: () -> NSObjectProtocol = {
+        ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Recording a dictation")
+    }
+    var endRecordingDisplayActivity: (NSObjectProtocol) -> Void = { ProcessInfo.processInfo.endActivity($0) }
+    private var recordingDisplayActivity: NSObjectProtocol?
     private let silenceEndpointMonitor: DictationSilenceEndpointMonitor
     private let streamingHandler: StreamingHandler
     private let promptPaletteHandler: PromptPaletteHandler
@@ -6015,6 +6023,9 @@ final class DictationViewModel: ObservableObject {
     private func startRecordingTimer() {
         recordingDuration = 0
         isRecordingInputSilent = false
+        if recordingDisplayActivity == nil {
+            recordingDisplayActivity = beginRecordingDisplayActivity()
+        }
         recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let start = self.recordingStartTime else { return }
@@ -6040,6 +6051,10 @@ final class DictationViewModel: ObservableObject {
     private func stopRecordingTimer() {
         recordingTimer?.invalidate()
         recordingTimer = nil
+        if let recordingDisplayActivity {
+            endRecordingDisplayActivity(recordingDisplayActivity)
+            self.recordingDisplayActivity = nil
+        }
         recordingDuration = 0
         isRecordingInputSilent = false
         stopSilenceEndpointMonitor()
