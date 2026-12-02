@@ -26,13 +26,19 @@ enum UserDataEraser {
 
     private static let logger = Logger(subsystem: AppConstants.loggerSubsystem, category: "UserDataEraser")
 
+    struct Preparation {
+        var failures: [Failure]
+        /// License records whose Polar activation was not released. Restored after the wipe.
+        var unreleasedActivationRecords: [String: Data]
+    }
+
     /// Stops everything that could write user data while it is being deleted,
     /// then frees remote activation slots. Returns failures to report together
     /// with those of `eraseAll`.
     static func prepareForErase(
         apiServer: APIServerViewModel,
         container: ServiceContainer
-    ) async -> [Failure] {
+    ) async -> Preparation {
         apiServer.stopServerAndCancelActiveRequests()
         container.remoteLinkViewModel.endPairing()
         container.remoteLinkViewModel.stop()
@@ -47,32 +53,51 @@ enum UserDataEraser {
         await waitUntil { !container.cloudFolderSyncController.isSyncing }
         container.cloudFolderSyncController.deactivate()
 
-        await releaseRemoteActivations(
+        let release = await releaseRemoteActivations(
             licenseService: container.licenseService,
             premiumAccountService: container.premiumAccountService
         )
-        return failures
+        return Preparation(
+            failures: failures + release.failures,
+            unreleasedActivationRecords: release.unreleasedActivationRecords
+        )
     }
 
     /// Frees the license and supporter activation slots on Polar and detaches
     /// this Mac from the premium account, so the slots can be used on another
-    /// Mac. Failures are ignored; the local wipe proceeds.
+    /// Mac. The wipe proceeds either way, but an activation Polar did not
+    /// release keeps its license record, so it can still be freed later.
     static func releaseRemoteActivations(
         licenseService: LicenseService,
-        premiumAccountService: PremiumAccountService
-    ) async {
+        premiumAccountService: PremiumAccountService,
+        licenseWaitTimeout: Duration = .seconds(30)
+    ) async -> Preparation {
         // Deactivation is a no-op while another license request runs. Wait for it, so the wipe
         // never removes a record whose activation is still being created or released.
-        await waitUntil {
+        await waitUntil(timeout: licenseWaitTimeout) {
             !licenseService.isActivating && !licenseService.isSupporterActivating && !licenseService.isDeactivating
         }
         await licenseService.deactivateLicense()
         await licenseService.deactivateSupporterLicense()
+        // Deactivation removes a record only after Polar confirmed the release.
+        let unreleased = licenseService.unreleasedActivationRecords()
+        var failures: [Failure] = []
+        if !unreleased.isEmpty {
+            failures.append(Failure(
+                item: localizedAppText("License", de: "Lizenz", es: "Licencia"),
+                message: localizedAppText(
+                    "The license could not be released on the license server, so it stays activated on this Mac. Deactivate it later in TypeWhisper or in the Polar customer portal.",
+                    de: "Die Lizenz konnte auf dem Lizenzserver nicht freigegeben werden und bleibt deshalb auf diesem Mac aktiviert. Deaktiviere sie später in TypeWhisper oder im Polar-Kundenportal.",
+                    es: "No se pudo liberar la licencia en el servidor de licencias, así que sigue activada en este Mac. Desactívala más tarde en TypeWhisper o en el portal de clientes de Polar."
+                )
+            ))
+        }
         // `signOutFromAccount()` is a no-op while another account operation runs.
         await waitUntil { !premiumAccountService.isWorking }
         if premiumAccountService.isSignedIn {
             await premiumAccountService.signOutFromAccount()
         }
+        return Preparation(failures: failures, unreleasedActivationRecords: unreleased)
     }
 
     private static func waitUntil(
@@ -104,15 +129,30 @@ enum UserDataEraser {
         return failures
     }
 
-    /// Deletes all data, then terminates the process immediately.
-    static func eraseAllAndQuit(earlierFailures: [Failure] = []) -> Never {
-        let failures = earlierFailures + eraseAll(locations: .current())
+    /// Deletes all data, then terminates the process immediately. License records
+    /// whose activation Polar did not release are written back after the wipe.
+    static func eraseAllAndQuit(_ preparation: Preparation, licenseService: LicenseService) -> Never {
+        var failures = preparation.failures + eraseAll(locations: .current())
+        failures += restoreUnreleasedActivationRecords(preparation.unreleasedActivationRecords, licenseService: licenseService)
         // Widget timelines cache recent transcript previews.
         WidgetCenter.shared.reloadAllTimelines()
         if !failures.isEmpty {
             presentFailuresAfterExit(failures)
         }
         exit(0)
+    }
+
+    static func restoreUnreleasedActivationRecords(
+        _ records: [String: Data],
+        licenseService: LicenseService
+    ) -> [Failure] {
+        guard !records.isEmpty else { return [] }
+        do {
+            try licenseService.restoreActivationRecords(records)
+            return []
+        } catch {
+            return [Failure(item: "Keychain", message: error.localizedDescription)]
+        }
     }
 
     /// Shows the failures from a separate `osascript` process. A modal alert

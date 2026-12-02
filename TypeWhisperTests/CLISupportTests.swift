@@ -1417,6 +1417,11 @@ final class CLISupportTests: XCTestCase {
                     body = ""
                 case .offline:
                     throw URLError(.notConnectedToInternet)
+                case .slow:
+                    try await Task.sleep(for: .seconds(1))
+                    deactivatedActivationIDs.append(activationID)
+                    status = 204
+                    body = ""
                 case .http(let statusCode, let errorBody):
                     status = statusCode
                     body = errorBody
@@ -1433,6 +1438,7 @@ final class CLISupportTests: XCTestCase {
     private enum ManagedDeactivationResponse: Sendable {
         case success
         case offline
+        case slow
         case http(Int, String)
     }
 
@@ -1576,6 +1582,56 @@ final class CLISupportTests: XCTestCase {
         XCTAssertEqual(fixture.activeActivationID, "activation-2")
         let deactivated = await fixture.server.deactivationAttempts
         XCTAssertEqual(deactivated, [])
+    }
+
+    @MainActor
+    func testEraseKeepsLicenseRecordsThatPolarDidNotRelease() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+        let premium = PremiumAccountService(
+            defaults: fixture.defaults,
+            keychainService: "\(fixture.suite).premium",
+            isSignedInOverride: false,
+            automaticallyRefresh: false
+        )
+        _ = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+
+        // A failed release keeps the record, and it is written back after the wipe.
+        await fixture.server.configureDeactivation(.offline)
+        let failed = await UserDataEraser.releaseRemoteActivations(
+            licenseService: fixture.service,
+            premiumAccountService: premium
+        )
+        XCTAssertEqual(Set(failed.unreleasedActivationRecords.keys), ["polar-license"])
+        XCTAssertEqual(failed.failures.count, 1)
+        Self.deleteKeychainValue(service: fixture.suite, account: "polar-license")
+        XCTAssertEqual(
+            UserDataEraser.restoreUnreleasedActivationRecords(failed.unreleasedActivationRecords, licenseService: fixture.service),
+            []
+        )
+        XCTAssertEqual(fixture.activeActivationID, "activation-1")
+
+        // A release still running when the wait ends is not confirmed either.
+        await fixture.server.configureDeactivation(.slow)
+        let running = Task { await fixture.service.deactivateLicense() }
+        try await Task.sleep(for: .milliseconds(100))
+        let timedOut = await UserDataEraser.releaseRemoteActivations(
+            licenseService: fixture.service,
+            premiumAccountService: premium,
+            licenseWaitTimeout: .milliseconds(100)
+        )
+        XCTAssertEqual(Set(timedOut.unreleasedActivationRecords.keys), ["polar-license"])
+        await running.value
+
+        // A confirmed release leaves nothing to restore.
+        _ = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        await fixture.server.configureDeactivation(.success)
+        let released = await UserDataEraser.releaseRemoteActivations(
+            licenseService: fixture.service,
+            premiumAccountService: premium
+        )
+        XCTAssertEqual(released.unreleasedActivationRecords, [:])
+        XCTAssertEqual(released.failures, [])
     }
 
     @MainActor

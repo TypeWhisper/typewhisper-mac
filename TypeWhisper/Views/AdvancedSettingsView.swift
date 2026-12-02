@@ -1071,11 +1071,11 @@ struct AdvancedSettingsView: View {
     private func deleteAllData() {
         isDeletingAllData = true
         Task {
-            let failures = await UserDataEraser.prepareForErase(
+            let preparation = await UserDataEraser.prepareForErase(
                 apiServer: viewModel,
                 container: ServiceContainer.shared
             )
-            UserDataEraser.eraseAllAndQuit(earlierFailures: failures)
+            UserDataEraser.eraseAllAndQuit(preparation, licenseService: ServiceContainer.shared.licenseService)
         }
     }
 

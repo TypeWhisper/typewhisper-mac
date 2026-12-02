@@ -1011,6 +1011,26 @@ final class LicenseService: ObservableObject {
 
     private var keychainService: String { keychainServiceName }
 
+    /// Activation records that are still stored, as raw Keychain data by account. A deactivation
+    /// removes its record only after Polar confirmed it, so after the release attempts of
+    /// "Erase all data" these are the activations Polar has not released. The wipe restores them,
+    /// so the slot can still be freed from this Mac later.
+    func unreleasedActivationRecords() -> [String: Data] {
+        var records: [String: Data] = [:]
+        for account in ["polar-license", "polar-supporter", Self.pendingRetirementsAccount] {
+            if let data = try? readKeychainData(account: account) {
+                records[account] = data
+            }
+        }
+        return records
+    }
+
+    func restoreActivationRecords(_ records: [String: Data]) throws {
+        for (account, data) in records {
+            try saveKeychainData(data, account: account)
+        }
+    }
+
     private func clearLicenseState() {
         removeLicenseFromKeychain()
         licenseStatus = .unlicensed
