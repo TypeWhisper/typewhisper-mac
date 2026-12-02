@@ -165,6 +165,9 @@ final class LicenseService: ObservableObject {
     private let keychainDelete: (CFDictionary) -> OSStatus
     private let now: () -> Date
     private var isRetiringActivations = false
+    /// Set while a manual deactivation waits for Polar. Activation must not reuse or save the
+    /// activation that is being removed, so the two never overlap.
+    private var isDeactivating = false
 
     /// Old activations are only retried during validation passes (launch, Settings retry), so
     /// these bound how often a long-unreachable or rejecting activation is requested.
@@ -354,7 +357,7 @@ final class LicenseService: ObservableObject {
     // MARK: - Polar License Key
 
     func activateAnyKey(_ key: String) async -> ActivatedEntitlement? {
-        guard !isLicenseManaged, !isActivating else { return nil }
+        guard !isLicenseManaged, !isActivating, !isDeactivating else { return nil }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return nil }
 
@@ -377,7 +380,7 @@ final class LicenseService: ObservableObject {
     }
 
     func activateLicenseKey(_ key: String) async {
-        guard !isLicenseManaged, !isActivating else { return }
+        guard !isLicenseManaged, !isActivating, !isDeactivating else { return }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return }
 
@@ -538,9 +541,11 @@ final class LicenseService: ObservableObject {
     }
 
     func deactivateLicense() async {
-        guard !isLicenseManaged, !isActivating else { return }
+        guard !isLicenseManaged, !isActivating, !isSupporterActivating, !isDeactivating else { return }
         guard let (key, activationId) = loadLicenseFromKeychain() else { return }
         deactivationError = nil
+        isDeactivating = true
+        defer { isDeactivating = false }
 
         do {
             try await polarDeactivate(key: key, activationId: activationId)
@@ -561,7 +566,7 @@ final class LicenseService: ObservableObject {
     // MARK: - Supporter License
 
     func activateSupporterKey(_ key: String) async {
-        guard !isSupporterActivating else { return }
+        guard !isSupporterActivating, !isDeactivating else { return }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return }
 
@@ -639,8 +644,11 @@ final class LicenseService: ObservableObject {
     }
 
     func deactivateSupporterLicense() async {
+        guard !isActivating, !isSupporterActivating, !isDeactivating else { return }
         guard let (key, activationId) = loadSupporterFromKeychain() else { return }
         supporterDeactivationError = nil
+        isDeactivating = true
+        defer { isDeactivating = false }
 
         do {
             try await polarDeactivate(key: key, activationId: activationId)

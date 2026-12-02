@@ -578,6 +578,8 @@ struct LicenseSettingsView: View {
                             license.activationError = nil
                             showsKeyEntry = false
                         }
+                        // The request keeps running after Cancel, and its result would be hidden.
+                        .disabled(license.isActivating)
                         .buttonStyle(.link)
                         .modifier(PointingHandCursorModifier())
                     }
