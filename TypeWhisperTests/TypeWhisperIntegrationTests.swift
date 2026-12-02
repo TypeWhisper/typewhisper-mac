@@ -7265,8 +7265,10 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
     @MainActor
     func testAutoEnterSkipsReturnWhenThePasteMissedANativeField() async throws {
-        // A chat field that still holds an earlier draft must not be submitted (#1860).
-        for pasteLands in [false, true] {
+        // A chat field that still holds an earlier draft must not be submitted (#1860). Without a
+        // readable selection, an unchanged value doesn't prove a miss: the paste may have replaced
+        // selected text with the same text.
+        for (pasteLands, exposesSelection, expectedReturns) in [(false, true, 0), (true, true, 1), (false, false, 1)] {
             let service = TextInsertionService()
             let field = AXUIElementCreateApplication(1)
             let window = AXUIElementCreateApplication(2)
@@ -7279,7 +7281,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             service.accessibilityRoleOverride = { $0 == field ? "AXTextArea" : "AXWindow" }
             service.accessibilityParentOverride = { $0 == field ? window : nil }
             service.focusedTextStateOverride = { _ in
-                (value: value, selectedText: "", selectedRange: NSRange(location: value.count, length: 0))
+                exposesSelection
+                    ? (value: value, selectedText: "", selectedRange: NSRange(location: value.count, length: 0))
+                    : (value: value, selectedText: nil, selectedRange: nil)
             }
             service.pasteVerificationAttempts = 1
             service.pasteVerificationPollingDelay = .milliseconds(1)
@@ -7290,8 +7294,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
             let result = try await service.insertText("Hello", autoEnter: true)
 
-            XCTAssertEqual(result, .pasted(verification: pasteLands ? .verified : .unverified(.focusedTextUnchanged)))
-            XCTAssertEqual(returnCount, pasteLands ? 1 : 0, pasteLands ? "paste landed" : "paste missed")
+            let label = "pasteLands=\(pasteLands), exposesSelection=\(exposesSelection)"
+            XCTAssertEqual(result, .pasted(verification: pasteLands ? .verified : .unverified(.focusedTextUnchanged)), label)
+            XCTAssertEqual(returnCount, expectedReturns, label)
         }
     }
 
