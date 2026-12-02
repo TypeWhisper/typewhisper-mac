@@ -1447,6 +1447,29 @@ struct RecordingSettingsView: View {
                 Toggle(String(localized: "Play sound feedback"), isOn: $dictation.soundFeedbackEnabled)
 
                 if dictation.soundFeedbackEnabled {
+                    LabeledContent(String(localized: "Volume", comment: "Label of the sound cue volume slider in Settings › Sound.")) {
+                        HStack {
+                            Image(systemName: "speaker.fill")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Slider(value: $dictation.soundFeedbackVolume, in: 0...1, step: 0.05) { isEditing in
+                                // Letting go plays a cue at the new volume.
+                                if !isEditing {
+                                    soundService.play(.recordingStarted, enabled: true)
+                                }
+                            }
+                            .accessibilityLabel(String(
+                                localized: "Sound feedback volume",
+                                comment: "Accessibility label of the sound cue volume slider in Settings › Sound."
+                            ))
+                            .accessibilityValue(
+                                dictation.soundFeedbackVolume.formatted(.percent.precision(.fractionLength(0)))
+                            )
+                            Image(systemName: "speaker.wave.3.fill")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     SoundEventPicker(event: .recordingStarted, soundService: soundService, customSounds: $customSounds)
                     SoundEventPicker(event: .transcriptionSuccess, soundService: soundService, customSounds: $customSounds)
                     SoundEventPicker(event: .error, soundService: soundService, customSounds: $customSounds)

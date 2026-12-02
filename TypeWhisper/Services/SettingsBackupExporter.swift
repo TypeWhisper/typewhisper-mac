@@ -190,6 +190,7 @@ enum SettingsBackupExporter {
         var audioDuckingEnabled: Bool? = nil
         var audioDuckingLevel: Double? = nil
         var soundFeedbackEnabled: Bool? = nil
+        var soundFeedbackVolume: Double? = nil
         var soundRecordingStarted: Bool? = nil
         var soundTranscriptionSuccess: Bool? = nil
         var soundError: Bool? = nil
@@ -247,6 +248,7 @@ enum SettingsBackupExporter {
             if audioDuckingEnabled != nil { count += 1 }
             if audioDuckingLevel != nil { count += 1 }
             if soundFeedbackEnabled != nil { count += 1 }
+            if soundFeedbackVolume != nil { count += 1 }
             if soundRecordingStarted != nil { count += 1 }
             if soundTranscriptionSuccess != nil { count += 1 }
             if soundError != nil { count += 1 }
@@ -590,6 +592,7 @@ enum SettingsBackupExporter {
                 audioDuckingEnabled: userDefaults.object(forKey: UserDefaultsKeys.audioDuckingEnabled) as? Bool,
                 audioDuckingLevel: userDefaults.object(forKey: UserDefaultsKeys.audioDuckingLevel) as? Double,
                 soundFeedbackEnabled: userDefaults.object(forKey: UserDefaultsKeys.soundFeedbackEnabled) as? Bool,
+                soundFeedbackVolume: userDefaults.object(forKey: UserDefaultsKeys.soundFeedbackVolume) as? Double,
                 soundRecordingStarted: userDefaults.object(forKey: UserDefaultsKeys.soundRecordingStarted) as? Bool,
                 soundTranscriptionSuccess: userDefaults.object(forKey: UserDefaultsKeys.soundTranscriptionSuccess) as? Bool,
                 soundError: userDefaults.object(forKey: UserDefaultsKeys.soundError) as? Bool,
@@ -1041,6 +1044,11 @@ enum SettingsBackupExporter {
         apply(preferences.audioDuckingEnabled, forKey: UserDefaultsKeys.audioDuckingEnabled)
         apply(preferences.audioDuckingLevel, forKey: UserDefaultsKeys.audioDuckingLevel)
         apply(preferences.soundFeedbackEnabled, forKey: UserDefaultsKeys.soundFeedbackEnabled)
+        // A backup is user-editable JSON: the volume is kept within 0 to 100 %.
+        apply(
+            preferences.soundFeedbackVolume.map { Double(SoundService.volume(fromStoredValue: $0)) },
+            forKey: UserDefaultsKeys.soundFeedbackVolume
+        )
         apply(preferences.soundRecordingStarted, forKey: UserDefaultsKeys.soundRecordingStarted)
         apply(preferences.soundTranscriptionSuccess, forKey: UserDefaultsKeys.soundTranscriptionSuccess)
         apply(preferences.soundError, forKey: UserDefaultsKeys.soundError)
