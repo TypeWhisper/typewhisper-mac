@@ -1551,6 +1551,34 @@ final class CLISupportTests: XCTestCase {
     }
 
     @MainActor
+    func testEnteringTheSameKeyAgainReusesThisMacsActivation() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+
+        let first = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        let second = await fixture.service.activateAnyKey("  TYPEWHISPER-ABCD-1234-WXYZ\n")
+
+        XCTAssertEqual(first, .commercial(tier: .enterprise, isLifetime: true))
+        XCTAssertEqual(second, first)
+        XCTAssertNil(fixture.service.activationError)
+        let paths = await fixture.server.paths
+        XCTAssertEqual(paths, ["activate", "validate", "validate"])
+        XCTAssertEqual(fixture.activeActivationID, "activation-1")
+        XCTAssertEqual(fixture.service.storedKeyHints().license, "TYPEWHISPER-••••-WXYZ")
+
+        // Once Polar confirms the stored activation is gone, the key takes a new slot.
+        await fixture.server.configure(missingActivation: true)
+        let third = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+
+        XCTAssertEqual(third, first)
+        let pathsAfterRemoval = await fixture.server.paths
+        XCTAssertEqual(pathsAfterRemoval, ["activate", "validate", "validate", "validate", "activate", "validate"])
+        XCTAssertEqual(fixture.activeActivationID, "activation-2")
+        let deactivated = await fixture.server.deactivationAttempts
+        XCTAssertEqual(deactivated, [])
+    }
+
+    @MainActor
     func testManagedLicenseEmptyConfigurationLeavesManualActivationAvailable() async throws {
         let fixture = try ManagedLicenseFixture(key: " \n")
         defer { fixture.cleanup() }

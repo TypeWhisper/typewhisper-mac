@@ -20,6 +20,9 @@ struct LicenseSettingsView: View {
 
     @State private var licenseKeyInput = ""
     @State private var activationNotice: String?
+    /// Shows the key field while a key is already active, to add or switch a key.
+    @State private var showsKeyEntry = false
+    @State private var storedKeyHints: (license: String?, supporter: String?) = (nil, nil)
     @FocusState private var focusedField: FocusField?
 
     @State private var purchaseCadence: CommercialPurchaseCadence = .monthly
@@ -551,19 +554,33 @@ struct LicenseSettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-                keyActivationField(
-                    input: $licenseKeyInput,
-                    isActivating: license.isActivating,
-                    error: license.activationError
-                ) {
-                    await activateDetectedKey()
-                }
-                .frame(maxWidth: 520)
+                if hasActiveKey && !showsKeyEntry {
+                    activeKeysSummary
+                } else {
+                    keyActivationField(
+                        input: $licenseKeyInput,
+                        isActivating: license.isActivating,
+                        error: license.activationError
+                    ) {
+                        await activateDetectedKey()
+                    }
+                    .frame(maxWidth: 520)
 
-                if let activationNotice {
-                    Label(activationNotice, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.caption)
+                    if let activationNotice {
+                        Label(activationNotice, systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .font(.caption)
+                    }
+
+                    if hasActiveKey {
+                        Button(localizedAppText("Cancel", de: "Abbrechen", es: "Cancelar")) {
+                            licenseKeyInput = ""
+                            license.activationError = nil
+                            showsKeyEntry = false
+                        }
+                        .buttonStyle(.link)
+                        .modifier(PointingHandCursorModifier())
+                    }
                 }
 
                 Button {
@@ -582,6 +599,71 @@ struct LicenseSettingsView: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var hasActiveKey: Bool {
+        license.licenseStatus == .active || license.isSupporter
+    }
+
+    private var storedKeyHintsTaskID: String {
+        "\(license.licenseStatus.rawValue)-\(license.isSupporter)"
+    }
+
+    /// Replaces the empty key field while a key is active, so a successful
+    /// activation stays visible and the key is not entered a second time.
+    private var activeKeysSummary: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if license.licenseStatus == .active {
+                activeKeyRow(
+                    title: license.licenseTier.map(activeTierTitle) ?? localizedAppText("Commercial license", de: "Kommerzielle Lizenz", es: "Licencia comercial"),
+                    hint: storedKeyHints.license
+                )
+            }
+            if license.isSupporter, let tier = license.supporterTier {
+                activeKeyRow(
+                    title: localizedAppText("Supporter \(supporterTierDisplayName(tier))", de: "Supporter \(supporterTierDisplayName(tier))", es: "Supporter \(supporterTierDisplayName(tier))"),
+                    hint: storedKeyHints.supporter
+                )
+            }
+
+            if let activationNotice {
+                Label(activationNotice, systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.caption)
+            }
+
+            Button(localizedAppText("Enter Another Key", de: "Anderen Schlüssel eingeben", es: "Introducir otra clave")) {
+                activationNotice = nil
+                showsKeyEntry = true
+                // The field only exists after this update.
+                Task { @MainActor in focusedField = .licenseKey }
+            }
+            .buttonStyle(.link)
+            .modifier(PointingHandCursorModifier())
+        }
+        .task(id: storedKeyHintsTaskID) {
+            storedKeyHints = license.storedKeyHints()
+        }
+    }
+
+    private func activeKeyRow(title: String, hint: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(localizedAppText("\(title): active on this Mac", de: "\(title): auf diesem Mac aktiv", es: "\(title): activa en este Mac"))
+                    .fontWeight(.medium)
+                if let hint {
+                    Text(hint)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.disabled)
+                        .accessibilityLabel(localizedAppText("Key ending in \(String(hint.suffix(4)))", de: "Schlüssel endet auf \(String(hint.suffix(4)))", es: "Clave que termina en \(String(hint.suffix(4)))"))
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// A section of the page: a hairline, a small label and the content.
@@ -926,6 +1008,8 @@ struct LicenseSettingsView: View {
 
         if let activatedEntitlement = await license.activateAnyKey(trimmedKey) {
             licenseKeyInput = ""
+            showsKeyEntry = false
+            storedKeyHints = license.storedKeyHints()
             activationNotice = activationSuccessText(for: activatedEntitlement)
         }
     }

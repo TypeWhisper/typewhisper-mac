@@ -395,6 +395,30 @@ final class LicenseService: ObservableObject {
         }
     }
 
+    /// The keys stored on this Mac, masked, so Settings can show which key is active without
+    /// revealing it. Reads Keychain, so call it on demand rather than from a view body.
+    func storedKeyHints() -> (license: String?, supporter: String?) {
+        (
+            license: loadLicenseFromKeychain().map { Self.maskedLicenseKey($0.key) },
+            supporter: loadSupporterFromKeychain().map { Self.maskedLicenseKey($0.key) }
+        )
+    }
+
+    /// "TYPEWHISPER-••••-1A2B": keeps a short prefix up to the first dash and the last four characters.
+    nonisolated static func maskedLicenseKey(_ key: String) -> String {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mask = "••••"
+        guard trimmed.count > 8 else { return mask }
+        let suffix = String(trimmed.suffix(4))
+        if let dash = trimmed.firstIndex(of: "-") {
+            let prefix = trimmed[..<dash]
+            if !prefix.isEmpty, prefix.count <= 16, trimmed.distance(from: dash, to: trimmed.endIndex) > 5 {
+                return "\(prefix)-\(mask)-\(suffix)"
+            }
+        }
+        return "\(mask)\(suffix)"
+    }
+
     func validateLicense() async {
         guard let (key, activationId) = loadLicenseFromKeychain() else { return }
 
@@ -639,77 +663,144 @@ final class LicenseService: ObservableObject {
         expecting expectedEntitlement: ExpectedEntitlementKind,
         retiring previous: (key: String, activationId: String)? = nil
     ) async throws -> ActivatedEntitlement {
+        // Entering the key again on a Mac that already holds an activation for it must not take
+        // another device slot on Polar. Reuse the stored activation while Polar still knows it.
+        if let reused = try await reuseStoredActivation(for: key, expecting: expectedEntitlement, retiring: previous) {
+            return reused
+        }
+
         let response = try await polarActivate(key: key)
 
         do {
             let validation = try await polarValidate(key: key, activationId: response.id)
-            guard validation.status == "granted" else {
-                throw LicenseError.activationFailed(
-                    localizedAppText(
-                        "This entitlement is not active.",
-                        de: "Dieses Entitlement ist nicht aktiv."
-                    )
-                )
-            }
-
-            let benefitID = validation.resolvedBenefitID
-            let benefitDescription = validation.resolvedBenefitDescription
-
-            if let supporterTier = Self.inferSupporterTier(benefitID: benefitID, benefitDescription: benefitDescription) {
-                guard expectedEntitlement != .commercial else {
-                    throw LicenseError.activationFailed(
-                        localizedAppText(
-                            "This key belongs to a supporter tier, not a commercial license.",
-                            de: "Dieser Schlüssel gehört zu einem Supporter-Tier, nicht zu einer kommerziellen Lizenz."
-                        )
-                    )
-                }
-
-                try applySupporterActivation(
-                    key: key,
-                    activationId: response.id,
-                    tier: supporterTier
-                )
-                return .supporter(tier: supporterTier)
-            }
-
-            if let licenseTier = Self.inferLicenseTier(benefitID: benefitID, benefitDescription: benefitDescription) {
-                guard expectedEntitlement != .supporter else {
-                    throw LicenseError.activationFailed(
-                        localizedAppText(
-                            "This key belongs to a commercial license, not a supporter tier.",
-                            de: "Dieser Schlüssel gehört zu einer kommerziellen Lizenz, nicht zu einem Supporter-Tier."
-                        )
-                    )
-                }
-
-                let isLifetime = validation.expiresAt == nil
-                try applyCommercialActivation(
-                    key: key,
-                    activationId: response.id,
-                    tier: licenseTier,
-                    isLifetime: isLifetime,
-                    retiring: previous
-                )
-                return .commercial(tier: licenseTier, isLifetime: isLifetime)
-            }
-
-            let normalizedBenefitID = Self.normalizeBenefitIdentifier(benefitID)
-            let benefitName = normalizedBenefitID.flatMap { knownPolarBenefitNames[$0] } ?? benefitDescription ?? "unknown"
-            logger.error(
-                "Unknown Polar entitlement during activation (benefitID: \(benefitID ?? "nil"), benefitName: \(benefitName))"
-            )
-
-            throw LicenseError.activationFailed(
-                localizedAppText(
-                    "This key could not be matched to a known TypeWhisper entitlement.",
-                    de: "Dieser Schlüssel konnte keinem bekannten TypeWhisper-Entitlement zugeordnet werden."
-                )
+            return try applyValidatedActivation(
+                validation,
+                key: key,
+                activationId: response.id,
+                expecting: expectedEntitlement,
+                retiring: previous
             )
         } catch {
             try? await polarDeactivate(key: key, activationId: response.id)
             throw error
         }
+    }
+
+    /// Validates the activation this Mac already stored for `key` instead of creating a new one.
+    /// Returns nil when no activation is stored for the key, or when Polar confirmed it is gone.
+    private func reuseStoredActivation(
+        for key: String,
+        expecting expectedEntitlement: ExpectedEntitlementKind,
+        retiring previous: (key: String, activationId: String)?
+    ) async throws -> ActivatedEntitlement? {
+        // A locked or unreadable Keychain is not an absent activation. Do not consume another seat.
+        let storedLicense = try readLicenseFromKeychain()
+        let storedSupporter = try readSupporterFromKeychain()
+
+        let stored: (activationId: String, isSupporterRecord: Bool)
+        if let storedLicense, storedLicense.key == key {
+            stored = (storedLicense.activationId, false)
+        } else if let storedSupporter, storedSupporter.key == key {
+            stored = (storedSupporter.activationId, true)
+        } else {
+            return nil
+        }
+
+        let validation: PolarValidationResponse
+        do {
+            validation = try await polarValidate(key: key, activationId: stored.activationId)
+        } catch where Self.isPolarResourceMissing(error) {
+            logger.info("Stored activation for the entered key no longer exists on Polar; activating again")
+            if stored.isSupporterRecord {
+                clearSupporterState()
+            } else {
+                clearLicenseState()
+            }
+            return nil
+        }
+
+        // Never deactivate a stored activation here: it belongs to this Mac and stays valid.
+        let entitlement = try applyValidatedActivation(
+            validation,
+            key: key,
+            activationId: stored.activationId,
+            expecting: expectedEntitlement,
+            retiring: previous
+        )
+        logger.info("Reused the stored activation for the entered key")
+        return entitlement
+    }
+
+    private func applyValidatedActivation(
+        _ validation: PolarValidationResponse,
+        key: String,
+        activationId: String,
+        expecting expectedEntitlement: ExpectedEntitlementKind,
+        retiring previous: (key: String, activationId: String)?
+    ) throws -> ActivatedEntitlement {
+        guard validation.status == "granted" else {
+            throw LicenseError.activationFailed(
+                localizedAppText(
+                    "This entitlement is not active.",
+                    de: "Dieses Entitlement ist nicht aktiv."
+                )
+            )
+        }
+
+        let benefitID = validation.resolvedBenefitID
+        let benefitDescription = validation.resolvedBenefitDescription
+
+        if let supporterTier = Self.inferSupporterTier(benefitID: benefitID, benefitDescription: benefitDescription) {
+            guard expectedEntitlement != .commercial else {
+                throw LicenseError.activationFailed(
+                    localizedAppText(
+                        "This key belongs to a supporter tier, not a commercial license.",
+                        de: "Dieser Schlüssel gehört zu einem Supporter-Tier, nicht zu einer kommerziellen Lizenz."
+                    )
+                )
+            }
+
+            try applySupporterActivation(
+                key: key,
+                activationId: activationId,
+                tier: supporterTier
+            )
+            return .supporter(tier: supporterTier)
+        }
+
+        if let licenseTier = Self.inferLicenseTier(benefitID: benefitID, benefitDescription: benefitDescription) {
+            guard expectedEntitlement != .supporter else {
+                throw LicenseError.activationFailed(
+                    localizedAppText(
+                        "This key belongs to a commercial license, not a supporter tier.",
+                        de: "Dieser Schlüssel gehört zu einer kommerziellen Lizenz, nicht zu einem Supporter-Tier."
+                    )
+                )
+            }
+
+            let isLifetime = validation.expiresAt == nil
+            try applyCommercialActivation(
+                key: key,
+                activationId: activationId,
+                tier: licenseTier,
+                isLifetime: isLifetime,
+                retiring: previous
+            )
+            return .commercial(tier: licenseTier, isLifetime: isLifetime)
+        }
+
+        let normalizedBenefitID = Self.normalizeBenefitIdentifier(benefitID)
+        let benefitName = normalizedBenefitID.flatMap { knownPolarBenefitNames[$0] } ?? benefitDescription ?? "unknown"
+        logger.error(
+            "Unknown Polar entitlement during activation (benefitID: \(benefitID ?? "nil"), benefitName: \(benefitName))"
+        )
+
+        throw LicenseError.activationFailed(
+            localizedAppText(
+                "This key could not be matched to a known TypeWhisper entitlement.",
+                de: "Dieser Schlüssel konnte keinem bekannten TypeWhisper-Entitlement zugeordnet werden."
+            )
+        )
     }
 
     nonisolated static func inferLicenseTier(benefitID: String?, benefitDescription: String?) -> LicenseTier? {
