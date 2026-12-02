@@ -1602,14 +1602,13 @@ final class CLISupportTests: XCTestCase {
             licenseService: fixture.service,
             premiumAccountService: premium
         )
-        XCTAssertEqual(Set(failed.unreleasedActivationRecords.keys), ["polar-license"])
+        XCTAssertEqual(failed.keptKeychainService, fixture.suite)
         XCTAssertEqual(failed.failures.count, 1)
-        Self.deleteKeychainValue(service: fixture.suite, account: "polar-license")
-        XCTAssertEqual(
-            UserDataEraser.restoreUnreleasedActivationRecords(failed.unreleasedActivationRecords, licenseService: fixture.service),
-            []
-        )
         XCTAssertEqual(fixture.activeActivationID, "activation-1")
+
+        // A Keychain that cannot be read counts as unreleased, so the wipe keeps it.
+        let lockedKeychain = fixture.restartedService(keychainCopyMatching: { _, _ in errSecInteractionNotAllowed })
+        XCTAssertTrue(lockedKeychain.hasUnreleasedActivationRecords())
 
         // A release still running when the wait ends is not confirmed either.
         await fixture.server.configureDeactivation(.slow)
@@ -1620,7 +1619,7 @@ final class CLISupportTests: XCTestCase {
             premiumAccountService: premium,
             licenseWaitTimeout: .milliseconds(100)
         )
-        XCTAssertEqual(Set(timedOut.unreleasedActivationRecords.keys), ["polar-license"])
+        XCTAssertEqual(timedOut.keptKeychainService, fixture.suite)
         await running.value
 
         // A confirmed release leaves nothing to restore.
@@ -1630,8 +1629,21 @@ final class CLISupportTests: XCTestCase {
             licenseService: fixture.service,
             premiumAccountService: premium
         )
-        XCTAssertEqual(released.unreleasedActivationRecords, [:])
+        XCTAssertNil(released.keptKeychainService)
         XCTAssertEqual(released.failures, [])
+    }
+
+    func testDeleteAllKeychainItemsLeavesKeptServicesUntouched() throws {
+        let prefix = "erase-test-\(UUID().uuidString)"
+        let kept = AppConstants.keychainServicePrefix + prefix + "-license"
+        try KeychainService.save(key: "kept", service: prefix + "-license")
+        try KeychainService.save(key: "deleted", service: prefix + "-plugin")
+        defer { try? KeychainService.delete(service: prefix + "-license") }
+
+        try KeychainService.deleteAll(withServicePrefix: prefix, keepingServices: [kept])
+
+        XCTAssertEqual(KeychainService.load(service: prefix + "-license"), "kept")
+        XCTAssertNil(KeychainService.load(service: prefix + "-plugin"))
     }
 
     @MainActor

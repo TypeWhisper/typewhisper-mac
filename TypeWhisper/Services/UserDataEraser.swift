@@ -28,8 +28,9 @@ enum UserDataEraser {
 
     struct Preparation {
         var failures: [Failure]
-        /// License records whose Polar activation was not released. Restored after the wipe.
-        var unreleasedActivationRecords: [String: Data]
+        /// Set when Polar did not confirm the release of every activation. The wipe leaves this
+        /// Keychain service untouched, so the records survive and the slot can be freed later.
+        var keptKeychainService: String?
     }
 
     /// Stops everything that could write user data while it is being deleted,
@@ -59,7 +60,7 @@ enum UserDataEraser {
         )
         return Preparation(
             failures: failures + release.failures,
-            unreleasedActivationRecords: release.unreleasedActivationRecords
+            keptKeychainService: release.keptKeychainService
         )
     }
 
@@ -83,9 +84,9 @@ enum UserDataEraser {
         await licenseService.deactivateLicense()
         await licenseService.deactivateSupporterLicense()
         // Deactivation removes a record only after Polar confirmed the release.
-        let unreleased = licenseService.unreleasedActivationRecords()
+        let hasUnreleased = licenseService.hasUnreleasedActivationRecords()
         var failures: [Failure] = []
-        if !unreleased.isEmpty {
+        if hasUnreleased {
             failures.append(Failure(
                 item: localizedAppText("License", de: "Lizenz", es: "Licencia"),
                 message: localizedAppText(
@@ -100,7 +101,10 @@ enum UserDataEraser {
         if premiumAccountService.isSignedIn {
             await premiumAccountService.signOutFromAccount()
         }
-        return Preparation(failures: failures, unreleasedActivationRecords: unreleased)
+        return Preparation(
+            failures: failures,
+            keptKeychainService: hasUnreleased ? licenseService.activationKeychainService : nil
+        )
     }
 
     private static func waitUntil(
@@ -133,29 +137,19 @@ enum UserDataEraser {
     }
 
     /// Deletes all data, then terminates the process immediately. License records
-    /// whose activation Polar did not release are written back after the wipe.
-    static func eraseAllAndQuit(_ preparation: Preparation, licenseService: LicenseService) -> Never {
-        var failures = preparation.failures + eraseAll(locations: .current())
-        failures += restoreUnreleasedActivationRecords(preparation.unreleasedActivationRecords, licenseService: licenseService)
+    /// whose activation Polar did not release are left in Keychain.
+    static func eraseAllAndQuit(_ preparation: Preparation) -> Never {
+        let kept = Set([preparation.keptKeychainService].compactMap { $0 })
+        let failures = preparation.failures + eraseAll(
+            locations: .current(),
+            deleteKeychainItems: { try deleteAppKeychainItems(keepingServices: kept) }
+        )
         // Widget timelines cache recent transcript previews.
         WidgetCenter.shared.reloadAllTimelines()
         if !failures.isEmpty {
             presentFailuresAfterExit(failures)
         }
         exit(0)
-    }
-
-    static func restoreUnreleasedActivationRecords(
-        _ records: [String: Data],
-        licenseService: LicenseService
-    ) -> [Failure] {
-        guard !records.isEmpty else { return [] }
-        do {
-            try licenseService.restoreActivationRecords(records)
-            return []
-        } catch {
-            return [Failure(item: "Keychain", message: error.localizedDescription)]
-        }
     }
 
     /// Shows the failures from a separate `osascript` process. A modal alert
@@ -196,7 +190,7 @@ enum UserDataEraser {
         locations: UserDataLocations,
         userDefaults: UserDefaults = .standard,
         fileManager: FileManager = .default,
-        deleteKeychainItems: () throws -> Void = UserDataEraser.deleteAppKeychainItems,
+        deleteKeychainItems: () throws -> Void = { try UserDataEraser.deleteAppKeychainItems() },
         resetSystemRegistrations: () -> [Failure] = UserDataEraser.resetSystemRegistrations
     ) -> [Failure] {
         var failures: [Failure] = []
@@ -236,13 +230,13 @@ enum UserDataEraser {
         return failures
     }
 
-    nonisolated static func deleteAppKeychainItems() throws {
+    nonisolated static func deleteAppKeychainItems(keepingServices: Set<String> = []) throws {
         // An empty prefix matches every item under `AppConstants.keychainServicePrefix`:
         // plugin secrets, the local API token and both license items. A failure
         // there must not skip the premium token below.
         var firstError: Error?
         do {
-            try KeychainService.deleteAll(withServicePrefix: "")
+            try KeychainService.deleteAll(withServicePrefix: "", keepingServices: keepingServices)
         } catch {
             firstError = error
         }

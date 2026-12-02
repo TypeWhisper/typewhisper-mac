@@ -1075,7 +1075,7 @@ struct AdvancedSettingsView: View {
                 apiServer: viewModel,
                 container: ServiceContainer.shared
             )
-            UserDataEraser.eraseAllAndQuit(preparation, licenseService: ServiceContainer.shared.licenseService)
+            UserDataEraser.eraseAllAndQuit(preparation)
         }
     }
 
