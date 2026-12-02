@@ -1652,8 +1652,12 @@ enum CloudFolderSyncEngine {
             case .deleteDictionary(let itemID), .deleteSnippet(let itemID):
                 keys.insert(itemID)
                 continue
-            case .upsertSnippet(let snippet), .restoreSnippetTags(let snippet):
+            case .upsertSnippet(let snippet):
                 keys.insert(UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger))
+                continue
+            case .restoreSnippetTags:
+                // Restored tags keep the exported version. A local edit or deletion that
+                // made the store skip the restoration stays pending for the next sync.
                 continue
             case .upsertHistoryContent(let content):
                 historyRecordID = content.recordID

@@ -4427,6 +4427,57 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testSnippetChangedDuringTagRestorationIsStillPublished() async throws {
+        let tagged = UserDataSyncSnippet(
+            trigger: ";sig", replacement: "Regards", caseSensitive: false, isEnabled: true,
+            tags: ["work"], createdAt: Self.date(1), updatedAt: Self.date(10)
+        )
+        let edited = Self.snippet(trigger: ";sig", replacement: "Thanks", updatedAt: Self.date(35))
+        for change in [[edited], []] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSnippetTagRace")
+            defer { TestSupport.remove(folder) }
+            var windowsState = CloudFolderSyncState(deviceId: "windows-a")
+            _ = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: InMemoryUserDataSyncStore(snippets: [tagged]),
+                state: &windowsState,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: Self.date(20)
+            )
+            let macStore = InMemoryUserDataSyncStore()
+            var macState = CloudFolderSyncState(deviceId: "mac-b")
+            _ = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: macStore,
+                state: &macState,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: Self.date(30)
+            )
+            macStore.snippets = [Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(10))]
+
+            // The store skips the restoration because the snippet changed meanwhile.
+            _ = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: macStore,
+                state: &macState,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: Self.date(40),
+                afterFileIO: { await MainActor.run { macStore.snippets = change } }
+            )
+            let next = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: macStore,
+                state: &macState,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: Self.date(50)
+            )
+
+            XCTAssertEqual(macStore.snippets, change)
+            XCTAssertEqual(next.operationsWritten, 1)
+        }
+    }
+
+    @MainActor
     func testAlreadyAppliedRemoteOperationIsNotAppliedAgain() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncApplied")
         defer { TestSupport.remove(folder) }
