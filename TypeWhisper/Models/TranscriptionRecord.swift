@@ -11,6 +11,8 @@ enum RecordingSource: String, Codable, CaseIterable, Sendable, Hashable {
     case shortcut
     case windows
     case recorder
+    /// Text typed or pasted in the iOS app's Record tab and formatted there. It never has audio.
+    case textInput
     case other
 
     var displayName: String {
@@ -24,6 +26,7 @@ enum RecordingSource: String, Codable, CaseIterable, Sendable, Hashable {
         case .shortcut: String(localized: "Shortcut")
         case .windows: String(localized: "Windows")
         case .recorder: String(localized: "Recorder")
+        case .textInput: String(localized: "Text Input", comment: "History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.")
         case .other: String(localized: "Other")
         }
     }

@@ -625,6 +625,7 @@ struct HistoryRecordDetailView: View {
         case .importedFile: "doc"
         case .windows: "desktopcomputer"
         case .recorder: "record.circle"
+        case .textInput: "character.cursor.ibeam"
         case .other: "ellipsis.circle"
         }
     }
