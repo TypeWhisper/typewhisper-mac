@@ -75,6 +75,10 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
                     UserDataSyncIdentity.snippetItemID(trigger: $0.trigger) == itemID
                 }
                 snippets.append(snippet)
+            case .restoreSnippetTags(let snippet):
+                if let index = snippets.firstIndex(where: { $0.isTaglessCopy(of: snippet) }) {
+                    snippets[index] = snippet
+                }
             case .deleteSnippet(let itemID):
                 snippets.removeAll {
                     UserDataSyncIdentity.snippetItemID(trigger: $0.trigger) == itemID
@@ -4365,6 +4369,61 @@ final class CloudFolderSyncTests: XCTestCase {
 
         XCTAssertEqual(result.mutationsApplied, 1)
         XCTAssertTrue(deviceBStore.snippets.isEmpty)
+    }
+
+    @MainActor
+    func testSnippetTagsDroppedByAnOlderMacAreRestoredWithoutWritingOperations() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSnippetTags")
+        defer { TestSupport.remove(folder) }
+
+        let tagged = UserDataSyncSnippet(
+            trigger: ";sig", replacement: "Regards", caseSensitive: false, isEnabled: true,
+            tags: ["work", "email"], createdAt: Self.date(1), updatedAt: Self.date(10)
+        )
+        let windowsStore = InMemoryUserDataSyncStore(snippets: [tagged])
+        var windowsState = CloudFolderSyncState(deviceId: "windows-a")
+        _ = try await CloudFolderSyncEngine.sync(
+            folderURL: folder,
+            store: windowsStore,
+            state: &windowsState,
+            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+            now: Self.date(20)
+        )
+
+        let macStore = InMemoryUserDataSyncStore()
+        var macState = CloudFolderSyncState(deviceId: "mac-b")
+        _ = try await CloudFolderSyncEngine.sync(
+            folderURL: folder,
+            store: macStore,
+            state: &macState,
+            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+            now: Self.date(30)
+        )
+        // A Mac before tag support stored the received snippet without its tags.
+        let tagless = Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(10))
+        macStore.snippets = [tagless]
+
+        let repair = try await CloudFolderSyncEngine.sync(
+            folderURL: folder,
+            store: macStore,
+            state: &macState,
+            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+            now: Self.date(40)
+        )
+
+        XCTAssertEqual(macStore.snippets, [tagged])
+        XCTAssertEqual(repair.operationsWritten, 0)
+        XCTAssertEqual(macStore.appliedMutations.last, .restoreSnippetTags(tagged))
+
+        let followUp = try await CloudFolderSyncEngine.sync(
+            folderURL: folder,
+            store: macStore,
+            state: &macState,
+            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+            now: Self.date(50)
+        )
+        XCTAssertEqual(followUp.operationsWritten, 0)
+        XCTAssertEqual(followUp.mutationsApplied, 0)
     }
 
     @MainActor
