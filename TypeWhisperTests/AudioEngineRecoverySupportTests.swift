@@ -2095,6 +2095,59 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testMicrophoneTestStoppedByDisconnectCheckAfterCoreAudioRestartStartsAgain() async {
+        let staleDeviceID = AudioDeviceID(409)
+        let currentDeviceID = AudioDeviceID(145)
+        let fallbackDeviceID = AudioDeviceID(58)
+        let fallback = AudioInputDevice(deviceID: fallbackDeviceID, name: "Desk USB", uid: "desk-usb")
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr"), fallback]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB,
+                    fallbackDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: fallbackDeviceID)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        // Later than the 1.5 s check that treats a missing selected input as disconnected.
+        service.audioServiceRestartSettleDelay = .milliseconds(2500)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewInputs: [AudioDeviceID?] = []
+        service.startPreviewOverride = { [weak service] _ in
+            previewInputs.append(service?.resolvedRecordingInputSelection().deviceID)
+        }
+        service.startPreview()
+
+        // The test restarts on the fallback, then the disconnect check stops it.
+        listedDevices = [fallback]
+        service.handleAudioServiceRestart()
+        XCTAssertTrue(service.isPreviewActive)
+        for _ in 0..<300 where service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(service.isPreviewActive)
+
+        // The preferred input returns before the delayed refresh.
+        listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        for _ in 0..<300 where !service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
+    }
+
+    @MainActor
     func testMicrophoneTestFailureWhileCoreAudioSettlesDoesNotBlockTheRetry() async {
         let staleDeviceID = AudioDeviceID(408)
         let currentDeviceID = AudioDeviceID(144)

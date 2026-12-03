@@ -912,7 +912,15 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     }
 
     func stopPreview() {
-        resumesPreviewAfterAudioServiceRestart = false
+        stopPreview(keepingRestartResume: false)
+    }
+
+    /// An automatic teardown keeps a microphone test that a `coreaudiod` restart interrupted
+    /// scheduled for the delayed refresh. Only a stop by the user cancels it.
+    private func stopPreview(keepingRestartResume: Bool) {
+        if !keepingRestartResume {
+            resumesPreviewAfterAudioServiceRestart = false
+        }
         previewRecoveryCoordinator.transitionToIdle()
         removePreviewConfigurationObserver()
         let engine: AVAudioEngine? = previewLock.withLock {
@@ -2097,7 +2105,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
                     logger.info("Selected device confirmed disconnected: \(deviceName ?? uid)")
                     self.inputDevices = refreshedDevices
                     self.refreshInputDevicePriorityNames()
-                    if self.isPreviewActive { self.stopPreview() }
+                    if self.isPreviewActive { self.stopPreview(keepingRestartResume: true) }
                     self.selectedDeviceUID = nil
                     self.disconnectedDeviceName = deviceName
                 }
