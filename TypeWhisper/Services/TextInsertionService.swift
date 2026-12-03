@@ -682,6 +682,17 @@ final class TextInsertionService {
             value != nil || selectedText != nil || selectedRange != nil
         }
 
+        /// Whether a paste that landed must change an attribute this read exposes, so that an
+        /// unchanged field proves the paste missed. A paste moves the caret, replaces selected
+        /// text, and adds to the value when nothing is selected. A field that exposes only its
+        /// value, or only an empty selection, can look unchanged after a paste that landed: the
+        /// paste may have replaced selected text with the same text, or moved an unreadable caret.
+        var showsLandedPaste: Bool {
+            selectedRange != nil
+                || selectedText?.isEmpty == false
+                || (selectedText?.isEmpty == true && value != nil)
+        }
+
         /// Whether this read still exposes every text attribute `earlier` exposed. Only then can
         /// comparing the two show that the text stayed unchanged.
         func keepsReadableText(of earlier: FocusedTextState) -> Bool {
@@ -1879,8 +1890,16 @@ final class TextInsertionService {
         }
 
         if autoEnter {
-            try? await Task.sleep(for: autoEnterDelay)
-            simulateReturn()
+            // A native field that provably stayed unchanged still holds its earlier content, so
+            // Return would submit that instead of the dictation (#1860). Every other result keeps
+            // Return: the paste may still have landed there.
+            if verification == .unverified(.focusedTextUnchanged),
+               pasteVerificationState?.focusedTextState?.showsLandedPaste == true {
+                logger.info("insertText skipped Auto Enter: the paste missed the focused field")
+            } else {
+                try? await Task.sleep(for: autoEnterDelay)
+                simulateReturn()
+            }
         }
 
         lastInsertionTiming = InsertionTiming(

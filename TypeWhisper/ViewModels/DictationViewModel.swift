@@ -605,6 +605,14 @@ final class DictationViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var recordingTimer: Timer?
     private var recordingStartTime: Date?
+    /// Keeps the display awake from the recording's start until it stops, is cancelled or fails,
+    /// as a dictation takes no keyboard or mouse input (#1942). Only display sleep: the
+    /// transcription afterwards and system sleep settings are not affected.
+    var beginRecordingDisplayActivity: () -> NSObjectProtocol = {
+        ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Recording a dictation")
+    }
+    var endRecordingDisplayActivity: (NSObjectProtocol) -> Void = { ProcessInfo.processInfo.endActivity($0) }
+    private var recordingDisplayActivity: NSObjectProtocol?
     private let silenceEndpointMonitor: DictationSilenceEndpointMonitor
     private let streamingHandler: StreamingHandler
     private let promptPaletteHandler: PromptPaletteHandler
@@ -972,10 +980,12 @@ final class DictationViewModel: ObservableObject {
             self?.setStandaloneWorkflowProcessing(isProcessing)
         }
         promptPaletteHandler.onShowNotchFeedback = { [weak self] message, icon, duration, isError, category in
-            self?.showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+            self?.showPaletteFeedback(
+                message: message, icon: icon, duration: duration, isError: isError, category: category
+            )
         }
         promptPaletteHandler.onShowError = { [weak self] message in
-            self?.showError(message, category: "prompt")
+            self?.showPaletteError(message)
         }
         promptPaletteHandler.executeActionPlugin = { [weak self] plugin, pluginId, text, activeApp, originalText, language in
             try await self?.executeActionPlugin(plugin, pluginId: pluginId, text: text, activeApp: activeApp, language: language, originalText: originalText)
@@ -987,7 +997,9 @@ final class DictationViewModel: ObservableObject {
             self?.preserveClipboard ?? false
         }
         recentTranscriptionPaletteHandler.onShowNotchFeedback = { [weak self] message, icon, duration, isError, category in
-            self?.showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+            self?.showPaletteFeedback(
+                message: message, icon: icon, duration: duration, isError: isError, category: category
+            )
         }
         recentTranscriptionPaletteHandler.getPreserveClipboard = { [weak self] in
             self?.preserveClipboard ?? false
@@ -4458,6 +4470,9 @@ final class DictationViewModel: ObservableObject {
         activeDictationSessionID = nil
         pendingPushToTalkDiscardMessage = nil
         stopSilenceEndpointMonitor()
+        // A reset can come while a recording runs, such as a prompt palette error that
+        // arrives after a dictation started, so the display is not kept awake past it.
+        releaseRecordingDisplayActivity()
         clearRecordingStartCueState()
         clearCancelWarning()
         state = .idle
@@ -5793,6 +5808,25 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    /// The prompt palette looks up the selected text before it shows anything, and an insertion
+    /// from the recent transcriptions palette keeps running after the palette hides. A dictation
+    /// can start meanwhile. Their late feedback, such as "Please select or copy some text first.",
+    /// must not replace a recording or processing dictation: the state would leave the
+    /// recording, and the capture and the display activity would keep running without it.
+    private var acceptsPaletteFeedback: Bool {
+        state != .recording && state != .processing
+    }
+
+    func showPaletteFeedback(message: String, icon: String, duration: TimeInterval, isError: Bool, category: String?) {
+        guard acceptsPaletteFeedback else { return }
+        showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+    }
+
+    func showPaletteError(_ message: String) {
+        guard acceptsPaletteFeedback else { return }
+        showError(message, category: "prompt")
+    }
+
     private func showNotchFeedback(
         message: String,
         icon: String,
@@ -6023,6 +6057,9 @@ final class DictationViewModel: ObservableObject {
     private func startRecordingTimer() {
         recordingDuration = 0
         isRecordingInputSilent = false
+        if recordingDisplayActivity == nil {
+            recordingDisplayActivity = beginRecordingDisplayActivity()
+        }
         recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let start = self.recordingStartTime else { return }
@@ -6033,6 +6070,12 @@ final class DictationViewModel: ObservableObject {
                 self.updateRecordingInputSilence(recordingDuration: elapsed)
             }
         }
+    }
+
+    private func releaseRecordingDisplayActivity() {
+        guard let recordingDisplayActivity else { return }
+        endRecordingDisplayActivity(recordingDisplayActivity)
+        self.recordingDisplayActivity = nil
     }
 
     /// The indicator shows whole seconds and only checks whether half a second has
@@ -6048,6 +6091,7 @@ final class DictationViewModel: ObservableObject {
     private func stopRecordingTimer() {
         recordingTimer?.invalidate()
         recordingTimer = nil
+        releaseRecordingDisplayActivity()
         recordingDuration = 0
         isRecordingInputSilent = false
         stopSilenceEndpointMonitor()

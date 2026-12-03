@@ -7264,6 +7264,50 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testAutoEnterSkipsReturnWhenThePasteMissedANativeField() async throws {
+        // A chat field that still holds an earlier draft must not be submitted (#1860). An
+        // unchanged field proves the miss only when a landed paste would have changed what it
+        // exposes: its selected range, a non-empty selection, or its value next to an empty one.
+        typealias FocusedState = (value: String?, selectedText: String?, selectedRange: NSRange?)
+        let cases: [(label: String, pasteLands: Bool, state: (String) -> FocusedState, returns: Int)] = [
+            ("missed, range readable", false, { ($0, "", NSRange(location: $0.count, length: 0)) }, 0),
+            ("landed, range readable", true, { ($0, "", NSRange(location: $0.count, length: 0)) }, 1),
+            ("missed, value and empty selection", false, { ($0, "", nil) }, 0),
+            ("unchanged, value only", false, { ($0, nil, nil) }, 1),
+            ("unchanged, empty selection only", false, { _ in (nil, "", nil) }, 1),
+        ]
+        for testCase in cases {
+            let service = TextInsertionService()
+            let field = AXUIElementCreateApplication(1)
+            let window = AXUIElementCreateApplication(2)
+            let pasteboard = NSPasteboard.withUniqueName()
+            var value = "Earlier draft"
+            service.accessibilityGrantedOverride = true
+            service.pasteboardProvider = { pasteboard }
+            service.captureActiveAppOverride = { ("Chat", "com.example.chat", nil) }
+            service.focusedTextElementOverride = { field }
+            service.accessibilityRoleOverride = { $0 == field ? "AXTextArea" : "AXWindow" }
+            service.accessibilityParentOverride = { $0 == field ? window : nil }
+            service.focusedTextStateOverride = { _ in testCase.state(value) }
+            service.pasteVerificationAttempts = 1
+            service.pasteVerificationPollingDelay = .milliseconds(1)
+            service.pasteSimulatorOverride = { if testCase.pasteLands { value += " Hello" } }
+            service.autoEnterDelay = .milliseconds(1)
+            var returnCount = 0
+            service.returnSimulatorOverride = { returnCount += 1 }
+
+            let result = try await service.insertText("Hello", autoEnter: true)
+
+            XCTAssertEqual(
+                result,
+                .pasted(verification: testCase.pasteLands ? .verified : .unverified(.focusedTextUnchanged)),
+                testCase.label
+            )
+            XCTAssertEqual(returnCount, testCase.returns, testCase.label)
+        }
+    }
+
+    @MainActor
     func testUnchangedInputProxyDoesNotReportMissedTextField() async throws {
         // kitty exposes its terminal as a text area whose value can be set but that takes no
         // text at the caret. The pasted text appears only after the shell echoes it (#1793).
@@ -9814,6 +9858,58 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
 
         XCTAssertEqual(context.dictationViewModel.apiDictationSession(id: sessionID)?.status, .failed)
+    }
+
+    @MainActor
+    func testDisplayStaysAwakeOnlyWhileADictationRecords() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let stopGate = RecorderStartGate()
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            _ = await stopGate.enter()
+            await stopGate.waitForRelease()
+            return []
+        }
+        var heldActivities = 0
+        context.dictationViewModel.beginRecordingDisplayActivity = {
+            heldActivities += 1
+            return NSObject()
+        }
+        context.dictationViewModel.endRecordingDisplayActivity = { _ in heldActivities -= 1 }
+
+        _ = context.dictationViewModel.apiStartRecording()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+        XCTAssertEqual(heldActivities, 1, "The display stays awake while recording (#1942)")
+
+        // Palette feedback that arrives after the dictation started leaves the recording alone.
+        context.dictationViewModel.showPaletteFeedback(
+            message: "Please select or copy some text first.", icon: "xmark.circle.fill",
+            duration: 0.01, isError: true, category: "workflow"
+        )
+        context.dictationViewModel.showPaletteError("Please select or copy some text first.")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(heldActivities, 1, "The display stays awake until the capture ends")
+        // A recording that lost its state could no longer be stopped below.
+        guard context.dictationViewModel.state == .recording else {
+            return XCTFail("The palette feedback replaced the recording state")
+        }
+
+        _ = context.dictationViewModel.apiStopRecording()
+        await stopGate.waitForFirstEntry()
+        XCTAssertEqual(context.dictationViewModel.state, .processing)
+        XCTAssertEqual(heldActivities, 0, "Processing after the recording does not hold the display")
+        await stopGate.release()
     }
 
     @MainActor
