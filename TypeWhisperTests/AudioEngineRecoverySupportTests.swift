@@ -2048,6 +2048,52 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
     }
 
+    @MainActor
+    func testMicrophoneTestMovesBackToThePreferredInputOnceItReturnsAfterCoreAudioRestart() async {
+        let staleDeviceID = AudioDeviceID(407)
+        let currentDeviceID = AudioDeviceID(143)
+        let fallbackDeviceID = AudioDeviceID(57)
+        let fallback = AudioInputDevice(deviceID: fallbackDeviceID, name: "Desk USB", uid: "desk-usb")
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr"), fallback]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB,
+                    fallbackDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: fallbackDeviceID)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewInputs: [AudioDeviceID?] = []
+        service.startPreviewOverride = { [weak service] _ in
+            previewInputs.append(service?.resolvedRecordingInputSelection().deviceID)
+        }
+        service.startPreview()
+
+        // After the restart CoreAudio lists the fallback input before the preferred one.
+        listedDevices = [fallback]
+        service.handleAudioServiceRestart()
+        listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        for _ in 0..<200 where previewInputs.count < 3 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        // nil is the system default input, the fallback while the preferred one is missing.
+        XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
+        XCTAssertTrue(service.isPreviewActive)
+    }
+
     func testResolvedRecordingInputSelectionAllowsAnyNonBuiltInTransportAsClamshellFallback() {
         struct Scenario {
             let name: String

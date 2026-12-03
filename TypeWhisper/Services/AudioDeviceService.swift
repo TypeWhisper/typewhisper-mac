@@ -334,8 +334,11 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     /// CoreAudio can list no devices for a few seconds after a restart, so the list is read
     /// once more after this delay in case no device change notification follows.
     var audioServiceRestartSettleDelay: Duration = .seconds(3)
-    /// Set when the microphone test was running at a restart but couldn't start again yet.
+    /// Set when the microphone test was running at a restart. The delayed refresh then makes
+    /// sure it runs on the input that's selected once the device list is complete.
     private var resumesPreviewAfterAudioServiceRestart = false
+    /// The input the last microphone test start used.
+    private var previewInputSelection: ResolvedRecordingInputSelection?
     private let previewLock = NSLock()
     private let previewRecoveryQueue = DispatchQueue(label: "com.typewhisper.preview-recovery", qos: .userInitiated)
     private let previewRecoveryCoordinator = AudioEngineRecoveryCoordinator()
@@ -762,6 +765,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         }
 
         let resolvedInputSelection = resolvedRecordingInputSelection()
+        previewInputSelection = resolvedInputSelection
         let preferredDeviceID = resolvedInputSelection.deviceID
         if let selectionError = selectedInputDeviceError(for: resolvedInputSelection) {
             previewError = selectionError
@@ -2006,9 +2010,10 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             stopPreview()
         }
         if resumesPreview {
+            // CoreAudio can list no devices, or only some, right after a restart. So this start
+            // can fail or pick a fallback input, and the delayed refresh checks it again.
             startPreview()
-            // Fails while CoreAudio still lists no devices, so it's tried again after the delay.
-            resumesPreviewAfterAudioServiceRestart = !isPreviewActive
+            resumesPreviewAfterAudioServiceRestart = true
         }
         audioServiceRestartSubject.send()
 
@@ -2021,9 +2026,17 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             self.handleDefaultInputDeviceChange()
             if self.resumesPreviewAfterAudioServiceRestart {
                 self.resumesPreviewAfterAudioServiceRestart = false
-                self.startPreview()
+                self.restartPreviewIfInputChanged()
             }
         }
+    }
+
+    private func restartPreviewIfInputChanged() {
+        if isPreviewActive {
+            guard previewInputSelection != resolvedRecordingInputSelection() else { return }
+            stopPreview()
+        }
+        startPreview()
     }
 
     /// Reads the system default input again and publishes it when it changed.
