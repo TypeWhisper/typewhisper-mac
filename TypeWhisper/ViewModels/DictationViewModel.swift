@@ -1889,6 +1889,14 @@ final class DictationViewModel: ObservableObject {
         }
         .store(in: &cancellables)
 
+        audioDeviceService.audioServiceRestarts
+            .sink { [weak self] in
+                guard let self else { return }
+                self.audioRecordingService.handleAudioServiceRestart()
+                self.refreshRecordingInputConfiguration()
+            }
+            .store(in: &cancellables)
+
         modelManager.$isDictationModelLoading
             .removeDuplicates()
             .sink { [weak self] isLoading in
@@ -2023,6 +2031,7 @@ final class DictationViewModel: ObservableObject {
         let resolvedInputSelection = audioDeviceService.resolvedRecordingInputSelection()
         audioRecordingService.configureInputSelection(
             deviceID: resolvedInputSelection.deviceID,
+            deviceUID: resolvedInputSelection.deviceUID,
             hasExplicitDeviceSelection: resolvedInputSelection.hasExplicitDeviceSelection,
             usesBluetoothTransport: resolvedInputSelection.usesBluetoothTransport,
             deviceName: resolvedInputSelection.deviceName
@@ -2285,6 +2294,7 @@ final class DictationViewModel: ObservableObject {
         let selectedInputUsesBluetooth = resolvedInputSelection.usesBluetoothTransport
         audioRecordingService.configureInputSelection(
             deviceID: resolvedInputSelection.deviceID,
+            deviceUID: resolvedInputSelection.deviceUID,
             hasExplicitDeviceSelection: resolvedInputSelection.hasExplicitDeviceSelection,
             usesBluetoothTransport: selectedInputUsesBluetooth,
             deviceName: resolvedInputSelection.deviceName

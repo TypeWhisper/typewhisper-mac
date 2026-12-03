@@ -1897,6 +1897,43 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(selection.usesBluetoothTransport)
     }
 
+    func testCoreAudioRestartClearsNotCompatibleMarkAndPicksUpNewDeviceIDs() {
+        let staleDeviceID = AudioDeviceID(403)
+        let currentDeviceID = AudioDeviceID(139)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.markRecordingInputSelectionCompatibility(
+            .incompatible(.engineStartFailed),
+            selection: service.resolvedRecordingInputSelection()
+        )
+        XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+
+        var restartNotifications = 0
+        let subscription = service.audioServiceRestarts.sink { restartNotifications += 1 }
+        defer { subscription.cancel() }
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+
+        service.handleAudioServiceRestart()
+
+        XCTAssertEqual(restartNotifications, 1)
+        XCTAssertEqual(service.inputDevices, listedDevices)
+        XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
+    }
+
     func testResolvedRecordingInputSelectionAllowsAnyNonBuiltInTransportAsClamshellFallback() {
         struct Scenario {
             let name: String
@@ -4510,6 +4547,77 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         XCTAssertEqual(inputCaptureFactory.createdSessions.last?.stopCalls, 1)
     }
 
+    func testRecordingRetriesSelectedInputUnderItsNewIDAfterCoreAudioRestart() async throws {
+        // coreaudiod restarted after the selection was configured: the Wave XLR is 137 now,
+        // and its old ID 401 can no longer be set on the HAL unit (#2094).
+        let staleDeviceID = AudioDeviceID(401)
+        let currentDeviceID = AudioDeviceID(137)
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        inputCaptureFactory.deviceErrors = [
+            staleDeviceID: CoreAudioHALInputOperationError(operation: "test set current device", status: -10851)
+        ]
+        let service = AudioRecordingService(inputCaptureFactory: inputCaptureFactory)
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.selectedInputDeviceIDResolver = { $0 == "wave-xlr" ? currentDeviceID : nil }
+        service.configureInputSelection(
+            deviceID: staleDeviceID,
+            deviceUID: "wave-xlr",
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+
+        try service.startRecording()
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(service.selectedDeviceID, currentDeviceID)
+        XCTAssertEqual(inputCaptureFactory.startCalls, [
+            .init(deviceID: staleDeviceID, label: "recording", bufferSize: 256),
+            .init(deviceID: currentDeviceID, label: "recording-refreshed-device", bufferSize: 256)
+        ])
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
+    func testUSBPreparationAdoptsSelectedInputsNewIDAfterCoreAudioRestart() async throws {
+        let staleDeviceID = AudioDeviceID(402)
+        let currentDeviceID = AudioDeviceID(138)
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        inputCaptureFactory.deviceErrors = [
+            staleDeviceID: CoreAudioHALInputOperationError(operation: "test set current device", status: -10851)
+        ]
+        let service = AudioRecordingService(
+            inputCaptureFactory: inputCaptureFactory,
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.selectedInputDeviceIDResolver = { $0 == "wave-xlr" ? currentDeviceID : nil }
+        service.configureInputSelection(
+            deviceID: staleDeviceID,
+            deviceUID: "wave-xlr",
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+
+        service.prepareRecordingInputIfEligible()
+        let didPrepareCurrentDevice = await waitUntil(timeout: 1.0) {
+            service.testingHasPreparedUSBInput(deviceID: currentDeviceID)
+        }
+
+        XCTAssertTrue(didPrepareCurrentDevice)
+        XCTAssertEqual(inputCaptureFactory.prepareCalls.map(\.deviceID), [staleDeviceID, currentDeviceID])
+
+        try service.startRecording()
+        XCTAssertTrue(service.isRecording)
+        XCTAssertTrue(inputCaptureFactory.startCalls.isEmpty, "the prepared session under the new ID is used")
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
     func testStartRecordingUsesInputOnlyCaptureForExplicitVirtualInput() async throws {
         let virtualDeviceID = AudioDeviceID(731)
         let inputCaptureFactory = FakeAudioInputCaptureFactory()
@@ -6191,6 +6299,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     private var _validateError: Error?
     private var _startError: Error?
     private var _preparedSessionStartError: Error?
+    private var _deviceErrors: [AudioDeviceID: Error] = [:]
     private var _prepareHook: (() -> Void)?
     private var _inputFormatCalls: [AudioDeviceID] = []
     private var _validateCalls: [ValidateCall] = []
@@ -6218,6 +6327,11 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     var preparedSessionStartError: Error? {
         get { lock.withLock { _preparedSessionStartError } }
         set { lock.withLock { _preparedSessionStartError = newValue } }
+    }
+    /// Errors thrown when preparing or starting capture for these devices only.
+    var deviceErrors: [AudioDeviceID: Error] {
+        get { lock.withLock { _deviceErrors } }
+        set { lock.withLock { _deviceErrors = newValue } }
     }
     var prepareHook: (() -> Void)? {
         get { lock.withLock { _prepareHook } }
@@ -6264,7 +6378,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     ) throws -> AudioInputCaptureSession {
         let configuration = lock.withLock { () -> (Error?, Error?, (() -> Void)?) in
             _prepareCalls.append(.init(deviceID: deviceID, label: label, bufferSize: bufferSize))
-            return (_startError, _preparedSessionStartError, _prepareHook)
+            return (_deviceErrors[deviceID] ?? _startError, _preparedSessionStartError, _prepareHook)
         }
         if let error = configuration.0 { throw error }
         let session = FakeAudioInputCaptureSession(startError: configuration.1)
@@ -6285,7 +6399,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     ) throws -> AudioInputCaptureSession {
         let error = lock.withLock { () -> Error? in
             _startCalls.append(.init(deviceID: deviceID, label: label, bufferSize: bufferSize))
-            return _startError
+            return _deviceErrors[deviceID] ?? _startError
         }
         if let error { throw error }
         let session = FakeAudioInputCaptureSession()
