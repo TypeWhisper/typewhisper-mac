@@ -4468,18 +4468,30 @@
       "id": "com.typewhisper.gigaam",
       "name": "GigaAM",
       "author": "TypeWhisper",
-      "description": "Local Russian speech-to-text with GigaAM v3 by Sber. Adds punctuation and capitalization. Russian only.",
+      "description": "Local speech-to-text with GigaAM by Sber: v3 for Russian, v4 for Russian and English, and Multilingual v2 for 21 languages. Adds punctuation and capitalization.",
       "category": "transcription",
       "downloadCount": 152,
       "descriptions": {
-        "de": "Lokale russische Spracherkennung mit GigaAM v3 von Sber. Setzt Satzzeichen und Gro\u00dfschreibung. Nur Russisch.",
-        "ja": "Sber\u306eGigaAM v3\u306b\u3088\u308b\u30ed\u30b7\u30a2\u8a9e\u306e\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3067\u3059\u3002\u53e5\u8aad\u70b9\u3068\u5927\u6587\u5b57\u3092\u4ed8\u3051\u307e\u3059\u3002\u30ed\u30b7\u30a2\u8a9e\u5c02\u7528\u3067\u3059\u3002"
+        "de": "Lokale Spracherkennung mit GigaAM von Sber: v3 f\u00fcr Russisch, v4 f\u00fcr Russisch und Englisch und Multilingual v2 f\u00fcr 21 Sprachen. Setzt Satzzeichen und Gro\u00dfschreibung.",
+        "es": "Transcripci\u00f3n local con GigaAM de Sber: v3 para ruso, v4 para ruso e ingl\u00e9s y Multilingual v2 para 21 idiomas. A\u00f1ade puntuaci\u00f3n y may\u00fasculas.",
+        "ja": "Sber\u306eGigaAM\u306b\u3088\u308b\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3002v3\u306f\u30ed\u30b7\u30a2\u8a9e\u3001v4\u306f\u30ed\u30b7\u30a2\u8a9e\u3068\u82f1\u8a9e\u3001Multilingual v2\u306f21\u8a00\u8a9e\u306b\u5bfe\u5fdc\u3057\u3001\u53e5\u8aad\u70b9\u3068\u5927\u6587\u5b57\u3092\u88dc\u3044\u307e\u3059\u3002"
       },
       "iconSystemName": "waveform.badge.mic",
       "detailsURL": "https://www.typewhisper.com/addons/gigaam/",
       "iconURL": "https://www.typewhisper.com/brand-logos/sber/logo.svg",
       "locality": "local",
       "releases": [
+        {
+          "version": "1.1.0",
+          "minHostVersion": "1.8.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 9547109,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-gigaam-v1.1.0/GigaAMPlugin.zip",
+          "minOSVersion": "14.0",
+          "supportedArchitectures": [
+            "arm64"
+          ]
+        },
         {
           "version": "1.0.0",
           "minHostVersion": "1.8.0",
