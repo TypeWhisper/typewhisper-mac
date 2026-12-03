@@ -1004,7 +1004,8 @@ final class CLISupportTests: XCTestCase {
                 case "activate":
                     return (Data(#"{"id":"activation-123"}"#.utf8), Self.httpResponse(url: request.url!, statusCode: 200))
                 case "validate":
-                    let body = #"{"id":"activation-123","status":"granted","expires_at":null,"benefit_id":"40b82917-f74e-4cc3-8165-937f1f47b294"}"#
+                    // 2026-10 adds `member_id` and `member` to license key responses.
+                    let body = #"{"id":"activation-123","status":"granted","expires_at":null,"benefit_id":"40b82917-f74e-4cc3-8165-937f1f47b294","member_id":null,"member":null}"#
                     return (Data(body.utf8), Self.httpResponse(url: request.url!, statusCode: 200))
                 default:
                     return (Data(), Self.httpResponse(url: request.url!, statusCode: 204))
@@ -1012,14 +1013,15 @@ final class CLISupportTests: XCTestCase {
             }
         )
 
-        _ = await service.activateAnyKey("TYPEWHISPER-ENT-123")
+        let activation = await service.activateAnyKey("TYPEWHISPER-ENT-123")
+        XCTAssertEqual(activation, .commercial(tier: .enterprise, isLifetime: true))
         await service.validateLicense()
         await service.deactivateLicense()
 
         XCTAssertFalse(service.hasCommercialLicense)
         let entries = await log.entries
         XCTAssertEqual(entries.map(\.path), ["activate", "validate", "validate", "deactivate"])
-        XCTAssertEqual(entries.map(\.version), Array(repeating: "2026-04", count: 4))
+        XCTAssertEqual(entries.map(\.version), Array(repeating: "2026-10", count: 4))
     }
 
     @MainActor
