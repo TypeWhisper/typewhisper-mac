@@ -782,6 +782,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         source.userDefaults.set(true, forKey: UserDefaultsKeys.translationEnabled)
         source.userDefaults.set(false, forKey: UserDefaultsKeys.showMenuBarIcon)
         source.userDefaults.set(0.35, forKey: UserDefaultsKeys.audioDuckingLevel)
+        source.userDefaults.set(0.4, forKey: UserDefaultsKeys.soundFeedbackVolume)
         source.userDefaults.set(3, forKey: UserDefaultsKeys.indicatorTranscriptPreviewFontSizeOffset)
         source.userDefaults.set("overlay", forKey: UserDefaultsKeys.indicatorStyle)
         source.userDefaults.set("glass", forKey: UserDefaultsKeys.indicatorTheme)
@@ -809,6 +810,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(backup.preferences.translationEnabled, true)
         XCTAssertEqual(backup.preferences.showMenuBarIcon, false)
         XCTAssertEqual(backup.preferences.audioDuckingLevel, 0.35)
+        XCTAssertEqual(backup.preferences.soundFeedbackVolume, 0.4)
         XCTAssertEqual(backup.preferences.indicatorTranscriptPreviewFontSizeOffset, 3)
         XCTAssertEqual(backup.preferences.indicatorStyle, "overlay")
         XCTAssertEqual(backup.preferences.indicatorTheme, "glass")
@@ -854,6 +856,7 @@ final class SettingsBackupExporterTests: XCTestCase {
             1
         )
         XCTAssertEqual(destination.userDefaults.bool(forKey: UserDefaultsKeys.showMenuBarIcon), false)
+        XCTAssertEqual(destination.userDefaults.double(forKey: UserDefaultsKeys.soundFeedbackVolume), 0.4, accuracy: 0.0001)
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.indicatorStyle), "overlay")
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.indicatorTheme), "glass")
         XCTAssertEqual(appliedIndicatorTheme, .glass)
