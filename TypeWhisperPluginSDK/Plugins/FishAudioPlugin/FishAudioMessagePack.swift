@@ -63,6 +63,8 @@ enum MessagePackError: Error, Equatable {
     case trailingBytes
     case tooLarge
     case invalidMapKey
+    /// Arrays and maps nest deeper than `MessagePack.maximumDepth`.
+    case tooDeep
 }
 
 enum MessagePack {
@@ -179,6 +181,11 @@ enum MessagePack {
 
     // MARK: Decoding
 
+    /// How deep arrays and maps may nest. Fish Audio's messages nest two or
+    /// three levels; the limit keeps a broken frame from recursing until the
+    /// stack runs out.
+    static let maximumDepth = 32
+
     /// Decodes one value that fills all of `data`. Integer map keys become
     /// strings.
     static func decode(_ data: Data) throws -> MessagePackValue {
@@ -191,6 +198,12 @@ enum MessagePack {
     private struct Reader {
         let bytes: [UInt8]
         var offset = 0
+        /// Arrays and maps the reader is inside of.
+        private var depth = 0
+
+        init(bytes: [UInt8]) {
+            self.bytes = bytes
+        }
 
         mutating func read() throws -> MessagePackValue {
             let type = try byte()
@@ -284,6 +297,8 @@ enum MessagePack {
             // Each element takes at least one byte, so a count beyond the data is
             // corrupt; checking first keeps a bad header from reserving memory.
             guard count <= bytes.count - offset else { throw MessagePackError.unexpectedEnd }
+            try enterContainer()
+            defer { depth -= 1 }
             var values: [MessagePackValue] = []
             values.reserveCapacity(count)
             for _ in 0..<count {
@@ -294,6 +309,8 @@ enum MessagePack {
 
         private mutating func map(count: Int) throws -> MessagePackValue {
             guard count <= (bytes.count - offset) / 2 else { throw MessagePackError.unexpectedEnd }
+            try enterContainer()
+            defer { depth -= 1 }
             var map: [String: MessagePackValue] = [:]
             for _ in 0..<count {
                 let key: String
@@ -306,6 +323,11 @@ enum MessagePack {
                 map[key] = try read()
             }
             return .map(map)
+        }
+
+        private mutating func enterContainer() throws {
+            guard depth < MessagePack.maximumDepth else { throw MessagePackError.tooDeep }
+            depth += 1
         }
     }
 }

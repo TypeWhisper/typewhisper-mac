@@ -12,6 +12,17 @@ enum FishAudioTranscriptionMode: String, CaseIterable, Sendable {
     case batch
 }
 
+enum FishAudioKeyStorageError: LocalizedError {
+    case hostUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .hostUnavailable:
+            "Fish Audio is not connected to TypeWhisper."
+        }
+    }
+}
+
 // MARK: - Plugin Entry Point
 
 @objc(FishAudioPlugin)
@@ -92,27 +103,29 @@ public final class FishAudioPlugin: NSObject,
         AnyView(FishAudioSettingsView(plugin: self))
     }
 
-    public func setApiKey(_ key: String) {
+    /// Stores `key` in the Keychain; throws when it could not, so the settings
+    /// show the error instead of a saved key.
+    func setApiKey(_ key: String) throws {
+        try storeApiKey(key)
+    }
+
+    /// Deletes the key; throws when the Keychain kept it.
+    func clearApiKey() throws {
+        try storeApiKey("")
+    }
+
+    private func storeApiKey(_ key: String) throws {
         guard let host else {
-            logger.error("Failed to save API key: host services not active")
-            return
+            logger.error("Failed to store API key: host services not active")
+            throw FishAudioKeyStorageError.hostUnavailable
         }
         do {
             try host.storeSecret(key: "api-key", value: key)
-            host.notifyCapabilitiesChanged()
         } catch {
             logger.error("Failed to store API key: \(error.localizedDescription, privacy: .public)")
+            throw error
         }
-    }
-
-    public func clearApiKey() {
-        guard let host else { return }
-        do {
-            try host.storeSecret(key: "api-key", value: "")
-            host.notifyCapabilitiesChanged()
-        } catch {
-            logger.error("Failed to delete API key: \(error.localizedDescription, privacy: .public)")
-        }
+        host.notifyCapabilitiesChanged()
     }
 
     /// Checks a key without transcribing anything, through the account's API
@@ -415,6 +428,7 @@ struct FishAudioAPIClient: Sendable {
 
     static let noCreditMessage = "Your Fish Audio account has no API credit left. Add credit at fish.audio."
     static let concurrencyLimitMessage = "Fish Audio's limit of parallel requests for your account is reached. Try again in a moment."
+    static let serviceBusyMessage = "Fish Audio is busy right now. Try again in a moment."
 
     let apiKey: String
     var retryDelays: [Duration] = Self.retryDelays
@@ -483,7 +497,7 @@ struct FishAudioAPIClient: Sendable {
             let request = Self.batchRequest(upload: upload, apiKey: apiKey, language: language, keyterms: keyterms)
             let (data, response) = try await PluginHTTPClient.data(
                 for: request,
-                resourceTimeout: PluginHTTPClient.resourceTimeout(forUploadOf: request.httpBody?.count ?? 0)
+                resourceTimeout: Self.uploadResourceTimeout(forUploadOf: request.httpBody?.count ?? 0)
             )
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw PluginTranscriptionError.networkError("No response from Fish Audio")
@@ -510,6 +524,16 @@ struct FishAudioAPIClient: Sendable {
 
     static func isRetryable(_ statusCode: Int) -> Bool {
         statusCode == 429 || (500...504).contains(statusCode)
+    }
+
+    /// The SDK sends an upload that timed out or lost its connection a second
+    /// time on its shared session, and Fish Audio may already have transcribed
+    /// and billed the first one. With a resource timeout above the shared
+    /// session's 600 s, every upload gets a session of its own, which does not
+    /// send it again. `PluginHTTPClient.dataSentOnce` does that directly, but
+    /// TypeWhisper 1.8.3 does not have it.
+    static func uploadResourceTimeout(forUploadOf byteCount: Int) -> TimeInterval {
+        max(PluginHTTPClient.resourceTimeout(forUploadOf: byteCount), 660)
     }
 
     static func parseTranscription(_ data: Data, fallbackLanguage: String?) throws -> PluginTranscriptionResult {
@@ -605,6 +629,8 @@ struct FishAudioSettingsView: View {
     @State private var showApiKey = false
     @State private var isValidating = false
     @State private var validationResult: Bool?
+    /// Why the Keychain did not take the last Save or Remove.
+    @State private var storageErrorMessage: String?
     @State private var transcriptionMode = FishAudioTranscriptionMode.live
     @State private var hasApiKey = false
     /// Changes with every Save and Remove, so a key check that finishes after
@@ -665,12 +691,7 @@ struct FishAudioSettingsView: View {
 
                 if hasApiKey {
                     Button(String(localized: "Remove", bundle: bundle)) {
-                        keyRequestId = UUID()
-                        apiKeyInput = ""
-                        validationResult = nil
-                        isValidating = false
-                        plugin.clearApiKey()
-                        hasApiKey = false
+                        removeApiKey()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -692,6 +713,16 @@ struct FishAudioSettingsView: View {
                     Text("Validating...", bundle: bundle)
                         .font(.caption)
                         .foregroundColor(.secondary)
+                }
+            } else if let storageErrorMessage {
+                HStack(spacing: 4) {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.red)
+                        .accessibilityHidden(true)
+                    Text(storageErrorMessage)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let result = validationResult {
                 HStack(spacing: 4) {
@@ -747,12 +778,29 @@ struct FishAudioSettingsView: View {
 
     // MARK: Actions
 
+    private func removeApiKey() {
+        keyRequestId = UUID()
+        isValidating = false
+        validationResult = nil
+        do {
+            try plugin.clearApiKey()
+        } catch {
+            // The Keychain still holds the key, so Remove stays for another try.
+            storageErrorMessage = error.localizedDescription
+            return
+        }
+        storageErrorMessage = nil
+        apiKeyInput = ""
+        hasApiKey = false
+    }
+
     private func validateAndSave() {
         let trimmed = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
         isValidating = true
         validationResult = nil
+        storageErrorMessage = nil
         let requestId = UUID()
         keyRequestId = requestId
 
@@ -771,8 +819,13 @@ struct FishAudioSettingsView: View {
                     validationResult = false
                     return
                 }
+                do {
+                    try plugin.setApiKey(trimmed)
+                } catch {
+                    storageErrorMessage = error.localizedDescription
+                    return
+                }
                 validationResult = isValid
-                plugin.setApiKey(trimmed)
                 hasApiKey = true
             }
         }

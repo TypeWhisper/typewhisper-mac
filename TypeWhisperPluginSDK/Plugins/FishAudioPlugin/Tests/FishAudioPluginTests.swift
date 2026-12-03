@@ -148,6 +148,31 @@ final class FishAudioPluginTests: XCTestCase {
         XCTAssertEqual(store.sessions[0].requestedRequests.count, 3)
     }
 
+    func testAnUploadThatLostItsConnectionIsNotSentAgain() async throws {
+        let plugin = try Self.plugin()
+        let configurations = ConfigurationRecorder()
+        let store = Self.store(
+            outcomes: [
+                .failure(URLError(.networkConnectionLost)),
+                .success(Data(#"{"text":"Billed twice.","language_code":"en"}"#.utf8),
+                         HTTPURLResponse(url: FishAudioAPIClient.batchURL, statusCode: 200, httpVersion: nil, headerFields: nil)!),
+            ],
+            configurations: configurations
+        )
+
+        do {
+            _ = try await plugin.transcribe(audio: Self.audio(), language: "en", translate: false, prompt: nil)
+            XCTFail("expected the lost connection")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .networkConnectionLost)
+        }
+
+        // Fish Audio may have transcribed and billed the first upload already.
+        XCTAssertEqual(store.sessions[0].requestedRequests.count, 1)
+        // A session of its own, which the SDK does not send an upload on twice.
+        XCTAssertGreaterThan(try XCTUnwrap(configurations.values.first).timeoutIntervalForResource, 600)
+    }
+
     func testErrorsNameTheCause() async throws {
         let plugin = try Self.plugin()
         _ = Self.store(answers: [
@@ -336,6 +361,8 @@ final class FishAudioPluginTests: XCTestCase {
             FakeFishAudioSocket(refusal: FishAudioUpgradeRefusal(statusCode: 402, errorCode: "insufficient_balance")),
             FakeFishAudioSocket(refusal: FishAudioUpgradeRefusal(statusCode: 401, errorCode: nil)),
             FakeFishAudioSocket(refusal: FishAudioUpgradeRefusal(statusCode: 429, errorCode: nil)),
+            // Only a refusal at capacity carries a request ID.
+            FakeFishAudioSocket(refusal: FishAudioUpgradeRefusal(statusCode: 429, errorCode: nil, requestId: "req_1")),
         ])
 
         do {
@@ -354,6 +381,31 @@ final class FishAudioPluginTests: XCTestCase {
         } catch PluginTranscriptionError.apiError(let message) {
             XCTAssertEqual(message, FishAudioAPIClient.concurrencyLimitMessage)
         }
+        do {
+            _ = try await plugin.createLiveTranscriptionSession(language: "en", translate: false, prompt: nil, onProgress: { _ in true })
+            XCTFail("expected a busy service")
+        } catch PluginTranscriptionError.apiError(let message) {
+            XCTAssertEqual(message, FishAudioAPIClient.serviceBusyMessage)
+        }
+    }
+
+    func testAnUnreadableLiveMessageEndsTheSession() async throws {
+        // 0xC1 is not a MessagePack type; the frame may have held a committed turn.
+        let socket = FakeFishAudioSocket(
+            answers: ["audio_done": Self.finishedTurn("Draft only.", language: "en")],
+            audioFrames: [Data([0xC1])]
+        )
+        let plugin = try Self.plugin(sockets: [socket])
+
+        let session = try await plugin.createLiveTranscriptionSession(language: "en", translate: false, prompt: nil, onProgress: { _ in true })
+        try await session.appendAudio(samples: [Float](repeating: 0.1, count: 1_600))
+        do {
+            _ = try await session.finish()
+            XCTFail("expected the session to fail")
+        } catch PluginTranscriptionError.apiError(let message) {
+            XCTAssertEqual(message, "Fish Audio sent a live message TypeWhisper could not read")
+        }
+        XCTAssertTrue(socket.isClosed)
     }
 
     func testRecoverableErrorsKeepTheSessionAndOthersEndIt() async throws {
@@ -435,19 +487,31 @@ final class FishAudioPluginTests: XCTestCase {
     }
 
     private static func store(answers: [(Int, String)]) -> PluginHTTPClientSessionStore {
+        store(outcomes: answers.map { status, body in
+            .success(
+                Data(body.utf8),
+                HTTPURLResponse(
+                    url: FishAudioAPIClient.batchURL,
+                    statusCode: status,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+            )
+        })
+    }
+
+    /// One mock session answers every request in turn, also when an upload
+    /// runs on a session of its own. `configurations` records the session
+    /// configuration of each request.
+    private static func store(
+        outcomes: [PluginHTTPClientTestOutcome],
+        configurations: ConfigurationRecorder? = nil
+    ) -> PluginHTTPClientSessionStore {
         let store = PluginHTTPClientSessionStore()
-        PluginHTTPClientTestHarness.configure { _ in
-            store.makeSession(outcomes: answers.map { status, body in
-                .success(
-                    Data(body.utf8),
-                    HTTPURLResponse(
-                        url: FishAudioAPIClient.batchURL,
-                        statusCode: status,
-                        httpVersion: nil,
-                        headerFields: ["Content-Type": "application/json"]
-                    )!
-                )
-            })
+        let session = store.makeSession(outcomes: outcomes)
+        PluginHTTPClientTestHarness.configure { configuration in
+            configurations?.append(configuration)
+            return session
         }
         return store
     }
@@ -488,12 +552,12 @@ final class FishAudioPluginTests: XCTestCase {
 
 /// Plays Fish Audio's realtime API: answers `config` with `session_started`
 /// (unless told otherwise), each sent message type with scripted messages, and
-/// each audio message with the next scripted message.
+/// each audio message with the next scripted message, then the next raw frame.
 private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendable {
     private struct State {
         var sent: [MessagePackValue] = []
         var answers: [String: [MessagePackValue]]
-        var audioAnswers: [MessagePackValue]
+        var audioAnswers: [Data]
         var isClosed = false
     }
 
@@ -506,6 +570,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
     init(
         answers: [String: [MessagePackValue]] = [:],
         audioAnswers: [MessagePackValue] = [],
+        audioFrames: [Data] = [],
         startsSession: Bool = true,
         closesOnAudioDone: Bool = false,
         refusal: FishAudioUpgradeRefusal? = nil
@@ -514,7 +579,8 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         if startsSession, answers["config"] == nil {
             answers["config"] = [["type": "session_started", "session_id": "s_1", "config": ["model": "transcribe-stream-2"]]]
         }
-        state = OSAllocatedUnfairLock(initialState: State(answers: answers, audioAnswers: audioAnswers))
+        let audioReplies = audioAnswers.map { try! MessagePack.encode($0) } + audioFrames
+        state = OSAllocatedUnfairLock(initialState: State(answers: answers, audioAnswers: audioReplies))
         self.refusal = refusal
         self.closesOnAudioDone = closesOnAudioDone
         (stream, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
@@ -530,17 +596,17 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         if let refusal { throw refusal }
         let message = try MessagePack.decode(data)
         let type = message["type"]?.stringValue ?? ""
-        let replies = state.withLock { state -> [MessagePackValue] in
+        let replies = try state.withLock { state -> [Data] in
             state.sent.append(message)
             if type == "audio" {
                 return state.audioAnswers.isEmpty ? [] : [state.audioAnswers.removeFirst()]
             }
             let replies = state.answers[type] ?? []
             state.answers[type] = nil
-            return replies
+            return try replies.map { try MessagePack.encode($0) }
         }
         for reply in replies {
-            continuation.yield(try MessagePack.encode(reply))
+            continuation.yield(reply)
         }
         if type == "audio_done", closesOnAudioDone {
             continuation.finish(throwing: URLError(.networkConnectionLost))
@@ -580,6 +646,17 @@ private final class LiveProgressRecorder: @unchecked Sendable {
 
     func append(_ value: String) {
         lock.withLock { storage.append(value) }
+    }
+}
+
+private final class ConfigurationRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [URLSessionConfiguration] = []
+
+    var values: [URLSessionConfiguration] { lock.withLock { storage } }
+
+    func append(_ configuration: URLSessionConfiguration) {
+        lock.withLock { storage.append(configuration) }
     }
 }
 

@@ -102,4 +102,20 @@ final class FishAudioMessagePackTests: XCTestCase {
             XCTAssertEqual($0 as? MessagePackError, .invalidMapKey)
         }
     }
+
+    func testRefusesContainersNestedDeeperThanTheLimit() throws {
+        // Arrays of one element, each holding the next, around a nil.
+        func nested(_ depth: Int) -> Data {
+            Data(Array(repeating: UInt8(0x91), count: depth) + [0xC0])
+        }
+
+        XCTAssertNoThrow(try MessagePack.decode(nested(MessagePack.maximumDepth)))
+        XCTAssertThrowsError(try MessagePack.decode(nested(MessagePack.maximumDepth + 1))) {
+            XCTAssertEqual($0 as? MessagePackError, .tooDeep)
+        }
+        // Deep enough to overflow the stack without the limit.
+        XCTAssertThrowsError(try MessagePack.decode(nested(1_000_000))) {
+            XCTAssertEqual($0 as? MessagePackError, .tooDeep)
+        }
+    }
 }

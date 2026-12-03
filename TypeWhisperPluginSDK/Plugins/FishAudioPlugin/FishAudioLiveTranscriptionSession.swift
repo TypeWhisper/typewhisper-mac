@@ -12,11 +12,15 @@ protocol FishAudioLiveSocket: Sendable {
 
 /// Fish Audio answered the WebSocket upgrade with an HTTP error instead of
 /// opening the session: 401 for a wrong key, 402 without API credit, 429 at the
-/// account's limit of parallel sessions.
+/// account's limit of parallel sessions or when the service is at capacity.
 struct FishAudioUpgradeRefusal: Error, Equatable {
     let statusCode: Int
     /// The `X-Fish-Error-Code` header, such as `insufficient_balance`.
     let errorCode: String?
+    /// The `x-request-id` header. Fish Audio assigns one only once the account
+    /// passed its checks, so a 429 with it means the service is at capacity and
+    /// a 429 without it the account's limit of parallel sessions.
+    var requestId: String? = nil
 }
 
 /// Fish Audio refused the session settings (`invalid_config`).
@@ -74,7 +78,8 @@ final class URLSessionFishAudioLiveSocket: FishAudioLiveSocket, @unchecked Senda
         }
         return FishAudioUpgradeRefusal(
             statusCode: response.statusCode,
-            errorCode: response.value(forHTTPHeaderField: "X-Fish-Error-Code")
+            errorCode: response.value(forHTTPHeaderField: "X-Fish-Error-Code"),
+            requestId: response.value(forHTTPHeaderField: "x-request-id")
         )
     }
 }
@@ -240,6 +245,11 @@ actor FishAudioLiveTranscriptionSession: LiveTranscriptionSession {
             if Task.isCancelled { throw CancellationError() }
             throw failure ?? PluginTranscriptionError.networkError("Fish Audio live session did not start")
         }
+        // The session may have failed between `session_started` and this check.
+        if let failure {
+            close()
+            throw failure
+        }
     }
 
     /// Sends buffered audio in 100 ms messages; `flush` also sends the rest.
@@ -293,10 +303,19 @@ actor FishAudioLiveTranscriptionSession: LiveTranscriptionSession {
     }
 
     func handle(_ data: Data) {
-        guard let message = try? MessagePack.decode(data),
-              let type = message["type"]?.stringValue else {
+        let message: MessagePackValue
+        do {
+            message = try MessagePack.decode(data)
+        } catch {
+            // A lost `committed` would leave its draft as the final text, so an
+            // unreadable frame ends the session and TypeWhisper transcribes the
+            // whole recording instead.
+            Self.logger.error("Unreadable live message: \(String(describing: error), privacy: .public)")
+            fail(PluginTranscriptionError.apiError("Fish Audio sent a live message TypeWhisper could not read"))
+            close()
             return
         }
+        guard let type = message["type"]?.stringValue else { return }
 
         switch type {
         case "session_started":
@@ -375,6 +394,8 @@ actor FishAudioLiveTranscriptionSession: LiveTranscriptionSession {
             return PluginTranscriptionError.invalidApiKey
         case 402:
             return PluginTranscriptionError.apiError(FishAudioAPIClient.noCreditMessage)
+        case 429 where refusal.requestId?.isEmpty == false:
+            return PluginTranscriptionError.apiError(FishAudioAPIClient.serviceBusyMessage)
         case 429:
             return PluginTranscriptionError.apiError(FishAudioAPIClient.concurrencyLimitMessage)
         default:
