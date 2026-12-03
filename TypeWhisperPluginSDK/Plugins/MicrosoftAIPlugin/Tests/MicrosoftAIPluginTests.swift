@@ -21,16 +21,29 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertFalse(plugin.supportsStreaming)
         XCTAssertFalse(plugin.supportsTranslation)
         XCTAssertEqual(plugin.selectedModelId, MicrosoftAIPlugin.defaultModelId)
+        XCTAssertEqual(MicrosoftAIPlugin.defaultModelId, "MAI-Transcribe-2.5")
         XCTAssertEqual(plugin.transcriptionModels.map(\.id), [
             MicrosoftAIPlugin.defaultModelId,
+            MicrosoftAIPlugin.previousModelId,
             MicrosoftAIPlugin.legacyModelId,
         ])
-        XCTAssertEqual(plugin.transcriptionModels.map(\.languageCount), [60, 43])
-        XCTAssertEqual(plugin.supportedLanguages.count, 60)
+        XCTAssertEqual(plugin.transcriptionModels.map(\.displayName), [
+            "MAI Transcribe 2.5",
+            "MAI Transcribe 2",
+            "MAI Transcribe 1.5",
+        ])
+        XCTAssertEqual(plugin.transcriptionModels.map(\.languageCount), [65, 60, 43])
+        XCTAssertEqual(plugin.supportedLanguages.count, 65)
         XCTAssertTrue(plugin.supportedLanguages.contains("de"))
         XCTAssertTrue(plugin.supportedLanguages.contains("nl"))
         XCTAssertTrue(plugin.supportedLanguages.contains("yue"))
+        XCTAssertTrue(plugin.supportedLanguages.contains("cy"))
+        XCTAssertTrue(plugin.supportedLanguages.contains("sr"))
         XCTAssertFalse(plugin.supportedLanguages.contains("ka"))
+
+        plugin.selectModel(MicrosoftAIPlugin.previousModelId)
+        XCTAssertEqual(plugin.supportedLanguages.count, 60)
+        XCTAssertFalse(plugin.supportedLanguages.contains("cy"))
         XCTAssertEqual(plugin.dictionaryTermsBudget.maxTerms, 500)
     }
 
@@ -58,8 +71,8 @@ final class MicrosoftAIPluginTests: XCTestCase {
     }
 
     func testRegionalEndpointAvailabilityIdentifiesUnsupportedRegions() throws {
-        let westEurope = try XCTUnwrap(
-            MicrosoftAIEndpoint.normalize("https://westeurope.api.cognitive.microsoft.com")
+        let franceCentral = try XCTUnwrap(
+            MicrosoftAIEndpoint.normalize("https://francecentral.api.cognitive.microsoft.com")
         )
         let northEurope = try XCTUnwrap(
             MicrosoftAIEndpoint.normalize("https://northeurope.api.cognitive.microsoft.com")
@@ -68,16 +81,26 @@ final class MicrosoftAIPluginTests: XCTestCase {
             MicrosoftAIEndpoint.normalize("https://speech-demo.cognitiveservices.azure.com")
         )
 
-        XCTAssertEqual(MicrosoftAIEndpoint.regionalEndpointRegion(from: westEurope), "westeurope")
-        XCTAssertEqual(MicrosoftAIEndpoint.unsupportedMAIRegion(from: westEurope), "westeurope")
+        XCTAssertEqual(MicrosoftAIEndpoint.regionalEndpointRegion(from: franceCentral), "francecentral")
+        XCTAssertEqual(MicrosoftAIEndpoint.unsupportedMAIRegion(from: franceCentral), "francecentral")
         XCTAssertNil(MicrosoftAIEndpoint.unsupportedMAIRegion(from: northEurope))
-        for region in ["centralindia", "westus2"] {
+        for region in ["centralindia", "centralus", "swedencentral", "westeurope", "westus2"] {
             let endpoint = try XCTUnwrap(
                 MicrosoftAIEndpoint.normalize("https://\(region).api.cognitive.microsoft.com")
             )
             XCTAssertNil(MicrosoftAIEndpoint.unsupportedMAIRegion(from: endpoint), region)
         }
         XCTAssertNil(MicrosoftAIEndpoint.regionalEndpointRegion(from: resourceEndpoint))
+    }
+
+    func testSavedMAITranscribe2StaysSelected() throws {
+        let host = try PluginTestHostServices(defaults: ["selectedModel": "MAI-Transcribe-2"])
+        let plugin = MicrosoftAIPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.selectedModelId, MicrosoftAIPlugin.previousModelId)
+        XCTAssertTrue(plugin.selectedModelSupportsDiarization)
+        XCTAssertEqual(plugin.supportedLanguages.count, 60)
     }
 
     func testConnectionAndSettingsPersist() throws {
@@ -269,7 +292,7 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertTrue(body.contains("name=\"definition\""))
         XCTAssertTrue(body.contains("name=\"audio\"; filename=\"audio.flac\"\r\nContent-Type: audio/flac\r\n\r\nfLaC"))
         XCTAssertFalse(body.contains("RIFF"))
-        XCTAssertTrue(body.contains("\"model\":\"MAI-Transcribe-2\""))
+        XCTAssertTrue(body.contains("\"model\":\"MAI-Transcribe-2.5\""))
         XCTAssertTrue(body.contains("\"modelOptions\""))
         XCTAssertTrue(body.contains("\"transcribeStyle\":\"verbatim\""))
         XCTAssertTrue(body.contains("\"timestamps\":\"segment\""))
@@ -338,7 +361,7 @@ final class MicrosoftAIPluginTests: XCTestCase {
             decoding: try XCTUnwrap(store.sessions.first?.requestedRequests.first?.httpBody),
             as: UTF8.self
         )
-        XCTAssertTrue(body.contains("\"model\":\"MAI-Transcribe-2\""))
+        XCTAssertTrue(body.contains("\"model\":\"MAI-Transcribe-2.5\""))
         XCTAssertTrue(body.contains("\"modelOptions\""))
         XCTAssertTrue(body.contains("\"transcribeStyle\":\"clean\""))
         XCTAssertTrue(body.contains("\"timestamps\":\"segment\""))
@@ -386,6 +409,7 @@ final class MicrosoftAIPluginTests: XCTestCase {
         let refreshed = await plugin.refreshModelCatalog()
         XCTAssertTrue(refreshed)
         XCTAssertEqual(plugin.transcriptionModels.map(\.id), [
+            "MAI-Transcribe-2.5",
             "MAI-Transcribe-2",
             "mai-transcribe-2-preview",
             "MAI-Transcribe-1.5",
@@ -414,6 +438,7 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertFalse(refreshed)
         XCTAssertEqual(plugin.transcriptionModels.map(\.id), [
             MicrosoftAIPlugin.defaultModelId,
+            MicrosoftAIPlugin.previousModelId,
             MicrosoftAIPlugin.legacyModelId,
         ])
     }
@@ -453,7 +478,7 @@ final class MicrosoftAIPluginTests: XCTestCase {
 
     func testUnsupportedRegionalEndpointReturnsActionableError() async throws {
         let host = try PluginTestHostServices(
-            defaults: ["endpoint": "https://westeurope.api.cognitive.microsoft.com"],
+            defaults: ["endpoint": "https://francecentral.api.cognitive.microsoft.com"],
             secrets: ["api-key": "azure-key"]
         )
         let plugin = MicrosoftAIPlugin()
@@ -483,8 +508,8 @@ final class MicrosoftAIPluginTests: XCTestCase {
             )
             XCTFail("Expected unsupported Azure region to fail")
         } catch PluginTranscriptionError.apiError(let message) {
+            XCTAssertTrue(message.contains("francecentral"))
             XCTAssertTrue(message.contains("westeurope"))
-            XCTAssertTrue(message.contains("northeurope"))
             XCTAssertFalse(message.contains("azure-key"))
         }
     }
