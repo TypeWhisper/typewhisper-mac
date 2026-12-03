@@ -17,9 +17,12 @@ final class ParakeetCtcLogProbabilitiesTests: XCTestCase {
         for layout in layouts {
             let logits = try MLMultiArray(shape: layout.shape.map { NSNumber(value: $0) }, dataType: layout.dataType)
             func key(_ frame: Int, _ token: Int) -> [NSNumber] { layout.index(frame, token).map { NSNumber(value: $0) } }
+            // The best token moves with the frame, so a wrong frame index or stride changes the result.
             for frame in 0..<frames {
                 for token in 0..<tokens {
-                    logits[key(frame, token)] = NSNumber(value: Float(token) * 0.5 - Float(frame % 7) * 0.25)
+                    logits[key(frame, token)] = NSNumber(
+                        value: Float((token + frame) % tokens) * 0.5 + Float(frame % 3) * 0.125 * Float(token)
+                    )
                 }
             }
 
@@ -35,6 +38,7 @@ final class ParakeetCtcLogProbabilitiesTests: XCTestCase {
                 blankId: tokens - 1
             )
             XCTAssertEqual(covering, 43)
+            XCTAssertEqual(Set(expected.prefix(tokens)).count, tokens)
             XCTAssertEqual(result.logProbs, expected, "\(layout.shape)")
             XCTAssertEqual(result.frameDuration, Double(sampleCount) / Double(covering) / 16_000)
         }
