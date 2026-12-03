@@ -453,6 +453,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "FishAudioPlugin",
+            dependencies: ["TypeWhisperPluginSDK"],
+            path: "Plugins/FishAudioPlugin",
+            exclude: ["Tests"],
+            resources: [
+                .process("Localizable.xcstrings"),
+                .process("manifest.json"),
+            ]
+        ),
+        .target(
             name: "SmallestAIPlugin",
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/SmallestAIPlugin",
@@ -866,6 +876,15 @@ let package = Package(
                 "ZoomPlugin",
             ],
             path: "Plugins/ZoomPlugin/Tests"
+        ),
+        .testTarget(
+            name: "FishAudioPluginTests",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+                "TypeWhisperPluginSDKTesting",
+                "FishAudioPlugin",
+            ],
+            path: "Plugins/FishAudioPlugin/Tests"
         ),
         .testTarget(
             name: "SmallestAIPluginTests",
