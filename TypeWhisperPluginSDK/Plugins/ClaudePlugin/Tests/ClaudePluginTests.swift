@@ -1234,6 +1234,73 @@ final class ClaudePluginTests: XCTestCase {
         XCTAssertTrue(message.contains("refusal fallback"), message)
     }
 
+    // MARK: - Keys without a workspace
+
+    /// Anthropic's answer to an organization-scoped key (`sk-ant-usr-…`), checked live on 2026-12-03.
+    private static let keyWithoutWorkspaceBody = Data(#"""
+    {"type":"error","error":{"type":"invalid_request_error","message":"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace."}}
+    """#.utf8)
+    private static let keyWithoutWorkspaceHint =
+        "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default."
+
+    func testKeyWithoutWorkspaceExplainsWhichKeyToCreate() async throws {
+        let error = try await Self.processError(outcomes: [
+            .success(
+                Self.keyWithoutWorkspaceBody,
+                Self.httpResponse(url: Self.messagesURL, statusCode: 400, headers: ["request-id": "req_workspace"])
+            ),
+        ])
+        let message = Self.apiErrorMessage(error)
+        XCTAssertTrue(message.hasPrefix(Self.keyWithoutWorkspaceHint), message)
+        XCTAssertFalse(message.contains("Check the selected model"), message)
+        XCTAssertTrue(message.contains("[HTTP 400 invalid_request_error · model claude-sonnet-4-6 · cache 5m · request req_workspace]"), message)
+    }
+
+    func testKeyWithoutWorkspaceIsNamedWhenTheKeyIsSaved() async throws {
+        let host = try PluginTestHostServices()
+        let plugin = ClaudePlugin()
+        plugin.activate(host: host)
+        plugin.setApiKey("sk-ant-usr-key")
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(Self.keyWithoutWorkspaceBody, Self.httpResponse(url: Self.modelsURL, statusCode: 400)),
+            ])
+        }
+
+        let isValid = await plugin.validateApiKey("sk-ant-usr-key")
+        XCTAssertFalse(isValid)
+        let failure = try XCTUnwrap(plugin.lastModelRefreshFailure)
+        XCTAssertEqual(failure.statusCode, 400)
+        XCTAssertTrue(failure.message.hasPrefix(Self.keyWithoutWorkspaceHint), failure.message)
+    }
+
+    func testOnlyTheMissingWorkspaceBadRequestGetsTheWorkspaceHint() {
+        let response = Self.httpResponse(url: Self.messagesURL, statusCode: 400)
+        let detected = ClaudePlugin.describeHTTPFailure(
+            statusCode: 400,
+            data: Self.errorBody(type: "invalid_request_error", message: "Missing required header: Anthropic-Workspace-Id"),
+            response: response,
+            context: nil
+        )
+        XCTAssertTrue(detected.hasPrefix(Self.keyWithoutWorkspaceHint), detected)
+
+        let notDetected: [(statusCode: Int, body: Data)] = [
+            (400, Self.errorBody(type: "invalid_request_error", message: "max_tokens: 200000 > 128000, which is the maximum allowed number of output tokens for claude-opus-5-5")),
+            (400, Self.errorBody(type: "authentication_error", message: "This API key is not scoped to a workspace.")),
+            (403, Self.errorBody(type: "invalid_request_error", message: "This API key is not scoped to a workspace.")),
+        ]
+        for (statusCode, body) in notDetected {
+            let message = ClaudePlugin.describeHTTPFailure(
+                statusCode: statusCode,
+                data: body,
+                response: Self.httpResponse(url: Self.messagesURL, statusCode: statusCode),
+                context: nil
+            )
+            XCTAssertFalse(message.contains(Self.keyWithoutWorkspaceHint), message)
+        }
+    }
+
     // MARK: - Usage reporting
 
     func testProcessReportsTheUsageIncludingPromptCacheTokens() async throws {
