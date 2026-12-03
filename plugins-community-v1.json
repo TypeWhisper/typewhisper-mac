@@ -4537,6 +4537,14 @@
       "detailsURL": "https://www.typewhisper.com/addons/microsoft-ai/",
       "releases": [
         {
+          "version": "1.2.0",
+          "minHostVersion": "1.8.3",
+          "sdkCompatibilityVersion": "v1",
+          "size": 346416,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-microsoft-ai-v1.2.0/MicrosoftAIPlugin.zip",
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.1.0",
           "minHostVersion": "1.8.3",
           "sdkCompatibilityVersion": "v1",
