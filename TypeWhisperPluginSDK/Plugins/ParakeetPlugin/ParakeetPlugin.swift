@@ -701,11 +701,42 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         return { samples in
             // Empty terms still run mel + encoder inference, without configuring
             // vocabulary, rescoring synthetic text, or downloading any assets.
-            _ = try await spotter.spotKeywordsWithLogProbs(
-                audioSamples: samples,
-                customVocabulary: CustomVocabularyContext(terms: [])
+            _ = try await spotKeywords(
+                in: samples,
+                spotter: spotter,
+                models: models,
+                vocabulary: CustomVocabularyContext(terms: [])
             )
         }
+    }
+
+    /// Spots the vocabulary's terms in the audio. FluidAudio 0.17.5's spotter spends most of its
+    /// time converting the CTC output (see `ParakeetCtcLogProbabilities`), so the plugin computes
+    /// the log-probabilities itself when it can read `models`, and FluidAudio scores the terms.
+    static func spotKeywords(
+        in audioSamples: [Float],
+        spotter: CtcKeywordSpotter,
+        models: CtcModels?,
+        vocabulary: CustomVocabularyContext
+    ) async throws -> CtcKeywordSpotter.SpotKeywordsResult {
+        guard let models, ParakeetCtcLogProbabilities.supports(models) else {
+            return try await spotter.spotKeywordsWithLogProbs(
+                audioSamples: audioSamples,
+                customVocabulary: vocabulary,
+                minScore: nil
+            )
+        }
+        let result = try await ParakeetCtcLogProbabilities.compute(
+            for: audioSamples,
+            models: models,
+            blankId: spotter.blankId
+        )
+        return spotter.spotKeywordsFromLogProbs(
+            logProbs: result.logProbs,
+            frameDuration: result.frameDuration,
+            customVocabulary: vocabulary,
+            minScore: nil
+        )
     }
 
     static func sourceProgress(
@@ -1088,13 +1119,11 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         else {
             return nil
         }
+        // The spotter was made from these models; they are only replaced after it is cleared.
+        let models = ctcModels
         return KeywordSpotting(
             task: Task {
-                try await spotter.spotKeywordsWithLogProbs(
-                    audioSamples: audioSamples,
-                    customVocabulary: vocab,
-                    minScore: nil
-                )
+                try await Self.spotKeywords(in: audioSamples, spotter: spotter, models: models, vocabulary: vocab)
             },
             rescorer: rescorer,
             vocabulary: vocab,
