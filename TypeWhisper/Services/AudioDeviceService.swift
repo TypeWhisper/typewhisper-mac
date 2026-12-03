@@ -2021,12 +2021,13 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         systemDefaultInputDeviceID = deviceID
     }
 
-    private func handleDeviceChange() {
+    /// Reads the device list again. Marks are filtered against the fresh list before they're
+    /// applied, so a mark dropped here doesn't reach the published devices.
+    func handleDeviceChange() {
         let oldDevices = inputDevices
-        let newDevices = applyCompatibilityCache(to: listInputDevices())
-        inputDevices = newDevices
+        let listedDevices = listInputDevices()
         compatibilityCache = compatibilityCache.filter { uid, compatibility in
-            guard let newDevice = newDevices.first(where: { $0.uid == uid }) else { return false }
+            guard let newDevice = listedDevices.first(where: { $0.uid == uid }) else { return false }
             // A device listed under a new ID was set up again (reconnected, or `coreaudiod`
             // restarted), so a failure recorded under its old ID no longer applies (#2094).
             if case .incompatible = compatibility,
@@ -2036,7 +2037,8 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             }
             return true
         }
-        inputDevices = applyCompatibilityCache(to: newDevices)
+        let newDevices = applyCompatibilityCache(to: listedDevices)
+        inputDevices = newDevices
         refreshInputDevicePriorityNames()
 
         if let uid = selectedDeviceUID,

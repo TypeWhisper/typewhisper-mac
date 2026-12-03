@@ -1934,6 +1934,39 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
     }
 
+    func testDeviceListedUnderNewIDLosesItsNotCompatibleMark() {
+        let oldDeviceID = AudioDeviceID(404)
+        let newDeviceID = AudioDeviceID(140)
+        var listedDevices = [AudioInputDevice(deviceID: oldDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    oldDeviceID: kAudioDeviceTransportTypeUSB,
+                    newDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.markRecordingInputSelectionCompatibility(
+            .incompatible(.engineStartFailed),
+            selection: service.resolvedRecordingInputSelection()
+        )
+        XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+
+        // Replugged: the device list shows the microphone under a new ID, without a restart.
+        listedDevices[0] = AudioInputDevice(deviceID: newDeviceID, name: "Wave XLR", uid: "wave-xlr")
+        service.handleDeviceChange()
+
+        XCTAssertEqual(service.inputDevices.first?.deviceID, newDeviceID)
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+    }
+
     func testResolvedRecordingInputSelectionAllowsAnyNonBuiltInTransportAsClamshellFallback() {
         struct Scenario {
             let name: String
