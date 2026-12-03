@@ -487,6 +487,36 @@ final class VercelAIGatewayPluginTests: XCTestCase {
         XCTAssertEqual(body["mediaType"] as? String, "audio/mp4")
     }
 
+    func testTranscribeRemovesFishAudioSpeakerTagsAndCues() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "vck_test"])
+        let plugin = VercelAIGatewayPlugin()
+        plugin.activate(host: host)
+        plugin.selectModel("fish-audio/transcribe-2-pro")
+
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(
+                        #"{"text":"<|speaker:0|>Ich tippe [typing sound] gerade ［笑］  etwas\n【Stimme aus dem Lautsprecher】 ab.","segments":[{"text":"<|speaker:0|>Ich tippe [typing sound] gerade","startSecond":0.0,"endSecond":1.5},{"text":"[composed]","startSecond":1.5,"endSecond":2.0},{"text":"etwas ab.","startSecond":2.0,"endSecond":3.0}],"warnings":[]}"#.utf8
+                    ),
+                    Self.httpResponse(url: "https://ai-gateway.vercel.sh/v4/ai/transcription-model", statusCode: 200)
+                ),
+            ])
+        }
+
+        let result = try await plugin.transcribe(audio: Self.audio(), language: nil, translate: false, prompt: nil)
+
+        XCTAssertEqual(result.text, "Ich tippe gerade etwas ab.")
+        XCTAssertEqual(result.segments.map(\.text), ["Ich tippe gerade", "etwas ab."])
+        XCTAssertEqual(result.segments.map(\.start), [0.0, 2.0])
+        let otherModel = VercelAIGatewayPlugin.removingFishAudioTags(
+            from: PluginTranscriptionResult(text: "<|speaker:0|>[Music] hello"),
+            modelId: "openai/whisper-1"
+        )
+        XCTAssertEqual(otherModel.text, "<|speaker:0|>[Music] hello")
+    }
+
     func testTranscribeRetriesWithWavWhenM4AIsRejected() async throws {
         let host = try PluginTestHostServices(
             defaults: ["selectedModel": "openai/whisper-1"],
