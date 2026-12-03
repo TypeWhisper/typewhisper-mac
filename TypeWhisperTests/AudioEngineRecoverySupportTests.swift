@@ -1967,6 +1967,53 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
     }
 
+    @MainActor
+    func testMicrophoneTestStartsAgainOnceDevicesReturnAfterCoreAudioRestart() async {
+        let staleDeviceID = AudioDeviceID(405)
+        let currentDeviceID = AudioDeviceID(141)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewStarts = 0
+        service.startPreviewOverride = { _ in
+            guard !listedDevices.isEmpty else { throw NSError(domain: "test.coreaudio", code: -10851) }
+            previewStarts += 1
+        }
+        service.startPreview()
+        XCTAssertTrue(service.isPreviewActive)
+
+        // Right after the restart CoreAudio lists no devices yet.
+        listedDevices = []
+        service.handleAudioServiceRestart()
+        XCTAssertFalse(service.isPreviewActive)
+
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        for _ in 0..<200 where !service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(previewStarts, 2)
+        XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
+    }
+
     func testResolvedRecordingInputSelectionAllowsAnyNonBuiltInTransportAsClamshellFallback() {
         struct Scenario {
             let name: String

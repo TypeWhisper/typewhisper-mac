@@ -333,7 +333,9 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     private var audioServiceRestartRefreshTask: Task<Void, Never>?
     /// CoreAudio can list no devices for a few seconds after a restart, so the list is read
     /// once more after this delay in case no device change notification follows.
-    private static let audioServiceRestartSettleDelay: Duration = .seconds(3)
+    var audioServiceRestartSettleDelay: Duration = .seconds(3)
+    /// Set when the microphone test was running at a restart but couldn't start again yet.
+    private var resumesPreviewAfterAudioServiceRestart = false
     private let previewLock = NSLock()
     private let previewRecoveryQueue = DispatchQueue(label: "com.typewhisper.preview-recovery", qos: .userInitiated)
     private let previewRecoveryCoordinator = AudioEngineRecoveryCoordinator()
@@ -906,6 +908,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     }
 
     func stopPreview() {
+        resumesPreviewAfterAudioServiceRestart = false
         previewRecoveryCoordinator.transitionToIdle()
         removePreviewConfigurationObserver()
         let engine: AVAudioEngine? = previewLock.withLock {
@@ -1998,18 +2001,28 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         }
         handleDeviceChange()
         handleDefaultInputDeviceChange()
+        let resumesPreview = isPreviewActive || resumesPreviewAfterAudioServiceRestart
         if isPreviewActive {
             stopPreview()
+        }
+        if resumesPreview {
             startPreview()
+            // Fails while CoreAudio still lists no devices, so it's tried again after the delay.
+            resumesPreviewAfterAudioServiceRestart = !isPreviewActive
         }
         audioServiceRestartSubject.send()
 
         audioServiceRestartRefreshTask?.cancel()
         audioServiceRestartRefreshTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.audioServiceRestartSettleDelay)
+            guard let delay = self?.audioServiceRestartSettleDelay else { return }
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             self.handleDeviceChange()
             self.handleDefaultInputDeviceChange()
+            if self.resumesPreviewAfterAudioServiceRestart {
+                self.resumesPreviewAfterAudioServiceRestart = false
+                self.startPreview()
+            }
         }
     }
 
