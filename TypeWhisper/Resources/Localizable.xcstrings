@@ -30360,24 +30360,24 @@
         }
       }
     },
-    "For short dictations, the matched workflow still controls output and actions, but the AI enhancement step is skipped. Values are limited to 0-10 words; 0 disables the skip." : {
+    "For short dictations, the matched workflow still controls output and actions, but the AI enhancement step is skipped. Values are limited to 0-50 words; 0 disables the skip." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En los dictados cortos, el flujo de trabajo detectado sigue controlando la salida y las acciones, pero se omite el paso de mejora con IA. Los valores se limitan a 0-10 palabras; 0 desactiva la omisión."
+            "value" : "En los dictados cortos, el flujo de trabajo detectado sigue controlando la salida y las acciones, pero se omite el paso de mejora con IA. Los valores se limitan a 0-50 palabras; 0 desactiva la omisión."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短い音声入力の場合、一致したワークフローが出力とアクションを制御しますが、AIによる強化ステップはスキップされます。値の範囲は0〜10語で、0に設定するとスキップが無効になります。"
+            "value" : "短い音声入力の場合、一致したワークフローが出力とアクションを制御しますが、AIによる強化ステップはスキップされます。値の範囲は0〜50語で、0に設定するとスキップが無効になります。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对于较短的听写，匹配的工作流仍会控制输出和操作，但会跳过 AI 增强步骤。可设置为 0–10 个词；设为 0 时不跳过。"
+            "value" : "对于较短的听写，匹配的工作流仍会控制输出和操作，但会跳过 AI 增强步骤。可设置为 0–50 个词；设为 0 时不跳过。"
           }
         }
       }

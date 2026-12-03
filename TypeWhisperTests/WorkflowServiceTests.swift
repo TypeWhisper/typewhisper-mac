@@ -905,8 +905,12 @@ final class WorkflowServiceTests: XCTestCase {
         service.shortTranscriptionMinimumWords = -1
         XCTAssertEqual(service.shortTranscriptionMinimumWords, 0)
 
+        // Up to 50 words, so a short sentence in a language other than English still counts (#1784).
+        service.shortTranscriptionMinimumWords = 30
+        XCTAssertEqual(service.shortTranscriptionMinimumWords, 30)
+
         service.shortTranscriptionMinimumWords = 99
-        XCTAssertEqual(service.shortTranscriptionMinimumWords, 10)
+        XCTAssertEqual(service.shortTranscriptionMinimumWords, 50)
 
         defaults.set(0, forKey: UserDefaultsKeys.workflowShortTranscriptionMinimumWords)
         XCTAssertEqual(
