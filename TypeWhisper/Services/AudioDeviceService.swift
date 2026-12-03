@@ -1999,10 +1999,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             installServiceRestartListener()
         }
         // These failures were measured against device IDs that no longer exist.
-        compatibilityCache = compatibilityCache.filter { _, compatibility in
-            if case .incompatible = compatibility { return false }
-            return true
-        }
+        dropIncompatibleMarks()
         handleDeviceChange()
         handleDefaultInputDeviceChange()
         let resumesPreview = isPreviewActive || resumesPreviewAfterAudioServiceRestart
@@ -2022,12 +2019,21 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             guard let delay = self?.audioServiceRestartSettleDelay else { return }
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
+            // A start right after the restart can fail while CoreAudio is still settling.
+            self.dropIncompatibleMarks()
             self.handleDeviceChange()
             self.handleDefaultInputDeviceChange()
             if self.resumesPreviewAfterAudioServiceRestart {
                 self.resumesPreviewAfterAudioServiceRestart = false
                 self.restartPreviewIfInputChanged()
             }
+        }
+    }
+
+    private func dropIncompatibleMarks() {
+        compatibilityCache = compatibilityCache.filter { _, compatibility in
+            if case .incompatible = compatibility { return false }
+            return true
         }
     }
 
