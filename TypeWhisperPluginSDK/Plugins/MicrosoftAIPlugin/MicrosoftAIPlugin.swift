@@ -628,6 +628,13 @@ final class MicrosoftAIPlugin: NSObject,
     var supportsTranslation: Bool { false }
     var supportsStreaming: Bool { false }
     var supportedLanguages: [String] { Self.supportedLanguageCodes(for: selectedModel) }
+
+    // Lets the host resolve languages for a per-flow model override. It is looked up through the
+    // Objective-C runtime, so the plugin stays loadable by hosts that do not know about it.
+    @objc(supportedLanguagesForModelId:)
+    func supportedLanguages(forModelId modelId: String?) -> [String] {
+        Self.supportedLanguageCodes(for: modelId ?? selectedModel)
+    }
     var dictionaryTermsSupport: DictionaryTermsSupport { .supported }
     var dictionaryTermsBudget: DictionaryTermsBudget {
         DictionaryTermsBudget(maxTerms: 500, maxTotalChars: 20_000)

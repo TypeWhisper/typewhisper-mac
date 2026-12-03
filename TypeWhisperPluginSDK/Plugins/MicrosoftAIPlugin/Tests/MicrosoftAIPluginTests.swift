@@ -101,6 +101,14 @@ final class MicrosoftAIPluginTests: XCTestCase {
         XCTAssertEqual(plugin.selectedModelId, MicrosoftAIPlugin.previousModelId)
         XCTAssertTrue(plugin.selectedModelSupportsDiarization)
         XCTAssertEqual(plugin.supportedLanguages.count, 60)
+
+        // A per-flow override resolves the languages of its own model.
+        let selector = NSSelectorFromString("supportedLanguagesForModelId:")
+        XCTAssertTrue(plugin.responds(to: selector))
+        XCTAssertEqual(plugin.supportedLanguages(forModelId: MicrosoftAIPlugin.defaultModelId).count, 65)
+        XCTAssertTrue(plugin.supportedLanguages(forModelId: MicrosoftAIPlugin.defaultModelId).contains("jv"))
+        XCTAssertEqual(plugin.supportedLanguages(forModelId: MicrosoftAIPlugin.previousModelId).count, 60)
+        XCTAssertEqual(plugin.supportedLanguages(forModelId: nil).count, 60)
     }
 
     func testConnectionAndSettingsPersist() throws {
