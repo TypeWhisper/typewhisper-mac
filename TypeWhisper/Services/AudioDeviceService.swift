@@ -2108,6 +2108,15 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         selection: ResolvedRecordingInputSelection
     ) {
         guard let uid = selection.deviceUID else { return }
+        // A start can fail under an ID that CoreAudio replaced meanwhile (`coreaudiod`
+        // restarted). That failure says nothing about the device under its current ID (#2094).
+        if case .incompatible = compatibility,
+           let attemptedDeviceID = selection.deviceID,
+           let listedDeviceID = inputDevices.first(where: { $0.uid == uid })?.deviceID,
+           listedDeviceID != attemptedDeviceID {
+            logger.info("Ignoring a start failure under replaced device ID \(attemptedDeviceID, privacy: .public); the input is now listed as \(listedDeviceID, privacy: .public)")
+            return
+        }
         markInputDeviceCompatibility(compatibility, uid: uid)
     }
 

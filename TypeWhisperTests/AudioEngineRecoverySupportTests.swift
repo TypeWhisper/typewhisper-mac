@@ -1967,6 +1967,40 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
     }
 
+    func testStartFailureUnderReplacedDeviceIDDoesNotMarkTheDevice() {
+        let staleDeviceID = AudioDeviceID(406)
+        let currentDeviceID = AudioDeviceID(142)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        // The dictation start resolves the old ID, then CoreAudio restarts before it fails.
+        let staleSelection = service.resolvedRecordingInputSelection()
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestart()
+
+        service.markRecordingInputSelectionCompatibility(.incompatible(.engineStartFailed), selection: staleSelection)
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+
+        service.markRecordingInputSelectionCompatibility(
+            .incompatible(.engineStartFailed),
+            selection: service.resolvedRecordingInputSelection()
+        )
+        XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+    }
+
     @MainActor
     func testMicrophoneTestStartsAgainOnceDevicesReturnAfterCoreAudioRestart() async {
         let staleDeviceID = AudioDeviceID(405)
