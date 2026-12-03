@@ -190,6 +190,7 @@ enum SettingsBackupExporter {
         var audioDuckingEnabled: Bool? = nil
         var audioDuckingLevel: Double? = nil
         var soundFeedbackEnabled: Bool? = nil
+        var soundFeedbackVolume: Double? = nil
         // Sound choices as `SoundChoice.storageKey`, such as "system:Glass". Backups from before
         // these were strings left them out, so they decode as nil.
         var soundRecordingStarted: String? = nil
@@ -249,6 +250,7 @@ enum SettingsBackupExporter {
             if audioDuckingEnabled != nil { count += 1 }
             if audioDuckingLevel != nil { count += 1 }
             if soundFeedbackEnabled != nil { count += 1 }
+            if soundFeedbackVolume != nil { count += 1 }
             if soundRecordingStarted != nil { count += 1 }
             if soundTranscriptionSuccess != nil { count += 1 }
             if soundError != nil { count += 1 }
@@ -592,6 +594,7 @@ enum SettingsBackupExporter {
                 audioDuckingEnabled: userDefaults.object(forKey: UserDefaultsKeys.audioDuckingEnabled) as? Bool,
                 audioDuckingLevel: userDefaults.object(forKey: UserDefaultsKeys.audioDuckingLevel) as? Double,
                 soundFeedbackEnabled: userDefaults.object(forKey: UserDefaultsKeys.soundFeedbackEnabled) as? Bool,
+                soundFeedbackVolume: userDefaults.object(forKey: UserDefaultsKeys.soundFeedbackVolume) as? Double,
                 soundRecordingStarted: userDefaults.string(forKey: UserDefaultsKeys.soundRecordingStarted),
                 soundTranscriptionSuccess: userDefaults.string(forKey: UserDefaultsKeys.soundTranscriptionSuccess),
                 soundError: userDefaults.string(forKey: UserDefaultsKeys.soundError),
@@ -1067,6 +1070,11 @@ enum SettingsBackupExporter {
         apply(preferences.audioDuckingEnabled, forKey: UserDefaultsKeys.audioDuckingEnabled)
         apply(preferences.audioDuckingLevel, forKey: UserDefaultsKeys.audioDuckingLevel)
         apply(preferences.soundFeedbackEnabled, forKey: UserDefaultsKeys.soundFeedbackEnabled)
+        // A backup is user-editable JSON: the volume is kept within 0 to 100 %.
+        apply(
+            preferences.soundFeedbackVolume.map { Double(SoundService.volume(fromStoredValue: $0)) },
+            forKey: UserDefaultsKeys.soundFeedbackVolume
+        )
         apply(preferences.soundRecordingStarted.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundRecordingStarted)
         apply(preferences.soundTranscriptionSuccess.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundTranscriptionSuccess)
         apply(preferences.soundError.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundError)

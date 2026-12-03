@@ -12,6 +12,8 @@ enum TranscriptionEngineError: LocalizedError {
     case transcriptionFailed(String)
     case modelLoadFailed(String)
     case modelDownloadFailed(String)
+    /// The saved spoken language is one the engine doesn't offer (#2012). Both lists hold codes.
+    case languageNotOffered(engineName: String, languages: [String], engineLanguages: [String])
 
     // These reach the indicator and the menu bar, so they are localized and name the
     // pages as the sidebar does: "Dictation" and "Discover plugins", plus each engine's
@@ -45,7 +47,21 @@ enum TranscriptionEngineError: LocalizedError {
         case .modelDownloadFailed(let detail):
             [String(localized: "Failed to download the model."), Self.sentence(detail), String(localized: "Check your connection and try again.")]
                 .compactMap { $0 }.joined(separator: " ")
+        case .languageNotOffered(let engineName, let languages, let engineLanguages):
+            String(localized: "\(engineName) can't transcribe \(Self.languageNames(languages)). Choose one of its languages or automatic detection instead: \(Self.languageNames(engineLanguages, limit: 12)).")
         }
+    }
+
+    /// Language names in the app language, such as "Russian" or "Russian and Ukrainian". Past
+    /// `limit` names the list ends with "…".
+    private static func languageNames(_ codes: [String], limit: Int = .max) -> String {
+        let names = codes.map(localizedAppLanguageName(for:))
+        guard names.count <= limit else {
+            return (names.prefix(limit) + ["…"]).joined(separator: ", ")
+        }
+        let formatter = ListFormatter()
+        formatter.locale = Locale(identifier: preferredAppLanguageCode())
+        return formatter.string(from: names) ?? names.joined(separator: ", ")
     }
 
     private static var defaultEngineName: String {
@@ -1442,6 +1458,8 @@ final class ModelManagerService: ObservableObject {
         guard plugin.isConfigured else {
             throw modelNotLoadedError(for: plugin)
         }
+        // Checked against the model that will transcribe: an override model may offer the language.
+        try throwIfSavedLanguageIsNotOffered(requestedLanguageSelection, by: plugin)
 
         // A cloud model override can change the supported languages, so normalize
         // against the model that will actually transcribe.
@@ -1631,6 +1649,8 @@ final class ModelManagerService: ObservableObject {
         guard plugin.isConfigured else {
             throw modelNotLoadedError(for: plugin)
         }
+        // Checked against the model that will transcribe: an override model may offer the language.
+        try throwIfSavedLanguageIsNotOffered(requestedLanguageSelection, by: plugin)
 
         // A cloud model override can change the supported languages, so normalize
         // against the model that will actually transcribe.
@@ -2018,6 +2038,31 @@ final class ModelManagerService: ObservableObject {
         let lowered = code.lowercased()
         let base = lowered.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? lowered
         return languageCodeAliases[base] ?? base
+    }
+
+    /// An engine that relies on TypeWhisper's language detection gets one of the user's macOS
+    /// languages when detection is unclear. A saved language the engine doesn't offer took the
+    /// same path, so Russian speech reached the engine as English without an error (#2012). It
+    /// fails instead, naming the engine's languages: exactly when the normalization would turn
+    /// the saved selection into automatic detection. A language the engine lists under another
+    /// spelling or region, such as "de" for "de-DE", is sent in the engine's spelling; automatic
+    /// detection is unchanged.
+    private func throwIfSavedLanguageIsNotOffered(
+        _ selection: LanguageSelection,
+        by plugin: TranscriptionEnginePlugin
+    ) throws {
+        guard let engine = plugin as? HostLanguageDetectionEnginePlugin,
+              !engine.languagesForHostDetection.isEmpty else { return }
+        let savedLanguages = selection.selectedCodes
+        guard !savedLanguages.isEmpty, !plugin.supportedLanguages.isEmpty,
+              selection.normalizedForSupportedLanguages(plugin.supportedLanguages) == .auto else {
+            return
+        }
+        throw TranscriptionEngineError.languageNotOffered(
+            engineName: plugin.providerDisplayName,
+            languages: savedLanguages,
+            engineLanguages: engine.languagesForHostDetection
+        )
     }
 
     /// A language detection plugin, when enabled, picks the spoken language for engines that would

@@ -72,6 +72,35 @@ final class UsageStatisticsServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testSyncedTextInputEntriesDecodeAndStayOutOfStatistics() throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "UsageStatisticsTextInput")
+        defer { TestSupport.remove(directory) }
+
+        let historyService = HistoryService(appSupportDirectory: directory)
+        historyService.clearAll()
+        for text in ["Typed on the iPhone", "Dictated on the Mac"] {
+            historyService.addRecord(
+                rawText: text, finalText: text, appName: nil, appBundleIdentifier: nil,
+                durationSeconds: 0, language: "en", engineUsed: "parakeet"
+            )
+        }
+        // iOS formats typed or pasted text without a recording under the source "textInput" (#1887).
+        let typed = try XCTUnwrap(historyService.recentRecords.first { $0.finalText == "Typed on the iPhone" })
+        typed.sourceRaw = "textInput"
+
+        XCTAssertEqual(typed.source, .textInput)
+        XCTAssertEqual(typed.source.displayName, "Text Input")
+        XCTAssertTrue(HistorySourceScope.mobile.contains(.textInput))
+
+        let service = UsageStatisticsService(appSupportDirectory: directory)
+        service.backfillFromHistoryIfNeeded(historyService.recentRecords)
+
+        let summary = service.summary(from: nil)
+        XCTAssertEqual(summary.transcriptionCount, 1)
+        XCTAssertEqual(summary.words, 4)
+    }
+
+    @MainActor
     func testHistoryBackfillProviderFailureDoesNotMarkMigrationComplete() throws {
         enum TestError: Error { case historyUnavailable }
 

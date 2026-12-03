@@ -237,6 +237,39 @@ final class SoundServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testCuesPlayAtTheChosenVolume() async {
+        // The volume from Settings › Sound applies to every cue, without changing the system volume (#1999).
+        let storedDefaults = captureSoundDefaults()
+        let storedVolume = UserDefaults.standard.object(forKey: UserDefaultsKeys.soundFeedbackVolume)
+        defer {
+            restoreSoundDefaults(storedDefaults)
+            UserDefaults.standard.set(storedVolume, forKey: UserDefaultsKeys.soundFeedbackVolume)
+        }
+        for event in SoundEvent.allCases {
+            UserDefaults.standard.removeObject(forKey: event.userDefaultsKey)
+        }
+        let spy = SpyOneShotSoundPlayer()
+        let service = SoundService(oneShotPlayer: spy)
+
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.soundFeedbackVolume)
+        XCTAssertTrue(service.play(.recordingStarted, enabled: true))
+        UserDefaults.standard.set(0.25, forKey: UserDefaultsKeys.soundFeedbackVolume)
+        XCTAssertTrue(service.play(.error, enabled: true))
+        UserDefaults.standard.set(7.0, forKey: UserDefaultsKeys.soundFeedbackVolume)
+        XCTAssertTrue(service.play(.transcriptionSuccess, enabled: true))
+        XCTAssertEqual(spy.playedVolumes, [1, 0.25, 1])
+
+        // The player sets the volume on the prepared player before it starts.
+        let factory = FakeSoundCuePlayerFactory(duration: 0.4)
+        let player = makeOneShotPlayer(factory: factory)
+        let url = URL(fileURLWithPath: "/tmp/cue.wav")
+        player.preparePlayback(for: [url])
+        await player.waitForPendingPreparationsForTesting()
+        XCTAssertTrue(player.play(url: url, volume: 0.4))
+        XCTAssertEqual(factory.players.first?.playedVolumes, [0.4])
+    }
+
+    @MainActor
     func testImportingAndDeletingCustomSoundInvalidatesCachedPlayback() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         let storedDefaults = captureSoundDefaults()
@@ -276,7 +309,7 @@ final class SoundServiceTests: XCTestCase {
         XCTAssertEqual(factory.players.first?.prepareCount, 1)
 
         XCTAssertEqual(player.duration(for: url), 0.4)
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
 
         XCTAssertEqual(factory.players.count, 1)
         XCTAssertEqual(factory.players.first?.prepareCount, 1)
@@ -291,9 +324,9 @@ final class SoundServiceTests: XCTestCase {
 
         player.preparePlayback(for: [url])
         await player.waitForPendingPreparationsForTesting()
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
         await player.waitForPendingPreparationsForTesting()
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
 
         XCTAssertEqual(factory.players.map(\.playCount), [1, 1])
         XCTAssertEqual(factory.players.map(\.createdOnMainThread), [false, false])
@@ -308,7 +341,7 @@ final class SoundServiceTests: XCTestCase {
 
         XCTAssertEqual(player.duration(for: url), 0.3)
         XCTAssertEqual(player.duration(for: url), 0.3)
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
 
         XCTAssertEqual(factory.players.count, 1)
         XCTAssertEqual(factory.players.first?.prepareCount, 1)
@@ -330,7 +363,7 @@ final class SoundServiceTests: XCTestCase {
         await player.waitForPendingPreparationsForTesting()
 
         XCTAssertEqual(player.duration(for: url), 0.9)
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
         XCTAssertEqual(factory.players.map(\.playCount), [0, 1])
     }
 
@@ -346,7 +379,7 @@ final class SoundServiceTests: XCTestCase {
         player.invalidate(url: url)
         await player.waitForPendingPreparationsForTesting()
 
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
         XCTAssertEqual(factory.players.map(\.playCount), [0, 1])
     }
 
@@ -362,7 +395,7 @@ final class SoundServiceTests: XCTestCase {
         player.preparePlayback(for: [secondURL])
         await player.waitForPendingPreparationsForTesting()
 
-        XCTAssertTrue(player.play(url: firstURL))
+        XCTAssertTrue(player.play(url: firstURL, volume: 1))
         await player.waitForPendingPreparationsForTesting()
 
         // The released first cue is created on demand and is not prepared again.
@@ -382,7 +415,7 @@ final class SoundServiceTests: XCTestCase {
         player.handleOutputDeviceConfigurationChange()
         await player.waitForPendingPreparationsForTesting()
 
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
         XCTAssertEqual(factory.players.map(\.playCount), [0, 1])
         XCTAssertEqual(factory.players.map(\.createdOnMainThread), [false, false])
     }
@@ -398,7 +431,7 @@ final class SoundServiceTests: XCTestCase {
         player.handleOutputDeviceConfigurationChange()
         await player.waitForPendingPreparationsForTesting()
 
-        XCTAssertTrue(player.play(url: url))
+        XCTAssertTrue(player.play(url: url, volume: 1))
         XCTAssertEqual(factory.players.map(\.playCount), [0, 1])
     }
 
@@ -456,12 +489,14 @@ final class SoundServiceTests: XCTestCase {
     private final class SpyOneShotSoundPlayer: OneShotSoundPlaying {
         var durationToReturn: TimeInterval?
         private(set) var playedURLs: [URL] = []
+        private(set) var playedVolumes: [Float] = []
         private(set) var durationRequests: [URL] = []
         private(set) var preparedURLSets: [Set<URL>] = []
         private(set) var invalidatedURLs: [URL] = []
 
-        func play(url: URL) -> Bool {
+        func play(url: URL, volume: Float) -> Bool {
             playedURLs.append(url)
+            playedVolumes.append(volume)
             return true
         }
 
@@ -483,8 +518,10 @@ final class SoundServiceTests: XCTestCase {
         let url: URL
         let duration: TimeInterval
         let createdOnMainThread = Thread.isMainThread
+        var volume: Float = 1
         private(set) var prepareCount = 0
         private(set) var playCount = 0
+        private(set) var playedVolumes: [Float] = []
 
         init(url: URL, duration: TimeInterval) {
             self.url = url
@@ -498,6 +535,7 @@ final class SoundServiceTests: XCTestCase {
 
         func play() -> Bool {
             playCount += 1
+            playedVolumes.append(volume)
             return true
         }
     }
