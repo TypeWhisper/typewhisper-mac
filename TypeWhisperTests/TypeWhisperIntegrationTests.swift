@@ -9861,6 +9861,58 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testDisplayStaysAwakeOnlyWhileADictationRecords() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let stopGate = RecorderStartGate()
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            _ = await stopGate.enter()
+            await stopGate.waitForRelease()
+            return []
+        }
+        var heldActivities = 0
+        context.dictationViewModel.beginRecordingDisplayActivity = {
+            heldActivities += 1
+            return NSObject()
+        }
+        context.dictationViewModel.endRecordingDisplayActivity = { _ in heldActivities -= 1 }
+
+        _ = context.dictationViewModel.apiStartRecording()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+        XCTAssertEqual(heldActivities, 1, "The display stays awake while recording (#1942)")
+
+        // Palette feedback that arrives after the dictation started leaves the recording alone.
+        context.dictationViewModel.showPaletteFeedback(
+            message: "Please select or copy some text first.", icon: "xmark.circle.fill",
+            duration: 0.01, isError: true, category: "workflow"
+        )
+        context.dictationViewModel.showPaletteError("Please select or copy some text first.")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(heldActivities, 1, "The display stays awake until the capture ends")
+        // A recording that lost its state could no longer be stopped below.
+        guard context.dictationViewModel.state == .recording else {
+            return XCTFail("The palette feedback replaced the recording state")
+        }
+
+        _ = context.dictationViewModel.apiStopRecording()
+        await stopGate.waitForFirstEntry()
+        XCTAssertEqual(context.dictationViewModel.state, .processing)
+        XCTAssertEqual(heldActivities, 0, "Processing after the recording does not hold the display")
+        await stopGate.release()
+    }
+
+    @MainActor
     func testCancelDuringProcessingCancelsStopFinalizationBeforeTranscriptionTaskExists() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         var dictationContext: DictationContext?
