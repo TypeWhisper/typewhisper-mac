@@ -247,6 +247,12 @@ struct IndicatorPresentationData {
         source == .recorder
     }
 
+    /// The indicator is the Recorder's only control on screen, so a running
+    /// Recorder shows its Stop button in place of the recording dot.
+    var showsRecorderStop: Bool {
+        isRecorder && state == .recording
+    }
+
     var isPreparingMicrophone: Bool {
         state == .recording && !isRecordingInputReady
     }
