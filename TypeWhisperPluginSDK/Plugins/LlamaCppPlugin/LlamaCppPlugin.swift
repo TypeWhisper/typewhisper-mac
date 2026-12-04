@@ -104,6 +104,9 @@ final class LlamaCppPlugin: NSObject, ObservableObject, LLMProviderPlugin, LLMPr
                 Self.runOnMain { [weak self] in
                     self?.startLoading(model)
                 }
+            } else if let model = modelDefinition(for: persisted), isModelDownloaded(model) {
+                // Only the runtime is missing, for example after a new llama.cpp pin. Keep the
+                // saved model; the next load installs the runtime.
             } else {
                 host.setUserDefault(nil, forKey: DefaultsKey.loadedModel)
             }

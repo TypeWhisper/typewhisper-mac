@@ -6,11 +6,12 @@ LLM fallback list use it like any other provider; text never leaves the Mac.
 
 Plugin ID `com.typewhisper.local-llm-llamacpp`, provider ID `Local LLM (llama.cpp)`,
 minimum host 1.8.0, Apple silicon only. The Windows plugin with the same ID offers the same
-catalog with a bundled CPU runtime.
+catalog with a bundled CPU runtime, except Qwen4 35B-A3B, which it does not offer yet.
 
 ## Models
 
-The catalog uses the same GGUF files, revisions and SHA-256 checksums as the Windows plugin:
+The catalog uses the same GGUF files, revisions and SHA-256 checksums as the Windows plugin.
+Qwen4 35B-A3B is only in this catalog until the Windows plugin adds it.
 
 | Model | Repository | Size | RAM |
 | --- | --- | --- | --- |
