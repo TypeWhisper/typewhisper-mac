@@ -250,7 +250,7 @@ class OverlayIndicatorPanel: NSPanel {
     ) {
         guard CalendarMeetingCountdownIndicatorPolicy.activeStyle(
             preferredStyle: vm.indicatorStyle,
-            countdownPresented: isMeetingCountdownPresented
+            countdownKind: meetingCountdownKind
         ) == .overlay else {
             dismiss()
             styleActivation?.setActive(false)
@@ -296,7 +296,7 @@ class OverlayIndicatorPanel: NSPanel {
 
         let overlayPosition = CalendarMeetingCountdownIndicatorPolicy.overlayPosition(
             preferredPosition: overlayPositionProvider(),
-            countdownPresented: isMeetingCountdownPresented
+            countdownKind: meetingCountdownKind
         )
         let placement: IndicatorPlacement = overlayPosition == .top ? .notchStrip : .nonNotchArea
         if CalendarMeetingCountdownIndicatorPolicy.shouldSuppressForFullscreen(
@@ -314,7 +314,7 @@ class OverlayIndicatorPanel: NSPanel {
         let panelSize = IndicatorFeedbackPanelLayout.panelSize(
             for: .overlay,
             isFeedbackInteractive: isFeedbackInteractive,
-            countdownKind: meetingCountdownKind,
+            countdown: countdownModel.presentation,
             feedbackMessage: actionFeedbackMessage,
             feedbackActionTitle: actionFeedbackActionTitle
         )
