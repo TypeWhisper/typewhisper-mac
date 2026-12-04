@@ -1,0 +1,12 @@
+{
+  "id": "com.kazim.typewhisper.codex-dictation",
+  "name": "Codex Dictation",
+  "author": "Kazim",
+  "description": "Transcribe after recording using your Codex sign-in. Audio is sent to ChatGPT after you opt in. No separate API key or local model.",
+  "source": "community",
+  "category": "transcription",
+  "hosting": "cloud",
+  "locality": "cloud",
+  "requiresAPIKey": false,
+  "iconSystemName": "waveform"
+}

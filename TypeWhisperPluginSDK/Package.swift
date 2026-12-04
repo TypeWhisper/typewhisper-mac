@@ -493,6 +493,13 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CodexDictationPlugin",
+            dependencies: ["TypeWhisperPluginSDK"],
+            path: "Plugins/CodexDictationPlugin",
+            exclude: ["README.md", "Tests"],
+            resources: [.process("manifest.json"), .process("CodexDictationIcon.svg")]
+        ),
+        .target(
             name: "CartesiaPlugin",
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/CartesiaPlugin",
@@ -912,6 +919,11 @@ let package = Package(
                 "R2T2Plugin",
             ],
             path: "Plugins/R2T2Plugin/Tests"
+        ),
+        .testTarget(
+            name: "CodexDictationPluginTests",
+            dependencies: ["CodexDictationPlugin"],
+            path: "Plugins/CodexDictationPlugin/Tests"
         ),
         .testTarget(
             name: "CartesiaPluginTests",

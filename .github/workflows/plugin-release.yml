@@ -148,6 +148,7 @@ jobs:
             system-tts) TARGET="SystemTTSPlugin" ;;
             supertonic) TARGET="SupertonicPlugin" ;;
             r2t2) TARGET="R2T2Plugin" ;;
+            codex-dictation) TARGET="CodexDictationPlugin" ;;
             filler-words) TARGET="FillerWordsPlugin" ;;
             language-detection) TARGET="LanguageDetectionPlugin" ;;
             xai) TARGET="XAIPlugin" ;;
