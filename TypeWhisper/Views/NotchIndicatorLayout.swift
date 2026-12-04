@@ -92,19 +92,56 @@ enum IndicatorFeedbackPanelLayout {
         .systemFont(ofSize: style == .minimal ? 12 : 13, weight: .medium)
     }
 
+    /// Horizontal inset of feedback and countdown rows inside each indicator style.
+    static func contentPadding(for style: IndicatorStyle) -> CGFloat {
+        switch style {
+        case .notch:
+            return 28
+        case .overlay:
+            return 20
+        case .minimal:
+            return 14
+        }
+    }
+
+    /// Width of a meeting countdown surface. It grows past the regular feedback
+    /// width until the headline, the countdown line and the action fit, so the
+    /// warning is never cut off. Only a long event title can reach the width of
+    /// the hosting view, which the title then truncates within.
+    static func countdownWidth(
+        for style: IndicatorStyle,
+        presentation: CalendarMeetingCountdownPresentation,
+        notchClosedWidth: CGFloat = 0
+    ) -> CGFloat {
+        let baseWidth: CGFloat
+        switch style {
+        case .notch:
+            baseWidth = max(notchClosedWidth, feedbackWidth)
+        case .overlay:
+            baseWidth = feedbackWidth
+        case .minimal:
+            baseWidth = minimalFeedbackWidth
+        }
+        let requiredWidth = CalendarMeetingCountdownRowLayout.requiredWidth(
+            for: presentation,
+            contentPadding: contentPadding(for: style)
+        )
+        return max(baseWidth, min(ceil(requiredWidth), hostingSize(for: style).width))
+    }
+
     /// Horizontal space the feedback row spends on everything but the message.
     private static func feedbackChromeWidth(for style: IndicatorStyle, actionTitle: String?) -> CGFloat {
-        let padding: CGFloat
+        let padding = contentPadding(for: style)
         let iconWidth: CGFloat
         let actionFontSize: CGFloat
         let actionSpacing: CGFloat
         switch style {
         case .notch:
-            (padding, iconWidth, actionFontSize, actionSpacing) = (28, 20, 12, 24)
+            (iconWidth, actionFontSize, actionSpacing) = (20, 12, 24)
         case .overlay:
-            (padding, iconWidth, actionFontSize, actionSpacing) = (20, 20, 12, 24)
+            (iconWidth, actionFontSize, actionSpacing) = (20, 12, 24)
         case .minimal:
-            (padding, iconWidth, actionFontSize, actionSpacing) = (14, 18, 11, 8)
+            (iconWidth, actionFontSize, actionSpacing) = (18, 11, 8)
         }
 
         // Safety margin so SwiftUI never needs one more line than measured here.
@@ -128,7 +165,7 @@ enum IndicatorFeedbackPanelLayout {
     static func panelSize(
         for style: IndicatorStyle,
         isFeedbackInteractive: Bool,
-        countdownKind: CalendarMeetingCountdownKind? = nil,
+        countdown: CalendarMeetingCountdownPresentation? = nil,
         notchClosedWidth: CGFloat = 0,
         notchClosedHeight: CGFloat = NotchIndicatorLayout.notchedClosedHeight,
         feedbackMessage: String? = nil,
@@ -145,6 +182,26 @@ enum IndicatorFeedbackPanelLayout {
             }
         }
 
+        // The indicators show a countdown in place of any action feedback.
+        if let countdown {
+            let width = countdownWidth(
+                for: style,
+                presentation: countdown,
+                notchClosedWidth: notchClosedWidth
+            )
+            switch style {
+            case .notch:
+                return CGSize(width: width, height: notchClosedHeight + feedbackBodyHeight)
+            case .overlay:
+                // The start countdown stands alone; the auto-stop warning
+                // expands the recording's status bar.
+                let statusHeight = countdown.kind.isStart ? 0 : overlayStatusHeight
+                return CGSize(width: width, height: statusHeight + feedbackBodyHeight)
+            case .minimal:
+                return CGSize(width: width, height: feedbackBodyHeight)
+            }
+        }
+
         let body = feedbackBody(
             for: style,
             message: feedbackMessage,
@@ -155,9 +212,6 @@ enum IndicatorFeedbackPanelLayout {
         case .notch:
             return CGSize(width: body.width, height: notchClosedHeight + body.height)
         case .overlay:
-            if countdownKind?.isStart == true {
-                return CGSize(width: feedbackWidth, height: feedbackBodyHeight)
-            }
             return CGSize(width: body.width, height: overlayStatusHeight + body.height)
         case .minimal:
             return CGSize(width: body.width, height: body.height)
@@ -301,6 +355,37 @@ enum NotchIndicatorLayout {
 
     static func closedWidth(hasNotch: Bool, notchWidth: CGFloat) -> CGFloat {
         hasNotch ? notchWidth + (2 * extensionWidth) : fallbackClosedWidth
+    }
+
+    /// Width of the closed cap for what the indicator shows. A recording's cap
+    /// makes room for its left and right content; other states use the plain cap.
+    static func closedWidth(
+        for presentation: IndicatorPresentationData,
+        hasNotch: Bool,
+        notchWidth: CGFloat,
+        leftContent: NotchIndicatorContent,
+        rightContent: NotchIndicatorContent,
+        modelName: String?
+    ) -> CGFloat {
+        guard case .recording = presentation.state else {
+            return closedWidth(hasNotch: hasNotch, notchWidth: notchWidth)
+        }
+        if presentation.isPreparingMicrophone {
+            return preparingClosedWidth(
+                hasNotch: hasNotch,
+                notchWidth: notchWidth,
+                label: presentation.recordingStatusLabel
+            )
+        }
+        return recordingClosedWidth(
+            hasNotch: hasNotch,
+            notchWidth: notchWidth,
+            leftContent: leftContent.shown(isRecorder: presentation.isRecorder),
+            rightContent: rightContent.shown(isRecorder: presentation.isRecorder),
+            recordingDuration: presentation.recordingDuration,
+            activeRuleName: presentation.activeRuleName,
+            modelTitle: IndicatorModelMenu.contentTitle(modelName: modelName)
+        )
     }
 
     static func recordingClosedWidth(

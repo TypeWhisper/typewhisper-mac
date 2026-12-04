@@ -333,16 +333,111 @@ final class MeetingAutomationCountdownIndicatorTests: XCTestCase {
         ))
     }
 
+    func testStartCountdownUsesBottomOverlayWhileAutoStopKeepsPreferredIndicator() {
+        for style in IndicatorStyle.allCases {
+            XCTAssertEqual(
+                CalendarMeetingCountdownIndicatorPolicy.activeStyle(
+                    preferredStyle: style,
+                    countdownKind: .start(title: "Planning")
+                ),
+                .overlay
+            )
+            XCTAssertEqual(
+                CalendarMeetingCountdownIndicatorPolicy.activeStyle(preferredStyle: style, countdownKind: .autoStop),
+                style
+            )
+            XCTAssertEqual(
+                CalendarMeetingCountdownIndicatorPolicy.activeStyle(preferredStyle: style, countdownKind: nil),
+                style
+            )
+        }
+        for position in OverlayPosition.allCases {
+            XCTAssertEqual(
+                CalendarMeetingCountdownIndicatorPolicy.overlayPosition(
+                    preferredPosition: position,
+                    countdownKind: .start(title: "Planning")
+                ),
+                .bottom
+            )
+            XCTAssertEqual(
+                CalendarMeetingCountdownIndicatorPolicy.overlayPosition(
+                    preferredPosition: position,
+                    countdownKind: .autoStop
+                ),
+                position
+            )
+        }
+    }
+
+    func testAutoStopCountdownLeavesRoomForTheWholeWarningInEveryStyle() {
+        let presentation = CalendarMeetingCountdownPresentation(
+            kind: .autoStop,
+            startedAt: Date(timeIntervalSince1970: 0),
+            deadline: Date(timeIntervalSince1970: 15)
+        )
+        let font = NSFont.systemFont(ofSize: CalendarMeetingCountdownTypography.fontSize, weight: .medium)
+        func width(_ text: String) -> CGFloat {
+            ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        }
+        let textWidth = [
+            presentation.kind.headline,
+            presentation.kind.detail(remainingSeconds: 15),
+            presentation.kind.detail(remainingSeconds: 1)
+        ].map(width).max() ?? 0
+        let actionWidth = width(presentation.kind.actionTitle)
+            + 2 * CalendarMeetingCountdownRowLayout.actionHorizontalPadding
+
+        for style in IndicatorStyle.allCases {
+            let surfaceWidth = IndicatorFeedbackPanelLayout.countdownWidth(for: style, presentation: presentation)
+            let rowChrome = 2 * IndicatorFeedbackPanelLayout.contentPadding(for: style)
+                + CalendarMeetingCountdownRowLayout.iconWidth
+                + 3 * CalendarMeetingCountdownRowLayout.spacing
+                + CalendarMeetingCountdownRowLayout.minimumGap
+                + actionWidth
+            XCTAssertGreaterThanOrEqual(surfaceWidth - rowChrome, textWidth, "\(style)")
+            XCTAssertEqual(
+                IndicatorFeedbackPanelLayout.panelSize(
+                    for: style,
+                    isFeedbackInteractive: true,
+                    countdown: presentation
+                ).width,
+                surfaceWidth,
+                "\(style)"
+            )
+        }
+    }
+
+    func testLongEventTitleWidensStartCountdownOnlyUpToTheHostingWidth() {
+        let presentation = CalendarMeetingCountdownPresentation(
+            kind: .start(title: String(repeating: "Quarterly planning ", count: 20)),
+            startedAt: Date(timeIntervalSince1970: 0),
+            deadline: Date(timeIntervalSince1970: 5)
+        )
+
+        XCTAssertEqual(
+            IndicatorFeedbackPanelLayout.countdownWidth(for: .overlay, presentation: presentation),
+            IndicatorFeedbackPanelLayout.hostingSize(for: .overlay).width
+        )
+    }
+
     func testOverlayStartUsesStandaloneHeightWhileAutoStopKeepsRecorderStatusHeight() {
         let startSize = IndicatorFeedbackPanelLayout.panelSize(
             for: .overlay,
             isFeedbackInteractive: true,
-            countdownKind: .start(title: "Planning")
+            countdown: CalendarMeetingCountdownPresentation(
+                kind: .start(title: "Planning"),
+                startedAt: .now,
+                deadline: .now.addingTimeInterval(5)
+            )
         )
         let autoStopSize = IndicatorFeedbackPanelLayout.panelSize(
             for: .overlay,
             isFeedbackInteractive: true,
-            countdownKind: .autoStop
+            countdown: CalendarMeetingCountdownPresentation(
+                kind: .autoStop,
+                startedAt: .now,
+                deadline: .now.addingTimeInterval(15)
+            )
         )
 
         XCTAssertEqual(startSize.height, IndicatorFeedbackPanelLayout.feedbackBodyHeight)
@@ -403,7 +498,7 @@ final class MeetingAutomationCountdownIndicatorTests: XCTestCase {
         }
     }
 
-    func testCountdownPanelUsesBottomAndRestoresPreferredPositionWithoutTakingFocus() async throws {
+    func testStartCountdownUsesBottomWhileAutoStopStaysAtPreferredPositionWithoutTakingFocus() async throws {
         guard let screen = NSScreen.screens.first else {
             throw XCTSkip("Indicator panel tests require an available screen")
         }
@@ -453,11 +548,15 @@ final class MeetingAutomationCountdownIndicatorTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
 
+        // The auto-stop warning expands the recording's indicator where the
+        // user placed it instead of moving it to the bottom (#2102).
         model.presentAutoStop(startedAt: .now, deadline: .now.addingTimeInterval(15)) {}
         panel.show()
-        XCTAssertEqual(panel.frame.minY, screen.visibleFrame.minY + 20, accuracy: 0.5)
+        XCTAssertEqual(panel.frame.maxY, screen.visibleFrame.maxY - 20, accuracy: 0.5)
+        XCTAssertEqual(container.verticalAnchor, .top)
         XCTAssertEqual(panel.frame.height,
             IndicatorFeedbackPanelLayout.feedbackBodyHeight + IndicatorFeedbackPanelLayout.overlayStatusHeight)
+        XCTAssertFalse(panel.ignoresMouseEvents)
 
         model.dismissAutoStop()
         panel.show()
