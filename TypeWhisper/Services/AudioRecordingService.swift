@@ -667,6 +667,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     var engineTeardownOverride: ((AVAudioEngine) -> Void)?
     /// Replaces binding an idle engine to its input device, so tests never touch real hardware.
     var pinnedInputDeviceBindingOverride: ((AudioDeviceID) throws -> Void)?
+    /// Looks up the current CoreAudio ID of an input by its UID.
+    var selectedInputDeviceIDResolver: (String) -> AudioDeviceID? = {
+        AudioDeviceService.audioDeviceID(fromUID: $0)
+    }
     /// Called on the main queue with the uptime at which the first audio buffer arrived.
     var onFirstRecordingAudioBuffer: ((UInt64) -> Void)?
 
@@ -677,6 +681,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             let changed = configLock.withLock { () -> Bool in
                 guard _selectedDeviceID != newValue else { return false }
                 _selectedDeviceID = newValue
+                _selectedDeviceUID = nil
                 _selectedInputDeviceName = nil
                 return true
             }
@@ -710,6 +715,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         set { microphoneGainLock.withLock { $0 = newValue } }
     }
     private var _selectedDeviceID: AudioDeviceID?
+    /// UID of the explicitly selected input, used to find its current ID when the configured
+    /// one stopped working, for example after a `coreaudiod` restart (#2094).
+    private var _selectedDeviceUID: String?
     private var _hasExplicitDeviceSelection = false
     private var _selectedInputDeviceUsesBluetoothTransport = false
     private var _selectedInputDeviceName: String?
@@ -1009,16 +1017,19 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
     func configureInputSelection(
         deviceID: AudioDeviceID?,
+        deviceUID: String? = nil,
         hasExplicitDeviceSelection: Bool,
         usesBluetoothTransport: Bool,
         deviceName: String? = nil
     ) {
         let changed = configLock.withLock { () -> Bool in
             let changed = _selectedDeviceID != deviceID
+                || _selectedDeviceUID != deviceUID
                 || _hasExplicitDeviceSelection != hasExplicitDeviceSelection
                 || _selectedInputDeviceUsesBluetoothTransport != usesBluetoothTransport
                 || _selectedInputDeviceName != deviceName
             _selectedDeviceID = deviceID
+            _selectedDeviceUID = deviceUID
             _hasExplicitDeviceSelection = hasExplicitDeviceSelection
             _selectedInputDeviceUsesBluetoothTransport = usesBluetoothTransport
             _selectedInputDeviceName = deviceName
@@ -1103,6 +1114,43 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
             self.performRecordingInputPreparationIfEligible()
         }
+    }
+
+    /// After a `coreaudiod` restart, prepared and armed inputs belong to the old daemon.
+    /// Releases them and prepares the input again (#2094).
+    func handleAudioServiceRestart() {
+        recordingStartQueue.async { [weak self] in
+            guard let self else { return }
+            self.prerollLifecycle.withLock { $0.resetFailures() }
+            self.invalidatePreparedRecordingInputs(reason: "audio-service-restarted")
+            self.performRecordingInputPreparationIfEligible()
+        }
+    }
+
+    /// Looks the explicitly selected input up by its UID again after `failedDeviceID` could
+    /// not be opened. A `coreaudiod` restart gives every device a new ID, and with the old one
+    /// the selected input failed until relaunch and was marked as not compatible (#2094).
+    /// Adopts and returns the new ID, or nil when the input still has the failed one.
+    private func adoptRefreshedSelectedInputDeviceID(afterFailureOf failedDeviceID: AudioDeviceID) -> AudioDeviceID? {
+        let selectedUID = configLock.withLock { () -> String? in
+            guard _hasExplicitDeviceSelection, _selectedDeviceID == failedDeviceID else { return nil }
+            return _selectedDeviceUID
+        }
+        guard let selectedUID,
+              let refreshedDeviceID = selectedInputDeviceIDResolver(selectedUID),
+              refreshedDeviceID != failedDeviceID else {
+            return nil
+        }
+        let adopted = configLock.withLock { () -> Bool in
+            guard _selectedDeviceUID == selectedUID, _selectedDeviceID == failedDeviceID else { return false }
+            _selectedDeviceID = refreshedDeviceID
+            return true
+        }
+        guard adopted else { return nil }
+        logger.warning(
+            "Selected input device \(failedDeviceID, privacy: .public) could not be opened; CoreAudio now lists it as device \(refreshedDeviceID, privacy: .public), retrying with that ID"
+        )
+        return refreshedDeviceID
     }
 
     func handleSystemWake() {
@@ -1485,6 +1533,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
         } catch {
             if isStreaming { setPrerollCaptureArmed(false) }
+            if adoptRefreshedSelectedInputDeviceID(afterFailureOf: deviceID) != nil {
+                scheduleRecordingInputPreparation(after: 0)
+                return
+            }
             // Format lookup and session preparation can fail before streaming starts, so
             // retry whenever streaming was requested.
             if wantsStreaming { handlePrerollArmingFailure(error) }
@@ -2421,18 +2473,28 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         if case .inputOnlyDevice(let inputOnlyDeviceID) = captureRoute {
             do {
-                if let preparedInput = claimPreparedUSBInputIfEligible(deviceID: inputOnlyDeviceID) {
-                    do {
-                        try startPreparedInputOnlyRecording(preparedInput, label: "recording")
-                    } catch {
-                        logger.warning(
-                            "recording prepared USB input was stale; retrying with cold-start fallback: \(error.localizedDescription, privacy: .public)"
-                        )
-                        disarmPrerollCaptureIfNeeded()
-                        try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording-usb-cold-fallback")
+                do {
+                    if let preparedInput = claimPreparedUSBInputIfEligible(deviceID: inputOnlyDeviceID) {
+                        do {
+                            try startPreparedInputOnlyRecording(preparedInput, label: "recording")
+                        } catch {
+                            logger.warning(
+                                "recording prepared USB input was stale; retrying with cold-start fallback: \(error.localizedDescription, privacy: .public)"
+                            )
+                            disarmPrerollCaptureIfNeeded()
+                            try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording-usb-cold-fallback")
+                        }
+                    } else {
+                        try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording")
                     }
-                } else {
-                    try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording")
+                } catch {
+                    guard let refreshedDeviceID = adoptRefreshedSelectedInputDeviceID(
+                        afterFailureOf: inputOnlyDeviceID
+                    ) else {
+                        throw error
+                    }
+                    disarmPrerollCaptureIfNeeded()
+                    try startInputOnlyRecording(deviceID: refreshedDeviceID, label: "recording-refreshed-device")
                 }
                 try throwIfRecordingStartCancelled(shouldCancel)
                 guard commitStart() else { throw CancellationError() }
@@ -3515,6 +3577,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 throw AudioRecordingError.selectedInputDeviceUnavailable
             }
             guard AudioDeviceService.isInputDeviceAvailable(selectedDeviceID) else {
+                if let refreshedDeviceID = adoptRefreshedSelectedInputDeviceID(afterFailureOf: selectedDeviceID),
+                   AudioDeviceService.isInputDeviceAvailable(refreshedDeviceID) {
+                    return
+                }
                 throw AudioRecordingError.selectedInputDeviceUnavailable
             }
             return
