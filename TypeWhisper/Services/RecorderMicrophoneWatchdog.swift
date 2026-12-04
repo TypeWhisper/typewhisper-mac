@@ -161,9 +161,9 @@ enum RecorderMicrophoneRepetitionDetector {
     struct Configuration: Equatable, Sendable {
         /// The newest samples that are compared with earlier audio (0.5 s at 16 kHz).
         var probeLength = 8_000
-        /// The shortest and longest distance between a sample and its earlier copy (25 ms to 6 s).
+        /// The shortest and longest distance between a sample and its earlier copy (25 ms to 12 s).
         var minimumLag = 400
-        var maximumLag = 96_000
+        var maximumLag = 192_000
         /// A probe that already repeats at a distance from this (2 ms) up to `minimumLag` is a
         /// steady tone, hum or offset, never a frozen capture. Mains hum repeats every 16.7 or
         /// 20 ms, and a steady signal repeats at every multiple of its period too.
@@ -181,13 +181,6 @@ enum RecorderMicrophoneRepetitionDetector {
         var maximumDifferingBlocksInRow = 2
         /// At most this share of a repeating stretch's blocks may differ.
         var maximumDifferingBlockShare: Float = 0.2
-    }
-
-    /// Picks every n-th sample of a capture for the check, so audio at 44.1 or 48 kHz is looked
-    /// at with about 16000 samples per second. Unlike resampling, picking keeps a looping
-    /// buffer's samples exactly as they repeat, whatever the capture's sample rate.
-    static func decimation(forSampleRate sampleRate: Double) -> Int {
-        max(1, Int((sampleRate / 16_000).rounded()))
     }
 
     private static let anchorLength = 32
@@ -328,7 +321,7 @@ extension RecorderMicrophoneRepetitionDetector.Configuration {
         probeLength = max(1, Int(sampleRate * 0.5))
         minimumLag = max(1, Int(sampleRate * 0.025))
         steadySignalStartLag = max(1, Int(sampleRate * 0.002))
-        maximumLag = max(minimumLag, Int(sampleRate * 6))
+        maximumLag = max(minimumLag, Int(sampleRate * 12))
         blockLength = max(1, Int(sampleRate * 0.05))
     }
 }
@@ -401,11 +394,12 @@ final class RecorderMicrophoneIncidentNotifier: RecorderMicrophoneIncidentNotify
 ///
 ///     defaults write com.typewhisper.mac.dev debugRecorderMicrophoneFault repeat   # or: stall
 ///     defaults write com.typewhisper.mac.dev debugRecorderMicrophoneFaultDelay -float 20
+///     defaults write com.typewhisper.mac.dev debugRecorderMicrophoneFaultLoop -float 2.73
 ///     defaults delete com.typewhisper.mac.dev debugRecorderMicrophoneFault
 ///
-/// After the delay (seconds of captured audio, 20 by default), `repeat` replays the next 0.37 s
-/// over and over, like a frozen looping buffer, and `stall` drops every buffer. The restarted
-/// capture works normally.
+/// After the delay (seconds of captured audio, 20 by default), `repeat` replays the next stretch
+/// of audio (0.37 s by default) over and over, like a frozen looping buffer, and `stall` drops
+/// every buffer. The restarted capture works normally.
 final class RecorderMicrophoneDebugFault: @unchecked Sendable {
     enum Kind: String {
         case repeatAudio = "repeat"
@@ -414,20 +408,23 @@ final class RecorderMicrophoneDebugFault: @unchecked Sendable {
 
     static let kindKey = "debugRecorderMicrophoneFault"
     static let delayKey = "debugRecorderMicrophoneFaultDelay"
+    static let loopKey = "debugRecorderMicrophoneFaultLoop"
     private static let defaultDelay: TimeInterval = 20
-    private static let loopDuration: TimeInterval = 0.37
+    private static let defaultLoopDuration: TimeInterval = 0.37
 
     let kind: Kind
     private let delay: TimeInterval
+    private let loopDuration: TimeInterval
     // Touched only from the capture's serial delivery.
     private var deliveredFrames = 0
     private var loop: [Float] = []
     private var loopFrameCount = 0
     private var loopPosition = 0
 
-    init(kind: Kind, delay: TimeInterval) {
+    init(kind: Kind, delay: TimeInterval, loopDuration: TimeInterval = defaultLoopDuration) {
         self.kind = kind
         self.delay = delay
+        self.loopDuration = loopDuration
     }
 
     static func configured(in defaults: UserDefaults = .standard) -> RecorderMicrophoneDebugFault? {
@@ -435,8 +432,9 @@ final class RecorderMicrophoneDebugFault: @unchecked Sendable {
             return nil
         }
         let delay = defaults.object(forKey: delayKey) == nil ? defaultDelay : defaults.double(forKey: delayKey)
-        logger.warning("Debug microphone fault \(rawKind, privacy: .public) armed after \(delay, privacy: .public)s")
-        return RecorderMicrophoneDebugFault(kind: kind, delay: delay)
+        let loopDuration = defaults.double(forKey: loopKey) > 0 ? defaults.double(forKey: loopKey) : defaultLoopDuration
+        logger.warning("Debug microphone fault \(rawKind, privacy: .public) armed after \(delay, privacy: .public)s, loop \(loopDuration, privacy: .public)s")
+        return RecorderMicrophoneDebugFault(kind: kind, delay: delay, loopDuration: loopDuration)
     }
 
     /// The buffer to record in place of `buffer`, or nil to drop it.
@@ -456,7 +454,7 @@ final class RecorderMicrophoneDebugFault: @unchecked Sendable {
                   let target = replayed.floatChannelData?[0] else { return buffer }
             replayed.frameLength = buffer.frameLength
             if loopFrameCount == 0 {
-                loopFrameCount = max(1, Int(Self.loopDuration * buffer.format.sampleRate))
+                loopFrameCount = max(1, Int(loopDuration * buffer.format.sampleRate))
             }
             for index in 0..<frameCount {
                 if firstFrame + index < delayFrames || loop.count < loopFrameCount {

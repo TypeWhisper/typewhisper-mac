@@ -5817,8 +5817,16 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
     }
 
     /// #1863: a capture that froze into a looping buffer is restarted, and the repeated audio is
-    /// silent in the mic track and in the audio the transcript is made from.
+    /// silent in the mic track and in the audio the transcript is made from. The loops are
+    /// 0.37 s, 2.73 s (a power of two at 48 kHz, which every third sample would stretch to
+    /// 8.2 s) and 9 s (the reporter's loop was at most about 10 s).
     func testFrozenMicrophoneLoopIsRestartedAndItsRepeatsAreSilent() async throws {
+        for loopFrames in [17_760, 131_072, 432_001] {
+            try await assertFrozenLoopIsRestartedAndSilenced(loopFrames: loopFrames)
+        }
+    }
+
+    private func assertFrozenLoopIsRestartedAndSilenced(loopFrames: Int) async throws {
         let sampleRate = 48_000
         let format = try XCTUnwrap(AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -5864,11 +5872,11 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         var noise = SpeechLikeNoise(seed: 0x1863, sampleRate: Double(sampleRate))
         let speech = (0..<(10 * sampleRate)).map { _ in noise.next() }
         deliver(speech)
-        let loop = Array(speech.suffix(17_760))
+        let loop = Array(speech.suffix(loopFrames))
         deliver((0..<(20 * sampleRate)).map { loop[$0 % loop.count] })
 
         service.testingCheckMicrophoneHealth()
-        XCTAssertEqual(factory.sessionCount, 2)
+        XCTAssertEqual(factory.sessionCount, 2, "loop of \(loopFrames) frames")
 
         // The restarted capture delivers new audio after half a second.
         uptime.withLock { $0 += 500_000_000 }
@@ -5880,7 +5888,11 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         }
 
         // The temp file still holds the repeats; the finished recording silences these frames.
-        XCTAssertEqual(stopped.micSilencedFrameRanges, [AVAudioFramePosition(10 * sampleRate)..<AVAudioFramePosition(30 * sampleRate)])
+        XCTAssertEqual(
+            stopped.micSilencedFrameRanges,
+            [AVAudioFramePosition(10 * sampleRate)..<AVAudioFramePosition(30 * sampleRate)],
+            "loop of \(loopFrames) frames"
+        )
         let micFile = try AVAudioFile(forReading: micURL)
         XCTAssertEqual(micFile.length, AVAudioFramePosition(30 * sampleRate + sampleRate / 2 + sampleRate))
 

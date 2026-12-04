@@ -2635,16 +2635,17 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
         let transcriptionIndex: Int
     }
 
-    /// The capture's recent audio for the repetition check, every `historyDecimation`-th sample.
+    /// The capture's recent audio for the repetition check, at the capture's own rate. Fewer
+    /// samples would stretch a loop whose length the step doesn't divide: every third sample
+    /// of a 2.7 s loop at 48 kHz repeats only every 8.2 s.
     private struct History {
         var samples: [Float] = []
         /// Samples dropped from the front, so that indices count from the capture's start.
         var droppedCount = 0
-        /// Where in the next buffer the next sample is picked.
-        var phase = 0
     }
 
-    private static let historyDuration: TimeInterval = 60
+    /// Enough for the longest loop the check looks for and the repetition that confirms it.
+    private static let historyDuration: TimeInterval = 40
 
     let generation: Int
     /// Retired when the capture is replaced or stopped, so its late buffers are dropped.
@@ -2653,8 +2654,7 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
     let fileFormat: AVAudioFormat
     /// Where the previous capture's audio ended; nil for the first capture of a recording.
     let resumesAfterUptime: UInt64?
-    let historyDecimation: Int
-    var historySampleRate: Double { captureFormat.sampleRate / Double(historyDecimation) }
+    var historySampleRate: Double { captureFormat.sampleRate }
     private let fileResampler: RecorderTranscriptionResampler?
     private let transcriptionResampler: RecorderTranscriptionResampler
     private let lastBuffer = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
@@ -2678,7 +2678,6 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
         self.fileResampler = fileResampler
         self.transcriptionResampler = transcriptionResampler
         self.resumesAfterUptime = resumesAfterUptime
-        self.historyDecimation = RecorderMicrophoneRepetitionDetector.decimation(forSampleRate: captureFormat.sampleRate)
     }
 
     /// When the capture last delivered audio; nil until its first buffer.
@@ -2705,7 +2704,7 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
     /// Where a sample of the history lies in the mic file and the transcription buffer.
     func position(ofHistorySample index: Int) -> StartPosition? {
         guard let startPosition else { return nil }
-        let seconds = Double(index * historyDecimation) / captureFormat.sampleRate
+        let seconds = Double(index) / captureFormat.sampleRate
         return StartPosition(
             fileFrame: startPosition.fileFrame + AVAudioFramePosition((seconds * fileFormat.sampleRate).rounded(.down)),
             transcriptionIndex: startPosition.transcriptionIndex
@@ -2716,15 +2715,9 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
     func appendToHistory(_ buffer: AVAudioPCMBuffer) {
         guard let data = buffer.floatChannelData?[0] else { return }
         let frameCount = Int(buffer.frameLength)
-        let decimation = historyDecimation
         let capacity = Int(Self.historyDuration * historySampleRate)
         history.withLockUnchecked { history in
-            var index = history.phase
-            while index < frameCount {
-                history.samples.append(data[index])
-                index += decimation
-            }
-            history.phase = index - frameCount
+            history.samples.append(contentsOf: UnsafeBufferPointer(start: data, count: frameCount))
             if history.samples.count > 2 * capacity {
                 let excess = history.samples.count - capacity
                 history.samples.removeFirst(excess)
