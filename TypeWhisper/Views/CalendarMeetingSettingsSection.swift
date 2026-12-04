@@ -171,6 +171,24 @@ struct CalendarMeetingSettingsSection: View {
                             .disabled(!controller.canEnableAutoStop)
                             .accessibilityIdentifier("calendarMeeting.autoStop")
 
+                            Picker(
+                                String(localized: "calendarMeeting.settings.autoStopCountdown"),
+                                selection: Binding(
+                                    get: { controller.autoStopCountdown },
+                                    set: { controller.setAutoStopCountdown($0) }
+                                )
+                            ) {
+                                ForEach(CalendarMeetingAutomationConfiguration.autoStopCountdownChoices, id: \.self) { seconds in
+                                    Text(String(
+                                        format: String(localized: "calendarMeeting.settings.autoStopCountdown.seconds"),
+                                        Int(seconds)
+                                    ))
+                                    .tag(seconds)
+                                }
+                            }
+                            .disabled(!controller.autoStopEnabled || !controller.canEnableAutoStop)
+                            .accessibilityIdentifier("calendarMeeting.autoStopCountdown")
+
                             Text(String(localized: "calendarMeeting.settings.autoStopHelp"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

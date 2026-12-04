@@ -452,13 +452,26 @@ struct DetectedMeetingActivity: Equatable, Sendable {
 
 /// Ephemeral identities for calls that have no matching selected calendar event.
 /// A short mute/reconnect retains the session, including its cancellation veto.
+/// Once a session's recording has ended, the call app using the microphone again
+/// after at least five seconds without it is a new call: two calls in a row in one app
+/// get two recordings, while a device switch or a missed snapshot keeps the session.
 struct AdHocMeetingSessionTracker: Sendable {
+    private static let newCallAfterMicrophonePause: TimeInterval = 5
+
     private struct Session: Sendable {
         let occurrence: CalendarMeetingOccurrence
         var lastActivity: Date
+        var recordingEnded = false
+        var inputLostAt: Date?
+
+        func isNewCall(_ activity: DetectedMeetingActivity, at now: Date) -> Bool {
+            guard recordingEnded, activity.isRunningInput, let inputLostAt else { return false }
+            return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
+        }
     }
 
     private var sessions: [String: Session] = [:]
+    private var recordingDigest: String?
 
     var occurrences: [CalendarMeetingOccurrence] {
         sessions.values.map(\.occurrence).sorted { $0.id < $1.id }
@@ -473,8 +486,14 @@ struct AdHocMeetingSessionTracker: Sendable {
             $0.value.occurrence.id == activeRecordingDigest
                 || now.timeIntervalSince($0.value.lastActivity) < 90
         }
+        if let recordingDigest, recordingDigest != activeRecordingDigest,
+           let key = sessions.first(where: { $0.value.occurrence.id == recordingDigest })?.key {
+            sessions[key]?.recordingEnded = true
+        }
+        recordingDigest = activeRecordingDigest
+        let inputKeys = Set(activities.filter(\.isRunningInput).map(\.sessionKey))
         for activity in activities where activity.isRunningInput || activity.isRunningOutput {
-            if var session = sessions[activity.sessionKey] {
+            if var session = sessions[activity.sessionKey], !session.isNewCall(activity, at: now) {
                 session.lastActivity = now
                 sessions[activity.sessionKey] = session
             } else if activity.isRunningInput {
@@ -496,10 +515,52 @@ struct AdHocMeetingSessionTracker: Sendable {
                 sessions[activity.sessionKey] = Session(occurrence: occurrence, lastActivity: now)
             }
         }
+        for key in sessions.keys {
+            if inputKeys.contains(key) {
+                sessions[key]?.inputLostAt = nil
+            } else if sessions[key]?.inputLostAt == nil {
+                sessions[key]?.inputLostAt = now
+            }
+        }
     }
 
     func occurrence(for activity: DetectedMeetingActivity) -> CalendarMeetingOccurrence? {
         sessions[activity.sessionKey]?.occurrence
+    }
+}
+
+/// New Teams plays its call-ended tone from a helper process for about 11 seconds
+/// after the process that carried the call released the microphone and the speaker
+/// together. Until the app uses the microphone again, sound from any of its processes
+/// does not count as the call, so the hang-up is seen at once.
+struct NativeCallEndFilter: Sendable {
+    private var callProcesses: [pid_t: MeetingProvider] = [:]
+    private var endedProviders: Set<MeetingProvider> = []
+
+    mutating func activeProcesses(
+        in processes: [MeetingAudioProcess],
+        provider: (String) -> MeetingProvider?
+    ) -> [MeetingAudioProcess] {
+        let active = processes.filter { $0.isRunningInput || $0.isRunningOutput }
+        let activeIDs = Set(active.map(\.processID))
+        var inputProviders = Set<MeetingProvider>()
+        var current: [pid_t: MeetingProvider] = [:]
+        for process in active {
+            guard let appProvider = provider(process.bundleIdentifier) else { continue }
+            if process.isRunningInput { inputProviders.insert(appProvider) }
+            if process.isRunningInput && process.isRunningOutput { current[process.processID] = appProvider }
+        }
+        for (processID, appProvider) in callProcesses
+        where !activeIDs.contains(processID) && !inputProviders.contains(appProvider) {
+            endedProviders.insert(appProvider)
+        }
+        endedProviders.subtract(inputProviders)
+        callProcesses = current
+        guard !endedProviders.isEmpty else { return active }
+        return active.filter { process in
+            guard let appProvider = provider(process.bundleIdentifier) else { return true }
+            return !endedProviders.contains(appProvider)
+        }
     }
 }
 

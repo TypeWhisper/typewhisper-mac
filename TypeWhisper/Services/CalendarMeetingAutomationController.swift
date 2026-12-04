@@ -142,6 +142,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
     @Published private(set) var hasPremiumAccess: Bool
     @Published private(set) var startMode: CalendarMeetingStartMode
     @Published private(set) var autoStopEnabled: Bool
+    @Published private(set) var autoStopCountdown: TimeInterval
     /// Off: meetings start and stop after the same countdowns, with nothing on screen (#1079).
     @Published private(set) var showsMeetingIndicator: Bool
     @Published private(set) var detectAdHocMeetings: Bool
@@ -184,6 +185,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private var policy = CalendarMeetingAutomationPolicy()
     private var currentOccurrences: [CalendarMeetingOccurrence] = []
     private var adHocMeetings = AdHocMeetingSessionTracker()
+    private var nativeCallEnds = NativeCallEndFilter()
     private var allOccurrences: [CalendarMeetingOccurrence] {
         currentOccurrences + adHocMeetings.occurrences
     }
@@ -269,6 +271,9 @@ final class CalendarMeetingAutomationController: ObservableObject {
             rawValue: defaults.string(forKey: UserDefaultsKeys.calendarMeetingStartMode) ?? ""
         ) ?? .off
         autoStopEnabled = defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled)
+        autoStopCountdown = CalendarMeetingAutomationConfiguration.autoStopCountdown(
+            stored: defaults.double(forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
+        )
         let showsMeetingIndicator = defaults.object(forKey: UserDefaultsKeys.calendarMeetingShowsIndicator) as? Bool ?? true
         self.showsMeetingIndicator = showsMeetingIndicator
         recorderViewModel.showsMeetingIndicator = showsMeetingIndicator
@@ -433,13 +438,25 @@ final class CalendarMeetingAutomationController: ObservableObject {
         activityGeneration += 1
         detectAdHocMeetings = enabled
         defaults.set(enabled, forKey: UserDefaultsKeys.calendarMeetingDetectAdHoc)
-        if !enabled { adHocMeetings = AdHocMeetingSessionTracker() }
+        if !enabled {
+            adHocMeetings = AdHocMeetingSessionTracker()
+            nativeCallEnds = NativeCallEndFilter()
+        }
         if activeCalendarRecording != nil {
             calendarAutoStopTrackingActive = false
             dismissAutoStopWarning()
         }
         applyPolicyConfiguration(now: nowProvider())
         requestRefresh()
+    }
+
+    /// A warning already on screen keeps its deadline; the next one uses the new length.
+    func setAutoStopCountdown(_ seconds: TimeInterval) {
+        let seconds = CalendarMeetingAutomationConfiguration.autoStopCountdown(stored: seconds)
+        guard seconds != autoStopCountdown else { return }
+        autoStopCountdown = seconds
+        defaults.set(seconds, forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
+        applyPolicyConfiguration(now: nowProvider())
     }
 
     func setConfirmSoloEvents(_ enabled: Bool) {
@@ -666,6 +683,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         browserResolver = nil
         latestActivitySnapshot = nil
         adHocMeetings = AdHocMeetingSessionTracker()
+        nativeCallEnds = NativeCallEndFilter()
         calendarAutoStopTrackingActive = false
         currentOccurrences = []
         policy = CalendarMeetingAutomationPolicy()
@@ -720,6 +738,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
             guard generation == refreshGeneration else { return }
             currentOccurrences = []
             adHocMeetings = AdHocMeetingSessionTracker()
+            nativeCallEnds = NativeCallEndFilter()
             calendars = []
             isAutomationActive = false
             applyPolicyConfiguration(now: now)
@@ -821,7 +840,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
             enabledProviders: enabledProviders,
             suppressedOccurrenceDigests: suppressedDigests,
             detectAdHocMeetings: detectAdHocMeetings,
-            confirmSoloEvents: confirmSoloEvents
+            confirmSoloEvents: confirmSoloEvents,
+            autoStopCountdown: autoStopCountdown
         )
         if activeCalendarRecording != nil,
            (!configuration.isOperational || !configuration.autoStopEnabled) {
@@ -970,9 +990,11 @@ final class CalendarMeetingAutomationController: ObservableObject {
         let service = notificationServiceInstance()
         ensureNotificationRouterInstalled()
         let now = startedAt
+        let stopsInSeconds = max(1, Int(deadline.timeIntervalSince(startedAt).rounded()))
         enqueueNotificationOperation { [weak self] in
             let published = await service.publishAutoStopWarning(
                 occurrenceDigest: digest,
+                stopsInSeconds: stopsInSeconds,
                 now: now
             )
             guard !Task.isCancelled else { return }
@@ -1317,8 +1339,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
         var signals: [CalendarMeetingJoinSignal] = []
         var detectedActivities: [DetectedMeetingActivity] = []
         var activeBrowserResolutionFailed = false
-        let activeProcesses = snapshot.processes.filter {
-            $0.isRunningInput || $0.isRunningOutput
+        let activeProcesses = nativeCallEnds.activeProcesses(in: snapshot.processes) {
+            NativeMeetingAudioProcessRegistry.provider(for: $0)
         }
         for process in activeProcesses {
             guard let provider = nativeProvider(for: process.bundleIdentifier) else { continue }

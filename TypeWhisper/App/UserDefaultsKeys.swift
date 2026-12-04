@@ -130,6 +130,8 @@ enum UserDefaultsKeys {
     // MARK: - Calendar Meeting Automation (machine-local; intentionally not synced/exported)
     static let calendarMeetingStartMode = "calendarMeetingStartMode"
     static let calendarMeetingAutoStopEnabled = "calendarMeetingAutoStopEnabled"
+    /// Seconds the stop warning runs before an automatic stop; one of the configuration's choices.
+    static let calendarMeetingAutoStopCountdownSeconds = "calendarMeetingAutoStopCountdownSeconds"
     /// Off records meetings without countdowns or the Recorder indicator (#1079). Default on.
     static let calendarMeetingShowsIndicator = "calendarMeetingShowsIndicator"
     /// Name the user gave their own microphone speaker; empty means "Me".

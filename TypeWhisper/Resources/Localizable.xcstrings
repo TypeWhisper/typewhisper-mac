@@ -59952,31 +59952,65 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aufnahme stoppt in 15 Sekunden."
+            "value" : "Aufnahme stoppt in %lld Sekunden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recording stops in 15 seconds."
+            "value" : "Recording stops in %lld seconds."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La grabación se detiene en 15 segundos."
+            "value" : "La grabación se detiene en %lld segundos."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "録音は15秒後に停止します。"
+            "value" : "録音は%lld秒後に停止します。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "录音将在 15 秒后停止。"
+            "value" : "录音将在 %lld 秒后停止。"
+          }
+        }
+      }
+    },
+    "calendarMeeting.notification.autoStopBody.one" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme stoppt in 1 Sekunde."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording stops in 1 second."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La grabación se detiene en 1 segundo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音は1秒後に停止します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音将在 1 秒后停止。"
           }
         }
       }
@@ -60190,31 +60224,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei Anrufen ohne Kalendertermin beginnt der Stopp-Countdown erst nach 90 Sekunden ohne Meeting-Audio. Kurze Unterbrechungen beenden die Aufnahme dadurch nicht."
+            "value" : "Bei Anrufen ohne Kalendertermin beginnt der Stopp-Countdown erst, wenn nach dem Stummschalten 90 Sekunden lang kein Meeting-Audio zu hören war. Beendet die Anruf-App Mikrofon und Anruf-Audio gleichzeitig, etwa beim Auflegen oder bei einem Verbindungsabbruch, beginnt der Countdown sofort und verschwindet, wenn der Anruf zurückkommt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calls without a calendar event allow 90 seconds without meeting audio before the stop countdown begins, so brief interruptions do not end the recording."
+            "value" : "Calls without a calendar event allow 90 seconds without meeting audio after you mute before the stop countdown begins. When the call app stops the microphone and the call audio together, as when you hang up or the connection drops, the countdown begins at once and goes away if the call comes back."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En las llamadas sin evento en el calendario se permiten 90 segundos sin audio de la reunión antes de que empiece la cuenta atrás para detener la grabación, así las interrupciones breves no la terminan."
+            "value" : "En las llamadas sin evento en el calendario, después de silenciar el micrófono se permiten 90 segundos sin audio de la reunión antes de que empiece la cuenta atrás para detener la grabación. Si la app de llamadas detiene a la vez el micrófono y el audio de la llamada, como al colgar o si se corta la conexión, la cuenta atrás empieza de inmediato y desaparece si la llamada vuelve."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カレンダーにない通話では、ミーティング音声が90秒間使用されなくなってから停止カウントダウンが始まるため、短い中断で録音が終了することはありません。"
+            "value" : "カレンダーにない通話では、ミュート後にミーティング音声が90秒間途切れてから停止カウントダウンが始まります。通話を終えたときや接続が切れたときなど、通話アプリがマイクと通話音声を同時に停止すると、カウントダウンはすぐに始まり、通話が戻ると消えます。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对于没有日历事件的通话，连续 90 秒未检测到会议音频活动后，才会开始停止录音的倒计时，避免短暂中断导致录音结束。"
+            "value" : "对于没有日历事件的通话，静音后连续 90 秒没有会议音频，才会开始停止录音的倒计时。如果通话应用同时停止麦克风和通话音频（例如挂断或连接中断时），倒计时会立即开始；如果通话恢复，倒计时会消失。"
           }
         }
       }
@@ -60525,36 +60559,104 @@
         }
       }
     },
-    "calendarMeeting.settings.autoStopHelp" : {
+    "calendarMeeting.settings.autoStopCountdown" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn das Meeting beendet scheint, zeigt die Aufnahmeanzeige einen 15-Sekunden-Countdown mit „Aufnahme fortsetzen“. macOS-Mitteilungen sind optional."
+            "value" : "Warnung vor dem Stoppen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When the meeting appears to have ended, the recording indicator shows a 15-second countdown with Continue recording. macOS notifications are optional."
+            "value" : "Warning before stopping"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuando parece que la reunión terminó, el indicador de grabación muestra una cuenta atrás de 15 segundos con “Seguir grabando”. Las notificaciones de macOS son opcionales."
+            "value" : "Aviso antes de detener"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ミーティングが終了したように見えると、録音インジケーターに15秒のカウントダウンと「録音を続ける」が表示されます。macOSの通知は任意です。"
+            "value" : "停止前の警告"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当会议似乎已结束时，录音指示器会显示 15 秒倒计时和“继续录音”按钮。macOS 通知不是必需的。"
+            "value" : "停止前提醒"
+          }
+        }
+      }
+    },
+    "calendarMeeting.settings.autoStopCountdown.seconds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Sekunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d seconds"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d segundos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d秒"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d 秒"
+          }
+        }
+      }
+    },
+    "calendarMeeting.settings.autoStopHelp" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn das Meeting beendet scheint, zeigt die Aufnahmeanzeige einen Countdown mit „Aufnahme fortsetzen“. macOS-Mitteilungen sind optional."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the meeting appears to have ended, the recording indicator shows a countdown with Continue recording. macOS notifications are optional."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando parece que la reunión terminó, el indicador de grabación muestra una cuenta atrás con “Seguir grabando”. Las notificaciones de macOS son opcionales."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミーティングが終了したように見えると、録音インジケーターにカウントダウンと「録音を続ける」が表示されます。macOSの通知は任意です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当会议似乎已结束时，录音指示器会显示倒计时和“继续录音”按钮。macOS 通知不是必需的。"
           }
         }
       }

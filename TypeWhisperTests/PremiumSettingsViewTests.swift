@@ -199,6 +199,8 @@ final class PremiumSettingsViewTests: XCTestCase {
             "calendarMeeting.settings.stopping",
             "calendarMeeting.settings.howItWorks",
             "calendarMeeting.settings.autoStop",
+            "calendarMeeting.settings.autoStopCountdown",
+            "calendarMeeting.settings.autoStopCountdown.seconds",
             "calendarMeeting.settings.autoStopHelp",
             "calendarMeeting.settings.autoStopNotificationsOptional",
             "calendarMeeting.settings.detectAdHoc",
@@ -221,6 +223,7 @@ final class PremiumSettingsViewTests: XCTestCase {
             "calendarMeeting.notification.upcomingAutomaticBody",
             "calendarMeeting.notification.autoStopTitle",
             "calendarMeeting.notification.autoStopBody",
+            "calendarMeeting.notification.autoStopBody.one",
             "calendarMeeting.notification.continueAction",
         ]
         let premiumKeys = strings.keys.filter {

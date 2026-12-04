@@ -1630,6 +1630,7 @@ final class CalendarMeetingNotificationServiceTests: XCTestCase {
         client.authorization = .denied
         let denied = await service.publishAutoStopWarning(
             occurrenceDigest: digest,
+            stopsInSeconds: 15,
             now: now
         )
         XCTAssertFalse(denied)
@@ -1638,10 +1639,18 @@ final class CalendarMeetingNotificationServiceTests: XCTestCase {
         client.authorization = .authorized
         let authorized = await service.publishAutoStopWarning(
             occurrenceDigest: digest,
+            stopsInSeconds: 5,
             now: now
         )
         XCTAssertTrue(authorized)
         let request = try XCTUnwrap(client.added.last)
+        XCTAssertEqual(request.body, CalendarMeetingNotificationService.autoStopBody(stopsInSeconds: 5))
+        XCTAssertTrue(request.body.contains("5"))
+        XCTAssertFalse(request.body.contains("15"))
+        XCTAssertEqual(
+            CalendarMeetingNotificationService.autoStopBody(stopsInSeconds: 1),
+            String(localized: "calendarMeeting.notification.autoStopBody.one")
+        )
         XCTAssertEqual(request.kind, .autoStop)
         XCTAssertEqual(request.occurrenceDigest, digest)
         XCTAssertEqual(request.fireDate, now)
@@ -1674,7 +1683,8 @@ final class CalendarMeetingNotificationServiceTests: XCTestCase {
         let service = CalendarMeetingNotificationService(client: client, defaults: defaults)
 
         let published = await service.publishAutoStopWarning(
-            occurrenceDigest: String(repeating: "c", count: 64)
+            occurrenceDigest: String(repeating: "c", count: 64),
+            stopsInSeconds: 15
         )
 
         XCTAssertFalse(published)

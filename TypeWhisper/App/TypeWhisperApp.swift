@@ -942,6 +942,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaultsKeys.targetAppCorrectionLearningEnabled: false,
             UserDefaultsKeys.calendarMeetingStartMode: CalendarMeetingStartMode.off.rawValue,
             UserDefaultsKeys.calendarMeetingAutoStopEnabled: false,
+            UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds: CalendarMeetingAutomationConfiguration.defaultAutoStopCountdown,
             UserDefaultsKeys.calendarMeetingDetectAdHoc: false,
             UserDefaultsKeys.calendarMeetingConfirmSoloEvents: false,
             UserDefaultsKeys.calendarMeetingSuppressedOccurrenceDigests: [String](),
