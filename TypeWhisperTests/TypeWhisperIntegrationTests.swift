@@ -39,10 +39,14 @@ private final class APIFakeAudioInputDeviceDefaultController: AudioInputDeviceDe
         self.deviceID = deviceID
         return true
     }
+
+    func deviceUID(of deviceID: AudioDeviceID) -> String? { nil }
+    func deviceID(ofUID uid: String) -> AudioDeviceID? { nil }
 }
 
 private final class IntegrationFakeAudioInputDeviceActivator: AudioInputDeviceActivating {
     func activate(deviceID: AudioDeviceID, reason: String) -> Bool { true }
+    func reactivate(deviceID: AudioDeviceID, reason: String) -> Bool { true }
     func restore(reason: String) {}
 }
 
