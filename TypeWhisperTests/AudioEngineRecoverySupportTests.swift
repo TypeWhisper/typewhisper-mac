@@ -2080,7 +2080,8 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
     }
 
-    func testMicrophoneTestKeepsTryingWhileCoreAudioStillListsNoInputsAfterTheDelay() {
+    @MainActor
+    func testMicrophoneTestKeepsTryingWhileCoreAudioStillListsNoInputsAfterTheDelay() async {
         let staleDeviceID = AudioDeviceID(411)
         let currentDeviceID = AudioDeviceID(147)
         var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
@@ -2101,27 +2102,78 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
         service.hasMicrophonePermissionOverride = true
         service.selectionValidationOverride = { _ in }
-        // The test runs the delayed refreshes itself.
-        service.audioServiceRestartSettleDelay = nil
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
         service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var failedStarts = 0
         var previewStarts = 0
         service.startPreviewOverride = { _ in
-            guard !listedDevices.isEmpty else { throw NSError(domain: "test.coreaudio", code: -10851) }
+            guard !listedDevices.isEmpty else {
+                failedStarts += 1
+                // The start right after the restart and the first delayed one fail. The input
+                // is listed again only for the delayed refresh after that.
+                if failedStarts == 2 {
+                    listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+                }
+                throw NSError(domain: "test.coreaudio", code: -10851)
+            }
             previewStarts += 1
         }
         service.startPreview()
 
         listedDevices = []
         service.handleAudioServiceRestart()
-        // CoreAudio still lists no inputs when the first delayed refresh runs.
-        service.handleAudioServiceRestartSettled()
-        XCTAssertFalse(service.isPreviewActive)
-
-        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
-        service.handleAudioServiceRestartSettled()
+        for _ in 0..<200 where !service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
 
         XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(failedStarts, 2)
         XCTAssertEqual(previewStarts, 2)
+    }
+
+    func testMicrophoneTestMovesToThePreferredInputWhenItReturnsAfterTheFirstDelayedRefresh() {
+        let staleDeviceID = AudioDeviceID(412)
+        let currentDeviceID = AudioDeviceID(148)
+        let fallbackDeviceID = AudioDeviceID(59)
+        let fallback = AudioInputDevice(deviceID: fallbackDeviceID, name: "Desk USB", uid: "desk-usb")
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr"), fallback]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB,
+                    fallbackDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: fallbackDeviceID)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        // The test runs the delayed refreshes itself.
+        service.audioServiceRestartSettleDelay = nil
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewInputs: [AudioDeviceID?] = []
+        service.startPreviewOverride = { [weak service] _ in
+            previewInputs.append(service?.resolvedRecordingInputSelection().deviceID)
+        }
+        service.startPreview()
+
+        listedDevices = [fallback]
+        service.handleAudioServiceRestart()
+        // The first delayed refresh still finds only the fallback input, which the test keeps using.
+        service.handleAudioServiceRestartSettled()
+        listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestartSettled()
+
+        // nil is the system default input, the fallback while the preferred one is missing.
+        XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
+        XCTAssertTrue(service.isPreviewActive)
     }
 
     @MainActor

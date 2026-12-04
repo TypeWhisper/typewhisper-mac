@@ -340,7 +340,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     private var resumesPreviewAfterAudioServiceRestart = false
     /// The input the last microphone test start used.
     private var previewInputSelection: ResolvedRecordingInputSelection?
-    /// How often the delayed refresh still runs again when the microphone test can't start yet.
+    /// How often the delayed refresh runs again while a microphone test resumes after a restart.
     private var audioServiceRestartSettleRetriesLeft = 0
     private static let audioServiceRestartSettleRetries = 2
     private let previewLock = NSLock()
@@ -2049,9 +2049,10 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         handleDefaultInputDeviceChange()
         guard resumesPreviewAfterAudioServiceRestart else { return }
         restartPreviewIfInputChanged()
-        // CoreAudio can need longer than the delay to list the inputs again, so a test that
-        // still can't start gets a few more tries.
-        guard !isPreviewActive, audioServiceRestartSettleRetriesLeft > 0 else {
+        // CoreAudio can need longer than the delay to list all inputs again. The test may
+        // still be off, or run on a fallback while the selected input is missing, so it's
+        // checked a few more times.
+        guard audioServiceRestartSettleRetriesLeft > 0 else {
             resumesPreviewAfterAudioServiceRestart = false
             return
         }
