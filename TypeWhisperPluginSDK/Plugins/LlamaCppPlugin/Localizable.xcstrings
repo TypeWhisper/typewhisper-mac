@@ -561,6 +561,34 @@
         }
       }
     },
+    "Experimental. A very large download that uses most of the Mac's memory while it is loaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimentell. Ein sehr großer Download, der geladen den Großteil des Arbeitsspeichers belegt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental. Una descarga muy grande que, una vez cargada, ocupa la mayor parte de la memoria del Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実験的。ダウンロードサイズが非常に大きく、読み込み中はMacのメモリの大部分を使用します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验性。下载体积非常大，加载后会占用 Mac 的大部分内存。"
+          }
+        }
+      }
+    },
     "Experimental. Reasons before answering, so results take several seconds. LFM Open License: commercial use is free only below USD 10M annual revenue.": {
       "localizations": {
         "de": {
