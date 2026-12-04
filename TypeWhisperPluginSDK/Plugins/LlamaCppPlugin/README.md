@@ -6,11 +6,12 @@ LLM fallback list use it like any other provider; text never leaves the Mac.
 
 Plugin ID `com.typewhisper.local-llm-llamacpp`, provider ID `Local LLM (llama.cpp)`,
 minimum host 1.8.0, Apple silicon only. The Windows plugin with the same ID offers the same
-catalog with a bundled CPU runtime.
+catalog with a bundled CPU runtime, except Qwen4 35B-A3B, which it does not offer yet.
 
 ## Models
 
-The catalog uses the same GGUF files, revisions and SHA-256 checksums as the Windows plugin:
+The catalog uses the same GGUF files, revisions and SHA-256 checksums as the Windows plugin.
+Qwen4 35B-A3B is only in this catalog until the Windows plugin adds it.
 
 | Model | Repository | Size | RAM |
 | --- | --- | --- | --- |
@@ -18,6 +19,7 @@ The catalog uses the same GGUF files, revisions and SHA-256 checksums as the Win
 | Gemma 4 E4B (Q4_K_M) | `unsloth/gemma-4-E4B-it-GGUF` | 5.0 GB | 16 GB+ |
 | Gemma 4 E4B (Q8_0) | `unsloth/gemma-4-E4B-it-GGUF` | 8.2 GB | 16 GB+ |
 | Gemma 4 26B-A4B (Q4_K_M, MoE), experimental | `unsloth/gemma-4-26B-A4B-it-GGUF` | 16.9 GB | 32 GB+ |
+| Qwen4 35B-A3B (Q4_K_M, MoE), experimental | `lmstudio-community/Qwen4-35B-A3B-GGUF` | 36.1 GB | 48 GB+ |
 | Qwen3.5 2B (Q4_K_M), experimental | `unsloth/Qwen3.5-2B-GGUF` | 1.3 GB | 8 GB+ |
 | LFM2.5 2.6B (Q4_K_M), experimental | `LiquidAI/LFM2.5-2.6B-GGUF` | 1.7 GB | 8 GB+ |
 
@@ -78,13 +80,13 @@ swift test --package-path TypeWhisperPluginSDK --filter LlamaCppPluginTests
 The live test starts the real server. It is skipped unless both variables are set:
 
 ```sh
-TYPEWHISPER_LLAMACPP_LIVE_RUNTIME=/path/to/llama-b11669 \
+TYPEWHISPER_LLAMACPP_LIVE_RUNTIME=/path/to/llama-b12977 \
 TYPEWHISPER_LLAMACPP_LIVE_MODEL=/path/to/Qwen3.5-2B-Q4_K_M.gguf \
 swift test --package-path TypeWhisperPluginSDK --filter LlamaCppLiveServerTests
 ```
 
 ## Licenses
 
-llama.cpp is MIT licensed; its `LICENSE` ships in the downloaded archive. Gemma 4 and Qwen3.5
-use Apache 2.0. LFM2.5 uses the LFM Open License v1.0, which allows free commercial use only
+llama.cpp is MIT licensed; its `LICENSE` ships in the downloaded archive. Gemma 4, Qwen4 and
+Qwen3.5 use Apache 2.0. LFM2.5 uses the LFM Open License v1.0, which allows free commercial use only
 below USD 10 million annual revenue. Custom models keep the license of their repository.

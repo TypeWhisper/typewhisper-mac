@@ -8,19 +8,20 @@ import Foundation
 /// derive from it, so a new build installs next to the old one and replaces it only after
 /// it was verified and extracted.
 struct LlamaCppRuntimeRelease: Equatable, Sendable {
-    /// Release tag, for example `b11669`.
+    /// Release tag, for example `b12977`.
     let build: String
     /// Version reported by `llama-server --version`, shown in the settings.
     let version: String
     let archiveSize: Int64
     let archiveSHA256: String
 
-    /// llama.cpp v0.7.0 (build b11669, macOS arm64 with Metal).
+    /// llama.cpp v1.1.1 (build b12977, macOS arm64 with Metal), the first release that
+    /// loads Qwen4.
     static let pinned = LlamaCppRuntimeRelease(
-        build: "b11669",
-        version: "0.7.0",
-        archiveSize: 12_191_582,
-        archiveSHA256: "dbed55493d72bc1ba2babc8770d669c2289b5bc4ee9fb2a4dfc158d45b7d13fd"
+        build: "b12977",
+        version: "1.1.1",
+        archiveSize: 17_066_377,
+        archiveSHA256: "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9"
     )
 
     var archiveName: String { "llama-\(build)-bin-macos-arm64.tar.gz" }
