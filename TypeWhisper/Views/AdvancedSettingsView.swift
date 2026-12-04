@@ -386,8 +386,8 @@ struct AdvancedSettingsView: View {
                             de: "KI-Nachbearbeitung überspringen"
                         ),
                         info: localizedAppText(
-                            "For short dictations, the matched workflow still controls output and actions, but the AI enhancement step is skipped. Values are limited to 0-10 words; 0 disables the skip.",
-                            de: "Bei kurzen Diktaten steuert der erkannte Workflow weiterhin Ausgabe und Aktionen, aber die KI-Nachbearbeitung wird übersprungen. Werte sind auf 0-10 Wörter begrenzt; 0 deaktiviert das Überspringen."
+                            "For short dictations, the matched workflow still controls output and actions, but the AI enhancement step is skipped. Values are limited to 0-50 words; 0 disables the skip.",
+                            de: "Bei kurzen Diktaten steuert der erkannte Workflow weiterhin Ausgabe und Aktionen, aber die KI-Nachbearbeitung wird übersprungen. Werte sind auf 0-50 Wörter begrenzt; 0 deaktiviert das Überspringen."
                         )
                     )
                 }
@@ -1071,11 +1071,11 @@ struct AdvancedSettingsView: View {
     private func deleteAllData() {
         isDeletingAllData = true
         Task {
-            let failures = await UserDataEraser.prepareForErase(
+            let preparation = await UserDataEraser.prepareForErase(
                 apiServer: viewModel,
                 container: ServiceContainer.shared
             )
-            UserDataEraser.eraseAllAndQuit(earlierFailures: failures)
+            UserDataEraser.eraseAllAndQuit(preparation)
         }
     }
 

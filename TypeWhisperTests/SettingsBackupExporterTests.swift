@@ -782,6 +782,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         source.userDefaults.set(true, forKey: UserDefaultsKeys.translationEnabled)
         source.userDefaults.set(false, forKey: UserDefaultsKeys.showMenuBarIcon)
         source.userDefaults.set(0.35, forKey: UserDefaultsKeys.audioDuckingLevel)
+        source.userDefaults.set(0.4, forKey: UserDefaultsKeys.soundFeedbackVolume)
         source.userDefaults.set(3, forKey: UserDefaultsKeys.indicatorTranscriptPreviewFontSizeOffset)
         source.userDefaults.set("overlay", forKey: UserDefaultsKeys.indicatorStyle)
         source.userDefaults.set("glass", forKey: UserDefaultsKeys.indicatorTheme)
@@ -809,6 +810,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(backup.preferences.translationEnabled, true)
         XCTAssertEqual(backup.preferences.showMenuBarIcon, false)
         XCTAssertEqual(backup.preferences.audioDuckingLevel, 0.35)
+        XCTAssertEqual(backup.preferences.soundFeedbackVolume, 0.4)
         XCTAssertEqual(backup.preferences.indicatorTranscriptPreviewFontSizeOffset, 3)
         XCTAssertEqual(backup.preferences.indicatorStyle, "overlay")
         XCTAssertEqual(backup.preferences.indicatorTheme, "glass")
@@ -854,6 +856,7 @@ final class SettingsBackupExporterTests: XCTestCase {
             1
         )
         XCTAssertEqual(destination.userDefaults.bool(forKey: UserDefaultsKeys.showMenuBarIcon), false)
+        XCTAssertEqual(destination.userDefaults.double(forKey: UserDefaultsKeys.soundFeedbackVolume), 0.4, accuracy: 0.0001)
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.indicatorStyle), "overlay")
         XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.indicatorTheme), "glass")
         XCTAssertEqual(appliedIndicatorTheme, .glass)
@@ -868,6 +871,72 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(destination.userDefaults.integer(forKey: UserDefaultsKeys.dictationRecoveryRetentionDays), 7)
         XCTAssertEqual(appliedRecoveryRetentionPolicy, .sevenDays)
         XCTAssertNil(destination.userDefaults.string(forKey: UserDefaultsKeys.fileTranscriptionEngine))
+    }
+
+    func testSoundChoicesRoundTripWhenThisMacCanPlayThem() async throws {
+        // The choices are strings; the backup read them as Bool and always left them out.
+        let source = try makeFixture()
+        defer { teardown(source) }
+        source.userDefaults.set("system:Glass", forKey: UserDefaultsKeys.soundRecordingStarted)
+        source.userDefaults.set("none", forKey: UserDefaultsKeys.soundTranscriptionSuccess)
+        source.userDefaults.set("custom:Only on the old Mac.wav", forKey: UserDefaultsKeys.soundError)
+
+        let backup = try SettingsBackupExporter.buildBackup(
+            workflowService: source.workflowService,
+            dictionaryService: source.dictionaryService,
+            snippetService: source.snippetService,
+            profileService: source.profileService,
+            promptActionService: source.promptActionService,
+            pluginManager: source.pluginManager,
+            historyService: source.historyService,
+            userDefaults: source.userDefaults
+        )
+        XCTAssertEqual(backup.preferences.soundRecordingStarted, "system:Glass")
+        XCTAssertEqual(backup.preferences.soundTranscriptionSuccess, "none")
+        XCTAssertEqual(backup.preferences.soundError, "custom:Only on the old Mac.wav")
+
+        let destination = try makeFixture()
+        defer { teardown(destination) }
+        _ = await SettingsBackupExporter.importBackup(
+            backup,
+            workflowService: destination.workflowService,
+            dictionaryService: destination.dictionaryService,
+            snippetService: destination.snippetService,
+            profileService: destination.profileService,
+            promptActionService: destination.promptActionService,
+            pluginManager: destination.pluginManager,
+            pluginRegistryService: destination.pluginRegistryService,
+            historyService: destination.historyService,
+            usageStatisticsService: destination.usageStatisticsService,
+            userDefaults: destination.userDefaults
+        )
+
+        XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.soundRecordingStarted), "system:Glass")
+        XCTAssertEqual(destination.userDefaults.string(forKey: UserDefaultsKeys.soundTranscriptionSuccess), "none")
+        // The custom file is not in the backup, so this Mac keeps its default sound.
+        XCTAssertNil(destination.userDefaults.string(forKey: UserDefaultsKeys.soundError))
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("custom:../Sounds.wav"))
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("system:No Such Sound"))
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("loud"))
+    }
+
+    @MainActor
+    func testCustomSoundChoiceIsRestoredOnlyForAPlayableFile() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer {
+            AppConstants.testAppSupportDirectoryOverride = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+        AppConstants.testAppSupportDirectoryOverride = appSupportDirectory
+        let sounds = SoundChoice.customSoundsDirectory
+        try FileManager.default.createDirectory(at: sounds.appendingPathComponent("Folder.wav"), withIntermediateDirectories: true)
+        try Data("not audio".utf8).write(to: sounds.appendingPathComponent("Text.wav"))
+        let bundledCue = try XCTUnwrap(Bundle.main.url(forResource: "recording_start", withExtension: "wav"))
+        try FileManager.default.copyItem(at: bundledCue, to: sounds.appendingPathComponent("Chime.wav"))
+
+        XCTAssertEqual(SettingsBackupExporter.restorableSoundChoice("custom:Chime.wav"), "custom:Chime.wav")
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("custom:Folder.wav"))
+        XCTAssertNil(SettingsBackupExporter.restorableSoundChoice("custom:Text.wav"))
     }
 
     func testUnknownIndicatorThemeInBackupPreservesDestinationTheme() async throws {

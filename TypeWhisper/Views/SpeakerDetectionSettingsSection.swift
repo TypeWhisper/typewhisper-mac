@@ -1,9 +1,12 @@
 import SwiftUI
+import TypeWhisperModuleKit
 
 /// Settings of the Premium speaker feature in its Premium window: the
 /// detection model, automatic detection, and the voice profiles.
 struct SpeakerDetectionSettingsSection: View {
     @ObservedObject var coordinator: SpeakerTranscriptCoordinator
+    var moduleSections: [ModuleSettingsSection] = ServiceContainer.shared.moduleRegistry.contributions.settingsSections
+        .filter { $0.page == .speakers }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -20,7 +23,26 @@ struct SpeakerDetectionSettingsSection: View {
             SpeakerModelCard(coordinator: coordinator)
             SpeakerAutomaticDetectionCard()
             VoiceProfilesCard()
+            ForEach(moduleSections) { section in
+                ModuleSettingsSectionCard(section: section)
+            }
             SpeakerPrivacyNote()
+        }
+    }
+}
+
+/// A section a module adds to the page, in a card like the page's own.
+struct ModuleSettingsSectionCard: View {
+    let section: ModuleSettingsSection
+
+    var body: some View {
+        SettingsCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(section.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                section.makeContent()
+            }
         }
     }
 }

@@ -42,7 +42,8 @@ struct WorkflowMatchResult {
 @MainActor
 final class WorkflowService: ObservableObject {
     static let defaultShortTranscriptionMinimumWords = 0
-    static let shortTranscriptionMinimumWordsRange = 0...10
+    /// Up to 50 words: a short sentence in a language other than English can take more than 10 (#1784).
+    static let shortTranscriptionMinimumWordsRange = 0...50
 
     @Published private(set) var workflows: [Workflow] = []
     @Published var shortTranscriptionMinimumWords: Int {

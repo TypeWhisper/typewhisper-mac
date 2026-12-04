@@ -1,6 +1,93 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Volume" : {
+      "comment" : "Label of the sound cue volume slider in Settings › Sound.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautstärke"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量"
+          }
+        }
+      }
+    },
+    "Sound feedback volume" : {
+      "comment" : "Accessibility label of the sound cue volume slider in Settings › Sound.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautstärke des Sound-Feedbacks"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen de los sonidos de aviso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サウンドフィードバックの音量"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声音反馈音量"
+          }
+        }
+      }
+    },
+    "%@ can't transcribe %@. Choose one of its languages or automatic detection instead: %@." : {
+      "comment" : "Transcription error when the saved spoken language is one the engine does not offer. 1: engine name, 2: saved language names, 3: the engine's language names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ kann %2$@ nicht transkribieren. Wähle stattdessen eine seiner Sprachen oder die automatische Erkennung: %3$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ no puede transcribir %2$@. Elige uno de sus idiomas o la detección automática: %3$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@は%2$@を文字起こしできません。代わりに次のいずれかの言語か自動検出を選択してください: %3$@。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 无法转录%2$@。请改为选择它支持的语言或自动检测：%3$@。"
+          }
+        }
+      }
+    },
     "API keys changed while sync was switching. Try again." : {
       "localizations" : {
         "de" : {
@@ -30273,24 +30360,24 @@
         }
       }
     },
-    "For short dictations, the matched workflow still controls output and actions, but the AI enhancement step is skipped. Values are limited to 0-10 words; 0 disables the skip." : {
+    "For short dictations, the matched workflow still controls output and actions, but the AI enhancement step is skipped. Values are limited to 0-50 words; 0 disables the skip." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En los dictados cortos, el flujo de trabajo detectado sigue controlando la salida y las acciones, pero se omite el paso de mejora con IA. Los valores se limitan a 0-10 palabras; 0 desactiva la omisión."
+            "value" : "En los dictados cortos, el flujo de trabajo detectado sigue controlando la salida y las acciones, pero se omite el paso de mejora con IA. Los valores se limitan a 0-50 palabras; 0 desactiva la omisión."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短い音声入力の場合、一致したワークフローが出力とアクションを制御しますが、AIによる強化ステップはスキップされます。値の範囲は0〜10語で、0に設定するとスキップが無効になります。"
+            "value" : "短い音声入力の場合、一致したワークフローが出力とアクションを制御しますが、AIによる強化ステップはスキップされます。値の範囲は0〜50語で、0に設定するとスキップが無効になります。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对于较短的听写，匹配的工作流仍会控制输出和操作，但会跳过 AI 增强步骤。可设置为 0–10 个词；设为 0 时不跳过。"
+            "value" : "对于较短的听写，匹配的工作流仍会控制输出和操作，但会跳过 AI 增强步骤。可设置为 0–50 个词；设为 0 时不跳过。"
           }
         }
       }
@@ -66051,6 +66138,7 @@
     "Sync History & Inbox" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf & Posteingang synchronisieren"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizar historial y bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と受信箱を同期"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步历史记录和收件箱"}}}},
     "Sync History & Inbox?" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf & Posteingang synchronisieren?"}},"es":{"stringUnit":{"state":"translated","value":"¿Sincronizar historial y bandeja de entrada?"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と受信箱を同期しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步历史记录和收件箱？"}}}},
     "Synchronized" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Synchronisiert"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizado"}},"ja":{"stringUnit":{"state":"translated","value":"同期済み"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步"}}}},
+    "Text Input" : {"comment":"History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.","localizations":{"de":{"stringUnit":{"state":"translated","value":"Texteingabe"}},"es":{"stringUnit":{"state":"translated","value":"Entrada de texto"}},"ja":{"stringUnit":{"state":"translated","value":"テキスト入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文本输入"}}}},
     "Text Version" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Textversion"}},"es":{"stringUnit":{"state":"translated","value":"Versión de texto"}},"ja":{"stringUnit":{"state":"translated","value":"テキスト版"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文本版本"}}}},
     "The origin device could not finish this transcription." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Das Ursprungsgerät konnte diese Transkription nicht abschließen."}},"es":{"stringUnit":{"state":"translated","value":"El dispositivo de origen no pudo terminar esta transcripción."}},"ja":{"stringUnit":{"state":"translated","value":"作成元のデバイスでこの文字起こしを完了できませんでした。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源设备无法完成此转录。"}}}},
     "The result will update here automatically." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Das Ergebnis wird hier automatisch aktualisiert."}},"es":{"stringUnit":{"state":"translated","value":"El resultado se actualizará aquí automáticamente."}},"ja":{"stringUnit":{"state":"translated","value":"結果はここで自動的に更新されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"结果会在此处自动更新。"}}}},

@@ -1,0 +1,24 @@
+{
+    "id": "com.typewhisper.fish-audio",
+    "name": "Fish Audio",
+    "version": "1.0.0",
+    "minHostVersion": "1.8.3",
+    "sdkCompatibilityVersion": "v1",
+    "minOSVersion": "14.0",
+    "author": "TypeWhisper",
+    "description": "Cloud transcription with Fish Audio: Transcribe 2 Pro for recordings and files, Transcribe Stream 2 for live dictation, in 29 languages with dictionary terms. Requires an API key from Fish Audio.",
+    "descriptions": {
+        "de": "Cloud-Transkription mit Fish Audio: Transcribe 2 Pro für Aufnahmen und Dateien, Transcribe Stream 2 für Live-Diktate, in 29 Sprachen mit Wörterbuchbegriffen. Erfordert einen API-Schlüssel von Fish Audio.",
+        "es": "Transcripción en la nube con Fish Audio: Transcribe 2 Pro para grabaciones y archivos, Transcribe Stream 2 para dictados en directo, en 29 idiomas con términos del diccionario. Requiere una clave de API de Fish Audio.",
+        "ja": "Fish Audioによるクラウド文字起こしです。録音とファイルにはTranscribe 2 Pro、ライブ音声入力にはTranscribe Stream 2を使用し、29言語と辞書の用語に対応します。Fish AudioのAPIキーが必要です。"
+    },
+    "category": "transcription",
+    "hosting": "cloud",
+    "locality": "cloud",
+    "iconSystemName": "waveform.badge.mic",
+    "iconURL": "https://www.typewhisper.com/brand-logos/fish-audio/logo-light.svg",
+    "iconDarkURL": "https://www.typewhisper.com/brand-logos/fish-audio/logo-dark.svg",
+    "principalClass": "FishAudioPlugin",
+    "requiresAPIKey": true,
+    "detailsURL": "https://www.typewhisper.com/addons/fish-audio/"
+}

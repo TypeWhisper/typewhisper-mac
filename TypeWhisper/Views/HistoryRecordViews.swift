@@ -216,7 +216,8 @@ struct HistoryRecordDetailView: View {
         _speakers = StateObject(wrappedValue: SpeakerWorkspaceModel(
             recordID: record.id,
             historyService: ServiceContainer.shared.historyService,
-            voices: coordinator.voices
+            voices: coordinator.voices,
+            nameSuggestionSources: ServiceContainer.shared.moduleRegistry.contributions.speakerNameSuggestions
         ))
     }
 
@@ -624,6 +625,7 @@ struct HistoryRecordDetailView: View {
         case .importedFile: "doc"
         case .windows: "desktopcomputer"
         case .recorder: "record.circle"
+        case .textInput: "character.cursor.ibeam"
         case .other: "ellipsis.circle"
         }
     }

@@ -1288,6 +1288,34 @@
           }
         }
       }
+    },
+    "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser API-Schlüssel gehört zu keinem Arbeitsbereich. Erstelle in der Claude Console einen Schlüssel in einem Arbeitsbereich wie Default."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta clave de API no está asignada a ningún espacio de trabajo. En la Claude Console, crea una clave en un espacio de trabajo como Default."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このAPIキーはどのワークスペースにも割り当てられていません。Claude Consoleで、Defaultなどのワークスペース内にキーを作成してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 API 密钥未分配到任何工作区。请在 Claude Console 中，在 Default 等工作区内创建密钥。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

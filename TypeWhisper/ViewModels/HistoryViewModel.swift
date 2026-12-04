@@ -107,7 +107,7 @@ enum HistorySourceScope: String, CaseIterable, Identifiable {
     func contains(_ source: RecordingSource) -> Bool {
         switch self {
         case .mac: source == .mac
-        case .mobile: source == .iPhone || source == .iPad
+        case .mobile: source == .iPhone || source == .iPad || source == .textInput
         case .appleWatch: source == .appleWatch
         case .keyboard: source == .keyboard
         case .shortcut: source == .shortcut
@@ -1068,7 +1068,7 @@ final class HistoryViewModel: ObservableObject {
         }
 
         let sourceOrder: [RecordingSource] = [
-            .mac, .windows, .recorder, .iPhone, .iPad, .appleWatch, .keyboard, .shortcut, .importedFile, .other,
+            .mac, .windows, .recorder, .iPhone, .iPad, .appleWatch, .keyboard, .shortcut, .textInput, .importedFile, .other,
         ]
         return grouped.map { id, accumulator in
             let isCurrent = id == currentDeviceID
@@ -1681,6 +1681,7 @@ final class HistoryViewModel: ObservableObject {
         case .importedFile: String(localized: "Imported Files")
         case .windows: String(localized: "Windows Dictation")
         case .recorder: String(localized: "Recorder")
+        case .textInput: String(localized: "Text Input", comment: "History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.")
         case .other: String(localized: "Other")
         }
     }
@@ -1696,6 +1697,7 @@ final class HistoryViewModel: ObservableObject {
         case .importedFile: "doc"
         case .windows: "waveform"
         case .recorder: "record.circle"
+        case .textInput: "character.cursor.ibeam"
         case .other: "ellipsis.circle"
         }
     }

@@ -268,6 +268,9 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         }
     }
     @Published private(set) var inputDevicePriorityList: [AudioInputDevicePriorityItem] = []
+    /// The system default input as last read from CoreAudio. Automatic input selection follows
+    /// it, so the recording input configuration is refreshed whenever it changes (#2021).
+    @Published private(set) var systemDefaultInputDeviceID: AudioDeviceID?
     @Published var disconnectedDeviceName: String?
     @Published var isPreviewActive: Bool = false
     @Published var previewAudioLevel: Float = 0
@@ -285,6 +288,8 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
 
     var hasMicrophonePermissionOverride: Bool?
     var audioDeviceIDResolverOverride: ((String) -> AudioDeviceID?)?
+    /// Replaces reading the input devices from CoreAudio, so tests never touch real hardware.
+    var inputDeviceListOverride: (() -> [AudioInputDevice])?
     var selectionValidationOverride: ((AudioDeviceID?) throws -> Void)?
     var startPreviewOverride: ((AudioDeviceID?) throws -> Void)?
     private let inputActivationGuard: AudioInputDeviceActivating
@@ -315,12 +320,29 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     }
 
     private var listenerBlock: AudioObjectPropertyListenerBlock?
+    private var defaultInputListenerBlock: AudioObjectPropertyListenerBlock?
+    private var serviceRestartListenerBlock: AudioObjectPropertyListenerBlock?
     private var previewEngine: AVAudioEngine?
     private var previewInputCaptureSession: AudioInputCaptureSession?
     private var previewConfigChangeObserver: NSObjectProtocol?
     private let deviceChangeSubject = PassthroughSubject<Void, Never>()
+    private let defaultInputChangeSubject = PassthroughSubject<Void, Never>()
+    private let audioServiceRestartSubject = PassthroughSubject<Void, Never>()
     private var cancellables = Set<AnyCancellable>()
     private var disconnectVerificationTask: Task<Void, Never>?
+    private var audioServiceRestartRefreshTask: Task<Void, Never>?
+    /// CoreAudio can list no devices for a few seconds after a restart, so the list is read
+    /// once more after this delay in case no device change notification follows. With nil,
+    /// only an explicit `handleAudioServiceRestartSettled()` call runs it (tests).
+    var audioServiceRestartSettleDelay: Duration? = .seconds(3)
+    /// Set when the microphone test was running at a restart. The delayed refresh then makes
+    /// sure it runs on the input that's selected once the device list is complete.
+    private var resumesPreviewAfterAudioServiceRestart = false
+    /// The input the last microphone test start used.
+    private var previewInputSelection: ResolvedRecordingInputSelection?
+    /// How often the delayed refresh runs again while a microphone test resumes after a restart.
+    private var audioServiceRestartSettleRetriesLeft = 0
+    private static let audioServiceRestartSettleRetries = 2
     private let previewLock = NSLock()
     private let previewRecoveryQueue = DispatchQueue(label: "com.typewhisper.preview-recovery", qos: .userInitiated)
     private let previewRecoveryCoordinator = AudioEngineRecoveryCoordinator()
@@ -456,8 +478,11 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             savedSelectionUID: selectedDeviceUID,
             devices: inputDevices
         )
+        systemDefaultInputDeviceID = defaultInputDeviceController.defaultInputDeviceID()
         if monitorDeviceChanges {
             installDeviceListener()
+            installDefaultInputListener()
+            installServiceRestartListener()
         }
         if probeCompatibilities, let selectedDeviceUID {
             compatibilityCache[selectedDeviceUID] = .unknown
@@ -470,14 +495,28 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
                     self?.handleDeviceChange()
                 }
                 .store(in: &cancellables)
+            defaultInputChangeSubject
+                .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+                .sink { [weak self] in
+                    self?.handleDefaultInputDeviceChange()
+                }
+                .store(in: &cancellables)
         }
         isInitializingSelection = false
     }
 
     deinit {
         disconnectVerificationTask?.cancel()
+        audioServiceRestartRefreshTask?.cancel()
         removeDeviceListener()
+        removeDefaultInputListener()
+        removeServiceRestartListener()
         stopPreview()
+    }
+
+    /// Emits on the main queue after `coreaudiod` restarted and the input devices were read again.
+    var audioServiceRestarts: AnyPublisher<Void, Never> {
+        audioServiceRestartSubject.eraseToAnyPublisher()
     }
 
     var inputDevicePriorityCandidates: [AudioInputDevice] {
@@ -730,6 +769,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         }
 
         let resolvedInputSelection = resolvedRecordingInputSelection()
+        previewInputSelection = resolvedInputSelection
         let preferredDeviceID = resolvedInputSelection.deviceID
         if let selectionError = selectedInputDeviceError(for: resolvedInputSelection) {
             previewError = selectionError
@@ -876,6 +916,15 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     }
 
     func stopPreview() {
+        stopPreview(keepingRestartResume: false)
+    }
+
+    /// An automatic teardown keeps a microphone test that a `coreaudiod` restart interrupted
+    /// scheduled for the delayed refresh. Only a stop by the user cancels it.
+    private func stopPreview(keepingRestartResume: Bool) {
+        if !keepingRestartResume {
+            resumesPreviewAfterAudioServiceRestart = false
+        }
         previewRecoveryCoordinator.transitionToIdle()
         removePreviewConfigurationObserver()
         let engine: AVAudioEngine? = previewLock.withLock {
@@ -1032,6 +1081,12 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         inputActivationGuard.restore(reason: "preview-recovery-failure")
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            // A preview started after this teardown, for example after a `coreaudiod`
+            // restart, isn't the one that failed.
+            let hasNewerPreview = self.previewLock.withLock {
+                self.previewEngine != nil || self.previewInputCaptureSession != nil
+            }
+            guard !hasNewerPreview else { return }
             self.isPreviewActive = false
             self.previewAudioLevel = 0
             self.previewRawLevel = 0
@@ -1317,7 +1372,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
 
 
     private func listInputDevices() -> [AudioInputDevice] {
-        Self.availableInputDevices()
+        inputDeviceListOverride?() ?? Self.availableInputDevices()
     }
 
     private static func availableInputDevices() -> [AudioInputDevice] {
@@ -1810,7 +1865,9 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         return (error as NSError).localizedDescription
     }
 
-    fileprivate static func audioDeviceID(fromUID uid: String) -> AudioDeviceID? {
+    /// The ID CoreAudio uses for the device with `uid` right now. A restart of `coreaudiod`
+    /// gives every device a new one (#2094).
+    static func audioDeviceID(fromUID uid: String) -> AudioDeviceID? {
         var deviceID = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var address = AudioObjectPropertyAddress(
@@ -1867,14 +1924,189 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         listenerBlock = nil
     }
 
-    private func handleDeviceChange() {
-        let oldDevices = inputDevices
-        let newDevices = applyCompatibilityCache(to: listInputDevices())
-        inputDevices = newDevices
-        compatibilityCache = compatibilityCache.filter { uid, _ in
-            newDevices.contains(where: { $0.uid == uid })
+    /// Choosing another input in System Settings > Sound changes neither the device list nor
+    /// TypeWhisper's selection, so without this listener the recording service kept the
+    /// previous default's route and prepared input until the next dictation (#2021).
+    private func installDefaultInputListener() {
+        var address = Self.defaultInputDeviceAddress
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.defaultInputChangeSubject.send()
         }
-        inputDevices = applyCompatibilityCache(to: newDevices)
+        defaultInputListenerBlock = block
+
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            DispatchQueue.main,
+            block
+        )
+    }
+
+    private func removeDefaultInputListener() {
+        guard let block = defaultInputListenerBlock else { return }
+        var address = Self.defaultInputDeviceAddress
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            DispatchQueue.main,
+            block
+        )
+        defaultInputListenerBlock = nil
+    }
+
+    private static var defaultInputDeviceAddress: AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    private func installServiceRestartListener() {
+        var address = Self.serviceRestartedAddress
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            // Re-registering listeners from inside CoreAudio's own callback is avoided.
+            DispatchQueue.main.async { self?.handleAudioServiceRestart() }
+        }
+        serviceRestartListenerBlock = block
+
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            DispatchQueue.main,
+            block
+        )
+    }
+
+    private func removeServiceRestartListener() {
+        guard let block = serviceRestartListenerBlock else { return }
+        var address = Self.serviceRestartedAddress
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            DispatchQueue.main,
+            block
+        )
+        serviceRestartListenerBlock = nil
+    }
+
+    private static var serviceRestartedAddress: AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyServiceRestarted,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    /// `coreaudiod` restarted, for example when an audio driver loads during login. Every
+    /// device now has a new ID, and Apple documents listeners from before the restart as no
+    /// longer valid. Without this the selected input could keep its old ID until relaunch,
+    /// fail to open on every dictation and stay marked as not compatible (#2094).
+    func handleAudioServiceRestart() {
+        logger.warning("CoreAudio restarted; reading input devices and their IDs again")
+        if listenerBlock != nil {
+            removeDeviceListener()
+            installDeviceListener()
+        }
+        if defaultInputListenerBlock != nil {
+            removeDefaultInputListener()
+            installDefaultInputListener()
+        }
+        if serviceRestartListenerBlock != nil {
+            removeServiceRestartListener()
+            installServiceRestartListener()
+        }
+        // These failures were measured against device IDs that no longer exist.
+        dropIncompatibleMarks()
+        handleDeviceChange()
+        handleDefaultInputDeviceChange()
+        let resumesPreview = isPreviewActive || resumesPreviewAfterAudioServiceRestart
+        if isPreviewActive {
+            stopPreview()
+        }
+        if resumesPreview {
+            // CoreAudio can list no devices, or only some, right after a restart. So this start
+            // can fail or pick a fallback input, and the delayed refresh checks it again.
+            startPreview()
+            resumesPreviewAfterAudioServiceRestart = true
+        }
+        audioServiceRestartSubject.send()
+
+        audioServiceRestartSettleRetriesLeft = Self.audioServiceRestartSettleRetries
+        scheduleAudioServiceRestartSettledRefresh()
+    }
+
+    private func scheduleAudioServiceRestartSettledRefresh() {
+        audioServiceRestartRefreshTask?.cancel()
+        audioServiceRestartRefreshTask = nil
+        guard let delay = audioServiceRestartSettleDelay else { return }
+        audioServiceRestartRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.handleAudioServiceRestartSettled()
+        }
+    }
+
+    /// Runs `audioServiceRestartSettleDelay` after a restart.
+    func handleAudioServiceRestartSettled() {
+        // A start right after the restart can fail while CoreAudio is still settling.
+        dropIncompatibleMarks()
+        handleDeviceChange()
+        handleDefaultInputDeviceChange()
+        guard resumesPreviewAfterAudioServiceRestart else { return }
+        restartPreviewIfInputChanged()
+        // CoreAudio can need longer than the delay to list all inputs again. The test may
+        // still be off, or run on a fallback while the selected input is missing, so it's
+        // checked a few more times.
+        guard audioServiceRestartSettleRetriesLeft > 0 else {
+            resumesPreviewAfterAudioServiceRestart = false
+            return
+        }
+        audioServiceRestartSettleRetriesLeft -= 1
+        scheduleAudioServiceRestartSettledRefresh()
+    }
+
+    private func dropIncompatibleMarks() {
+        compatibilityCache = compatibilityCache.filter { _, compatibility in
+            if case .incompatible = compatibility { return false }
+            return true
+        }
+    }
+
+    private func restartPreviewIfInputChanged() {
+        if isPreviewActive {
+            guard previewInputSelection != resolvedRecordingInputSelection() else { return }
+            stopPreview(keepingRestartResume: true)
+        }
+        startPreview()
+    }
+
+    /// Reads the system default input again and publishes it when it changed.
+    func handleDefaultInputDeviceChange() {
+        let deviceID = defaultInputDeviceController.defaultInputDeviceID()
+        guard deviceID != systemDefaultInputDeviceID else { return }
+        logger.info("System default input changed to \(deviceID.map(String.init) ?? "none", privacy: .public)")
+        systemDefaultInputDeviceID = deviceID
+    }
+
+    /// Reads the device list again. Marks are filtered against the fresh list before they're
+    /// applied, so a mark dropped here doesn't reach the published devices.
+    func handleDeviceChange() {
+        let oldDevices = inputDevices
+        let listedDevices = listInputDevices()
+        compatibilityCache = compatibilityCache.filter { uid, compatibility in
+            guard let newDevice = listedDevices.first(where: { $0.uid == uid }) else { return false }
+            // A device listed under a new ID was set up again (reconnected, or `coreaudiod`
+            // restarted), so a failure recorded under its old ID no longer applies (#2094).
+            if case .incompatible = compatibility,
+               let oldDevice = oldDevices.first(where: { $0.uid == uid }),
+               oldDevice.deviceID != newDevice.deviceID {
+                return false
+            }
+            return true
+        }
+        let newDevices = applyCompatibilityCache(to: listedDevices)
+        inputDevices = newDevices
         refreshInputDevicePriorityNames()
 
         if let uid = selectedDeviceUID,
@@ -1901,7 +2133,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
                     logger.info("Selected device confirmed disconnected: \(deviceName ?? uid)")
                     self.inputDevices = refreshedDevices
                     self.refreshInputDevicePriorityNames()
-                    if self.isPreviewActive { self.stopPreview() }
+                    if self.isPreviewActive { self.stopPreview(keepingRestartResume: true) }
                     self.selectedDeviceUID = nil
                     self.disconnectedDeviceName = deviceName
                 }
@@ -1931,6 +2163,15 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         selection: ResolvedRecordingInputSelection
     ) {
         guard let uid = selection.deviceUID else { return }
+        // A start can fail under an ID that CoreAudio replaced meanwhile (`coreaudiod`
+        // restarted), or while the input is missing from the list. That failure says nothing
+        // about the device under the ID it's listed with afterwards (#2094).
+        if case .incompatible = compatibility,
+           let attemptedDeviceID = selection.deviceID,
+           inputDevices.first(where: { $0.uid == uid })?.deviceID != attemptedDeviceID {
+            logger.info("Ignoring a start failure under device ID \(attemptedDeviceID, privacy: .public); the input isn't listed under that ID")
+            return
+        }
         markInputDeviceCompatibility(compatibility, uid: uid)
     }
 
@@ -4003,6 +4244,10 @@ extension AudioDeviceService {
             activePreviewDeviceID = activeDeviceID
             activePreviewUsesBluetoothTransport = usesBluetoothTransport
         }
+    }
+
+    func testingFailActivePreviewDueToRecovery(_ error: SelectedInputDeviceError) {
+        failActivePreviewDueToRecovery(error)
     }
 
     func testingCurrentPreviewEngine() -> AVAudioEngine? {

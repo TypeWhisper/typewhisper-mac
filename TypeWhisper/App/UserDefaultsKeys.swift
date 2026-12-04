@@ -7,6 +7,8 @@ enum UserDefaultsKeys {
     static let audioDuckingEnabled = "audioDuckingEnabled"
     static let audioDuckingLevel = "audioDuckingLevel"
     static let soundFeedbackEnabled = "soundFeedbackEnabled"
+    /// Volume of TypeWhisper's sound cues, 0 to 1 (#1999). The system volume stays unchanged.
+    static let soundFeedbackVolume = "soundFeedbackVolume"
     static let soundRecordingStarted = "soundRecordingStarted"
     static let soundTranscriptionSuccess = "soundTranscriptionSuccess"
     static let soundError = "soundError"
@@ -202,6 +204,9 @@ enum UserDefaultsKeys {
     static let recorderMicDuckingMode = "recorderMicDuckingMode"
     static let recorderTrackMode = "recorderTrackMode"
     static let recorderDetectSpeakers = "recorderDetectSpeakers"
+    /// Recording IDs that could not be written beside their recording, by audio path:
+    /// `[String: String]`. A transcript made later still gets the ID.
+    static let recorderUnsavedRecordingIDs = "recorderUnsavedRecordingIDs"
     /// Set once the transcripts of earlier recordings were added to History.
     static let recorderHistoryImportCompleted = "recorderHistoryImportCompleted"
     /// Security-scoped bookmark of the folder for new recordings; absent for the default folder.

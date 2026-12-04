@@ -26,13 +26,20 @@ enum UserDataEraser {
 
     private static let logger = Logger(subsystem: AppConstants.loggerSubsystem, category: "UserDataEraser")
 
+    struct Preparation {
+        var failures: [Failure]
+        /// Set when Polar did not confirm the release of every activation. The wipe leaves this
+        /// Keychain service untouched, so the records survive and the slot can be freed later.
+        var keptKeychainService: String?
+    }
+
     /// Stops everything that could write user data while it is being deleted,
     /// then frees remote activation slots. Returns failures to report together
     /// with those of `eraseAll`.
     static func prepareForErase(
         apiServer: APIServerViewModel,
         container: ServiceContainer
-    ) async -> [Failure] {
+    ) async -> Preparation {
         apiServer.stopServerAndCancelActiveRequests()
         container.remoteLinkViewModel.endPairing()
         container.remoteLinkViewModel.stop()
@@ -47,35 +54,67 @@ enum UserDataEraser {
         await waitUntil { !container.cloudFolderSyncController.isSyncing }
         container.cloudFolderSyncController.deactivate()
 
-        await releaseRemoteActivations(
+        // From here on, no license activation may create a record the wipe would not know of.
+        container.licenseService.suspendForErase()
+        let release = await releaseRemoteActivations(
             licenseService: container.licenseService,
             premiumAccountService: container.premiumAccountService
         )
-        return failures
+        return Preparation(
+            failures: failures + release.failures,
+            keptKeychainService: release.keptKeychainService
+        )
     }
 
     /// Frees the license and supporter activation slots on Polar and detaches
     /// this Mac from the premium account, so the slots can be used on another
-    /// Mac. Failures are ignored; the local wipe proceeds.
+    /// Mac. The wipe proceeds either way, but an activation Polar did not
+    /// release keeps its license record, so it can still be freed later.
+    /// `licenseWaitTimeout` exists for tests; the app waits for running license requests.
     static func releaseRemoteActivations(
         licenseService: LicenseService,
-        premiumAccountService: PremiumAccountService
-    ) async {
+        premiumAccountService: PremiumAccountService,
+        licenseWaitTimeout: Duration? = nil
+    ) async -> Preparation {
+        // Deactivation is a no-op while another license request runs. Wait for it, so the wipe
+        // never removes a record whose activation is still being created or released. There is
+        // no fixed limit: a timeout could leave an activation Polar accepted without a record.
+        // Each Polar request ends on its own, as URLSession fails it after 60 s without data.
+        await waitUntil(timeout: licenseWaitTimeout) {
+            !licenseService.isActivating && !licenseService.isSupporterActivating && !licenseService.isDeactivating
+        }
         await licenseService.deactivateLicense()
         await licenseService.deactivateSupporterLicense()
+        // Deactivation removes a record only after Polar confirmed the release.
+        let hasUnreleased = licenseService.hasUnreleasedActivationRecords()
+        var failures: [Failure] = []
+        if hasUnreleased {
+            failures.append(Failure(
+                item: localizedAppText("License", de: "Lizenz", es: "Licencia"),
+                message: localizedAppText(
+                    "The license could not be released on the license server, so it stays activated on this Mac. Deactivate it later in TypeWhisper or in the Polar customer portal.",
+                    de: "Die Lizenz konnte auf dem Lizenzserver nicht freigegeben werden und bleibt deshalb auf diesem Mac aktiviert. Deaktiviere sie später in TypeWhisper oder im Polar-Kundenportal.",
+                    es: "No se pudo liberar la licencia en el servidor de licencias, así que sigue activada en este Mac. Desactívala más tarde en TypeWhisper o en el portal de clientes de Polar."
+                )
+            ))
+        }
         // `signOutFromAccount()` is a no-op while another account operation runs.
         await waitUntil { !premiumAccountService.isWorking }
         if premiumAccountService.isSignedIn {
             await premiumAccountService.signOutFromAccount()
         }
+        return Preparation(
+            failures: failures,
+            keptKeychainService: hasUnreleased ? licenseService.activationKeychainService : nil
+        )
     }
 
     private static func waitUntil(
-        timeout: Duration = .seconds(30),
+        timeout: Duration? = .seconds(30),
         _ condition: () -> Bool
     ) async {
-        let deadline = ContinuousClock.now + timeout
-        while !condition(), ContinuousClock.now < deadline {
+        let deadline = timeout.map { ContinuousClock.now + $0 }
+        while !condition(), deadline.map({ ContinuousClock.now < $0 }) ?? true {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
@@ -99,9 +138,14 @@ enum UserDataEraser {
         return failures
     }
 
-    /// Deletes all data, then terminates the process immediately.
-    static func eraseAllAndQuit(earlierFailures: [Failure] = []) -> Never {
-        let failures = earlierFailures + eraseAll(locations: .current())
+    /// Deletes all data, then terminates the process immediately. License records
+    /// whose activation Polar did not release are left in Keychain.
+    static func eraseAllAndQuit(_ preparation: Preparation) -> Never {
+        let kept = Set([preparation.keptKeychainService].compactMap { $0 })
+        let failures = preparation.failures + eraseAll(
+            locations: .current(),
+            deleteKeychainItems: { try deleteAppKeychainItems(keepingServices: kept) }
+        )
         // Widget timelines cache recent transcript previews.
         WidgetCenter.shared.reloadAllTimelines()
         if !failures.isEmpty {
@@ -148,7 +192,7 @@ enum UserDataEraser {
         locations: UserDataLocations,
         userDefaults: UserDefaults = .standard,
         fileManager: FileManager = .default,
-        deleteKeychainItems: () throws -> Void = UserDataEraser.deleteAppKeychainItems,
+        deleteKeychainItems: () throws -> Void = { try UserDataEraser.deleteAppKeychainItems() },
         resetSystemRegistrations: () -> [Failure] = UserDataEraser.resetSystemRegistrations
     ) -> [Failure] {
         var failures: [Failure] = []
@@ -188,13 +232,13 @@ enum UserDataEraser {
         return failures
     }
 
-    nonisolated static func deleteAppKeychainItems() throws {
+    nonisolated static func deleteAppKeychainItems(keepingServices: Set<String> = []) throws {
         // An empty prefix matches every item under `AppConstants.keychainServicePrefix`:
         // plugin secrets, the local API token and both license items. A failure
         // there must not skip the premium token below.
         var firstError: Error?
         do {
-            try KeychainService.deleteAll(withServicePrefix: "")
+            try KeychainService.deleteAll(withServicePrefix: "", keepingServices: keepingServices)
         } catch {
             firstError = error
         }

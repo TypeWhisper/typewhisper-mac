@@ -1004,7 +1004,8 @@ final class CLISupportTests: XCTestCase {
                 case "activate":
                     return (Data(#"{"id":"activation-123"}"#.utf8), Self.httpResponse(url: request.url!, statusCode: 200))
                 case "validate":
-                    let body = #"{"id":"activation-123","status":"granted","expires_at":null,"benefit_id":"40b82917-f74e-4cc3-8165-937f1f47b294"}"#
+                    // 2026-10 adds `member_id` and `member` to license key responses.
+                    let body = #"{"id":"activation-123","status":"granted","expires_at":null,"benefit_id":"40b82917-f74e-4cc3-8165-937f1f47b294","member_id":null,"member":null}"#
                     return (Data(body.utf8), Self.httpResponse(url: request.url!, statusCode: 200))
                 default:
                     return (Data(), Self.httpResponse(url: request.url!, statusCode: 204))
@@ -1012,14 +1013,15 @@ final class CLISupportTests: XCTestCase {
             }
         )
 
-        _ = await service.activateAnyKey("TYPEWHISPER-ENT-123")
+        let activation = await service.activateAnyKey("TYPEWHISPER-ENT-123")
+        XCTAssertEqual(activation, .commercial(tier: .enterprise, isLifetime: true))
         await service.validateLicense()
         await service.deactivateLicense()
 
         XCTAssertFalse(service.hasCommercialLicense)
         let entries = await log.entries
         XCTAssertEqual(entries.map(\.path), ["activate", "validate", "validate", "deactivate"])
-        XCTAssertEqual(entries.map(\.version), Array(repeating: "2026-04", count: 4))
+        XCTAssertEqual(entries.map(\.version), Array(repeating: "2026-10", count: 4))
     }
 
     @MainActor
@@ -1417,6 +1419,11 @@ final class CLISupportTests: XCTestCase {
                     body = ""
                 case .offline:
                     throw URLError(.notConnectedToInternet)
+                case .slow:
+                    try await Task.sleep(for: .seconds(1))
+                    deactivatedActivationIDs.append(activationID)
+                    status = 204
+                    body = ""
                 case .http(let statusCode, let errorBody):
                     status = statusCode
                     body = errorBody
@@ -1433,6 +1440,7 @@ final class CLISupportTests: XCTestCase {
     private enum ManagedDeactivationResponse: Sendable {
         case success
         case offline
+        case slow
         case http(Int, String)
     }
 
@@ -1548,6 +1556,157 @@ final class CLISupportTests: XCTestCase {
         let paths = await fixture.server.paths
         XCTAssertEqual(paths, ["activate", "validate"])
         XCTAssertTrue(restarted.hasCommercialLicense)
+    }
+
+    @MainActor
+    func testEnteringTheSameKeyAgainReusesThisMacsActivation() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+
+        let first = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        let second = await fixture.service.activateAnyKey("  TYPEWHISPER-ABCD-1234-WXYZ\n")
+
+        XCTAssertEqual(first, .commercial(tier: .enterprise, isLifetime: true))
+        XCTAssertEqual(second, first)
+        XCTAssertNil(fixture.service.activationError)
+        let paths = await fixture.server.paths
+        XCTAssertEqual(paths, ["activate", "validate", "validate"])
+        XCTAssertEqual(fixture.activeActivationID, "activation-1")
+        XCTAssertEqual(fixture.service.storedKeyHints().license, "TYPEWHISPER-••••-WXYZ")
+
+        // Once Polar confirms the stored activation is gone, the key takes a new slot.
+        await fixture.server.configure(missingActivation: true)
+        let third = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+
+        XCTAssertEqual(third, first)
+        let pathsAfterRemoval = await fixture.server.paths
+        XCTAssertEqual(pathsAfterRemoval, ["activate", "validate", "validate", "validate", "activate", "validate"])
+        XCTAssertEqual(fixture.activeActivationID, "activation-2")
+        let deactivated = await fixture.server.deactivationAttempts
+        XCTAssertEqual(deactivated, [])
+    }
+
+    @MainActor
+    func testEraseKeepsLicenseRecordsThatPolarDidNotRelease() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+        let premium = PremiumAccountService(
+            defaults: fixture.defaults,
+            keychainService: "\(fixture.suite).premium",
+            isSignedInOverride: false,
+            automaticallyRefresh: false
+        )
+        _ = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+
+        // A failed release keeps the record, and it is written back after the wipe.
+        await fixture.server.configureDeactivation(.offline)
+        let failed = await UserDataEraser.releaseRemoteActivations(
+            licenseService: fixture.service,
+            premiumAccountService: premium
+        )
+        XCTAssertEqual(failed.keptKeychainService, fixture.suite)
+        XCTAssertEqual(failed.failures.count, 1)
+        XCTAssertEqual(fixture.activeActivationID, "activation-1")
+
+        // A Keychain that cannot be read counts as unreleased, so the wipe keeps it.
+        let lockedKeychain = fixture.restartedService(keychainCopyMatching: { _, _ in errSecInteractionNotAllowed })
+        XCTAssertTrue(lockedKeychain.hasUnreleasedActivationRecords())
+
+        // A release still running when the wait ends is not confirmed either.
+        await fixture.server.configureDeactivation(.slow)
+        let running = Task { await fixture.service.deactivateLicense() }
+        try await Task.sleep(for: .milliseconds(100))
+        let timedOut = await UserDataEraser.releaseRemoteActivations(
+            licenseService: fixture.service,
+            premiumAccountService: premium,
+            licenseWaitTimeout: .milliseconds(100)
+        )
+        XCTAssertEqual(timedOut.keptKeychainService, fixture.suite)
+        await running.value
+
+        // A confirmed release leaves nothing to restore.
+        _ = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        await fixture.server.configureDeactivation(.success)
+        let released = await UserDataEraser.releaseRemoteActivations(
+            licenseService: fixture.service,
+            premiumAccountService: premium
+        )
+        XCTAssertNil(released.keptKeychainService)
+        XCTAssertEqual(released.failures, [])
+    }
+
+    @MainActor
+    func testEraseSuspensionStopsNewActivations() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+        fixture.service.suspendForErase()
+
+        let manual = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        await fixture.rotate(to: "managed-key")
+
+        XCTAssertNil(manual)
+        let activations = await fixture.server.activationCount
+        XCTAssertEqual(activations, 0)
+        XCTAssertNil(Self.loadKeychainValue(service: fixture.suite, account: "polar-license"))
+    }
+
+    func testDeleteAllKeychainItemsLeavesKeptServicesUntouched() throws {
+        let prefix = "erase-test-\(UUID().uuidString)"
+        let kept = AppConstants.keychainServicePrefix + prefix + "-license"
+        try KeychainService.save(key: "kept", service: prefix + "-license")
+        try KeychainService.save(key: "deleted", service: prefix + "-plugin")
+        defer { try? KeychainService.delete(service: prefix + "-license") }
+
+        try KeychainService.deleteAll(withServicePrefix: prefix, keepingServices: [kept])
+
+        XCTAssertEqual(KeychainService.load(service: prefix + "-license"), "kept")
+        XCTAssertNil(KeychainService.load(service: prefix + "-plugin"))
+    }
+
+    @MainActor
+    func testManagedKeyChangeDuringManagedActivationIsProvisionedAfterwards() async throws {
+        let fixture = try ManagedLicenseFixture(key: "managed-key")
+        defer { fixture.cleanup() }
+
+        let firstPass = Task { await fixture.service.validateIfNeeded() }
+        for _ in 0..<200 where !fixture.service.isActivating {
+            await Task.yield()
+        }
+        XCTAssertTrue(fixture.service.isActivating)
+        await fixture.rotate(to: "managed-key-2")
+        await firstPass.value
+
+        for _ in 0..<100 {
+            if let stored = Self.loadKeychainValue(service: fixture.suite, account: "polar-license"),
+               stored.contains("managed-key-2"), !fixture.service.isActivating { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let stored = try XCTUnwrap(Self.loadKeychainValue(service: fixture.suite, account: "polar-license"))
+        XCTAssertTrue(stored.contains("\"key\":\"managed-key-2\""))
+        XCTAssertTrue(fixture.service.hasCommercialLicense)
+    }
+
+    @MainActor
+    func testManagedKeyArrivingDuringDeactivationIsProvisionedAfterwards() async throws {
+        let fixture = try ManagedLicenseFixture(key: nil)
+        defer { fixture.cleanup() }
+        _ = await fixture.service.activateAnyKey("TYPEWHISPER-ABCD-1234-WXYZ")
+        await fixture.server.configureDeactivation(.slow)
+
+        let deactivation = Task { await fixture.service.deactivateLicense() }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(fixture.service.isDeactivating)
+        await fixture.rotate(to: "managed-key")
+        let activationsDuringDeactivation = await fixture.server.activationCount
+        XCTAssertEqual(activationsDuringDeactivation, 1)
+        await deactivation.value
+
+        for _ in 0..<100 where fixture.service.licenseStatus != .active || fixture.service.isActivating {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(fixture.service.hasCommercialLicense)
+        let stored = try XCTUnwrap(Self.loadKeychainValue(service: fixture.suite, account: "polar-license"))
+        XCTAssertTrue(stored.contains("\"key\":\"managed-key\""))
     }
 
     @MainActor

@@ -165,6 +165,14 @@ final class LicenseService: ObservableObject {
     private let keychainDelete: (CFDictionary) -> OSStatus
     private let now: () -> Date
     private var isRetiringActivations = false
+    /// Set while a manual deactivation waits for Polar. Activation must not reuse or save the
+    /// activation that is being removed, so the two never overlap.
+    @Published private(set) var isDeactivating = false
+    /// Set when a managed provisioning pass was skipped because another license request ran.
+    private var isManagedProvisioningDeferred = false
+    /// Set once "Erase all data" starts. No new activation may begin after that, because the
+    /// wipe decides which records to keep before it deletes them.
+    private(set) var isSuspendedForErase = false
 
     /// Old activations are only retried during validation passes (launch, Settings retry), so
     /// these bound how often a long-unreachable or rejecting activation is requested.
@@ -354,7 +362,7 @@ final class LicenseService: ObservableObject {
     // MARK: - Polar License Key
 
     func activateAnyKey(_ key: String) async -> ActivatedEntitlement? {
-        guard !isLicenseManaged, !isActivating else { return nil }
+        guard !isLicenseManaged, !isActivating, !isDeactivating, !isSuspendedForErase else { return nil }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return nil }
 
@@ -363,7 +371,10 @@ final class LicenseService: ObservableObject {
         deactivationError = nil
         supporterActivationError = nil
         supporterDeactivationError = nil
-        defer { isActivating = false }
+        defer {
+            isActivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             let entitlement = try await activateKey(trimmedKey, expecting: .any)
@@ -377,14 +388,17 @@ final class LicenseService: ObservableObject {
     }
 
     func activateLicenseKey(_ key: String) async {
-        guard !isLicenseManaged, !isActivating else { return }
+        guard !isLicenseManaged, !isActivating, !isDeactivating, !isSuspendedForErase else { return }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return }
 
         isActivating = true
         activationError = nil
         deactivationError = nil
-        defer { isActivating = false }
+        defer {
+            isActivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             _ = try await activateKey(trimmedKey, expecting: .commercial)
@@ -393,6 +407,30 @@ final class LicenseService: ObservableObject {
             activationError = error.localizedDescription
             logger.error("License activation failed: \(error)")
         }
+    }
+
+    /// The keys stored on this Mac, masked, so Settings can show which key is active without
+    /// revealing it. Reads Keychain, so call it on demand rather than from a view body.
+    func storedKeyHints() -> (license: String?, supporter: String?) {
+        (
+            license: loadLicenseFromKeychain().map { Self.maskedLicenseKey($0.key) },
+            supporter: loadSupporterFromKeychain().map { Self.maskedLicenseKey($0.key) }
+        )
+    }
+
+    /// "TYPEWHISPER-••••-1A2B": keeps a short prefix up to the first dash and the last four characters.
+    nonisolated static func maskedLicenseKey(_ key: String) -> String {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mask = "••••"
+        guard trimmed.count > 8 else { return mask }
+        let suffix = String(trimmed.suffix(4))
+        if let dash = trimmed.firstIndex(of: "-") {
+            let prefix = trimmed[..<dash]
+            if !prefix.isEmpty, prefix.count <= 16, trimmed.distance(from: dash, to: trimmed.endIndex) > 5 {
+                return "\(prefix)-\(mask)-\(suffix)"
+            }
+        }
+        return "\(mask)\(suffix)"
     }
 
     func validateLicense() async {
@@ -438,6 +476,23 @@ final class LicenseService: ObservableObject {
         await retirePendingActivations()
     }
 
+    /// Reruns a managed provisioning pass that was skipped while another license request ran.
+    private func scheduleDeferredManagedProvisioning() {
+        guard isManagedProvisioningDeferred, !isSuspendedForErase else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.isManagedProvisioningDeferred,
+                  !self.isActivating, !self.isSupporterActivating, !self.isDeactivating else { return }
+            self.isManagedProvisioningDeferred = false
+            await self.validateIfNeeded()
+        }
+    }
+
+    /// Stops new activations for the rest of this process. Running requests still finish.
+    func suspendForErase() {
+        isSuspendedForErase = true
+        isManagedProvisioningDeferred = false
+    }
+
     private static func configuredLicenseKey(defaults: UserDefaults) -> String? {
         let key = (defaults.object(forKey: UserDefaultsKeys.managedLicenseKey) as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -450,9 +505,19 @@ final class LicenseService: ObservableObject {
         isLicenseManaged = key != nil
         managedLicenseError = nil
         guard let key else { return false }
-        guard !isActivating else { return true }
+        guard !isSuspendedForErase else { return true }
+        // A running deactivation would clear the record this pass saves. Run the pass again
+        // as soon as the other request ends.
+        guard !isDeactivating, !isActivating else {
+            isManagedProvisioningDeferred = true
+            return true
+        }
         isActivating = true
-        defer { isActivating = false }
+        defer {
+            isActivating = false
+            // A key change during this pass was skipped; provision it now.
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             // A locked/unavailable Keychain is not an absent activation. Do not consume another seat.
@@ -514,9 +579,14 @@ final class LicenseService: ObservableObject {
     }
 
     func deactivateLicense() async {
-        guard !isLicenseManaged, !isActivating else { return }
+        guard !isLicenseManaged, !isActivating, !isSupporterActivating, !isDeactivating else { return }
         guard let (key, activationId) = loadLicenseFromKeychain() else { return }
         deactivationError = nil
+        isDeactivating = true
+        defer {
+            isDeactivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             try await polarDeactivate(key: key, activationId: activationId)
@@ -537,14 +607,17 @@ final class LicenseService: ObservableObject {
     // MARK: - Supporter License
 
     func activateSupporterKey(_ key: String) async {
-        guard !isSupporterActivating else { return }
+        guard !isSupporterActivating, !isDeactivating, !isSuspendedForErase else { return }
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else { return }
 
         isSupporterActivating = true
         supporterActivationError = nil
         supporterDeactivationError = nil
-        defer { isSupporterActivating = false }
+        defer {
+            isSupporterActivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             _ = try await activateKey(trimmedKey, expecting: .supporter)
@@ -615,8 +688,14 @@ final class LicenseService: ObservableObject {
     }
 
     func deactivateSupporterLicense() async {
+        guard !isActivating, !isSupporterActivating, !isDeactivating else { return }
         guard let (key, activationId) = loadSupporterFromKeychain() else { return }
         supporterDeactivationError = nil
+        isDeactivating = true
+        defer {
+            isDeactivating = false
+            scheduleDeferredManagedProvisioning()
+        }
 
         do {
             try await polarDeactivate(key: key, activationId: activationId)
@@ -639,77 +718,144 @@ final class LicenseService: ObservableObject {
         expecting expectedEntitlement: ExpectedEntitlementKind,
         retiring previous: (key: String, activationId: String)? = nil
     ) async throws -> ActivatedEntitlement {
+        // Entering the key again on a Mac that already holds an activation for it must not take
+        // another device slot on Polar. Reuse the stored activation while Polar still knows it.
+        if let reused = try await reuseStoredActivation(for: key, expecting: expectedEntitlement, retiring: previous) {
+            return reused
+        }
+
         let response = try await polarActivate(key: key)
 
         do {
             let validation = try await polarValidate(key: key, activationId: response.id)
-            guard validation.status == "granted" else {
-                throw LicenseError.activationFailed(
-                    localizedAppText(
-                        "This entitlement is not active.",
-                        de: "Dieses Entitlement ist nicht aktiv."
-                    )
-                )
-            }
-
-            let benefitID = validation.resolvedBenefitID
-            let benefitDescription = validation.resolvedBenefitDescription
-
-            if let supporterTier = Self.inferSupporterTier(benefitID: benefitID, benefitDescription: benefitDescription) {
-                guard expectedEntitlement != .commercial else {
-                    throw LicenseError.activationFailed(
-                        localizedAppText(
-                            "This key belongs to a supporter tier, not a commercial license.",
-                            de: "Dieser Schlüssel gehört zu einem Supporter-Tier, nicht zu einer kommerziellen Lizenz."
-                        )
-                    )
-                }
-
-                try applySupporterActivation(
-                    key: key,
-                    activationId: response.id,
-                    tier: supporterTier
-                )
-                return .supporter(tier: supporterTier)
-            }
-
-            if let licenseTier = Self.inferLicenseTier(benefitID: benefitID, benefitDescription: benefitDescription) {
-                guard expectedEntitlement != .supporter else {
-                    throw LicenseError.activationFailed(
-                        localizedAppText(
-                            "This key belongs to a commercial license, not a supporter tier.",
-                            de: "Dieser Schlüssel gehört zu einer kommerziellen Lizenz, nicht zu einem Supporter-Tier."
-                        )
-                    )
-                }
-
-                let isLifetime = validation.expiresAt == nil
-                try applyCommercialActivation(
-                    key: key,
-                    activationId: response.id,
-                    tier: licenseTier,
-                    isLifetime: isLifetime,
-                    retiring: previous
-                )
-                return .commercial(tier: licenseTier, isLifetime: isLifetime)
-            }
-
-            let normalizedBenefitID = Self.normalizeBenefitIdentifier(benefitID)
-            let benefitName = normalizedBenefitID.flatMap { knownPolarBenefitNames[$0] } ?? benefitDescription ?? "unknown"
-            logger.error(
-                "Unknown Polar entitlement during activation (benefitID: \(benefitID ?? "nil"), benefitName: \(benefitName))"
-            )
-
-            throw LicenseError.activationFailed(
-                localizedAppText(
-                    "This key could not be matched to a known TypeWhisper entitlement.",
-                    de: "Dieser Schlüssel konnte keinem bekannten TypeWhisper-Entitlement zugeordnet werden."
-                )
+            return try applyValidatedActivation(
+                validation,
+                key: key,
+                activationId: response.id,
+                expecting: expectedEntitlement,
+                retiring: previous
             )
         } catch {
             try? await polarDeactivate(key: key, activationId: response.id)
             throw error
         }
+    }
+
+    /// Validates the activation this Mac already stored for `key` instead of creating a new one.
+    /// Returns nil when no activation is stored for the key, or when Polar confirmed it is gone.
+    private func reuseStoredActivation(
+        for key: String,
+        expecting expectedEntitlement: ExpectedEntitlementKind,
+        retiring previous: (key: String, activationId: String)?
+    ) async throws -> ActivatedEntitlement? {
+        // A locked or unreadable Keychain is not an absent activation. Do not consume another seat.
+        let storedLicense = try readLicenseFromKeychain()
+        let storedSupporter = try readSupporterFromKeychain()
+
+        let stored: (activationId: String, isSupporterRecord: Bool)
+        if let storedLicense, storedLicense.key == key {
+            stored = (storedLicense.activationId, false)
+        } else if let storedSupporter, storedSupporter.key == key {
+            stored = (storedSupporter.activationId, true)
+        } else {
+            return nil
+        }
+
+        let validation: PolarValidationResponse
+        do {
+            validation = try await polarValidate(key: key, activationId: stored.activationId)
+        } catch where Self.isPolarResourceMissing(error) {
+            logger.info("Stored activation for the entered key no longer exists on Polar; activating again")
+            if stored.isSupporterRecord {
+                clearSupporterState()
+            } else {
+                clearLicenseState()
+            }
+            return nil
+        }
+
+        // Never deactivate a stored activation here: it belongs to this Mac and stays valid.
+        let entitlement = try applyValidatedActivation(
+            validation,
+            key: key,
+            activationId: stored.activationId,
+            expecting: expectedEntitlement,
+            retiring: previous
+        )
+        logger.info("Reused the stored activation for the entered key")
+        return entitlement
+    }
+
+    private func applyValidatedActivation(
+        _ validation: PolarValidationResponse,
+        key: String,
+        activationId: String,
+        expecting expectedEntitlement: ExpectedEntitlementKind,
+        retiring previous: (key: String, activationId: String)?
+    ) throws -> ActivatedEntitlement {
+        guard validation.status == "granted" else {
+            throw LicenseError.activationFailed(
+                localizedAppText(
+                    "This entitlement is not active.",
+                    de: "Dieses Entitlement ist nicht aktiv."
+                )
+            )
+        }
+
+        let benefitID = validation.resolvedBenefitID
+        let benefitDescription = validation.resolvedBenefitDescription
+
+        if let supporterTier = Self.inferSupporterTier(benefitID: benefitID, benefitDescription: benefitDescription) {
+            guard expectedEntitlement != .commercial else {
+                throw LicenseError.activationFailed(
+                    localizedAppText(
+                        "This key belongs to a supporter tier, not a commercial license.",
+                        de: "Dieser Schlüssel gehört zu einem Supporter-Tier, nicht zu einer kommerziellen Lizenz."
+                    )
+                )
+            }
+
+            try applySupporterActivation(
+                key: key,
+                activationId: activationId,
+                tier: supporterTier
+            )
+            return .supporter(tier: supporterTier)
+        }
+
+        if let licenseTier = Self.inferLicenseTier(benefitID: benefitID, benefitDescription: benefitDescription) {
+            guard expectedEntitlement != .supporter else {
+                throw LicenseError.activationFailed(
+                    localizedAppText(
+                        "This key belongs to a commercial license, not a supporter tier.",
+                        de: "Dieser Schlüssel gehört zu einer kommerziellen Lizenz, nicht zu einem Supporter-Tier."
+                    )
+                )
+            }
+
+            let isLifetime = validation.expiresAt == nil
+            try applyCommercialActivation(
+                key: key,
+                activationId: activationId,
+                tier: licenseTier,
+                isLifetime: isLifetime,
+                retiring: previous
+            )
+            return .commercial(tier: licenseTier, isLifetime: isLifetime)
+        }
+
+        let normalizedBenefitID = Self.normalizeBenefitIdentifier(benefitID)
+        let benefitName = normalizedBenefitID.flatMap { knownPolarBenefitNames[$0] } ?? benefitDescription ?? "unknown"
+        logger.error(
+            "Unknown Polar entitlement during activation (benefitID: \(benefitID ?? "nil"), benefitName: \(benefitName))"
+        )
+
+        throw LicenseError.activationFailed(
+            localizedAppText(
+                "This key could not be matched to a known TypeWhisper entitlement.",
+                de: "Dieser Schlüssel konnte keinem bekannten TypeWhisper-Entitlement zugeordnet werden."
+            )
+        )
     }
 
     nonisolated static func inferLicenseTier(benefitID: String?, benefitDescription: String?) -> LicenseTier? {
@@ -910,6 +1056,24 @@ final class LicenseService: ObservableObject {
     // MARK: - Keychain
 
     private var keychainService: String { keychainServiceName }
+
+    /// The Keychain service that holds the activation records.
+    var activationKeychainService: String { keychainServiceName }
+
+    /// True while any activation record is stored, or when Keychain cannot tell. A deactivation
+    /// removes its record only after Polar confirmed it, so after the release attempts of
+    /// "Erase all data" these are activations Polar has not released. The wipe keeps them,
+    /// so the slot can still be freed from this Mac later.
+    func hasUnreleasedActivationRecords() -> Bool {
+        for account in ["polar-license", "polar-supporter", Self.pendingRetirementsAccount] {
+            do {
+                if try readKeychainData(account: account) != nil { return true }
+            } catch {
+                return true
+            }
+        }
+        return false
+    }
 
     private func clearLicenseState() {
         removeLicenseFromKeychain()

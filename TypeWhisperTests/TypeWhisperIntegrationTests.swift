@@ -5649,6 +5649,80 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(pasteCount, 0)
     }
 
+#if !APPSTORE
+    /// Issue #2054: with chosen apps under System & App Protection Override (macOS 27.3),
+    /// Accessibility counts as granted, but macOS drops a Cmd+V into any other app. The text
+    /// stays on the clipboard, and the hint names the app to allow.
+    @MainActor
+    func testInsertTextIntoAppTypeWhisperMayNotControlLeavesTextOnClipboard() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+        var pasteCount = 0
+        service.accessibilityGrantedOverride = true
+        service.usesAppProtectionOverride = true
+        service.frontmostApplicationControlOverride = { .notAllowed(appName: "Stickies") }
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { AXUIElementCreateSystemWide() }
+        service.insertTextAtOverride = { _, _ in
+            XCTFail("The Accessibility write must not run for an app TypeWhisper may not control")
+            return false
+        }
+        service.captureActiveAppOverride = { ("Stickies", "com.apple.Stickies", nil) }
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+        service.returnSimulatorOverride = { XCTFail("Auto Enter must not run without a paste") }
+
+        let result = try await service.insertText("dictated text", preserveClipboard: true, autoEnter: true)
+
+        XCTAssertEqual(result, .copiedToClipboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "dictated text")
+        XCTAssertEqual(pasteCount, 0)
+        XCTAssertTrue(TextInsertionService.manualPasteMessage.contains("Stickies"))
+    }
+
+    /// Issue #2054: before macOS 27.3, Accessibility covers every app, so the frontmost app is
+    /// not asked and the paste runs as before.
+    @MainActor
+    func testInsertTextBeforeMacOS27_3SkipsFrontmostApplicationCheck() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        var pasteCount = 0
+        service.accessibilityGrantedOverride = true
+        service.usesAppProtectionOverride = false
+        service.frontmostApplicationControlOverride = { .notAllowed(appName: "Stickies") }
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { nil }
+        service.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+
+        let result = try await service.insertText("dictated text")
+
+        XCTAssertEqual(result, .pasted(verification: .notAwaited))
+        XCTAssertEqual(pasteCount, 1)
+        XCTAssertFalse(TextInsertionService.manualPasteMessage.contains("Stickies"))
+    }
+
+    /// Issue #2058: only with System & App Protection Override does a failed system-wide focus
+    /// query fall back to the frontmost app's element.
+    func testFocusQueryAsksFrontmostApplicationOnlyUnderAppProtectionOverride() {
+        XCTAssertTrue(TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: .cannotComplete,
+            usesAppProtectionOverride: true
+        ))
+        XCTAssertFalse(TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: .cannotComplete,
+            usesAppProtectionOverride: false
+        ))
+        XCTAssertFalse(TextInsertionService.asksFrontmostApplication(
+            afterSystemWideError: .noValue,
+            usesAppProtectionOverride: true
+        ))
+    }
+#endif
+
     @MainActor
     func testCaptureInsertionContextIncludesCharactersAroundSelectionRange() throws {
         let service = TextInsertionService()
@@ -7186,6 +7260,50 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             XCTAssertEqual(result.missedTextField, !isWebField)
             XCTAssertEqual(result, .pasted(verification: isWebField ? .verified : .unverified(.focusedTextUnchanged)))
             XCTAssertEqual(service.lastInsertionTiming?.verifiedUptimeNanoseconds != nil, isWebField)
+        }
+    }
+
+    @MainActor
+    func testAutoEnterSkipsReturnWhenThePasteMissedANativeField() async throws {
+        // A chat field that still holds an earlier draft must not be submitted (#1860). An
+        // unchanged field proves the miss only when a landed paste would have changed what it
+        // exposes: its selected range, a non-empty selection, or its value next to an empty one.
+        typealias FocusedState = (value: String?, selectedText: String?, selectedRange: NSRange?)
+        let cases: [(label: String, pasteLands: Bool, state: (String) -> FocusedState, returns: Int)] = [
+            ("missed, range readable", false, { ($0, "", NSRange(location: $0.count, length: 0)) }, 0),
+            ("landed, range readable", true, { ($0, "", NSRange(location: $0.count, length: 0)) }, 1),
+            ("missed, value and empty selection", false, { ($0, "", nil) }, 0),
+            ("unchanged, value only", false, { ($0, nil, nil) }, 1),
+            ("unchanged, empty selection only", false, { _ in (nil, "", nil) }, 1),
+        ]
+        for testCase in cases {
+            let service = TextInsertionService()
+            let field = AXUIElementCreateApplication(1)
+            let window = AXUIElementCreateApplication(2)
+            let pasteboard = NSPasteboard.withUniqueName()
+            var value = "Earlier draft"
+            service.accessibilityGrantedOverride = true
+            service.pasteboardProvider = { pasteboard }
+            service.captureActiveAppOverride = { ("Chat", "com.example.chat", nil) }
+            service.focusedTextElementOverride = { field }
+            service.accessibilityRoleOverride = { $0 == field ? "AXTextArea" : "AXWindow" }
+            service.accessibilityParentOverride = { $0 == field ? window : nil }
+            service.focusedTextStateOverride = { _ in testCase.state(value) }
+            service.pasteVerificationAttempts = 1
+            service.pasteVerificationPollingDelay = .milliseconds(1)
+            service.pasteSimulatorOverride = { if testCase.pasteLands { value += " Hello" } }
+            service.autoEnterDelay = .milliseconds(1)
+            var returnCount = 0
+            service.returnSimulatorOverride = { returnCount += 1 }
+
+            let result = try await service.insertText("Hello", autoEnter: true)
+
+            XCTAssertEqual(
+                result,
+                .pasted(verification: testCase.pasteLands ? .verified : .unverified(.focusedTextUnchanged)),
+                testCase.label
+            )
+            XCTAssertEqual(returnCount, testCase.returns, testCase.label)
         }
     }
 
@@ -9740,6 +9858,58 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
 
         XCTAssertEqual(context.dictationViewModel.apiDictationSession(id: sessionID)?.status, .failed)
+    }
+
+    @MainActor
+    func testDisplayStaysAwakeOnlyWhileADictationRecords() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let stopGate = RecorderStartGate()
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            _ = await stopGate.enter()
+            await stopGate.waitForRelease()
+            return []
+        }
+        var heldActivities = 0
+        context.dictationViewModel.beginRecordingDisplayActivity = {
+            heldActivities += 1
+            return NSObject()
+        }
+        context.dictationViewModel.endRecordingDisplayActivity = { _ in heldActivities -= 1 }
+
+        _ = context.dictationViewModel.apiStartRecording()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+        XCTAssertEqual(heldActivities, 1, "The display stays awake while recording (#1942)")
+
+        // Palette feedback that arrives after the dictation started leaves the recording alone.
+        context.dictationViewModel.showPaletteFeedback(
+            message: "Please select or copy some text first.", icon: "xmark.circle.fill",
+            duration: 0.01, isError: true, category: "workflow"
+        )
+        context.dictationViewModel.showPaletteError("Please select or copy some text first.")
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(heldActivities, 1, "The display stays awake until the capture ends")
+        // A recording that lost its state could no longer be stopped below.
+        guard context.dictationViewModel.state == .recording else {
+            return XCTFail("The palette feedback replaced the recording state")
+        }
+
+        _ = context.dictationViewModel.apiStopRecording()
+        await stopGate.waitForFirstEntry()
+        XCTAssertEqual(context.dictationViewModel.state, .processing)
+        XCTAssertEqual(heldActivities, 0, "Processing after the recording does not hold the display")
+        await stopGate.release()
     }
 
     @MainActor
@@ -14683,6 +14853,56 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         )
     }
 
+    /// #2021: switching the system input from a Bluetooth headset to the built-in microphone
+    /// changes neither the device list nor the selection. The recording input must still
+    /// follow the new default before the next dictation instead of keeping the headset route.
+    @MainActor
+    func testSystemDefaultInputChangeRefreshesTheRecordingInputRoute() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let originalSelectedInputDeviceUID = UserDefaults.standard.object(forKey: UserDefaultsKeys.selectedInputDeviceUID)
+        let originalPriorityList = UserDefaults.standard.object(forKey: UserDefaultsKeys.inputDevicePriorityList)
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedInputDeviceUID)
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.inputDevicePriorityList)
+        let headsetInputDeviceID = AudioDeviceID(2_116)
+        let builtInInputDeviceID = AudioDeviceID(2_090)
+        let defaultInputController = APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: headsetInputDeviceID)
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+            Self.restoreSelectedInputDeviceUID(originalSelectedInputDeviceUID)
+            Self.restoreUserDefault(originalPriorityList, forKey: UserDefaultsKeys.inputDevicePriorityList)
+        }
+
+        dictationContext = Self.makeDictationContext(
+            appSupportDirectory: appSupportDirectory,
+            audioDeviceTransportResolver: FakeAudioDeviceTransportResolver(transports: [
+                headsetInputDeviceID: kAudioDeviceTransportTypeBluetooth,
+                builtInInputDeviceID: kAudioDeviceTransportTypeBuiltIn
+            ]),
+            audioDeviceDefaultInputController: defaultInputController
+        )
+        let context = try XCTUnwrap(dictationContext)
+        // Never prepare a real input in the test host.
+        context.audioRecordingService.hasMicrophonePermissionOverride = false
+
+        for _ in 0..<80 where context.audioRecordingService.testingSelectedInputRoute().deviceID != headsetInputDeviceID {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(context.audioRecordingService.testingSelectedInputRoute().deviceID, headsetInputDeviceID)
+        XCTAssertTrue(context.audioRecordingService.testingSelectedInputRoute().usesBluetoothTransport)
+
+        _ = defaultInputController.setDefaultInputDeviceID(builtInInputDeviceID)
+        context.audioDeviceService.handleDefaultInputDeviceChange()
+
+        XCTAssertEqual(context.audioDeviceService.systemDefaultInputDeviceID, builtInInputDeviceID)
+        for _ in 0..<80 where context.audioRecordingService.testingSelectedInputRoute().deviceID != nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertNil(context.audioRecordingService.testingSelectedInputRoute().deviceID)
+        XCTAssertFalse(context.audioRecordingService.testingSelectedInputRoute().usesBluetoothTransport)
+    }
+
     @MainActor
     func testSubmitEnterStopsForcedWorkflowDuringBluetoothPreparation() async throws {
         try await assertSubmitEnterStopsBluetoothPreparation(forced: true)
@@ -16413,6 +16633,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     func testLanguageSelectionFallsBackFromRegionalCodeToSpokenLanguage() {
         XCTAssertEqual(LanguageSelection.exact("zh-TW").normalizedForSupportedLanguages(["en", "zh"]), .exact("zh"))
         XCTAssertEqual(LanguageSelection.exact("zh-HK").normalizedForSupportedLanguages(["en", "zh"]), .auto)
+        // A bare language keeps its language under the engine's regional spelling (#2012).
+        XCTAssertEqual(LanguageSelection.exact("de").normalizedForSupportedLanguages(["en-US", "de-DE", "de-AT"]), .exact("de-DE"))
+        XCTAssertEqual(
+            LanguageSelection.hints(["de", "ru", "en"]).normalizedForSupportedLanguages(["en-US", "de-DE"]),
+            .hints(["de-DE", "en-US"])
+        )
+        XCTAssertEqual(LanguageSelection.exact("zh").normalizedForSupportedLanguages(["zh-HK", "zh-CN"]), .exact("zh-CN"))
+        XCTAssertEqual(LanguageSelection.exact("zh").normalizedForSupportedLanguages(["zh-Hant-TW"]), .auto)
         XCTAssertEqual(
             LanguageSelection.hints(["zh-HK", "zh-TW", "en"]).normalizedForSupportedLanguages(["en", "yue", "zh"]),
             .hints(["yue", "zh", "en"])

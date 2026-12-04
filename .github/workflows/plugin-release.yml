@@ -141,6 +141,7 @@ jobs:
             sber-salutespeech) TARGET="SaluteSpeechPlugin" ;;
             reson8) TARGET="Reson8Plugin" ;;
             zoom) TARGET="ZoomPlugin" ;;
+            fish-audio) TARGET="FishAudioPlugin" ;;
             cohere) TARGET="CoherePlugin" ;;
             cohere-transcribe) TARGET="CohereLocalPlugin" ;;
             speechmatics) TARGET="SpeechmaticsPlugin" ;;

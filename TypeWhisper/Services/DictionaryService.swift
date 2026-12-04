@@ -1782,11 +1782,12 @@ final class DictionaryService: ObservableObject {
         }
         guard !mutations.isEmpty else { return }
         invalidateEntryDerivedCaches()
+        var index = UserDataSyncItemIndex(entries, itemID: Self.syncItemID)
 
         for mutation in mutations {
             switch mutation {
             case .upsertDictionary(let synced):
-                upsertSyncedDictionaryEntry(synced, context: context)
+                upsertSyncedDictionaryEntry(synced, index: &index, context: context)
             case .restoreLegacyDictionaryRegex(let synced):
                 // Restore the mode in place so local identity and usage survive the upgrade.
                 guard let entry = entries.first(where: {
@@ -1796,13 +1797,20 @@ final class DictionaryService: ObservableObject {
                         && $0.caseSensitive == synced.caseSensitive && $0.isEnabled == synced.isEnabled
                 }) else { continue }
                 if entries.contains(where: { $0.isRegex && $0.original.utf8.elementsEqual(synced.original.utf8) }) {
+                    index.remove(entry)
                     context.delete(entry)
                 } else {
+                    let previousID = Self.syncItemID(entry)
                     entry.isRegex = true
+                    index.reindex(entry, previousID: previousID)
                 }
             case .deleteDictionary(let itemID):
-                deleteSyncedDictionaryEntry(itemID: itemID, context: context)
+                if let entry = index.first(withID: itemID) {
+                    index.remove(entry)
+                    context.delete(entry)
+                }
             case .upsertSnippet,
+                 .restoreSnippetTags,
                  .deleteSnippet,
                  .upsertHistoryContent,
                  .upsertHistoryInbox,
@@ -1823,19 +1831,34 @@ final class DictionaryService: ObservableObject {
         }
     }
 
-    private func upsertSyncedDictionaryEntry(_ synced: UserDataSyncDictionaryEntry, context: ModelContext) {
+    private static func syncItemID(_ entry: DictionaryEntry) -> String {
+        UserDataSyncIdentity.dictionaryItemID(entryType: entry.type, original: entry.original, isRegex: entry.isRegex)
+    }
+
+    private func upsertSyncedDictionaryEntry(
+        _ synced: UserDataSyncDictionaryEntry,
+        index: inout UserDataSyncItemIndex<DictionaryEntry>,
+        context: ModelContext
+    ) {
         guard synced.isRegexPatternSupported else { return }
         let targetType = DictionaryEntryType(synced.entryType)
         let targetID = UserDataSyncIdentity.dictionaryItemID(entryType: synced.entryType, original: synced.original, isRegex: synced.isRegex)
         let replacement = targetType == .correction ? (synced.replacement ?? "") : nil
 
-        if let entry = entries.first(where: {
-            $0.type == targetType &&
-            UserDataSyncIdentity.dictionaryItemID(entryType: $0.type, original: $0.original, isRegex: $0.isRegex) == targetID
-        }) ?? entries.first(where: {
-            targetType == .correction && !synced.isRegexFieldPresent && $0.isRegex &&
-            $0.original.utf8.elementsEqual(synced.original.utf8)
-        }) {
+        var existingEntry = index.first(withID: targetID, where: { $0.type == targetType })
+        if existingEntry == nil, targetType == .correction, !synced.isRegexFieldPresent {
+            // A correction from a device that sends no regex field may update a local regex
+            // correction with the same pattern; its ID holds the exact pattern bytes.
+            let regexCorrectionID = UserDataSyncIdentity.dictionaryItemID(
+                entryType: UserDataSyncDictionaryEntryType.correction, original: synced.original, isRegex: true
+            )
+            existingEntry = index.first(withID: regexCorrectionID, where: {
+                $0.isRegex && $0.original.utf8.elementsEqual(synced.original.utf8)
+            })
+        }
+        if let entry = existingEntry {
+            let previousID = Self.syncItemID(entry)
+            defer { index.reindex(entry, previousID: previousID) }
             entry.original = synced.original
             entry.replacement = replacement
             entry.caseSensitive = synced.caseSensitive
@@ -1855,7 +1878,7 @@ final class DictionaryService: ObservableObject {
             return
         }
 
-        context.insert(DictionaryEntry(
+        let entry = DictionaryEntry(
             type: targetType,
             original: synced.original,
             replacement: replacement,
@@ -1868,16 +1891,9 @@ final class DictionaryService: ObservableObject {
             source: synced.source ?? .manual,
             createdAt: synced.createdAt,
             updatedAt: synced.updatedAt
-        ))
-    }
-
-    private func deleteSyncedDictionaryEntry(itemID: String, context: ModelContext) {
-        guard let entry = entries.first(where: {
-            UserDataSyncIdentity.dictionaryItemID(entryType: $0.type, original: $0.original, isRegex: $0.isRegex) == itemID
-        }) else {
-            return
-        }
-        context.delete(entry)
+        )
+        context.insert(entry)
+        index.insert(entry)
     }
 
     private static func normalizedCtcMinSimilarity(_ value: Float?) -> Float? {
