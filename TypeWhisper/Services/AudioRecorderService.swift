@@ -1446,6 +1446,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 }
             }
             let bufferFileFrame = state.framesWritten
+            // A converter can hold back a short first buffer of a capture at another rate.
+            if fileBuffer == nil, startsResumedAudio { return (nil, gapFrames) }
             if let fileBuffer {
                 do {
                     try fileWriter(fileBuffer, file)

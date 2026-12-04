@@ -6587,6 +6587,56 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         XCTAssertEqual(incident?.resumedAt ?? 0, 9, accuracy: 0.001)
     }
 
+    /// A restarted capture at another rate than the mic file whose first buffer the converter
+    /// holds back entirely records again only with audio that reaches the file.
+    func testRestartedAudioAtAnotherRateWaitsForConvertedAudio() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = DirectAudioInputCaptureFactory(format: format)
+        let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
+        factory.format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 44_100,
+            channels: 1,
+            interleaved: false
+        ))
+        uptime.withLock { $0 += 7_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 2)
+
+        // 8 frames give no output at 48 kHz yet. The audio after them starts 9 s in.
+        uptime.withLock { $0 += 2_000_000_000 }
+        factory.deliver([Float](repeating: 0.25, count: 8))
+        uptime.withLock { $0 += 100_000_000 }
+        factory.deliver([Float](repeating: 0.25, count: 4_410))
+        let stopped = await service.stopCapture()
+        let micURL = try XCTUnwrap(stopped.micTempURL)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+
+        let micFile = try AVAudioFile(forReading: micURL)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(
+            pcmFormat: micFile.processingFormat,
+            frameCapacity: AVAudioFrameCount(micFile.length)
+        ))
+        try micFile.read(into: buffer)
+        guard buffer.frameLength > 432_000 else {
+            XCTFail("The mic file has \(buffer.frameLength) frames")
+            return
+        }
+        let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+        XCTAssertEqual(samples[431_999], 0)
+        XCTAssertNotEqual((432_000..<Int(buffer.frameLength)).map { samples[$0] }.max() ?? 0, 0)
+
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.resumedAt ?? 0, 9, accuracy: 0.000_001)
+    }
+
     /// A Recorder that records `factory`'s input. Its watchdog checks only when the test asks,
     /// on a clock the test moves.
     private func startManuallyWatchedRecording(
@@ -6819,7 +6869,8 @@ private final class DirectAudioInputCaptureFactory: AudioInputCaptureFactory, @u
         func stop() {}
     }
 
-    let format: AVAudioFormat
+    /// The format of the captures that start from now on.
+    var format: AVAudioFormat
     private let lock = NSLock()
     private var deliveries: [(AVAudioPCMBuffer) -> Void] = []
 
