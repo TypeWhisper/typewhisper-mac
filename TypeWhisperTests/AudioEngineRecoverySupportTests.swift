@@ -2102,7 +2102,7 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         service.hasMicrophonePermissionOverride = true
         service.selectionValidationOverride = { _ in }
         // The test runs the delayed refreshes itself.
-        service.audioServiceRestartSettleDelay = .seconds(60)
+        service.audioServiceRestartSettleDelay = nil
         service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
         var previewStarts = 0
         service.startPreviewOverride = { _ in
@@ -2196,7 +2196,7 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         service.hasMicrophonePermissionOverride = true
         service.selectionValidationOverride = { _ in }
         // The test runs the delayed refresh itself, after the 1.5 s disconnect check.
-        service.audioServiceRestartSettleDelay = .seconds(60)
+        service.audioServiceRestartSettleDelay = nil
         service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
         var previewInputs: [AudioDeviceID?] = []
         service.startPreviewOverride = { [weak service] _ in

@@ -332,8 +332,9 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     private var disconnectVerificationTask: Task<Void, Never>?
     private var audioServiceRestartRefreshTask: Task<Void, Never>?
     /// CoreAudio can list no devices for a few seconds after a restart, so the list is read
-    /// once more after this delay in case no device change notification follows.
-    var audioServiceRestartSettleDelay: Duration = .seconds(3)
+    /// once more after this delay in case no device change notification follows. With nil,
+    /// only an explicit `handleAudioServiceRestartSettled()` call runs it (tests).
+    var audioServiceRestartSettleDelay: Duration? = .seconds(3)
     /// Set when the microphone test was running at a restart. The delayed refresh then makes
     /// sure it runs on the input that's selected once the device list is complete.
     private var resumesPreviewAfterAudioServiceRestart = false
@@ -2031,8 +2032,9 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
 
     private func scheduleAudioServiceRestartSettledRefresh() {
         audioServiceRestartRefreshTask?.cancel()
+        audioServiceRestartRefreshTask = nil
+        guard let delay = audioServiceRestartSettleDelay else { return }
         audioServiceRestartRefreshTask = Task { @MainActor [weak self] in
-            guard let delay = self?.audioServiceRestartSettleDelay else { return }
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             self.handleAudioServiceRestartSettled()
