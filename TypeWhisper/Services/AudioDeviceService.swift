@@ -2027,14 +2027,19 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             guard let delay = self?.audioServiceRestartSettleDelay else { return }
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
-            // A start right after the restart can fail while CoreAudio is still settling.
-            self.dropIncompatibleMarks()
-            self.handleDeviceChange()
-            self.handleDefaultInputDeviceChange()
-            if self.resumesPreviewAfterAudioServiceRestart {
-                self.resumesPreviewAfterAudioServiceRestart = false
-                self.restartPreviewIfInputChanged()
-            }
+            self.handleAudioServiceRestartSettled()
+        }
+    }
+
+    /// Runs `audioServiceRestartSettleDelay` after a restart.
+    func handleAudioServiceRestartSettled() {
+        // A start right after the restart can fail while CoreAudio is still settling.
+        dropIncompatibleMarks()
+        handleDeviceChange()
+        handleDefaultInputDeviceChange()
+        if resumesPreviewAfterAudioServiceRestart {
+            resumesPreviewAfterAudioServiceRestart = false
+            restartPreviewIfInputChanged()
         }
     }
 
@@ -2136,12 +2141,12 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     ) {
         guard let uid = selection.deviceUID else { return }
         // A start can fail under an ID that CoreAudio replaced meanwhile (`coreaudiod`
-        // restarted). That failure says nothing about the device under its current ID (#2094).
+        // restarted), or while the input is missing from the list. That failure says nothing
+        // about the device under the ID it's listed with afterwards (#2094).
         if case .incompatible = compatibility,
            let attemptedDeviceID = selection.deviceID,
-           let listedDeviceID = inputDevices.first(where: { $0.uid == uid })?.deviceID,
-           listedDeviceID != attemptedDeviceID {
-            logger.info("Ignoring a start failure under replaced device ID \(attemptedDeviceID, privacy: .public); the input is now listed as \(listedDeviceID, privacy: .public)")
+           inputDevices.first(where: { $0.uid == uid })?.deviceID != attemptedDeviceID {
+            logger.info("Ignoring a start failure under device ID \(attemptedDeviceID, privacy: .public); the input isn't listed under that ID")
             return
         }
         markInputDeviceCompatibility(compatibility, uid: uid)

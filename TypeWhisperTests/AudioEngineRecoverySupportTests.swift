@@ -2001,6 +2001,38 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
     }
 
+    func testStartFailureWhileTheInputIsMissingDoesNotMarkIt() {
+        let oldDeviceID = AudioDeviceID(410)
+        let newDeviceID = AudioDeviceID(146)
+        var listedDevices = [AudioInputDevice(deviceID: oldDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    oldDeviceID: kAudioDeviceTransportTypeUSB,
+                    newDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        let selection = service.resolvedRecordingInputSelection()
+
+        // The input disappears, the start fails, and the input comes back under a new ID.
+        listedDevices = []
+        service.handleDeviceChange()
+        service.markRecordingInputSelectionCompatibility(.incompatible(.engineStartFailed), selection: selection)
+        listedDevices = [AudioInputDevice(deviceID: newDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleDeviceChange()
+
+        XCTAssertEqual(service.inputDevices.first?.deviceID, newDeviceID)
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+    }
+
     @MainActor
     func testMicrophoneTestStartsAgainOnceDevicesReturnAfterCoreAudioRestart() async {
         let staleDeviceID = AudioDeviceID(405)
@@ -2119,8 +2151,8 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
         service.hasMicrophonePermissionOverride = true
         service.selectionValidationOverride = { _ in }
-        // Later than the 1.5 s check that treats a missing selected input as disconnected.
-        service.audioServiceRestartSettleDelay = .milliseconds(2500)
+        // The test runs the delayed refresh itself, after the 1.5 s disconnect check.
+        service.audioServiceRestartSettleDelay = .seconds(60)
         service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
         var previewInputs: [AudioDeviceID?] = []
         service.startPreviewOverride = { [weak service] _ in
@@ -2139,9 +2171,7 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
 
         // The preferred input returns before the delayed refresh.
         listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
-        for _ in 0..<300 where !service.isPreviewActive {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        service.handleAudioServiceRestartSettled()
 
         XCTAssertTrue(service.isPreviewActive)
         XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
