@@ -2080,6 +2080,50 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
     }
 
+    func testMicrophoneTestKeepsTryingWhileCoreAudioStillListsNoInputsAfterTheDelay() {
+        let staleDeviceID = AudioDeviceID(411)
+        let currentDeviceID = AudioDeviceID(147)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        // The test runs the delayed refreshes itself.
+        service.audioServiceRestartSettleDelay = .seconds(60)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewStarts = 0
+        service.startPreviewOverride = { _ in
+            guard !listedDevices.isEmpty else { throw NSError(domain: "test.coreaudio", code: -10851) }
+            previewStarts += 1
+        }
+        service.startPreview()
+
+        listedDevices = []
+        service.handleAudioServiceRestart()
+        // CoreAudio still lists no inputs when the first delayed refresh runs.
+        service.handleAudioServiceRestartSettled()
+        XCTAssertFalse(service.isPreviewActive)
+
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestartSettled()
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(previewStarts, 2)
+    }
+
     @MainActor
     func testMicrophoneTestMovesBackToThePreferredInputOnceItReturnsAfterCoreAudioRestart() async {
         let staleDeviceID = AudioDeviceID(407)

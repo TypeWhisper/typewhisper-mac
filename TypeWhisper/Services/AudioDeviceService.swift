@@ -339,6 +339,9 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     private var resumesPreviewAfterAudioServiceRestart = false
     /// The input the last microphone test start used.
     private var previewInputSelection: ResolvedRecordingInputSelection?
+    /// How often the delayed refresh still runs again when the microphone test can't start yet.
+    private var audioServiceRestartSettleRetriesLeft = 0
+    private static let audioServiceRestartSettleRetries = 2
     private let previewLock = NSLock()
     private let previewRecoveryQueue = DispatchQueue(label: "com.typewhisper.preview-recovery", qos: .userInitiated)
     private let previewRecoveryCoordinator = AudioEngineRecoveryCoordinator()
@@ -2022,6 +2025,11 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         }
         audioServiceRestartSubject.send()
 
+        audioServiceRestartSettleRetriesLeft = Self.audioServiceRestartSettleRetries
+        scheduleAudioServiceRestartSettledRefresh()
+    }
+
+    private func scheduleAudioServiceRestartSettledRefresh() {
         audioServiceRestartRefreshTask?.cancel()
         audioServiceRestartRefreshTask = Task { @MainActor [weak self] in
             guard let delay = self?.audioServiceRestartSettleDelay else { return }
@@ -2037,10 +2045,16 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         dropIncompatibleMarks()
         handleDeviceChange()
         handleDefaultInputDeviceChange()
-        if resumesPreviewAfterAudioServiceRestart {
+        guard resumesPreviewAfterAudioServiceRestart else { return }
+        restartPreviewIfInputChanged()
+        // CoreAudio can need longer than the delay to list the inputs again, so a test that
+        // still can't start gets a few more tries.
+        guard !isPreviewActive, audioServiceRestartSettleRetriesLeft > 0 else {
             resumesPreviewAfterAudioServiceRestart = false
-            restartPreviewIfInputChanged()
+            return
         }
+        audioServiceRestartSettleRetriesLeft -= 1
+        scheduleAudioServiceRestartSettledRefresh()
     }
 
     private func dropIncompatibleMarks() {
@@ -2053,7 +2067,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
     private func restartPreviewIfInputChanged() {
         if isPreviewActive {
             guard previewInputSelection != resolvedRecordingInputSelection() else { return }
-            stopPreview()
+            stopPreview(keepingRestartResume: true)
         }
         startPreview()
     }
