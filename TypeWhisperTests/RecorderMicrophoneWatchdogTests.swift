@@ -133,8 +133,11 @@ final class RecorderMicrophoneSilencedFinalizationTests: XCTestCase {
             frameCapacity: AVAudioFrameCount(file.length)
         ))
         try file.read(into: buffer)
+        guard buffer.frameLength == 48_000, buffer.format.channelCount == 2 else {
+            XCTFail("The recording has \(buffer.frameLength) frames in \(buffer.format.channelCount) channels")
+            return
+        }
         let channels = try XCTUnwrap(buffer.floatChannelData)
-        XCTAssertEqual(buffer.frameLength, 48_000)
         for frame in [0, 11_999, 36_000, 47_999] {
             XCTAssertEqual(channels[0][frame], 0.5, accuracy: 0.001, "mic frame \(frame)")
         }

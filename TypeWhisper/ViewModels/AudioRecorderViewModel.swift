@@ -866,7 +866,7 @@ final class AudioRecorderViewModel: ObservableObject {
         microphoneWarningMessage = incident.warningMessage
 
         let restarted = incident.resumedAt != nil
-        guard restarted || incident.failedRestarts > 0 else { return }
+        guard restarted || incident.failedRestarts > 0 || incident.recordingEnded else { return }
         if let notified = notifiedMicrophoneIncident,
            notified.number == incident.number,
            notified.restarted || !restarted {
@@ -1250,7 +1250,9 @@ final class AudioRecorderViewModel: ObservableObject {
 
             // Without a transcript to wait for, the preview is final now. A failed live
             // session's preview stopped early, so it is not.
-            if livePreviewEnabled && !liveSessionFailed && !partialText.isEmpty {
+            // After a frozen microphone the preview holds the repeats, which the recording silenced.
+            if livePreviewEnabled && !liveSessionFailed && stoppedRecording.micSilencedFrameRanges.isEmpty
+                && !partialText.isEmpty {
                 EventBus.shared.emit(.partialTranscriptionUpdate(PartialTranscriptionPayload(
                     text: partialText, isFinal: true, elapsedSeconds: recordingDuration
                 )))

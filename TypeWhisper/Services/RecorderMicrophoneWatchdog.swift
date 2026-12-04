@@ -24,6 +24,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
     var resumedAt: TimeInterval?
     /// Restart attempts that failed so far; the Recorder keeps trying.
     var failedRestarts = 0
+    /// The recording stopped before the microphone recorded again.
+    var recordingEnded = false
 
     var warningMessage: String {
         let stopped = Self.formattedPosition(stoppedAt)
@@ -55,6 +57,14 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 ja: "TypeWhisperが\(resumed)にマイクを再起動しました。その間のマイクトラックは無音です。",
                 zh: "TypeWhisper 已在 \(resumed) 重新启动麦克风，其间的麦克风音轨为静音。",
                 es: "TypeWhisper lo reinició en \(resumed); la pista del micrófono queda en silencio entre ambos momentos."
+            )
+        } else if recordingEnded {
+            outcome = localizedAppText(
+                "The recording ended before TypeWhisper could restart it; the microphone track is silent from there.",
+                de: "Die Aufnahme endete, bevor TypeWhisper es neu starten konnte; ab dort ist die Mikrofonspur still.",
+                ja: "TypeWhisperがマイクを再起動する前に録音が終了しました。その時点以降のマイクトラックは無音です。",
+                zh: "录音在 TypeWhisper 重新启动麦克风之前结束，此后的麦克风音轨为静音。",
+                es: "La grabación terminó antes de que TypeWhisper pudiera reiniciarlo; desde ahí la pista del micrófono queda en silencio."
             )
         } else if failedRestarts > 0 {
             outcome = localizedAppText(
@@ -339,6 +349,8 @@ final class RecorderMicrophoneIncidentNotifier: RecorderMicrophoneIncidentNotify
     static let notificationIdentifier = "recorder-microphone-incident"
 
     private let presenter = ForegroundPresenter()
+    /// Counts the calls, so a notification that waited for permission never replaces a newer one.
+    private var latestSubmission = 0
 
     func notify(_ incident: RecorderMicrophoneIncident) {
         let title = incident.notificationTitle
@@ -349,6 +361,8 @@ final class RecorderMicrophoneIncidentNotifier: RecorderMicrophoneIncidentNotify
         if center.delegate == nil {
             center.delegate = presenter
         }
+        latestSubmission += 1
+        let submission = latestSubmission
         Task {
             let settings = await center.notificationSettings()
             switch settings.authorizationStatus {
@@ -361,6 +375,8 @@ final class RecorderMicrophoneIncidentNotifier: RecorderMicrophoneIncidentNotify
                 break
             }
 
+            // A call made while this one waited for permission has the newer news.
+            guard submission == latestSubmission else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
