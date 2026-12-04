@@ -3939,6 +3939,9 @@ final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultContro
 protocol AudioInputDeviceActivating: AnyObject {
     @discardableResult
     func activate(deviceID: AudioDeviceID, reason: String) -> Bool
+    /// Makes a held activation's input the default again after macOS moved the default
+    /// elsewhere or the input came back under a new ID. The last `restore` still undoes it.
+    func reactivate(deviceID: AudioDeviceID, reason: String) -> Bool
     func restore(reason: String)
 }
 
@@ -3957,8 +3960,8 @@ extension AudioInputDeviceActivating {
 
 final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchecked Sendable {
     private struct Activation {
-        let deviceID: AudioDeviceID
-        let previousDeviceID: AudioDeviceID?
+        var deviceID: AudioDeviceID
+        var previousDeviceID: AudioDeviceID?
         var retainCount: Int
     }
 
@@ -4003,6 +4006,29 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
             activation = Activation(deviceID: deviceID, previousDeviceID: previousDeviceID, retainCount: 1)
         }
         deviceHelperLogger.info("Temporarily activated input device \(deviceID) for \(reason, privacy: .public)")
+        return true
+    }
+
+    func reactivate(deviceID: AudioDeviceID, reason: String) -> Bool {
+        guard lock.withLock({ activation != nil }) else {
+            return activate(deviceID: deviceID, reason: reason)
+        }
+
+        let replacedDeviceID = controller.defaultInputDeviceID()
+        if replacedDeviceID != deviceID {
+            guard controller.setDefaultInputDeviceID(deviceID) else { return false }
+            deviceHelperLogger.info("Activated input device \(deviceID) again for \(reason, privacy: .public)")
+        }
+        lock.withLock {
+            guard var currentActivation = activation else { return }
+            currentActivation.deviceID = deviceID
+            // The default was the input already when the activation began. Restoring now undoes
+            // this change instead.
+            if currentActivation.previousDeviceID == nil, replacedDeviceID != deviceID {
+                currentActivation.previousDeviceID = replacedDeviceID
+            }
+            activation = currentActivation
+        }
         return true
     }
 

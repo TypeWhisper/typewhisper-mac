@@ -255,6 +255,22 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(RecorderMicrophoneIncident.formattedPosition(3_723), "1:02:03")
     }
 
+    /// A recording that stops while the restart is still failing replaces the notification
+    /// that TypeWhisper keeps trying.
+    func testMicrophoneIncidentNotificationSaysWhenTheRecordingEndedFirst() throws {
+        let notifier = RecordingMicrophoneIncidentNotifier()
+        let viewModel = makeViewModel(defaults: try makeDefaults(), microphoneIncidentNotifier: notifier)
+        var incident = RecorderMicrophoneIncident(number: 1, cause: .noAudio, stoppedAt: 960)
+        incident.failedRestarts = 1
+        viewModel.showMicrophoneIncident(incident)
+        incident.recordingEnded = true
+        viewModel.showMicrophoneIncident(incident)
+        viewModel.showMicrophoneIncident(incident)
+
+        XCTAssertEqual(viewModel.microphoneWarningMessage, incident.warningMessage)
+        XCTAssertEqual(notifier.incidents.map(\.recordingEnded), [false, true])
+    }
+
     private struct RestorableRecorderFixture {
         let viewModel: AudioRecorderViewModel
         let plugin: AudioRecorderRestorableTranscriptionPlugin

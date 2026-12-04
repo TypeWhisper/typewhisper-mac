@@ -612,8 +612,9 @@ final class AudioRecorderViewModel: ObservableObject {
     private let livePreviewStartObserver: (() -> Void)?
     private let accessibilityAnnouncementService: AccessibilityAnnouncementService?
     private let microphoneIncidentNotifier: RecorderMicrophoneIncidentNotifying
-    /// The incident of this recording that was notified last, and whether it had been restarted.
-    private var notifiedMicrophoneIncident: (number: Int, restarted: Bool)?
+    /// The incident of this recording that was notified last, and whether it had been restarted
+    /// or the recording had ended by then.
+    private var notifiedMicrophoneIncident: (number: Int, settled: Bool)?
     private var cancellables = Set<AnyCancellable>()
     private var currentOutputURL: URL?
     private var activeCalendarMeetingHandle: CalendarMeetingRecordingHandle?
@@ -859,20 +860,21 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     /// Shows where the microphone track stopped updating. The notification comes once the
-    /// restart worked or failed, and again when a failed restart works later.
+    /// restart worked or failed, and again when a failed restart works later or the recording
+    /// ends first.
     func showMicrophoneIncident(_ incident: RecorderMicrophoneIncident?) {
         // A new recording clears the warning itself.
         guard let incident else { return }
         microphoneWarningMessage = incident.warningMessage
 
-        let restarted = incident.resumedAt != nil
-        guard restarted || incident.failedRestarts > 0 || incident.recordingEnded else { return }
+        let settled = incident.resumedAt != nil || incident.recordingEnded
+        guard settled || incident.failedRestarts > 0 else { return }
         if let notified = notifiedMicrophoneIncident,
            notified.number == incident.number,
-           notified.restarted || !restarted {
+           notified.settled || !settled {
             return
         }
-        notifiedMicrophoneIncident = (incident.number, restarted)
+        notifiedMicrophoneIncident = (incident.number, settled)
         microphoneIncidentNotifier.notify(incident)
     }
 
