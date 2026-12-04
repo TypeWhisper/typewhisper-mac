@@ -672,13 +672,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     }
     /// Tests run the watchdog's checks themselves.
     var runsMicrophoneWatchdogTimer = true
-    /// Fills the mic file with silence and counts the frames it wrote. Tests make it fail.
-    var microphoneSilenceWriter: @Sendable (
-        _ frameCount: AVAudioFramePosition,
-        _ file: AVAudioFile,
-        _ written: inout AVAudioFramePosition
-    ) throws -> Void = { frameCount, file, written in
-        try RecorderMicrophonePipeline.writeSilence(frameCount: frameCount, to: file, written: &written)
+    /// Writes audio and silence into the mic file. Tests make it fail.
+    var microphoneFileWriter: @Sendable (_ buffer: AVAudioPCMBuffer, _ file: AVAudioFile) throws -> Void = {
+        try $1.write(from: $0)
     }
     /// Stands in for the frames a frozen capture's repeats left silenced when tests own the
     /// capture through the overrides above.
@@ -1417,9 +1413,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
 
         // A restarted capture first fills the time the microphone delivered nothing with
-        // silence, so the microphone track stays in step with the recording. Until the whole gap
-        // is filled, its audio would land too early: it is dropped, and the next buffer fills
-        // the rest of the gap first.
+        // silence, so the microphone track stays in step with the recording. It records again
+        // only once a buffer reached the file after the whole gap. Until then a buffer that
+        // could not be placed is dropped, and the next one fills the rest of the gap first.
         let startsResumedAudio = pipeline.resumesRecording && pipeline.startPosition == nil
         let bufferDuration = Double(buffer.frameLength) / buffer.format.sampleRate
         let arrivedAsCaptured = !pipeline.isStopping
@@ -1427,17 +1423,18 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         // Write to file
         let fileBuffer = pipeline.fileBuffer(from: buffer)
         let fileSampleRate = pipeline.fileFormat.sampleRate
-        let silenceWriter = microphoneSilenceWriter
+        let fileWriter = microphoneFileWriter
         let written = micFileLock.withLock { state -> (bufferFileFrame: AVAudioFramePosition?, gapFrames: AVAudioFramePosition)? in
             guard !pipeline.token.isRetired, let file = state.file else { return nil }
             var gapFrames: AVAudioFramePosition = 0
             if startsResumedAudio {
                 var gapError: Error?
                 do {
-                    try silenceWriter(
-                        state.missingFrames(at: now, before: bufferDuration, sampleRate: fileSampleRate),
-                        file,
-                        &gapFrames
+                    try RecorderMicrophonePipeline.writeSilence(
+                        frameCount: state.missingFrames(at: now, before: bufferDuration, sampleRate: fileSampleRate),
+                        to: file,
+                        written: &gapFrames,
+                        using: fileWriter
                     )
                 } catch {
                     gapError = error
@@ -1451,7 +1448,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             let bufferFileFrame = state.framesWritten
             if let fileBuffer {
                 do {
-                    try file.write(from: fileBuffer)
+                    try fileWriter(fileBuffer, file)
                     state.framesWritten += AVAudioFramePosition(fileBuffer.frameLength)
                     if arrivedAsCaptured {
                         state.anchorFrame = state.framesWritten
@@ -1459,6 +1456,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                     }
                 } catch {
                     logger.error("Failed to write mic audio: \(error.localizedDescription)")
+                    // The restarted capture's audio starts with the next buffer that reaches the
+                    // file, after silence for this one's time.
+                    if startsResumedAudio { return (nil, gapFrames) }
                 }
             }
             return (bufferFileFrame, gapFrames)
@@ -1863,13 +1863,18 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     /// Fills the mic track with silence up to `uptime`, so a microphone that stopped delivering
     /// keeps the recording's length.
     private func padMicrophoneTrack(until uptime: UInt64) {
-        let silenceWriter = microphoneSilenceWriter
+        let fileWriter = microphoneFileWriter
         let padding = micFileLock.withLock { state -> TimeInterval in
             guard let file = state.file else { return 0 }
             let sampleRate = file.processingFormat.sampleRate
             var written: AVAudioFramePosition = 0
             do {
-                try silenceWriter(state.missingFrames(at: uptime, sampleRate: sampleRate), file, &written)
+                try RecorderMicrophonePipeline.writeSilence(
+                    frameCount: state.missingFrames(at: uptime, sampleRate: sampleRate),
+                    to: file,
+                    written: &written,
+                    using: fileWriter
+                )
             } catch {
                 logger.error("Failed to fill the end of the mic track with silence: \(error.localizedDescription)")
             }
@@ -2958,7 +2963,8 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
     static func writeSilence(
         frameCount: AVAudioFramePosition,
         to file: AVAudioFile,
-        written: inout AVAudioFramePosition
+        written: inout AVAudioFramePosition,
+        using write: (AVAudioPCMBuffer, AVAudioFile) throws -> Void
     ) throws {
         let format = file.processingFormat
         let chunkCapacity = AVAudioFrameCount(max(1, Int(format.sampleRate)))
@@ -2973,7 +2979,7 @@ private final class RecorderMicrophonePipeline: @unchecked Sendable {
         while remaining > 0 {
             let count = AVAudioFrameCount(min(AVAudioFramePosition(chunkCapacity), remaining))
             chunk.frameLength = count
-            try file.write(from: chunk)
+            try write(chunk, file)
             written += AVAudioFramePosition(count)
             remaining -= AVAudioFramePosition(count)
         }

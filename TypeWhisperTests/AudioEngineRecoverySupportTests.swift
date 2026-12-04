@@ -6501,9 +6501,15 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         }
     }
 
-    /// When the silence for a restart's gap can't be written completely, the restarted capture's
-    /// audio waits for the rest of it instead of landing early in the mic track.
+    /// When the silence for a restart's gap or the restarted capture's first audio can't be
+    /// written, that audio waits for the rest of the gap instead of landing early in the mic track.
     func testRestartedAudioWaitsUntilItsGapIsFilled() async throws {
+        for failsSilence in [true, false] {
+            try await assertRestartedAudioWaitsForItsGap(afterFailedWriteOfSilence: failsSilence)
+        }
+    }
+
+    private func assertRestartedAudioWaitsForItsGap(afterFailedWriteOfSilence failsSilence: Bool) async throws {
         let format = try XCTUnwrap(AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: 48_000,
@@ -6512,14 +6518,21 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         ))
         let factory = DirectAudioInputCaptureFactory(format: format)
         let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
-        let writesSilence = service.microphoneSilenceWriter
-        let failsOnce = OSAllocatedUnfairLock(initialState: true)
-        service.microphoneSilenceWriter = { frameCount, file, written in
-            guard failsOnce.withLock({ fails in defer { fails = false }; return fails }) else {
-                return try writesSilence(frameCount, file, &written)
+        let writes = service.microphoneFileWriter
+        // Fails once: the second second of silence, or the first audio.
+        let failure = OSAllocatedUnfairLock(initialState: (silenceChunks: 0, failed: false))
+        service.microphoneFileWriter = { buffer, file in
+            let isSilence = buffer.floatChannelData?[0][0] == 0
+            let fails = failure.withLock { state -> Bool in
+                if isSilence { state.silenceChunks += 1 }
+                guard !state.failed, isSilence == failsSilence, !isSilence || state.silenceChunks == 2 else {
+                    return false
+                }
+                state.failed = true
+                return true
             }
-            try writesSilence(min(frameCount, 48_000), file, &written)
-            throw CocoaError(.fileWriteOutOfSpace)
+            if fails { throw CocoaError(.fileWriteOutOfSpace) }
+            try writes(buffer, file)
         }
         func deliver() {
             // Each 100 ms buffer arrives when its audio ends.
@@ -6532,9 +6545,8 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         service.testingCheckMicrophoneHealth()
         XCTAssertEqual(factory.sessionCount, 2)
 
-        // The restarted capture delivers from 8.9 s on. Only one second of the silence before
-        // its first buffer reaches the file, so that buffer is dropped and the next one fills
-        // the gap up to 9 s.
+        // The restarted capture delivers from 8.9 s on. Its first buffer can't be placed, so the
+        // next one fills the gap up to 9 s.
         uptime.withLock { $0 += 1_900_000_000 }
         deliver()
         deliver()
@@ -6543,6 +6555,7 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         addTeardownBlock {
             try? FileManager.default.removeItem(at: micURL)
         }
+        XCTAssertTrue(failure.withLock { $0.failed })
 
         let gapFrames = 432_000
         let micFile = try AVAudioFile(forReading: micURL)
