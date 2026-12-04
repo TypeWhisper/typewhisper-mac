@@ -3890,6 +3890,9 @@ func settledInputFormat(
 protocol AudioInputDeviceDefaultControlling: AnyObject {
     func defaultInputDeviceID() -> AudioDeviceID?
     func setDefaultInputDeviceID(_ deviceID: AudioDeviceID) -> Bool
+    /// A device's UID, which unlike its ID survives a restart of `coreaudiod` (#2094).
+    func deviceUID(of deviceID: AudioDeviceID) -> String?
+    func deviceID(ofUID uid: String) -> AudioDeviceID?
 }
 
 final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultControlling {
@@ -3934,6 +3937,14 @@ final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultContro
         }
         return status == noErr
     }
+
+    func deviceUID(of deviceID: AudioDeviceID) -> String? {
+        AudioDeviceService.deviceUID(for: deviceID)
+    }
+
+    func deviceID(ofUID uid: String) -> AudioDeviceID? {
+        AudioDeviceService.audioDeviceID(fromUID: uid)
+    }
 }
 
 protocol AudioInputDeviceActivating: AnyObject {
@@ -3962,6 +3973,8 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
     private struct Activation {
         var deviceID: AudioDeviceID
         var previousDeviceID: AudioDeviceID?
+        /// Finds the previous input again when it is listed under a new ID by the time of the restore.
+        var previousDeviceUID: String?
         var retainCount: Int
     }
 
@@ -4002,8 +4015,14 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
             return false
         }
 
+        let previousDeviceUID = previousDeviceID.flatMap { controller.deviceUID(of: $0) }
         lock.withLock {
-            activation = Activation(deviceID: deviceID, previousDeviceID: previousDeviceID, retainCount: 1)
+            activation = Activation(
+                deviceID: deviceID,
+                previousDeviceID: previousDeviceID,
+                previousDeviceUID: previousDeviceUID,
+                retainCount: 1
+            )
         }
         deviceHelperLogger.info("Temporarily activated input device \(deviceID) for \(reason, privacy: .public)")
         return true
@@ -4015,7 +4034,9 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
         }
 
         let replacedDeviceID = controller.defaultInputDeviceID()
+        var replacedDeviceUID: String?
         if replacedDeviceID != deviceID {
+            replacedDeviceUID = replacedDeviceID.flatMap { controller.deviceUID(of: $0) }
             guard controller.setDefaultInputDeviceID(deviceID) else { return false }
             deviceHelperLogger.info("Activated input device \(deviceID) again for \(reason, privacy: .public)")
         }
@@ -4026,6 +4047,7 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
             // this change instead.
             if currentActivation.previousDeviceID == nil, replacedDeviceID != deviceID {
                 currentActivation.previousDeviceID = replacedDeviceID
+                currentActivation.previousDeviceUID = replacedDeviceUID
             }
             activation = currentActivation
         }
@@ -4055,7 +4077,15 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
             return
         }
 
-        if controller.setDefaultInputDeviceID(previousDeviceID) {
+        var restoredDeviceID = previousDeviceID
+        if let previousDeviceUID = currentActivation.previousDeviceUID {
+            guard let currentDeviceID = controller.deviceID(ofUID: previousDeviceUID) else {
+                deviceHelperLogger.info("Leaving default input unchanged after \(reason, privacy: .public) because the previous input is gone")
+                return
+            }
+            restoredDeviceID = currentDeviceID
+        }
+        if controller.setDefaultInputDeviceID(restoredDeviceID) {
             deviceHelperLogger.info("Restored default input device after \(reason, privacy: .public)")
         }
     }

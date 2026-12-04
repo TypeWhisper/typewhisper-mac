@@ -6890,6 +6890,25 @@ final class AudioOutputVolumeGuardTests: XCTestCase {
         XCTAssertEqual(controller.defaultInputDeviceID(), AudioDeviceID(1))
     }
 
+    /// A restart of `coreaudiod` gives every device a new ID (#2094). The restore finds the
+    /// previous input by its UID, and leaves the default alone when that input is gone.
+    func testInputActivationGuardRestoresThePreviousInputUnderItsNewID() {
+        for previousInputStays in [true, false] {
+            let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: 40)
+            controller.deviceUIDs = [40: "built-in", 61: "headset"]
+            let guardService = AudioInputDeviceActivationGuard(controller: controller)
+            XCTAssertTrue(guardService.activate(deviceID: 61, reason: "recorder-mic-start"))
+
+            controller.deviceUIDs = previousInputStays ? [140: "built-in", 161: "headset"] : [161: "headset"]
+            controller.defaultInputDevice = previousInputStays ? 140 : nil
+            XCTAssertTrue(guardService.reactivate(deviceID: 161, reason: "recorder-mic-restart"))
+            guardService.restore(reason: "recorder-mic-stop")
+
+            XCTAssertEqual(controller.setCalls, previousInputStays ? [61, 161, 140] : [61, 161])
+            XCTAssertEqual(controller.defaultInputDeviceID(), previousInputStays ? 140 : 161)
+        }
+    }
+
     func testInputActivationGuardDoesNotRestoreAfterExternalInputChange() {
         let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(1))
         let guardService = AudioInputDeviceActivationGuard(controller: controller)
@@ -7576,6 +7595,8 @@ private final class FakeAudioInputDeviceActivator: AudioInputDeviceActivating {
 private final class FakeAudioInputDeviceDefaultController: AudioInputDeviceDefaultControlling {
     var defaultInputDevice: AudioDeviceID?
     var setSucceeds = true
+    /// The UIDs of the devices that are listed; empty when the test does not need them.
+    var deviceUIDs: [AudioDeviceID: String] = [:]
     private(set) var setCalls: [AudioDeviceID] = []
 
     init(defaultInputDeviceID: AudioDeviceID?) {
@@ -7591,6 +7612,14 @@ private final class FakeAudioInputDeviceDefaultController: AudioInputDeviceDefau
         guard setSucceeds else { return false }
         defaultInputDevice = deviceID
         return true
+    }
+
+    func deviceUID(of deviceID: AudioDeviceID) -> String? {
+        deviceUIDs[deviceID]
+    }
+
+    func deviceID(ofUID uid: String) -> AudioDeviceID? {
+        deviceUIDs.first { $0.value == uid }?.key
     }
 }
 
