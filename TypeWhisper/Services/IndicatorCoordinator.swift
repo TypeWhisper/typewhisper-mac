@@ -247,6 +247,12 @@ struct IndicatorPresentationData {
         source == .recorder
     }
 
+    /// The indicator is the Recorder's only control on screen, so a running
+    /// Recorder shows its Stop button in place of the recording dot.
+    var showsRecorderStop: Bool {
+        isRecorder && state == .recording
+    }
+
     var isPreparingMicrophone: Bool {
         state == .recording && !isRecordingInputReady
     }
@@ -427,7 +433,7 @@ final class IndicatorCoordinator {
     private func switchStyle(_ style: IndicatorStyle, vm: DictationViewModel) {
         switch CalendarMeetingCountdownIndicatorPolicy.activeStyle(
             preferredStyle: style,
-            countdownPresented: countdownModel.presentation != nil
+            countdownKind: countdownModel.presentation?.kind
         ) {
         // An inactive panel's updateVisibility dismisses it and takes its
         // content out of the SwiftUI graph.

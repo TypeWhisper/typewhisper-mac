@@ -232,26 +232,25 @@ struct IndicatorLeftStatus: View {
     @Environment(\.isPointerOverIndicator) private var isPointerOverIndicator
 
     var body: some View {
-        // The Recorder has no other control on screen, so the recording dot
-        // turns into Stop while the pointer rests on the indicator. The button
-        // sits over the dot so the content next to it does not shift.
-        let showsRecorderStop = isPointerOverIndicator
-            && presentation.isRecorder
-            && presentation.state == .recording
-        statusContent
-            .opacity(showsRecorderStop ? 0 : 1)
-            .accessibilityHidden(true)
-            .background {
-                // VoiceOver opens the model menu here when no side shows the Model content.
-                if presentation.offersModelMenu {
-                    IndicatorModelMenuAnchor(role: .status)
+        if presentation.showsRecorderStop {
+            // Stop stays visible for the whole recording. The panel takes the
+            // click once the pointer is on the indicator, which the button
+            // shows by growing a little.
+            IndicatorRecorderStopButton(
+                meter: presentation.levelMeter,
+                sizing: sizing,
+                isHighlighted: isPointerOverIndicator
+            )
+        } else {
+            statusContent
+                .accessibilityHidden(true)
+                .background {
+                    // VoiceOver opens the model menu here when no side shows the Model content.
+                    if presentation.offersModelMenu {
+                        IndicatorModelMenuAnchor(role: .status)
+                    }
                 }
-            }
-            .overlay {
-                if showsRecorderStop {
-                    IndicatorRecorderStopButton(sizing: sizing)
-                }
-            }
+        }
     }
 
     @ViewBuilder
@@ -297,13 +296,19 @@ struct IndicatorLeftStatus: View {
     }
 }
 
-// MARK: - Recorder Stop on Hover
+// MARK: - Recorder Stop
 
 struct IndicatorRecorderStopButton: View {
+    /// The button takes over the level meter of the dot it replaces as a glow.
+    @ObservedObject var meter: IndicatorLevelMeter
     let sizing: IndicatorSizing
+    let isHighlighted: Bool
     var action: () -> Void = { AudioRecorderViewModel.shared.stopRecording() }
 
+    private static let highlightScale: CGFloat = 1.15
+
     var body: some View {
+        let level = CGFloat(min(max(meter.level, 0), 1))
         Button(action: action) {
             Image(systemName: "stop.circle.fill")
                 .resizable()
@@ -313,6 +318,11 @@ struct IndicatorRecorderStopButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .shadow(color: .red.opacity(0.25 + 0.55 * level), radius: 1 + 5 * level)
+        // Same glide between level updates as the recording dot.
+        .animation(sizing.animatesLevel ? .linear(duration: 0.033) : nil, value: meter.level)
+        .scaleEffect(isHighlighted ? Self.highlightScale : 1)
+        .animation(IndicatorMotion.reducesMotion ? nil : .easeOut(duration: 0.12), value: isHighlighted)
         .help(String(localized: "Stop Recorder"))
         .accessibilityLabel(String(localized: "Stop Recorder"))
         .accessibilityIdentifier("indicator.recorder.stop")

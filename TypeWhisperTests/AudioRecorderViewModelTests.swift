@@ -6,6 +6,16 @@ import os
 import TypeWhisperPluginSDK
 @testable import TypeWhisper
 
+/// Keeps the notifications a test would post; tests never post real ones.
+@MainActor
+private final class RecordingMicrophoneIncidentNotifier: RecorderMicrophoneIncidentNotifying {
+    private(set) var incidents: [RecorderMicrophoneIncident] = []
+
+    func notify(_ incident: RecorderMicrophoneIncident) {
+        incidents.append(incident)
+    }
+}
+
 private actor RecorderStopFinalizationGate {
     private var continuation: CheckedContinuation<URL?, any Error>?
     private var started = false
@@ -217,6 +227,48 @@ final class AudioRecorderViewModelTests: XCTestCase {
 
         let error = String(localized: "Error: \("Microphone unavailable")")
         XCTAssertEqual(announcements.messages, [error, error, "No system audio", "No system audio"])
+    }
+
+    /// #1863: the warning follows every update of a frozen microphone; the notification comes
+    /// once the restart failed, and again when it worked after all.
+    func testMicrophoneIncidentIsNotifiedOncePerOutcome() throws {
+        let notifier = RecordingMicrophoneIncidentNotifier()
+        let viewModel = makeViewModel(defaults: try makeDefaults(), microphoneIncidentNotifier: notifier)
+        var incident = RecorderMicrophoneIncident(number: 1, cause: .repeatedAudio, stoppedAt: 960)
+
+        viewModel.showMicrophoneIncident(incident)
+        XCTAssertEqual(viewModel.microphoneWarningMessage, incident.warningMessage)
+        XCTAssertTrue(notifier.incidents.isEmpty, "nothing to tell while the restart runs")
+
+        incident.failedRestarts = 1
+        viewModel.showMicrophoneIncident(incident)
+        incident.failedRestarts = 2
+        viewModel.showMicrophoneIncident(incident)
+        incident.resumedAt = 975
+        viewModel.showMicrophoneIncident(incident)
+        viewModel.showMicrophoneIncident(incident)
+
+        XCTAssertEqual(viewModel.microphoneWarningMessage, incident.warningMessage)
+        XCTAssertEqual(notifier.incidents.map(\.failedRestarts), [1, 2])
+        XCTAssertEqual(notifier.incidents.map(\.resumedAt), [nil, 975])
+        XCTAssertEqual(RecorderMicrophoneIncident.formattedPosition(960), "16:00")
+        XCTAssertEqual(RecorderMicrophoneIncident.formattedPosition(3_723), "1:02:03")
+    }
+
+    /// A recording that stops while the restart is still failing replaces the notification
+    /// that TypeWhisper keeps trying.
+    func testMicrophoneIncidentNotificationSaysWhenTheRecordingEndedFirst() throws {
+        let notifier = RecordingMicrophoneIncidentNotifier()
+        let viewModel = makeViewModel(defaults: try makeDefaults(), microphoneIncidentNotifier: notifier)
+        var incident = RecorderMicrophoneIncident(number: 1, cause: .noAudio, stoppedAt: 960)
+        incident.failedRestarts = 1
+        viewModel.showMicrophoneIncident(incident)
+        incident.recordingEnded = true
+        viewModel.showMicrophoneIncident(incident)
+        viewModel.showMicrophoneIncident(incident)
+
+        XCTAssertEqual(viewModel.microphoneWarningMessage, incident.warningMessage)
+        XCTAssertEqual(notifier.incidents.map(\.recordingEnded), [false, true])
     }
 
     private struct RestorableRecorderFixture {
@@ -3461,6 +3513,35 @@ final class AudioRecorderViewModelTests: XCTestCase {
         } catch {}
     }
 
+    /// #1863: the live session transcribed a frozen microphone's repeats while they played;
+    /// the recording, which silenced them, is transcribed again instead.
+    func testLiveTranscriptIsReplacedAfterTheMicrophoneFroze() async throws {
+        try preserveStandardDefaults()
+        let livePlugin = setupAnsweringLivePlugin()
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider(livePlugin.providerId)
+        let samples = Array(repeating: Float(0.25), count: Int(AudioRecorderService.transcriptionSampleRate * 6))
+        let recorderService = makeRecorderService(recordingsDirectory: makeTemporaryDirectory(), samples: samples)
+        recorderService.micSilencedFrameRangesOverride = [48_000..<192_000]
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: recorderService,
+            audioSamplesLoader: { _ in samples },
+            recordingDurationReader: { _ in 6 }
+        )
+        viewModel.transcriptionEnabled = true
+        viewModel.livePreviewEnabled = true
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        try await waitUntil("the live session started") { livePlugin.liveSessionCreateCount == 1 }
+        _ = try viewModel.apiStopRecording()
+
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        XCTAssertEqual(session.text, "batch transcript")
+        XCTAssertEqual(livePlugin.batchTranscriptionCount, 1)
+    }
+
     /// A live transcript's speaker record reads the complete file when its turn comes.
     func testLiveTranscriptSpeakerRecordReadsTheCompleteFile() async throws {
         try preserveStandardDefaults()
@@ -3664,7 +3745,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
         recorderCompletionsLoader: AudioRecorderViewModel.RecorderCompletionsLoader? = nil,
         trash: URL? = nil,
         livePreviewStartObserver: (() -> Void)? = nil,
-        accessibilityAnnouncementService: AccessibilityAnnouncementService? = nil
+        accessibilityAnnouncementService: AccessibilityAnnouncementService? = nil,
+        microphoneIncidentNotifier: RecorderMicrophoneIncidentNotifying? = nil
     ) -> AudioRecorderViewModel {
         setupEventBus()
         let resolvedRecorderService = recorderService ?? {
@@ -3685,7 +3767,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
             recorderCompletionsLoader: recorderCompletionsLoader,
             recordingFileTrasher: TestSupport.recordingFileTrasher(into: trash ?? makeTemporaryDirectory()),
             livePreviewStartObserver: livePreviewStartObserver,
-            accessibilityAnnouncementService: accessibilityAnnouncementService
+            accessibilityAnnouncementService: accessibilityAnnouncementService,
+            microphoneIncidentNotifier: microphoneIncidentNotifier ?? RecordingMicrophoneIncidentNotifier()
         )
     }
 

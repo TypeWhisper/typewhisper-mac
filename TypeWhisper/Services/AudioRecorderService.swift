@@ -627,6 +627,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         /// When the microphone carried the user's own speech; empty unless
         /// microphone and system audio were both captured.
         var ownSpeech: [ClosedRange<TimeInterval>] = []
+        /// Frames of the mic file that repeated the audio of a frozen capture; the finished
+        /// recording has silence there.
+        var micSilencedFrameRanges: [Range<AVAudioFramePosition>] = []
     }
 
     @Published private(set) var isRecording = false
@@ -634,6 +637,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     @Published private(set) var micLevel: Float = 0
     @Published private(set) var systemLevel: Float = 0
     @Published private(set) var systemAudioWarningMessage: String?
+    /// The latest time the microphone track stopped updating in this recording.
+    @Published private(set) var microphoneIncident: RecorderMicrophoneIncident?
 
     /// Caps how often `micLevel`/`systemLevel` are actually published while
     /// recording. Audio buffers can arrive tens of times per second (mic
@@ -658,15 +663,37 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     var stopRecordingOverride: ((_ outputURL: URL) async throws -> URL?)?
     var currentBufferOverride: (() -> [Float])?
     var hasMicrophonePermissionOverride: Bool?
+    /// The clock of the microphone watchdog, in uptime nanoseconds, which stops while the Mac
+    /// sleeps. Tests move it by hand.
+    var microphoneWatchdogUptime: @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
+    /// Looks up the current CoreAudio ID of an input by its UID.
+    var microphoneDeviceIDResolver: @Sendable (String) -> AudioDeviceID? = {
+        AudioDeviceService.audioDeviceID(fromUID: $0)
+    }
+    /// Tests run the watchdog's checks themselves.
+    var runsMicrophoneWatchdogTimer = true
+#if DEBUG
+    /// Runs between a buffer's mic file write and its transcription audio, so tests can restart
+    /// the capture in between.
+    var microphoneFileWriteHook: (@Sendable () -> Void)?
+#endif
+    /// Writes audio and silence into the mic file. Tests make it fail.
+    var microphoneFileWriter: @Sendable (_ buffer: AVAudioPCMBuffer, _ file: AVAudioFile) throws -> Void = {
+        try $1.write(from: $0)
+    }
+    /// Stands in for the frames a frozen capture's repeats left silenced when tests own the
+    /// capture through the overrides above.
+    var micSilencedFrameRangesOverride: [Range<AVAudioFramePosition>] = []
 
-    private var audioEngine: AVAudioEngine?
-    private var micInputCaptureSession: AudioInputCaptureSession?
+    /// The running microphone capture, which the watchdog replaces when it stops updating.
+    private let micCaptureLock = OSAllocatedUnfairLock(uncheckedState: MicrophoneCaptureState())
+    private let micWatchdogQueue = DispatchQueue(label: "com.typewhisper.recorder-mic-watchdog", qos: .utility)
     private let micDefaultInputController: AudioInputDeviceDefaultControlling = CoreAudioInputDeviceDefaultController()
     private let micTransportResolver: AudioDeviceTransportResolving = CoreAudioDeviceTransportResolver()
     private let micBluetoothInputRouteStabilizer: BluetoothInputRouteStabilizing
     private let micInputCaptureFactory: AudioInputCaptureFactory
     private let micInputActivationGuard: AudioInputDeviceActivating
-    private let micFileLock = OSAllocatedUnfairLock<AVAudioFile?>(uncheckedState: nil)
+    private let micFileLock = OSAllocatedUnfairLock(uncheckedState: MicrophoneFileState())
     private var scStream: SCStream?
     private var streamOutput: SystemAudioStreamOutput?
     private var systemLevelSetter: SystemLevelSetter?
@@ -878,6 +905,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         microphoneStartDate = nil
         systemAudioStartDate = nil
         resetSystemAudioMonitoring(systemAudioEnabled: systemAudioEnabled)
+        DispatchQueue.main.async { [weak self] in
+            self?.microphoneIncident = nil
+        }
 
         // Clear transcription buffer
         transcriptionBufferLock.withLock { $0.reset() }
@@ -940,6 +970,10 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 await rollbackFailedStart()
                 throw error
             }
+
+            if micEnabled {
+                startMicrophoneWatchdog()
+            }
         }
 
         // Start duration timer
@@ -983,15 +1017,14 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
 
         // Test overrides own their capture lifecycle. Production capture must be fully
         // stopped before any live-session or file finalization work begins.
-        if !usesFinalizationOverride, stoppedMicEnabled {
-            audioEngine?.inputNode.removeTap(onBus: 0)
-            audioEngine?.stop()
-            audioEngine = nil
-            // The HAL session's stop drains its ring into the mic file, so it must
-            // finish before the file is closed or the recording loses its tail.
-            micInputCaptureSession?.stop()
-            micInputCaptureSession = nil
-            micFileLock.withLock { $0 = nil }
+        var micSilencedFrameRanges: [Range<AVAudioFramePosition>] = []
+        if !usesFinalizationOverride {
+            let silencedFrameRanges = await stopMicrophoneCapture()
+            if stoppedMicEnabled {
+                micSilencedFrameRanges = silencedFrameRanges
+            }
+        } else if stoppedMicEnabled {
+            micSilencedFrameRanges = micSilencedFrameRangesOverride
         }
 
         if !usesFinalizationOverride, stoppedSystemAudioEnabled, let stream = scStream {
@@ -1006,13 +1039,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
 
         if !usesFinalizationOverride {
-            audioEngine?.inputNode.removeTap(onBus: 0)
-            audioEngine?.stop()
-            audioEngine = nil
-            micInputCaptureSession?.stop()
-            micInputCaptureSession = nil
             micInputActivationGuard.restore(reason: "recorder-mic-stop")
-            micFileLock.withLock { $0 = nil }
         }
 
         let stoppedMicDuckingMode = stoppedTrackMode == .mixed && stoppedMicEnabled && stoppedSystemAudioEnabled
@@ -1059,7 +1086,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             micDuckingMode: stoppedMicDuckingMode,
             transcriptionSamples: transcriptionSamples,
             usesFinalizationOverride: usesFinalizationOverride,
-            ownSpeech: ownSpeech
+            ownSpeech: ownSpeech,
+            micSilencedFrameRanges: micSilencedFrameRanges
         )
     }
 
@@ -1127,13 +1155,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         microphoneSelection: ResolvedRecordingInputSelection
     ) throws {
         if microphoneSelection.hasExplicitDeviceSelection,
-           !microphoneSelection.usesBluetoothTransport,
-           let deviceID = microphoneSelection.deviceID {
-            try startInputOnlyMicRecording(deviceID: deviceID, outputURL: outputURL)
-            return
-        }
-
-        if microphoneSelection.hasExplicitDeviceSelection,
            microphoneSelection.usesBluetoothTransport {
             guard micInputActivationGuard.activateIfNeeded(
                 deviceID: microphoneSelection.deviceID,
@@ -1152,6 +1173,65 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             }
         }
 
+        let generation = micCaptureLock.withLock { $0.generation + 1 }
+        let capture = try makeMicrophoneCapture(
+            selection: microphoneSelection,
+            newFileURL: outputURL,
+            generation: generation,
+            resumesRecording: false
+        )
+        let startedAt = microphoneWatchdogUptime()
+        let previous = micCaptureLock.withLock { state -> (RecorderMicrophoneCapture?, DispatchSourceTimer?) in
+            let previous = (state.capture, state.watchdogTimer)
+            state = MicrophoneCaptureState()
+            state.isActive = true
+            state.generation = generation
+            state.selection = microphoneSelection
+            state.fileFormat = capture.pipeline.fileFormat
+            state.capture = capture
+            state.captureStartUptime = startedAt
+            state.nextRepetitionCheckUptime = RecorderMicrophoneWatchdogPolicy.uptime(
+                startedAt,
+                advancedBy: RecorderMicrophoneWatchdogPolicy.repetitionCheckInterval
+            )
+            return previous
+        }
+        // A finished recording leaves nothing behind; this only guards against a missed stop.
+        previous.1?.cancel()
+        previous.0?.pipeline.token.retire()
+        previous.0?.stop()
+    }
+
+    /// Starts capturing `selection`. The first capture of a recording creates the mic file at its
+    /// own sample rate (`newFileURL`); a restarted capture writes into the existing file.
+    private func makeMicrophoneCapture(
+        selection: ResolvedRecordingInputSelection,
+        newFileURL: URL?,
+        generation: Int,
+        resumesRecording: Bool
+    ) throws -> RecorderMicrophoneCapture {
+        if selection.hasExplicitDeviceSelection,
+           !selection.usesBluetoothTransport,
+           let deviceID = selection.deviceID {
+            return try makeInputOnlyMicrophoneCapture(
+                deviceID: deviceID,
+                newFileURL: newFileURL,
+                generation: generation,
+                resumesRecording: resumesRecording
+            )
+        }
+        return try makeEngineMicrophoneCapture(
+            newFileURL: newFileURL,
+            generation: generation,
+            resumesRecording: resumesRecording
+        )
+    }
+
+    private func makeEngineMicrophoneCapture(
+        newFileURL: URL?,
+        generation: Int,
+        resumesRecording: Bool
+    ) throws -> RecorderMicrophoneCapture {
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
         var inputFormat = inputNode.outputFormat(forBus: 0)
@@ -1164,26 +1244,15 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             inputFormat = inputNode.outputFormat(forBus: 0)
         }
 
-        // Write at native format to preserve quality
-        let audioFile = try AVAudioFile(
-            forWriting: outputURL,
-            settings: [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: inputFormat.sampleRate,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-            ]
-        )
-
-        // Mono format for writing
-        let monoFormat = AVAudioFormat(
+        // Mono at the input's own rate, which is also the rate of a new mic file
+        guard let monoFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: inputFormat.sampleRate,
             channels: 1,
             interleaved: false
-        )!
+        ) else {
+            throw RecorderError.engineStartFailed(String(localized: "No audio input available"))
+        }
 
         let tapFormat = Self.micTapFormat(for: inputFormat)
         let converterInputFormat = tapFormat.channelCount == 1
@@ -1196,100 +1265,56 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             converter = AVAudioConverter(from: converterInputFormat, to: monoFormat)
         }
 
-        // 16kHz converter for transcription buffer
-        guard let transcriptionResampler = RecorderTranscriptionResampler(
-            inputFormat: monoFormat,
-            sampleRate: Self.transcriptionSampleRate
-        ) else {
-            throw RecorderError.engineStartFailed(String(localized: "Cannot create transcription format"))
-        }
-
-        micFileLock.withLock { $0 = audioFile }
+        let pipeline = try makeMicrophonePipeline(
+            captureFormat: monoFormat,
+            newFileURL: newFileURL,
+            generation: generation,
+            resumesRecording: resumesRecording
+        )
 
         inputNode.installTap(onBus: 0, bufferSize: 4096, format: tapFormat) { [weak self] buffer, _ in
-            guard let self else { return }
-            guard let micBuffer = Self.normalizedMicInputBuffer(buffer) else { return }
-
-            let writeBuffer: AVAudioPCMBuffer
+            guard let self, let micBuffer = Self.normalizedMicInputBuffer(buffer) else { return }
+            let monoBuffer: AVAudioPCMBuffer
             if let converter {
-                let frameCount = AVAudioFrameCount(micBuffer.frameLength)
-                guard let converted = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: frameCount) else { return }
-                var error: NSError?
-                let consumed = OSAllocatedUnfairLock(initialState: false)
-                converter.convert(to: converted, error: &error) { _, outStatus in
-                    let wasConsumed = consumed.withLock { flag in
-                        let prev = flag
-                        flag = true
-                        return prev
-                    }
-                    if wasConsumed {
-                        outStatus.pointee = .noDataNow
-                        return nil
-                    }
-                    outStatus.pointee = .haveData
-                    return micBuffer
-                }
-                guard error == nil, converted.frameLength > 0 else { return }
-                writeBuffer = converted
+                guard let converted = RecorderMicrophonePipeline.convert(
+                    micBuffer,
+                    using: converter,
+                    to: monoFormat,
+                    frameCapacity: micBuffer.frameLength
+                ) else { return }
+                monoBuffer = converted
             } else {
-                writeBuffer = micBuffer
+                monoBuffer = micBuffer
             }
-
-            // Calculate level
-            if let channelData = writeBuffer.floatChannelData?[0] {
-                let samples = UnsafeBufferPointer(start: channelData, count: Int(writeBuffer.frameLength))
-                let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
-                let level = min(1.0, rms * 5)
-                self.micLevelThrottle.publish(level) { [weak self] level in
-                    self?.micLevel = level
-                }
-            }
-
-            // Write to file
-            self.micFileLock.withLock { file in
-                guard let file else { return }
-                do {
-                    try file.write(from: writeBuffer)
-                } catch {
-                    logger.error("Failed to write mic audio: \(error.localizedDescription)")
-                }
-            }
-
-            // Convert to 16kHz mono for transcription buffer
-            self.appendMicTranscriptionSamples(transcriptionResampler.convert(writeBuffer))
+            self.handleMicrophoneBuffer(monoBuffer, pipeline: pipeline)
         }
 
-        try engine.start()
-        audioEngine = engine
+        do {
+            try engine.start()
+        } catch {
+            inputNode.removeTap(onBus: 0)
+            throw error
+        }
+        return RecorderMicrophoneCapture(pipeline: pipeline, engine: engine)
     }
 
-    private func startInputOnlyMicRecording(deviceID: AudioDeviceID, outputURL: URL) throws {
+    private func makeInputOnlyMicrophoneCapture(
+        deviceID: AudioDeviceID,
+        newFileURL: URL?,
+        generation: Int,
+        resumesRecording: Bool
+    ) throws -> RecorderMicrophoneCapture {
         let inputFormat = try micInputCaptureFactory.inputOnlyCaptureFormat(deviceID: deviceID)
         guard let monoFormat = AudioInputBufferNormalizer.monoFloatFormat(for: inputFormat) else {
             throw RecorderError.engineStartFailed(String(localized: "Cannot create input-only microphone format"))
         }
 
-        let audioFile = try AVAudioFile(
-            forWriting: outputURL,
-            settings: [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: monoFormat.sampleRate,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-            ]
+        let pipeline = try makeMicrophonePipeline(
+            captureFormat: monoFormat,
+            newFileURL: newFileURL,
+            generation: generation,
+            resumesRecording: resumesRecording
         )
-
-        guard let transcriptionResampler = RecorderTranscriptionResampler(
-            inputFormat: monoFormat,
-            sampleRate: Self.transcriptionSampleRate
-        ) else {
-            throw RecorderError.engineStartFailed(String(localized: "Cannot create transcription format"))
-        }
-
-        micFileLock.withLock { $0 = audioFile }
-
         let session = try micInputCaptureFactory.startInputOnlyCapture(
             deviceID: deviceID,
             label: "recorder-mic",
@@ -1297,30 +1322,587 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             deliveryQueue: nil
         ) { [weak self] buffer in
             guard let self,
-                  let writeBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer) else { return }
+                  let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer) else { return }
+            self.handleMicrophoneBuffer(monoBuffer, pipeline: pipeline)
+        }
+        return RecorderMicrophoneCapture(pipeline: pipeline, session: session)
+    }
 
-            if let channelData = writeBuffer.floatChannelData?[0] {
-                let samples = UnsafeBufferPointer(start: channelData, count: Int(writeBuffer.frameLength))
-                let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(max(samples.count, 1)))
-                let level = min(1.0, rms * 5)
-                self.micLevelThrottle.publish(level) { [weak self] level in
-                    self?.micLevel = level
-                }
-            }
-
-            self.micFileLock.withLock { file in
-                guard let file else { return }
-                do {
-                    try file.write(from: writeBuffer)
-                } catch {
-                    logger.error("Failed to write input-only mic audio: \(error.localizedDescription)")
-                }
-            }
-
-            self.appendMicTranscriptionSamples(transcriptionResampler.convert(writeBuffer))
+    private func makeMicrophonePipeline(
+        captureFormat: AVAudioFormat,
+        newFileURL: URL?,
+        generation: Int,
+        resumesRecording: Bool
+    ) throws -> RecorderMicrophonePipeline {
+        let fileFormat: AVAudioFormat
+        if let newFileURL {
+            // Write at the input's rate to preserve quality
+            let audioFile = try AVAudioFile(
+                forWriting: newFileURL,
+                settings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVSampleRateKey: captureFormat.sampleRate,
+                    AVNumberOfChannelsKey: 1,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMIsBigEndianKey: false,
+                ]
+            )
+            fileFormat = audioFile.processingFormat
+            let createdAt = microphoneWatchdogUptime()
+            micFileLock.withLock { $0 = MicrophoneFileState(file: audioFile, anchorUptime: createdAt) }
+        } else if let existingFormat = micCaptureLock.withLockUnchecked({ $0.fileFormat }) {
+            fileFormat = existingFormat
+        } else {
+            throw RecorderError.engineStartFailed("The recording has no microphone file to continue.")
         }
 
-        micInputCaptureSession = session
+        // 16kHz mono for the transcription buffer
+        guard let transcriptionResampler = RecorderTranscriptionResampler(
+            inputFormat: captureFormat,
+            sampleRate: Self.transcriptionSampleRate
+        ) else {
+            throw RecorderError.engineStartFailed(String(localized: "Cannot create transcription format"))
+        }
+
+        // A restarted capture can run at another rate than the mic file, for example after the
+        // input switched devices.
+        let fileResampler: RecorderTranscriptionResampler?
+        if Self.audioFormatsMatch(captureFormat, fileFormat) {
+            fileResampler = nil
+        } else if let resampler = RecorderTranscriptionResampler(
+            inputFormat: captureFormat,
+            sampleRate: fileFormat.sampleRate
+        ) {
+            fileResampler = resampler
+        } else {
+            throw RecorderError.engineStartFailed("Cannot convert the microphone to the recording's sample rate.")
+        }
+
+        let pipeline = RecorderMicrophonePipeline(
+            generation: generation,
+            captureFormat: captureFormat,
+            fileFormat: fileFormat,
+            fileResampler: fileResampler,
+            transcriptionResampler: transcriptionResampler,
+            resumesRecording: resumesRecording
+        )
+#if DEBUG
+        if newFileURL != nil {
+            pipeline.debugFault = RecorderMicrophoneDebugFault.configured()
+        }
+#endif
+        return pipeline
+    }
+
+    /// Writes one mono buffer of a capture to the mic file and the transcription buffer.
+    private func handleMicrophoneBuffer(_ incoming: AVAudioPCMBuffer, pipeline: RecorderMicrophonePipeline) {
+        guard !pipeline.token.isRetired else { return }
+        var buffer = incoming
+#if DEBUG
+        if let debugFault = pipeline.debugFault {
+            guard let faulted = debugFault.apply(to: buffer) else { return }
+            buffer = faulted
+        }
+#endif
+        guard buffer.frameLength > 0, let channelData = buffer.floatChannelData?[0] else { return }
+
+        let now = microphoneWatchdogUptime()
+        pipeline.noteBuffer(at: now)
+
+        // Calculate level
+        let samples = UnsafeBufferPointer(start: channelData, count: Int(buffer.frameLength))
+        let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
+        micLevelThrottle.publish(min(1.0, rms * 5)) { [weak self] level in
+            self?.micLevel = level
+        }
+
+        // A restarted capture first fills the time the microphone delivered nothing with
+        // silence, so the microphone track stays in step with the recording. It records again
+        // only once a buffer reached the file after the whole gap. Until then a buffer that
+        // could not be placed is dropped, and the next one fills the rest of the gap first.
+        let startsResumedAudio = pipeline.resumesRecording && pipeline.startPosition == nil
+        let bufferDuration = Double(buffer.frameLength) / buffer.format.sampleRate
+        let arrivedAsCaptured = !pipeline.isStopping
+
+        // Write to file
+        let fileBuffer = pipeline.fileBuffer(from: buffer)
+        let fileSampleRate = pipeline.fileFormat.sampleRate
+        let fileWriter = microphoneFileWriter
+        let written = micFileLock.withLock { state -> (bufferFileFrame: AVAudioFramePosition?, gapFrames: AVAudioFramePosition)? in
+            guard !pipeline.token.isRetired, let file = state.file else { return nil }
+            var gapFrames: AVAudioFramePosition = 0
+            if startsResumedAudio {
+                var gapError: Error?
+                do {
+                    try RecorderMicrophonePipeline.writeSilence(
+                        frameCount: state.missingFrames(at: now, before: bufferDuration, sampleRate: fileSampleRate),
+                        to: file,
+                        written: &gapFrames,
+                        using: fileWriter
+                    )
+                } catch {
+                    gapError = error
+                }
+                state.framesWritten += gapFrames
+                if let gapError {
+                    logger.error("Failed to fill the mic gap with silence: \(gapError.localizedDescription)")
+                    return (nil, gapFrames)
+                }
+            }
+            let bufferFileFrame = state.framesWritten
+            // A converter can hold back a short first buffer of a capture at another rate.
+            if fileBuffer == nil, startsResumedAudio { return (nil, gapFrames) }
+            if let fileBuffer {
+                do {
+                    try fileWriter(fileBuffer, file)
+                    state.framesWritten += AVAudioFramePosition(fileBuffer.frameLength)
+                    if arrivedAsCaptured {
+                        state.anchorFrame = state.framesWritten
+                        state.anchorUptime = now
+                    }
+                } catch {
+                    logger.error("Failed to write mic audio: \(error.localizedDescription)")
+                    // The restarted capture's audio starts with the next buffer that reaches the
+                    // file, after silence for this one's time.
+                    if startsResumedAudio { return (nil, gapFrames) }
+                }
+            }
+            return (bufferFileFrame, gapFrames)
+        }
+        let bufferFileFrame = written?.bufferFileFrame
+        let dropsBuffer = written != nil && bufferFileFrame == nil
+
+        // 16kHz mono for the transcription buffer, with as much silence as reached the file
+        let transcriptionSamples = pipeline.transcriptionSamples(from: buffer)
+        let gapSeconds = Double(written?.gapFrames ?? 0) / fileSampleRate
+        let gapSampleCount = Int((gapSeconds * Self.transcriptionSampleRate).rounded())
+#if DEBUG
+        microphoneFileWriteHook?()
+#endif
+        let bufferTranscriptionIndex = transcriptionBufferLock.withLock { transcription -> Int? in
+            // Exactly what reached the mic file, so the two stay aligned.
+            guard written != nil else { return nil }
+            transcription.appendMicSilence(count: gapSampleCount)
+            guard !dropsBuffer else { return nil }
+            // A frozen capture retired since its file write: its repeats are silent there too.
+            guard !pipeline.token.isRetired else {
+                transcription.appendMicSilence(count: transcriptionSamples.count)
+                return nil
+            }
+            let bufferTranscriptionIndex = transcription.micSamples.count
+            transcription.appendMic(transcriptionSamples)
+            return bufferTranscriptionIndex
+        }
+        guard !dropsBuffer else { return }
+
+        if pipeline.startPosition == nil, let bufferFileFrame, let bufferTranscriptionIndex {
+            pipeline.noteStart(RecorderMicrophonePipeline.StartPosition(
+                fileFrame: bufferFileFrame,
+                transcriptionIndex: bufferTranscriptionIndex
+            ))
+            if startsResumedAudio {
+                microphoneCaptureResumed(
+                    generation: pipeline.generation,
+                    at: TimeInterval(bufferFileFrame) / fileSampleRate
+                )
+            }
+        }
+        pipeline.appendToHistory(buffer)
+    }
+
+    // MARK: - Microphone Watchdog
+
+    /// Checks the microphone every second while it records: a capture can stop delivering
+    /// audio, or freeze into a looping buffer that repeats the same audio (#1863), while the
+    /// recording itself keeps running.
+    private func startMicrophoneWatchdog() {
+        guard runsMicrophoneWatchdogTimer else { return }
+        micCaptureLock.withLock { state in
+            guard state.isActive, state.watchdogTimer == nil else { return }
+            let timer = DispatchSource.makeTimerSource(queue: micWatchdogQueue)
+            timer.schedule(
+                deadline: .now() + RecorderMicrophoneWatchdogPolicy.checkInterval,
+                repeating: RecorderMicrophoneWatchdogPolicy.checkInterval,
+                leeway: .milliseconds(100)
+            )
+            timer.setEventHandler { [weak self] in
+                self?.checkMicrophoneHealth()
+            }
+            state.watchdogTimer = timer
+            timer.resume()
+        }
+    }
+
+#if DEBUG
+    /// Runs one watchdog check now, as the timer would.
+    func testingCheckMicrophoneHealth() {
+        micWatchdogQueue.sync { checkMicrophoneHealth() }
+    }
+#endif
+
+    /// Restarts the microphone capture when it stopped delivering audio or keeps repeating it.
+    /// Runs on the watchdog queue, like every restart.
+    private func checkMicrophoneHealth() {
+        let now = microphoneWatchdogUptime()
+        let snapshot = micCaptureLock.withLock { state -> MicrophoneWatchdogSnapshot? in
+            guard state.isActive else { return nil }
+            let checksRepetition = now >= state.nextRepetitionCheckUptime
+            if checksRepetition {
+                state.nextRepetitionCheckUptime = RecorderMicrophoneWatchdogPolicy.uptime(
+                    now,
+                    advancedBy: RecorderMicrophoneWatchdogPolicy.repetitionCheckInterval
+                )
+            }
+            return MicrophoneWatchdogSnapshot(
+                pipeline: state.capture?.pipeline,
+                generation: state.generation,
+                captureStartUptime: state.captureStartUptime,
+                checksRepetition: checksRepetition,
+                retryUptime: state.retryUptime
+            )
+        }
+        guard let snapshot else { return }
+
+        guard let pipeline = snapshot.pipeline else {
+            // The microphone could not be restarted yet.
+            if let retryUptime = snapshot.retryUptime, now >= retryUptime {
+                startReplacementMicrophoneCapture(generation: snapshot.generation)
+            }
+            return
+        }
+
+        let lastBufferUptime = pipeline.lastBufferUptime
+        if RecorderMicrophoneWatchdogPolicy.hasStalled(
+            lastBufferUptime: lastBufferUptime,
+            captureStartUptime: snapshot.captureStartUptime,
+            now: now
+        ) {
+            let framesWritten = micFileLock.withLock { $0.framesWritten }
+            restartMicrophoneCapture(
+                cause: .noAudio,
+                stoppedAt: TimeInterval(framesWritten) / pipeline.fileFormat.sampleRate,
+                repeatedFrom: nil,
+                generation: snapshot.generation,
+                // A buffer that arrives meanwhile means the capture works again.
+                stillApplies: { $0.lastBufferUptime == lastBufferUptime }
+            )
+            return
+        }
+
+        guard snapshot.checksRepetition,
+              let repeatedFrom = repeatingMicrophoneAudioStart(in: pipeline) else { return }
+        restartMicrophoneCapture(
+            cause: .repeatedAudio,
+            stoppedAt: TimeInterval(repeatedFrom.fileFrame) / pipeline.fileFormat.sampleRate,
+            repeatedFrom: repeatedFrom,
+            generation: snapshot.generation
+        )
+    }
+
+    /// Where the capture started repeating audio, once it has repeated long enough to restart it.
+    private func repeatingMicrophoneAudioStart(
+        in pipeline: RecorderMicrophonePipeline
+    ) -> RecorderMicrophonePipeline.StartPosition? {
+        let configuration = RecorderMicrophoneRepetitionDetector.Configuration(sampleRate: pipeline.historySampleRate)
+        let recent = pipeline.recentHistory(last: configuration.maximumLag + configuration.probeLength)
+        guard let lag = recent.samples.withUnsafeBufferPointer({
+            RecorderMicrophoneRepetitionDetector.repeatingLag(in: $0, configuration: configuration)
+        }) else { return nil }
+
+        // The whole history, so the repetition's start is found even when it began a while ago.
+        let history = pipeline.recentHistory()
+        let repeatingCount = history.samples.withUnsafeBufferPointer {
+            RecorderMicrophoneRepetitionDetector.repeatingSampleCount(in: $0, lag: lag, configuration: configuration)
+        }
+        let requiredCount = Int(RecorderMicrophoneWatchdogPolicy.repetitionDuration * pipeline.historySampleRate)
+        guard repeatingCount >= requiredCount else { return nil }
+        return pipeline.position(ofHistorySample: history.startIndex + history.samples.count - repeatingCount)
+    }
+
+    /// Replaces the current microphone capture with a new one that writes into the same file.
+    /// `stillApplies` checks the capture again where the restart is decided.
+    private func restartMicrophoneCapture(
+        cause: RecorderMicrophoneIncident.Cause,
+        stoppedAt: TimeInterval,
+        repeatedFrom: RecorderMicrophonePipeline.StartPosition?,
+        generation: Int,
+        stillApplies: (@Sendable (RecorderMicrophonePipeline) -> Bool)? = nil
+    ) {
+        let now = microphoneWatchdogUptime()
+        let restart = micCaptureLock.withLock { state -> MicrophoneRestart? in
+            guard state.isActive, state.generation == generation else { return nil }
+            if let stillApplies, let pipeline = state.capture?.pipeline, !stillApplies(pipeline) {
+                return nil
+            }
+            var incident: RecorderMicrophoneIncident
+            let startsReplacementNow: Bool
+            if let openIncident = state.openIncident {
+                // The capture of the last restart did not deliver audio either. The next one
+                // waits like after a restart that failed to start.
+                incident = openIncident
+                incident.failedRestarts += 1
+                state.retryUptime = RecorderMicrophoneWatchdogPolicy.uptime(
+                    now,
+                    advancedBy: RecorderMicrophoneWatchdogPolicy.retryDelay(afterFailedRestarts: incident.failedRestarts)
+                )
+                startsReplacementNow = false
+            } else {
+                state.incidentCount += 1
+                incident = RecorderMicrophoneIncident(number: state.incidentCount, cause: cause, stoppedAt: stoppedAt)
+                startsReplacementNow = true
+            }
+            state.openIncident = incident
+            state.generation += 1
+            let capture = state.capture
+            state.capture = nil
+            return MicrophoneRestart(
+                capture: capture,
+                incident: incident,
+                generation: state.generation,
+                startsReplacementNow: startsReplacementNow
+            )
+        }
+        guard let restart else { return }
+
+        switch cause {
+        case .repeatedAudio:
+            logger.warning("Recorder microphone repeats the same audio since \(stoppedAt, privacy: .public)s; restarting it")
+        case .noAudio:
+            logger.warning("Recorder microphone delivers no audio since \(stoppedAt, privacy: .public)s; restarting it")
+        }
+
+        if let capture = restart.capture {
+            // Repeated audio must not reach the file anymore. A stalled capture may still hand
+            // over audio it captured before it stopped.
+            if cause == .repeatedAudio {
+                capture.pipeline.token.retire()
+            }
+            capture.pipeline.beginStopping()
+            capture.stop()
+            capture.pipeline.token.retire()
+        }
+        if let repeatedFrom {
+            silenceRepeatedMicrophoneAudio(from: repeatedFrom)
+        }
+        publishMicrophoneIncident(restart.incident)
+        if restart.startsReplacementNow {
+            startReplacementMicrophoneCapture(generation: restart.generation)
+        }
+    }
+
+    /// Silences the repeated audio up to now: right away in the transcription buffer, and in
+    /// the mic file when the recording is finished.
+    private func silenceRepeatedMicrophoneAudio(from position: RecorderMicrophonePipeline.StartPosition) {
+        transcriptionBufferLock.withLock { $0.silenceMic(from: position.transcriptionIndex) }
+        micFileLock.withLock { state in
+            guard position.fileFrame < state.framesWritten else { return }
+            state.silencedRanges.append(position.fileFrame..<state.framesWritten)
+        }
+    }
+
+    /// The selected input under its current ID. A `coreaudiod` restart gives every device a
+    /// new ID (#2094) and can leave the capture stopped; with the old ID every restart failed.
+    /// While the input is not listed, every attempt fails and is tried again later.
+    private func refreshedMicrophoneSelection(
+        _ selection: ResolvedRecordingInputSelection
+    ) throws -> ResolvedRecordingInputSelection {
+        guard let deviceUID = selection.deviceUID else { return selection }
+        // Its old ID can belong to another input by now.
+        guard let deviceID = microphoneDeviceIDResolver(deviceUID) else {
+            throw RecorderError.engineStartFailed("The selected microphone is not listed.")
+        }
+        guard deviceID != selection.deviceID else { return selection }
+        logger.info("Recorder microphone is listed under a new device ID")
+        return ResolvedRecordingInputSelection(
+            deviceUID: deviceUID,
+            deviceID: deviceID,
+            deviceName: selection.deviceName,
+            usesBluetoothTransport: selection.usesBluetoothTransport
+        )
+    }
+
+    /// An explicitly selected Bluetooth input records only as the default input, and macOS can
+    /// move the default to another input meanwhile. A replacement would then record that one,
+    /// so the default goes back to the selected input first, or the attempt fails and is tried
+    /// again later. The activation from the start owns the change, so Stop undoes it.
+    private func routeSelectedBluetoothInput(_ selection: ResolvedRecordingInputSelection) throws {
+        try Self.routeSelectedBluetoothInput(
+            selection,
+            activationGuard: micInputActivationGuard,
+            routeStabilizer: micBluetoothInputRouteStabilizer
+        )
+    }
+
+    static func routeSelectedBluetoothInput(
+        _ selection: ResolvedRecordingInputSelection,
+        activationGuard: AudioInputDeviceActivating,
+        routeStabilizer: BluetoothInputRouteStabilizing
+    ) throws {
+        guard selection.hasExplicitDeviceSelection,
+              selection.usesBluetoothTransport,
+              let deviceID = selection.deviceID else { return }
+        guard activationGuard.reactivate(deviceID: deviceID, reason: "recorder-mic-restart") else {
+            throw RecorderError.engineStartFailed(String(localized: "Selected microphone conflicts with the current audio route."))
+        }
+        guard routeStabilizer.waitForActivatedDefaultInput(deviceID: deviceID, reason: "recorder-mic-restart") else {
+            throw RecorderError.engineStartFailed(String(localized: "Selected microphone did not become the active input route."))
+        }
+    }
+
+    /// Starts the capture that replaces a stopped one, or schedules another attempt.
+    private func startReplacementMicrophoneCapture(generation: Int) {
+        guard let previousSelection = micCaptureLock.withLock({ state -> ResolvedRecordingInputSelection? in
+            guard state.isActive, state.generation == generation else { return nil }
+            return state.selection
+        }) else { return }
+
+        do {
+            let selection = try refreshedMicrophoneSelection(previousSelection)
+            try routeSelectedBluetoothInput(selection)
+            let capture = try makeMicrophoneCapture(
+                selection: selection,
+                newFileURL: nil,
+                generation: generation,
+                resumesRecording: true
+            )
+            let startedAt = microphoneWatchdogUptime()
+            let installed = micCaptureLock.withLock { state -> Bool in
+                guard state.isActive, state.generation == generation else { return false }
+                state.selection = selection
+                state.capture = capture
+                state.captureStartUptime = startedAt
+                state.retryUptime = nil
+                return true
+            }
+            guard installed else {
+                capture.pipeline.token.retire()
+                capture.stop()
+                return
+            }
+            logger.info("Restarted the Recorder microphone")
+        } catch {
+            let now = microphoneWatchdogUptime()
+            let incident = micCaptureLock.withLock { state -> RecorderMicrophoneIncident? in
+                guard state.isActive, state.generation == generation, var incident = state.openIncident else {
+                    return nil
+                }
+                incident.failedRestarts += 1
+                state.openIncident = incident
+                state.retryUptime = RecorderMicrophoneWatchdogPolicy.uptime(
+                    now,
+                    advancedBy: RecorderMicrophoneWatchdogPolicy.retryDelay(afterFailedRestarts: incident.failedRestarts)
+                )
+                return incident
+            }
+            logger.error("Could not restart the Recorder microphone: \(error.localizedDescription, privacy: .public)")
+            if let incident {
+                publishMicrophoneIncident(incident)
+            }
+        }
+    }
+
+    private func microphoneCaptureResumed(generation: Int, at position: TimeInterval) {
+        let incident = micCaptureLock.withLock { state -> RecorderMicrophoneIncident? in
+            // Also while the recording stops: its last audio can be the restarted capture's first.
+            guard state.generation == generation, var incident = state.openIncident else {
+                return nil
+            }
+            incident.resumedAt = position
+            state.openIncident = nil
+            return incident
+        }
+        guard let incident else { return }
+        logger.info("Recorder microphone records again at \(position, privacy: .public)s")
+        publishMicrophoneIncident(incident)
+    }
+
+    private func publishMicrophoneIncident(_ incident: RecorderMicrophoneIncident) {
+        DispatchQueue.main.async { [weak self] in
+            self?.microphoneIncident = incident
+        }
+    }
+
+    /// Stops the microphone capture for good, after any restart that is running, and closes the
+    /// mic file. Returns the frames to silence when the recording is finished.
+    private func stopMicrophoneCapture() async -> [Range<AVAudioFramePosition>] {
+        let stopUptime = microphoneWatchdogUptime()
+        let stopped = micCaptureLock.withLock { state -> (RecorderMicrophoneCapture?, DispatchSourceTimer?, UInt64) in
+            state.isActive = false
+            let stopped = (state.capture, state.watchdogTimer, state.captureStartUptime)
+            state.capture = nil
+            state.watchdogTimer = nil
+            return stopped
+        }
+        stopped.1?.cancel()
+        // A restart that is running finishes first. It stops the capture it started, so nothing
+        // writes into the mic file after it closed.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            micWatchdogQueue.async { continuation.resume() }
+        }
+        // A capture can stop delivering shortly before the recording stops, before the watchdog
+        // notices. That is decided before its stop hands over audio it captured earlier.
+        let stalledAtStop = stopped.0.map {
+            RecorderMicrophoneWatchdogPolicy.hasStalled(
+                lastBufferUptime: $0.pipeline.lastBufferUptime,
+                captureStartUptime: stopped.2,
+                now: stopUptime
+            )
+        } ?? false
+        // The HAL session's stop drains its ring into the mic file, so it must finish before the
+        // file is closed or the recording loses its tail. A restarted capture whose first audio
+        // arrives only now still reports where the microphone records again.
+        stopped.0?.pipeline.beginStopping()
+        stopped.0?.stop()
+        stopped.0?.pipeline.token.retire()
+        let unresolvedIncident = micCaptureLock.withLock { state -> RecorderMicrophoneIncident? in
+            let generation = state.generation
+            let openIncident = state.openIncident
+            state = MicrophoneCaptureState()
+            state.generation = generation + 1
+            return openIncident
+        }
+        if var unresolvedIncident {
+            padMicrophoneTrack(until: stopUptime)
+            unresolvedIncident.recordingEnded = true
+            logger.info("Recorder microphone did not record again before the recording stopped")
+            publishMicrophoneIncident(unresolvedIncident)
+        } else if stalledAtStop {
+            padMicrophoneTrack(until: stopUptime)
+            logger.info("Recorder microphone delivered no audio before the recording stopped")
+        }
+        return micFileLock.withLock { state in
+            let silencedRanges = state.silencedRanges
+            state = MicrophoneFileState()
+            return silencedRanges
+        }
+    }
+
+    /// Fills the mic track with silence up to `uptime`, so a microphone that stopped delivering
+    /// keeps the recording's length.
+    private func padMicrophoneTrack(until uptime: UInt64) {
+        let fileWriter = microphoneFileWriter
+        let padding = micFileLock.withLock { state -> TimeInterval in
+            guard let file = state.file else { return 0 }
+            let sampleRate = file.processingFormat.sampleRate
+            var written: AVAudioFramePosition = 0
+            do {
+                try RecorderMicrophonePipeline.writeSilence(
+                    frameCount: state.missingFrames(at: uptime, sampleRate: sampleRate),
+                    to: file,
+                    written: &written,
+                    using: fileWriter
+                )
+            } catch {
+                logger.error("Failed to fill the end of the mic track with silence: \(error.localizedDescription)")
+            }
+            state.framesWritten += written
+            return Double(written) / sampleRate
+        }
+        guard padding > 0 else { return }
+        transcriptionBufferLock.withLock {
+            $0.appendMicSilence(count: Int((padding * Self.transcriptionSampleRate).rounded()))
+        }
     }
 
     private func enableMicVoiceProcessingIfNeeded(
@@ -1457,12 +2039,19 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         outputURL: URL,
         trackMode: TrackMode,
         micDuckingMode: MicDuckingMode,
-        outputFormat: OutputFormat
+        outputFormat: OutputFormat,
+        micSilencedFrameRanges: [Range<AVAudioFramePosition>]
     ) throws {
         let micFile = try AVAudioFile(forReading: micURL)
         let sysFile = try AVAudioFile(forReading: systemURL)
 
         let targetSampleRate = max(micFile.processingFormat.sampleRate, sysFile.processingFormat.sampleRate)
+        // The mic reader converts to the target rate, so the silenced frames scale with it.
+        let micSilencedRanges = Self.scaled(
+            micSilencedFrameRanges,
+            by: targetSampleRate / micFile.processingFormat.sampleRate
+        )
+        var micReadPosition: AVAudioFramePosition = 0
         let targetChannels: AVAudioChannelCount = 2
 
         guard let mixFormat = AVAudioFormat(
@@ -1509,6 +2098,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
 
         while true {
             let micBuffer = try micReader.read()
+            Self.silence(micBuffer, startingAt: micReadPosition, in: micSilencedRanges)
+            micReadPosition += AVAudioFramePosition(micBuffer.frameLength)
             let systemBuffer = try systemReader.read()
             let frameCount = max(micBuffer.frameLength, systemBuffer.frameLength)
             guard frameCount > 0 else { break }
@@ -1656,13 +2247,15 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 outputURL: finalURL,
                 trackMode: stoppedRecording.trackMode,
                 micDuckingMode: stoppedRecording.micDuckingMode,
-                outputFormat: stoppedRecording.outputFormat
+                outputFormat: stoppedRecording.outputFormat,
+                micSilencedFrameRanges: stoppedRecording.micSilencedFrameRanges
             )
         } else if let micURL = stoppedRecording.micTempURL {
             try copyOrConvert(
                 from: micURL,
                 to: finalURL,
-                outputFormat: stoppedRecording.outputFormat
+                outputFormat: stoppedRecording.outputFormat,
+                silencedFrameRanges: stoppedRecording.micSilencedFrameRanges
             )
         } else if let systemURL = stoppedRecording.systemTempURL {
             try copyOrConvert(
@@ -1673,10 +2266,17 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func copyOrConvert(from sourceURL: URL, to destinationURL: URL, outputFormat: OutputFormat) throws {
+    private func copyOrConvert(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        outputFormat: OutputFormat,
+        silencedFrameRanges: [Range<AVAudioFramePosition>] = []
+    ) throws {
         switch outputFormat {
-        case .wav:
+        case .wav where silencedFrameRanges.isEmpty:
             try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+        case .wav:
+            try copySilencing(silencedFrameRanges, from: sourceURL, to: destinationURL)
         case .m4a:
             let sourceFile = try AVAudioFile(forReading: sourceURL)
             let sourceFormat = sourceFile.processingFormat
@@ -1699,10 +2299,14 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 clientFormat: outputFile.processingFormat,
                 chunkFrameCount: Self.finalizationChunkFrameCount
             )
+            // The output keeps the source's sample rate, so the silenced frames need no scaling.
+            var readPosition: AVAudioFramePosition = 0
 
             while true {
                 let buffer = try reader.read()
                 guard buffer.frameLength > 0 else { break }
+                Self.silence(buffer, startingAt: readPosition, in: silencedFrameRanges)
+                readPosition += AVAudioFramePosition(buffer.frameLength)
                 do {
                     try outputFile.write(from: buffer)
                 } catch {
@@ -1711,6 +2315,63 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                     )
                 }
             }
+        }
+    }
+
+    /// Copies a WAV file with silence in `silencedFrameRanges`.
+    private func copySilencing(
+        _ silencedFrameRanges: [Range<AVAudioFramePosition>],
+        from sourceURL: URL,
+        to destinationURL: URL
+    ) throws {
+        let sourceFile = try AVAudioFile(forReading: sourceURL)
+        let outputFile = try AVAudioFile(forWriting: destinationURL, settings: sourceFile.fileFormat.settings)
+        let reader = try AudioFileChunkReader(
+            url: sourceURL,
+            clientFormat: outputFile.processingFormat,
+            chunkFrameCount: Self.finalizationChunkFrameCount
+        )
+        var readPosition: AVAudioFramePosition = 0
+        while true {
+            let buffer = try reader.read()
+            guard buffer.frameLength > 0 else { break }
+            Self.silence(buffer, startingAt: readPosition, in: silencedFrameRanges)
+            readPosition += AVAudioFramePosition(buffer.frameLength)
+            try outputFile.write(from: buffer)
+        }
+    }
+
+    /// Zeroes the frames of `buffer`, which starts at frame `position` of its file, that fall
+    /// into `ranges`.
+    private static func silence(
+        _ buffer: AVAudioPCMBuffer,
+        startingAt position: AVAudioFramePosition,
+        in ranges: [Range<AVAudioFramePosition>]
+    ) {
+        guard !ranges.isEmpty, buffer.frameLength > 0, let channels = buffer.floatChannelData else { return }
+        let bufferRange = position..<(position + AVAudioFramePosition(buffer.frameLength))
+        let channelCount = buffer.format.isInterleaved ? 1 : Int(buffer.format.channelCount)
+        let samplesPerFrame = buffer.format.isInterleaved ? Int(buffer.format.channelCount) : 1
+        for range in ranges {
+            let overlap = range.clamped(to: bufferRange)
+            guard !overlap.isEmpty else { continue }
+            let firstFrame = Int(overlap.lowerBound - position)
+            for channel in 0..<channelCount {
+                (channels[channel] + firstFrame * samplesPerFrame)
+                    .update(repeating: 0, count: Int(overlap.count) * samplesPerFrame)
+            }
+        }
+    }
+
+    private static func scaled(
+        _ ranges: [Range<AVAudioFramePosition>],
+        by factor: Double
+    ) -> [Range<AVAudioFramePosition>] {
+        guard factor != 1 else { return ranges }
+        return ranges.map { range in
+            let lowerBound = AVAudioFramePosition((Double(range.lowerBound) * factor).rounded(.down))
+            let upperBound = AVAudioFramePosition((Double(range.upperBound) * factor).rounded(.up))
+            return lowerBound..<max(lowerBound, upperBound)
         }
     }
 
@@ -1823,10 +2484,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         return (leftSample + right[index]) * 0.5
     }
 
-    private func appendMicTranscriptionSamples(_ samples: [Float]) {
-        transcriptionBufferLock.withLock { $0.appendMic(samples) }
-    }
-
     private func appendSystemTranscriptionSamples(_ samples: [Float]) {
         transcriptionBufferLock.withLock { $0.appendSystem(samples) }
     }
@@ -1873,13 +2530,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         streamOutput = nil
         sysFileLock.withLock { $0 = nil }
 
-        audioEngine?.inputNode.removeTap(onBus: 0)
-        audioEngine?.stop()
-        audioEngine = nil
-        micInputCaptureSession?.stop()
-        micInputCaptureSession = nil
+        _ = await stopMicrophoneCapture()
         micInputActivationGuard.restore(reason: "recorder-mic-rollback")
-        micFileLock.withLock { $0 = nil }
 
         cleanupTempFile(micTempURL)
         cleanupTempFile(systemTempURL)
@@ -2076,5 +2728,278 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, SCStreamD
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
         processingErrorCallback?(error)
         logger.error("SCStream stopped with error: \(error.localizedDescription)")
+    }
+}
+
+// MARK: - Microphone Capture
+
+/// The mic temp file and how far it got.
+private struct MicrophoneFileState {
+    var file: AVAudioFile?
+    var framesWritten: AVAudioFramePosition = 0
+    /// The file's first `anchorFrame` frames were captured by `anchorUptime`. Every buffer that
+    /// arrives as it is captured moves it; a restarted capture fills the time since then with
+    /// silence, so the microphone track stays in step with the recording. The audio a stopping
+    /// capture still hands over was captured earlier, right after the anchor, so it doesn't.
+    var anchorFrame: AVAudioFramePosition = 0
+    var anchorUptime: UInt64 = 0
+    /// Frames that repeated the audio of a frozen capture; the finished recording has silence there.
+    var silencedRanges: [Range<AVAudioFramePosition>] = []
+
+    /// The frames missing between the end of the file and `uptime`, less `duration` seconds.
+    func missingFrames(at uptime: UInt64, before duration: TimeInterval = 0, sampleRate: Double) -> AVAudioFramePosition {
+        let elapsed = max(0, RecorderMicrophoneWatchdogPolicy.seconds(from: anchorUptime, to: uptime) - duration)
+        let expectedFrames = anchorFrame + AVAudioFramePosition((elapsed * sampleRate).rounded())
+        return max(0, expectedFrames - framesWritten)
+    }
+}
+
+/// The running microphone capture and what the watchdog knows about it.
+private struct MicrophoneCaptureState {
+    var isActive = false
+    /// Advances with every capture, so a replaced or stopped capture changes nothing anymore.
+    var generation = 0
+    var selection = ResolvedRecordingInputSelection.systemDefault
+    /// The mic file's processing format, which restarted captures convert to.
+    var fileFormat: AVAudioFormat?
+    var capture: RecorderMicrophoneCapture?
+    var watchdogTimer: DispatchSourceTimer?
+    var captureStartUptime: UInt64 = 0
+    var nextRepetitionCheckUptime: UInt64 = 0
+    /// When to try again while the microphone could not be restarted.
+    var retryUptime: UInt64?
+    /// The incident whose restarted capture has not delivered audio yet.
+    var openIncident: RecorderMicrophoneIncident?
+    var incidentCount = 0
+}
+
+private struct MicrophoneWatchdogSnapshot: Sendable {
+    let pipeline: RecorderMicrophonePipeline?
+    let generation: Int
+    let captureStartUptime: UInt64
+    let checksRepetition: Bool
+    let retryUptime: UInt64?
+}
+
+private struct MicrophoneRestart: Sendable {
+    let capture: RecorderMicrophoneCapture?
+    let incident: RecorderMicrophoneIncident
+    let generation: Int
+    /// False after a replacement that never delivered audio: the next one waits for `retryUptime`.
+    let startsReplacementNow: Bool
+}
+
+/// One running microphone capture of a recording. A restart replaces it with a new one that
+/// writes into the same mic file.
+private final class RecorderMicrophoneCapture: @unchecked Sendable {
+    let pipeline: RecorderMicrophonePipeline
+    private let engine: AVAudioEngine?
+    private let session: AudioInputCaptureSession?
+
+    init(pipeline: RecorderMicrophonePipeline, engine: AVAudioEngine) {
+        self.pipeline = pipeline
+        self.engine = engine
+        self.session = nil
+    }
+
+    init(pipeline: RecorderMicrophonePipeline, session: AudioInputCaptureSession) {
+        self.pipeline = pipeline
+        self.engine = nil
+        self.session = session
+    }
+
+    /// Stops the capture. A HAL session first hands its pending audio to the pipeline.
+    func stop() {
+        if let engine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
+        session?.stop()
+    }
+}
+
+/// Carries one capture's mono audio to the mic file and the transcription buffer.
+private final class RecorderMicrophonePipeline: @unchecked Sendable {
+    /// Where the capture's first audio landed in the mic file and the transcription buffer.
+    struct StartPosition: Sendable {
+        let fileFrame: AVAudioFramePosition
+        let transcriptionIndex: Int
+    }
+
+    /// The capture's recent audio for the repetition check, at the capture's own rate. Fewer
+    /// samples would stretch a loop whose length the step doesn't divide: every third sample
+    /// of a 2.7 s loop at 48 kHz repeats only every 8.2 s.
+    private struct History {
+        var samples: [Float] = []
+        /// Samples dropped from the front, so that indices count from the capture's start.
+        var droppedCount = 0
+    }
+
+    /// Enough for the longest loop the check looks for and the repetition that confirms it.
+    private static let historyDuration: TimeInterval = 40
+
+    let generation: Int
+    /// Retired when the capture is replaced or stopped, so its late buffers are dropped.
+    let token = CaptureStreamToken()
+    let captureFormat: AVAudioFormat
+    let fileFormat: AVAudioFormat
+    /// Whether the capture replaces an earlier one of the recording, after the time that one
+    /// delivered nothing or repeated itself.
+    let resumesRecording: Bool
+    var historySampleRate: Double { captureFormat.sampleRate }
+    private let fileResampler: RecorderTranscriptionResampler?
+    private let transcriptionResampler: RecorderTranscriptionResampler
+    private let lastBuffer = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
+    private let stopping = OSAllocatedUnfairLock(initialState: false)
+    private let start = OSAllocatedUnfairLock<StartPosition?>(initialState: nil)
+    private let history = OSAllocatedUnfairLock(initialState: History())
+#if DEBUG
+    var debugFault: RecorderMicrophoneDebugFault?
+#endif
+
+    init(
+        generation: Int,
+        captureFormat: AVAudioFormat,
+        fileFormat: AVAudioFormat,
+        fileResampler: RecorderTranscriptionResampler?,
+        transcriptionResampler: RecorderTranscriptionResampler,
+        resumesRecording: Bool
+    ) {
+        self.generation = generation
+        self.captureFormat = captureFormat
+        self.fileFormat = fileFormat
+        self.fileResampler = fileResampler
+        self.transcriptionResampler = transcriptionResampler
+        self.resumesRecording = resumesRecording
+    }
+
+    /// When the capture last delivered audio; nil until its first buffer.
+    var lastBufferUptime: UInt64? {
+        lastBuffer.withLock { $0 }
+    }
+
+    /// Set before the capture stops: a HAL session then hands over audio it captured earlier.
+    var isStopping: Bool {
+        stopping.withLock { $0 }
+    }
+
+    func beginStopping() {
+        stopping.withLock { $0 = true }
+    }
+
+    /// Notes a buffer's arrival.
+    func noteBuffer(at uptime: UInt64) {
+        lastBuffer.withLock { $0 = uptime }
+    }
+
+    var startPosition: StartPosition? {
+        start.withLock { $0 }
+    }
+
+    func noteStart(_ position: StartPosition) {
+        start.withLock { $0 = $0 ?? position }
+    }
+
+    /// Where a sample of the history lies in the mic file and the transcription buffer.
+    func position(ofHistorySample index: Int) -> StartPosition? {
+        guard let startPosition else { return nil }
+        let seconds = Double(index) / captureFormat.sampleRate
+        return StartPosition(
+            fileFrame: startPosition.fileFrame + AVAudioFramePosition((seconds * fileFormat.sampleRate).rounded(.down)),
+            transcriptionIndex: startPosition.transcriptionIndex
+                + Int((seconds * AudioRecorderService.transcriptionSampleRate).rounded(.down))
+        )
+    }
+
+    func appendToHistory(_ buffer: AVAudioPCMBuffer) {
+        guard let data = buffer.floatChannelData?[0] else { return }
+        let frameCount = Int(buffer.frameLength)
+        let capacity = Int(Self.historyDuration * historySampleRate)
+        history.withLockUnchecked { history in
+            history.samples.append(contentsOf: UnsafeBufferPointer(start: data, count: frameCount))
+            if history.samples.count > 2 * capacity {
+                let excess = history.samples.count - capacity
+                history.samples.removeFirst(excess)
+                history.droppedCount += excess
+            }
+        }
+    }
+
+    /// The newest `count` samples of the history, and the index of the first one.
+    func recentHistory(last count: Int = .max) -> (samples: [Float], startIndex: Int) {
+        history.withLock { history in
+            let first = max(0, history.samples.count - count)
+            return (Array(history.samples[first...]), history.droppedCount + first)
+        }
+    }
+
+    func fileBuffer(from buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let fileResampler else { return buffer }
+        let samples = fileResampler.convert(buffer)
+        guard !samples.isEmpty,
+              let converted = AVAudioPCMBuffer(pcmFormat: fileFormat, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = converted.floatChannelData?[0] else { return nil }
+        converted.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+        return converted
+    }
+
+    func transcriptionSamples(from buffer: AVAudioPCMBuffer) -> [Float] {
+        transcriptionResampler.convert(buffer)
+    }
+
+    /// Converts one buffer with a converter that keeps its state from one buffer to the next.
+    static func convert(
+        _ buffer: AVAudioPCMBuffer,
+        using converter: AVAudioConverter,
+        to format: AVAudioFormat,
+        frameCapacity: AVAudioFrameCount
+    ) -> AVAudioPCMBuffer? {
+        guard frameCapacity > 0,
+              let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCapacity) else { return nil }
+        var error: NSError?
+        let consumed = OSAllocatedUnfairLock(initialState: false)
+        converter.convert(to: converted, error: &error) { _, outStatus in
+            let wasConsumed = consumed.withLock { flag in
+                let previous = flag
+                flag = true
+                return previous
+            }
+            if wasConsumed {
+                outStatus.pointee = .noDataNow
+                return nil
+            }
+            outStatus.pointee = .haveData
+            return buffer
+        }
+        guard error == nil, converted.frameLength > 0 else { return nil }
+        return converted
+    }
+
+    /// Writes `frameCount` frames of silence. `written` counts the frames that reached the file,
+    /// also when a later chunk fails.
+    static func writeSilence(
+        frameCount: AVAudioFramePosition,
+        to file: AVAudioFile,
+        written: inout AVAudioFramePosition,
+        using write: (AVAudioPCMBuffer, AVAudioFile) throws -> Void
+    ) throws {
+        let format = file.processingFormat
+        let chunkCapacity = AVAudioFrameCount(max(1, Int(format.sampleRate)))
+        guard frameCount > 0,
+              let chunk = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunkCapacity) else { return }
+        if let channels = chunk.floatChannelData {
+            for channel in 0..<Int(format.channelCount) {
+                channels[channel].update(repeating: 0, count: Int(chunkCapacity))
+            }
+        }
+        var remaining = frameCount
+        while remaining > 0 {
+            let count = AVAudioFrameCount(min(AVAudioFramePosition(chunkCapacity), remaining))
+            chunk.frameLength = count
+            try write(chunk, file)
+            written += AVAudioFramePosition(count)
+            remaining -= AVAudioFramePosition(count)
+        }
     }
 }

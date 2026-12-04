@@ -146,7 +146,10 @@ private struct MinimalIndicatorPresentationView: View {
     }
 
     private var currentWidth: CGFloat {
-        if countdownPresentation == nil, actionFeedbackMessage != nil {
+        if let countdownPresentation {
+            return IndicatorFeedbackPanelLayout.countdownWidth(for: .minimal, presentation: countdownPresentation)
+        }
+        if actionFeedbackMessage != nil {
             return actionFeedbackBody.width
         }
         if showsExpandedMessage {
@@ -245,7 +248,7 @@ private struct MinimalIndicatorPresentationView: View {
             MeetingAutomationCountdownIndicator(
                 model: countdownModel,
                 presentation: countdownPresentation,
-                contentPadding: 14
+                contentPadding: IndicatorFeedbackPanelLayout.contentPadding(for: .minimal)
             )
         } else if let message = actionFeedbackMessage {
             VStack(spacing: 0) {
