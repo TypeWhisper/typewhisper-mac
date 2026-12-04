@@ -1081,6 +1081,12 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         inputActivationGuard.restore(reason: "preview-recovery-failure")
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            // A preview started after this teardown, for example after a `coreaudiod`
+            // restart, isn't the one that failed.
+            let hasNewerPreview = self.previewLock.withLock {
+                self.previewEngine != nil || self.previewInputCaptureSession != nil
+            }
+            guard !hasNewerPreview else { return }
             self.isPreviewActive = false
             self.previewAudioLevel = 0
             self.previewRawLevel = 0
@@ -4238,6 +4244,10 @@ extension AudioDeviceService {
             activePreviewDeviceID = activeDeviceID
             activePreviewUsesBluetoothTransport = usesBluetoothTransport
         }
+    }
+
+    func testingFailActivePreviewDueToRecovery(_ error: SelectedInputDeviceError) {
+        failActivePreviewDueToRecovery(error)
     }
 
     func testingCurrentPreviewEngine() -> AVAudioEngine? {

@@ -2131,6 +2131,47 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(previewStarts, 2)
     }
 
+    @MainActor
+    func testLatePreviewRecoveryFailureLeavesTheRestartedPreviewRunning() async {
+        let staleDeviceID = AudioDeviceID(413)
+        let currentDeviceID = AudioDeviceID(149)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputCaptureFactory: inputCaptureFactory,
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = nil
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.startPreview()
+        XCTAssertTrue(service.isPreviewActive)
+
+        // The old preview fails and is torn down, then the restart starts a new one before
+        // the failure reaches the main queue.
+        service.testingFailActivePreviewDueToRecovery(.routingConflict)
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestart()
+        XCTAssertEqual(inputCaptureFactory.startCalls.map(\.deviceID), [staleDeviceID, currentDeviceID])
+        try? await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertNil(service.previewError)
+    }
+
     func testMicrophoneTestMovesToThePreferredInputWhenItReturnsAfterTheFirstDelayedRefresh() {
         let staleDeviceID = AudioDeviceID(412)
         let currentDeviceID = AudioDeviceID(148)
