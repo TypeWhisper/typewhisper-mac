@@ -666,6 +666,10 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     /// The clock of the microphone watchdog, in uptime nanoseconds, which stops while the Mac
     /// sleeps. Tests move it by hand.
     var microphoneWatchdogUptime: @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
+    /// Looks up the current CoreAudio ID of an input by its UID.
+    var microphoneDeviceIDResolver: @Sendable (String) -> AudioDeviceID? = {
+        AudioDeviceService.audioDeviceID(fromUID: $0)
+    }
     /// Tests run the watchdog's checks themselves.
     var runsMicrophoneWatchdogTimer = true
     /// Stands in for the frames a frozen capture's repeats left silenced when tests own the
@@ -1633,6 +1637,25 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// The selected input under its current ID. A `coreaudiod` restart gives every device a
+    /// new ID (#2094) and can leave the capture stopped; with the old ID every restart failed.
+    private func refreshedMicrophoneSelection(
+        _ selection: ResolvedRecordingInputSelection
+    ) -> ResolvedRecordingInputSelection {
+        guard let deviceUID = selection.deviceUID,
+              let deviceID = microphoneDeviceIDResolver(deviceUID),
+              deviceID != selection.deviceID else {
+            return selection
+        }
+        logger.info("Recorder microphone is listed under a new device ID")
+        return ResolvedRecordingInputSelection(
+            deviceUID: deviceUID,
+            deviceID: deviceID,
+            deviceName: selection.deviceName,
+            usesBluetoothTransport: selection.usesBluetoothTransport
+        )
+    }
+
     /// Starts the capture that replaces a stopped one, or schedules another attempt.
     private func startReplacementMicrophoneCapture(generation: Int) {
         guard let restart = micCaptureLock.withLock({ state -> (ResolvedRecordingInputSelection, UInt64)? in
@@ -1641,10 +1664,11 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         }) else { return }
         // The gap starts where the last written audio ended, or at the start of the recording.
         let resumesAfterUptime = micFileLock.withLock { $0.lastWriteUptime } ?? restart.1
+        let selection = refreshedMicrophoneSelection(restart.0)
 
         do {
             let capture = try makeMicrophoneCapture(
-                selection: restart.0,
+                selection: selection,
                 newFileURL: nil,
                 generation: generation,
                 resumesAfterUptime: resumesAfterUptime
@@ -1652,6 +1676,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             let startedAt = microphoneWatchdogUptime()
             let installed = micCaptureLock.withLock { state -> Bool in
                 guard state.isActive, state.generation == generation else { return false }
+                state.selection = selection
                 state.capture = capture
                 state.captureStartUptime = startedAt
                 state.retryUptime = nil

@@ -6306,7 +6306,8 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
     }
 
     /// #1863: a microphone that stops delivering is restarted, and the time it delivered nothing
-    /// stays in the mic track as silence, so the track keeps in step with the recording.
+    /// stays in the mic track as silence, so the track keeps in step with the recording. The
+    /// restart finds the input under its new ID, as after a `coreaudiod` restart (#2094).
     func testStalledMicrophoneIsRestartedAndItsGapIsSilent() async throws {
         let format = try XCTUnwrap(AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -6350,8 +6351,10 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
 
         // Periodic delivery is disabled, so the capture looks as if it never delivered.
         uptime.withLock { $0 += 7_000_000_000 }
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(951) : nil }
         service.testingCheckMicrophoneHealth()
         XCTAssertEqual(factory.sessionCount, 2)
+        XCTAssertEqual(factory.deviceIDs, [950, 951])
 
         // The restarted capture's audio arrives two seconds after the first capture's.
         uptime.withLock { $0 += 2_000_000_000 }
@@ -7431,8 +7434,10 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
     let operations = FakeCoreAudioHALInputOperations()
     private let lock = NSLock()
     private var sessions: [CoreAudioHALInputCaptureSession] = []
+    private var sessionDeviceIDs: [AudioDeviceID] = []
 
     var sessionCount: Int { lock.withLock { sessions.count } }
+    var deviceIDs: [AudioDeviceID] { lock.withLock { sessionDeviceIDs } }
 
     init(format: AVAudioFormat) {
         self.format = format
@@ -7497,7 +7502,10 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
             deliveryInterval: .seconds(3_600),
             onBuffer: onBuffer
         )
-        lock.withLock { sessions.append(session) }
+        lock.withLock {
+            sessions.append(session)
+            sessionDeviceIDs.append(deviceID)
+        }
         return session
     }
 }
