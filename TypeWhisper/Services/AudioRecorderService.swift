@@ -672,6 +672,11 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     }
     /// Tests run the watchdog's checks themselves.
     var runsMicrophoneWatchdogTimer = true
+#if DEBUG
+    /// Runs between a buffer's mic file write and its transcription audio, so tests can restart
+    /// the capture in between.
+    var microphoneFileWriteHook: (@Sendable () -> Void)?
+#endif
     /// Writes audio and silence into the mic file. Tests make it fail.
     var microphoneFileWriter: @Sendable (_ buffer: AVAudioPCMBuffer, _ file: AVAudioFile) throws -> Void = {
         try $1.write(from: $0)
@@ -1472,10 +1477,19 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let transcriptionSamples = pipeline.transcriptionSamples(from: buffer)
         let gapSeconds = Double(written?.gapFrames ?? 0) / fileSampleRate
         let gapSampleCount = Int((gapSeconds * Self.transcriptionSampleRate).rounded())
+#if DEBUG
+        microphoneFileWriteHook?()
+#endif
         let bufferTranscriptionIndex = transcriptionBufferLock.withLock { transcription -> Int? in
-            guard !pipeline.token.isRetired else { return nil }
+            // Exactly what reached the mic file, so the two stay aligned.
+            guard written != nil else { return nil }
             transcription.appendMicSilence(count: gapSampleCount)
             guard !dropsBuffer else { return nil }
+            // A frozen capture retired since its file write: its repeats are silent there too.
+            guard !pipeline.token.isRetired else {
+                transcription.appendMicSilence(count: transcriptionSamples.count)
+                return nil
+            }
             let bufferTranscriptionIndex = transcription.micSamples.count
             transcription.appendMic(transcriptionSamples)
             return bufferTranscriptionIndex

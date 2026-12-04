@@ -6780,7 +6780,16 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         }
     }
 
-    private func assertFrozenLoopIsRestartedAndSilenced(loopFrames: Int) async throws {
+    /// A restart can retire the frozen capture while one of its buffers is between the mic file
+    /// and the transcription audio. That buffer is silent in both, so they stay aligned.
+    func testFrozenMicrophoneRestartedDuringABufferKeepsTheTranscriptionAligned() async throws {
+        try await assertFrozenLoopIsRestartedAndSilenced(loopFrames: 17_760, restartsDuringLastBuffer: true)
+    }
+
+    private func assertFrozenLoopIsRestartedAndSilenced(
+        loopFrames: Int,
+        restartsDuringLastBuffer: Bool = false
+    ) async throws {
         let sampleRate = 48_000
         let format = try XCTUnwrap(AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -6828,9 +6837,19 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         let speech = (0..<(10 * sampleRate)).map { _ in noise.next() }
         deliver(speech)
         let loop = Array(speech.suffix(loopFrames))
-        deliver((0..<(20 * sampleRate)).map { loop[$0 % loop.count] })
-
-        service.testingCheckMicrophoneHealth()
+        let repeats = (0..<(20 * sampleRate)).map { loop[$0 % loop.count] }
+        if restartsDuringLastBuffer {
+            deliver(Array(repeats.dropLast(sampleRate / 10)))
+            let restarted = OSAllocatedUnfairLock(initialState: false)
+            service.microphoneFileWriteHook = { [service] in
+                guard restarted.withLock({ done in defer { done = true }; return !done }) else { return }
+                service.testingCheckMicrophoneHealth()
+            }
+            deliver(Array(repeats.suffix(sampleRate / 10)))
+        } else {
+            deliver(repeats)
+            service.testingCheckMicrophoneHealth()
+        }
         XCTAssertEqual(factory.sessionCount, 2, "loop of \(loopFrames) frames")
 
         // The restarted capture delivers new audio after half a second.
@@ -6859,6 +6878,7 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
             XCTFail("The transcription audio has \(transcription.count) samples")
             return
         }
+        XCTAssertEqual(Double(transcription.count), 31.5 * 16_000, accuracy: 800, "loop of \(loopFrames) frames")
         XCTAssertGreaterThan(transcription[150_000..<160_000].map(abs).max() ?? 0, 0.001)
         let firstSoundAfterRepeats = try XCTUnwrap(transcription[160_000...].firstIndex { $0 != 0 })
         XCTAssertGreaterThan(firstSoundAfterRepeats, 30 * 16_000 + 8_000 - 1_000)
