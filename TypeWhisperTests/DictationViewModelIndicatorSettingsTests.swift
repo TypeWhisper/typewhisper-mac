@@ -1163,11 +1163,12 @@ final class IndicatorPresentationStateTests: XCTestCase {
     }
 
     private func makeRecordingPresentation(
+        source: IndicatorPresentationState.Source = .dictation,
         isInputReady: Bool,
         isModelLoading: Bool = false
     ) -> IndicatorPresentationData {
         IndicatorPresentationData(
-            source: .dictation,
+            source: source,
             state: .recording,
             recordingDuration: 0,
             levelMeter: IndicatorLevelMeter(),
@@ -1431,6 +1432,18 @@ final class IndicatorPresentationStateTests: XCTestCase {
         XCTAssertNil(
             makeRecordingPresentation(isInputReady: true)
                 .actionFeedbackRemainingFraction
+        )
+    }
+
+    func testOnlyARecordingRecorderShowsItsStopButton() {
+        XCTAssertTrue(
+            makeRecordingPresentation(source: .recorder, isInputReady: true).showsRecorderStop,
+            "The Recorder shows Stop for the whole recording, without hover"
+        )
+        XCTAssertFalse(makeRecordingPresentation(source: .dictation, isInputReady: true).showsRecorderStop)
+        XCTAssertFalse(makeRecordingPresentation(source: .preview, isInputReady: true).showsRecorderStop)
+        XCTAssertFalse(
+            makeFeedbackPresentation(remainingFraction: 1, isPaused: false).showsRecorderStop
         )
     }
 }
