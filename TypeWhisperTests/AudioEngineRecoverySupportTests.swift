@@ -6428,7 +6428,7 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         service.recordingsDirectoryOverride = recordingsDirectory
         service.hasMicrophonePermissionOverride = true
         service.runsMicrophoneWatchdogTimer = false
-        service.microphoneDeviceIDResolver = { _ in nil }
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(950) : nil }
         let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
         service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
         func check(after seconds: UInt64) {
@@ -6637,6 +6637,37 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         XCTAssertEqual(incident?.resumedAt ?? 0, 9, accuracy: 0.000_001)
     }
 
+    /// An input that is not listed anymore isn't restarted under its old ID, which can belong
+    /// to another input after a `coreaudiod` restart. The attempt fails and is tried again.
+    func testRestartWaitsUntilTheSelectedInputIsListedAgain() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = DirectAudioInputCaptureFactory(format: format)
+        let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
+        service.microphoneDeviceIDResolver = { _ in nil }
+        uptime.withLock { $0 += 7_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 1)
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.failedRestarts, 1)
+
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(951) : nil }
+        uptime.withLock { $0 += 2_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 2)
+
+        let stopped = await service.stopCapture()
+        if let micURL = stopped.micTempURL {
+            addTeardownBlock {
+                try? FileManager.default.removeItem(at: micURL)
+            }
+        }
+    }
+
     /// A Recorder that records `factory`'s input. Its watchdog checks only when the test asks,
     /// on a clock the test moves.
     private func startManuallyWatchedRecording(
@@ -6654,7 +6685,7 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         service.recordingsDirectoryOverride = recordingsDirectory
         service.hasMicrophonePermissionOverride = true
         service.runsMicrophoneWatchdogTimer = false
-        service.microphoneDeviceIDResolver = { _ in nil }
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(950) : nil }
         let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
         service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
         _ = try await service.startRecording(
@@ -6770,6 +6801,7 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         service.recordingsDirectoryOverride = recordingsDirectory
         service.hasMicrophonePermissionOverride = true
         service.runsMicrophoneWatchdogTimer = false
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(950) : nil }
         let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
         service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
         func deliver(_ samples: [Float]) {

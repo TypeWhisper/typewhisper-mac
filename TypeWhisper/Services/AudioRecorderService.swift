@@ -1689,14 +1689,16 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
 
     /// The selected input under its current ID. A `coreaudiod` restart gives every device a
     /// new ID (#2094) and can leave the capture stopped; with the old ID every restart failed.
+    /// While the input is not listed, every attempt fails and is tried again later.
     private func refreshedMicrophoneSelection(
         _ selection: ResolvedRecordingInputSelection
-    ) -> ResolvedRecordingInputSelection {
-        guard let deviceUID = selection.deviceUID,
-              let deviceID = microphoneDeviceIDResolver(deviceUID),
-              deviceID != selection.deviceID else {
-            return selection
+    ) throws -> ResolvedRecordingInputSelection {
+        guard let deviceUID = selection.deviceUID else { return selection }
+        // Its old ID can belong to another input by now.
+        guard let deviceID = microphoneDeviceIDResolver(deviceUID) else {
+            throw RecorderError.engineStartFailed("The selected microphone is not listed.")
         }
+        guard deviceID != selection.deviceID else { return selection }
         logger.info("Recorder microphone is listed under a new device ID")
         return ResolvedRecordingInputSelection(
             deviceUID: deviceUID,
@@ -1740,9 +1742,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             guard state.isActive, state.generation == generation else { return nil }
             return state.selection
         }) else { return }
-        let selection = refreshedMicrophoneSelection(previousSelection)
 
         do {
+            let selection = try refreshedMicrophoneSelection(previousSelection)
             try routeSelectedBluetoothInput(selection)
             let capture = try makeMicrophoneCapture(
                 selection: selection,
