@@ -21794,6 +21794,8 @@ extension TypeWhisperIntegrationTests {
         hedgeThreshold: TimeInterval?,
         transcriptionDeadline: TimeInterval? = nil,
         microphonePermissionOverride: Bool? = nil,
+        hasRecoveryFallback: Bool = true,
+        primaryModelLoadWaiter: DictationViewModel.PrimaryModelLoadWaiter? = nil,
         primaryRunner: @escaping DictationViewModel.PrimaryTranscriptionRunner,
         fallbackRunner: @escaping DictationViewModel.RecoveryFallbackRunner
     ) throws -> (viewModel: DictationViewModel, cleanup: () -> Void) {
@@ -21856,11 +21858,14 @@ extension TypeWhisperIntegrationTests {
             errorLogService: errorLogService,
             mediaPlaybackService: MediaPlaybackService(startListening: false),
             recoveryFallbackConfigurationProvider: { _, _ in
-                DictationRecoveryFallbackConfiguration(engineId: "test-fallback", modelId: "test-model")
+                hasRecoveryFallback
+                    ? DictationRecoveryFallbackConfiguration(engineId: "test-fallback", modelId: "test-model")
+                    : nil
             },
             recoveryFallbackRunner: fallbackRunner,
             recoveryHedgeThresholdProvider: { hedgeThreshold },
             primaryTranscriptionRunner: primaryRunner,
+            primaryModelLoadWaiter: primaryModelLoadWaiter,
             transcriptionDeadlineProvider: transcriptionDeadline.map { deadline -> DictationViewModel.TranscriptionDeadlineProvider in
                 { _ in deadline }
             }
@@ -21939,6 +21944,37 @@ extension TypeWhisperIntegrationTests {
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(primaryCancelled, "the hung primary request must be cancelled once the deadline passes")
         XCTAssertTrue(fallbackCancelled, "the hung fallback request must be cancelled once the deadline passes")
+    }
+
+    /// #2111: a model reloading after auto-unload took longer than the deadline on a cold
+    /// page-in, and the recorded dictation failed. The deadline starts after the load.
+    @MainActor
+    func testTranscriptionDeadlineStartsAfterTheModelLoad() async throws {
+        var waitedEngineId: String?
+        var modelLoaded = false
+        let harness = try makeHedgedDictationViewModel(
+            hedgeThreshold: nil,
+            transcriptionDeadline: 0.3,
+            hasRecoveryFallback: false,
+            primaryModelLoadWaiter: { engineOverrideId, _ in
+                waitedEngineId = engineOverrideId
+                try await Task.sleep(nanoseconds: 600_000_000)
+                modelLoaded = true
+            },
+            primaryRunner: { _, _, _, _, _, _, _, _ in
+                XCTAssertTrue(modelLoaded, "the transcription must start after the model load")
+                return Self.hedgeTranscriptionResult(text: "primary", engine: "primary")
+            },
+            fallbackRunner: { _, _, _, _, _, _, _ in
+                XCTFail("no recovery fallback is configured")
+                return Self.hedgeTranscriptionResult(text: "fallback", engine: "test-fallback")
+            }
+        )
+        defer { harness.cleanup() }
+
+        let output = try await harness.viewModel.transcribeFinalAudioForTesting(primaryEngineId: "primary")
+        XCTAssertEqual(output.text, "primary")
+        XCTAssertEqual(waitedEngineId, "primary")
     }
 
     @MainActor

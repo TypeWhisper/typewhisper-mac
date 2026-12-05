@@ -146,6 +146,12 @@ final class DictationViewModel: ObservableObject {
     /// hedge, and sequential fallback together) for a recording of the given
     /// duration. `nil` disables the bound.
     typealias TranscriptionDeadlineProvider = @MainActor (_ audioDurationSeconds: TimeInterval) -> TimeInterval?
+    /// Waits until the primary engine's model is loaded, before the final transcription's
+    /// deadline starts.
+    typealias PrimaryModelLoadWaiter = @MainActor (
+        _ engineOverrideId: String?,
+        _ cloudModelOverride: String?
+    ) async throws -> Void
     typealias PrimaryTranscriptionRunner = @MainActor (
         _ samples: [Float],
         _ languageSelection: LanguageSelection,
@@ -533,6 +539,7 @@ final class DictationViewModel: ObservableObject {
     private let recoveryHedgeThresholdProvider: RecoveryHedgeThresholdProvider
     private let transcriptionDeadlineProvider: TranscriptionDeadlineProvider
     private let primaryTranscriptionRunner: PrimaryTranscriptionRunner
+    private let primaryModelLoadWaiter: PrimaryModelLoadWaiter
     private var matchedWorkflow: Workflow?
     private var activeWorkflowMatch: WorkflowMatchResult?
     private var forcedWorkflowId: UUID?
@@ -784,6 +791,7 @@ final class DictationViewModel: ObservableObject {
         recoveryFallbackRunner: RecoveryFallbackRunner? = nil,
         recoveryHedgeThresholdProvider: RecoveryHedgeThresholdProvider? = nil,
         primaryTranscriptionRunner: PrimaryTranscriptionRunner? = nil,
+        primaryModelLoadWaiter: PrimaryModelLoadWaiter? = nil,
         transcriptionDeadlineProvider: TranscriptionDeadlineProvider? = nil,
         lastDictationCorrectionPresenter: (any LastDictationCorrectionPresenting)? = nil
     ) {
@@ -842,6 +850,12 @@ final class DictationViewModel: ObservableObject {
                     normalizeNumbers: normalizeNumbers
                 )
             }
+        }
+        self.primaryModelLoadWaiter = primaryModelLoadWaiter ?? { [modelManager] engineOverrideId, cloudModelOverride in
+            try await modelManager.waitForDictationModelLoad(
+                engineOverrideId: engineOverrideId,
+                cloudModelOverride: cloudModelOverride
+            )
         }
         self.recoveryFallbackRunner = recoveryFallbackRunner ?? { [modelManager] samples, languageSelection, task, configuration, prompt, dictionaryTermHints, normalizeNumbers in
             try await PluginSpeakerLabels.$areRequested.withValue(false) {
@@ -3965,6 +3979,13 @@ final class DictationViewModel: ObservableObject {
         normalizeNumbers: Bool?
     ) async throws -> FinalTranscriptionOutput {
         let audioDuration = Double(audioSamples.count) / AudioRecordingService.targetSampleRate
+        // A model reloading after auto-unload can take longer than the deadline on a cold
+        // page-in, so the recording waits for it instead of failing. With a recovery
+        // fallback, the hedge answers from the fallback engine meanwhile.
+        if recoveryFallbackConfigurationProvider(primaryEngineId, task) == nil {
+            try await primaryModelLoadWaiter(primaryEngineId, primaryCloudModelOverride)
+            try Task.checkCancellation()
+        }
         guard let deadline = transcriptionDeadlineProvider(audioDuration), deadline > 0 else {
             return try await transcribeFinalAudioWithoutDeadline(
                 audioSamples: audioSamples,

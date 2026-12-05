@@ -1810,6 +1810,29 @@ final class ModelManagerService: ObservableObject {
         return !activity.isError
     }
 
+    /// Waits until the dictation engine's auto-unloaded model is loaded again, joining the
+    /// restore that the recording started. A cold reload can take longer than the final
+    /// transcription's deadline, so the dictation waits here first and the deadline then
+    /// bounds only the transcription. Returns right away when the model is ready or the
+    /// transcription prepares its model itself (a model override, Apple Speech).
+    func waitForDictationModelLoad(engineOverrideId: String?, cloudModelOverride: String?) async throws {
+        guard effectiveModelOverride(cloudModelOverride) == nil,
+              let providerId = effectiveEngineId(engineOverrideId),
+              providerId != AppleSpeechModelSelection.providerId,
+              let plugin = PluginManager.shared?.transcriptionEngine(for: providerId),
+              !plugin.isConfigured,
+              canPrepareForTranscription(plugin) else {
+            return
+        }
+        let restoreResult = await triggerRestoreModel(
+            plugin,
+            joiningInFlightRestore: isDictationPrewarmInFlight(for: plugin)
+        )
+        if case .failed(let message) = restoreResult {
+            throw TranscriptionEngineError.modelLoadFailed(message)
+        }
+    }
+
     // MARK: - Auto-Unload
 
     func scheduleAutoUnloadIfNeeded() {
