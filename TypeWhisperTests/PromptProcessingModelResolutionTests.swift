@@ -260,6 +260,34 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         XCTAssertEqual(reloaded.fallbackPriorityList.map(\.providerId), ["Mistral"])
     }
 
+    func testPluginPageButtonPutsItsPairFirstAndKeepsTheOtherFallbacks() throws {
+        let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let local = LLMFallbackPriorityItem(providerId: "test-local", modelId: nil)
+        let cloud = LLMFallbackPriorityItem(providerId: "test-cloud", modelId: "large", effortId: "high")
+        defaults.set(try JSONEncoder().encode([local, cloud]), forKey: UserDefaultsKeys.llmFallbackPriorityList)
+
+        let service = PromptProcessingService(userDefaults: defaults)
+        // An entry without a model uses whatever the plugin selects.
+        XCTAssertTrue(service.isFirstLLMFallback(providerId: "test-local", modelId: "any-model"))
+
+        service.makeFirstLLMFallback(providerId: "test-router", modelId: "qwen")
+        XCTAssertEqual(service.fallbackPriorityList.map(\.providerId), ["test-router", "test-local", "test-cloud"])
+        XCTAssertEqual(service.fallbackPriorityList.first?.modelId, "qwen")
+        XCTAssertTrue(service.isFirstLLMFallback(providerId: "test-router", modelId: "qwen"))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: "test-router", modelId: "gpt"))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: "test-local", modelId: "any-model"))
+
+        // A pair that is already in the list moves up with its effort instead of being added twice.
+        service.makeFirstLLMFallback(providerId: "test-cloud", modelId: "large")
+        let reloaded = PromptProcessingService(userDefaults: defaults)
+        XCTAssertEqual(reloaded.fallbackPriorityList.map(\.providerId), ["test-cloud", "test-router", "test-local"])
+        XCTAssertEqual(reloaded.fallbackPriorityList.first?.id, cloud.id)
+        XCTAssertEqual(reloaded.fallbackPriorityList.first?.effortId, "high")
+    }
+
     func testEmptyFallbackListThrowsAggregateErrorWithoutAttempts() async throws {
         let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

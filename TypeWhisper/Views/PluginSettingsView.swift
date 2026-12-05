@@ -822,36 +822,47 @@ struct PluginSettingsView: View {
                     ?? validatedHTTPSURL(plugin.manifest.iconDarkURL)
             )
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(plugin.manifest.name)
-                        .font(.title2.weight(.semibold))
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(installedPluginSummary(plugin))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .accessibilityLabel(installedPluginSummaryAccessibilityLabel(plugin))
+            // When space runs out, the secondary actions lose their titles first. Then the category
+            // badges give way, since the engine and workflow buttons name those roles themselves, then
+            // version and author, and only then do these two buttons fall back to icons.
+            ViewThatFits(in: .horizontal) {
+                installedPluginHeaderBar(
+                    plugin,
+                    badges: PluginBadgeLine(source: source, hosting: hosting, categories: categories),
+                    compactSecondary: false,
+                    compactRoles: false
+                )
+                ForEach(Array(stride(from: categories.count, through: 0, by: -1)), id: \.self) { count in
+                    installedPluginHeaderBar(
+                        plugin,
+                        badges: PluginBadgeLine(source: source, hosting: hosting, categories: Array(categories.prefix(count))),
+                        compactSecondary: true,
+                        compactRoles: false
+                    )
                 }
-
-                // Category badges give way before the name or the actions get cut off.
-                ViewThatFits(in: .horizontal) {
-                    ForEach(Array(stride(from: categories.count, through: 0, by: -1)), id: \.self) { count in
-                        PluginBadgeLine(
-                            source: source,
-                            hosting: hosting,
-                            categories: Array(categories.prefix(count))
-                        )
-                    }
-                }
+                installedPluginHeaderBar(
+                    plugin,
+                    showsSummary: false,
+                    badges: PluginBadgeLine(source: source, hosting: hosting, categories: []),
+                    compactSecondary: true,
+                    compactRoles: false
+                )
+                installedPluginHeaderBar(
+                    plugin,
+                    // Category badges give way before the name or the actions get cut off.
+                    badges: ViewThatFits(in: .horizontal) {
+                        ForEach(Array(stride(from: categories.count, through: 0, by: -1)), id: \.self) { count in
+                            PluginBadgeLine(
+                                source: source,
+                                hosting: hosting,
+                                categories: Array(categories.prefix(count))
+                            )
+                        }
+                    },
+                    compactSecondary: true,
+                    compactRoles: true
+                )
             }
-            .layoutPriority(1)
-
-            Spacer(minLength: 16)
-
-            installedPluginActions(plugin)
-                .controlSize(.small)
         }
         .padding(.horizontal, SettingsLayoutMetrics.pagePadding)
         .padding(.vertical, 14)
@@ -940,20 +951,45 @@ struct PluginSettingsView: View {
         return "\(version), \(pluginAuthorAccessibilityLabel(author))"
     }
 
-    /// The buttons keep their titles while there is room, then fall back to icons:
-    /// first the secondary actions, then the engine control as well.
-    private func installedPluginActions(_ plugin: LoadedPlugin) -> some View {
-        ViewThatFits(in: .horizontal) {
-            installedPluginActionRow(plugin, compactSecondary: false, compactEngine: false)
-            installedPluginActionRow(plugin, compactSecondary: true, compactEngine: false)
-            installedPluginActionRow(plugin, compactSecondary: true, compactEngine: true)
+    /// Name, badges and actions of the header in one of its widths.
+    private func installedPluginHeaderBar(
+        _ plugin: LoadedPlugin,
+        showsSummary: Bool = true,
+        badges: some View,
+        compactSecondary: Bool,
+        compactRoles: Bool
+    ) -> some View {
+        HStack(alignment: .center, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(plugin.manifest.name)
+                        .font(.title2.weight(.semibold))
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    if showsSummary {
+                        Text(installedPluginSummary(plugin))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .accessibilityLabel(installedPluginSummaryAccessibilityLabel(plugin))
+                    }
+                }
+
+                badges
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 24)
+
+            installedPluginActionRow(plugin, compactSecondary: compactSecondary, compactRoles: compactRoles)
+                .controlSize(.small)
         }
     }
 
     private func installedPluginActionRow(
         _ plugin: LoadedPlugin,
         compactSecondary: Bool,
-        compactEngine: Bool
+        compactRoles: Bool
     ) -> some View {
         let registryPlugin = registryService.registry.first(where: { $0.id == plugin.id })
         let restartRequired = registryService.installStates[plugin.id]?.requiresRestart == true
@@ -980,7 +1016,11 @@ struct PluginSettingsView: View {
             }
 
             if plugin.isEnabled {
-                installedPluginEngineControl(plugin, compact: compactEngine)
+                installedPluginEngineControl(plugin, compact: compactRoles)
+                // Dictation and workflows each get their own button, so choosing one never changes the other.
+                if let llmProvider = plugin.instance as? any LLMProviderPlugin {
+                    InstalledPluginWorkflowLLMControl(provider: llmProvider, compact: compactRoles)
+                }
             }
 
             if let detailsURL {
@@ -1067,9 +1107,9 @@ struct PluginSettingsView: View {
             }
             .disabled(!modelManager.canPrepareForTranscription(engine))
             .help(localizedAppText(
-                "Use this plugin for dictation. Set it up first if the button is disabled.",
-                de: "Verwende dieses Plugin fürs Diktat. Richte es zuerst ein, falls der Button deaktiviert ist.",
-                ja: "このプラグインを音声入力に使用します。ボタンが無効な場合は先に設定してください。"
+                "Use this plugin for dictation. Your workflows keep their LLM. Set it up first if the button is disabled.",
+                de: "Verwende dieses Plugin fürs Diktat. Deine Workflows behalten ihr LLM. Richte es zuerst ein, falls der Button deaktiviert ist.",
+                ja: "このプラグインを音声入力に使用します。ワークフローのLLMは変わりません。ボタンが無効な場合は先に設定してください。"
             ))
         }
     }
@@ -1864,6 +1904,79 @@ private func pluginVersionAccessibilityLabel(_ version: String) -> String {
 
 private func pluginAuthorAccessibilityLabel(_ author: String) -> String {
     localizedAppText("by \(author)", de: "von \(author)", ja: "作成者: \(author)", zh: "作者：\(author)", es: "de \(author)")
+}
+
+/// Puts a plugin's language model first in the global LLM fallbacks without a detour through the
+/// workflow settings, and shows when workflows already use it first. The dictation engine stays.
+private struct InstalledPluginWorkflowLLMControl: View {
+    let provider: any LLMProviderPlugin
+    let compact: Bool
+
+    @ObservedObject private var promptProcessingService = ServiceContainer.shared.promptProcessingService
+    @ObservedObject private var pluginManager = PluginManager.shared
+    /// Plugins save their model choice without telling the host, so the control watches the
+    /// defaults they write and redraws when the selected model or its readiness changes.
+    @State private var observedModelSelection = ""
+
+    private static let defaultsChanges = NotificationCenter.default
+        .publisher(for: UserDefaults.didChangeNotification)
+        .receive(on: DispatchQueue.main)
+
+    var body: some View {
+        let providerId = provider.llmProviderId
+        let modelId = promptProcessingService.modelSelectedInPlugin(provider)
+        // Reading the watched value ties a model change to a redraw.
+        let _ = observedModelSelection
+        let activeTitle = localizedAppText("Active for workflows", de: "Aktiv für Workflows", ja: "ワークフローで使用中")
+        let useTitle = localizedAppText("Use for workflows", de: "Für Workflows verwenden", ja: "ワークフローに使用")
+        let isLocked = promptProcessingService.isFallbackListLocked
+        let lockReason = pluginManager.enforcedLlmResolution?.unavailableReason ?? ManagedByOrganizationLabel.defaultText
+
+        Group {
+            if promptProcessingService.isFirstLLMFallback(providerId: providerId, modelId: modelId) {
+                label(activeTitle)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+                    .help(localizedAppText(
+                        "Workflows without their own provider use the LLM model selected here first.",
+                        de: "Workflows ohne eigenen Provider verwenden zuerst das hier gewählte LLM-Modell.",
+                        ja: "独自のプロバイダを指定していないワークフローは、ここで選択したLLMモデルを最初に使用します。"
+                    ))
+            } else {
+                Button {
+                    promptProcessingService.makeFirstLLMFallback(for: provider)
+                } label: {
+                    label(useTitle)
+                }
+                .disabled(!promptProcessingService.canMakeFirstLLMFallback(provider))
+                .help(isLocked ? lockReason : localizedAppText(
+                    "Put this plugin with the LLM model selected here first in the global LLM fallbacks. Your dictation engine stays the same. Set it up first if the button is disabled.",
+                    de: "Setzt dieses Plugin mit dem hier gewählten LLM-Modell an die erste Stelle der globalen LLM-Fallbacks. Deine Diktat-Engine bleibt gleich. Richte es zuerst ein, falls der Button deaktiviert ist.",
+                    ja: "このプラグインとここで選択したLLMモデルを、グローバルLLMフォールバックの先頭に設定します。音声入力のエンジンは変わりません。ボタンが無効な場合は先に設定してください。"
+                ))
+                .managedLockAccessibilityHint(isLocked: isLocked, reason: lockReason)
+            }
+        }
+        .onReceive(Self.defaultsChanges) { _ in
+            let current = [
+                promptProcessingService.modelSelectedInPlugin(provider) ?? "",
+                String(promptProcessingService.canMakeFirstLLMFallback(provider)),
+            ].joined(separator: "\u{1F}")
+            if current != observedModelSelection {
+                observedModelSelection = current
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func label(_ title: String) -> some View {
+        if compact {
+            Label(title, systemImage: "point.3.connected.trianglepath.dotted")
+                .labelStyle(.iconOnly)
+        } else {
+            Label(title, systemImage: "point.3.connected.trianglepath.dotted")
+        }
+    }
 }
 
 private struct IntegrationEmptyState: View {
