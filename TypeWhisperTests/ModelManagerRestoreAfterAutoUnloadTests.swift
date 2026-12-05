@@ -176,6 +176,32 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
         XCTAssertEqual(plugin.restoreCount, 1, "transcribe must wait for the prewarm instead of restoring again")
     }
 
+    func testWaitForDictationModelLoadJoinsThePrewarmRestore() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        setPersistedLoadedModel("tiny")
+        defer { setPersistedLoadedModel(nil) }
+
+        let plugin = RestoreAfterUnloadMockPlugin(
+            configured: false,
+            restoreResult: .succeedAfter(.milliseconds(300)),
+            publishesActivitySynchronously: true
+        )
+        let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 2,
+            busyAttempts: 200,
+            pollInterval: .milliseconds(50)
+        )
+        defer { modelManager.endDictationModelPrewarm() }
+
+        modelManager.beginDictationModelPrewarm()
+        try await modelManager.waitForDictationModelLoad(engineOverrideId: nil, cloudModelOverride: nil)
+
+        XCTAssertTrue(plugin.isConfigured, "the wait must return once the model is loaded")
+        XCTAssertEqual(plugin.restoreCount, 1, "the wait must join the prewarm instead of restoring again")
+    }
+
     func testDictationPrewarmReportsModelLoadingUntilTheRestoreFinishes() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
