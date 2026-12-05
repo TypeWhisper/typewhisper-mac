@@ -72478,46 +72478,46 @@
         }
       }
     },
-    "Active engine" : {
+    "Active for speech to text" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Motor activo"
+            "value" : "Activo para voz a texto"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用中のエンジン"
+            "value" : "音声認識で使用中"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前引擎"
+            "value" : "正在用于语音转文字"
           }
         }
       }
     },
-    "Use as engine" : {
+    "Use for speech to text" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar como motor"
+            "value" : "Usar para voz a texto"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "エンジンとして使用"
+            "value" : "音声認識に使用"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用作引擎"
+            "value" : "用于语音转文字"
           }
         }
       }

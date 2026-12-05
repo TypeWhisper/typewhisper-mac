@@ -413,12 +413,16 @@ class PromptProcessingService: ObservableObject {
 
     /// Whether workflows that inherit the global list try this provider and model first: the
     /// enforced pair, or else the first entry. An entry without a model counts, because it uses the
-    /// model the plugin selects.
+    /// model the plugin selects. An enforced pair that is unavailable or blocked stops every request,
+    /// so no provider counts then.
     func isFirstLLMFallback(providerId: String, modelId: String?) -> Bool {
         let first: (providerId: String, modelId: String?)?
-        if case .resolved(let enforcedProviderId, let enforcedModelId)? = PluginManager.shared?.enforcedLlmResolution {
+        switch PluginManager.shared?.enforcedLlmResolution {
+        case .resolved(let enforcedProviderId, let enforcedModelId)?:
             first = (enforcedProviderId, enforcedModelId)
-        } else {
+        case .unavailable?:
+            return false
+        case nil:
             first = fallbackPriorityList.first.map { ($0.providerId, $0.modelId) }
         }
         guard let first, normalizeProviderId(first.providerId) == normalizeProviderId(providerId) else {
@@ -429,9 +433,13 @@ class PromptProcessingService: ObservableObject {
         return firstModelId == modelId
     }
 
-    /// The model a plugin's own settings select, resolved like an entry without a model.
+    /// The model a plugin's own settings select: its chosen model, else the model it recommends.
+    /// Never the first catalog entry, because a page can show "None" while its catalog lists models.
     func modelSelectedInPlugin(_ provider: any LLMProviderPlugin) -> String? {
-        try? resolvedModelId(for: provider, providerId: provider.llmProviderId, requestedModelId: nil)
+        let validIds = Set(modelsForProvider(provider.llmProviderId).map(\.id))
+        let selectable = provider as? LLMModelSelectable
+        let candidates = [selectable?.preferredModelId as? String, selectable?.defaultModelId as? String]
+        return candidates.lazy.compactMap { Self.normalizedModelId($0) }.first { validIds.contains($0) }
     }
 
     /// Whether the button on a plugin's page can put this provider first: a cloud provider needs

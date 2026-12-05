@@ -1092,8 +1092,8 @@ struct PluginSettingsView: View {
     @ViewBuilder
     private func installedPluginEngineControl(_ plugin: LoadedPlugin, compact: Bool) -> some View {
         let providerIds = pluginManager.transcriptionProviderIds(exposedBy: plugin.instance)
-        let activeTitle = localizedAppText("Active engine", de: "Aktive Engine", ja: "使用中のエンジン")
-        let useTitle = localizedAppText("Use as engine", de: "Als Engine verwenden", ja: "エンジンとして使用")
+        let activeTitle = localizedAppText("Active for speech to text", de: "Aktiv für Spracherkennung", ja: "音声認識で使用中")
+        let useTitle = localizedAppText("Use for speech to text", de: "Für Spracherkennung verwenden", ja: "音声認識に使用")
         if let selectedProviderId = modelManager.selectedProviderId, providerIds.contains(selectedProviderId) {
             installedPluginActionLabel(activeTitle, systemImage: "checkmark.circle.fill", compact: compact)
                 .font(.caption.weight(.medium))
