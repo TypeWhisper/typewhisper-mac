@@ -1179,7 +1179,8 @@ final class TextInsertionService {
             let restoreDelay = clipboardRestoreDelay(
                 after: verification,
                 isTerminalApp: isTerminalApp,
-                requiresPasteboardInsertion: requiresPasteboardInsertion
+                requiresPasteboardInsertion: requiresPasteboardInsertion,
+                pastedAt: pastedAt
             )
             if verification != .verified {
                 logger.warning(
@@ -1223,13 +1224,25 @@ final class TextInsertionService {
         return true
     }
 
-    private func clipboardRestoreDelay(
+    /// How long to wait, counted from `now`, before the saved clipboard is restored.
+    ///
+    /// A terminal keeps the payload until `terminalPasteFallbackRestoreDelay` after the paste
+    /// was posted, so the time the verification took is not waited twice (#2108). Its
+    /// Accessibility state proves neither that it read `NSPasteboard` (#677) nor that the paste
+    /// missed (#1974), so the hold counts from the paste whatever the verification found, as
+    /// it already did when no state could be read and the verification returned at once.
+    /// Other apps wait after the verification: the grace after a verified paste must not
+    /// shrink to a restore right after the field changed (#677), and the fallbacks after an
+    /// unverified paste are all the time a slow target gets.
+    func clipboardRestoreDelay(
         after verification: PasteVerification,
         isTerminalApp: Bool,
-        requiresPasteboardInsertion: Bool
+        requiresPasteboardInsertion: Bool,
+        pastedAt: ContinuousClock.Instant,
+        now: ContinuousClock.Instant = .now
     ) -> Duration {
         if isTerminalApp {
-            return terminalPasteFallbackRestoreDelay
+            return max(.zero, now.duration(to: pastedAt + terminalPasteFallbackRestoreDelay))
         }
         if verification == .verified {
             return verifiedRestoreGraceDelay

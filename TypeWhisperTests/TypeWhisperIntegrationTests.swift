@@ -8176,6 +8176,57 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testTerminalRestoreDelayCountsFromPasteInsteadOfVerification() {
+        let service = TextInsertionService()
+        service.terminalPasteFallbackRestoreDelay = .milliseconds(900)
+        service.verifiedRestoreGraceDelay = .milliseconds(150)
+        service.defaultPasteFallbackRestoreDelay = .milliseconds(350)
+        service.richTextPasteFallbackRestoreDelay = .milliseconds(1500)
+        let pastedAt = ContinuousClock.now
+        let verifiedAt = pastedAt + .milliseconds(530)
+
+        // The verification wait counts toward the terminal delay (#2108).
+        XCTAssertEqual(
+            service.clipboardRestoreDelay(
+                after: .verified, isTerminalApp: true, requiresPasteboardInsertion: false,
+                pastedAt: pastedAt, now: verifiedAt
+            ),
+            .milliseconds(370)
+        )
+        // A late verification never waits a negative time.
+        XCTAssertEqual(
+            service.clipboardRestoreDelay(
+                after: .verified, isTerminalApp: true, requiresPasteboardInsertion: false,
+                pastedAt: pastedAt, now: pastedAt + .milliseconds(1200)
+            ),
+            .zero
+        )
+        // Terminal verification proves nothing either way, so an unverified paste counts too.
+        XCTAssertEqual(
+            service.clipboardRestoreDelay(
+                after: .unverified(.inputProxyUnchanged), isTerminalApp: true,
+                requiresPasteboardInsertion: false, pastedAt: pastedAt, now: verifiedAt
+            ),
+            .milliseconds(370)
+        )
+        // Other apps keep their grace and fallback delays after the verification.
+        XCTAssertEqual(
+            service.clipboardRestoreDelay(
+                after: .verified, isTerminalApp: false, requiresPasteboardInsertion: false,
+                pastedAt: pastedAt, now: verifiedAt
+            ),
+            .milliseconds(150)
+        )
+        XCTAssertEqual(
+            service.clipboardRestoreDelay(
+                after: .unverified(.focusedTextUnchanged), isTerminalApp: false,
+                requiresPasteboardInsertion: true, pastedAt: pastedAt, now: verifiedAt
+            ),
+            .milliseconds(1500)
+        )
+    }
+
+    @MainActor
     func testVerifiedNonTerminalSyntheticPasteUsesGraceDelayBeforeClipboardRestore() async throws {
         let service = TextInsertionService()
         let pasteboard = NSPasteboard.withUniqueName()
