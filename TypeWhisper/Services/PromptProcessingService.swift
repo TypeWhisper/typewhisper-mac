@@ -390,6 +390,101 @@ class PromptProcessingService: ObservableObject {
         setFallbackPriorityList(items, normalizeProviderIds: false)
     }
 
+    /// Puts a provider and model first, for the button on a plugin's page. An entry that already
+    /// names the pair moves up with its effort; every other entry stays in its order.
+    func makeFirstLLMFallback(providerId: String, modelId: String?) {
+        guard !isFallbackListLocked else { return }
+        let normalizedProviderId = normalizeProviderId(providerId)
+        guard !normalizedProviderId.isEmpty else { return }
+        let normalizedModelId = Self.normalizedModelId(modelId)
+
+        var items = fallbackPriorityList
+        let item: LLMFallbackPriorityItem
+        if let index = items.firstIndex(where: {
+            normalizeProviderId($0.providerId) == normalizedProviderId && $0.modelId == normalizedModelId
+        }) {
+            item = items.remove(at: index)
+        } else {
+            item = LLMFallbackPriorityItem(providerId: normalizedProviderId, modelId: normalizedModelId)
+        }
+        items.insert(item, at: 0)
+        setFallbackPriorityList(items, normalizeProviderIds: true)
+    }
+
+    /// Whether workflows that inherit the global list try this provider and model first: the
+    /// enforced pair, or else the first entry. An entry without a model matches any model, because it
+    /// uses the model the plugin selects; an entry with a model needs that model. An enforced pair
+    /// that is unavailable or blocked stops every request, so no provider counts then.
+    func isFirstLLMFallback(providerId: String, modelId: String?) -> Bool {
+        let first: (providerId: String, modelId: String?)?
+        switch PluginManager.shared?.enforcedLlmResolution {
+        case .resolved(let enforcedProviderId, let enforcedModelId)?:
+            first = (enforcedProviderId, enforcedModelId)
+        case .unavailable?:
+            return false
+        case nil:
+            first = fallbackPriorityList.first.map { ($0.providerId, $0.modelId) }
+        }
+        guard let first, normalizeProviderId(first.providerId) == normalizeProviderId(providerId) else {
+            return false
+        }
+        guard let firstModelId = Self.normalizedModelId(first.modelId) else { return true }
+        return Self.normalizedModelId(modelId) == firstModelId
+    }
+
+    /// Whether a plugin's page shows it as active for workflows: a request to it can run instead of
+    /// failing over, and it is the enforced provider or else first with the model its page selects.
+    /// An enforced pair runs on its own model, whatever the page selects.
+    func isFirstLLMFallback(_ provider: any LLMProviderPlugin) -> Bool {
+        guard canServeLLMRequests(provider) else { return false }
+        if case .resolved(let enforcedProviderId, _)? = PluginManager.shared?.enforcedLlmResolution {
+            return normalizeProviderId(enforcedProviderId) == normalizeProviderId(provider.llmProviderId)
+        }
+        return isFirstLLMFallback(providerId: provider.llmProviderId, modelId: modelSelectedInPlugin(provider))
+    }
+
+    /// The model a plugin's own settings select: its chosen model, else the model it recommends.
+    /// Never the first catalog entry, because a page can show "None" while its catalog lists models.
+    func modelSelectedInPlugin(_ provider: any LLMProviderPlugin) -> String? {
+        let validIds = Set(modelsForProvider(provider.llmProviderId).map(\.id))
+        let selectable = provider as? LLMModelSelectable
+        let candidates = [selectable?.preferredModelId as? String, selectable?.defaultModelId as? String]
+        return candidates.lazy.compactMap { Self.normalizedModelId($0) }.first { validIds.contains($0) }
+    }
+
+    /// Whether a request to this provider can run now: it is ready, or it is a local provider that
+    /// loads its saved model on the first request.
+    private func canServeLLMRequests(_ provider: any LLMProviderPlugin) -> Bool {
+        let providerId = provider.llmProviderId
+        guard let pluginManager = PluginManager.shared,
+              pluginManager.llmProvider(for: providerId) != nil else { return false }
+        if isProviderReady(providerId) { return true }
+        guard Self.isLocalLLMProvider(provider),
+              (provider as? NSObject)?.responds(to: NSSelectorFromString("triggerRestoreModel")) == true
+        else { return false }
+        return pluginManager.pluginId(ofLLMProvider: provider).map {
+            TranscriptionEngineReadiness.hasPersistedRestorableModel(pluginId: $0)
+        } == true
+    }
+
+    /// Whether the button on a plugin's page can put this provider first: a cloud provider needs
+    /// its key and a model, a local one a loaded model or one it restores on the first request.
+    /// A local entry follows whatever model the plugin serves, so it needs no selected model.
+    func canMakeFirstLLMFallback(_ provider: any LLMProviderPlugin) -> Bool {
+        guard !isFallbackListLocked, canServeLLMRequests(provider) else { return false }
+        return Self.isLocalLLMProvider(provider) || modelSelectedInPlugin(provider) != nil
+    }
+
+    /// The button on a plugin's page: the provider with the model selected in it goes first. A
+    /// local plugin serves only the model it has loaded, so its entry follows that model instead.
+    func makeFirstLLMFallback(for provider: any LLMProviderPlugin) {
+        guard canMakeFirstLLMFallback(provider) else { return }
+        makeFirstLLMFallback(
+            providerId: provider.llmProviderId,
+            modelId: Self.isLocalLLMProvider(provider) ? nil : modelSelectedInPlugin(provider)
+        )
+    }
+
     // MARK: - Processing
 
     func process(

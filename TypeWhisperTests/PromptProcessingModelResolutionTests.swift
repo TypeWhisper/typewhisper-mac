@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TypeWhisper
+import TypeWhisperPluginSDK
 
 @MainActor
 final class PromptProcessingModelResolutionTests: XCTestCase {
@@ -260,6 +261,100 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         XCTAssertEqual(reloaded.fallbackPriorityList.map(\.providerId), ["Mistral"])
     }
 
+    func testPluginPageButtonPutsItsPairFirstAndKeepsTheOtherFallbacks() throws {
+        let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let local = LLMFallbackPriorityItem(providerId: "test-local", modelId: nil)
+        let cloud = LLMFallbackPriorityItem(providerId: "test-cloud", modelId: "large", effortId: "high")
+        defaults.set(try JSONEncoder().encode([local, cloud]), forKey: UserDefaultsKeys.llmFallbackPriorityList)
+
+        let service = PromptProcessingService(userDefaults: defaults)
+        // An entry without a model uses whatever the plugin selects.
+        XCTAssertTrue(service.isFirstLLMFallback(providerId: "test-local", modelId: "any-model"))
+
+        service.makeFirstLLMFallback(providerId: "test-router", modelId: "qwen")
+        XCTAssertEqual(service.fallbackPriorityList.map(\.providerId), ["test-router", "test-local", "test-cloud"])
+        XCTAssertEqual(service.fallbackPriorityList.first?.modelId, "qwen")
+        XCTAssertTrue(service.isFirstLLMFallback(providerId: "test-router", modelId: "qwen"))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: "test-router", modelId: "gpt"))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: "test-local", modelId: "any-model"))
+
+        // A pair that is already in the list moves up with its effort instead of being added twice.
+        service.makeFirstLLMFallback(providerId: "test-cloud", modelId: "large")
+        let reloaded = PromptProcessingService(userDefaults: defaults)
+        XCTAssertEqual(reloaded.fallbackPriorityList.map(\.providerId), ["test-cloud", "test-router", "test-local"])
+        XCTAssertEqual(reloaded.fallbackPriorityList.first?.id, cloud.id)
+        XCTAssertEqual(reloaded.fallbackPriorityList.first?.effortId, "high")
+    }
+
+    func testPluginPageButtonNeedsAModelThePageSelects() throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "PluginPageModelSelection")
+        defer { TestSupport.remove(directory) }
+        let previousManager = PluginManager.shared
+        defer { PluginManager.shared = previousManager }
+        let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let provider = PageSelectionTestLLM()
+        let local = LocalPageSelectionTestLLM()
+        let manager = PluginManager(appSupportDirectory: directory)
+        manager.loadedPlugins = [
+            (provider as TypeWhisperPlugin, PageSelectionTestLLM.pluginId, "cloud"),
+            (local, LocalPageSelectionTestLLM.pluginId, "local"),
+        ].map { instance, id, locality in
+            LoadedPlugin(
+                manifest: PluginManifest(id: id, name: id, version: "1.0.0", principalClass: "Test", categories: ["llm"], locality: locality),
+                instance: instance,
+                bundle: Bundle.main,
+                sourceURL: directory,
+                isEnabled: true
+            )
+        }
+        PluginManager.shared = manager
+        let service = PromptProcessingService(userDefaults: defaults)
+
+        // The page shows "None": the catalog lists models, but none of them is picked.
+        XCTAssertNil(service.modelSelectedInPlugin(provider))
+        XCTAssertFalse(service.canMakeFirstLLMFallback(provider))
+        service.makeFirstLLMFallback(for: provider)
+        XCTAssertFalse(service.fallbackPriorityList.contains { $0.providerId == provider.llmProviderId })
+
+        // A recommended model counts, and stands in for a pick the catalog no longer lists.
+        provider.recommended = "chat"
+        provider.preferred = "retired"
+        XCTAssertEqual(service.modelSelectedInPlugin(provider), "chat")
+
+        provider.preferred = "whisper-1"
+        XCTAssertTrue(service.canMakeFirstLLMFallback(provider))
+        service.makeFirstLLMFallback(for: provider)
+        XCTAssertEqual(service.fallbackPriorityList.first?.providerId, provider.llmProviderId)
+        XCTAssertEqual(service.fallbackPriorityList.first?.modelId, "whisper-1")
+        XCTAssertTrue(service.isFirstLLMFallback(provider))
+
+        // A first entry with a model does not match a page that selects none.
+        provider.preferred = nil
+        provider.recommended = nil
+        XCTAssertFalse(service.isFirstLLMFallback(provider))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: provider.llmProviderId, modelId: nil))
+
+        // A provider that cannot run, such as one without its key, is not active even when first.
+        provider.preferred = "whisper-1"
+        provider.available = false
+        XCTAssertFalse(service.isFirstLLMFallback(provider))
+        XCTAssertFalse(service.canMakeFirstLLMFallback(provider))
+
+        // A loaded local model qualifies even when the plugin's pick is a model it did not load.
+        XCTAssertNil(service.modelSelectedInPlugin(local))
+        XCTAssertTrue(service.canMakeFirstLLMFallback(local))
+        service.makeFirstLLMFallback(for: local)
+        XCTAssertEqual(service.fallbackPriorityList.first?.providerId, local.llmProviderId)
+        XCTAssertNil(service.fallbackPriorityList.first?.modelId)
+        XCTAssertTrue(service.isFirstLLMFallback(local))
+    }
+
     func testEmptyFallbackListThrowsAggregateErrorWithoutAttempts() async throws {
         let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -335,4 +430,41 @@ final class PromptProcessingPrewarmTests: XCTestCase {
 
         XCTAssertEqual(provider.prewarmCount, 0)
     }
+}
+
+private final class PageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelSelectable, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.tests.page-selection"
+    static let pluginName = "Page Selection LLM"
+    var preferred: String?
+    var recommended: String?
+    var available = true
+
+    required override init() {}
+
+    var providerName: String { Self.pluginName }
+    var isAvailable: Bool { available }
+    var supportedModels: [PluginModelInfo] { ["whisper-1", "chat"].map { PluginModelInfo(id: $0, displayName: $0) } }
+    @objc var preferredModelId: String? { preferred }
+    @objc var defaultModelId: String? { recommended }
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
+}
+
+/// A local plugin that still serves model "a" after a switch to "b" was cancelled.
+private final class LocalPageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelSelectable, LLMProviderSetupStatusProviding, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.tests.page-selection-local"
+    static let pluginName = "Local Page Selection LLM"
+
+    required override init() {}
+
+    var providerName: String { Self.pluginName }
+    var isAvailable: Bool { true }
+    var supportedModels: [PluginModelInfo] { [PluginModelInfo(id: "a", displayName: "A")] }
+    var requiresExternalCredentials: Bool { false }
+    var unavailableReason: String? { nil }
+    @objc var preferredModelId: String? { "b" }
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
 }

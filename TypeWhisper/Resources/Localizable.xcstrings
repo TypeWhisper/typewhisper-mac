@@ -72478,68 +72478,156 @@
         }
       }
     },
-    "Active engine" : {
+    "Active for speech to text" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Motor activo"
+            "value" : "Activo para voz a texto"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用中のエンジン"
+            "value" : "音声認識で使用中"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前引擎"
+            "value" : "正在用于语音转文字"
           }
         }
       }
     },
-    "Use as engine" : {
+    "Use for speech to text" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar como motor"
+            "value" : "Usar para voz a texto"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "エンジンとして使用"
+            "value" : "音声認識に使用"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用作引擎"
+            "value" : "用于语音转文字"
           }
         }
       }
     },
-    "Use this plugin for dictation. Set it up first if the button is disabled." : {
+    "Use this plugin for dictation. Your workflows keep their LLM. Set it up first if the button is disabled." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa este plugin para el dictado. Si el botón está desactivado, configúralo primero."
+            "value" : "Usa este plugin para el dictado. Tus flujos de trabajo mantienen su LLM. Si el botón está desactivado, configúralo primero."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このプラグインを音声入力に使用します。ボタンが無効な場合は先に設定してください。"
+            "value" : "このプラグインを音声入力に使用します。ワークフローのLLMは変わりません。ボタンが無効な場合は先に設定してください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将此插件用于听写。如果按钮不可用，请先完成设置。"
+            "value" : "将此插件用于听写。工作流的 LLM 保持不变。如果按钮不可用，请先完成设置。"
+          }
+        }
+      }
+    },
+    "Use for workflows" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar en flujos de trabajo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローに使用"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于工作流"
+          }
+        }
+      }
+    },
+    "Active for workflows" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activo en flujos de trabajo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワークフローで使用中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作流正在使用"
+          }
+        }
+      }
+    },
+    "Put this plugin with the LLM model selected here first in the global LLM fallbacks. Your dictation engine stays the same. Set it up first if the button is disabled." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coloca este plugin con el modelo LLM seleccionado aquí en primer lugar de los respaldos LLM globales. Tu motor de dictado no cambia. Si el botón está desactivado, configúralo primero."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプラグインとここで選択したLLMモデルを、グローバルLLMフォールバックの先頭に設定します。音声入力のエンジンは変わりません。ボタンが無効な場合は先に設定してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将此插件及此处所选的 LLM 模型设为全局 LLM 备用项的第一项。听写引擎保持不变。如果按钮不可用，请先完成设置。"
+          }
+        }
+      }
+    },
+    "Workflows without their own provider use the LLM model selected here first." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los flujos de trabajo sin proveedor propio usan primero el modelo LLM seleccionado aquí."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "独自のプロバイダを指定していないワークフローは、ここで選択したLLMモデルを最初に使用します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未指定服务提供商的工作流会优先使用此处所选的 LLM 模型。"
           }
         }
       }
