@@ -412,9 +412,9 @@ class PromptProcessingService: ObservableObject {
     }
 
     /// Whether workflows that inherit the global list try this provider and model first: the
-    /// enforced pair, or else the first entry. An entry without a model counts, because it uses the
-    /// model the plugin selects. An enforced pair that is unavailable or blocked stops every request,
-    /// so no provider counts then.
+    /// enforced pair, or else the first entry. An entry without a model matches any model, because it
+    /// uses the model the plugin selects; an entry with a model needs that model. An enforced pair
+    /// that is unavailable or blocked stops every request, so no provider counts then.
     func isFirstLLMFallback(providerId: String, modelId: String?) -> Bool {
         let first: (providerId: String, modelId: String?)?
         switch PluginManager.shared?.enforcedLlmResolution {
@@ -428,9 +428,15 @@ class PromptProcessingService: ObservableObject {
         guard let first, normalizeProviderId(first.providerId) == normalizeProviderId(providerId) else {
             return false
         }
-        guard let firstModelId = Self.normalizedModelId(first.modelId),
-              let modelId = Self.normalizedModelId(modelId) else { return true }
-        return firstModelId == modelId
+        guard let firstModelId = Self.normalizedModelId(first.modelId) else { return true }
+        return Self.normalizedModelId(modelId) == firstModelId
+    }
+
+    /// Whether a plugin's page shows it as active for workflows: it comes first with the model its
+    /// page selects, and a request to it can run instead of failing over to the next entry.
+    func isFirstLLMFallback(_ provider: any LLMProviderPlugin) -> Bool {
+        canServeLLMRequests(provider)
+            && isFirstLLMFallback(providerId: provider.llmProviderId, modelId: modelSelectedInPlugin(provider))
     }
 
     /// The model a plugin's own settings select: its chosen model, else the model it recommends.
@@ -442,19 +448,27 @@ class PromptProcessingService: ObservableObject {
         return candidates.lazy.compactMap { Self.normalizedModelId($0) }.first { validIds.contains($0) }
     }
 
+    /// Whether a request to this provider can run now: it is ready, or it is a local provider that
+    /// loads its saved model on the first request.
+    private func canServeLLMRequests(_ provider: any LLMProviderPlugin) -> Bool {
+        let providerId = provider.llmProviderId
+        guard let pluginManager = PluginManager.shared,
+              pluginManager.llmProvider(for: providerId) != nil else { return false }
+        if isProviderReady(providerId) { return true }
+        guard Self.isLocalLLMProvider(provider),
+              (provider as? NSObject)?.responds(to: NSSelectorFromString("triggerRestoreModel")) == true
+        else { return false }
+        return pluginManager.pluginId(ofLLMProvider: provider).map {
+            TranscriptionEngineReadiness.hasPersistedRestorableModel(pluginId: $0)
+        } == true
+    }
+
     /// Whether the button on a plugin's page can put this provider first: a cloud provider needs
     /// its key and a model, a local one a loaded model or one it restores on the first request.
+    /// A local entry follows whatever model the plugin serves, so it needs no selected model.
     func canMakeFirstLLMFallback(_ provider: any LLMProviderPlugin) -> Bool {
-        let providerId = provider.llmProviderId
-        guard !isFallbackListLocked, let pluginManager = PluginManager.shared,
-              pluginManager.llmProvider(for: providerId) != nil else { return false }
-        if Self.isLocalLLMProvider(provider), !isProviderReady(providerId) {
-            let restores = (provider as? NSObject)?.responds(to: NSSelectorFromString("triggerRestoreModel")) == true
-            return restores && pluginManager.pluginId(ofLLMProvider: provider).map {
-                TranscriptionEngineReadiness.hasPersistedRestorableModel(pluginId: $0)
-            } == true
-        }
-        return isProviderReady(providerId) && modelSelectedInPlugin(provider) != nil
+        guard !isFallbackListLocked, canServeLLMRequests(provider) else { return false }
+        return Self.isLocalLLMProvider(provider) || modelSelectedInPlugin(provider) != nil
     }
 
     /// The button on a plugin's page: the provider with the model selected in it goes first. A

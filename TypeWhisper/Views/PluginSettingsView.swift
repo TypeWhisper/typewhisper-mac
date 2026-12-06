@@ -1923,8 +1923,6 @@ private struct InstalledPluginWorkflowLLMControl: View {
         .receive(on: DispatchQueue.main)
 
     var body: some View {
-        let providerId = provider.llmProviderId
-        let modelId = promptProcessingService.modelSelectedInPlugin(provider)
         // Reading the watched value ties a model change to a redraw.
         let _ = observedModelSelection
         let activeTitle = localizedAppText("Active for workflows", de: "Aktiv für Workflows", ja: "ワークフローで使用中")
@@ -1933,7 +1931,7 @@ private struct InstalledPluginWorkflowLLMControl: View {
         let lockReason = pluginManager.enforcedLlmResolution?.unavailableReason ?? ManagedByOrganizationLabel.defaultText
 
         Group {
-            if promptProcessingService.isFirstLLMFallback(providerId: providerId, modelId: modelId) {
+            if promptProcessingService.isFirstLLMFallback(provider) {
                 label(activeTitle)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
@@ -1961,6 +1959,7 @@ private struct InstalledPluginWorkflowLLMControl: View {
             let current = [
                 promptProcessingService.modelSelectedInPlugin(provider) ?? "",
                 String(promptProcessingService.canMakeFirstLLMFallback(provider)),
+                String(promptProcessingService.isFirstLLMFallback(provider)),
             ].joined(separator: "\u{1F}")
             if current != observedModelSelection {
                 observedModelSelection = current

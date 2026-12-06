@@ -151,6 +151,12 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
         XCTAssertFalse(service.isFirstLLMFallback(providerId: "Pair LLM", modelId: "model-a"))
         XCTAssertFalse(service.isFirstLLMFallback(providerId: first.providerId, modelId: first.modelId))
 
+        // An enforced provider that cannot run, such as one without its key, does not show as active.
+        let pairProvider = try XCTUnwrap(manager.llmProvider(for: "Pair LLM"))
+        PairTestLLM.available = false
+        XCTAssertFalse(service.isFirstLLMFallback(pairProvider))
+        PairTestLLM.available = true
+
         // An unusable pair stops every request, so no provider shows as active.
         manager.applySelectionPolicy(ManagedSelectionPolicy(
             enforcedLlm: ManagedSelectionPair(providerId: "com.typewhisper.tests.missing", modelId: "model-b")

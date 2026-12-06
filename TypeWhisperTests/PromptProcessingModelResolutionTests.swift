@@ -299,14 +299,20 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let provider = PageSelectionTestLLM()
+        let local = LocalPageSelectionTestLLM()
         let manager = PluginManager(appSupportDirectory: directory)
-        manager.loadedPlugins = [LoadedPlugin(
-            manifest: PluginManifest(id: PageSelectionTestLLM.pluginId, name: PageSelectionTestLLM.pluginName, version: "1.0.0", principalClass: "Test", categories: ["llm"], locality: "cloud"),
-            instance: provider,
-            bundle: Bundle.main,
-            sourceURL: directory,
-            isEnabled: true
-        )]
+        manager.loadedPlugins = [
+            (provider as TypeWhisperPlugin, PageSelectionTestLLM.pluginId, "cloud"),
+            (local, LocalPageSelectionTestLLM.pluginId, "local"),
+        ].map { instance, id, locality in
+            LoadedPlugin(
+                manifest: PluginManifest(id: id, name: id, version: "1.0.0", principalClass: "Test", categories: ["llm"], locality: locality),
+                instance: instance,
+                bundle: Bundle.main,
+                sourceURL: directory,
+                isEnabled: true
+            )
+        }
         PluginManager.shared = manager
         let service = PromptProcessingService(userDefaults: defaults)
 
@@ -326,6 +332,27 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         service.makeFirstLLMFallback(for: provider)
         XCTAssertEqual(service.fallbackPriorityList.first?.providerId, provider.llmProviderId)
         XCTAssertEqual(service.fallbackPriorityList.first?.modelId, "whisper-1")
+        XCTAssertTrue(service.isFirstLLMFallback(provider))
+
+        // A first entry with a model does not match a page that selects none.
+        provider.preferred = nil
+        provider.recommended = nil
+        XCTAssertFalse(service.isFirstLLMFallback(provider))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: provider.llmProviderId, modelId: nil))
+
+        // A provider that cannot run, such as one without its key, is not active even when first.
+        provider.preferred = "whisper-1"
+        provider.available = false
+        XCTAssertFalse(service.isFirstLLMFallback(provider))
+        XCTAssertFalse(service.canMakeFirstLLMFallback(provider))
+
+        // A loaded local model qualifies even when the plugin's pick is a model it did not load.
+        XCTAssertNil(service.modelSelectedInPlugin(local))
+        XCTAssertTrue(service.canMakeFirstLLMFallback(local))
+        service.makeFirstLLMFallback(for: local)
+        XCTAssertEqual(service.fallbackPriorityList.first?.providerId, local.llmProviderId)
+        XCTAssertNil(service.fallbackPriorityList.first?.modelId)
+        XCTAssertTrue(service.isFirstLLMFallback(local))
     }
 
     func testEmptyFallbackListThrowsAggregateErrorWithoutAttempts() async throws {
@@ -410,14 +437,33 @@ private final class PageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelS
     static let pluginName = "Page Selection LLM"
     var preferred: String?
     var recommended: String?
+    var available = true
+
+    required override init() {}
+
+    var providerName: String { Self.pluginName }
+    var isAvailable: Bool { available }
+    var supportedModels: [PluginModelInfo] { ["whisper-1", "chat"].map { PluginModelInfo(id: $0, displayName: $0) } }
+    @objc var preferredModelId: String? { preferred }
+    @objc var defaultModelId: String? { recommended }
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
+}
+
+/// A local plugin that still serves model "a" after a switch to "b" was cancelled.
+private final class LocalPageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelSelectable, LLMProviderSetupStatusProviding, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.tests.page-selection-local"
+    static let pluginName = "Local Page Selection LLM"
 
     required override init() {}
 
     var providerName: String { Self.pluginName }
     var isAvailable: Bool { true }
-    var supportedModels: [PluginModelInfo] { ["whisper-1", "chat"].map { PluginModelInfo(id: $0, displayName: $0) } }
-    @objc var preferredModelId: String? { preferred }
-    @objc var defaultModelId: String? { recommended }
+    var supportedModels: [PluginModelInfo] { [PluginModelInfo(id: "a", displayName: "A")] }
+    var requiresExternalCredentials: Bool { false }
+    var unavailableReason: String? { nil }
+    @objc var preferredModelId: String? { "b" }
     func activate(host: HostServices) {}
     func deactivate() {}
     func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
