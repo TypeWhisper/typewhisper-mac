@@ -432,11 +432,15 @@ class PromptProcessingService: ObservableObject {
         return Self.normalizedModelId(modelId) == firstModelId
     }
 
-    /// Whether a plugin's page shows it as active for workflows: it comes first with the model its
-    /// page selects, and a request to it can run instead of failing over to the next entry.
+    /// Whether a plugin's page shows it as active for workflows: a request to it can run instead of
+    /// failing over, and it is the enforced provider or else first with the model its page selects.
+    /// An enforced pair runs on its own model, whatever the page selects.
     func isFirstLLMFallback(_ provider: any LLMProviderPlugin) -> Bool {
-        canServeLLMRequests(provider)
-            && isFirstLLMFallback(providerId: provider.llmProviderId, modelId: modelSelectedInPlugin(provider))
+        guard canServeLLMRequests(provider) else { return false }
+        if case .resolved(let enforcedProviderId, _)? = PluginManager.shared?.enforcedLlmResolution {
+            return normalizeProviderId(enforcedProviderId) == normalizeProviderId(provider.llmProviderId)
+        }
+        return isFirstLLMFallback(providerId: provider.llmProviderId, modelId: modelSelectedInPlugin(provider))
     }
 
     /// The model a plugin's own settings select: its chosen model, else the model it recommends.

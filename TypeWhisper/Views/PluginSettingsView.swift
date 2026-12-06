@@ -1935,7 +1935,7 @@ private struct InstalledPluginWorkflowLLMControl: View {
                 label(activeTitle)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
-                    .help(localizedAppText(
+                    .help(isLocked ? lockReason : localizedAppText(
                         "Workflows without their own provider use the LLM model selected here first.",
                         de: "Workflows ohne eigenen Provider verwenden zuerst das hier gewählte LLM-Modell.",
                         ja: "独自のプロバイダを指定していないワークフローは、ここで選択したLLMモデルを最初に使用します。"

@@ -151,8 +151,11 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
         XCTAssertFalse(service.isFirstLLMFallback(providerId: "Pair LLM", modelId: "model-a"))
         XCTAssertFalse(service.isFirstLLMFallback(providerId: first.providerId, modelId: first.modelId))
 
-        // An enforced provider that cannot run, such as one without its key, does not show as active.
+        // The enforced pair runs on its own model, so its plugin shows as active whatever its page selects.
         let pairProvider = try XCTUnwrap(manager.llmProvider(for: "Pair LLM"))
+        XCTAssertNil(service.modelSelectedInPlugin(pairProvider))
+        XCTAssertTrue(service.isFirstLLMFallback(pairProvider))
+        // An enforced provider that cannot run, such as one without its key, does not show as active.
         PairTestLLM.available = false
         XCTAssertFalse(service.isFirstLLMFallback(pairProvider))
         PairTestLLM.available = true
