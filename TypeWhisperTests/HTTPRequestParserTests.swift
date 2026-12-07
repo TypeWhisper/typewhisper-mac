@@ -77,6 +77,44 @@ final class HTTPRequestParserTests: XCTestCase {
         XCTAssertEqual(parts.last?.filename, "audio.wav")
     }
 
+    func testParseMultipartSkipsBoundaryLookalikesInFileContent() {
+        let boundary = "Boundary-123"
+        // Delimiter prefixes that break off at different bytes.
+        let content = Data("--Boundary-12\r\n--Boundary-124-\r\n--Boundary-1-".utf8)
+        var multipart = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n\r\n".utf8)
+        multipart.append(content)
+        multipart.append(Data("\r\n--\(boundary)--".utf8))
+
+        let parts = HTTPRequestParser.parseMultipart(body: multipart, boundary: boundary)
+
+        XCTAssertEqual(parts.count, 1)
+        XCTAssertEqual(parts.first?.data, content)
+    }
+
+    func testParseMultipartReadsLargeBinaryFilePart() {
+        let boundary = "Boundary-123"
+        // Pseudo-random bytes, so the delimiter's first byte "-" occurs often in the file.
+        var state: UInt32 = 0x1234_5678
+        let content = Data((0..<300_000).map { _ in
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return UInt8(truncatingIfNeeded: state >> 24)
+        })
+        var multipart = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n\r\n".utf8)
+        multipart.append(content)
+        multipart.append(Data("\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nde\r\n--\(boundary)--\r\n".utf8))
+
+        let parts = HTTPRequestParser.parseMultipart(body: multipart, boundary: boundary)
+
+        XCTAssertEqual(parts.map(\.name), ["file", "language"])
+        XCTAssertEqual(parts.first?.data, content)
+        XCTAssertEqual(parts.last?.data, Data("de".utf8))
+    }
+
+    func testParseMultipartFindsNoPartsWithoutBoundary() {
+        XCTAssertTrue(HTTPRequestParser.parseMultipart(body: Data("--Boundary-12".utf8), boundary: "Boundary-123").isEmpty)
+        XCTAssertTrue(HTTPRequestParser.parseMultipart(body: Data(), boundary: "Boundary-123").isEmpty)
+    }
+
     func testParseRejectsOversizedBodies() {
         let requestData = Data(
             (
