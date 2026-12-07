@@ -1212,7 +1212,7 @@ final class LocalLLMPluginModelPolicyTests: XCTestCase {
 
         XCTAssertEqual(
             experimentalModels.map(\.id),
-            ["gemma-4-26b-a4b-it-4bit", "qwen3.5-2b-4bit", "lfm2.5-2.6b-4bit"]
+            ["gemma-4-26b-a4b-it-4bit", "qwen3.5-2b-4bit", "qwen3.5-0.8b-6bit", "lfm2.5-2.6b-4bit"]
         )
         XCTAssertTrue(experimentalModels.allSatisfy { ($0.experimentalWarning ?? "").isEmpty == false })
     }

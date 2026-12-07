@@ -1065,6 +1065,34 @@
         }
       }
     },
+    "Experimental. Needs less than 1 GB of memory, but makes mistakes even in plain cleanup and often fails to translate, rewrite or follow custom prompts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimentell. Braucht weniger als 1 GB Arbeitsspeicher, macht aber schon beim einfachen Aufräumen Fehler und scheitert oft beim Übersetzen, Umformulieren oder an eigenen Prompts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental. Necesita menos de 1 GB de memoria, pero comete errores incluso en una limpieza sencilla y a menudo no logra traducir, reformular ni seguir prompts propios."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実験的。メモリ使用量は1 GB未満ですが、単純な整形でも誤りがあり、翻訳、書き換え、カスタムプロンプトへの対応はしばしば失敗します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验性。占用内存不到 1 GB，但即使是简单的整理也会出错，翻译、改写或遵循自定义提示词时也经常失败。"
+          }
+        }
+      }
+    },
     "Experimental. Reasons before answering, so results take several seconds. LFM Open License: commercial use is free only below USD 10M annual revenue.": {
       "localizations": {
         "de": {
