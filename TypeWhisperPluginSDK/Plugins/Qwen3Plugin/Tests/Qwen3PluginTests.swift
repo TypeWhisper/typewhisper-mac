@@ -119,6 +119,19 @@ final class Qwen3PluginTests: XCTestCase {
         }
     }
 
+    func testShortLastPieceStaysInThePreviousChunk() {
+        // 34.65 s of speech and the 0.3 s of silence TypeWhisper appends: the splitter cut
+        // inside that silence and left 0.25 s on its own, which Qwen3 transcribed as "Ah." (#2127).
+        XCTAssertEqual(
+            QwenChunkLayout.chunkStarts(splitterStarts: [0, 555_200], totalSamples: 559_200, sampleRate: 16_000),
+            [0]
+        )
+        XCTAssertEqual(
+            QwenChunkLayout.chunkStarts(splitterStarts: [0, 480_000], totalSamples: 640_000, sampleRate: 16_000),
+            [0, 480_000]
+        )
+    }
+
     func testAutoDetectDoesNotForceEnglish() {
         XCTAssertNil(Qwen3Plugin.resolveLanguageName(nil))
         XCTAssertNil(Qwen3Plugin.resolveLanguageName(""))
