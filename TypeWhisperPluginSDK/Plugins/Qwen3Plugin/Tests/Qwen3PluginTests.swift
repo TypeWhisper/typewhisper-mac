@@ -232,28 +232,30 @@ final class Qwen3PluginTests: XCTestCase {
     }
 
     func testDroppedHesitationChunkDoesNotLendItsLanguageToTheFallbackText() throws {
-        // The capped second chunk falls back to an English "Ah." piece, which is dropped, and a
-        // Portuguese "Um." (one). The outer filter must not treat that "um" as English.
-        let result = try QwenChunkTranscriber.transcribe(
-            primaryChunks: [1, 2],
-            primaryTokenLimit: 2_048,
-            fallbackTokenLimit: 1_536,
-            makeFallbackChunks: { _ in [20, 21] },
-            generatePrimary: { chunk in
-                chunk == 1
-                    ? QwenChunkGeneration(text: "Quantos arquivos faltam?", language: "Portuguese", generatedTokenCount: 6)
-                    : QwenChunkGeneration(text: "um um um", language: "Portuguese", generatedTokenCount: 2_048)
-            },
-            generateFallback: { chunk in
-                chunk == 20
-                    ? QwenChunkGeneration(text: "Ah.", language: "English", generatedTokenCount: 2)
-                    : QwenChunkGeneration(text: "Um.", language: "Portuguese", generatedTokenCount: 2)
-            }
-        )
+        // The capped second chunk falls back to an English "Ah." or empty piece, which adds no
+        // text, and a Portuguese "Um." (one). The outer filter must not treat that "um" as English.
+        for droppedText in ["Ah.", ""] {
+            let result = try QwenChunkTranscriber.transcribe(
+                primaryChunks: [1, 2],
+                primaryTokenLimit: 2_048,
+                fallbackTokenLimit: 1_536,
+                makeFallbackChunks: { _ in [20, 21] },
+                generatePrimary: { chunk in
+                    chunk == 1
+                        ? QwenChunkGeneration(text: "Quantos arquivos faltam?", language: "Portuguese", generatedTokenCount: 6)
+                        : QwenChunkGeneration(text: "um um um", language: "Portuguese", generatedTokenCount: 2_048)
+                },
+                generateFallback: { chunk in
+                    chunk == 20
+                        ? QwenChunkGeneration(text: droppedText, language: "English", generatedTokenCount: 2)
+                        : QwenChunkGeneration(text: "Um.", language: "Portuguese", generatedTokenCount: 2)
+                }
+            )
 
-        XCTAssertEqual(result.text, "Quantos arquivos faltam? Um.")
-        XCTAssertEqual(result.language, "Portuguese")
-        XCTAssertEqual(result.finalLanguage, "Portuguese")
+            XCTAssertEqual(result.text, "Quantos arquivos faltam? Um.", droppedText)
+            XCTAssertEqual(result.language, "Portuguese", droppedText)
+            XCTAssertEqual(result.finalLanguage, "Portuguese", droppedText)
+        }
     }
 
     func testSpeechActivityCountsOnlyFramesAboveTheNoiseFloor() {

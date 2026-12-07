@@ -1108,12 +1108,12 @@ enum QwenChunkTranscriber {
         finalLanguages: [String?]
     ) -> QwenChunkTranscript {
         let kept = QwenTranscriptGuard.chunkIndicesWithoutArtifacts(texts, languages: languages)
-        let finalIndex = kept.last { !texts[$0].isEmpty }
+        let keptWithText = kept.filter { !texts[$0].isEmpty }
         return QwenChunkTranscript(
             text: joinedTranscript(kept.map { texts[$0] }),
-            // A dropped hesitation chunk must not lend its language to the text that stays.
-            language: mergedLanguage(kept.map { languages[$0] }),
-            finalLanguage: finalIndex.flatMap { finalLanguages[$0] }
+            // A dropped or empty chunk must not lend its language to the text that stays.
+            language: mergedLanguage(keptWithText.map { languages[$0] }),
+            finalLanguage: keptWithText.last.flatMap { finalLanguages[$0] }
         )
     }
 
