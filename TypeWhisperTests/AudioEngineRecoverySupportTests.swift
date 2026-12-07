@@ -828,6 +828,68 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         XCTAssertEqual(monoChannel[2], 0.70, accuracy: Float(0.0001))
     }
 
+    func testAudioInputBufferNormalizerCopiesStrongestChannelOfASliceExactly() throws {
+        let frameCount = 512
+        // More than two channels need an explicit layout.
+        let layout = try XCTUnwrap(AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 3))
+        for interleaved in [false, true] {
+            let format = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: 48_000,
+                interleaved: interleaved,
+                channelLayout: layout
+            )
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)))
+            buffer.frameLength = AVAudioFrameCount(frameCount)
+            let channels = try XCTUnwrap(buffer.floatChannelData)
+            var expected: [Float] = []
+            for frame in 0..<frameCount {
+                let values: [Float] = [
+                    0.01 * sin(Float(frame) * 0.3),
+                    0.5 * sin(Float(frame) * 0.07) + 1e-7 * Float(frame % 3),
+                    0.02 * cos(Float(frame) * 0.11),
+                ]
+                expected.append(values[1])
+                for (channel, value) in values.enumerated() {
+                    if interleaved {
+                        channels[0][frame * 3 + channel] = value
+                    } else {
+                        channels[channel][frame] = value
+                    }
+                }
+            }
+
+            let monoBuffer = try XCTUnwrap(AudioInputBufferNormalizer.monoFloatBuffer(from: buffer))
+
+            XCTAssertEqual(monoBuffer.format.channelCount, 1)
+            XCTAssertFalse(monoBuffer.format.isInterleaved)
+            XCTAssertEqual(Int(monoBuffer.frameLength), frameCount)
+            let mono = Array(UnsafeBufferPointer(start: try XCTUnwrap(monoBuffer.floatChannelData?[0]), count: frameCount))
+            XCTAssertEqual(mono.map(\.bitPattern), expected.map(\.bitPattern), "interleaved: \(interleaved)")
+        }
+    }
+
+    func testAudioInputBufferNormalizerKeepsTheFirstOfEquallyStrongChannels() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 2,
+            interleaved: false
+        ))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4))
+        buffer.frameLength = 4
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        for (frame, value) in [Float(0.25), -0.5, 0.75, -1].enumerated() {
+            channels[0][frame] = value
+            channels[1][frame] = -value
+        }
+
+        let monoBuffer = try XCTUnwrap(AudioInputBufferNormalizer.monoFloatBuffer(from: buffer))
+
+        let mono = Array(UnsafeBufferPointer(start: try XCTUnwrap(monoBuffer.floatChannelData?[0]), count: 4))
+        XCTAssertEqual(mono, [0.25, -0.5, 0.75, -1])
+    }
+
     func testInputFormatStabilizerRejectsStaleDefaultFormatAfterBluetoothDeviceSwitch() {
         let staleDefaultFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
