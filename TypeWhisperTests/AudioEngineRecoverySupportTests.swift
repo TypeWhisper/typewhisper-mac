@@ -5260,12 +5260,14 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         ))
         let delivered = DeliveredInputSlices()
         let firstSliceDelivered = expectation(description: "first slice delivered by the timer")
+        let deliveryQueue = DispatchQueue(label: "test-hal-first-slice-delivery")
         let session = try CoreAudioHALInputCaptureSession(
             deviceID: AudioDeviceID(930),
             format: format,
             bufferSize: 128,
             label: "test-hal-first-slice",
             operations: operations,
+            deliveryQueue: deliveryQueue,
             deliveryInterval: .seconds(3_600),
             firstSliceDeliveryInterval: .milliseconds(10)
         ) { buffer in
@@ -5277,6 +5279,9 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.05)
         XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
         wait(for: [firstSliceDelivered], timeout: 1.0)
+        // The expectation is fulfilled inside the pass. Let the pass end, so it cannot also
+        // pick up the next slice.
+        deliveryQueue.sync {}
 
         // After the first slice the next pass is a delivery interval away.
         XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
