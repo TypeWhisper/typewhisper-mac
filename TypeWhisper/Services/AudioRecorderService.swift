@@ -1315,15 +1315,17 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             generation: generation,
             resumesRecording: resumesRecording
         )
+        // Each delivery pass brings several buffers; the level is published once after it.
+        let deliveryQueue = DispatchQueue(label: "com.typewhisper.recorder-mic-delivery", qos: .userInitiated)
         let session = try micInputCaptureFactory.startInputOnlyCapture(
             deviceID: deviceID,
             label: "recorder-mic",
             bufferSize: 4096,
-            deliveryQueue: nil
+            deliveryQueue: deliveryQueue
         ) { [weak self] buffer in
             guard let self,
                   let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer) else { return }
-            self.handleMicrophoneBuffer(monoBuffer, pipeline: pipeline)
+            self.handleMicrophoneBuffer(monoBuffer, pipeline: pipeline, deliveryQueue: deliveryQueue)
         }
         return RecorderMicrophoneCapture(pipeline: pipeline, session: session)
     }
@@ -1396,7 +1398,12 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     }
 
     /// Writes one mono buffer of a capture to the mic file and the transcription buffer.
-    private func handleMicrophoneBuffer(_ incoming: AVAudioPCMBuffer, pipeline: RecorderMicrophonePipeline) {
+    /// `deliveryQueue` is the queue an input-only capture delivers its passes on.
+    private func handleMicrophoneBuffer(
+        _ incoming: AVAudioPCMBuffer,
+        pipeline: RecorderMicrophonePipeline,
+        deliveryQueue: DispatchQueue? = nil
+    ) {
         guard !pipeline.token.isRetired else { return }
         var buffer = incoming
 #if DEBUG
@@ -1413,8 +1420,13 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         // Calculate level
         let samples = UnsafeBufferPointer(start: channelData, count: Int(buffer.frameLength))
         let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
-        micLevelThrottle.publish(min(1.0, rms * 5)) { [weak self] level in
+        let publishMicLevel: @Sendable (Float) -> Void = { [weak self] level in
             self?.micLevel = level
+        }
+        if let deliveryQueue {
+            micLevelThrottle.publishAfterPass(min(1.0, rms * 5), on: deliveryQueue, deliver: publishMicLevel)
+        } else {
+            micLevelThrottle.publish(min(1.0, rms * 5), deliver: publishMicLevel)
         }
 
         // A restarted capture first fills the time the microphone delivered nothing with
@@ -2592,12 +2604,16 @@ private final class SystemLevelSetter: @unchecked Sendable {
 /// the two host services have unrelated lifecycles and this fix intentionally
 /// stays scoped to the Recorder path that was reported laggy — worth
 /// extracting if a third caller shows up.
-private final class LevelPublishThrottle: @unchecked Sendable {
+final class LevelPublishThrottle: @unchecked Sendable {
     private let minIntervalNanoseconds: UInt64
     private let lock = NSLock()
     private var lastPublishUptimeNanoseconds: UInt64 = 0
     private var pendingValue: Float?
     private var scheduledWork: DispatchWorkItem?
+    /// The newest value of the delivery pass still running. It becomes `pendingValue` only
+    /// once the pass has ended, so a publication on main never carries a value from mid-pass.
+    private var passValue: Float?
+    private var isPassEndQueued = false
 
     /// Defaults to ~30 Hz — smooth enough for a level meter while staying
     /// well clear of the main-run-loop contention that unthrottled
@@ -2656,6 +2672,49 @@ private final class LevelPublishThrottle: @unchecked Sendable {
         }
     }
 
+    /// For buffers that arrive in delivery passes on `queue`: publishes the pass's last value
+    /// once, right after the pass, with no timer and no throttle interval. Shares the single
+    /// scheduled delivery with `publish`, so `reset()` cancels it the same way.
+    func publishAfterPass(_ value: Float, on queue: DispatchQueue, deliver: @escaping @Sendable (Float) -> Void) {
+        lock.lock()
+        passValue = value
+        guard !isPassEndQueued else {
+            lock.unlock()
+            return
+        }
+        isPassEndQueued = true
+        lock.unlock()
+
+        queue.async { [weak self] in
+            self?.submitCompletedPass(deliver: deliver)
+        }
+    }
+
+    /// Runs on the delivery queue after the pass and hands its last value to the main queue.
+    /// A publication of an earlier pass that main has not run yet carries this value instead,
+    /// so a slow main queue gets one publication, not one per pass.
+    private func submitCompletedPass(deliver: @escaping @Sendable (Float) -> Void) {
+        lock.lock()
+        isPassEndQueued = false
+        guard let value = passValue else {
+            lock.unlock()
+            return
+        }
+        passValue = nil
+        pendingValue = value
+        guard scheduledWork == nil else {
+            lock.unlock()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            self?.deliverPending(deliver: deliver)
+        }
+        scheduledWork = work
+        lock.unlock()
+
+        DispatchQueue.main.async(execute: work)
+    }
+
     private func deliverPending(deliver: @Sendable (Float) -> Void) {
         lock.lock()
         let value = pendingValue
@@ -2680,6 +2739,7 @@ private final class LevelPublishThrottle: @unchecked Sendable {
     func reset() {
         lock.lock()
         pendingValue = nil
+        passValue = nil
         scheduledWork?.cancel()
         scheduledWork = nil
         lastPublishUptimeNanoseconds = 0

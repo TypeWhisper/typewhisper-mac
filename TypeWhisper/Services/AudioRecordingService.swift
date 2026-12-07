@@ -3808,7 +3808,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         stream: CaptureStreamToken
     ) {
         guard var samples = converter.convert(buffer) else { return }
-        processConvertedSamples(&samples, stream: stream)
+        processConvertedSamples(&samples, stream: stream, publishesLevelAfterDeliveryPass: true)
     }
 
     private func cleanupAfterFailedInputOnlyStart() {
@@ -3837,7 +3837,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private func processConvertedSamples(
         _ samples: inout [Float],
         bluetoothInputGeneration: UInt64? = nil,
-        stream: CaptureStreamToken? = nil
+        stream: CaptureStreamToken? = nil,
+        publishesLevelAfterDeliveryPass: Bool = false
     ) {
         // A torn-down stream can still deliver a callback that was in flight. Its samples must
         // not become recording audio while idle or land in the ring of another input.
@@ -3906,7 +3907,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             )
         }
 
-        publishAudioLevel(normalizedLevel, rms: rms, force: didReceiveFirstBuffer)
+        if publishesLevelAfterDeliveryPass {
+            publishAudioLevelAfterDeliveryPass(normalizedLevel, rms: rms)
+        } else {
+            publishAudioLevel(normalizedLevel, rms: rms, force: didReceiveFirstBuffer)
+        }
         if didReceiveFirstBuffer {
             let firstBufferUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
             DispatchQueue.main.async { [weak self] in
@@ -3965,6 +3970,36 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         if let publishDelayNanoseconds {
             DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(Int(publishDelayNanoseconds))) { [weak self] in
                 self?.flushPendingAudioLevelUpdate()
+            }
+        }
+    }
+
+    /// An input-only HAL session hands its slices to `processingQueue` in passes of several
+    /// slices. The level of a pass's last slice is published right after the pass, without
+    /// the timer that `publishAudioLevel` needs to catch up with throttled slices.
+    private func publishAudioLevelAfterDeliveryPass(_ level: Float, rms: Float) {
+        let schedulesPublish = audioLevelPublishLock.withLock {
+            pendingAudioLevelUpdate = (level, rms)
+            guard !isAudioLevelPublishScheduled else { return false }
+            isAudioLevelPublishScheduled = true
+            return true
+        }
+        guard schedulesPublish else { return }
+        processingQueue.async { [weak self] in
+            guard let self else { return }
+            let update = audioLevelPublishLock.withLock { () -> (level: Float, rms: Float)? in
+                let update = pendingAudioLevelUpdate
+                pendingAudioLevelUpdate = nil
+                isAudioLevelPublishScheduled = false
+                if update != nil {
+                    lastAudioLevelPublishUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
+                }
+                return update
+            }
+            guard let update else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.audioLevel = update.level
+                self?.rawAudioLevel = update.rms
             }
         }
     }
@@ -4757,6 +4792,16 @@ extension AudioRecordingService {
     func testingProcessConvertedSamples(_ samples: [Float]) {
         var samples = samples
         processConvertedSamples(&samples)
+    }
+
+    /// Processes `slices` as one delivery pass of an input-only session.
+    func testingProcessInputOnlyDeliveryPass(_ slices: [[Float]]) {
+        processingQueue.sync {
+            for slice in slices {
+                var samples = slice
+                processConvertedSamples(&samples, publishesLevelAfterDeliveryPass: true)
+            }
+        }
     }
 
     func testingMarkAudioLevelPublishedNow() {
