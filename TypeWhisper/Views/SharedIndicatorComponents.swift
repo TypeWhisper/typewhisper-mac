@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // MARK: - Theme
@@ -300,7 +301,7 @@ struct IndicatorLeftStatus: View {
 
 struct IndicatorRecorderStopButton: View {
     /// The button takes over the level meter of the dot it replaces as a glow.
-    @ObservedObject var meter: IndicatorLevelMeter
+    let meter: IndicatorLevelMeter
     let sizing: IndicatorSizing
     let isHighlighted: Bool
     var action: () -> Void = { AudioRecorderViewModel.shared.stopRecording() }
@@ -308,7 +309,6 @@ struct IndicatorRecorderStopButton: View {
     private static let highlightScale: CGFloat = 1.15
 
     var body: some View {
-        let level = CGFloat(min(max(meter.level, 0), 1))
         Button(action: action) {
             Image(systemName: "stop.circle.fill")
                 .resizable()
@@ -318,14 +318,178 @@ struct IndicatorRecorderStopButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .shadow(color: .red.opacity(0.25 + 0.55 * level), radius: 1 + 5 * level)
-        // Same glide between level updates as the recording dot.
-        .animation(sizing.animatesLevel ? .linear(duration: 0.033) : nil, value: meter.level)
+        .background {
+            IndicatorRecorderStopGlow(meter: meter, diameter: sizing.iconSize, animatesLevel: sizing.animatesLevel)
+        }
         .scaleEffect(isHighlighted ? Self.highlightScale : 1)
         .animation(IndicatorMotion.reducesMotion ? nil : .easeOut(duration: 0.12), value: isHighlighted)
         .help(String(localized: "Stop Recorder"))
         .accessibilityLabel(String(localized: "Stop Recorder"))
         .accessibilityIdentifier("indicator.recorder.stop")
+    }
+}
+
+/// The red glow behind the Recorder's Stop button, following the input level.
+/// A SwiftUI shadow animated with every level update made the whole indicator
+/// render 60 times per second.
+private struct IndicatorRecorderStopGlow: View {
+    let meter: IndicatorLevelMeter
+    let diameter: CGFloat
+    let animatesLevel: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    var body: some View {
+        let side = diameter + 2 * IndicatorLevelGlowView.reach
+        IndicatorLevelGlow(
+            meter: meter,
+            color: .red,
+            diameter: diameter,
+            animatesLevel: animatesLevel,
+            colorScheme: colorScheme,
+            colorSchemeContrast: colorSchemeContrast
+        )
+        // Larger than the button, so nothing around it clips the shadow.
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct IndicatorLevelGlow: NSViewRepresentable {
+    let meter: IndicatorLevelMeter
+    let color: Color
+    let diameter: CGFloat
+    let animatesLevel: Bool
+    /// Not read directly: a change updates the view, which resolves the color again.
+    let colorScheme: ColorScheme
+    let colorSchemeContrast: ColorSchemeContrast
+
+    func makeNSView(context: Context) -> IndicatorLevelGlowView {
+        IndicatorLevelGlowView()
+    }
+
+    func updateNSView(_ view: IndicatorLevelGlowView, context: Context) {
+        view.diameter = diameter
+        view.animatesLevel = animatesLevel
+        view.setColor(color.resolve(in: context.environment).cgColor)
+        view.meter = meter
+    }
+}
+
+/// Draws a glow around a centered circle as a layer shadow whose opacity and
+/// radius follow the level meter. Core Animation glides between level updates,
+/// so neither the updates nor the glide update any SwiftUI view.
+final class IndicatorLevelGlowView: NSView {
+    /// How far the shadow reaches beyond the circle at full level.
+    static let reach: CGFloat = 3 * glow(for: 1).radius
+    /// The interval of the level updates, so one glide ends as the next starts.
+    static let glideDuration: CFTimeInterval = 0.033
+
+    var diameter: CGFloat = 0 {
+        didSet { if diameter != oldValue { layoutGlow() } }
+    }
+    var animatesLevel = true
+    var meter: IndicatorLevelMeter? {
+        didSet { if meter !== oldValue { followMeter() } }
+    }
+
+    let glowLayer = CALayer()
+    private var levelSubscription: AnyCancellable?
+
+    /// Shadow opacity and radius for a level, as the SwiftUI shadow had them.
+    nonisolated static func glow(for level: Float) -> (opacity: Float, radius: CGFloat) {
+        let level = min(max(level, 0), 1)
+        return (0.25 + 0.55 * level, 1 + 5 * CGFloat(level))
+    }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        glowLayer.shadowOffset = .zero
+        layer?.addSublayer(glowLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // The glow never takes the pointer, like the shadow it replaces.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutGlow()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        followMeter()
+    }
+
+    func setColor(_ color: CGColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glowLayer.shadowColor = color
+        CATransaction.commit()
+    }
+
+    /// Follows the meter while the view is in a window. The sources update the
+    /// level on the main thread, and the publisher calls in right then.
+    private func followMeter() {
+        guard window != nil, let meter else {
+            levelSubscription = nil
+            return
+        }
+        show(meter.level, gliding: false)
+        levelSubscription = meter.$level
+            .dropFirst()
+            .sink { [weak self] level in
+                guard let self else { return }
+                show(level, gliding: animatesLevel)
+            }
+    }
+
+    private func show(_ level: Float, gliding: Bool) {
+        let glow = Self.glow(for: level)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if gliding {
+            // Starts from what is on screen, like an interrupted SwiftUI animation.
+            let current = glowLayer.presentation() ?? glowLayer
+            glide("shadowOpacity", from: current.shadowOpacity, to: glow.opacity)
+            glide("shadowRadius", from: current.shadowRadius, to: glow.radius)
+        } else {
+            glowLayer.removeAllAnimations()
+        }
+        glowLayer.shadowOpacity = glow.opacity
+        glowLayer.shadowRadius = glow.radius
+        CATransaction.commit()
+    }
+
+    private func glide(_ keyPath: String, from: Any, to: Any) {
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = Self.glideDuration
+        animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        glowLayer.add(animation, forKey: keyPath)
+    }
+
+    private func layoutGlow() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glowLayer.frame = bounds
+        glowLayer.shadowPath = CGPath(
+            ellipseIn: CGRect(
+                x: (bounds.width - diameter) / 2,
+                y: (bounds.height - diameter) / 2,
+                width: diameter,
+                height: diameter
+            ),
+            transform: nil
+        )
+        CATransaction.commit()
     }
 }
 
