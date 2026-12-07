@@ -96,6 +96,7 @@ final class DictionaryService: ObservableObject {
     private var trainingSaveOverride: (() throws -> Void)?
     var updateEntrySaveOverride: (() throws -> Void)?
     var deleteEntriesSaveOverride: (() throws -> Void)?
+    var contactNamesSaveOverride: (() throws -> Void)?
 
     func setTrainingSaveOverrideForTesting(_ override: (() throws -> Void)?) {
         trainingSaveOverride = override
@@ -317,7 +318,8 @@ final class DictionaryService: ObservableObject {
             caseSensitive: entry.caseSensitive,
             isRegex: entry.isRegex,
             ctcMinSimilarity: entry.ctcMinSimilarity,
-            updatedAt: entry.updatedAt
+            updatedAt: entry.updatedAt,
+            source: entry.source
         )
         entry.original = original
         entry.replacement = replacement
@@ -325,6 +327,14 @@ final class DictionaryService: ObservableObject {
         entry.isRegex = entry.type == .correction && (isRegex ?? entry.isRegex)
         entry.ctcMinSimilarity = Self.normalizedCtcMinSimilarity(entry.type == .term ? ctcMinSimilarity : nil)
         entry.updatedAt = Date()
+        // A name from Contacts that the user changed is theirs: removing imported
+        // names or a later contacts update leaves it alone.
+        if entry.source == .contacts,
+           !entry.original.utf8.elementsEqual(previous.original.utf8)
+            || entry.caseSensitive != previous.caseSensitive
+            || entry.ctcMinSimilarity != previous.ctcMinSimilarity {
+            entry.source = .manual
+        }
 
         do {
             #if DEBUG
@@ -343,6 +353,7 @@ final class DictionaryService: ObservableObject {
             entry.isRegex = previous.isRegex
             entry.ctcMinSimilarity = previous.ctcMinSimilarity
             entry.updatedAt = previous.updatedAt
+            entry.source = previous.source
             logger.error("Failed to update entry: \(error.localizedDescription)")
             return false
         }
@@ -541,6 +552,53 @@ final class DictionaryService: ObservableObject {
         }
     }
 
+    /// Terms in their order, with the names from Contacts after all others.
+    static func contactsLast(_ terms: [DictionaryEntry]) -> [DictionaryEntry] {
+        guard terms.contains(where: { $0.source == .contacts }) else { return terms }
+        return terms.filter { $0.source != .contacts } + terms.filter { $0.source == .contacts }
+    }
+
+    /// Adds names from Contacts as terms and removes earlier ones in one save. A name is
+    /// skipped when a term with the same sync ID exists, so spellings the sync merges
+    /// never become two entries. Only terms that still come from Contacts are removed.
+    /// - Returns: The number of added terms.
+    @discardableResult
+    func applyContactNames(adding names: [String], removing entryIDs: Set<UUID>) throws -> Int {
+        guard let context = modelContext else {
+            throw DictionaryServiceMutationError.unavailable
+        }
+        let removed = entries.filter {
+            entryIDs.contains($0.id) && $0.type == .term && $0.source == .contacts
+        }
+        var termIDs = Set(entries.filter { $0.type == .term }.map(Self.syncItemID))
+        for entry in removed {
+            context.delete(entry)
+        }
+        let now = Date()
+        var added = 0
+        for name in names where termIDs.insert(
+            UserDataSyncIdentity.dictionaryItemID(entryType: UserDataSyncDictionaryEntryType.term, original: name)
+        ).inserted {
+            context.insert(DictionaryEntry(type: .term, original: name, source: .contacts, createdAt: now, updatedAt: now))
+            added += 1
+        }
+        guard added > 0 || !removed.isEmpty else { return 0 }
+
+        do {
+            #if DEBUG
+            try contactNamesSaveOverride?()
+            #endif
+            try context.save()
+            loadEntries()
+            return added
+        } catch {
+            context.rollback()
+            loadEntries()
+            logger.error("Failed to save names from contacts: \(error.localizedDescription)")
+            throw DictionaryServiceMutationError.saveFailed(error)
+        }
+    }
+
     /// Sets the boosting threshold of several term entries with a single save+reload.
     /// Returns false when the change could not be saved.
     @discardableResult
@@ -551,6 +609,9 @@ final class DictionaryService: ObservableObject {
         let normalized = Self.normalizedCtcMinSimilarity(ctcMinSimilarity)
         let now = Date()
         for entry in entries where entry.type == .term && ids.contains(entry.id) {
+            if entry.source == .contacts, entry.ctcMinSimilarity != normalized {
+                entry.source = .manual
+            }
             entry.ctcMinSimilarity = normalized
             entry.updatedAt = now
         }
@@ -580,7 +641,9 @@ final class DictionaryService: ObservableObject {
     func enabledTermHints() -> [PluginDictionaryTermHint] {
         refreshTermsCacheIfStale()
         if let hints = termsCache.hints { return hints }
-        let hints = PluginDictionaryTerms.normalizedTermHints(from: terms.map {
+        // Budgets keep the first terms, so names from Contacts come last and a large
+        // import never pushes out a term the user added or learned.
+        let hints = PluginDictionaryTerms.normalizedTermHints(from: Self.contactsLast(terms).map {
             PluginDictionaryTermHint(text: $0.original, ctcMinSimilarity: $0.ctcMinSimilarity)
         })
         termsCache.hints = hints
@@ -902,24 +965,30 @@ final class DictionaryService: ObservableObject {
         }
 
         var seenKeys = Set<String>()
-        var result: [String] = []
-        let candidates = terms.map(\.original) + corrections.compactMap { correction in
+        func spellings(_ candidates: [String]) -> [String] {
+            var result: [String] = []
+            for candidate in candidates {
+                let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                let key = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                guard seenKeys.insert(key).inserted else { continue }
+                result.append(trimmed)
+            }
+            return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        let ownTerms = terms.filter { $0.source != .contacts }
+        let primary = spellings(ownTerms.map(\.original) + corrections.compactMap { correction in
             correction.replacement.map {
                 correction.isRegex ? Self.expandedRegexReplacement($0) : $0
             }
-        }
-        for candidate in candidates {
-            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            let key = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            guard seenKeys.insert(key).inserted else { continue }
-            result.append(trimmed)
-        }
-        let vocabulary = Array(
-            result
+        })
+        // Names from Contacts only fill the room the user's own spellings leave.
+        var vocabulary = Array(primary.prefix(limit))
+        if vocabulary.count < limit {
+            let names = spellings(terms.filter { $0.source == .contacts }.map(\.original))
+            vocabulary = (vocabulary + names.prefix(limit - vocabulary.count))
                 .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-                .prefix(limit)
-        )
+        }
         promptVocabularyCache = (entriesGeneration, localeIdentifier, limit, vocabulary)
         return vocabulary
     }
