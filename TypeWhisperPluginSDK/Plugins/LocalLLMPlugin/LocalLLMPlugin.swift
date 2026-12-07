@@ -1196,6 +1196,7 @@ final class LocalLLMPlugin: NSObject, ObservableObject, LLMProviderPlugin, LLMPr
 
     static let gemmaEOSTokens: Set<String> = ["<turn|>"]
     static let qwen35ModelWarning = "Experimental. Uses less memory than Gemma 4 but translates and restructures text less reliably."
+    static let qwen35SmallModelWarning = "Experimental. Needs less than 1 GB of memory, but makes mistakes even in plain cleanup and often fails to translate, rewrite or follow custom prompts."
     static let lfm25ModelWarning = "Experimental. Reasons before answering, so results take several seconds. LFM Open License: commercial use is free only below USD 10M annual revenue."
 
     static let availableModels: [LocalLLMModelDef] = [
@@ -1246,6 +1247,14 @@ final class LocalLLMPlugin: NSObject, ObservableObject, LLMProviderPlugin, LLMPr
             sizeDescription: "~1.8 GB",
             minimumMemoryGB: 8,
             availability: .experimental(warning: qwen35ModelWarning)
+        ),
+        LocalLLMModelDef(
+            id: "qwen3.5-0.8b-6bit",
+            displayName: "Qwen3.5 0.8B (6-bit)",
+            repoId: "mlx-community/Qwen3.5-0.8B-6bit",
+            sizeDescription: "~0.8 GB",
+            minimumMemoryGB: 8,
+            availability: .experimental(warning: qwen35SmallModelWarning)
         ),
         LocalLLMModelDef(
             id: "lfm2.5-2.6b-4bit",
