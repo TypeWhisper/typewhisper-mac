@@ -301,7 +301,15 @@ final class Qwen3PluginTests: XCTestCase {
             ("Um. Ah.", "Portuguese", "Um."),
         ]
         for (text, language, expected) in cases {
-            XCTAssertEqual(QwenTranscriptGuard.removingTrailingHesitation(from: text, languageName: language), expected, text)
+            XCTAssertEqual(
+                QwenTranscriptGuard.removingTrailingHesitation(
+                    from: text,
+                    chunkLanguageName: language,
+                    finalLanguageName: language
+                ),
+                expected,
+                text
+            )
         }
         XCTAssertEqual(
             QwenTranscriptGuard.chunkIndicesWithoutArtifacts(
@@ -310,6 +318,28 @@ final class Qwen3PluginTests: XCTestCase {
             ),
             [0, 1]
         )
+    }
+
+    func testRetriedChunkEndingInAnotherLanguageKeepsItsLastAnswer() throws {
+        // The capped chunk's retry holds an English piece and a Portuguese piece ending in
+        // "Um. Ah." Only "Ah." goes; "Um." (one) is Portuguese, not an English hesitation.
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [10, 11] },
+            generatePrimary: { _ in
+                QwenChunkGeneration(text: "partial", language: "English", generatedTokenCount: 2_048)
+            },
+            generateFallback: { chunk in
+                chunk == 10
+                    ? QwenChunkGeneration(text: "Let me check.", language: "English", generatedTokenCount: 4)
+                    : QwenChunkGeneration(text: "Quantos arquivos faltam? Um. Ah.", language: "Portuguese", generatedTokenCount: 9)
+            }
+        )
+
+        XCTAssertEqual(result.text, "Let me check. Quantos arquivos faltam? Um.")
+        XCTAssertEqual(result.finalLanguage, "Portuguese")
     }
 
     func testChunkTranscriberKeepsHesitationOnlyChunksInDifferentLanguages() throws {

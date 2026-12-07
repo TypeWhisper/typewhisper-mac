@@ -1147,7 +1147,8 @@ enum QwenChunkTranscriber {
         if let last = keptWithText.last {
             keptTexts[last] = QwenTranscriptGuard.removingTrailingHesitation(
                 from: texts[last],
-                languageName: languages[last]
+                chunkLanguageName: languages[last],
+                finalLanguageName: finalLanguages[last]
             )
         }
         return QwenChunkTranscript(
@@ -1324,11 +1325,17 @@ enum QwenTranscriptGuard {
 
     /// Removes a hesitation sound that stands alone as the last sentence of a chunk, as in
     /// "… fichier. Ah.". A chunk of hesitation sounds only, such as "Ah. Hmm.", stays as it is.
-    static func removingTrailingHesitation(from text: String, languageName: String?) -> String {
+    /// A retried chunk can hold pieces in several languages: the whole chunk is checked against
+    /// all of them, its last sentence only against the language of the piece that ends it.
+    static func removingTrailingHesitation(
+        from text: String,
+        chunkLanguageName: String?,
+        finalLanguageName: String?
+    ) -> String {
         let artifactPattern = #"[.!?…]\s+(\p{L}+)\s*[.!?…]*$"#
-        guard !isArtifactOnly(text, languageName: languageName),
+        guard !isArtifactOnly(text, languageName: chunkLanguageName),
               let artifactRange = text.range(of: artifactPattern, options: .regularExpression),
-              isArtifactOnly(String(text[artifactRange].dropFirst()), languageName: languageName) else {
+              isArtifactOnly(String(text[artifactRange].dropFirst()), languageName: finalLanguageName) else {
             return text
         }
 
