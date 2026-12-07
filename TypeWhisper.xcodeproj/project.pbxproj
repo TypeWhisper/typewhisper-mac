@@ -29,6 +29,7 @@
 		D47A00000000000000000001 /* UserDataExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47A00000000000000000002 /* UserDataExportService.swift */; };
 		C4FCE66E56444BC5BBF07F7E /* AppVocabularyImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F8D47DD8CA44B8584DEB32E /* AppVocabularyImportTests.swift */; };
 		FC8889E53D5E4C908C531418 /* AppVocabularyImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E55F29B746864D4CA3108E92 /* AppVocabularyImportSheet.swift */; };
+		C20A33461AD1C9C875EC8EC4 /* ContactsDictionaryImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3933C5004C31A5A91796DF65 /* ContactsDictionaryImportSheet.swift */; };
 		445C51F3B2364A23B6B09286 /* AppVocabularyImportViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA27EE9C88045C584659C35 /* AppVocabularyImportViewModel.swift */; };
 		F071F44ACE124F73AE0C3780 /* WisprFlowImportReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712206232DC54730919D4B8B /* WisprFlowImportReader.swift */; };
 		B0F883B27D6D4FC79A77FA04 /* AppVocabularyImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6170B5151C7445F8B49A60B8 /* AppVocabularyImport.swift */; };
@@ -367,6 +368,7 @@
 		AA00000000000000000078 /* TermPack.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000078 /* TermPack.swift */; };
 		A8070000000000000000A002 /* LocalTermPackFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8070000000000000000A001 /* LocalTermPackFile.swift */; };
 		AA00000000000000000079 /* DictionaryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000079 /* DictionaryService.swift */; };
+		9E1CE6598673B4DE2C484EE6 /* ContactsDictionaryImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EAA347B92AB4F09A2983E3C /* ContactsDictionaryImportService.swift */; };
 		AA00000000000000000999 /* DictationUndoService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000999 /* DictationUndoService.swift */; };
 		AA00000000000000001337 /* DictationLatencyTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000001337 /* DictationLatencyTrace.swift */; };
 		A87000000000000000000001 /* DictionaryTrainingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B87000000000000000000001 /* DictionaryTrainingService.swift */; };
@@ -703,6 +705,7 @@
 		AA00000000000000000258 /* AccessibilityAnnouncementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000246 /* AccessibilityAnnouncementService.swift */; };
 		AA00000000000000000259 /* SpeechFeedbackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000247 /* SpeechFeedbackService.swift */; };
 		B4CC04DF94001FF7220789BC /* DictionaryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63A42880A0BA4C84F36E873 /* DictionaryServiceTests.swift */; };
+		EE3ACCE3C84B2E8497D735FA /* ContactsDictionaryImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1F9A1F26CBD48E61A12F2B /* ContactsDictionaryImportTests.swift */; };
 		A8070000000000000000A006 /* LocalTermPackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8070000000000000000A005 /* LocalTermPackTests.swift */; };
 		BA68B1E282D5D714132FEA24 /* PortDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000105 /* PortDiscovery.swift */; };
 		E2DA879FDEFA04FBD013E837 /* OutputFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000106 /* OutputFormatter.swift */; };
@@ -945,6 +948,7 @@
 		D47A00000000000000000002 /* UserDataExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDataExportService.swift; sourceTree = "<group>"; };
 		0F8D47DD8CA44B8584DEB32E /* AppVocabularyImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVocabularyImportTests.swift; sourceTree = "<group>"; };
 		E55F29B746864D4CA3108E92 /* AppVocabularyImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVocabularyImportSheet.swift; sourceTree = "<group>"; };
+		3933C5004C31A5A91796DF65 /* ContactsDictionaryImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsDictionaryImportSheet.swift; sourceTree = "<group>"; };
 		FCA27EE9C88045C584659C35 /* AppVocabularyImportViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVocabularyImportViewModel.swift; sourceTree = "<group>"; };
 		712206232DC54730919D4B8B /* WisprFlowImportReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WisprFlowImportReader.swift; sourceTree = "<group>"; };
 		6170B5151C7445F8B49A60B8 /* AppVocabularyImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVocabularyImport.swift; sourceTree = "<group>"; };
@@ -1184,6 +1188,7 @@
 		BB00000000000000000078 /* TermPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TermPack.swift; sourceTree = "<group>"; };
 		A8070000000000000000A001 /* LocalTermPackFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTermPackFile.swift; sourceTree = "<group>"; };
 		BB00000000000000000079 /* DictionaryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryService.swift; sourceTree = "<group>"; };
+		3EAA347B92AB4F09A2983E3C /* ContactsDictionaryImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsDictionaryImportService.swift; sourceTree = "<group>"; };
 		BB00000000000000000999 /* DictationUndoService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationUndoService.swift; sourceTree = "<group>"; };
 		BB00000000000000001337 /* DictationLatencyTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationLatencyTrace.swift; sourceTree = "<group>"; };
 		B87000000000000000000001 /* DictionaryTrainingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryTrainingService.swift; sourceTree = "<group>"; };
@@ -1547,6 +1552,7 @@
 		4D980A5CFE1A4217A10C2103 /* WhisperKitPluginCompatibilityTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WhisperKitPluginCompatibilityTests.swift; sourceTree = "<group>"; };
 		F3B9EC248517FD4849BEF54D /* ModelManagerRestoreAfterAutoUnloadTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ModelManagerRestoreAfterAutoUnloadTests.swift; sourceTree = "<group>"; };
 		D63A42880A0BA4C84F36E873 /* DictionaryServiceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictionaryServiceTests.swift; sourceTree = "<group>"; };
+		7B1F9A1F26CBD48E61A12F2B /* ContactsDictionaryImportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContactsDictionaryImportTests.swift; sourceTree = "<group>"; };
 		A8070000000000000000A005 /* LocalTermPackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTermPackTests.swift; sourceTree = "<group>"; };
 		D8AA5F3DBFD9010D09311C40 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
 		DD00000000000000000098 /* typewhisper-cli */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "typewhisper-cli"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2481,6 +2487,7 @@
 				BB00000000000000000074 /* AudioDuckingService.swift */,
 				BB00000000000000000273 /* MediaPlaybackService.swift */,
 				BB00000000000000000079 /* DictionaryService.swift */,
+				3EAA347B92AB4F09A2983E3C /* ContactsDictionaryImportService.swift */,
 				BB00000000000000000999 /* DictationUndoService.swift */,
 				BB00000000000000001337 /* DictationLatencyTrace.swift */,
 				B87000000000000000000001 /* DictionaryTrainingService.swift */,
@@ -2648,6 +2655,7 @@
 				BB00000000000000000075 /* TranslationHostWindow.swift */,
 				BB00000000000000000083 /* DictionarySettingsView.swift */,
 				E55F29B746864D4CA3108E92 /* AppVocabularyImportSheet.swift */,
+				3933C5004C31A5A91796DF65 /* ContactsDictionaryImportSheet.swift */,
 				BB00000000000000000085 /* SnippetsSettingsView.swift */,
 				BB00000000000000000091 /* HomeSettingsView.swift */,
 				B7A100000000000000000004 /* StatisticsView.swift */,
@@ -3679,6 +3687,7 @@
 					BB1023000000000000000002 /* DictationSilenceEndpointTests.swift */,
 					BB00000000000000000365 /* VisualShortcutKeyboardTests.swift */,
 				D63A42880A0BA4C84F36E873 /* DictionaryServiceTests.swift */,
+				7B1F9A1F26CBD48E61A12F2B /* ContactsDictionaryImportTests.swift */,
 				A8070000000000000000A005 /* LocalTermPackTests.swift */,
 				B87000000000000000000002 /* DictionaryTrainingServiceTests.swift */,
 				BB7080000000000000000002 /* TargetAppCorrectionLearningServiceTests.swift */,
@@ -5923,6 +5932,7 @@
 					AA1023000000000000000002 /* DictationSilenceEndpointTests.swift in Sources */,
 					AA00000000000000000365 /* VisualShortcutKeyboardTests.swift in Sources */,
 				B4CC04DF94001FF7220789BC /* DictionaryServiceTests.swift in Sources */,
+				EE3ACCE3C84B2E8497D735FA /* ContactsDictionaryImportTests.swift in Sources */,
 				A8070000000000000000A006 /* LocalTermPackTests.swift in Sources */,
 				A87000000000000000000002 /* DictionaryTrainingServiceTests.swift in Sources */,
 				AA7080000000000000000002 /* TargetAppCorrectionLearningServiceTests.swift in Sources */,
@@ -6206,6 +6216,7 @@
 				AA00000000000000000078 /* TermPack.swift in Sources */,
 				A8070000000000000000A002 /* LocalTermPackFile.swift in Sources */,
 				AA00000000000000000079 /* DictionaryService.swift in Sources */,
+				9E1CE6598673B4DE2C484EE6 /* ContactsDictionaryImportService.swift in Sources */,
 				AA00000000000000000999 /* DictationUndoService.swift in Sources */,
 				AA00000000000000001337 /* DictationLatencyTrace.swift in Sources */,
 				A87000000000000000000001 /* DictionaryTrainingService.swift in Sources */,
@@ -6229,6 +6240,7 @@
 				445C51F3B2364A23B6B09286 /* AppVocabularyImportViewModel.swift in Sources */,
 				AA00000000000000000083 /* DictionarySettingsView.swift in Sources */,
 				FC8889E53D5E4C908C531418 /* AppVocabularyImportSheet.swift in Sources */,
+				C20A33461AD1C9C875EC8EC4 /* ContactsDictionaryImportSheet.swift in Sources */,
 				AA00000000000000000084 /* SnippetsViewModel.swift in Sources */,
 				AA00000000000000000085 /* SnippetsSettingsView.swift in Sources */,
 				AA00000000000000000086 /* SoundService.swift in Sources */,

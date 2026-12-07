@@ -352,6 +352,7 @@ for required_main_entitlement in \
   com.apple.security.cs.disable-library-validation \
   com.apple.security.device.audio-input \
   com.apple.security.network.client \
+  com.apple.security.personal-information.addressbook \
   com.apple.security.personal-information.calendars; do
   if ! plist_boolean_is_true "$main_entitlements" "$required_main_entitlement"; then
     echo "error: main app lost required entitlement '$required_main_entitlement'; existing permissions must be preserved" >&2
