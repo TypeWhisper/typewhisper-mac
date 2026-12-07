@@ -3612,20 +3612,27 @@ enum AudioInputBufferNormalizer {
         }
 
         monoBuffer.frameLength = buffer.frameLength
+        // Read once: `buffer.format` per frame cost two Objective-C messages for every
+        // sample of every capture slice.
+        let isInterleaved = buffer.format.isInterleaved
         let selectedChannel = strongestChannelIndex(
             sourceChannels: sourceChannels,
             frameCount: frameCount,
             channelCount: channelCount,
-            isInterleaved: buffer.format.isInterleaved
+            isInterleaved: isInterleaved
         )
 
+        guard isInterleaved else {
+            monoChannel.update(from: sourceChannels[selectedChannel], count: frameCount)
+            return monoBuffer
+        }
         for frameIndex in 0..<frameCount {
             monoChannel[frameIndex] = sample(
                 sourceChannels: sourceChannels,
                 frameIndex: frameIndex,
                 channelIndex: selectedChannel,
                 channelCount: channelCount,
-                isInterleaved: buffer.format.isInterleaved
+                isInterleaved: true
             )
         }
         return monoBuffer
