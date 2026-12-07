@@ -150,7 +150,7 @@ private struct AudioWaveformBars: NSViewRepresentable {
 }
 
 /// Draws the bars as layers and advances them on the display link of its
-/// window while that window is on screen and the view is not hidden.
+/// window while that window is on screen and not covered, and the view is not hidden.
 final class AudioWaveformBarsView: NSView {
     var sample: AudioWaveformView.Sample = { (0, false) }
 
@@ -258,7 +258,10 @@ final class AudioWaveformBarsView: NSView {
     }
 
     private func updateDisplayLink() {
-        let isVisible = window?.isVisible == true && !isHiddenOrHasHiddenAncestor
+        // A window covered by another one stays visible, so its occlusion state decides.
+        let isVisible = window?.isVisible == true
+            && window?.occlusionState.contains(.visible) == true
+            && !isHiddenOrHasHiddenAncestor
         guard isVisible != isAdvancing else { return }
         if isVisible {
             let link = displayLink(
