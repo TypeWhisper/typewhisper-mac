@@ -412,6 +412,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CoherePlugin",
+            dependencies: ["TypeWhisperPluginSDK"],
+            path: "Plugins/CoherePlugin",
+            exclude: ["Tests"],
+            resources: [
+                .process("Localizable.xcstrings"),
+                .process("manifest.json"),
+            ]
+        ),
+        .target(
             name: "AssemblyAIPlugin",
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/AssemblyAIPlugin",
@@ -840,6 +850,15 @@ let package = Package(
                 "SpeechmaticsPlugin",
             ],
             path: "Plugins/SpeechmaticsPlugin/Tests"
+        ),
+        .testTarget(
+            name: "CoherePluginTests",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+                "TypeWhisperPluginSDKTesting",
+                "CoherePlugin",
+            ],
+            path: "Plugins/CoherePlugin/Tests"
         ),
         .testTarget(
             name: "AssemblyAIPluginTests",
