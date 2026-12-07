@@ -250,10 +250,15 @@ extension SMAppService: LoginItemRegistering {}
 /// is retained and restored once the value is removed. A recommendation applies once, to a profile
 /// that has not completed setup and has no choice of its own. macOS can still disable the item in
 /// System Settings unless the deployment manages login items.
+///
+/// Each read of the login item's status is a synchronous call to backgroundtaskmanagementd that
+/// checks the app's signature (about 60 ms in a development build). So the status is read only
+/// where the login item is changed, and when the settings page appears (`refreshStatus()`), not
+/// at launch.
 @MainActor
 final class LaunchAtLoginPolicyController: ObservableObject {
-    @Published private(set) var isEnabled: Bool
-    @Published private(set) var requiresApproval: Bool
+    @Published private(set) var isEnabled = false
+    @Published private(set) var requiresApproval = false
     /// The setting follows an enforced value or waits for a readable policy.
     @Published private(set) var isLocked = false
     @Published private(set) var lastErrorDescription: String?
@@ -270,8 +275,6 @@ final class LaunchAtLoginPolicyController: ObservableObject {
     ) {
         self.loginItem = loginItem
         self.defaults = defaults
-        isEnabled = loginItem.status == .enabled
-        requiresApproval = loginItem.status == .requiresApproval
         isLocked = Self.isLocked(snapshot)
     }
 
@@ -282,7 +285,6 @@ final class LaunchAtLoginPolicyController: ObservableObject {
     }
 
     func apply(_ snapshot: ManagedPolicySnapshot, setupCompleted: Bool) {
-        defer { refreshStatus() }
         let key = ManagedPolicyKeys.launchAtLogin
         isLocked = Self.isLocked(snapshot)
         if snapshot.isBlocked(key) {
@@ -290,6 +292,7 @@ final class LaunchAtLoginPolicyController: ObservableObject {
         }
 
         if let enforced = snapshot.enforced(key)?.booleanValue {
+            defer { refreshStatus() }
             if defaults.object(forKey: UserDefaultsKeys.managedLaunchAtLoginRetainedState) == nil {
                 // Retain before changing anything, so a failed change can still be undone on removal.
                 defaults.set(isRegistered, forKey: UserDefaultsKeys.managedLaunchAtLoginRetainedState)
@@ -299,6 +302,7 @@ final class LaunchAtLoginPolicyController: ObservableObject {
         }
 
         if let retained = defaults.object(forKey: UserDefaultsKeys.managedLaunchAtLoginRetainedState) as? Bool {
+            defer { refreshStatus() }
             if setRegistration(retained) {
                 defaults.removeObject(forKey: UserDefaultsKeys.managedLaunchAtLoginRetainedState)
             }
@@ -309,6 +313,7 @@ final class LaunchAtLoginPolicyController: ObservableObject {
            !setupCompleted,
            defaults.object(forKey: UserDefaultsKeys.launchAtLoginUserChoice) == nil,
            !defaults.bool(forKey: UserDefaultsKeys.managedLaunchAtLoginRecommendationApplied) {
+            defer { refreshStatus() }
             defaults.set(true, forKey: UserDefaultsKeys.managedLaunchAtLoginRecommendationApplied)
             setRegistration(recommended)
         }
@@ -329,7 +334,8 @@ final class LaunchAtLoginPolicyController: ObservableObject {
     }
 
     private var isRegistered: Bool {
-        loginItem.status == .enabled || loginItem.status == .requiresApproval
+        let status = loginItem.status
+        return status == .enabled || status == .requiresApproval
     }
 
     @discardableResult
