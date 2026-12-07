@@ -225,6 +225,22 @@ final class Qwen3PluginTests: XCTestCase {
             QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Il a dit ah.", languageName: "French"),
             "Il a dit ah."
         )
+        // Portuguese "um" means one, so it is an answer there and a hesitation only in English.
+        XCTAssertEqual(
+            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Quantos arquivos faltam? Um.", languageName: "Portuguese"),
+            "Quantos arquivos faltam? Um."
+        )
+        XCTAssertEqual(
+            QwenTranscriptGuard.droppingArtifactOnlyChunks(
+                ["Quantos arquivos faltam?", "Um."],
+                languages: ["Portuguese", "Portuguese"]
+            ),
+            ["Quantos arquivos faltam?", "Um."]
+        )
+        XCTAssertEqual(
+            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "I will send it. Um.", languageName: "English"),
+            "I will send it."
+        )
     }
 
     func testAutoDetectDoesNotForceEnglish() {

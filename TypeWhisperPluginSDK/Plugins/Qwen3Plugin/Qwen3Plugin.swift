@@ -1062,7 +1062,9 @@ enum QwenChunkTranscriber {
         }
 
         return QwenChunkTranscript(
-            text: joinedTranscript(QwenTranscriptGuard.droppingArtifactOnlyChunks(chunkTexts)),
+            text: joinedTranscript(
+                QwenTranscriptGuard.droppingArtifactOnlyChunks(chunkTexts, languages: chunkLanguages)
+            ),
             language: mergedLanguage(chunkLanguages)
         )
     }
@@ -1086,7 +1088,7 @@ enum QwenChunkTranscriber {
 
         return (
             QwenChunkTranscript(
-                text: joinedTranscript(QwenTranscriptGuard.droppingArtifactOnlyChunks(texts)),
+                text: joinedTranscript(QwenTranscriptGuard.droppingArtifactOnlyChunks(texts, languages: languages)),
                 language: mergedLanguage(languages)
             ),
             reachedTokenLimit
@@ -1210,10 +1212,20 @@ enum QwenSpeechActivity {
 enum QwenTranscriptGuard {
     /// Hesitation sounds Qwen3 ASR writes for a breath, a click or the silence at the end of
     /// a recording (#2127). Only sounds without a meaning of their own, so dropping one that
-    /// stands alone as the last sentence loses nothing.
-    private static let artifactInterjections: Set<String> = [
-        "ah", "äh", "ähm", "euh", "heu", "hm", "hmm", "hum", "mmh", "uh", "um"
+    /// stands alone as the last sentence loses nothing. Sounds that are words in another
+    /// language, such as Portuguese "um" (one), count only for their own language.
+    private static let universalInterjections: Set<String> = ["ah", "hm", "hmm", "mmh"]
+    private static let interjectionsByLanguage: [String: Set<String>] = [
+        "english": ["uh", "um"],
+        "french": ["euh", "heu", "hum"],
+        "german": ["äh", "ähm"],
     ]
+
+    private static func interjections(for languageName: String?) -> Set<String> {
+        languageNames(in: languageName).reduce(into: universalInterjections) { result, name in
+            result.formUnion(interjectionsByLanguage[name] ?? [])
+        }
+    }
 
     /// Dictation yields 10 to 15 letters per second of speech in Latin scripts and about 4
     /// characters per second in Chinese. A transcript below 2 is missing most of its chunk.
@@ -1237,8 +1249,13 @@ enum QwenTranscriptGuard {
 
     /// Drops chunks that only hold a hesitation sound, such as the "Ah." Qwen3 ASR writes for
     /// a short last chunk, as long as another chunk carries the dictation.
-    static func droppingArtifactOnlyChunks(_ texts: [String]) -> [String] {
-        let kept = texts.filter { !isArtifactOnly($0) }
+    static func droppingArtifactOnlyChunks(_ texts: [String], languages: [String?]) -> [String] {
+        let kept = texts.indices
+            .filter { index in
+                let language = languages.indices.contains(index) ? languages[index] : nil
+                return !isArtifactOnly(texts[index], languageName: language)
+            }
+            .map { texts[$0] }
         return kept.contains { !$0.isEmpty } ? kept : texts
     }
 
@@ -1246,26 +1263,28 @@ enum QwenTranscriptGuard {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return text }
 
-        let withoutInterjection = removingTrailingInterjectionSentence(from: trimmed) ?? trimmed
+        let withoutInterjection = removingTrailingInterjectionSentence(from: trimmed, languageName: languageName) ?? trimmed
         let withoutOui = removingTrailingOuiArtifact(from: withoutInterjection, languageName: languageName)
         return withoutOui == trimmed ? text : withoutOui
     }
 
-    private static func removingTrailingInterjectionSentence(from text: String) -> String? {
+    private static func removingTrailingInterjectionSentence(from text: String, languageName: String?) -> String? {
         let artifactPattern = #"[.!?…]\s+(\p{L}+)\s*[.!?…]*$"#
         guard let artifactRange = text.range(of: artifactPattern, options: .regularExpression) else {
             return nil
         }
         let artifact = text[artifactRange].dropFirst()
-        guard isArtifactOnly(String(artifact)) else { return nil }
+        guard isArtifactOnly(String(artifact), languageName: languageName) else { return nil }
 
         // Keep the punctuation that closed the sentence before the artifact.
         return String(text[...artifactRange.lowerBound])
     }
 
-    private static func isArtifactOnly(_ text: String) -> Bool {
+    private static func isArtifactOnly(_ text: String, languageName: String?) -> Bool {
         let textWords = words(in: text)
-        return !textWords.isEmpty && textWords.allSatisfy(artifactInterjections.contains)
+        guard !textWords.isEmpty else { return false }
+        let interjections = interjections(for: languageName)
+        return textWords.allSatisfy(interjections.contains)
     }
 
     private static func letterCount(in text: String) -> Int {
@@ -1341,15 +1360,15 @@ enum QwenTranscriptGuard {
     }
 
     private static func isFrench(_ languageName: String?) -> Bool {
-        guard let languageName = languageName?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !languageName.isEmpty else {
-            return false
-        }
+        languageNames(in: languageName).contains("french")
+    }
 
-        return languageName
+    /// The lowercased Qwen language names in a name such as "French" or "French,English".
+    private static func languageNames(in languageName: String?) -> [String] {
+        (languageName ?? "")
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-            .contains("french")
+            .filter { !$0.isEmpty }
     }
 
     private struct LoopMetrics {
