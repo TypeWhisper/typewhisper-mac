@@ -320,24 +320,14 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             // mlx-audio-swift treats maxTokens as one shared budget across every
             // internally generated chunk. Split here so long files receive a fresh
             // generation budget per chunk instead of silently stopping at the cap.
-            let primaryChunks = splitAudioIntoChunks(
-                audioArray,
-                sampleRate: Self.sampleRate,
-                chunkDuration: Self.primaryParams.chunkDuration,
-                minChunkDuration: Self.primaryParams.minChunkDuration
-            ).map(\.0)
+            let primaryChunks = Self.transcriptionChunks(audioArray, params: Self.primaryParams)
 
             let transcript = try QwenChunkTranscriber.transcribe(
                 primaryChunks: primaryChunks,
                 primaryTokenLimit: Self.primaryParams.maxTokens,
                 fallbackTokenLimit: Self.fallbackParams.maxTokens,
                 makeFallbackChunks: { chunk in
-                    splitAudioIntoChunks(
-                        chunk,
-                        sampleRate: Self.sampleRate,
-                        chunkDuration: Self.fallbackParams.chunkDuration,
-                        minChunkDuration: Self.fallbackParams.minChunkDuration
-                    ).map(\.0)
+                    Self.transcriptionChunks(chunk, params: Self.fallbackParams)
                 },
                 speechSeconds: { chunk in
                     QwenSpeechActivity.speechSeconds(
@@ -945,6 +935,27 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
 
     private static let sampleRate = 16_000
 
+    /// The chunks Qwen3 transcribes one by one, from mlx-audio-swift's splitter, with a short
+    /// last piece kept in the chunk before it.
+    private static func transcriptionChunks(_ audio: MLXArray, params: STTGenerateParameters) -> [MLXArray] {
+        let chunks = splitAudioIntoChunks(
+            audio,
+            sampleRate: sampleRate,
+            chunkDuration: params.chunkDuration,
+            minChunkDuration: params.minChunkDuration
+        )
+        let totalSamples = audio.dim(0)
+        let starts = QwenChunkLayout.chunkStarts(
+            splitterStarts: chunks.map { Int(($0.1 * Float(sampleRate)).rounded()) },
+            totalSamples: totalSamples,
+            sampleRate: sampleRate
+        )
+        guard starts.count < chunks.count, let lastStart = starts.last else {
+            return chunks.map(\.0)
+        }
+        return chunks.prefix(starts.count - 1).map(\.0) + [audio[lastStart..<totalSamples]]
+    }
+
     private static func generateSingleChunk(
         model: Qwen3ASRModel,
         audio: MLXArray,
@@ -995,6 +1006,27 @@ enum QwenChunkTranscriptionError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         "Qwen3 ASR could not complete the entire audio because a chunk reached the model output limit."
+    }
+}
+
+enum QwenChunkLayout {
+    /// mlx-audio-swift's splitter cuts at the quietest point within this distance of each
+    /// chunk boundary, so a chunk can already be this much longer than its nominal length.
+    static let maximumMergedTailDuration = 5.0
+
+    /// The start sample of each chunk to transcribe: the splitter's starts, without the last
+    /// one when less than `maximumMergedTailDuration` of audio follows it.
+    ///
+    /// When the audio ends within reach of a cut, the quietest point is usually the silence
+    /// TypeWhisper appends to a recording, which left a last chunk of a fraction of a second
+    /// without speech. Qwen3 wrote "Ah." or "Oui." for it at the end of 30 to 35 second French
+    /// dictations (#2127). Keeping the piece in the chunk before it loses no audio, and that
+    /// chunk stays under 40 seconds.
+    static func chunkStarts(splitterStarts: [Int], totalSamples: Int, sampleRate: Int) -> [Int] {
+        guard splitterStarts.count >= 2, let lastStart = splitterStarts.last else { return splitterStarts }
+        let tailDuration = Double(totalSamples - lastStart) / Double(sampleRate)
+        guard tailDuration < maximumMergedTailDuration else { return splitterStarts }
+        return Array(splitterStarts.dropLast())
     }
 }
 
