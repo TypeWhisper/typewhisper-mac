@@ -337,58 +337,58 @@
         }
       }
     },
-    "14 languages with explicit selection: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Japanese, Chinese, Vietnamese, and Korean.": {
+    "14 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Japanese, Chinese, Vietnamese, and Korean. Transcribe 2 detects the language itself; 03-2026 needs it selected.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 Sprachen: Englisch, Französisch, Deutsch, Spanisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Griechisch, Arabisch, Japanisch, Chinesisch, Vietnamesisch und Koreanisch. Transcribe 2 erkennt die Sprache selbst, 03-2026 braucht eine ausgewählte Sprache."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "14 idiomas con selección explícita: inglés, francés, alemán, español, italiano, portugués, neerlandés, polaco, griego, árabe, japonés, chino, vietnamita y coreano."
+            "value": "14 idiomas: inglés, francés, alemán, español, italiano, portugués, neerlandés, polaco, griego, árabe, japonés, chino, vietnamita y coreano. Transcribe 2 detecta el idioma por sí mismo; 03-2026 necesita que lo selecciones."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応する14言語から明示的に選択してください：英語、フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語、オランダ語、ポーランド語、ギリシャ語、アラビア語、日本語、中国語、ベトナム語、韓国語。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "14 Sprachen mit expliziter Auswahl: Englisch, Französisch, Deutsch, Spanisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Griechisch, Arabisch, Japanisch, Chinesisch, Vietnamesisch und Koreanisch."
+            "value": "14言語：英語、フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語、オランダ語、ポーランド語、ギリシャ語、アラビア語、日本語、中国語、ベトナム語、韓国語。Transcribe 2は言語を自動で検出します。03-2026では言語の選択が必要です。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "14 种语言需明确选择：英语、法语、德语、西班牙语、意大利语、葡萄牙语、荷兰语、波兰语、希腊语、阿拉伯语、日语、中文、越南语和韩语。"
+            "value": "14 种语言：英语、法语、德语、西班牙语、意大利语、葡萄牙语、荷兰语、波兰语、希腊语、阿拉伯语、日语、中文、越南语和韩语。Transcribe 2 可自动检测语言；03-2026 需要明确选择语言。"
           }
         }
       }
     },
-    "A private on-device GGUF and Metal provider for Cohere Transcribe 03-2026. Audio stays on this Mac.": {
+    "A private on-device GGUF and Metal provider for Cohere Transcribe 2 and 03-2026. Audio stays on this Mac.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein privater GGUF- und Metal-Provider auf dem Gerät für Cohere Transcribe 2 und 03-2026. Audio bleibt auf diesem Mac."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un proveedor privado en el dispositivo, con GGUF y Metal, para Cohere Transcribe 03-2026. El audio se queda en este Mac."
+            "value": "Un proveedor privado en el dispositivo, con GGUF y Metal, para Cohere Transcribe 2 y 03-2026. El audio se queda en este Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "GGUFとMetalを使用してCohere Transcribe 03-2026をローカルで実行します。音声はこのMac内に留まります。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein privater GGUF- und Metal-Provider auf dem Gerät für Cohere Transcribe 03-2026. Audio bleibt auf diesem Mac."
+            "value": "GGUFとMetalを使用してCohere Transcribe 2と03-2026をローカルで実行します。音声はこのMac内に留まります。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe 03-2026 的本地 GGUF 和 Metal 私有提供程序。音频数据保留在此 Mac 上。"
+            "value": "Cohere Transcribe 2 和 03-2026 的本地 GGUF 和 Metal 私有提供程序。音频数据保留在此 Mac 上。"
           }
         }
       }
@@ -807,30 +807,30 @@
         }
       }
     },
-    "No automatic language detection, streaming, timestamps, diarization, translation, or dictionary boosting.": {
+    "Transcribe 2 returns word timestamps. No streaming, diarization, translation, or dictionary boosting.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 liefert Wortzeitstempel. Kein Streaming, keine Diarisierung, Übersetzung oder Wörterbuchverstärkung."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin detección automática de idioma, transcripción en tiempo real, marcas de tiempo, identificación de hablantes, traducción ni refuerzo del diccionario."
+            "value": "Transcribe 2 devuelve marcas de tiempo por palabra. Sin transcripción en tiempo real, identificación de hablantes, traducción ni refuerzo del diccionario."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "言語の自動検出、ストリーミング、タイムスタンプ、話者分離、翻訳、辞書による認識精度の向上には対応していません。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine automatische Spracherkennung, kein Streaming, keine Zeitstempel, Diarisierung, Übersetzung oder Wörterbuchverstärkung."
+            "value": "Transcribe 2は単語ごとのタイムスタンプを返します。ストリーミング、話者分離、翻訳、辞書による認識精度の向上には対応していません。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不支持自动语言检测、流式传输、时间戳、说话人分离、翻译或词典增强。"
+            "value": "Transcribe 2 提供单词级时间戳。不支持流式传输、说话人分离、翻译或词典增强。"
           }
         }
       }
@@ -1283,30 +1283,30 @@
         }
       }
     },
-    "Voice activity detection runs before every transcription to suppress silence and low-noise hallucinations.": {
+    "For 03-2026, voice activity detection runs before every transcription to suppress silence and low-noise hallucinations.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei 03-2026 läuft vor jeder Transkription eine Sprachaktivitätserkennung, um Halluzinationen bei Stille und leisem Rauschen zu unterdrücken."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antes de cada transcripción se ejecuta una detección de actividad de voz para suprimir los silencios y las alucinaciones con ruido bajo."
+            "value": "Con 03-2026, antes de cada transcripción se ejecuta una detección de actividad de voz para suprimir los silencios y las alucinaciones con ruido bajo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "毎回の文字起こし前に音声区間を検出し、無音や小さなノイズによる誤認識を抑えます。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vor jeder Transkription läuft eine Sprachaktivitätserkennung, um Halluzinationen bei Stille und leisem Rauschen zu unterdrücken."
+            "value": "03-2026では、毎回の文字起こし前に音声区間を検出し、無音や小さなノイズによる誤認識を抑えます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每次转录前运行语音活动检测，以抑制静音和低噪声幻听。"
+            "value": "使用 03-2026 时，每次转录前运行语音活动检测，以抑制静音和低噪声幻听。"
           }
         }
       }
@@ -1455,58 +1455,58 @@
         }
       }
     },
-    "Best tested balance of size, speed, and accuracy": {
+    "The previous default; best balance among the 03-2026 files": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisheriger Standard, beste Balance unter den 03-2026-Dateien"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El mejor equilibrio probado entre tamaño, velocidad y precisión"
+            "value": "El valor predeterminado anterior; el mejor equilibrio entre los archivos 03-2026"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検証した中で容量・速度・精度のバランスが最良"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bestes getestetes Verhältnis von Größe, Geschwindigkeit und Genauigkeit"
+            "value": "以前の標準。03-2026のファイルの中でバランスが最良"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "经过测试的大小、速度和准确度的最佳平衡"
+            "value": "之前的默认选项；03-2026 文件中平衡最佳"
           }
         }
       }
     },
-    "Choose Compact Q4_K for the smallest download, Fast Q5_0 for the recommended default, Q6_K for higher numeric precision, or experimental Q8_0 for maximum numeric precision. Only the selected model is loaded.": {
+    "Transcribe 2 Q5_K is the recommended default. Q8_0 measured the same accuracy with a larger download, and Transcribe 2 Nano is the smallest. The 03-2026 models stay available. Only the selected model is loaded.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Q5_K ist die empfohlene Standardeinstellung. Q8_0 war in der Messung gleich genau, ist aber ein größerer Download, und Transcribe 2 Nano ist das kleinste Modell. Die 03-2026-Modelle bleiben verfügbar. Nur das ausgewählte Modell wird geladen."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige Compacto Q4_K para la descarga más pequeña, Rápido Q5_0 para el valor predeterminado recomendado, Q6_K para una mayor precisión numérica o el experimental Q8_0 para la máxima precisión numérica. Solo se carga el modelo seleccionado."
+            "value": "Transcribe 2 Q5_K es el valor predeterminado recomendado. Q8_0 obtuvo la misma precisión con una descarga mayor, y Transcribe 2 Nano es el más pequeño. Los modelos 03-2026 siguen disponibles. Solo se carga el modelo seleccionado."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ダウンロード容量が最小のCompact Q4_K、標準で推奨するFast Q5_0、数値精度が高いQ6_K、数値精度が最高の実験的なQ8_0から選択できます。選択したモデルだけを読み込みます。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle Kompakt Q4_K für den kleinsten Download, Schnell Q5_0 als empfohlene Standardeinstellung, Q6_K für höhere numerische Präzision oder das experimentelle Q8_0 für maximale numerische Präzision. Nur das ausgewählte Modell wird geladen."
+            "value": "推奨の標準はTranscribe 2 Q5_Kです。Q8_0は計測上同じ精度でダウンロード容量が大きく、Transcribe 2 Nanoが最小です。03-2026のモデルも引き続き利用できます。選択したモデルだけを読み込みます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择 Compact Q4_K 获得最小下载量，Fast Q5_0 作为推荐默认选项，Q6_K 获得更高数值精度，或实验性 Q8_0 获得最高数值精度。仅加载选定的模型。"
+            "value": "推荐默认使用 Transcribe 2 Q5_K。Q8_0 实测精度相同但下载量更大，Transcribe 2 Nano 体积最小。03-2026 模型仍可使用。仅加载选定的模型。"
           }
         }
       }
@@ -1567,52 +1567,58 @@
         }
       }
     },
-    "Cohere Transcribe requires an explicitly selected supported language. Automatic language detection is not available. Supported languages:": {
+    "Cohere Transcribe 03-2026 requires an explicitly selected supported language. Automatic language detection needs Cohere Transcribe 2 or 2 Nano. Supported languages:": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe 03-2026 benötigt eine explizit ausgewählte unterstützte Sprache. Automatische Spracherkennung gibt es mit Cohere Transcribe 2 oder 2 Nano. Unterstützte Sprachen:"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe requiere un idioma compatible seleccionado explícitamente. La detección automática de idioma no está disponible. Idiomas compatibles:"
+            "value": "Cohere Transcribe 03-2026 requiere un idioma compatible seleccionado explícitamente. La detección automática de idioma requiere Cohere Transcribe 2 o 2 Nano. Idiomas compatibles:"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribeでは対応言語を明示的に選択する必要があります。言語の自動検出は利用できません。対応言語："
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cohere Transcribe benötigt eine explizit ausgewählte unterstützte Sprache. Automatische Spracherkennung ist nicht verfügbar. Unterstützte Sprachen:"
+            "value": "Cohere Transcribe 03-2026では対応言語を明示的に選択する必要があります。言語の自動検出にはCohere Transcribe 2または2 Nanoが必要です。対応言語："
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe 需要明确选择支持的语言。不支持自动语言检测。支持的语言："
+            "value": "Cohere Transcribe 03-2026 需要明确选择支持的语言。自动语言检测需要 Cohere Transcribe 2 或 2 Nano。支持的语言："
           }
         }
       }
     },
-    "Compact (Q4_K · Metal)": {
+    "03-2026 Compact (Q4_K)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kompakt (Q4_K · Metal)"
+            "value": "03-2026 Kompakt (Q4_K)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compacto (Q4_K · Metal)"
+            "value": "03-2026 Compacto (Q4_K)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 コンパクト (Q4_K)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "紧凑型（Q4_K · Metal）"
+            "value": "03-2026 紧凑型（Q4_K）"
           }
         }
       }
@@ -1673,86 +1679,86 @@
         }
       }
     },
-    "Fast (Q5_0 · Recommended)": {
+    "03-2026 Fast (Q5_0)": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 Schnell (Q5_0)"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rápido (Q5_0 · recomendado)"
+            "value": "03-2026 Rápido (Q5_0)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fast (Q5_0 · 推奨)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schnell (Q5_0 · empfohlen)"
+            "value": "03-2026 高速 (Q5_0)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "快速型（Q5_0 · 推荐）"
+            "value": "03-2026 快速型（Q5_0）"
           }
         }
       }
     },
-    "Higher precision (Q6_K · Metal)": {
+    "03-2026 Higher precision (Q6_K)": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 Höhere Präzision (Q6_K)"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mayor precisión (Q6_K · Metal)"
+            "value": "03-2026 Mayor precisión (Q6_K)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "高精度 (Q6_K · Metal)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Höhere Präzision (Q6_K · Metal)"
+            "value": "03-2026 高精度 (Q6_K)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更高精度（Q6_K · Metal）"
+            "value": "03-2026 更高精度（Q6_K）"
           }
         }
       }
     },
-    "Intermediate quantization between recommended Q5_0 and Q8_0": {
+    "Intermediate quantization between Q5_0 and Q8_0": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mittlere Quantisierung zwischen Q5_0 und Q8_0"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuantización intermedia entre el Q5_0 recomendado y Q8_0"
+            "value": "Cuantización intermedia entre Q5_0 y Q8_0"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "推奨のQ5_0とQ8_0の中間の量子化"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mittlere Quantisierung zwischen dem empfohlenen Q5_0 und Q8_0"
+            "value": "Q5_0とQ8_0の中間の量子化"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "推荐 Q5_0 与 Q8_0 之间的中间量化级别"
+            "value": "Q5_0 与 Q8_0 之间的中间量化级别"
           }
         }
       }
@@ -1785,30 +1791,30 @@
         }
       }
     },
-    "Maximum precision (Q8_0 · Experimental)": {
+    "03-2026 Maximum precision (Q8_0)": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 Maximale Präzision (Q8_0)"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máxima precisión (Q8_0 · experimental)"
+            "value": "03-2026 Máxima precisión (Q8_0)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最高精度 (Q8_0 · 実験的)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Maximale Präzision (Q8_0 · experimentell)"
+            "value": "03-2026 最高精度 (Q8_0)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最高精度（Q8_0 · 实验性）"
+            "value": "03-2026 最高精度（Q8_0）"
           }
         }
       }
@@ -2257,6 +2263,240 @@
           "stringUnit": {
             "state": "translated",
             "value": "“自动卸载模型”已设为“立即”。"
+          }
+        }
+      }
+    },
+    "Transcribe 2 (Q5_K · Recommended)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · empfohlen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · recomendado)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · 推奨)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2（Q5_K · 推荐）"
+          }
+        }
+      }
+    },
+    "Transcribe 2 (Q8_0)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2（Q8_0）"
+          }
+        }
+      }
+    },
+    "Transcribe 2 Nano (Q8_0)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano（Q8_0）"
+          }
+        }
+      }
+    },
+    "1.52 GB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,52 GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,52 GB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.52 GB"
+          }
+        }
+      }
+    },
+    "2.31 GB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,31 GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,31 GB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2.31 GB"
+          }
+        }
+      }
+    },
+    "505 MB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 MB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 MB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 MB"
+          }
+        }
+      }
+    },
+    "Most accurate in the TypeWhisper benchmark; detects the spoken language": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am genauesten im TypeWhisper-Benchmark, erkennt die gesprochene Sprache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El más preciso en el benchmark de TypeWhisper; detecta el idioma hablado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisperベンチマークで最も高精度。話されている言語を検出します"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 TypeWhisper 基准测试中最准确；可检测所说的语言"
+          }
+        }
+      }
+    },
+    "Same accuracy as Q5_K in the benchmark, larger download": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Benchmark so genau wie Q5_K, größerer Download"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La misma precisión que Q5_K en el benchmark, descarga mayor"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベンチマークではQ5_Kと同じ精度、ダウンロード容量は大きめ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基准测试中精度与 Q5_K 相同，下载量更大"
+          }
+        }
+      }
+    },
+    "Smallest and fastest; less accurate than Transcribe 2": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am kleinsten und schnellsten, weniger genau als Transcribe 2"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El más pequeño y rápido; menos preciso que Transcribe 2"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小かつ最速。Transcribe 2より精度は低め"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体积最小、速度最快；精度低于 Transcribe 2"
           }
         }
       }
