@@ -6457,6 +6457,48 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         }
     }
 
+    /// A pass's publication that main runs only while the next pass is under way carries the
+    /// last value of its own pass, and the running pass publishes once, after it ends.
+    func testLevelPublishedLateOnMainCarriesTheValueOfItsOwnPass() {
+        let throttle = LevelPublishThrottle()
+        let deliveryQueue = DispatchQueue(label: "LevelPublishThrottleTests.delivery")
+        let published = OSAllocatedUnfairLock<[Float]>(initialState: [])
+        let deliver: @Sendable (Float) -> Void = { level in
+            published.withLock { $0.append(level) }
+        }
+
+        // This test runs on the main thread, so pass A's publication waits on main.
+        deliveryQueue.sync {
+            throttle.publishAfterPass(0.1, on: deliveryQueue, deliver: deliver)
+            throttle.publishAfterPass(0.2, on: deliveryQueue, deliver: deliver)
+        }
+        deliveryQueue.sync {}
+
+        // Main runs pass A's publication between the two slices of pass B.
+        let midPass = DispatchSemaphore(value: 0)
+        let finishPass = DispatchSemaphore(value: 0)
+        deliveryQueue.async {
+            throttle.publishAfterPass(0.3, on: deliveryQueue, deliver: deliver)
+            midPass.signal()
+            finishPass.wait()
+            throttle.publishAfterPass(0.4, on: deliveryQueue, deliver: deliver)
+        }
+        midPass.wait()
+        drainMainQueue()
+        XCTAssertEqual(published.withLock { $0 }, [0.2])
+
+        finishPass.signal()
+        deliveryQueue.sync {}
+        drainMainQueue()
+        XCTAssertEqual(published.withLock { $0 }, [0.2, 0.4])
+    }
+
+    private func drainMainQueue() {
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 1.0)
+    }
+
     /// #1863: a microphone that stops delivering is restarted, and the time it delivered nothing
     /// stays in the mic track as silence, so the track keeps in step with the recording. The
     /// restart finds the input under its new ID, as after a `coreaudiod` restart (#2094). Audio

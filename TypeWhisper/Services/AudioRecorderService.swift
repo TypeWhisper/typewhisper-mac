@@ -2604,12 +2604,16 @@ private final class SystemLevelSetter: @unchecked Sendable {
 /// the two host services have unrelated lifecycles and this fix intentionally
 /// stays scoped to the Recorder path that was reported laggy — worth
 /// extracting if a third caller shows up.
-private final class LevelPublishThrottle: @unchecked Sendable {
+final class LevelPublishThrottle: @unchecked Sendable {
     private let minIntervalNanoseconds: UInt64
     private let lock = NSLock()
     private var lastPublishUptimeNanoseconds: UInt64 = 0
     private var pendingValue: Float?
     private var scheduledWork: DispatchWorkItem?
+    /// The newest value of the delivery pass still running. It becomes `pendingValue` only
+    /// once the pass has ended, so a publication on main never carries a value from mid-pass.
+    private var passValue: Float?
+    private var isPassEndQueued = false
 
     /// Defaults to ~30 Hz — smooth enough for a level meter while staying
     /// well clear of the main-run-loop contention that unthrottled
@@ -2673,26 +2677,41 @@ private final class LevelPublishThrottle: @unchecked Sendable {
     /// scheduled delivery with `publish`, so `reset()` cancels it the same way.
     func publishAfterPass(_ value: Float, on queue: DispatchQueue, deliver: @escaping @Sendable (Float) -> Void) {
         lock.lock()
+        passValue = value
+        guard !isPassEndQueued else {
+            lock.unlock()
+            return
+        }
+        isPassEndQueued = true
+        lock.unlock()
+
+        queue.async { [weak self] in
+            self?.submitCompletedPass(deliver: deliver)
+        }
+    }
+
+    /// Runs on the delivery queue after the pass and hands its last value to the main queue.
+    /// A publication of an earlier pass that main has not run yet carries this value instead,
+    /// so a slow main queue gets one publication, not one per pass.
+    private func submitCompletedPass(deliver: @escaping @Sendable (Float) -> Void) {
+        lock.lock()
+        isPassEndQueued = false
+        guard let value = passValue else {
+            lock.unlock()
+            return
+        }
+        passValue = nil
         pendingValue = value
         guard scheduledWork == nil else {
             lock.unlock()
             return
         }
-        scheduledWork = DispatchWorkItem { [weak self] in
+        let work = DispatchWorkItem { [weak self] in
             self?.deliverPending(deliver: deliver)
         }
+        scheduledWork = work
         lock.unlock()
 
-        queue.async { [weak self] in
-            self?.submitScheduledWorkToMain()
-        }
-    }
-
-    private func submitScheduledWorkToMain() {
-        lock.lock()
-        let work = scheduledWork
-        lock.unlock()
-        guard let work else { return }
         DispatchQueue.main.async(execute: work)
     }
 
@@ -2720,6 +2739,7 @@ private final class LevelPublishThrottle: @unchecked Sendable {
     func reset() {
         lock.lock()
         pendingValue = nil
+        passValue = nil
         scheduledWork?.cancel()
         scheduledWork = nil
         lastPublishUptimeNanoseconds = 0
