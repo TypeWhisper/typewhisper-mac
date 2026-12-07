@@ -339,6 +339,12 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
                         minChunkDuration: Self.fallbackParams.minChunkDuration
                     ).map(\.0)
                 },
+                speechSeconds: { chunk in
+                    QwenSpeechActivity.speechSeconds(
+                        in: chunk.asArray(Float.self),
+                        sampleRate: Self.sampleRate
+                    )
+                },
                 generatePrimary: { chunk in
                     Self.generateSingleChunk(
                         model: model,
@@ -994,6 +1000,7 @@ enum QwenChunkTranscriber {
         primaryTokenLimit: Int,
         fallbackTokenLimit: Int,
         makeFallbackChunks: (Chunk) -> [Chunk],
+        speechSeconds: (Chunk) -> Double = { _ in 0 },
         generatePrimary: (Chunk) -> QwenChunkGeneration,
         generateFallback: (Chunk) -> QwenChunkGeneration
     ) throws -> QwenChunkTranscript {
@@ -1004,8 +1011,12 @@ enum QwenChunkTranscriber {
             try Task.checkCancellation()
             let primary = generatePrimary(chunk)
             let primaryReachedLimit = primary.generatedTokenCount >= primaryTokenLimit
+            let primaryLooped = !primaryReachedLimit && QwenTranscriptGuard.isLikelyLooped(primary.text)
+            // Qwen3 ASR sometimes ends a chunk after its first word or two (#2127).
+            let primaryCutShort = !primaryReachedLimit && !primaryLooped
+                && QwenTranscriptGuard.isLikelyCutShort(primary.text, speechSeconds: speechSeconds(chunk))
 
-            guard primaryReachedLimit || QwenTranscriptGuard.isLikelyLooped(primary.text) else {
+            guard primaryReachedLimit || primaryLooped || primaryCutShort else {
                 chunkTexts.append(primary.text)
                 chunkLanguages.append(primary.language)
                 continue
@@ -1017,7 +1028,18 @@ enum QwenChunkTranscriber {
                 generate: generateFallback
             )
 
-            if primaryReachedLimit {
+            if primaryCutShort {
+                // A retry is only worth taking when it recovers clearly more text. Otherwise
+                // keep the primary transcript instead of failing a dictation that may be fine.
+                let recovered = !fallback.reachedTokenLimit
+                    && !QwenTranscriptGuard.isLikelyLooped(fallback.transcript.text)
+                    && QwenTranscriptGuard.recoversCutShortTranscript(
+                        primary: primary.text,
+                        fallback: fallback.transcript.text
+                    )
+                chunkTexts.append(recovered ? fallback.transcript.text : primary.text)
+                chunkLanguages.append(recovered ? fallback.transcript.language : primary.language)
+            } else if primaryReachedLimit {
                 guard !fallback.reachedTokenLimit, !fallback.transcript.text.isEmpty else {
                     throw QwenChunkTranscriptionError.incomplete
                 }
@@ -1040,7 +1062,7 @@ enum QwenChunkTranscriber {
         }
 
         return QwenChunkTranscript(
-            text: joinedTranscript(chunkTexts),
+            text: joinedTranscript(QwenTranscriptGuard.droppingArtifactOnlyChunks(chunkTexts)),
             language: mergedLanguage(chunkLanguages)
         )
     }
@@ -1064,7 +1086,7 @@ enum QwenChunkTranscriber {
 
         return (
             QwenChunkTranscript(
-                text: joinedTranscript(texts),
+                text: joinedTranscript(QwenTranscriptGuard.droppingArtifactOnlyChunks(texts)),
                 language: mergedLanguage(languages)
             ),
             reachedTokenLimit
@@ -1148,24 +1170,122 @@ enum Qwen3ModelState: Equatable {
     }
 }
 
+// MARK: - QwenSpeechActivity
+
+/// Estimates how much of a chunk is speech, so a transcript that is far too short for it
+/// can be retried. Frames count as speech when they stand clearly above the chunk's own
+/// noise floor, which keeps the estimate independent of microphone gain.
+enum QwenSpeechActivity {
+    private static let frameSeconds = 0.03
+    private static let noiseFloorPercentile = 0.1
+    private static let speechToNoiseRatio: Float = 3
+    /// About -50 dBFS: quieter frames are silence even in a perfectly quiet room.
+    private static let minimumSpeechRMS: Float = 0.003
+
+    static func speechSeconds(in samples: [Float], sampleRate: Int) -> Double {
+        let frameLength = max(1, Int(Double(sampleRate) * frameSeconds))
+        let frameCount = samples.count / frameLength
+        guard frameCount > 0 else { return 0 }
+
+        var frameRMS = [Float](repeating: 0, count: frameCount)
+        samples.withUnsafeBufferPointer { buffer in
+            for frame in 0..<frameCount {
+                var sum: Float = 0
+                for sample in buffer[(frame * frameLength)..<((frame + 1) * frameLength)] {
+                    sum += sample * sample
+                }
+                frameRMS[frame] = (sum / Float(frameLength)).squareRoot()
+            }
+        }
+
+        let noiseFloor = frameRMS.sorted()[Int(Double(frameCount - 1) * noiseFloorPercentile)]
+        let threshold = max(minimumSpeechRMS, noiseFloor * speechToNoiseRatio)
+        let speechFrames = frameRMS.reduce(0) { $0 + ($1 > threshold ? 1 : 0) }
+        return Double(speechFrames) * Double(frameLength) / Double(sampleRate)
+    }
+}
+
 // MARK: - QwenTranscriptGuard (Loop Detection)
 
 enum QwenTranscriptGuard {
-    static func removingLikelyTrailingArtifact(from text: String, languageName: String?) -> String {
-        guard isFrench(languageName) else { return text }
+    /// Hesitation sounds Qwen3 ASR writes for a breath, a click or the silence at the end of
+    /// a recording (#2127). Only sounds without a meaning of their own, so dropping one that
+    /// stands alone as the last sentence loses nothing.
+    private static let artifactInterjections: Set<String> = [
+        "ah", "äh", "ähm", "euh", "heu", "hm", "hmm", "hum", "mmh", "uh", "um"
+    ]
 
+    /// Dictation yields 10 to 15 letters per second of speech in Latin scripts and about 4
+    /// characters per second in Chinese. A transcript below 2 is missing most of its chunk.
+    private static let minimumLettersPerSpeechSecond = 2.0
+    private static let minimumSpeechSecondsForCutShortCheck = 5.0
+    /// A primary chunk lasts at most 35 s, so a transcript this long is never cut short.
+    private static let lettersNeverCutShort = 80
+
+    static func isLikelyCutShort(_ text: String, speechSeconds: @autoclosure () -> Double) -> Bool {
+        let letters = letterCount(in: text)
+        guard letters < lettersNeverCutShort else { return false }
+        let seconds = speechSeconds()
+        guard seconds >= minimumSpeechSecondsForCutShortCheck else { return false }
+        return Double(letters) < seconds * minimumLettersPerSpeechSecond
+    }
+
+    static func recoversCutShortTranscript(primary: String, fallback: String) -> Bool {
+        let primaryLetters = letterCount(in: primary)
+        return letterCount(in: fallback) >= max(primaryLetters * 2, primaryLetters + 10)
+    }
+
+    /// Drops chunks that only hold a hesitation sound, such as the "Ah." Qwen3 ASR writes for
+    /// a short last chunk, as long as another chunk carries the dictation.
+    static func droppingArtifactOnlyChunks(_ texts: [String]) -> [String] {
+        let kept = texts.filter { !isArtifactOnly($0) }
+        return kept.contains { !$0.isEmpty } ? kept : texts
+    }
+
+    static func removingLikelyTrailingArtifact(from text: String, languageName: String?) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return text }
 
+        let withoutInterjection = removingTrailingInterjectionSentence(from: trimmed) ?? trimmed
+        let withoutOui = removingTrailingOuiArtifact(from: withoutInterjection, languageName: languageName)
+        return withoutOui == trimmed ? text : withoutOui
+    }
+
+    private static func removingTrailingInterjectionSentence(from text: String) -> String? {
+        let artifactPattern = #"[.!?…]\s+(\p{L}+)\s*[.!?…]*$"#
+        guard let artifactRange = text.range(of: artifactPattern, options: .regularExpression) else {
+            return nil
+        }
+        let artifact = text[artifactRange].dropFirst()
+        guard isArtifactOnly(String(artifact)) else { return nil }
+
+        // Keep the punctuation that closed the sentence before the artifact.
+        return String(text[...artifactRange.lowerBound])
+    }
+
+    private static func isArtifactOnly(_ text: String) -> Bool {
+        let textWords = words(in: text)
+        return !textWords.isEmpty && textWords.allSatisfy(artifactInterjections.contains)
+    }
+
+    private static func letterCount(in text: String) -> Int {
+        text.unicodeScalars.reduce(0) { count, scalar in
+            count + (scalar.properties.isAlphabetic || scalar.properties.numericType != nil ? 1 : 0)
+        }
+    }
+
+    private static func removingTrailingOuiArtifact(from text: String, languageName: String?) -> String {
+        guard isFrench(languageName) else { return text }
+
         let artifactPattern = #"(?i)[.!?;:]\s+oui[.!?]*$"#
-        guard let artifactRange = trimmed.range(of: artifactPattern, options: .regularExpression) else {
-            return removingBareTrailingOuiArtifact(from: trimmed) ?? text
+        guard let artifactRange = text.range(of: artifactPattern, options: .regularExpression) else {
+            return removingBareTrailingOuiArtifact(from: text) ?? text
         }
 
-        let artifact = String(trimmed[artifactRange])
+        let artifact = String(text[artifactRange])
         guard let punctuation = artifact.first else { return text }
 
-        let prefix = trimmed[..<artifactRange.lowerBound]
+        let prefix = text[..<artifactRange.lowerBound]
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prefix.isEmpty else { return text }
 
