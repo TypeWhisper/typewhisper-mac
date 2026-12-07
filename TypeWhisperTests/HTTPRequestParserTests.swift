@@ -172,10 +172,19 @@ final class HTTPRequestParserTests: XCTestCase {
 
     /// Sends `pieces` over one connection with a pause after each, so the server reads
     /// them as separate chunks, and returns everything the server answers.
+    ///
+    /// A server that stops answering would leave `receive` waiting forever. After 10 s the
+    /// exchange fails and cancels the connection, which completes the pending send or receive.
     private func exchange(port: UInt16, pieces: [Data], finishSending: Bool = false) async throws -> Data {
         let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
         connection.start(queue: DispatchQueue(label: "HTTPRequestParserTests.client"))
         defer { connection.cancel() }
+        let deadline = DispatchWorkItem {
+            XCTFail("The server did not finish answering within 10 s")
+            connection.cancel()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(10), execute: deadline)
+        defer { deadline.cancel() }
 
         for piece in pieces {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
