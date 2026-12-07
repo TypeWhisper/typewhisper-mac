@@ -231,6 +231,31 @@ final class Qwen3PluginTests: XCTestCase {
         XCTAssertEqual(result.finalLanguage, "Portuguese")
     }
 
+    func testDroppedHesitationChunkDoesNotLendItsLanguageToTheFallbackText() throws {
+        // The capped second chunk falls back to an English "Ah." piece, which is dropped, and a
+        // Portuguese "Um." (one). The outer filter must not treat that "um" as English.
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1, 2],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [20, 21] },
+            generatePrimary: { chunk in
+                chunk == 1
+                    ? QwenChunkGeneration(text: "Quantos arquivos faltam?", language: "Portuguese", generatedTokenCount: 6)
+                    : QwenChunkGeneration(text: "um um um", language: "Portuguese", generatedTokenCount: 2_048)
+            },
+            generateFallback: { chunk in
+                chunk == 20
+                    ? QwenChunkGeneration(text: "Ah.", language: "English", generatedTokenCount: 2)
+                    : QwenChunkGeneration(text: "Um.", language: "Portuguese", generatedTokenCount: 2)
+            }
+        )
+
+        XCTAssertEqual(result.text, "Quantos arquivos faltam? Um.")
+        XCTAssertEqual(result.language, "Portuguese")
+        XCTAssertEqual(result.finalLanguage, "Portuguese")
+    }
+
     func testSpeechActivityCountsOnlyFramesAboveTheNoiseFloor() {
         let sampleRate = 16_000
         var samples: [Float] = []

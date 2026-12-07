@@ -1111,7 +1111,8 @@ enum QwenChunkTranscriber {
         let finalIndex = kept.last { !texts[$0].isEmpty }
         return QwenChunkTranscript(
             text: joinedTranscript(kept.map { texts[$0] }),
-            language: mergedLanguage(languages),
+            // A dropped hesitation chunk must not lend its language to the text that stays.
+            language: mergedLanguage(kept.map { languages[$0] }),
             finalLanguage: finalIndex.flatMap { finalLanguages[$0] }
         )
     }
