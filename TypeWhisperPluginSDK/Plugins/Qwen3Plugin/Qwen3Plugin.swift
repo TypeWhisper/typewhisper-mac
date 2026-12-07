@@ -1109,8 +1109,17 @@ enum QwenChunkTranscriber {
     ) -> QwenChunkTranscript {
         let kept = QwenTranscriptGuard.chunkIndicesWithoutArtifacts(texts, languages: languages)
         let keptWithText = kept.filter { !texts[$0].isEmpty }
+        var keptTexts = texts
+        // The chunk that ends the text knows its own language, so it decides whether its last
+        // sentence is a hesitation sound.
+        if let last = keptWithText.last {
+            keptTexts[last] = QwenTranscriptGuard.removingTrailingHesitation(
+                from: texts[last],
+                languageName: languages[last]
+            )
+        }
         return QwenChunkTranscript(
-            text: joinedTranscript(kept.map { texts[$0] }),
+            text: joinedTranscript(kept.map { keptTexts[$0] }),
             // A dropped or empty chunk must not lend its language to the text that stays.
             language: mergedLanguage(keptWithText.map { languages[$0] }),
             finalLanguage: keptWithText.last.flatMap { finalLanguages[$0] }
@@ -1202,7 +1211,9 @@ enum Qwen3ModelState: Equatable {
 enum QwenSpeechActivity {
     private static let frameSeconds = 0.03
     private static let noiseFloorPercentile = 0.1
-    private static let speechToNoiseRatio: Float = 3
+    /// Steady noise varies by far less than this between frames, while speech a few decibels
+    /// above it still crosses it.
+    private static let speechToNoiseRatio: Float = 2
     /// About -50 dBFS: quieter frames are silence even in a perfectly quiet room.
     private static let minimumSpeechRMS: Float = 0.003
 
@@ -1243,11 +1254,6 @@ enum QwenTranscriptGuard {
         "german": ["äh", "ähm"],
     ]
 
-    /// Every hesitation sound in any language, for checks where keeping the text is the safe side.
-    private static let allInterjections = interjectionsByLanguage.values.reduce(universalInterjections) {
-        $0.union($1)
-    }
-
     private static func interjections(for languageName: String?) -> Set<String> {
         languageNames(in: languageName).reduce(into: universalInterjections) { result, name in
             result.formUnion(interjectionsByLanguage[name] ?? [])
@@ -1284,37 +1290,33 @@ enum QwenTranscriptGuard {
         return kept.contains { !texts[$0].isEmpty } ? kept : Array(texts.indices)
     }
 
-    static func removingLikelyTrailingArtifact(from text: String, languageName: String?) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return text }
-
-        let withoutInterjection = removingTrailingInterjectionSentence(from: trimmed, languageName: languageName) ?? trimmed
-        let withoutOui = removingTrailingOuiArtifact(from: withoutInterjection, languageName: languageName)
-        return withoutOui == trimmed ? text : withoutOui
-    }
-
-    private static func removingTrailingInterjectionSentence(from text: String, languageName: String?) -> String? {
+    /// Removes a hesitation sound that stands alone as the last sentence of a chunk, as in
+    /// "… fichier. Ah.". A chunk of hesitation sounds only, such as "Ah. Hmm.", stays as it is.
+    static func removingTrailingHesitation(from text: String, languageName: String?) -> String {
         let artifactPattern = #"[.!?…]\s+(\p{L}+)\s*[.!?…]*$"#
-        guard let artifactRange = text.range(of: artifactPattern, options: .regularExpression) else {
-            return nil
+        guard !isArtifactOnly(text, languageName: languageName),
+              let artifactRange = text.range(of: artifactPattern, options: .regularExpression),
+              isArtifactOnly(String(text[artifactRange].dropFirst()), languageName: languageName) else {
+            return text
         }
-        let artifact = text[artifactRange].dropFirst()
-        guard isArtifactOnly(String(artifact), languageName: languageName) else { return nil }
-        // A dictation of hesitation sounds only, such as "Ah. Hmm.", stays as it is. Earlier
-        // chunks may be in another language, so their sounds count in any language here.
-        let prefix = String(text[..<artifactRange.lowerBound])
-        guard !isArtifactOnly(prefix, interjections: allInterjections) else { return nil }
 
         // Keep the punctuation that closed the sentence before the artifact.
         return String(text[...artifactRange.lowerBound])
     }
 
-    private static func isArtifactOnly(_ text: String, languageName: String?) -> Bool {
-        isArtifactOnly(text, interjections: interjections(for: languageName))
+    static func removingLikelyTrailingArtifact(from text: String, languageName: String?) -> String {
+        guard isFrench(languageName) else { return text }
+
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return text }
+
+        let withoutOui = removingTrailingOuiArtifact(from: trimmed)
+        return withoutOui == trimmed ? text : withoutOui
     }
 
-    private static func isArtifactOnly(_ text: String, interjections: Set<String>) -> Bool {
+    private static func isArtifactOnly(_ text: String, languageName: String?) -> Bool {
         let textWords = words(in: text)
+        let interjections = interjections(for: languageName)
         return !textWords.isEmpty && textWords.allSatisfy(interjections.contains)
     }
 
@@ -1324,9 +1326,7 @@ enum QwenTranscriptGuard {
         }
     }
 
-    private static func removingTrailingOuiArtifact(from text: String, languageName: String?) -> String {
-        guard isFrench(languageName) else { return text }
-
+    private static func removingTrailingOuiArtifact(from text: String) -> String {
         let artifactPattern = #"(?i)[.!?;:]\s+oui[.!?]*$"#
         guard let artifactRange = text.range(of: artifactPattern, options: .regularExpression) else {
             return removingBareTrailingOuiArtifact(from: text) ?? text

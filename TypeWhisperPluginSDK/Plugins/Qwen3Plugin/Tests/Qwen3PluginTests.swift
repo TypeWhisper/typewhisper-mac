@@ -200,10 +200,7 @@ final class Qwen3PluginTests: XCTestCase {
 
         XCTAssertEqual(result.language, "English,Portuguese")
         XCTAssertEqual(result.finalLanguage, "Portuguese")
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: result.text, languageName: result.finalLanguage),
-            "Let me check. Quantos arquivos faltam? Um."
-        )
+        XCTAssertEqual(result.text, "Let me check. Quantos arquivos faltam? Um.")
     }
 
     func testChunkTranscriberTakesTheLanguageOfALoopedFallbackItKeeps() throws {
@@ -275,36 +272,37 @@ final class Qwen3PluginTests: XCTestCase {
         )
     }
 
+    func testSpeechActivityFindsSpeechOverSteadyNoise() {
+        // Steady noise at 0.02 RMS with 6 s of speech at 0.05 RMS on top, about 8 dB above it.
+        let sampleRate = 16_000
+        var samples: [Float] = []
+        for index in 0..<(10 * sampleRate) {
+            let noise: Float = index % 2 == 0 ? 0.02 : -0.02
+            let isSpeech = index >= 2 * sampleRate && index < 8 * sampleRate
+            let tone = isSpeech ? 0.0707 * Float(sin(Double(index) * 2 * Double.pi * 220 / Double(sampleRate))) : 0
+            samples.append(noise + tone)
+        }
+
+        XCTAssertEqual(QwenSpeechActivity.speechSeconds(in: samples, sampleRate: sampleRate), 6, accuracy: 0.05)
+    }
+
     func testTrailingHesitationSentenceIsRemovedInAnyLanguage() {
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Je vais envoyer le fichier. Ah.", languageName: "French"),
-            "Je vais envoyer le fichier."
-        )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "C'est parti ! Euh !", languageName: "French"),
-            "C'est parti !"
-        )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "I will send it. Hmm", languageName: "English"),
-            "I will send it."
-        )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Ah.", languageName: "French"),
-            "Ah."
-        )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "C'est fini. Ah bon.", languageName: "French"),
-            "C'est fini. Ah bon."
-        )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Il a dit ah.", languageName: "French"),
-            "Il a dit ah."
-        )
-        // Portuguese "um" means one, so it is an answer there and a hesitation only in English.
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Quantos arquivos faltam? Um.", languageName: "Portuguese"),
-            "Quantos arquivos faltam? Um."
-        )
+        let cases: [(text: String, language: String, expected: String)] = [
+            ("Je vais envoyer le fichier. Ah.", "French", "Je vais envoyer le fichier."),
+            ("C'est parti ! Euh !", "French", "C'est parti !"),
+            ("I will send it. Hmm", "English", "I will send it."),
+            ("I will send it. Um.", "English", "I will send it."),
+            ("Ah.", "French", "Ah."),
+            ("Ah. Hmm.", "English", "Ah. Hmm."),
+            ("C'est fini. Ah bon.", "French", "C'est fini. Ah bon."),
+            ("Il a dit ah.", "French", "Il a dit ah."),
+            // Portuguese "um" means one, so it is an answer there and a hesitation only in English.
+            ("Quantos arquivos faltam? Um.", "Portuguese", "Quantos arquivos faltam? Um."),
+            ("Um. Ah.", "Portuguese", "Um."),
+        ]
+        for (text, language, expected) in cases {
+            XCTAssertEqual(QwenTranscriptGuard.removingTrailingHesitation(from: text, languageName: language), expected, text)
+        }
         XCTAssertEqual(
             QwenTranscriptGuard.chunkIndicesWithoutArtifacts(
                 ["Quantos arquivos faltam?", "Um."],
@@ -312,19 +310,23 @@ final class Qwen3PluginTests: XCTestCase {
             ),
             [0, 1]
         )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Ah. Hmm.", languageName: "English"),
-            "Ah. Hmm."
+    }
+
+    func testChunkTranscriberKeepsHesitationOnlyChunksInDifferentLanguages() throws {
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1, 2],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [] },
+            generatePrimary: { chunk in
+                chunk == 1
+                    ? QwenChunkGeneration(text: "Uh.", language: "English", generatedTokenCount: 2)
+                    : QwenChunkGeneration(text: "Euh.", language: "French", generatedTokenCount: 2)
+            },
+            generateFallback: { _ in QwenChunkGeneration(text: "", language: nil, generatedTokenCount: 0) }
         )
-        // An English "Uh." chunk before a French "Euh." chunk is still hesitation only.
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Uh. Euh.", languageName: "French"),
-            "Uh. Euh."
-        )
-        XCTAssertEqual(
-            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "I will send it. Um.", languageName: "English"),
-            "I will send it."
-        )
+
+        XCTAssertEqual(result.text, "Uh. Euh.")
     }
 
     func testAutoDetectDoesNotForceEnglish() {
