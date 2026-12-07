@@ -420,6 +420,24 @@ final class DictionaryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testCorrectionsFindOriginalsInOtherCaseOrCompositionAndKeepCaseSensitiveRules() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let service = DictionaryService(appSupportDirectory: directory)
+        service.addEntry(type: .correction, original: "Müller", replacement: "Mueller-GmbH")
+        service.addEntry(type: .correction, original: "fisch", replacement: "Fish")
+        service.addEntry(type: .correction, original: "IBAN", replacement: "Kontonummer", caseSensitive: true)
+
+        // A decomposed ü, upper case and the ﬁ ligature match the original.
+        XCTAssertEqual(service.applyCorrections(to: "Herr Mu\u{308}ller kommt"), "Herr Mueller-GmbH kommt")
+        XCTAssertEqual(service.applyCorrections(to: "HERR MÜLLER"), "HERR Mueller-GmbH")
+        XCTAssertEqual(service.applyCorrections(to: "frischer \u{FB01}sch"), "frischer Fish")
+        XCTAssertEqual(service.previewCorrections(to: "Herr MU\u{308}LLER"), "Herr Mueller-GmbH")
+        XCTAssertEqual(service.applyCorrections(to: "die iban bitte"), "die iban bitte")
+        XCTAssertEqual(service.applyCorrections(to: "die IBAN bitte"), "die Kontonummer bitte")
+    }
+
+    @MainActor
     func testLiteralCorrectionsKeepRegexSyntaxAndReplacementEscapesLiteral() throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(directory) }

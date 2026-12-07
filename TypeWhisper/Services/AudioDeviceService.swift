@@ -2966,7 +2966,12 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
     private static let callbackDrainRetryInterval: TimeInterval = 0.01
     private static let admittedCallbackWaitTimeout: TimeInterval = 0.3
     private static let admittedCallbackPollInterval: TimeInterval = 0.001
-    static let defaultDeliveryInterval: DispatchTimeInterval = .milliseconds(10)
+    /// A pass hands over every slice in the ring. At 10 ms a pass mostly found a single
+    /// 512-frame slice, so the delivery queue woke about 100 times a second.
+    static let defaultDeliveryInterval: DispatchTimeInterval = .milliseconds(33)
+    /// Passes run this often until the first slice arrives, so the longer interval does not
+    /// hold back a capture's first audio.
+    static let defaultFirstSliceDeliveryInterval: DispatchTimeInterval = .milliseconds(10)
 
     /// Owns everything the realtime callback touches (a C render state with preallocated
     /// render buffers and an SPSC ring) plus the consumer that hands slices to `onBuffer`
@@ -2998,6 +3003,8 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
         private var deliveryTimer: DispatchSourceTimer?
 
         // Consumer-only state, touched exclusively on the delivery queue.
+        /// Set before the timer starts. The timer switches to it once the first slice arrived.
+        private var intervalAfterFirstSlice: DispatchTimeInterval?
         private var isDelivering = false
         private var didFinishDelivery = false
         private var unreportedDroppedFrames: UInt64 = 0
@@ -3072,15 +3079,31 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
             }
         }
 
-        func startDelivery(interval: DispatchTimeInterval) {
+        func startDelivery(firstSliceInterval: DispatchTimeInterval, interval: DispatchTimeInterval) {
             deliveryLock.withLock {
                 guard deliveryPhase == .idle else { return }
                 let timer = DispatchSource.makeTimerSource(queue: deliveryQueue)
-                timer.schedule(deadline: .now() + interval, repeating: interval, leeway: Self.deliveryTimerLeeway)
+                timer.schedule(
+                    deadline: .now() + firstSliceInterval,
+                    repeating: firstSliceInterval,
+                    leeway: Self.deliveryTimerLeeway
+                )
                 timer.setEventHandler { [self] in
+                    if let interval = intervalAfterFirstSlice,
+                       CoreAudioHALInputRenderStatePeekSliceFrameCount(realtimeState) > 0 {
+                        intervalAfterFirstSlice = nil
+                        deliveryLock.withLock {
+                            deliveryTimer?.schedule(
+                                deadline: .now() + interval,
+                                repeating: interval,
+                                leeway: Self.deliveryTimerLeeway
+                            )
+                        }
+                    }
                     deliverAvailableSlices(isFinal: false)
                 }
                 deliveryTimer = timer
+                intervalAfterFirstSlice = interval
                 deliveryPhase = .running
                 timer.resume()
             }
@@ -3347,6 +3370,7 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
     private let format: AVAudioFormat
     private let label: String
     private let deliveryInterval: DispatchTimeInterval
+    private let firstSliceDeliveryInterval: DispatchTimeInterval
     private let startLock = NSLock()
     private var didStart = false
 
@@ -3361,6 +3385,7 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
         startsImmediately: Bool = true,
         deliveryQueue: DispatchQueue? = nil,
         deliveryInterval: DispatchTimeInterval = CoreAudioHALInputCaptureSession.defaultDeliveryInterval,
+        firstSliceDeliveryInterval: DispatchTimeInterval = CoreAudioHALInputCaptureSession.defaultFirstSliceDeliveryInterval,
         onBuffer: @escaping (AVAudioPCMBuffer) -> Void
     ) throws {
         let audioUnit: AudioUnit
@@ -3430,6 +3455,7 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
         self.format = format
         self.label = label
         self.deliveryInterval = deliveryInterval
+        self.firstSliceDeliveryInterval = firstSliceDeliveryInterval
 
         do {
             let disabled: UInt32 = 0
@@ -3488,7 +3514,7 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
                     status: -1
                 )
             }
-            renderState.startDelivery(interval: deliveryInterval)
+            renderState.startDelivery(firstSliceInterval: firstSliceDeliveryInterval, interval: deliveryInterval)
             try callbackLifetime.operations.start(callbackLifetime.audioUnit, label: label)
             AudioInputCaptureDiagnosticsStore.clear()
             deviceHelperLogger.info(
@@ -3612,20 +3638,27 @@ enum AudioInputBufferNormalizer {
         }
 
         monoBuffer.frameLength = buffer.frameLength
+        // Read once: `buffer.format` per frame cost two Objective-C messages for every
+        // sample of every capture slice.
+        let isInterleaved = buffer.format.isInterleaved
         let selectedChannel = strongestChannelIndex(
             sourceChannels: sourceChannels,
             frameCount: frameCount,
             channelCount: channelCount,
-            isInterleaved: buffer.format.isInterleaved
+            isInterleaved: isInterleaved
         )
 
+        guard isInterleaved else {
+            monoChannel.update(from: sourceChannels[selectedChannel], count: frameCount)
+            return monoBuffer
+        }
         for frameIndex in 0..<frameCount {
             monoChannel[frameIndex] = sample(
                 sourceChannels: sourceChannels,
                 frameIndex: frameIndex,
                 channelIndex: selectedChannel,
                 channelCount: channelCount,
-                isInterleaved: buffer.format.isInterleaved
+                isInterleaved: true
             )
         }
         return monoBuffer

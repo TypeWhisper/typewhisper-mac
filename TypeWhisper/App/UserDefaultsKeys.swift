@@ -126,6 +126,11 @@ enum UserDefaultsKeys {
     static let targetAppCorrectionLearningLatestAttempt = "targetAppCorrectionLearningLatestAttempt"
     static let targetAppCorrectionLearningRequiredObservations = "targetAppCorrectionLearningRequiredObservations"
     static let targetAppCorrectionLearningPendingObservations = "targetAppCorrectionLearningPendingObservations"
+    /// Contacts import (machine-local; intentionally not synced/exported).
+    static let contactsDictionaryUpdateAtLaunch = "contactsDictionaryUpdateAtLaunch"
+    static let contactsDictionaryIncludeCompanies = "contactsDictionaryIncludeCompanies"
+    /// SHA-256 digests of the sync IDs of the names last read from Contacts, never the names.
+    static let contactsDictionarySeenNameDigests = "contactsDictionarySeenNameDigests"
 
     // MARK: - Calendar Meeting Automation (machine-local; intentionally not synced/exported)
     static let calendarMeetingStartMode = "calendarMeetingStartMode"

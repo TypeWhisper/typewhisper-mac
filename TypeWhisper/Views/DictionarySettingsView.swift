@@ -64,6 +64,8 @@ private func dictionaryEntryAccessibilitySummary(_ row: DictionaryEntryRow, incl
     }
     if row.source == .autoLearned {
         parts.append(String(localized: "Auto-learned"))
+    } else if row.source == .contacts {
+        parts.append(String(localized: "From Contacts"))
     }
     return parts.joined(separator: ", ")
 }
@@ -77,6 +79,7 @@ struct DictionarySettingsView: View {
     @State private var expandedCorrectionGroups = Set<String>()
     @State private var isTrainingPresented = false
     @State private var isAppImportPresented = false
+    @State private var isContactsImportPresented = false
 
     init() {
         _termPackRegistryService = ObservedObject(wrappedValue: TermPackRegistryService.shared)
@@ -136,6 +139,12 @@ struct DictionarySettingsView: View {
         }
         .sheet(isPresented: $isAppImportPresented) {
             AppVocabularyImportSheet(destination: .dictionary)
+        }
+        .sheet(isPresented: $isContactsImportPresented) {
+            ContactsDictionaryImportSheet(
+                service: ServiceContainer.shared.contactsDictionaryImportService,
+                dictionaryViewModel: viewModel
+            )
         }
         .sheet(isPresented: $isTrainingPresented, onDismiss: {
             Task { await trainingService.cancel() }
@@ -333,6 +342,10 @@ struct DictionarySettingsView: View {
 
             Button(String(localized: "Import from Another App...")) {
                 isAppImportPresented = true
+            }
+
+            Button(String(localized: "Import from Contacts...")) {
+                isContactsImportPresented = true
             }
 
             Divider()
@@ -1685,6 +1698,8 @@ private struct DictionaryCardView: View {
 
             if row.source == .autoLearned {
                 DictionarySourceBadge()
+            } else if row.source == .contacts {
+                DictionaryContactsBadge()
             }
 
             Spacer()
@@ -1951,6 +1966,19 @@ private struct DictionarySourceBadge: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background(Color.yellow.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+private struct DictionaryContactsBadge: View {
+    var body: some View {
+        Label(String(localized: "From Contacts"), systemImage: "person.crop.circle")
+            .font(.caption2)
+            .lineLimit(1)
+            .foregroundStyle(Color.teal)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(Color.teal.opacity(0.12))
             .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }

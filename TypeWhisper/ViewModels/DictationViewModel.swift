@@ -6277,6 +6277,14 @@ enum DictationInsertionTextFormatter {
         let nextCharacter: Character?
         let previousNonWhitespaceCharacter: Character?
         let nextNonWhitespaceCharacter: Character?
+        /// A line break sits between the previous text and the cursor, so the
+        /// dictation starts a new line or paragraph rather than continuing a
+        /// sentence.
+        let lineBreakBeforeInsertion: Bool
+        /// A line break sits between the cursor and the following text, so
+        /// that text belongs to another line and says nothing about whether
+        /// the dictation ends mid-sentence.
+        let lineBreakAfterInsertion: Bool
     }
 
     private static func insertionBoundaries(
@@ -6287,7 +6295,9 @@ enum DictationInsertionTextFormatter {
                 previousCharacter: context.previousCharacter,
                 nextCharacter: context.nextCharacter,
                 previousNonWhitespaceCharacter: nonWhitespaceCharacter(context.previousCharacter),
-                nextNonWhitespaceCharacter: nonWhitespaceCharacter(context.nextCharacter)
+                nextNonWhitespaceCharacter: nonWhitespaceCharacter(context.nextCharacter),
+                lineBreakBeforeInsertion: context.previousCharacter?.isNewline ?? false,
+                lineBreakAfterInsertion: context.nextCharacter?.isNewline ?? false
             )
         }
 
@@ -6298,49 +6308,62 @@ enum DictationInsertionTextFormatter {
             ? context.value[selectedRange.upperBound]
             : nil
 
+        let previous = previousNonWhitespaceCharacter(
+            before: selectedRange.lowerBound,
+            in: context.value
+        )
+        let next = nextNonWhitespaceCharacter(
+            after: selectedRange.upperBound,
+            in: context.value
+        )
+
         return InsertionBoundaries(
             previousCharacter: previousCharacter,
             nextCharacter: nextCharacter,
-            previousNonWhitespaceCharacter: previousNonWhitespaceCharacter(
-                before: selectedRange.lowerBound,
-                in: context.value
-            ),
-            nextNonWhitespaceCharacter: nextNonWhitespaceCharacter(
-                after: selectedRange.upperBound,
-                in: context.value
-            )
+            previousNonWhitespaceCharacter: previous.character,
+            nextNonWhitespaceCharacter: next.character,
+            lineBreakBeforeInsertion: previous.crossedLineBreak,
+            lineBreakAfterInsertion: next.crossedLineBreak
         )
     }
 
+    /// Walks back over whitespace from `index` and also reports whether a line
+    /// break was skipped on the way.
     private static func previousNonWhitespaceCharacter(
         before index: String.Index,
         in value: String
-    ) -> Character? {
+    ) -> (character: Character?, crossedLineBreak: Bool) {
         var currentIndex = index
+        var crossedLineBreak = false
         while currentIndex > value.startIndex {
             let previousIndex = value.index(before: currentIndex)
             let character = value[previousIndex]
             if !isWhitespace(character) {
-                return character
+                return (character, crossedLineBreak)
             }
+            crossedLineBreak = crossedLineBreak || character.isNewline
             currentIndex = previousIndex
         }
-        return nil
+        return (nil, crossedLineBreak)
     }
 
+    /// Walks forward over whitespace from `index` and also reports whether a
+    /// line break was skipped on the way.
     private static func nextNonWhitespaceCharacter(
         after index: String.Index,
         in value: String
-    ) -> Character? {
+    ) -> (character: Character?, crossedLineBreak: Bool) {
         var currentIndex = index
+        var crossedLineBreak = false
         while currentIndex < value.endIndex {
             let character = value[currentIndex]
             if !isWhitespace(character) {
-                return character
+                return (character, crossedLineBreak)
             }
+            crossedLineBreak = crossedLineBreak || character.isNewline
             currentIndex = value.index(after: currentIndex)
         }
-        return nil
+        return (nil, crossedLineBreak)
     }
 
     private static func nonWhitespaceCharacter(_ character: Character?) -> Character? {
@@ -6348,15 +6371,20 @@ enum DictationInsertionTextFormatter {
         return character
     }
 
+    /// A word directly before the cursor on the same line. A word on an
+    /// earlier line does not count: after a line break the dictation starts a
+    /// new line or paragraph, as below a greeting line.
     private static func isHighConfidenceMidSentenceInsertion(
         _ boundaries: InsertionBoundaries
     ) -> Bool {
-        guard let previous = boundaries.previousNonWhitespaceCharacter else { return false }
+        guard !boundaries.lineBreakBeforeInsertion,
+              let previous = boundaries.previousNonWhitespaceCharacter else { return false }
         return isWordLike(previous)
     }
 
     private static func shouldStripFinalPeriod(_ boundaries: InsertionBoundaries) -> Bool {
         guard isHighConfidenceMidSentenceInsertion(boundaries),
+              !boundaries.lineBreakAfterInsertion,
               let next = boundaries.nextNonWhitespaceCharacter else {
             return false
         }

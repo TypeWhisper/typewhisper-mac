@@ -76,6 +76,8 @@ final class ServiceContainer: ObservableObject {
     let dictionaryService: DictionaryService
     let dictionaryTrainingService: DictionaryTrainingService
     let targetAppCorrectionLearningService: TargetAppCorrectionLearningService
+    /// Made on first use, so a launch without the contacts update builds nothing.
+    lazy var contactsDictionaryImportService = ContactsDictionaryImportService(dictionaryService: dictionaryService)
     let snippetService: SnippetService
     let userDataSyncStore: TypeWhisperUserDataSyncStore
     let cloudFolderSyncController: CloudFolderSyncController
@@ -824,6 +826,12 @@ final class ServiceContainer: ObservableObject {
         await licenseService.validateSupporterIfNeeded()
         await supporterDiscordService.refreshStatusIfNeeded()
         #endif
+
+        if ContactsDictionaryImportService.isUpdateAtLaunchEnabled() {
+            Task(priority: .utility) { [contactsDictionaryImportService] in
+                await contactsDictionaryImportService.updateAtLaunch()
+            }
+        }
 
         // Auto-start watch folder if configured
         if UserDefaults.standard.bool(forKey: UserDefaultsKeys.watchFolderAutoStart),

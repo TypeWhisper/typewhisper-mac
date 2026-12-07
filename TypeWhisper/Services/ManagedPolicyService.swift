@@ -8,6 +8,13 @@ private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "typewhis
 protocol ManagedPolicySource: Sendable {
     /// Reads all managed values. Failures are reported in the result, not thrown.
     func read() -> ManagedPolicyRawReading
+    /// Reads for the periodic fallback refresh, which may reuse an earlier scan for forced keys
+    /// outside the catalog. The default reads everything.
+    func readForFallbackRefresh() -> ManagedPolicyRawReading
+}
+
+extension ManagedPolicySource {
+    func readForFallbackRefresh() -> ManagedPolicyRawReading { read() }
 }
 
 /// A source without managed values, used by test hosts so a profile installed for the development
@@ -24,12 +31,21 @@ struct EmptyManagedPolicySource: ManagedPolicySource {
 /// user-writable and therefore reported as unmanaged instead of being applied.
 struct ManagedPreferencesPolicySource: ManagedPolicySource {
     let applicationID: String
+    private let unknownKeyScan = ManagedUnknownKeyScan()
 
     init(applicationID: String = AppConstants.managedPreferencesDomain) {
         self.applicationID = applicationID
     }
 
     func read() -> ManagedPolicyRawReading {
+        read(reusingUnknownKeyScan: false)
+    }
+
+    func readForFallbackRefresh() -> ManagedPolicyRawReading {
+        read(reusingUnknownKeyScan: true)
+    }
+
+    private func read(reusingUnknownKeyScan: Bool) -> ManagedPolicyRawReading {
         let domain = applicationID as CFString
         CFPreferencesAppSynchronize(domain)
 
@@ -49,12 +65,21 @@ struct ManagedPreferencesPolicySource: ManagedPolicySource {
         // Forced keys outside the catalog are reported so misspelled keys do not fail silently.
         // There is no API that lists forced keys, so check every key visible to the app and skip
         // keys an administrator forced for all applications.
-        for key in Self.visibleKeys(applicationID: applicationID) where !supportedKeys.contains(key) {
-            guard CFPreferencesAppValueIsForced(key as CFString, domain),
-                  !CFPreferencesAppValueIsForced(key as CFString, kCFPreferencesAnyApplication),
-                  let value = CFPreferencesCopyAppValue(key as CFString, domain) else { continue }
-            forcedValues[key] = ManagedPolicyRawValue(propertyList: value)
+        let unknownKeys = Set(Self.visibleKeys(applicationID: applicationID)).subtracting(supportedKeys)
+        let unknownForcedValues = unknownKeyScan.forcedValues(
+            visibleKeys: unknownKeys,
+            reusingLastScan: reusingUnknownKeyScan
+        ) { keys in
+            var values: [String: ManagedPolicyRawValue] = [:]
+            for key in keys {
+                guard CFPreferencesAppValueIsForced(key as CFString, domain),
+                      !CFPreferencesAppValueIsForced(key as CFString, kCFPreferencesAnyApplication),
+                      let value = CFPreferencesCopyAppValue(key as CFString, domain) else { continue }
+                values[key] = ManagedPolicyRawValue(propertyList: value)
+            }
+            return values
         }
+        forcedValues.merge(unknownForcedValues) { catalogValue, _ in catalogValue }
 
         return ManagedPolicyRawReading(forcedValues: forcedValues, unmanagedKeys: unmanagedKeys)
     }
@@ -64,6 +89,32 @@ struct ManagedPreferencesPolicySource: ManagedPolicySource {
             return UserDefaults.standard.dictionaryRepresentation().keys
         }
         return (UserDefaults(suiteName: applicationID)?.dictionaryRepresentation() ?? [:]).keys
+    }
+}
+
+/// The last scan for forced keys outside the catalog. The scan checks every key visible to the app,
+/// about 17 million instructions for a domain with 350 keys, which the 30 second fallback refresh
+/// repeated while the app was idle. That refresh reuses the scan while the visible keys stay the
+/// same; a profile that forces a new key also makes it visible.
+final class ManagedUnknownKeyScan: Sendable {
+    private struct Scan: Sendable {
+        let visibleKeys: Set<String>
+        let forcedValues: [String: ManagedPolicyRawValue]
+    }
+
+    private let lastScan = OSAllocatedUnfairLock<Scan?>(initialState: nil)
+
+    func forcedValues(
+        visibleKeys: Set<String>,
+        reusingLastScan: Bool,
+        scan: (Set<String>) -> [String: ManagedPolicyRawValue]
+    ) -> [String: ManagedPolicyRawValue] {
+        if reusingLastScan, let last = lastScan.withLock({ $0 }), last.visibleKeys == visibleKeys {
+            return last.forcedValues
+        }
+        let forcedValues = scan(visibleKeys)
+        lastScan.withLock { $0 = Scan(visibleKeys: visibleKeys, forcedValues: forcedValues) }
+        return forcedValues
     }
 }
 
@@ -108,8 +159,13 @@ final class ManagedPolicyService: ObservableObject {
     /// Reads the source now and publishes the result when it differs from the current snapshot.
     @discardableResult
     func refresh() -> ManagedPolicySnapshot {
+        publish(source.read())
+    }
+
+    @discardableResult
+    private func publish(_ reading: ManagedPolicyRawReading) -> ManagedPolicySnapshot {
         let previous = current
-        var candidate = ManagedPolicyValidator.validate(source.read(), revision: previous.revision + 1, readAt: now())
+        var candidate = ManagedPolicyValidator.validate(reading, revision: previous.revision + 1, readAt: now())
         if candidate.status == .unreadable {
             candidate = candidate.retainingValues(from: previous)
         }
@@ -149,7 +205,7 @@ final class ManagedPolicyService: ObservableObject {
         fallbackRefreshTask = Task { [weak self] in
             for await _ in ticks {
                 guard !Task.isCancelled, let self else { return }
-                self.refresh()
+                self.publish(self.source.readForFallbackRefresh())
             }
         }
     }

@@ -448,6 +448,18 @@ enum NumberWordNormalizer {
     }
 
     private static func tokenKind(for character: Character) -> TokenKind {
+        // Same answer as the set lookups below, without hashing the character.
+        if let ascii = character.asciiValue {
+            switch ascii {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                return .digit
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"):
+                return .word
+            default:
+                return .other
+            }
+        }
+
         if cjkNumberCharacters.contains(character) {
             return .cjkNumber
         }

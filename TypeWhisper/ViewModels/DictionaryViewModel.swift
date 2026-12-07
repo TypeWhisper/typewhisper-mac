@@ -331,6 +331,11 @@ class DictionaryViewModel: ObservableObject {
         return entriesForSelectedFilter.filter { visibleIDs.contains($0.id) }
     }
 
+    /// Terms that came from Contacts, imported on this Mac or a synced device.
+    var importedContactNameCount: Int {
+        entries.reduce(0) { $0 + ($1.type == .term && $1.source == .contacts ? 1 : 0) }
+    }
+
     var hasActiveSearch: Bool {
         !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
