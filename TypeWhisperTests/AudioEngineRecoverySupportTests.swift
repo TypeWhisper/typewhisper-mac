@@ -100,6 +100,40 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         cancellable.cancel()
     }
 
+    @MainActor
+    func testInputOnlyDeliveryPassPublishesTheLevelOfItsLastSliceOnce() async throws {
+        let service = AudioRecordingService()
+        let recorder = AudioLevelUpdateRecorder()
+        let firstPass = expectation(description: "level of the first pass")
+        let secondPass = expectation(description: "level of the second pass")
+
+        let cancellable = service.$audioLevel
+            .dropFirst()
+            .sink { level in
+                recorder.append(level)
+                if recorder.count == 1 { firstPass.fulfill() }
+                if recorder.count == 2 { secondPass.fulfill() }
+            }
+
+        service.testingProcessInputOnlyDeliveryPass([
+            Array(repeating: 0.10 as Float, count: 160),
+            Array(repeating: 0.20 as Float, count: 160),
+            Array(repeating: 0.25 as Float, count: 160)
+        ])
+        await fulfillment(of: [firstPass], timeout: 1.0)
+        XCTAssertEqual(recorder.last ?? -1, AudioLevelMeter.normalizedLevel(rms: 0.25), accuracy: 0.0001)
+
+        // A pass right after the first one publishes its own level as well.
+        service.testingProcessInputOnlyDeliveryPass([Array(repeating: 0.05 as Float, count: 160)])
+        await fulfillment(of: [secondPass], timeout: 1.0)
+        XCTAssertEqual(recorder.last ?? -1, AudioLevelMeter.normalizedLevel(rms: 0.05), accuracy: 0.0001)
+
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(recorder.count, 2)
+
+        cancellable.cancel()
+    }
+
     func testAudioInputSignalRejectsZeroFilledBluetoothTapBuffer() throws {
         let buffer = try makeMonoBuffer(samples: [0, 0, 0, 0])
 
@@ -5216,6 +5250,46 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [disposed], timeout: 1.0)
     }
 
+    func testSessionDeliversAtTheFirstSliceIntervalUntilTheFirstSliceArrives() throws {
+        let operations = FakeCoreAudioHALInputOperations()
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let delivered = DeliveredInputSlices()
+        let firstSliceDelivered = expectation(description: "first slice delivered by the timer")
+        let session = try CoreAudioHALInputCaptureSession(
+            deviceID: AudioDeviceID(930),
+            format: format,
+            bufferSize: 128,
+            label: "test-hal-first-slice",
+            operations: operations,
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .milliseconds(10)
+        ) { buffer in
+            delivered.record(buffer)
+            if delivered.slices.count == 1 { firstSliceDelivered.fulfill() }
+        }
+
+        // Passes that find no slice keep the short interval.
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+        wait(for: [firstSliceDelivered], timeout: 1.0)
+
+        // After the first slice the next pass is a delivery interval away.
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(delivered.slices.count, 1)
+
+        let disposed = expectation(description: "session finalizes")
+        operations.disposeHook = { disposed.fulfill() }
+        session.stop()
+        XCTAssertEqual(delivered.slices.count, 2)
+        wait(for: [disposed], timeout: 2.0)
+    }
+
     func testSessionConfiguresInputOnlyHALUnitAndPullsInputFromRenderCallback() throws {
         let operations = FakeCoreAudioHALInputOperations()
         let format = try XCTUnwrap(AVAudioFormat(
@@ -5508,7 +5582,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 128,
             label: "test-hal-in-flight",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5701,7 +5776,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 128,
             label: "test-hal-tail",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5744,7 +5820,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 32,
             label: "test-hal-backlog",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5795,7 +5872,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-stereo",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             XCTAssertEqual(buffer.format, format)
             delivered.record(buffer)
@@ -5837,7 +5915,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-oversized",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5873,7 +5952,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-large-slice",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5906,7 +5986,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-render-failure",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -6303,6 +6384,77 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
 
         let micFile = try AVAudioFile(forReading: micURL)
         XCTAssertEqual(micFile.length, AVAudioFramePosition(frameCounts.reduce(0) { $0 + Int($1) }))
+    }
+
+    func testInputOnlyMicrophonePublishesTheLevelOfEachDeliveryPassOnce() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = HALBackedAudioInputCaptureFactory(format: format)
+        let recordingsDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioRecorderServiceInputOnlyCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: recordingsDirectory)
+        }
+        let service = AudioRecorderService(
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            inputCaptureFactory: factory
+        )
+        service.recordingsDirectoryOverride = recordingsDirectory
+        service.hasMicrophonePermissionOverride = true
+
+        _ = try await service.startRecording(
+            micEnabled: true,
+            systemAudioEnabled: false,
+            format: .wav,
+            microphoneSelection: ResolvedRecordingInputSelection(
+                deviceUID: "usb-mic",
+                deviceID: AudioDeviceID(950),
+                deviceName: "USB Mic",
+                usesBluetoothTransport: false
+            )
+        )
+        let levels = AudioLevelUpdateRecorder()
+        let firstPass = expectation(description: "level of the first pass")
+        let secondPass = expectation(description: "level of the second pass")
+        let cancellable = service.$micLevel
+            .filter { $0 > 0 }
+            .sink { level in
+                levels.append(level)
+                if levels.count == 1 { firstPass.fulfill() }
+                if levels.count == 2 { secondPass.fulfill() }
+            }
+        let amplitude = OSAllocatedUnfairLock<Float>(initialState: 0)
+        factory.operations.renderDataHook = { buffers, frameCount in
+            let value = amplitude.withLock { $0 }
+            fillRenderedChannels(buffers, with: [[Float](repeating: value, count: Int(frameCount))])
+        }
+
+        for value: Float in [0.02, 0.04, 0.06] {
+            amplitude.withLock { $0 = value }
+            XCTAssertEqual(factory.operations.invokeStoredCallback(frameCount: 480), noErr)
+        }
+        factory.deliverPendingBuffers()
+        await fulfillment(of: [firstPass], timeout: 1.0)
+        XCTAssertEqual(levels.last ?? -1, 0.3, accuracy: 0.0001)
+
+        amplitude.withLock { $0 = 0.08 }
+        XCTAssertEqual(factory.operations.invokeStoredCallback(frameCount: 480), noErr)
+        factory.deliverPendingBuffers()
+        await fulfillment(of: [secondPass], timeout: 1.0)
+        XCTAssertEqual(levels.last ?? -1, 0.4, accuracy: 0.0001)
+
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(levels.count, 2)
+        cancellable.cancel()
+
+        let stopped = await service.stopCapture()
+        if let micURL = stopped.micTempURL {
+            try? FileManager.default.removeItem(at: micURL)
+        }
     }
 
     /// #1863: a microphone that stops delivering is restarted, and the time it delivered nothing
@@ -7883,6 +8035,11 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
     var sessionCount: Int { lock.withLock { sessions.count } }
     var deviceIDs: [AudioDeviceID] { lock.withLock { sessionDeviceIDs } }
 
+    /// One delivery pass of the newest session, as its timer would run it.
+    func deliverPendingBuffers() {
+        lock.withLock { sessions.last }?.testingDeliverPendingBuffers()
+    }
+
     init(format: AVAudioFormat) {
         self.format = format
     }
@@ -7944,6 +8101,7 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
             startsImmediately: startsImmediately,
             deliveryQueue: deliveryQueue,
             deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600),
             onBuffer: onBuffer
         )
         lock.withLock {
