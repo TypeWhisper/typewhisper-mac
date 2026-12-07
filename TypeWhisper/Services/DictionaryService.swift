@@ -1057,21 +1057,32 @@ final class DictionaryService: ObservableObject {
     private struct CorrectionTarget {
         let text: String
         private let searchText: NSString
+        /// `Locale.current`, bridged once per text: bridging it for every rule took longer
+        /// than searching a dictation for the rule.
+        private let currentLocale: CFLocale
 
         init(_ text: String) {
             self.text = text
             searchText = NSString(string: text)
+            currentLocale = Locale.current as NSLocale as CFLocale
         }
 
         /// The same search the replacement starts with, so a miss means it would
-        /// return the text unchanged.
-        func contains(_ original: String, options: String.CompareOptions, locale: Locale?) -> Bool {
-            searchText.range(
-                of: original,
-                options: options,
-                range: NSRange(location: 0, length: searchText.length),
-                locale: locale
-            ).location != NSNotFound
+        /// return the text unchanged. This is what `NSString.range(of:options:range:locale:)`
+        /// runs; without `.literal` it compares non-literally.
+        func contains(_ original: String, caseSensitive: Bool, usesCurrentLocale: Bool) -> Bool {
+            var flags: CFStringCompareFlags = .compareNonliteral
+            if !caseSensitive {
+                flags.insert(.compareCaseInsensitive)
+            }
+            return CFStringFindWithOptionsAndLocale(
+                searchText,
+                original as CFString,
+                CFRange(location: 0, length: searchText.length),
+                flags,
+                usesCurrentLocale ? currentLocale : nil,
+                nil
+            )
         }
     }
 
@@ -1118,7 +1129,7 @@ final class DictionaryService: ObservableObject {
         case .boundary:
             let original = correction.original
             let caseSensitive = correction.caseSensitive
-            guard target.contains(original, options: caseSensitive ? [] : [.caseInsensitive], locale: .current) else {
+            guard target.contains(original, caseSensitive: caseSensitive, usesCurrentLocale: true) else {
                 return (text, false)
             }
             return (replacingBoundaryMatches(
@@ -1129,7 +1140,11 @@ final class DictionaryService: ObservableObject {
             ), true)
         case .substring:
             let options: String.CompareOptions = correction.caseSensitive ? [] : [.caseInsensitive]
-            guard target.contains(correction.original, options: options, locale: nil) else { return (text, false) }
+            guard target.contains(
+                correction.original,
+                caseSensitive: correction.caseSensitive,
+                usesCurrentLocale: false
+            ) else { return (text, false) }
             let contexts = Self.reexpansionContexts(of: correction.original, in: replacement, options: options, locale: nil)
             guard !contexts.isEmpty else {
                 if correction.caseSensitive {
