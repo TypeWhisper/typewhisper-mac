@@ -224,8 +224,8 @@ struct IndicatorPresentationData {
     let source: IndicatorPresentationState.Source
     let state: DictationViewModel.State
     let recordingDuration: TimeInterval
-    /// Only the recording dot and the Recorder's Stop button observe the level;
-    /// the waveform reads it for every frame.
+    /// Only the recording dot observes the level. The waveform reads it for every
+    /// frame, and the glow of the Recorder's Stop button follows it in Core Animation.
     let levelMeter: IndicatorLevelMeter
     let partialText: String
     let activeRuleName: String?
@@ -370,8 +370,8 @@ struct IndicatorPresentationData {
 
 /// The input level an indicator shows. Sources publish the level here instead of
 /// on their view models, so a level update at about 30 Hz re-renders the recording
-/// dot instead of every view that observes the dictation state. The waveform reads
-/// it without observing.
+/// dot instead of every view that observes the dictation state. The waveform and
+/// the Stop button glow follow it outside SwiftUI.
 final class IndicatorLevelMeter: ObservableObject {
     @Published private(set) var level: Float = 0
 
