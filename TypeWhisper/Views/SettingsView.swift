@@ -1382,9 +1382,9 @@ struct RecordingSettingsView: View {
                         AudioWaveformView(
                             audioLevel: audioDevice.previewAudioLevel,
                             isSetup: false,
-                            compact: true
+                            compact: true,
+                            color: .green
                         )
-                        .foregroundStyle(.green)
                     }
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .ignore)

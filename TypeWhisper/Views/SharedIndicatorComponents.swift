@@ -540,18 +540,20 @@ struct IndicatorDot: View {
     }
 }
 
-/// The waveform of an indicator, fed from the source's level meter.
+/// The waveform of an indicator, fed from the source's level meter. The bars
+/// read the level for every frame, so level updates do not update this view.
 private struct IndicatorWaveform: View {
-    @ObservedObject var meter: IndicatorLevelMeter
+    let meter: IndicatorLevelMeter
     let isPreparingMicrophone: Bool
     let recordingDuration: TimeInterval
 
     var body: some View {
-        AudioWaveformView(
-            audioLevel: meter.level,
-            isSetup: isPreparingMicrophone || (recordingDuration < 0.5 && meter.level < 0.05),
-            compact: true
-        )
+        let isPreparingMicrophone = isPreparingMicrophone
+        let isStarting = recordingDuration < 0.5
+        AudioWaveformView(compact: true) { [meter] in
+            let level = meter.level
+            return (level, isPreparingMicrophone || (isStarting && level < 0.05))
+        }
     }
 }
 
