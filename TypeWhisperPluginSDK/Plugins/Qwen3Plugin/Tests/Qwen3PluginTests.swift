@@ -206,6 +206,31 @@ final class Qwen3PluginTests: XCTestCase {
         )
     }
 
+    func testChunkTranscriberTakesTheLanguageOfALoopedFallbackItKeeps() throws {
+        // Both runs loop; the less repetitive Portuguese fallback wins, so its language must too.
+        let englishLoop = Array(repeating: "check", count: 16).joined(separator: " ")
+        let portugueseLoop = "Quantos arquivos faltam? " + Array(repeating: "um dois", count: 8).joined(separator: " ")
+        XCTAssertTrue(QwenTranscriptGuard.isLikelyLooped(englishLoop))
+        XCTAssertTrue(QwenTranscriptGuard.isLikelyLooped(portugueseLoop))
+
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [10] },
+            generatePrimary: { _ in
+                QwenChunkGeneration(text: englishLoop, language: "English", generatedTokenCount: 20)
+            },
+            generateFallback: { _ in
+                QwenChunkGeneration(text: portugueseLoop, language: "Portuguese", generatedTokenCount: 20)
+            }
+        )
+
+        XCTAssertEqual(result.text, portugueseLoop)
+        XCTAssertEqual(result.language, "Portuguese")
+        XCTAssertEqual(result.finalLanguage, "Portuguese")
+    }
+
     func testSpeechActivityCountsOnlyFramesAboveTheNoiseFloor() {
         let sampleRate = 16_000
         var samples: [Float] = []

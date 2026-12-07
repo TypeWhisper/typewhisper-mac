@@ -1056,14 +1056,19 @@ enum QwenChunkTranscriber {
             } else if fallback.reachedTokenLimit || fallback.transcript.text.isEmpty {
                 throw QwenChunkTranscriptionError.incomplete
             } else if QwenTranscriptGuard.isLikelyLooped(fallback.transcript.text) {
-                chunkTexts.append(
-                    QwenTranscriptGuard.preferredTranscript(
-                        primary: primary.text,
-                        fallback: fallback.transcript.text
-                    )
+                let preferred = QwenTranscriptGuard.preferredTranscript(
+                    primary: primary.text,
+                    fallback: fallback.transcript.text
                 )
-                chunkLanguages.append(primary.language ?? fallback.transcript.language)
-                chunkFinalLanguages.append(primary.language ?? fallback.transcript.finalLanguage)
+                // The languages follow the text that was kept.
+                let keptPrimary = preferred == primary.text
+                chunkTexts.append(preferred)
+                chunkLanguages.append(
+                    keptPrimary ? primary.language ?? fallback.transcript.language : fallback.transcript.language
+                )
+                chunkFinalLanguages.append(
+                    keptPrimary ? primary.language ?? fallback.transcript.finalLanguage : fallback.transcript.finalLanguage
+                )
             } else {
                 chunkTexts.append(fallback.transcript.text)
                 chunkLanguages.append(fallback.transcript.language)
