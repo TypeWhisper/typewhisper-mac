@@ -522,6 +522,7 @@ final class ManagedPolicyServiceTests: XCTestCase {
         await fulfillment(of: [reads], timeout: 5)
 
         XCTAssertEqual(source.readCount, 4)
+        XCTAssertEqual(source.fallbackReadCount, 0)
     }
 
     func testFallbackTickRereadsWithoutNotifications() async {
@@ -540,6 +541,8 @@ final class ManagedPolicyServiceTests: XCTestCase {
         await fulfillment(of: [published], timeout: 5)
 
         XCTAssertEqual(service.current.revision, 2)
+        XCTAssertEqual(source.readCount, 1)
+        XCTAssertEqual(source.fallbackReadCount, 1)
         service.stopMonitoring()
         subscription.cancel()
     }
@@ -600,6 +603,49 @@ final class ManagedPreferencesPolicySourceTests: XCTestCase {
         XCTAssertFalse(snapshot.isManaged)
         XCTAssertEqual(snapshot.issues.compactMap(\.key), ["AllowCloudTranscription", "Recommended"])
     }
+
+    func testFallbackReadReturnsTheFullReading() throws {
+        let suiteName = "TypeWhisperTests.ManagedPolicy.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(false, forKey: ManagedPolicyKeys.allowCloudTranscription)
+        let source = ManagedPreferencesPolicySource(applicationID: suiteName)
+
+        let full = source.read()
+        XCTAssertEqual(source.readForFallbackRefresh(), full)
+
+        defaults.set("stable", forKey: "updateChannel")
+        defaults.set("KEY", forKey: ManagedPolicyKeys.managedLicenseKey)
+        let changed = source.read()
+        XCTAssertEqual(source.readForFallbackRefresh(), changed)
+        XCTAssertEqual(changed.unmanagedKeys, ["AllowCloudTranscription", "ManagedLicenseKey"])
+    }
+}
+
+final class ManagedUnknownKeyScanTests: XCTestCase {
+    func testFallbackReusesTheScanUntilTheVisibleKeysChange() {
+        let cache = ManagedUnknownKeyScan()
+        var scans = 0
+        let scan: (Set<String>) -> [String: ManagedPolicyRawValue] = { keys in
+            scans += 1
+            return keys.contains("UpdateMod") ? ["UpdateMod": .integer(scans)] : [:]
+        }
+
+        XCTAssertEqual(cache.forcedValues(visibleKeys: ["a", "UpdateMod"], reusingLastScan: true, scan: scan), ["UpdateMod": .integer(1)])
+        XCTAssertEqual(scans, 1, "Without an earlier scan the fallback scans")
+
+        XCTAssertEqual(cache.forcedValues(visibleKeys: ["a", "UpdateMod"], reusingLastScan: true, scan: scan), ["UpdateMod": .integer(1)])
+        XCTAssertEqual(scans, 1, "Unchanged visible keys reuse the scan")
+
+        XCTAssertEqual(cache.forcedValues(visibleKeys: ["a"], reusingLastScan: true, scan: scan), [:])
+        XCTAssertEqual(scans, 2, "A removed key scans again")
+
+        XCTAssertEqual(cache.forcedValues(visibleKeys: ["a", "UpdateMod"], reusingLastScan: true, scan: scan), ["UpdateMod": .integer(3)])
+        XCTAssertEqual(scans, 3, "An added key scans again")
+
+        XCTAssertEqual(cache.forcedValues(visibleKeys: ["a", "UpdateMod"], reusingLastScan: false, scan: scan), ["UpdateMod": .integer(4)])
+        XCTAssertEqual(scans, 4, "A full read always scans")
+    }
 }
 
 final class ManagedPolicyDiagnosticsTests: XCTestCase {
@@ -659,6 +705,7 @@ private final class FakeManagedPolicySource: ManagedPolicySource, @unchecked Sen
     var reading: ManagedPolicyRawReading
     var onRead: (() -> Void)?
     private(set) var readCount = 0
+    private(set) var fallbackReadCount = 0
 
     init(_ reading: ManagedPolicyRawReading) {
         self.reading = reading
@@ -667,6 +714,11 @@ private final class FakeManagedPolicySource: ManagedPolicySource, @unchecked Sen
     func read() -> ManagedPolicyRawReading {
         readCount += 1
         onRead?()
+        return reading
+    }
+
+    func readForFallbackRefresh() -> ManagedPolicyRawReading {
+        fallbackReadCount += 1
         return reading
     }
 }
