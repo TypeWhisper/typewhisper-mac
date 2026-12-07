@@ -366,9 +366,11 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             )
 
             let resultLanguageName = transcript.language ?? languageName
+            // The last chunk's language decides which hesitation sounds can end the text, so an
+            // English chunk does not remove a Portuguese "Um." (one) at the end.
             let cleanedText = QwenTranscriptGuard.removingLikelyTrailingArtifact(
                 from: transcript.text,
-                languageName: resultLanguageName
+                languageName: transcript.finalLanguage ?? languageName
             )
             let detectedLanguage = Self.languageCode(forQwenLanguageName: resultLanguageName) ?? language
 
@@ -984,6 +986,8 @@ struct QwenChunkGeneration: Equatable {
 struct QwenChunkTranscript: Equatable {
     let text: String
     let language: String?
+    /// The language of the chunk that ends the text.
+    let finalLanguage: String?
 }
 
 enum QwenChunkTranscriptionError: LocalizedError, Equatable {
@@ -1006,6 +1010,7 @@ enum QwenChunkTranscriber {
     ) throws -> QwenChunkTranscript {
         var chunkTexts: [String] = []
         var chunkLanguages: [String?] = []
+        var chunkFinalLanguages: [String?] = []
 
         for chunk in primaryChunks {
             try Task.checkCancellation()
@@ -1019,6 +1024,7 @@ enum QwenChunkTranscriber {
             guard primaryReachedLimit || primaryLooped || primaryCutShort else {
                 chunkTexts.append(primary.text)
                 chunkLanguages.append(primary.language)
+                chunkFinalLanguages.append(primary.language)
                 continue
             }
 
@@ -1039,12 +1045,14 @@ enum QwenChunkTranscriber {
                     )
                 chunkTexts.append(recovered ? fallback.transcript.text : primary.text)
                 chunkLanguages.append(recovered ? fallback.transcript.language : primary.language)
+                chunkFinalLanguages.append(recovered ? fallback.transcript.finalLanguage : primary.language)
             } else if primaryReachedLimit {
                 guard !fallback.reachedTokenLimit, !fallback.transcript.text.isEmpty else {
                     throw QwenChunkTranscriptionError.incomplete
                 }
                 chunkTexts.append(fallback.transcript.text)
                 chunkLanguages.append(fallback.transcript.language)
+                chunkFinalLanguages.append(fallback.transcript.finalLanguage)
             } else if fallback.reachedTokenLimit || fallback.transcript.text.isEmpty {
                 throw QwenChunkTranscriptionError.incomplete
             } else if QwenTranscriptGuard.isLikelyLooped(fallback.transcript.text) {
@@ -1055,18 +1063,15 @@ enum QwenChunkTranscriber {
                     )
                 )
                 chunkLanguages.append(primary.language ?? fallback.transcript.language)
+                chunkFinalLanguages.append(primary.language ?? fallback.transcript.finalLanguage)
             } else {
                 chunkTexts.append(fallback.transcript.text)
                 chunkLanguages.append(fallback.transcript.language)
+                chunkFinalLanguages.append(fallback.transcript.finalLanguage)
             }
         }
 
-        return QwenChunkTranscript(
-            text: joinedTranscript(
-                QwenTranscriptGuard.droppingArtifactOnlyChunks(chunkTexts, languages: chunkLanguages)
-            ),
-            language: mergedLanguage(chunkLanguages)
-        )
+        return makeTranscript(texts: chunkTexts, languages: chunkLanguages, finalLanguages: chunkFinalLanguages)
     }
 
     private static func transcribeFallbackChunks<Chunk>(
@@ -1087,11 +1092,22 @@ enum QwenChunkTranscriber {
         }
 
         return (
-            QwenChunkTranscript(
-                text: joinedTranscript(QwenTranscriptGuard.droppingArtifactOnlyChunks(texts, languages: languages)),
-                language: mergedLanguage(languages)
-            ),
+            makeTranscript(texts: texts, languages: languages, finalLanguages: languages),
             reachedTokenLimit
+        )
+    }
+
+    private static func makeTranscript(
+        texts: [String],
+        languages: [String?],
+        finalLanguages: [String?]
+    ) -> QwenChunkTranscript {
+        let kept = QwenTranscriptGuard.chunkIndicesWithoutArtifacts(texts, languages: languages)
+        let finalIndex = kept.last { !texts[$0].isEmpty }
+        return QwenChunkTranscript(
+            text: joinedTranscript(kept.map { texts[$0] }),
+            language: mergedLanguage(languages),
+            finalLanguage: finalIndex.flatMap { finalLanguages[$0] }
         )
     }
 
@@ -1247,16 +1263,14 @@ enum QwenTranscriptGuard {
         return letterCount(in: fallback) >= max(primaryLetters * 2, primaryLetters + 10)
     }
 
-    /// Drops chunks that only hold a hesitation sound, such as the "Ah." Qwen3 ASR writes for
-    /// a short last chunk, as long as another chunk carries the dictation.
-    static func droppingArtifactOnlyChunks(_ texts: [String], languages: [String?]) -> [String] {
-        let kept = texts.indices
-            .filter { index in
-                let language = languages.indices.contains(index) ? languages[index] : nil
-                return !isArtifactOnly(texts[index], languageName: language)
-            }
-            .map { texts[$0] }
-        return kept.contains { !$0.isEmpty } ? kept : texts
+    /// The chunks to keep: a chunk that only holds a hesitation sound, such as the "Ah." Qwen3
+    /// ASR writes for a short last chunk, is left out as long as another chunk carries text.
+    static func chunkIndicesWithoutArtifacts(_ texts: [String], languages: [String?]) -> [Int] {
+        let kept = texts.indices.filter { index in
+            let language = languages.indices.contains(index) ? languages[index] : nil
+            return !isArtifactOnly(texts[index], languageName: language)
+        }
+        return kept.contains { !texts[$0].isEmpty } ? kept : Array(texts.indices)
     }
 
     static func removingLikelyTrailingArtifact(from text: String, languageName: String?) -> String {
@@ -1275,6 +1289,9 @@ enum QwenTranscriptGuard {
         }
         let artifact = text[artifactRange].dropFirst()
         guard isArtifactOnly(String(artifact), languageName: languageName) else { return nil }
+        // A dictation of hesitation sounds only, such as "Ah. Hmm.", stays as it is.
+        let prefix = String(text[..<artifactRange.lowerBound])
+        guard !isArtifactOnly(prefix, languageName: languageName) else { return nil }
 
         // Keep the punctuation that closed the sentence before the artifact.
         return String(text[...artifactRange.lowerBound])
