@@ -7,6 +7,9 @@ import os
 /// not copied again for every chunk that arrives.
 private final class ReceiveBuffer: @unchecked Sendable {
     var data = Data()
+    /// The length of the whole request once its header arrived. Until that many
+    /// bytes are here, chunks are appended without parsing the header again.
+    var expectedLength: Int?
 }
 
 final class HTTPServer: @unchecked Sendable {
@@ -109,6 +112,13 @@ final class HTTPServer: @unchecked Sendable {
                 return
             }
 
+            if let expectedLength = buffer.expectedLength,
+               buffer.data.count < expectedLength,
+               !isComplete, error == nil {
+                self.receiveData(on: connection, buffer: buffer)
+                return
+            }
+
             do {
                 let request = try HTTPRequestParser.parse(buffer.data)
                 let router = self.router
@@ -124,6 +134,12 @@ final class HTTPServer: @unchecked Sendable {
                     let response = HTTPResponse.error(status: 400, message: "Incomplete request")
                     self.send(response, on: connection)
                 } else {
+                    if buffer.expectedLength == nil,
+                       let expectedLength = HTTPRequestParser.expectedLength(of: buffer.data) {
+                        buffer.expectedLength = expectedLength
+                        // One allocation for the body instead of regrowing it while it arrives.
+                        buffer.data.reserveCapacity(expectedLength)
+                    }
                     self.receiveData(on: connection, buffer: buffer)
                 }
             } catch HTTPParseError.bodyTooLarge {

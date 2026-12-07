@@ -44,13 +44,7 @@ enum HTTPRequestParser {
 
         let (path, queryParams) = parsePathAndQuery(rawPath)
 
-        var headers: [String: String] = [:]
-        for line in lines.dropFirst() {
-            guard let colonIndex = line.firstIndex(of: ":") else { continue }
-            let key = line[line.startIndex..<colonIndex].trimmingCharacters(in: .whitespaces).lowercased()
-            let value = line[line.index(after: colonIndex)...].trimmingCharacters(in: .whitespaces)
-            headers[key] = value
-        }
+        let headers = headerFields(lines.dropFirst())
 
         let bodyStart = headerEnd + 4 // skip \r\n\r\n
         let contentLength = headers["content-length"].flatMap(Int.init) ?? 0
@@ -73,6 +67,19 @@ enum HTTPRequestParser {
             headers: headers,
             body: Data(body)
         )
+    }
+
+    /// The length of the whole request once its header has arrived, or nil before that.
+    /// A receiver can wait for this many bytes instead of parsing the header for every chunk.
+    static func expectedLength(of data: Data) -> Int? {
+        guard let headerEnd = data.findDoubleCRLF(),
+              let headerString = String(data: data[data.startIndex..<headerEnd], encoding: .utf8) else {
+            return nil
+        }
+        let headers = headerFields(headerString.components(separatedBy: "\r\n").dropFirst())
+        let contentLength = headers["content-length"].flatMap(Int.init) ?? 0
+        guard contentLength <= maxBodySize else { return nil }
+        return headerEnd + 4 + contentLength
     }
 
     static func parseMultipart(body: Data, boundary: String) -> [MultipartPart] {
@@ -125,6 +132,17 @@ enum HTTPRequestParser {
         }
 
         return parts
+    }
+
+    private static func headerFields(_ lines: ArraySlice<String>) -> [String: String] {
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colonIndex = line.firstIndex(of: ":") else { continue }
+            let key = line[line.startIndex..<colonIndex].trimmingCharacters(in: .whitespaces).lowercased()
+            let value = line[line.index(after: colonIndex)...].trimmingCharacters(in: .whitespaces)
+            headers[key] = value
+        }
+        return headers
     }
 
     private static func parsePathAndQuery(_ raw: String) -> (String, [String: String]) {
