@@ -950,6 +950,71 @@ final class DictationInsertionTextFormatterTests: XCTestCase {
         )
     }
 
+    // MARK: - Line breaks start a new sentence
+
+    func testSmartInsertionKeepsCapitalAndPeriodAfterGreetingAndBlankLine() {
+        let context = TextInsertionService.InsertionContext(
+            value: "Hi Sam\n\n",
+            selectedRange: NSRange(location: 8, length: 0),
+            selectedText: nil,
+            previousCharacter: "\n",
+            nextCharacter: nil
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion(
+                "Thanks for the notes from yesterday.",
+                insertionContext: context
+            ),
+            "Thanks for the notes from yesterday."
+        )
+    }
+
+    func testSmartInsertionKeepsCapitalAndPeriodAtStartOfLineBeforeExistingText() {
+        let context = TextInsertionService.InsertionContext(
+            value: "Shopping list\nEggs",
+            selectedRange: NSRange(location: 14, length: 0),
+            selectedText: nil,
+            previousCharacter: "\n",
+            nextCharacter: "E"
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion("Buy milk.", insertionContext: context),
+            "Buy milk. "
+        )
+    }
+
+    func testSmartInsertionStillLowercasesMidSentenceOnLaterLine() {
+        let context = TextInsertionService.InsertionContext(
+            value: "Hi Sam\n\nThe meeting will start",
+            selectedRange: NSRange(location: 25, length: 0),
+            selectedText: nil,
+            previousCharacter: " ",
+            nextCharacter: "s"
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion("Probably.", insertionContext: context),
+            "probably "
+        )
+    }
+
+    func testSmartInsertionKeepsFinalPeriodWhenNextWordIsOnFollowingLine() {
+        let context = TextInsertionService.InsertionContext(
+            value: "We will meet\nThanks again",
+            selectedRange: NSRange(location: 12, length: 0),
+            selectedText: nil,
+            previousCharacter: "t",
+            nextCharacter: "\n"
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion("At noon.", insertionContext: context),
+            " at noon."
+        )
+    }
+
     // MARK: - Standalone value final-period cleanup (#1333)
 
     private func emptyFieldInsertionContext() -> TextInsertionService.InsertionContext {
