@@ -195,6 +195,8 @@ enum RecorderMicrophoneRepetitionDetector {
 
     private static let anchorLength = 32
     private static let residualChunkLength = 512
+    private static let screenedAnchorSampleCount = 8
+    private static let screenBlockLength = 2_048
 
     /// The shortest distance at which the newest probe repeats earlier audio in `samples`.
     static func repeatingLag(
@@ -233,8 +235,55 @@ enum RecorderMicrophoneRepetitionDetector {
         }
 
         let steadyLags = max(1, configuration.steadySignalStartLag)..<configuration.minimumLag
-        guard !steadyLags.contains(where: matches) else { return nil }
-        return (configuration.minimumLag...maximumLag).first(where: matches)
+        guard firstMatchingLag(in: steadyLags, anchor: anchor, limit: limit, where: matches) == nil else { return nil }
+        return firstMatchingLag(
+            in: configuration.minimumLag..<(maximumLag + 1),
+            anchor: anchor,
+            limit: limit,
+            where: matches
+        )
+    }
+
+    /// The first lag in `lags` that `matches`. `matches` first compares the anchor with the
+    /// samples `lag` before it, and the squared distance over the anchor's eight loudest samples
+    /// is a part of that sum. A lag where these eight alone exceed `limit` cannot match, so it is
+    /// skipped without calling `matches`. The eight distances are computed for a block of lags
+    /// at once.
+    private static func firstMatchingLag(
+        in lags: Range<Int>,
+        anchor: UnsafePointer<Float>,
+        limit: Float,
+        where matches: (Int) -> Bool
+    ) -> Int? {
+        let screenedOffsets = (0..<anchorLength)
+            .sorted { abs(anchor[$0]) > abs(anchor[$1]) }
+            .prefix(screenedAnchorSampleCount)
+        // Float rounding moves a sum of squares by far less than 0.1 %, and each square that
+        // vDSP may flush to zero by less than leastNormalMagnitude.
+        let bound = limit * 1.001 + 64 * .leastNormalMagnitude
+        return withUnsafeTemporaryAllocation(of: Float.self, capacity: 2 * screenBlockLength) { buffer in
+            guard let distances = buffer.baseAddress else { return lags.first(where: matches) }
+            let differences = distances + screenBlockLength
+            var blockStart = lags.lowerBound
+            while blockStart < lags.upperBound {
+                let count = min(screenBlockLength, lags.upperBound - blockStart)
+                let lastLag = blockStart + count - 1
+                // distances[index] belongs to the lag `lastLag - index`, so every vDSP call reads forward.
+                vDSP_vclr(distances, 1, vDSP_Length(count))
+                for offset in screenedOffsets {
+                    var negatedValue = -anchor[offset]
+                    vDSP_vsadd(anchor + offset - lastLag, 1, &negatedValue, differences, 1, vDSP_Length(count))
+                    vDSP_vma(differences, 1, differences, 1, distances, 1, distances, 1, vDSP_Length(count))
+                }
+                var index = count - 1
+                while index >= 0 {
+                    if !(distances[index] > bound), matches(lastLag - index) { return lastLag - index }
+                    index -= 1
+                }
+                blockStart += count
+            }
+            return nil
+        }
     }
 
     /// How many of the newest samples in `samples` repeat the samples `lag` before them.
