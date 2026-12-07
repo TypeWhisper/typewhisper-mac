@@ -3,6 +3,43 @@ import Foundation
 import HuggingFace
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
+/// A CrispASR release the plugin downloads, verifies and runs.
+struct CohereLocalRuntime: Sendable, Equatable {
+    let version: String
+    let archiveName: String
+    let archiveSize: Int64
+    let archiveSHA256: String
+    /// Folder under `Runtime/`. Each release gets its own, so a model family that needs a newer
+    /// release never runs an older one that an earlier plugin version installed.
+    let directoryName: String
+    /// Files the archive's `crispasr-macos` folder has to contain.
+    let requiredFileNames: [String]
+
+    var archiveURL: URL {
+        URL(string: "https://github.com/CrispStrobe/CrispASR/releases/download/v\(version)/\(archiveName)")!
+    }
+
+    /// The release plugin 1.1.0 installed into `Runtime/crispasr-macos` for 03-2026.
+    static let transcribe032026 = CohereLocalRuntime(
+        version: "0.8.24",
+        archiveName: "crispasr-macos.tar.gz",
+        archiveSize: 15_656_391,
+        archiveSHA256: "78397afd5aef2dbd6fa73f8d60800dd4d5725589fb4b04800efd2fb3ff88930c",
+        directoryName: "crispasr-macos",
+        requiredFileNames: ["crispasr", "libc2pa_c.dylib"]
+    )
+
+    /// The first CrispASR release with the cohere_v2 backend.
+    static let transcribe2 = CohereLocalRuntime(
+        version: "0.8.57",
+        archiveName: "crispasr-macos.tar.gz",
+        archiveSize: 19_327_448,
+        archiveSHA256: "f2a9e7a78eb6bf75182b59f8a25ffb8969096eb107c29d6f39f7a407c6b54e8d",
+        directoryName: "crispasr-macos-0.8.57",
+        requiredFileNames: ["crispasr", "libc2pa_c.dylib"]
+    )
+}
+
 struct CohereLocalModelAssets: Sendable {
     static let modelRepositoryId = "cstr/cohere-transcribe-03-2026-GGUF"
     static let modelRevision = "2242638d5dfecc6f1dbe6c3a8713b97deb2e150f"
@@ -13,19 +50,13 @@ struct CohereLocalModelAssets: Sendable {
     static let vadSize = Int64(885_098)
     static let vadSHA256 = "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
 
-    static let crispAsrVersion = "0.8.24"
-    static let runtimeArchiveName = "crispasr-macos.tar.gz"
-    static let runtimeArchiveSize = Int64(15_656_391)
-    static let runtimeArchiveSHA256 = "78397afd5aef2dbd6fa73f8d60800dd4d5725589fb4b04800efd2fb3ff88930c"
-    static let runtimeArchiveURL = URL(
-        string: "https://github.com/CrispStrobe/CrispASR/releases/download/v\(crispAsrVersion)/\(runtimeArchiveName)"
-    )!
-
+    /// The files 03-2026 needs besides its model: the VAD model and the runtime plugin 1.1.0 installed.
     static let sharedRequiredRelativePaths = [
         "Auxiliary/\(vadFileName)",
         "Runtime/crispasr-macos/crispasr",
         "Runtime/crispasr-macos/libc2pa_c.dylib",
     ]
+    /// Holds every model family; the name dates from plugin 1.1.0, which had only 03-2026.
     static let sharedDirectoryName = "cohere-transcribe-03-2026"
     static let legacySharedDirectoryName = "cohere-transcribe-03-2026-q5_0"
 
@@ -66,8 +97,12 @@ struct CohereLocalModelAssets: Sendable {
         rootDirectory.appendingPathComponent("Runtime", isDirectory: true)
     }
 
+    var runtime: CohereLocalRuntime {
+        model.family.runtime
+    }
+
     var runtimeDirectory: URL {
-        runtimeRootDirectory.appendingPathComponent("crispasr-macos", isDirectory: true)
+        runtimeRootDirectory.appendingPathComponent(runtime.directoryName, isDirectory: true)
     }
 
     var runtimeExecutableURL: URL {
@@ -82,9 +117,16 @@ struct CohereLocalModelAssets: Sendable {
         rootDirectory.appendingPathComponent("Cache", isDirectory: true)
     }
 
+    /// The model file, the VAD model when the family runs VAD, and the runtime files.
+    var requiredRelativePaths: [String] {
+        [model.fileName]
+            + (model.family.usesVAD ? ["Auxiliary/\(Self.vadFileName)"] : [])
+            + runtime.requiredFileNames.map { "Runtime/\(runtime.directoryName)/\($0)" }
+    }
+
     var isInstalled: Bool {
         migrateLegacyRootIfNeeded()
-        return ([model.fileName] + Self.sharedRequiredRelativePaths).allSatisfy { relativePath in
+        return requiredRelativePaths.allSatisfy { relativePath in
             let url = rootDirectory.appendingPathComponent(relativePath)
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
@@ -115,7 +157,7 @@ struct CohereLocalModelAssets: Sendable {
             expectedSize: model.fileSize,
             expectedSHA256: model.sha256
         )
-        let needsVAD = !isVerifiedFile(
+        let needsVAD = model.family.usesVAD && !isVerifiedFile(
             vadModelURL,
             expectedSize: Self.vadSize,
             expectedSHA256: Self.vadSHA256
@@ -136,8 +178,8 @@ struct CohereLocalModelAssets: Sendable {
         if needsModel {
             try await Self.downloadHubFile(
                 session: session,
-                repositoryId: Self.modelRepositoryId,
-                revision: Self.modelRevision,
+                repositoryId: model.repositoryId,
+                revision: model.revision,
                 fileName: model.fileName,
                 destination: modelFileURL,
                 bearerToken: bearerToken,
@@ -194,7 +236,7 @@ struct CohereLocalModelAssets: Sendable {
         if needsVAD { bytes += Self.vadSize }
         // The archive, its extracted staging copy, and the installed runtime
         // briefly coexist during installation.
-        if !isRuntimeInstalled { bytes += Self.runtimeArchiveSize * 3 }
+        if !isRuntimeInstalled { bytes += runtime.archiveSize * 3 }
         return bytes
     }
 
@@ -203,7 +245,7 @@ struct CohereLocalModelAssets: Sendable {
         [
             needsModel ? model.fileSize : 0,
             needsVAD ? Self.vadSize : 0,
-            isRuntimeInstalled ? 0 : Self.runtimeArchiveSize,
+            isRuntimeInstalled ? 0 : runtime.archiveSize,
         ].max() ?? 0
     }
 
@@ -287,22 +329,30 @@ struct CohereLocalModelAssets: Sendable {
             try FileManager.default.removeItem(at: modelFileURL)
         }
 
-        let hasAnotherModel = allModels.contains { candidate in
+        let remainingModels = allModels.filter { candidate in
             candidate.id != model.id
                 && isNonEmptyFile(rootDirectory.appendingPathComponent(candidate.fileName))
         }
-        if !hasAnotherModel, FileManager.default.fileExists(atPath: rootDirectory.path) {
-            try FileManager.default.removeItem(at: rootDirectory)
+        if remainingModels.isEmpty {
+            if FileManager.default.fileExists(atPath: rootDirectory.path) {
+                try FileManager.default.removeItem(at: rootDirectory)
+            }
+        } else if !remainingModels.contains(where: { $0.family.runtime == runtime }),
+                  FileManager.default.fileExists(atPath: runtimeDirectory.path) {
+            // The last model of its family is gone; the other family runs another release.
+            try FileManager.default.removeItem(at: runtimeDirectory)
         }
     }
 
     private var isRuntimeInstalled: Bool {
-        isNonEmptyFile(runtimeExecutableURL) && isNonEmptyFile(runtimeLibraryURL)
+        runtime.requiredFileNames.allSatisfy {
+            isNonEmptyFile(runtimeDirectory.appendingPathComponent($0))
+        }
     }
 
     private func downloadAndInstallRuntime(using session: URLSession) async throws {
         let (temporaryArchive, response) = try await session.download(
-            from: Self.runtimeArchiveURL
+            from: runtime.archiveURL
         )
         guard let httpResponse = response as? HTTPURLResponse,
               httpResponse.statusCode == 200 else {
@@ -314,15 +364,15 @@ struct CohereLocalModelAssets: Sendable {
             withIntermediateDirectories: true
         )
         let ownedArchive = runtimeRootDirectory.appendingPathComponent(
-            ".download-\(UUID().uuidString)-\(Self.runtimeArchiveName)"
+            ".download-\(UUID().uuidString)-\(runtime.archiveName)"
         )
         try FileManager.default.moveItem(at: temporaryArchive, to: ownedArchive)
         defer { try? FileManager.default.removeItem(at: ownedArchive) }
 
         try verify(
             ownedArchive,
-            expectedSize: Self.runtimeArchiveSize,
-            expectedSHA256: Self.runtimeArchiveSHA256
+            expectedSize: runtime.archiveSize,
+            expectedSHA256: runtime.archiveSHA256
         )
 
         let stagingDirectory = runtimeRootDirectory.appendingPathComponent(
@@ -345,8 +395,9 @@ struct CohereLocalModelAssets: Sendable {
             isDirectory: true
         )
         let extractedExecutable = extractedDirectory.appendingPathComponent("crispasr")
-        let extractedLibrary = extractedDirectory.appendingPathComponent("libc2pa_c.dylib")
-        guard isNonEmptyFile(extractedExecutable), isNonEmptyFile(extractedLibrary) else {
+        guard runtime.requiredFileNames.allSatisfy({
+            isNonEmptyFile(extractedDirectory.appendingPathComponent($0))
+        }) else {
             throw CohereLocalPluginError.invalidRuntimeArchive
         }
 

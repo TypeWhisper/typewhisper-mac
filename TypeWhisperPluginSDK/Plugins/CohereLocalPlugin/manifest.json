@@ -1,7 +1,7 @@
 {
     "id": "com.typewhisper.cohere-transcribe",
     "name": "Cohere Transcribe (Local)",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "minHostVersion": "1.8.1",
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "14.0",
@@ -9,11 +9,11 @@
         "arm64"
     ],
     "author": "TypeWhisper",
-    "description": "Local GGUF and Metal speech-to-text powered by Cohere Transcribe 03-2026. Q4_K, Q5_0, Q6_K, and Q8_0 models for 14 explicitly selected languages.",
+    "description": "Local GGUF and Metal speech-to-text powered by Cohere Transcribe 2 and 03-2026 in 14 languages. Transcribe 2 detects the language and returns word timestamps.",
     "descriptions": {
-        "de": "Lokale GGUF- und Metal-Spracherkennung mit Cohere Transcribe 03-2026. Q4_K-, Q5_0-, Q6_K- und Q8_0-Modelle für 14 explizit ausgewählte Sprachen.",
-        "es": "Voz a texto local con GGUF y Metal basado en Cohere Transcribe 03-2026. Modelos Q4_K, Q5_0, Q6_K y Q8_0 para 14 idiomas seleccionados explícitamente.",
-        "ja": "Cohere Transcribe 03-2026を使用するローカルGGUF・Metal音声認識。Q4_K、Q5_0、Q6_K、Q8_0モデルと明示的に選択した14言語に対応します。"
+        "de": "Lokale GGUF- und Metal-Spracherkennung mit Cohere Transcribe 2 und 03-2026 in 14 Sprachen. Transcribe 2 erkennt die Sprache und liefert Wortzeitstempel.",
+        "es": "Voz a texto local con GGUF y Metal basado en Cohere Transcribe 2 y 03-2026 en 14 idiomas. Transcribe 2 detecta el idioma y devuelve marcas de tiempo por palabra.",
+        "ja": "Cohere Transcribe 2と03-2026を使用するローカルGGUF・Metal音声認識。14言語に対応し、Transcribe 2は言語を検出して単語ごとのタイムスタンプを返します。"
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

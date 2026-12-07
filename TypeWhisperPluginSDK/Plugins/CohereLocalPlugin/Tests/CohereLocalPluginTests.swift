@@ -282,7 +282,10 @@ final class CohereLocalPluginTests: XCTestCase {
     }
 
     func testSelectingAnotherModelStopsServerThatIsStillStarting() async throws {
-        let host = try PluginTestHostServices(shouldRestoreLoadedModelsPassively: false)
+        let host = try PluginTestHostServices(
+            defaults: ["selectedModel": CohereLocalPlugin.fastModel.id],
+            shouldRestoreLoadedModelsPassively: false
+        )
         let plugin = CohereLocalPlugin()
         plugin.activate(host: host)
         defer { plugin.deactivate() }
@@ -371,7 +374,7 @@ final class CohereLocalPluginTests: XCTestCase {
             pluginDataDirectory: host.pluginDataDirectory,
             model: model
         )
-        let runtimeBytes = CohereLocalModelAssets.runtimeArchiveSize * 3
+        let runtimeBytes = CohereLocalRuntime.transcribe032026.archiveSize * 3
 
         XCTAssertEqual(
             assets.missingDownloadBytes(needsModel: true, needsVAD: true),
@@ -384,7 +387,7 @@ final class CohereLocalPluginTests: XCTestCase {
         XCTAssertEqual(assets.largestStagedBytes(needsModel: true, needsVAD: true), model.fileSize)
         XCTAssertEqual(
             assets.largestStagedBytes(needsModel: false, needsVAD: true),
-            CohereLocalModelAssets.runtimeArchiveSize
+            CohereLocalRuntime.transcribe032026.archiveSize
         )
     }
 
@@ -464,10 +467,10 @@ final class CohereLocalPluginTests: XCTestCase {
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: assets.rootDirectory.path))
         XCTAssertTrue(plugin.downloadedModels.isEmpty)
-        XCTAssertEqual(plugin.selectedModelId, CohereLocalPlugin.fastModel.id)
+        XCTAssertEqual(plugin.selectedModelId, CohereLocalPlugin.defaultModel.id)
         XCTAssertEqual(
             host.userDefault(forKey: "selectedModel") as? String,
-            CohereLocalPlugin.fastModel.id
+            CohereLocalPlugin.defaultModel.id
         )
         XCTAssertNil(host.userDefault(forKey: "loadedModel"))
     }
@@ -478,7 +481,7 @@ final class CohereLocalPluginTests: XCTestCase {
         plugin.activate(host: host)
 
         XCTAssertEqual(plugin.availableModels.map(\.id), CohereLocalPlugin.models.map(\.id))
-        XCTAssertEqual(plugin.selectedModelId, CohereLocalPlugin.fastModel.id)
+        XCTAssertEqual(plugin.selectedModelId, CohereLocalPlugin.defaultModel.id)
 
         plugin.selectModel(CohereLocalPlugin.compactModel.id)
 
@@ -569,6 +572,7 @@ final class CohereLocalPluginTests: XCTestCase {
     func testDownloadRefusalStillStartsInstalledModel() async throws {
         let reason = "Your organization does not allow model downloads."
         let host = try PluginTestHostServices(
+            defaults: ["selectedModel": CohereLocalPlugin.fastModel.id],
             shouldRestoreLoadedModelsPassively: false,
             modelDownloadRefusal: reason
         )
@@ -628,6 +632,9 @@ final class CohereLocalPluginTests: XCTestCase {
             "2242638d5dfecc6f1dbe6c3a8713b97deb2e150f"
         )
         XCTAssertEqual(CohereLocalPlugin.models.map(\.id), [
+            "cohere-transcribe-2-q5_k",
+            "cohere-transcribe-2-q8_0",
+            "cohere-transcribe-2-nano-q8_0",
             "cohere-transcribe-03-2026-q4_k",
             "cohere-transcribe-03-2026-q5_0",
             "cohere-transcribe-03-2026-q6_k",
@@ -654,10 +661,181 @@ final class CohereLocalPluginTests: XCTestCase {
             "9ffd54a1e1ee413ddf265af9913beaf518d1639b"
         )
         XCTAssertEqual(
-            CohereLocalModelAssets.runtimeArchiveSHA256,
+            CohereLocalRuntime.transcribe032026.archiveSHA256,
             "78397afd5aef2dbd6fa73f8d60800dd4d5725589fb4b04800efd2fb3ff88930c"
         )
-        XCTAssertEqual(CohereLocalModelAssets.crispAsrVersion, "0.8.24")
+        XCTAssertEqual(CohereLocalRuntime.transcribe032026.version, "0.8.24")
+        XCTAssertEqual(CohereLocalRuntime.transcribe032026.directoryName, "crispasr-macos")
+        XCTAssertEqual(
+            CohereLocalPlugin.transcribe2Model.sha256,
+            "f13ebce25f139a2cff7055b185a54238bc63f47f849ca41cedc5592a9761bb41"
+        )
+        XCTAssertEqual(
+            CohereLocalPlugin.transcribe2Q8Model.sha256,
+            "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820"
+        )
+        XCTAssertEqual(
+            CohereLocalPlugin.transcribe2NanoModel.sha256,
+            "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037"
+        )
+        for model in CohereLocalPlugin.models where model.family == .transcribe032026 {
+            XCTAssertEqual(model.repositoryId, CohereLocalModelAssets.modelRepositoryId, model.id)
+            XCTAssertEqual(model.revision, CohereLocalModelAssets.modelRevision, model.id)
+        }
+        XCTAssertEqual(CohereLocalPlugin.transcribe2NanoModel.repositoryId, CohereLocalPlugin.transcribe2NanoRepositoryId)
+        XCTAssertNotEqual(CohereLocalRuntime.transcribe2.directoryName, CohereLocalRuntime.transcribe032026.directoryName)
+    }
+
+    // MARK: - Transcribe 2
+
+    func testFamiliesPickBackendVADAndLanguageDetection() {
+        let legacy = CohereLocalModelFamily.transcribe032026
+        let transcribe2 = CohereLocalModelFamily.transcribe2
+
+        XCTAssertEqual(legacy.backend, "cohere")
+        XCTAssertEqual(transcribe2.backend, "cohere_v2")
+        XCTAssertEqual(
+            legacy.serverArguments(vadModelPath: "/vad.bin"),
+            ["--vad", "--vad-model", "/vad.bin", "--strict-pipeline", "--require-vad"]
+        )
+        XCTAssertEqual(transcribe2.serverArguments(vadModelPath: "/vad.bin"), ["--transcript-mode", "clean"])
+        XCTAssertFalse(legacy.detectsLanguage)
+        XCTAssertTrue(transcribe2.detectsLanguage)
+        XCTAssertFalse(legacy.returnsWordTimes)
+        XCTAssertTrue(transcribe2.returnsWordTimes)
+        XCTAssertEqual(legacy.runtime, .transcribe032026)
+        XCTAssertEqual(transcribe2.runtime, .transcribe2)
+    }
+
+    func testRequestLanguageSendsAutoOnlyForTranscribe2() {
+        XCTAssertEqual(CohereLocalPlugin.requestLanguage(for: "de-DE", family: .transcribe2), "de")
+        XCTAssertEqual(CohereLocalPlugin.requestLanguage(for: nil, family: .transcribe2), "auto")
+        XCTAssertEqual(CohereLocalPlugin.requestLanguage(for: "auto", family: .transcribe2), "auto")
+        XCTAssertEqual(CohereLocalPlugin.requestLanguage(for: "ru", family: .transcribe2), "auto")
+        XCTAssertEqual(CohereLocalPlugin.requestLanguage(for: "fr", family: .transcribe032026), "fr")
+        XCTAssertNil(CohereLocalPlugin.requestLanguage(for: nil, family: .transcribe032026))
+        XCTAssertNil(CohereLocalPlugin.requestLanguage(for: "auto", family: .transcribe032026))
+    }
+
+    func testHostPicksTheLanguageOnlyFor03_2026() throws {
+        let host = try PluginTestHostServices(shouldRestoreLoadedModelsPassively: false)
+        let plugin = CohereLocalPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.selectedModelId, CohereLocalPlugin.transcribe2Model.id)
+        XCTAssertEqual(plugin.languagesForHostDetection, [])
+        plugin.selectModel(CohereLocalPlugin.transcribe2NanoModel.id)
+        XCTAssertEqual(plugin.languagesForHostDetection, [])
+        plugin.selectModel(CohereLocalPlugin.fastModel.id)
+        XCTAssertEqual(plugin.languagesForHostDetection, CohereLocalPlugin.supportedLanguageCodes)
+    }
+
+    func testSaved03_2026SelectionSurvivesTheNewDefault() throws {
+        let host = try PluginTestHostServices(
+            defaults: ["selectedModel": CohereLocalPlugin.fastModel.id],
+            shouldRestoreLoadedModelsPassively: false
+        )
+        let plugin = CohereLocalPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.selectedModelId, CohereLocalPlugin.fastModel.id)
+        XCTAssertEqual(CohereLocalPlugin.defaultModel, CohereLocalPlugin.transcribe2Model)
+    }
+
+    func testTranscribe2NeedsItsOwnRuntimeAndNoVAD() throws {
+        let host = try PluginTestHostServices(shouldRestoreLoadedModelsPassively: false)
+        let assets = CohereLocalModelAssets(
+            pluginDataDirectory: host.pluginDataDirectory,
+            model: CohereLocalPlugin.transcribe2Model
+        )
+        XCTAssertEqual(assets.requiredRelativePaths, [
+            "cohere-transcribe-2-q5_k.gguf",
+            "Runtime/\(CohereLocalRuntime.transcribe2.directoryName)/crispasr",
+            "Runtime/\(CohereLocalRuntime.transcribe2.directoryName)/libc2pa_c.dylib",
+        ])
+
+        // 03-2026's runtime and the VAD model alone don't make Transcribe 2 runnable.
+        for relativePath in [assets.model.fileName] + CohereLocalModelAssets.sharedRequiredRelativePaths {
+            let url = assets.rootDirectory.appendingPathComponent(relativePath)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("test".utf8).write(to: url)
+        }
+        XCTAssertFalse(assets.isInstalled)
+
+        try FileManager.default.createDirectory(at: assets.runtimeDirectory, withIntermediateDirectories: true)
+        try Data("runtime".utf8).write(to: assets.runtimeExecutableURL)
+        XCTAssertFalse(assets.isInstalled, "The runtime needs its dylib next to the binary")
+
+        for fileName in CohereLocalRuntime.transcribe2.requiredFileNames {
+            try Data("runtime".utf8).write(to: assets.runtimeDirectory.appendingPathComponent(fileName))
+        }
+        XCTAssertTrue(assets.isInstalled)
+        XCTAssertEqual(
+            assets.missingDownloadBytes(needsModel: true, needsVAD: false),
+            CohereLocalPlugin.transcribe2Model.fileSize
+        )
+    }
+
+    func testDeletingTheLastTranscribe2ModelRemovesOnlyItsRuntime() async throws {
+        let host = try PluginTestHostServices(shouldRestoreLoadedModelsPassively: false)
+        let plugin = CohereLocalPlugin()
+        plugin.activate(host: host)
+        let legacyAssets = CohereLocalModelAssets(pluginDataDirectory: host.pluginDataDirectory, model: CohereLocalPlugin.fastModel)
+        let newAssets = CohereLocalModelAssets(pluginDataDirectory: host.pluginDataDirectory, model: CohereLocalPlugin.transcribe2NanoModel)
+        for assets in [legacyAssets, newAssets] {
+            for relativePath in assets.requiredRelativePaths {
+                let url = assets.rootDirectory.appendingPathComponent(relativePath)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("test".utf8).write(to: url)
+            }
+        }
+        XCTAssertTrue(legacyAssets.isInstalled)
+        XCTAssertTrue(newAssets.isInstalled)
+
+        try await plugin.deleteDownloadedModel(CohereLocalPlugin.transcribe2NanoModel.id)
+
+        XCTAssertTrue(legacyAssets.isInstalled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: newAssets.runtimeDirectory.path))
+        XCTAssertEqual(plugin.downloadedModels.map(\.id), [CohereLocalPlugin.fastModel.id])
+    }
+
+    func testVerboseResponseTakesWordsFromSegmentsOrTopLevel() throws {
+        let crispAsr = Data(#"""
+            {"task":"transcribe","language":"auto","duration":3.78,"text":"Hallo Welt.","segments":[
+              {"id":0,"start":0.0,"end":0.9,"text":"Hallo Welt.","words":[
+                {"word":"Hallo","start":0.0,"end":0.4},{"word":" Welt.","start":0.45,"end":0.9},{"word":" ","start":0.9,"end":0.9}]}]}
+            """#.utf8)
+        let parsed = try XCTUnwrap(CrispAsrServer.parseVerboseResponse(crispAsr))
+        XCTAssertEqual(parsed.result.text, "Hallo Welt.")
+        XCTAssertEqual(parsed.result.detectedLanguage, "auto")
+        XCTAssertEqual(parsed.result.segments.count, 1)
+        XCTAssertEqual(parsed.words, [
+            PluginWordTiming(text: "Hallo", start: 0, end: 0.4),
+            PluginWordTiming(text: "Welt.", start: 0.45, end: 0.9),
+        ])
+
+        let openAI = Data(#"{"text":"Hi","words":[{"word":"Hi","start":1,"end":2}],"segments":[]}"#.utf8)
+        XCTAssertEqual(try XCTUnwrap(CrispAsrServer.parseVerboseResponse(openAI)).words, [
+            PluginWordTiming(text: "Hi", start: 1, end: 2),
+        ])
+        XCTAssertNil(CrispAsrServer.parseVerboseResponse(Data(#"{"segments":[]}"#.utf8)))
+    }
+
+    func testWordTimesFormAsksForWordsAndSegments() {
+        let body = String(
+            decoding: CrispAsrServer.wordTimesFormBody(boundary: "B", modelId: "m", language: "auto", wavData: Data("RIFF".utf8)),
+            as: UTF8.self
+        )
+        for (name, value) in [
+            ("model", "m"),
+            ("response_format", "verbose_json"),
+            ("timestamp_granularities[]", "word"),
+            ("timestamp_granularities[]", "segment"),
+            ("language", "auto"),
+        ] {
+            XCTAssertTrue(body.contains("name=\"\(name)\"\r\n\r\n\(value)\r\n"), name)
+        }
+        XCTAssertTrue(body.hasSuffix("RIFF\r\n--B--\r\n"))
     }
 
     func testLoadsStoredHuggingFaceTokenOnActivation() throws {
