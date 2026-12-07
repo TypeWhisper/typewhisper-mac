@@ -1421,7 +1421,7 @@ final class ModelManagerService: ObservableObject {
         let prompt = promptTextAllowed ? prompt : nil
         let dictionaryTermHints = promptTextAllowed ? dictionaryTermHints : []
         let requestedLanguageSelection = languageSelection
-        let languagesBeforePreparation = plugin.supportedLanguages
+        let languagesBeforePreparation = Self.languageLists(of: plugin)
         var languageSelection = await spokenLanguageSelection(
             for: requestedLanguageSelection,
             plugin: plugin,
@@ -1446,8 +1446,9 @@ final class ModelManagerService: ObservableObject {
             requestedLanguage: preparationLanguage,
             cloudModelOverride: cloudModelOverride
         )
-        if plugin.supportedLanguages != languagesBeforePreparation {
-            // The override model speaks other languages; pick among the ones that will transcribe.
+        if Self.languageLists(of: plugin) != languagesBeforePreparation {
+            // The override model speaks other languages, or detects the language itself while the
+            // selected model doesn't (or the other way round); pick for the model that will transcribe.
             languageSelection = await spokenLanguageSelection(
                 for: requestedLanguageSelection,
                 plugin: plugin,
@@ -1612,7 +1613,7 @@ final class ModelManagerService: ObservableObject {
         let prompt = promptTextAllowed ? prompt : nil
         let dictionaryTermHints = promptTextAllowed ? dictionaryTermHints : []
         let requestedLanguageSelection = languageSelection
-        let languagesBeforePreparation = plugin.supportedLanguages
+        let languagesBeforePreparation = Self.languageLists(of: plugin)
         var languageSelection = await spokenLanguageSelection(
             for: requestedLanguageSelection,
             plugin: plugin,
@@ -1637,8 +1638,9 @@ final class ModelManagerService: ObservableObject {
             requestedLanguage: preparationLanguage,
             cloudModelOverride: cloudModelOverride
         )
-        if plugin.supportedLanguages != languagesBeforePreparation {
-            // The override model speaks other languages; pick among the ones that will transcribe.
+        if Self.languageLists(of: plugin) != languagesBeforePreparation {
+            // The override model speaks other languages, or detects the language itself while the
+            // selected model doesn't (or the other way round); pick for the model that will transcribe.
             languageSelection = await spokenLanguageSelection(
                 for: requestedLanguageSelection,
                 plugin: plugin,
@@ -2035,6 +2037,16 @@ final class ModelManagerService: ObservableObject {
 
     /// Whether an engine that cannot detect languages gets the user's preferred macOS language
     /// when nothing else picks one. Engines with a default language of their own keep it.
+    /// The lists the spoken-language selection depends on. A model override that changes either
+    /// one needs a new selection, as when Cohere Transcribe 2, which detects the language itself,
+    /// is overridden by 03-2026, which needs one.
+    private static func languageLists(of plugin: TranscriptionEnginePlugin) -> [[String]] {
+        [
+            plugin.supportedLanguages,
+            (plugin as? HostLanguageDetectionEnginePlugin)?.languagesForHostDetection ?? [],
+        ]
+    }
+
     static func fallsBackToPreferredLanguage(_ engine: TranscriptionEnginePlugin) -> Bool {
         PluginManager.shared?.loadedTranscriptionPlugin(for: engine.providerId)?
             .manifest.supportsCapability(.defaultSpokenLanguage) != true

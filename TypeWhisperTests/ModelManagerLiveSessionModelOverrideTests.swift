@@ -727,6 +727,29 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertEqual(engine.selectedModelId, "default")
     }
 
+    func testOverrideToAModelThatNeedsALanguageGetsOneWhenTheSelectedModelDetectsItself() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let engine = SelfDetectingModelManagerPlugin()
+        let modelManager = installBatchPlugin(engine, appSupportDirectory: appSupportDirectory)
+        modelManager.preferredLanguages = { ["de-DE"] }
+
+        _ = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0, count: 16_000),
+            languageSelection: .auto,
+            task: .transcribe,
+            cloudModelOverride: SelfDetectingModelManagerPlugin.needsLanguageModelId
+        )
+
+        XCTAssertEqual(
+            engine.receivedLanguages,
+            ["de"],
+            "The override model needs a language, although the selected model detects it itself"
+        )
+        XCTAssertEqual(engine.selectedModelId, SelfDetectingModelManagerPlugin.selfDetectingModelId)
+    }
+
     private func installLivePlugin(
         _ plugin: LiveModelOverrideTranscriptionPlugin,
         appSupportDirectory: URL
@@ -1479,6 +1502,42 @@ private final class HostDetectedLanguageModelManagerPlugin: NSObject, HostLangua
     }
     var languagesForHostDetection: [String] {
         selectedModelId == "greek" ? ["el", "en-US"] : ["en-US", "de-DE"]
+    }
+
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func selectModel(_ modelId: String) { selectedModelId = modelId }
+
+    func transcribe(
+        audio: AudioData,
+        language: String?,
+        translate: Bool,
+        prompt: String?
+    ) async throws -> PluginTranscriptionResult {
+        receivedLanguages.append(language)
+        return PluginTranscriptionResult(text: "done", detectedLanguage: language)
+    }
+}
+
+/// Same languages for both models, like Cohere Transcribe 2 and 03-2026: only whether the host
+/// has to pick the language differs.
+private final class SelfDetectingModelManagerPlugin: NSObject, HostLanguageDetectionEnginePlugin, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.mock.self-detecting-language-engine"
+    static let pluginName = "Self Detecting Language Engine Mock"
+    static let selfDetectingModelId = "self-detecting"
+    static let needsLanguageModelId = "needs-language"
+
+    private(set) var receivedLanguages: [String?] = []
+
+    var providerId: String { "mock-self-detecting-language-engine" }
+    var providerDisplayName: String { Self.pluginName }
+    var isConfigured: Bool { true }
+    private(set) var selectedModelId: String? = SelfDetectingModelManagerPlugin.selfDetectingModelId
+    var transcriptionModels: [PluginModelInfo] { [] }
+    var supportsTranslation: Bool { false }
+    var supportedLanguages: [String] { ["en", "de"] }
+    var languagesForHostDetection: [String] {
+        selectedModelId == Self.needsLanguageModelId ? ["en", "de"] : []
     }
 
     func activate(host: HostServices) {}
