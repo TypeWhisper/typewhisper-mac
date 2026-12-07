@@ -316,6 +316,11 @@ final class Qwen3PluginTests: XCTestCase {
             QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Ah. Hmm.", languageName: "English"),
             "Ah. Hmm."
         )
+        // An English "Uh." chunk before a French "Euh." chunk is still hesitation only.
+        XCTAssertEqual(
+            QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "Uh. Euh.", languageName: "French"),
+            "Uh. Euh."
+        )
         XCTAssertEqual(
             QwenTranscriptGuard.removingLikelyTrailingArtifact(from: "I will send it. Um.", languageName: "English"),
             "I will send it."

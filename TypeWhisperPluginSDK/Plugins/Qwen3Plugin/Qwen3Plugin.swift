@@ -1243,6 +1243,11 @@ enum QwenTranscriptGuard {
         "german": ["äh", "ähm"],
     ]
 
+    /// Every hesitation sound in any language, for checks where keeping the text is the safe side.
+    private static let allInterjections = interjectionsByLanguage.values.reduce(universalInterjections) {
+        $0.union($1)
+    }
+
     private static func interjections(for languageName: String?) -> Set<String> {
         languageNames(in: languageName).reduce(into: universalInterjections) { result, name in
             result.formUnion(interjectionsByLanguage[name] ?? [])
@@ -1295,19 +1300,22 @@ enum QwenTranscriptGuard {
         }
         let artifact = text[artifactRange].dropFirst()
         guard isArtifactOnly(String(artifact), languageName: languageName) else { return nil }
-        // A dictation of hesitation sounds only, such as "Ah. Hmm.", stays as it is.
+        // A dictation of hesitation sounds only, such as "Ah. Hmm.", stays as it is. Earlier
+        // chunks may be in another language, so their sounds count in any language here.
         let prefix = String(text[..<artifactRange.lowerBound])
-        guard !isArtifactOnly(prefix, languageName: languageName) else { return nil }
+        guard !isArtifactOnly(prefix, interjections: allInterjections) else { return nil }
 
         // Keep the punctuation that closed the sentence before the artifact.
         return String(text[...artifactRange.lowerBound])
     }
 
     private static func isArtifactOnly(_ text: String, languageName: String?) -> Bool {
+        isArtifactOnly(text, interjections: interjections(for: languageName))
+    }
+
+    private static func isArtifactOnly(_ text: String, interjections: Set<String>) -> Bool {
         let textWords = words(in: text)
-        guard !textWords.isEmpty else { return false }
-        let interjections = interjections(for: languageName)
-        return textWords.allSatisfy(interjections.contains)
+        return !textWords.isEmpty && textWords.allSatisfy(interjections.contains)
     }
 
     private static func letterCount(in text: String) -> Int {
