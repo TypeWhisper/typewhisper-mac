@@ -507,4 +507,51 @@ final class NumberWordNormalizerTests: XCTestCase {
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "ich habe ein Problem", language: "de"), "ich habe ein Problem")
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "ein hundert Euro", language: "de"), "100 Euro")
     }
+
+    func testGermanNormalizeWordFoldsCaseUmlautsSharpSAndLigatures() {
+        for (word, expected) in [
+            ("ZWANZIG", "zwanzig"),
+            ("Zwölf", "zwolf"),
+            ("FÜNF", "funf"),
+            ("fu\u{308}nf", "funf"),
+            ("Dreißig", "dreissig"),
+            ("DREIẞIG", "dreissig"),
+            ("DREISSIG", "dreissig"),
+            ("İ", "i"),
+            ("ı", "ı"),
+            ("ﬁ", "fi")
+        ] {
+            XCTAssertEqual(GermanNumberWordParser.normalizeWord(word), expected, word)
+        }
+    }
+
+    func testEnglishNormalizeWordFoldsCaseDiacriticsAndLigatures() {
+        for (word, expected) in [
+            ("TWENTY", "twenty"),
+            ("Twenty", "twenty"),
+            ("naïve", "naive"),
+            ("İ", "i"),
+            ("ı", "ı"),
+            ("ﬁ", "fi"),
+            ("ﬀ", "ff")
+        ] {
+            XCTAssertEqual(EnglishNumberWordParser.normalizeWord(word), expected, word)
+        }
+    }
+
+    func testUppercaseAndNonASCIINumberWordsNormalize() {
+        for (language, spoken, expected) in [
+            ("de", "ZWÖLF Stühle", "12 Stühle"),
+            ("de", "Dreißig Tage und DREISSIG Nächte", "30 Tage und 30 Nächte"),
+            ("de", "fünfundzwanzig Äpfel", "25 Äpfel"),
+            ("de", "fu\u{308}nf Euro", "5 Euro"),
+            ("de", "Einhundert\r\nDateien", "100\r\nDateien"),
+            ("de", "İch habe zwei Fragen", "İch habe 2 Fragen"),
+            ("en", "TWENTY FIVE chairs", "25 chairs"),
+            ("en", "ﬁve hundred", "500"),
+            ("en", "naïve twenty one", "naïve 21")
+        ] {
+            XCTAssertEqual(NumberWordNormalizer.normalize(text: spoken, language: language), expected, spoken)
+        }
+    }
 }
