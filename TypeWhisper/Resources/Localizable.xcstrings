@@ -81558,6 +81558,12 @@
     "the “%@” workflow shortcut" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "сочетание клавиш сценария «%@»"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81586,6 +81592,12 @@
     },
     "Dictation shortcut: %@" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание клавиш диктовки: %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81614,6 +81626,12 @@
     },
     "Set a dictation shortcut..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назначить сочетание клавиш диктовки…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81642,6 +81660,12 @@
     },
     "Choose Engine..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать движок…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81670,6 +81694,12 @@
     },
     "Fix in Settings..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправить в настройках…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81698,6 +81728,12 @@
     },
     "Dismiss Error" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть сообщение об ошибке"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81726,6 +81762,12 @@
     },
     "Start Recorder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81754,6 +81796,12 @@
     },
     "Transcription Model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель распознавания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81782,6 +81830,12 @@
     },
     "Choose Transcription Model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать модель распознавания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81810,6 +81864,12 @@
     },
     "Applies to the next dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применяется к следующей диктовке"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81838,6 +81898,12 @@
     },
     "During a dictation, click the model to choose the model for the next dictation." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во время диктовки нажмите на модель, чтобы выбрать модель для следующей диктовки."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81866,6 +81932,12 @@
     },
     "Next dictation: %@" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая диктовка: %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81894,6 +81966,12 @@
     },
     "%@ (next dictation)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (следующая диктовка)"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81922,6 +82000,12 @@
     },
     "Stop Recorder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81950,6 +82034,12 @@
     },
     "Recorder: Transcribing..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись: распознавание…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81978,6 +82068,12 @@
     },
     "Errors still appear briefly so you can react to them." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибки всё равно ненадолго отображаются, чтобы вы могли отреагировать."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82006,6 +82102,12 @@
     },
     "No transcription engine selected. Choose one under Settings > Dictation, or install one under Discover plugins." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движок распознавания не выбран. Выберите его в разделе «Настройки» → «Диктовка» или установите в разделе поиска плагинов."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82034,6 +82136,12 @@
     },
     "%@ is not available." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ недоступен."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82062,6 +82170,12 @@
     },
     "The selected transcription engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный движок распознавания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82090,6 +82204,12 @@
     },
     "Check its settings page in the sidebar or choose another engine under Settings > Dictation." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверьте его настройки на боковой панели или выберите другой движок в разделе «Настройки» → «Диктовка»."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82118,6 +82238,12 @@
     },
     "The selected model is not ready yet. Download or load it on the engine's settings page, or choose another model under Settings > Dictation." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранная модель ещё не готова. Скачайте или загрузите её на странице настроек движка либо выберите другую модель в разделе «Настройки» → «Диктовка»."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82146,6 +82272,12 @@
     },
     "Apple Speech needs a language model. Open Apple Speech in the settings sidebar and select a language model, or choose a specific transcription language." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для Apple Speech требуется языковая модель. Откройте Apple Speech на боковой панели настроек и выберите языковую модель или укажите конкретный язык распознавания."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82174,6 +82306,12 @@
     },
     "Transcription failed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось распознать речь."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82202,6 +82340,12 @@
     },
     "Please try again." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторите попытку."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82230,6 +82374,12 @@
     },
     "Failed to load the selected model." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить выбранную модель."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82258,6 +82408,12 @@
     },
     "Try again, or choose another model under Settings > Dictation." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторите попытку или выберите другую модель в разделе «Настройки» → «Диктовка»."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82286,6 +82442,12 @@
     },
     "Failed to download the model." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось скачать модель."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82314,6 +82476,12 @@
     },
     "Check your connection and try again." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверьте подключение и повторите попытку."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82342,6 +82510,12 @@
     },
     "Microphone permission required." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ к микрофону."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82370,6 +82544,12 @@
     },
     "Microphone permission denied." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к микрофону запрещён."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82398,6 +82578,12 @@
     },
     "At least one audio source must be enabled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необходимо включить хотя бы один источник аудио."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82426,6 +82612,12 @@
     },
     "Failed to start audio engine: %@" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось запустить аудиодвижок: %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82454,6 +82646,12 @@
     },
     "Screen recording permission is required for system audio capture." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для захвата системного звука требуется разрешение на запись экрана."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82482,6 +82680,12 @@
     },
     "Could not create recordings directory." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать папку записей."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82510,6 +82714,12 @@
     },
     "Hotkey Settings..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки сочетаний клавиш…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82538,6 +82748,12 @@
     },
     "Already recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись уже идёт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82566,6 +82782,12 @@
     },
     "Recorder is finalizing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершение записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82594,6 +82816,12 @@
     },
     "Recorder is transcribing an existing recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполняется распознавание существующей записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82622,6 +82850,12 @@
     },
     "Not recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись не идёт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82650,6 +82884,12 @@
     },
     "The calendar-started recording is no longer active." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись, запущенная по календарю, больше не активна."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82678,6 +82918,12 @@
     },
     "Selected microphone conflicts with the current audio route." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный микрофон конфликтует с текущей маршрутизацией аудио."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82706,6 +82952,12 @@
     },
     "Selected microphone did not become the active input route." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный микрофон не стал активным источником ввода."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82734,6 +82986,12 @@
     },
     "No audio input available" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступного аудиовхода"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82762,6 +83020,12 @@
     },
     "Cannot create transcription format" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать формат распознавания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82790,6 +83054,12 @@
     },
     "Cannot create input-only microphone format" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать формат микрофона только для ввода"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82818,6 +83088,12 @@
     },
     "Cannot create finalization mix buffer" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать буфер итогового микширования"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82846,6 +83122,12 @@
     },
     "Cannot access finalization mix channels" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось получить доступ к каналам итогового микширования"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82874,6 +83156,12 @@
     },
     "It is not installed or is disabled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не установлен или отключён."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82902,6 +83190,12 @@
     },
     "It has no downloaded model." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет скачанной модели."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82931,6 +83225,12 @@
     "Stopping in %@. Keep talking to continue." : {
       "comment" : "Indicator countdown before a toggle dictation stops after silence. %@ is a localized duration such as “2 seconds”.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановка через %@. Продолжайте говорить, чтобы запись не остановилась."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82960,6 +83260,12 @@
     "No sound from the microphone. Is it muted?" : {
       "comment" : "Indicator warning while a dictation records only digital silence, e.g. from a muted or dead microphone.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет звука с микрофона. Возможно, он выключен?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -82988,6 +83294,12 @@
     },
     "Not available in this edition because TypeWhisper cannot keep Enter from reaching the app. Dictations are inserted without pressing Enter." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недоступно в этой редакции, поскольку TypeWhisper не может предотвратить передачу Enter приложению. Текст диктовки вставляется без нажатия Enter."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83010,6 +83322,12 @@
     },
     "Recording stopped, transcribing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись остановлена, распознавание"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83032,6 +83350,12 @@
     },
     "Device Control and Data Access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управление устройством и доступ к данным"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83054,6 +83378,12 @@
     },
     "Device Control and Data Access permission required" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется разрешение на управление устройством и доступ к данным"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83076,6 +83406,12 @@
     },
     "Accessibility permission not granted. Please enable it in System Settings → Privacy & Security → Accessibility." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешение универсального доступа не предоставлено. Включите его в разделе «Системные настройки» → «Конфиденциальность и безопасность» → «Универсальный доступ»."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83098,6 +83434,12 @@
     },
     "Device Control and Data Access permission not granted. Please enable it in System Settings → Privacy & Security → Device Control and Data Access." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешение на управление устройством и доступ к данным не предоставлено. Включите его в разделе «Системные настройки» → «Конфиденциальность и безопасность» → «Управление устройством и доступ к данным»."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83120,6 +83462,12 @@
     },
     "There is no recent dictation to change." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет недавней диктовки для изменения."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83142,6 +83490,12 @@
     },
     "The inserted text already matches the raw transcript." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставленный текст уже совпадает с исходной расшифровкой."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83164,6 +83518,12 @@
     },
     "The last dictation is too old to change safely." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя диктовка слишком старая для безопасного изменения."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83186,6 +83546,12 @@
     },
     "Dictation is active. Try again when it finishes." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктовка активна. Повторите попытку после её завершения."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83208,6 +83574,12 @@
     },
     "The last dictation is still being saved. Try again shortly." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя диктовка ещё сохраняется. Повторите попытку чуть позже."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83230,6 +83602,12 @@
     },
     "The text may have changed, but the result couldn't be verified. Check the text field." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возможно, текст изменился, но результат не удалось проверить. Проверьте текстовое поле."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83252,6 +83630,12 @@
     },
     "The text field can't be verified right now, so nothing was changed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас невозможно проверить текстовое поле, поэтому ничего не изменено."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83274,6 +83658,12 @@
     },
     "The app or text field changed since insertion, so nothing was changed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение или текстовое поле изменилось после вставки, поэтому ничего не изменено."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83296,6 +83686,12 @@
     },
     "The caret moved since insertion, so nothing was changed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Курсор переместился после вставки, поэтому ничего не изменено."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83318,6 +83714,12 @@
     },
     "The inserted text was edited, so nothing was changed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставленный текст был отредактирован, поэтому ничего не изменено."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83340,6 +83742,12 @@
     },
     "The text couldn't be changed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось изменить текст."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83362,6 +83770,12 @@
     },
     "Enter exactly one word without punctuation." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите ровно одно слово без знаков препинания."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83384,6 +83798,12 @@
     },
     "The selected transcription engine or model is unavailable." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный движок распознавания или модель недоступны."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83406,6 +83826,12 @@
     },
     "The sentence must contain the target word exactly once." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предложение должно содержать целевое слово ровно один раз."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83428,6 +83854,12 @@
     },
     "Microphone permission is required." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ к микрофону."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83450,6 +83882,12 @@
     },
     "No audio was recorded." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аудио не записано."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83472,6 +83910,12 @@
     },
     "Transcription was cancelled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Распознавание отменено."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83494,6 +83938,12 @@
     },
     "Loading model…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка модели…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83516,6 +83966,12 @@
     },
     "Polish Dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Улучшить текст диктовки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83538,6 +83994,12 @@
     },
     "The organization license could not be activated. Check the network connection and contact your administrator if this continues." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось активировать лицензию организации. Проверьте сетевое подключение и обратитесь к администратору, если проблема сохраняется."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83560,6 +84022,12 @@
     },
     "The license server did not accept this request. Please try again later or update TypeWhisper." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер лицензирования отклонил запрос. Повторите попытку позже или обновите TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83582,6 +84050,12 @@
     },
     "The license could not be read or saved in Keychain." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось прочитать или сохранить лицензию в Связке ключей."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83604,6 +84078,12 @@
     },
     "Website Only" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только веб-сайт"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83626,6 +84106,12 @@
     },
     "App Only" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только приложение"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83648,6 +84134,12 @@
     },
     "Global Fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глобальный резервный вариант"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83670,6 +84162,12 @@
     },
     "Global keyboard shortcuts. Only fills empty slots on import unless Replace existing items is on." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глобальные сочетания клавиш. При импорте заполняются только пустые назначения, если не включена замена существующих элементов."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83692,6 +84190,12 @@
     },
     "Installed community plugins. Reinstalling requires network access and fetches the latest marketplace version." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установленные плагины сообщества. Для повторной установки требуется доступ к сети; загружается последняя версия из каталога."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83714,6 +84218,12 @@
     },
     "Some TypeWhisper data could not be deleted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить некоторые данные TypeWhisper"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83736,6 +84246,12 @@
     },
     "The preferences could not be saved after deleting them." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить настройки после их удаления."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83758,6 +84274,12 @@
     },
     "Export All Data" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать все данные"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83780,6 +84302,12 @@
     },
     "Recorder started" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись началась"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83802,6 +84330,12 @@
     },
     "Recorder stopped, transcribing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись остановлена, распознавание"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83824,6 +84358,12 @@
     },
     "Recorder stopped" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись остановлена"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83846,6 +84386,12 @@
     },
     "Recorder transcript saved" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка записи сохранена"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83868,6 +84414,12 @@
     },
     "not set up" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не настроено"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83890,6 +84442,12 @@
     },
     "load in Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "загрузить в настройках"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83912,6 +84470,12 @@
     },
     "not downloaded" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не скачано"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83934,6 +84498,12 @@
     },
     "No model selected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель не выбрана"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83956,6 +84526,12 @@
     },
     "Automatic fallback requires TypeWhisper Premium." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для автоматического резервного распознавания требуется TypeWhisper Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83978,6 +84554,12 @@
     },
     "Automatic fallback requires a commercial license or active supporter status." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для автоматического резервного распознавания требуется коммерческая лицензия или активный статус Supporter."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84000,6 +84582,12 @@
     },
     "Enter submission is unavailable. Check the Device Control and Data Access permission and restart TypeWhisper, or choose another Enter option." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправка с помощью Enter недоступна. Проверьте разрешение на управление устройством и доступ к данным и перезапустите TypeWhisper либо выберите другой вариант Enter."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84022,6 +84610,12 @@
     },
     "Raw transcription fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возврат к исходной расшифровке"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84044,6 +84638,12 @@
     },
     "Recovery fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервное восстановление"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84066,6 +84666,12 @@
     },
     "AI post-processing failed — raw transcription inserted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось обработать текст с помощью ИИ — вставлена исходная расшифровка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84088,6 +84694,12 @@
     },
     "Last dictation undone." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя диктовка отменена."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84110,6 +84722,12 @@
     },
     "Raw transcript restored." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исходная расшифровка восстановлена."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84132,6 +84750,12 @@
     },
     "A browser extension has connected to TypeWhisper. It reports the active website, so website workflows match the page you are on." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расширение браузера подключилось к TypeWhisper. Оно сообщает активный веб-сайт, чтобы сценарии веб-сайтов соответствовали открытой странице."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84154,6 +84778,12 @@
     },
     "Dictate into text fields in Chrome and Firefox. In this edition, website workflows need the extension, because TypeWhisper cannot read browser addresses itself. Requires the API server to be running." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктуйте в текстовых полях Chrome и Firefox. В этой редакции для сценариев веб-сайтов требуется расширение, поскольку TypeWhisper не может самостоятельно читать адреса браузера. Необходим запущенный сервер API."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84176,6 +84806,12 @@
     },
     "Dictate into text fields in Chrome and Firefox, and let website workflows match the page you are on. Requires the API server to be running." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктуйте в текстовых полях Chrome и Firefox, а сценарии веб-сайтов будут соответствовать открытой странице. Необходим запущенный сервер API."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84198,6 +84834,12 @@
     },
     "Importing settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импорт настроек"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84220,6 +84862,12 @@
     },
     "Your Data" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши данные"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84242,6 +84890,12 @@
     },
     "Delete All Data…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все данные…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84264,6 +84918,12 @@
     },
     "Deleting all data" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удаление всех данных"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84286,6 +84946,12 @@
     },
     "Exporting all data" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспорт всех данных"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84308,6 +84974,12 @@
     },
     "Export creates a ZIP archive with everything TypeWhisper stores on this Mac: history with saved audio, dictionary, snippets, workflows, profiles, plugin data, logs, all preferences and an importable settings backup. API keys, license activations, downloaded and imported models and installed plugins are not included. Delete removes all of this data from this Mac, including API keys and downloaded and imported models, and quits TypeWhisper." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспорт создаёт ZIP-архив со всеми данными TypeWhisper на этом Mac: историей с сохранённым аудио, словарём, сниппетами, сценариями, профилями, данными плагинов, журналами, всеми настройками и импортируемой резервной копией настроек. Ключи API, активации лицензий, скачанные и импортированные модели и установленные плагины не включаются. Удаление стирает все эти данные с Mac, включая ключи API и скачанные и импортированные модели, и завершает TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84330,6 +85002,12 @@
     },
     "Delete All Data?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все данные?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84352,6 +85030,12 @@
     },
     "Delete All Data and Quit" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все данные и завершить работу"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84374,6 +85058,12 @@
     },
     "TypeWhisper deletes its history and audio, dictionary, snippets, workflows, profiles, settings, plugins, downloaded and imported models, API keys and license activation on this Mac, then quits. Imported models are not part of the data export. Data in iCloud, a cloud sync folder, on other devices and recordings saved by the recorder stay untouched. This cannot be undone." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper удалит историю и аудио, словарь, сниппеты, сценарии, профили, настройки, плагины, скачанные и импортированные модели, ключи API и активацию лицензии на этом Mac, после чего завершит работу. Импортированные модели не включаются в экспорт данных. Данные в iCloud, облачной папке синхронизации, на других устройствах и сохранённые записи не затрагиваются. Это действие нельзя отменить."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84396,6 +85086,12 @@
     },
     "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels. Applies to recording and processing. Esc always reaches the active app as well. In other apps, it needs Input Monitoring." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Двойное: нажмите Esc дважды для отмены. Одинарное: нажмите Esc один раз. В обоих случаях баннер отмены отображается 1,5 секунды. Мгновенное: нажмите Esc один раз без баннера. Отключено: Esc не отменяет действие. Применяется к записи и обработке. Esc всегда также передаётся активному приложению. Для работы в других приложениях требуется «Мониторинг ввода»."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84418,6 +85114,12 @@
     },
     "Clients must send the API token as a bearer token. The command line tool, the Raycast extension and other local tools read it from api-discovery.json in TypeWhisper's Application Support folder." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенты должны передавать токен API как Bearer-токен. Инструмент командной строки, расширение Raycast и другие локальные инструменты считывают его из api-discovery.json в папке Application Support приложения TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84440,6 +85142,12 @@
     },
     "Without a token, any app on this Mac can start dictation and read your history and settings through the API." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без токена любое приложение на этом Mac может запускать диктовку и читать историю и настройки через API."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84462,6 +85170,12 @@
     },
     "Copy API Token" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать токен API"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84484,6 +85198,12 @@
     },
     "API server status" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Состояние сервера API"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84506,6 +85226,12 @@
     },
     "Command line tool status" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Состояние инструмента командной строки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84528,6 +85254,12 @@
     },
     "Uninstall command line tool" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить инструмент командной строки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84550,6 +85282,12 @@
     },
     "Browser Extension" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расширение браузера"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84572,6 +85310,12 @@
     },
     "iPhone & iPad App" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение для iPhone и iPad"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84594,6 +85338,12 @@
     },
     "Show" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84616,6 +85366,12 @@
     },
     "Show the TypeWhisper companion app for iPhone and iPad again." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снова показать приложение-компаньон TypeWhisper для iPhone и iPad."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84638,6 +85394,12 @@
     },
     "Read the API token:" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитать токен API:"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84660,6 +85422,12 @@
     },
     "Could not reach the plugin marketplace — some plugins may have been skipped due to a network error, not because they're unavailable." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось подключиться к каталогу плагинов — некоторые плагины могли быть пропущены из-за сетевой ошибки, а не из-за недоступности."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84682,6 +85450,12 @@
     },
     "History: %d skipped (the existing history could not be read)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История: пропущено %d (не удалось прочитать существующую историю)"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84704,6 +85478,12 @@
     },
     "History: %d skipped (already present)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История: пропущено %d (уже существуют)"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84726,6 +85506,12 @@
     },
     "%@: %d updated, %d skipped (already present)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: обновлено %d, пропущено %d (уже существуют)"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84748,6 +85534,12 @@
     },
     "Recording time" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время записи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84770,6 +85562,12 @@
     },
     "Stopped" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановлено"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84792,6 +85590,12 @@
     },
     "High" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84814,6 +85618,12 @@
     },
     "Low" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Низкий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84836,6 +85646,12 @@
     },
     "Microphone level" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уровень микрофона"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84858,6 +85674,12 @@
     },
     "Choose what to include in the backup file." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите, что включить в файл резервной копии."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84880,6 +85702,12 @@
     },
     "Export…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84902,6 +85730,12 @@
     },
     "Choose a TypeWhisper settings backup file." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите файл резервной копии настроек TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84924,6 +85758,12 @@
     },
     "Choose what to restore from this file." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите, что восстановить из этого файла."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84946,6 +85786,12 @@
     },
     "Replace existing items" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменить существующие элементы"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84968,6 +85814,12 @@
     },
     "Overwrites workflows, profiles, and prompt actions with the same name, and replaces hotkeys with the ones in this file. Nothing is deleted. When off, only new items are added and only empty hotkey slots are filled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезаписывает сценарии, профили и действия с промптами с одинаковыми именами и заменяет сочетания клавиш назначениями из файла. Ничего не удаляется. При отключении добавляются только новые элементы и заполняются только пустые назначения сочетаний клавиш."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84990,6 +85842,12 @@
     },
     "Import…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85012,6 +85870,12 @@
     },
     "Choose File…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать файл…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85034,6 +85898,12 @@
     },
     "1 item" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 элемент"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85056,6 +85926,12 @@
     },
     "Discard All" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить всё"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85078,6 +85954,12 @@
     },
     "Discard All Recordings?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все записи?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85100,6 +85982,12 @@
     },
     "Race this engine when the primary is slow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запускать этот движок параллельно при задержке основного"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85122,6 +86010,12 @@
     },
     "Start racing after" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запускать параллельно через"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85144,6 +86038,12 @@
     },
     "If the primary engine hasn't answered by then, the same audio is also sent to this engine; whichever finishes first is used and the other request is cancelled. A dispatched race costs one extra API call." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если основной движок не ответил к этому моменту, то же аудио отправляется и этому движку. Используется первый завершённый результат, а другой запрос отменяется. Параллельный запуск расходует один дополнительный вызов API."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85166,6 +86066,12 @@
     },
     "Selects this recording for Transcribe." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбирает эту запись для распознавания."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85188,6 +86094,12 @@
     },
     "replaced with" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "заменено на"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85210,6 +86122,12 @@
     },
     "Dictionary filter" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр словаря"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85232,6 +86150,12 @@
     },
     "More Dictionary Actions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительные действия со словарём"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85254,6 +86178,12 @@
     },
     "Clear Auto-Learned Corrections..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить автоматически изученные исправления…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85276,6 +86206,12 @@
     },
     "Reset Custom Dictionary..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить пользовательский словарь…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85298,6 +86234,12 @@
     },
     "Deactivate All Term Packs..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить все наборы терминов…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85320,6 +86262,12 @@
     },
     "Clear Auto-Learned Corrections?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить автоматически изученные исправления?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85342,6 +86290,12 @@
     },
     "Reset Custom Dictionary?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить пользовательский словарь?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85364,6 +86318,12 @@
     },
     "Deactivate All Term Packs?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить все наборы терминов?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85386,6 +86346,12 @@
     },
     "Clear Corrections" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить исправления"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85408,6 +86374,12 @@
     },
     "Reset Dictionary" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить словарь"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85430,6 +86402,12 @@
     },
     "Deactivate Packs" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить наборы"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85452,6 +86430,12 @@
     },
     "No search results" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет результатов поиска"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85474,6 +86458,12 @@
     },
     "Try a different search term or filter." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попробуйте другой поисковый запрос или фильтр."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85496,6 +86486,12 @@
     },
     "Train a Word" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучить распознаванию слова"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85518,6 +86514,12 @@
     },
     "Choose the target word" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите целевое слово"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85540,6 +86542,12 @@
     },
     "TypeWhisper will record three editable example sentences and inspect only the raw transcription. Nothing is saved until you confirm the review." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper запишет три редактируемых примера предложений и проанализирует только исходную расшифровку. Ничего не сохраняется до подтверждения результатов проверки."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85562,6 +86570,12 @@
     },
     "Target word" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Целевое слово"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85584,6 +86598,12 @@
     },
     "Example sentence" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пример предложения"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85606,6 +86626,12 @@
     },
     "Raw transcript" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исходная расшифровка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85628,6 +86654,12 @@
     },
     "Record Again" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записать повторно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85650,6 +86682,12 @@
     },
     "Record" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записать"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85672,6 +86710,12 @@
     },
     "Sample" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Образец"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85694,6 +86738,12 @@
     },
     "Review the unique misrecognitions. Conflicts are never overwritten." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверьте уникальные ошибки распознавания. Конфликтующие записи никогда не перезаписываются."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85716,6 +86766,12 @@
     },
     "No correction candidates" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет вариантов исправлений"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85738,6 +86794,12 @@
     },
     "The target word can still be added as a dictionary term." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Целевое слово всё равно можно добавить в словарь как термин."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85760,6 +86822,12 @@
     },
     "Misrecognition" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка распознавания"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85782,6 +86850,12 @@
     },
     "Training complete" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение завершено"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85804,6 +86878,12 @@
     },
     "Add to Dictionary" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить в словарь"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85826,6 +86906,12 @@
     },
     "1 of 4 · Word" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 из 4 · Слово"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85848,6 +86934,12 @@
     },
     "2 of 4 · Samples" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 из 4 · Образцы"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85870,6 +86962,12 @@
     },
     "3 of 4 · Review" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 из 4 · Проверка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85892,6 +86990,12 @@
     },
     "4 of 4 · Summary" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4 из 4 · Итоги"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85914,6 +87018,12 @@
     },
     "The target word was added as a term." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Целевое слово добавлено как термин."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85936,6 +87046,12 @@
     },
     "The target word already existed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Целевое слово уже существует."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85958,6 +87074,12 @@
     },
     "Automatic language" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоопределение языка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85980,6 +87102,12 @@
     },
     "Preparing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86002,6 +87130,12 @@
     },
     "Complete" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86024,6 +87158,12 @@
     },
     "Invalid" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недействительно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86046,6 +87186,12 @@
     },
     "Add alias" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить псевдоним"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86068,6 +87214,12 @@
     },
     "Add Alias" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить псевдоним"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86090,6 +87242,12 @@
     },
     "Add Correction Alias" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить вариант исправления"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86112,6 +87270,12 @@
     },
     "The correct text is fixed by the selected group." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правильный текст определяется выбранной группой."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86134,6 +87298,12 @@
     },
     "Select Watch Folder…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать отслеживаемую папку…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86156,6 +87326,12 @@
     },
     "Select Output Folder…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать папку результатов…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86178,6 +87354,12 @@
     },
     "Transcription progress" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ход распознавания"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86200,6 +87382,12 @@
     },
     "Clear Output Folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить папку результатов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86222,6 +87410,12 @@
     },
     "Hide Transcript" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть расшифровку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86244,6 +87438,12 @@
     },
     "Speakers detected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Говорящие определены"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86266,6 +87466,12 @@
     },
     "Speaker detection cancelled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Определение говорящих отменено"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86288,6 +87494,12 @@
     },
     "Transcript" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86310,6 +87522,12 @@
     },
     "New result ready to compare" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый результат готов к сравнению"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86332,6 +87550,12 @@
     },
     "This result is now the text of the entry" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот результат теперь используется как текст записи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86354,6 +87578,12 @@
     },
     "Version deleted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия удалена"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86376,6 +87606,12 @@
     },
     "Opens this transcription in History." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает эту расшифровку в истории."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86398,6 +87634,12 @@
     },
     "Undo Last Dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить последнюю диктовку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86420,6 +87662,12 @@
     },
     "Restore Raw Transcript" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить исходную расшифровку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86442,6 +87690,12 @@
     },
     "Dictation Undo" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмена диктовки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86464,6 +87718,12 @@
     },
     "Undo last dictation shortcut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание клавиш отмены последней диктовки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86486,6 +87746,12 @@
     },
     "Delete the text inserted by the most recent dictation." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удаляет текст, вставленный последней диктовкой."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86508,6 +87774,12 @@
     },
     "Restore raw transcript shortcut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание клавиш восстановления исходной расшифровки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86530,6 +87802,12 @@
     },
     "Replace the last inserted dictation with its raw transcript." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменяет последний вставленный текст диктовки исходной расшифровкой."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86552,6 +87830,12 @@
     },
     "TypeWhisper is now on iPhone and iPad" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper теперь на iPhone и iPad"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86574,6 +87858,12 @@
     },
     "Take private voice-to-text with you — including the voice keyboard and Apple Watch companion." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возьмите конфиденциальное распознавание речи с собой — включая голосовую клавиатуру и приложение-компаньон для Apple Watch."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86596,6 +87886,12 @@
     },
     "Dictate in any app" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктуйте в любом приложении"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86618,6 +87914,12 @@
     },
     "On-device models" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модели на устройстве"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86640,6 +87942,12 @@
     },
     "Apple Watch included" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поддержка Apple Watch"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86662,6 +87970,12 @@
     },
     "Scan the QR code with your iPhone or open the App Store page on this Mac." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируйте QR-код на iPhone или откройте страницу App Store на этом Mac."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86684,6 +87998,12 @@
     },
     "Open App Store" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть App Store"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86706,6 +88026,12 @@
     },
     "QR code for TypeWhisper in the App Store" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-код TypeWhisper в App Store"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86728,6 +88054,12 @@
     },
     "Selected languages" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные языки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86750,6 +88082,12 @@
     },
     "Move earlier" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить выше"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86772,6 +88110,12 @@
     },
     "Move later" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить ниже"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86794,6 +88138,12 @@
     },
     "Retry Activation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить активацию"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86816,6 +88166,12 @@
     },
     "Activate a personal supporter key. Your organization's commercial license stays unchanged." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активируйте личный ключ Supporter. Коммерческая лицензия организации останется без изменений."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86838,6 +88194,12 @@
     },
     "Activating license" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активация лицензии"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86860,6 +88222,12 @@
     },
     "Checking Discord status" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка статуса Discord"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86882,6 +88250,12 @@
     },
     "Your current tier" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш текущий уровень"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86904,6 +88278,12 @@
     },
     "1,990 EUR" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 990 EUR"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86926,6 +88306,12 @@
     },
     "Model selected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель выбрана"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86948,6 +88334,12 @@
     },
     "Last Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя расшифровка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86970,6 +88362,12 @@
     },
     "More Languages" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие языки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86992,6 +88390,12 @@
     },
     "Dictation Settings..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки диктовки…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87014,6 +88418,12 @@
     },
     "Available when the current recording or transcription has finished" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно после завершения текущей записи или распознавания"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87036,6 +88446,12 @@
     },
     "This plugin has no settings." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого плагина нет настроек."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87058,6 +88474,12 @@
     },
     "This plugin is disabled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот плагин отключён."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87108,6 +88530,12 @@
     },
     "Active for speech to text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активен для распознавания речи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87130,6 +88558,12 @@
     },
     "Use for speech to text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать для распознавания речи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87152,6 +88586,12 @@
     },
     "Use this plugin for dictation. Your workflows keep their LLM. Set it up first if the button is disabled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используйте этот плагин для диктовки. Сценарии сохранят свои LLM. Если кнопка недоступна, сначала настройте плагин."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87174,6 +88614,12 @@
     },
     "Use for workflows" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать для сценариев"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87196,6 +88642,12 @@
     },
     "Active for workflows" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активен для сценариев"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87218,6 +88670,12 @@
     },
     "Put this plugin with the LLM model selected here first in the global LLM fallbacks. Your dictation engine stays the same. Set it up first if the button is disabled." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поместите этот плагин с выбранной здесь LLM на первое место в глобальном списке резервных LLM. Движок диктовки не изменится. Если кнопка недоступна, сначала настройте плагин."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87240,6 +88698,12 @@
     },
     "Workflows without their own provider use the LLM model selected here first." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сценарии без собственного сервиса в первую очередь используют выбранную здесь LLM."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87262,6 +88726,12 @@
     },
     "Loading plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка плагинов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87284,6 +88754,12 @@
     },
     "Retry loading plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить загрузку плагинов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87306,6 +88782,12 @@
     },
     "Filter by function" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр по функции"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87328,6 +88810,12 @@
     },
     "Filter by local or cloud" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр по локальной или облачной обработке"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87350,6 +88838,12 @@
     },
     "Sort by" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортировать по"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87372,6 +88866,12 @@
     },
     "Show community plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать плагины сообщества"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87394,6 +88894,12 @@
     },
     "Search plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск плагинов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87416,6 +88922,12 @@
     },
     "Built-in plugin" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встроенный плагин"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87438,6 +88950,12 @@
     },
     "Marketplace plugin" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плагин из каталога"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87460,6 +88978,12 @@
     },
     "Community plugin" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плагин сообщества"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87482,6 +89006,12 @@
     },
     "Manually installed plugin" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плагин, установленный вручную"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87504,6 +89034,12 @@
     },
     "Uses a cloud service" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использует облачный сервис"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87526,6 +89062,12 @@
     },
     "Runs locally" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работает локально"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87548,6 +89090,12 @@
     },
     "iPhone and iPad" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone и iPad"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87570,6 +89118,12 @@
     },
     "Transcribe and write on your iPhone or iPad with this Mac's models and workflows." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Распознавайте речь и обрабатывайте текст на iPhone или iPad с помощью моделей и сценариев этого Mac."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87592,6 +89146,12 @@
     },
     "Pair once, then dictate on the go" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполните сопряжение один раз и диктуйте в дороге"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87614,6 +89174,12 @@
     },
     "Please wait" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подождите"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87636,6 +89202,12 @@
     },
     "Manage your Premium purchase and the optional account for cross-device sync." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управляйте покупкой Premium и необязательным аккаунтом для синхронизации между устройствами."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87658,6 +89230,12 @@
     },
     "Manage Premium…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управлять Premium…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87680,6 +89258,12 @@
     },
     "Learning from corrections requires TypeWhisper Premium." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для обучения на исправлениях требуется TypeWhisper Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87702,6 +89286,12 @@
     },
     "Meeting Automation requires TypeWhisper Premium." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для автоматизации встреч требуется TypeWhisper Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87724,6 +89314,12 @@
     },
     "Using this Mac from your iPhone or iPad is part of TypeWhisper Premium." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использование этого Mac с iPhone или iPad входит в TypeWhisper Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87746,6 +89342,12 @@
     },
     "Sign in with Apple to sync your dictionary and snippets across your devices." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войдите с помощью Apple, чтобы синхронизировать словарь и сниппеты между устройствами."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87768,6 +89370,12 @@
     },
     "Cloud sync requires TypeWhisper Premium and sign-in with Apple." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для облачной синхронизации необходимы TypeWhisper Premium и вход с помощью Apple."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87790,6 +89398,12 @@
     },
     "Paired iPhones and iPads transcribe and write with this Mac's models and workflows over the local network." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжённые iPhone и iPad распознают речь и обрабатывают текст с помощью моделей и сценариев этого Mac по локальной сети."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87812,6 +89426,12 @@
     },
     "Allow Paired Devices on the Local Network" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить сопряжённые устройства в локальной сети"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87834,6 +89454,12 @@
     },
     "Paired iPhones and iPads on the same network can send recordings to this Mac and transcribe them with its models. Only paired devices are accepted, and every connection is encrypted. The local API and its token are not exposed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжённые iPhone и iPad в той же сети могут отправлять записи на этот Mac и распознавать их с помощью его моделей. Принимаются только сопряжённые устройства, каждое соединение шифруется. Локальный API и его токен не раскрываются."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87856,6 +89482,12 @@
     },
     "If this Mac stays invisible, allow TypeWhisper under Local Network in Privacy & Security." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если этот Mac остаётся невидимым, разрешите TypeWhisper доступ к локальной сети в разделе «Конфиденциальность и безопасность»."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87878,6 +89510,12 @@
     },
     "Allow Writing with This Mac" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить обработку текста с помощью этого Mac"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87900,6 +89538,12 @@
     },
     "Paired devices can run text through this Mac's language models and workflows. Requests may use cloud providers from your language model list, including their API costs." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжённые устройства могут обрабатывать текст языковыми моделями и сценариями этого Mac. Запросы могут использовать облачные сервисы из списка языковых моделей с соответствующими расходами на API."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87922,6 +89566,12 @@
     },
     "Pair Device…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить сопряжение…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87944,6 +89594,12 @@
     },
     "Paired Devices" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжённые устройства"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87966,6 +89622,12 @@
     },
     "No paired devices" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет сопряжённых устройств"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87988,6 +89650,12 @@
     },
     "Waiting for local network access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание доступа к локальной сети"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88010,6 +89678,12 @@
     },
     "Pair iPhone or iPad" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить сопряжение iPhone или iPad"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88032,6 +89706,12 @@
     },
     "Pairing was not completed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжение не завершено."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88054,6 +89734,12 @@
     },
     "Waiting for a device" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание устройства"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88076,6 +89762,12 @@
     },
     "Approve only if the device shows the same code." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтвердите только в том случае, если на устройстве отображается такой же код."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88098,6 +89790,12 @@
     },
     "Waiting for confirmation on the device…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание подтверждения на устройстве…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88120,6 +89818,12 @@
     },
     "Deny" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запретить"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88142,6 +89846,12 @@
     },
     "Approve" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтвердить"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88164,6 +89874,12 @@
     },
     "Update available" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно обновление"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88186,6 +89902,12 @@
     },
     "Volume during recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Громкость во время записи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88208,6 +89930,12 @@
     },
     "Setup progress" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ход настройки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88230,6 +89958,12 @@
     },
     "Pastes text into other apps. Without it, text is copied to the clipboard." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставляет текст в другие приложения. Без этого разрешения текст копируется в буфер обмена."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88252,6 +89986,12 @@
     },
     "Needed for Fn, modifier-only, double-tap and mouse-button shortcuts, and for Esc in other apps." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необходимо для Fn, сочетаний только из модификаторов, двойных нажатий и кнопок мыши, а также для Esc в других приложениях."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88274,6 +90014,12 @@
     },
     "Requests access. macOS shows a permission prompt or opens System Settings." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрашивает доступ. macOS отображает запрос разрешения или открывает Системные настройки."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88296,6 +90042,12 @@
     },
     "Activating" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активация"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88318,6 +90070,12 @@
     },
     "Installing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88340,6 +90098,12 @@
     },
     "Restart" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустить"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88362,6 +90126,12 @@
     },
     "Download progress" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ход скачивания"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88384,6 +90154,12 @@
     },
     "Your hotkey" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваше сочетание клавиш"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88406,6 +90182,12 @@
     },
     "Device Control and Data Access permission is required to paste text into other apps." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для вставки текста в другие приложения требуется разрешение на управление устройством и доступ к данным."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88428,6 +90210,12 @@
     },
     "Suggested" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предлагаемые"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88450,6 +90238,12 @@
     },
     "Deselect Turn" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снять выделение реплики"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88472,6 +90266,12 @@
     },
     "Select Turn" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать реплику"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88494,6 +90294,12 @@
     },
     "Only this speaker plays" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воспроизводится только этот говорящий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88516,6 +90322,12 @@
     },
     "Skipped in playback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропускается при воспроизведении"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88538,6 +90350,12 @@
     },
     "Only this speaker is shown" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отображается только этот говорящий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88560,6 +90378,12 @@
     },
     "No data" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет данных"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88582,6 +90406,12 @@
     },
     "e.g. Auto, Markdown, RTF, JSON, plain text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "например: автоматически, Markdown, RTF, JSON, обычный текст"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88604,6 +90434,12 @@
     },
     "Leave effort on Provider Default to follow the selected model's recommended setting." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставьте уровень усилий по умолчанию для сервиса, чтобы использовать рекомендуемую настройку выбранной модели."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88626,6 +90462,12 @@
     },
     "Matches in browsers with the TypeWhisper extension." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Совпадает в браузерах с расширением TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88648,6 +90490,12 @@
     },
     "this workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "этот сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88670,6 +90518,12 @@
     },
     "Input Monitoring" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мониторинг ввода"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88692,6 +90546,12 @@
     },
     "Copied to clipboard. Press ⌘V to paste." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировано в буфер обмена. Нажмите ⌘V для вставки."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88714,6 +90574,12 @@
     },
     "Did you turn on TypeWhisper?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы включили TypeWhisper?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88736,6 +90602,12 @@
     },
     "macOS applies the permission after TypeWhisper restarts." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS применяет разрешение после перезапуска TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88758,6 +90630,12 @@
     },
     "Restart TypeWhisper" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустить TypeWhisper"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88780,6 +90658,12 @@
     },
     "Turned it on? Restart TypeWhisper to finish." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включили? Перезапустите TypeWhisper для завершения настройки."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88802,6 +90686,12 @@
     },
     "Input Monitoring needed for your shortcuts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для ваших сочетаний клавиш требуется «Мониторинг ввода»"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88824,6 +90714,12 @@
     },
     "Premium is not available from the App Store right now." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium сейчас недоступен в App Store."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88846,6 +90742,12 @@
     },
     "The App Store transaction could not be verified." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось проверить транзакцию App Store."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88868,6 +90770,12 @@
     },
     "The purchase is waiting for approval. Premium unlocks as soon as it is approved." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покупка ожидает подтверждения. Premium откроется сразу после него."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88890,6 +90798,12 @@
     },
     "Your purchase was restored." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша покупка восстановлена."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88912,6 +90826,12 @@
     },
     "No Premium purchase was found for this Apple Account." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для этого Аккаунта Apple не найдено покупки Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88934,6 +90854,12 @@
     },
     "Buy Lifetime Access?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Купить бессрочный доступ?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88956,6 +90882,12 @@
     },
     "Your App Store subscription is not canceled automatically. After Lifetime is active, cancel the subscription to avoid another renewal." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписка App Store не отменяется автоматически. После активации бессрочного доступа отмените подписку, чтобы избежать следующего продления."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88978,6 +90910,12 @@
     },
     "App Store purchases are currently unavailable." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покупки в App Store сейчас недоступны."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89000,6 +90938,12 @@
     },
     "One-time purchase, no subscription." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разовая покупка без подписки."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89022,6 +90966,12 @@
     },
     "Purchases use your Apple Account. A TypeWhisper account is only needed to sync across devices." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для покупок используется ваш Аккаунт Apple. Аккаунт TypeWhisper нужен только для синхронизации между устройствами."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89044,6 +90994,12 @@
     },
     "Restore Purchases" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить покупки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89066,6 +91022,12 @@
     },
     "Privacy Policy" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Политика конфиденциальности"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89088,6 +91050,12 @@
     },
     "Terms of Use (EULA)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Условия использования (EULA)"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89110,6 +91078,12 @@
     },
     "Your lifetime purchase unlocks all Premium features." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бессрочная покупка открывает все возможности Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89132,6 +91106,12 @@
     },
     "Your monthly subscription unlocks all Premium features." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежемесячная подписка открывает все возможности Premium."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89154,6 +91134,12 @@
     },
     "Premium is active through your TypeWhisper account." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium активен через ваш аккаунт TypeWhisper."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89176,6 +91162,12 @@
     },
     "Payment is charged to your Apple Account. Cancel at least 24 hours before the end of the current period in your App Store account settings." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оплата списывается с вашего Аккаунта Apple. Отмените подписку в настройках аккаунта App Store не менее чем за 24 часа до окончания текущего периода."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89198,6 +91190,12 @@
     },
     "Retries failed dictations with a second engine and can race it when the primary engine is slow." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторяет неудачные диктовки со вторым движком и может запускать его параллельно при задержке основного."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89220,6 +91218,12 @@
     },
     "Record scheduled meetings automatically, retry failed dictations with a second engine, and keep your dictionary and snippets in sync." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически записывайте запланированные встречи, повторяйте неудачные диктовки со вторым движком и синхронизируйте словарь и сниппеты."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89242,6 +91246,12 @@
     },
     "Español" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Español"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89270,6 +91280,12 @@
     },
     "From Contacts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из Контактов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89298,6 +91314,12 @@
     },
     "Import from Contacts..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать из Контактов…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89326,6 +91348,12 @@
     },
     "Import Names from Contacts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать имена из Контактов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89354,6 +91382,12 @@
     },
     "TypeWhisper adds the names in your contacts to the dictionary as terms, so dictation spells them right. Names that are already in the dictionary stay as they are." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper добавляет имена из ваших контактов в словарь как термины для правильного написания при диктовке. Уже существующие в словаре имена остаются без изменений."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89382,6 +91416,12 @@
     },
     "Only first names, last names, nicknames and, if you choose, company names are read. Phone numbers, email addresses and other details are never read or stored." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Считываются только имена, фамилии, псевдонимы и, по вашему выбору, названия компаний. Номера телефонов, адреса электронной почты и другие сведения никогда не считываются и не сохраняются."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89410,6 +91450,12 @@
     },
     "Include company names" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить названия компаний"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89438,6 +91484,12 @@
     },
     "Update names when TypeWhisper starts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновлять имена при запуске TypeWhisper"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89466,6 +91518,12 @@
     },
     "Adds new contacts and removes the names of deleted contacts. Names you deleted or edited in the dictionary stay that way." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляет новые контакты и удаляет имена удалённых контактов. Имена, которые вы удалили или изменили в словаре, сохраняют это состояние."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89494,6 +91552,12 @@
     },
     "Available after you allow access to your contacts." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно после предоставления доступа к контактам."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89522,6 +91586,12 @@
     },
     "Remove Imported Names..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить импортированные имена…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89550,6 +91620,12 @@
     },
     "Import Names" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать имена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89578,6 +91654,12 @@
     },
     "Names you edited stay in the dictionary, and your contacts do not change. With sync on, the names are also removed from your other devices. Updating names when TypeWhisper starts turns off." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменённые вами имена остаются в словаре, а контакты не меняются. При включённой синхронизации имена также удаляются с других устройств. Обновление имён при запуске TypeWhisper отключается."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89606,6 +91688,12 @@
     },
     "Access to contacts is restricted on this Mac, for example by a device management profile." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к контактам на этом Mac ограничен, например профилем управления устройством."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89634,6 +91722,12 @@
     },
     "TypeWhisper is not allowed to read your contacts. You can allow it in System Settings > Privacy & Security > Contacts." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper не разрешено читать ваши контакты. Предоставить доступ можно в разделе «Системные настройки» → «Конфиденциальность и безопасность» → «Контакты»."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89662,6 +91756,12 @@
     },
     "Open System Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть Системные настройки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89690,6 +91790,12 @@
     },
     "Reading contacts..." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтение контактов…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89718,6 +91824,12 @@
     },
     "The names could not be removed." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить имена."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89746,6 +91858,12 @@
     },
     "TypeWhisper could not read your contacts." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper не удалось прочитать ваши контакты."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89774,6 +91892,12 @@
     },
     "The names could not be saved." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить имена."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
