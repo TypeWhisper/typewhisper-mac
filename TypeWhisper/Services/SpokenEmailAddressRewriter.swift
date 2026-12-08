@@ -54,6 +54,36 @@ struct SpokenEmailAddressRewriter {
         return result
     }
 
+    /// Runs `transform` with every written email address in `text` swapped for a placeholder,
+    /// so text rules such as spoken punctuation cannot change part of an address.
+    static func preservingWrittenAddresses(in text: String, _ transform: (String) -> String) -> String {
+        guard text.contains("@"), let writtenAddressExpression else { return transform(text) }
+        let matches = writtenAddressExpression.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard !matches.isEmpty else { return transform(text) }
+
+        var masked = text
+        var placeholders: [(placeholder: String, address: String)] = []
+        for (index, match) in matches.enumerated().reversed() {
+            guard let range = Range(match.range, in: masked),
+                  let scalar = Unicode.Scalar(placeholderBase + UInt32(index)) else { continue }
+            placeholders.append((String(Character(scalar)), String(masked[range])))
+            masked.replaceSubrange(range, with: String(Character(scalar)))
+        }
+
+        var result = transform(masked)
+        for (placeholder, address) in placeholders {
+            result = result.replacingOccurrences(of: placeholder, with: address)
+        }
+        return result
+    }
+
+    // Start of Supplementary Private Use Area-B; speech engines never emit these scalars.
+    private static let placeholderBase: UInt32 = 0x100000
+
+    private static let writtenAddressExpression = try? NSRegularExpression(
+        pattern: #"(?<![\p{L}\p{N}._%+\-@])[\p{L}\p{N}](?:[\p{L}\p{N}._%+\-]*[\p{L}\p{N}])?@(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+\p{L}{2,}(?![\p{L}\p{N}@])"#
+    )
+
     static func isEmailAddress(_ candidate: String) -> Bool {
         guard let addressExpression else { return false }
         return addressExpression.firstMatch(
@@ -80,11 +110,13 @@ struct SpokenEmailAddressRewriter {
         pattern += spokenPattern(for: localPart, isDomain: false)
         pattern += #"(?:\h*@\h*|\h+(?:at|ät)\h+)"#
         pattern += spokenPattern(for: domain, isDomain: true)
-        // Not the start of a longer address (`.com.au`, `dot com dot au`, `Punkt com Punkt au`).
-        // A sentence period does not count as a continuation, and neither does a dictated
-        // `Punkt` that ends the sentence: after `Punkt`, only a top-level domain at the end of
-        // the text, before punctuation or before another dot continues the address.
-        pattern += #"(?![\p{L}\p{N}_@]|[.\-][\p{L}\p{N}]|\h+dot\h+[\p{L}\p{N}]"#
+        // Not the start of a longer address, written (`.com.au`, ` . au`, `-labs`) or spoken
+        // (`dot com dot au`, `dash labs`, `Punkt com Punkt au`). A sentence period does not
+        // count as a continuation, and neither does a dictated `Punkt` that ends the sentence:
+        // after `Punkt`, only a top-level domain at the end of the text, before punctuation or
+        // before another dot continues the address.
+        pattern += #"(?![\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
+        pattern += #"|\h+(?:dot|dash|hyphen|bindestrich)\h+[\p{L}\p{N}]"#
         pattern += #"|\h+punkt\h+(?:[a-z]{2}|com|org|net|info|biz|edu|gov)(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h))"#
         return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }

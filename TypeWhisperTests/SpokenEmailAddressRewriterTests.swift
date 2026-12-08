@@ -79,6 +79,8 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             "anna at examplelabs.com.au",
             "anna at examplelabs dot co",
             "anna at examplelabs dot com punkt au",
+            "anna at examplelabs dot com dash labs dot org",
+            "anna at examplelabs dot com . au",
             // The tail of a longer spoken local part belongs to a different address.
             "bob dot anna at examplelabs dot com",
             "bob plus anna at examplelabs dot com",
@@ -149,6 +151,40 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         XCTAssertEqual(result.appliedSteps, ["Email Addresses", "Speech Punctuation"])
     }
 
+    @MainActor
+    func testPipelineKeepsSpokenPunctuationOutOfWrittenAddresses() async throws {
+        let appSupportDirectory = try makeAppSupportDirectory()
+        defer { try? FileManager.default.removeItem(at: appSupportDirectory) }
+        let previousPluginManager = PluginManager.shared
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        defer { PluginManager.shared = previousPluginManager }
+
+        let dictionaryService = DictionaryService(appSupportDirectory: appSupportDirectory)
+        dictionaryService.addEntry(type: .term, original: "anna@my-hashtag.com")
+        let pipeline = makePipeline(dictionaryService: dictionaryService, defaultsName: #function)
+
+        let cases: [(spoken: String, expected: String)] = [
+            ("Mail Anna at My Hashtag dot com period", "Mail anna@my-hashtag.com."),
+            // Written by the engine already.
+            ("Mail anna@my-hashtag.com period", "Mail anna@my-hashtag.com."),
+            // Commands outside the address still apply.
+            ("hashtag launch with anna@my-hashtag.com", "#launch with anna@my-hashtag.com"),
+        ]
+        for (spoken, expected) in cases {
+            let result = try await pipeline.process(
+                text: spoken,
+                context: PostProcessingContext(language: "en"),
+                dictationContext: DictationRuntimeContext(
+                    engineId: "parakeet",
+                    modelId: "parakeet-v3",
+                    configuredLanguage: "en",
+                    detectedLanguage: nil
+                )
+            )
+            XCTAssertEqual(result.text, expected, spoken)
+        }
+    }
+
     private func makeAppSupportDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -159,16 +195,31 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
     @MainActor
     private func makePipeline(dictionaryService: DictionaryService, defaultsName: String) -> PostProcessingPipeline {
         let rulesLoader = PunctuationRulesLoader { languageCode in
-            guard languageCode == "de" else { return nil }
-            return """
-            {
-              "language": "de",
-              "rules": [
-                { "phrase": "punkt", "replacement": ".", "category": "punctuation" }
-              ],
-              "verificationScenarios": []
+            switch languageCode {
+            case "de":
+                return """
+                {
+                  "language": "de",
+                  "rules": [
+                    { "phrase": "punkt", "replacement": ".", "category": "punctuation" }
+                  ],
+                  "verificationScenarios": []
+                }
+                """.data(using: .utf8)
+            case "en":
+                return """
+                {
+                  "language": "en",
+                  "rules": [
+                    { "phrase": "hashtag", "replacement": "#", "category": "structural", "spacing": "opening" },
+                    { "phrase": "period", "replacement": ".", "category": "punctuation" }
+                  ],
+                  "verificationScenarios": []
+                }
+                """.data(using: .utf8)
+            default:
+                return nil
             }
-            """.data(using: .utf8)
         }
         let profileStore = DictationPunctuationProfileStore(
             defaults: UserDefaults(suiteName: defaultsName)!,
