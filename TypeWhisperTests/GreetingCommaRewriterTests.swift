@@ -49,6 +49,8 @@ final class GreetingCommaRewriterTests: XCTestCase {
             // The period of a title does not end the address.
             "Hi, Dr. Smith is on leave.",
             "Hello, Mr. Jones called earlier.",
+            "Hi, Node.js is down.",
+            "Hi, Don't.",
             // A capitalized word that the sentence continues after is no address.
             "Hi, Claude is down again.",
             "Hallo, Kaffee ist fertig.",

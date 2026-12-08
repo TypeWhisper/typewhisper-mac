@@ -114,8 +114,9 @@ struct GreetingCommaRewriter {
             }
             guard index < rest.endIndex else { return false }
             let character = rest[index]
-            // A period may belong to the address (`Dr. Smith`); other punctuation ends it.
-            if character != ".", Self.addressEndPunctuation.contains(character) {
+            // Punctuation that ends the words before it ends the search too. A period of a
+            // title or inside a word (`Dr. Smith`, `Node.js`) does not.
+            if Self.addressEndPunctuation.contains(character), Self.isAddressEnd(rest, at: index) {
                 return false
             }
             if character.isWhitespace, index > rest.startIndex,
@@ -133,6 +134,10 @@ struct GreetingCommaRewriter {
         guard index < rest.endIndex else { return true }
         let character = rest[index]
         if character == "." {
+            let next = rest.index(after: index)
+            if next < rest.endIndex, rest[next].isLetter || rest[next].isNumber {
+                return false
+            }
             return !isAbbreviation(before: index, in: rest)
         }
         if addressEndPunctuation.contains(character) { return true }
@@ -171,8 +176,9 @@ struct GreetingCommaRewriter {
         return words.allSatisfy { word in
             let lowercased = word.lowercased()
             if knownNames.contains(lowercased) { return true }
+            let bare = lowercased.trimmingCharacters(in: CharacterSet(charactersIn: "."))
             return Self.isCapitalizedName(word)
-                && !Self.contractionSuffixes.contains(where: { lowercased.hasSuffix($0) })
+                && !Self.contractionSuffixes.contains(where: { bare.hasSuffix($0) })
         }
     }
 
