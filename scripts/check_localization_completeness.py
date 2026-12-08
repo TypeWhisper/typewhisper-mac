@@ -2,7 +2,8 @@
 """Verify the translations in the bundled string catalogs.
 
 Every key needs a non-empty Simplified Chinese and Spanish value, including each plural
-variation. Every translation, in any language, has to use the format specifiers of its
+variation. The app, Finder action, and GigaAM catalogs also require Russian.
+Every translation, in any language, has to use the format specifiers of its
 English text: a missing or different specifier drops an argument or crashes when the
 string is formatted. Keys marked "shouldTranslate": false are skipped.
 """
@@ -19,6 +20,11 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_LANGUAGES = ("zh-Hans", "es")
+RUSSIAN_CATALOGS = {
+    "TypeWhisper/Resources/Localizable.xcstrings",
+    "TypeWhisperTranscribeAction/InfoPlist.xcstrings",
+    "TypeWhisperPluginSDK/Plugins/GigaAMPlugin/Localizable.xcstrings",
+}
 SOURCE_LANGUAGE = "en"
 
 # printf-style specifiers as Foundation reads them, e.g. %@, %lld, %1$@, %.1f, %%.
@@ -135,7 +141,10 @@ def main() -> int:
 
     for catalog_path in paths:
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-        missing, mismatches, checked = check_catalog(catalog)
+        languages = REQUIRED_LANGUAGES
+        if catalog_path.relative_to(REPO_ROOT).as_posix() in RUSSIAN_CATALOGS:
+            languages = (*languages, "ru")
+        missing, mismatches, checked = check_catalog(catalog, required_languages=languages)
         string_count += checked
         all_missing.extend((catalog_path, item) for item in missing)
         all_mismatches.extend((catalog_path, item) for item in mismatches)
@@ -143,8 +152,7 @@ def main() -> int:
     failed = False
     if all_missing:
         failed = True
-        languages = " and ".join(REQUIRED_LANGUAGES)
-        print(f"error: {len(all_missing)} strings are missing complete {languages} localizations")
+        print(f"error: {len(all_missing)} missing required translations")
         for catalog_path, item in all_missing:
             print(f"  {catalog_path.relative_to(REPO_ROOT)}: {item}")
     if all_mismatches:

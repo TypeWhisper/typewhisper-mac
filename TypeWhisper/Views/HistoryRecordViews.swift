@@ -600,7 +600,8 @@ struct HistoryRecordDetailView: View {
                     de: "(Entfernt: \(text))",
                     ja: "（削除: \(text)）",
                     zh: "（已删除：\(text)）",
-                    es: "(Eliminado: \(text))"
+                    es: "(Eliminado: \(text))",
+                    ru: "(Удалено: \(text))"
                 )
             case .added(let text):
                 localizedAppText(
@@ -608,7 +609,8 @@ struct HistoryRecordDetailView: View {
                     de: "(Hinzugefügt: \(text))",
                     ja: "（追加: \(text)）",
                     zh: "（已添加：\(text)）",
-                    es: "(Agregado: \(text))"
+                    es: "(Agregado: \(text))",
+                    ru: "(Добавлено: \(text))"
                 )
             }
         }
@@ -696,7 +698,8 @@ enum HistoryAccessibilityText {
             de: "Dauer \(spoken)",
             ja: "長さ \(spoken)",
             zh: "时长 \(spoken)",
-            es: "Duración \(spoken)"
+            es: "Duración \(spoken)",
+            ru: "Длительность: \(spoken)"
         )
     }
 }

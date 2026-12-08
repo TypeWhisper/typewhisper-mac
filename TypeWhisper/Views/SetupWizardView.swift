@@ -122,7 +122,8 @@ struct SetupWizardView: View {
             de: "\(currentWizardStep.title). Schritt \(currentStep + 1) von \(SetupWizardStep.allCases.count). \(currentWizardStep.subtitle)",
             ja: "\(currentWizardStep.title)。\(SetupWizardStep.allCases.count)ステップ中\(currentStep + 1)。\(currentWizardStep.subtitle)",
             zh: "\(currentWizardStep.title)。第 \(currentStep + 1) 步，共 \(SetupWizardStep.allCases.count) 步。\(currentWizardStep.subtitle)",
-            es: "\(currentWizardStep.title). Paso \(currentStep + 1) de \(SetupWizardStep.allCases.count). \(currentWizardStep.subtitle)"
+            es: "\(currentWizardStep.title). Paso \(currentStep + 1) de \(SetupWizardStep.allCases.count). \(currentWizardStep.subtitle)",
+            ru: "\(currentWizardStep.title). Шаг \(currentStep + 1) из \(SetupWizardStep.allCases.count). \(currentWizardStep.subtitle)"
         ))
     }
 
@@ -135,7 +136,8 @@ struct SetupWizardView: View {
             de: "Schritt \(index) von \(count)",
             ja: "ステップ \(index)/\(count)",
             zh: "第 \(index) 步，共 \(count) 步",
-            es: "Paso \(index) de \(count)"
+            es: "Paso \(index) de \(count)",
+            ru: "Шаг \(index) из \(count)"
         )
     }
 
@@ -213,7 +215,8 @@ struct SetupWizardView: View {
             de: "Schritt \(step.rawValue + 1) von \(SetupWizardStep.allCases.count), \(step.progressTitle)",
             ja: "\(SetupWizardStep.allCases.count)ステップ中\(step.rawValue + 1)、\(step.progressTitle)",
             zh: "第 \(step.rawValue + 1) 步，共 \(SetupWizardStep.allCases.count) 步，\(step.progressTitle)",
-            es: "Paso \(step.rawValue + 1) de \(SetupWizardStep.allCases.count), \(step.progressTitle)"
+            es: "Paso \(step.rawValue + 1) de \(SetupWizardStep.allCases.count), \(step.progressTitle)",
+            ru: "Шаг \(step.rawValue + 1) из \(SetupWizardStep.allCases.count), \(step.progressTitle)"
         ))
         .accessibilityValue(progressAccessibilityStatus(for: step))
         .accessibilityAddTraits(step == currentWizardStep ? .isSelected : [])
@@ -515,7 +518,8 @@ struct SetupWizardView: View {
                     de: "Fügt Text in andere Apps ein und ermöglicht Fn- und Modifier-Kurzbefehle. Ohne diesen Zugriff wird der Text in die Zwischenablage kopiert.",
                     ja: "他のアプリにテキストを貼り付け、Fn キーや修飾キーのみのショートカットを使えるようにします。許可しない場合、テキストはクリップボードにコピーされます。",
                     zh: "将文本粘贴到其他应用，并启用 Fn 键和仅修饰键快捷键。未授权时，文本会复制到剪贴板。",
-                    es: "Pega texto en otras apps y activa los atajos con Fn o solo con modificadores. Sin este acceso, el texto se copia al portapapeles."
+                    es: "Pega texto en otras apps y activa los atajos con Fn o solo con modificadores. Sin este acceso, el texto se copia al portapapeles.",
+                    ru: "Позволяет вставлять текст в другие приложения и использовать сочетания с Fn или только с клавишами-модификаторами. Без этого разрешения текст копируется в буфер обмена."
                 ),
                 systemImage: "figure.stand",
                 isGranted: !dictation.needsAccessibilityPermission,
@@ -827,7 +831,8 @@ struct SetupWizardView: View {
             let message = localizedAppText(
                 "\(recommendedName) will be set when you continue. Click the shortcut to record another one.",
                 de: "\(recommendedName) wird beim Fortfahren gesetzt. Klicke auf den Shortcut, um einen anderen aufzunehmen.",
-                es: "Se configurará \(recommendedName) al continuar. Haz clic en el atajo para grabar otro."
+                es: "Se configurará \(recommendedName) al continuar. Haz clic en el atajo para grabar otro.",
+                ru: "При продолжении будет назначено сочетание \(recommendedName). Нажмите на него, чтобы записать другое."
             )
             #else
             let message = dictation.needsAccessibilityPermission
@@ -836,14 +841,16 @@ struct SetupWizardView: View {
                     de: "\(recommendedName) wird beim Fortfahren automatisch gesetzt. Fn-Kurzbefehle brauchen die Berechtigung „\(AccessibilityPermissionPane.localizedName())“.",
                     ja: "続行すると\(recommendedName)が自動的に設定されます。Fn キーのショートカットには「\(AccessibilityPermissionPane.localizedName())」の権限が必要です。",
                     zh: "继续时将自动设置\(recommendedName)。Fn 快捷键需要“\(AccessibilityPermissionPane.localizedName())”权限。",
-                    es: "Se configurará \(recommendedName) automáticamente al continuar. Los atajos con Fn necesitan el permiso “\(AccessibilityPermissionPane.localizedName())”."
+                    es: "Se configurará \(recommendedName) automáticamente al continuar. Los atajos con Fn necesitan el permiso “\(AccessibilityPermissionPane.localizedName())”.",
+                    ru: "При продолжении будет автоматически назначено сочетание \(recommendedName). Для сочетаний с Fn нужен доступ в разделе «\(AccessibilityPermissionPane.localizedName())»."
                 )
                 : localizedAppText(
                     "\(recommendedName) will be set automatically when you continue.",
                     de: "\(recommendedName) wird beim Fortfahren automatisch gesetzt.",
                     ja: "続行すると\(recommendedName)が自動的に設定されます。",
                     zh: "继续时将自动设置\(recommendedName)。",
-                    es: "Se configurará \(recommendedName) automáticamente al continuar."
+                    es: "Se configurará \(recommendedName) automáticamente al continuar.",
+                    ru: "При продолжении будет автоматически назначено сочетание \(recommendedName)."
                 )
             #endif
             return (
@@ -860,7 +867,8 @@ struct SetupWizardView: View {
                     "\(recommendedName) is already used by \(hotkeyModeTitle(for: slot)). Record another shortcut to continue.",
                     de: "\(recommendedName) wird bereits von \(hotkeyModeTitle(for: slot)) verwendet. Nimm einen anderen Shortcut auf, um fortzufahren.",
                     ja: "\(recommendedName)はすでに\(hotkeyModeTitle(for: slot))で使用されています。続行するには別のショートカットを録音してください。",
-                    es: "\(hotkeyModeTitle(for: slot)) ya usa \(recommendedName). Graba otro atajo para continuar."
+                    es: "\(hotkeyModeTitle(for: slot)) ya usa \(recommendedName). Graba otro atajo para continuar.",
+                    ru: "Сочетание \(recommendedName) уже назначено действию «\(hotkeyModeTitle(for: slot))». Чтобы продолжить, запишите другое сочетание."
                 ),
                 "exclamationmark.triangle.fill",
                 .orange
@@ -1291,7 +1299,14 @@ struct SetupWizardView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(localizedAppText("Download progress", de: "Download-Fortschritt", ja: "ダウンロードの進行状況", zh: "下载进度"))
-        .accessibilityValue(localizedAppText("\(percent) percent", de: "\(percent) Prozent", ja: "\(percent)パーセント", zh: "百分之 \(percent)", es: "\(percent) por ciento"))
+        .accessibilityValue(localizedAppText(
+            "\(percent) percent",
+            de: "\(percent) Prozent",
+            ja: "\(percent)パーセント",
+            zh: "百分之 \(percent)",
+            es: "\(percent) por ciento",
+            ru: "\(percent) %"
+        ))
         .accessibilityAddTraits([.isStaticText, .updatesFrequently])
     }
 

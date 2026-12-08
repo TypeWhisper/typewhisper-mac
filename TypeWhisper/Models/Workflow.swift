@@ -166,11 +166,11 @@ enum WorkflowWritingTone: String, CaseIterable, Codable, Sendable {
         case .automatic:
             localizedAppText("Automatic", de: "Automatisch", ja: "自動", zh: "自动", es: "Automático")
         case .casual:
-            localizedAppText("Casual", de: "Locker", ja: "カジュアル", zh: "随意", es: "Informal")
+            localizedAppText("Casual", de: "Locker", ja: "カジュアル", zh: "随意", es: "Informal", ru: "Разговорный")
         case .friendly:
             localizedAppText("Friendly", de: "Freundlich", ja: "フレンドリー", zh: "友好", es: "Amable")
         case .professional:
-            localizedAppText("Professional", de: "Professionell", ja: "ビジネス", zh: "专业", es: "Profesional")
+            localizedAppText("Professional", de: "Professionell", ja: "ビジネス", zh: "专业", es: "Profesional", ru: "Деловой")
         }
     }
 
@@ -183,7 +183,8 @@ enum WorkflowWritingTone: String, CaseIterable, Codable, Sendable {
                 de: "Passt sich der Förmlichkeit deines Diktats an.",
                 ja: "ディクテーションの丁寧さに合わせます。",
                 zh: "与你口述内容的正式程度保持一致。",
-                es: "Se ajusta a la formalidad de tu dictado."
+                es: "Se ajusta a la formalidad de tu dictado.",
+                ru: "Сохраняет стиль вашей речи."
             )
         case .casual:
             localizedAppText(
@@ -191,7 +192,8 @@ enum WorkflowWritingTone: String, CaseIterable, Codable, Sendable {
                 de: "Hey Alex, bin Freitag gegen 18 Uhr da!",
                 ja: "やあアレックス、金曜は6時ごろ行くね！",
                 zh: "嘿 Alex，周五 6 点左右到！",
-                es: "¡Ey, Alex! Estaré allí el viernes sobre las 18:00."
+                es: "¡Ey, Alex! Estaré allí el viernes sobre las 18:00.",
+                ru: "Привет, Саша! Буду в пятницу около шести."
             )
         case .friendly:
             localizedAppText(
@@ -199,7 +201,8 @@ enum WorkflowWritingTone: String, CaseIterable, Codable, Sendable {
                 de: "Hi Alex, ich freue mich auf Freitag. Ich bin gegen 18 Uhr da.",
                 ja: "アレックスさん、金曜日を楽しみにしています。6時ごろに行きます。",
                 zh: "Alex 你好，很期待周五见面。我大约 6 点到。",
-                es: "Hola, Alex. Tengo muchas ganas de que llegue el viernes. Estaré allí sobre las 18:00."
+                es: "Hola, Alex. Tengo muchas ganas de que llegue el viernes. Estaré allí sobre las 18:00.",
+                ru: "Привет, Саша! Жду встречи в пятницу. Буду около шести."
             )
         case .professional:
             localizedAppText(
@@ -207,7 +210,8 @@ enum WorkflowWritingTone: String, CaseIterable, Codable, Sendable {
                 de: "Guten Tag Alex, ich werde am Freitag voraussichtlich um 18 Uhr eintreffen.",
                 ja: "アレックス様、金曜日の18時に到着する予定です。",
                 zh: "Alex 您好，我预计周五下午 6 点到达。",
-                es: "Buenos días, Alex. Preveo llegar el viernes a las 18:00."
+                es: "Buenos días, Alex. Preveo llegar el viernes a las 18:00.",
+                ru: "Здравствуйте, Александр. Планирую приехать в пятницу к 18:00."
             )
         }
     }

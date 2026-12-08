@@ -406,7 +406,8 @@ struct HomeSettingsView: View {
                     de: "Drücke \(primaryHotkeyLabel) in einer beliebigen App, um zu beginnen.",
                     ja: "任意のアプリで\(primaryHotkeyLabel)を押して開始します。",
                     zh: "在任意应用中按 \(primaryHotkeyLabel) 开始。",
-                    es: "Presiona \(primaryHotkeyLabel) en cualquier app para empezar."
+                    es: "Presiona \(primaryHotkeyLabel) en cualquier app para empezar.",
+                    ru: "Чтобы начать, нажмите \(primaryHotkeyLabel) в любом приложении."
                 ))
                 .accessibilityAddTraits(.isStaticText)
             }
@@ -434,12 +435,14 @@ struct HomeSettingsView: View {
                         String(localized: "Microphone access required"),
                         systemImage: "mic.slash"
                     )
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button(String(localized: "Grant Access")) {
                         dictation.requestMicPermission()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .fixedSize()
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "Microphone access required"))
@@ -458,12 +461,14 @@ struct HomeSettingsView: View {
                         AccessibilityPermissionPane.neededToPasteText(),
                         systemImage: "lock.shield"
                     )
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button(String(localized: "Grant Access")) {
                         dictation.requestAccessibilityPermission()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .fixedSize()
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(AccessibilityPermissionPane.neededToPasteText())

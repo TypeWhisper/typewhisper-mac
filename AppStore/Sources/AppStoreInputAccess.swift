@@ -71,7 +71,8 @@ enum AppStoreInputAccess {
             return localizedAppText(
                 "Copied to clipboard. Press ⌘V to paste, or allow TypeWhisper under \u{201C}\(postEventSettingsName)\u{201D} to paste automatically.",
                 de: "In die Zwischenablage kopiert. Füge den Text mit ⌘V ein oder erlaube TypeWhisper unter „\(postEventSettingsName)“, um automatisch einzufügen.",
-                es: "Copiado en el portapapeles. Presiona ⌘V para pegar o permite TypeWhisper en “\(postEventSettingsName)” para pegar automáticamente."
+                es: "Copiado en el portapapeles. Presiona ⌘V para pegar o permite TypeWhisper en “\(postEventSettingsName)” para pegar automáticamente.",
+                ru: "Текст скопирован. Нажмите ⌘V для вставки. Чтобы вставлять текст автоматически, разрешите доступ для TypeWhisper в разделе «\(postEventSettingsName)»."
             )
         }
         return localizedAppText(

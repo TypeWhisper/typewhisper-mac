@@ -12,8 +12,8 @@ func preferredAppLanguageCode() -> String {
     return Locale.current.language.languageCode?.identifier ?? "en"
 }
 
-/// Returns the text for the app language. German comes from the call site; Japanese,
-/// Chinese and Spanish come from the call site when given, otherwise from the string
+/// Returns the text for the app language. German comes from the call site. Japanese,
+/// Chinese, Spanish and Russian come from the call site when given, otherwise from the string
 /// catalog entry whose key is the English text. Text with interpolated values can't be
 /// found in the catalog that way, so those call sites pass their translations inline.
 func localizedAppText(

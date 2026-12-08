@@ -186,7 +186,8 @@ struct FileTranscriptionView: View {
                                     de: "\(processing) wird verarbeitet",
                                     ja: "\(processing)を処理中",
                                     zh: "正在处理\(processing)",
-                                    es: "Procesando \(processing)"
+                                    es: "Procesando \(processing)",
+                                    ru: "Обработка: \(processing)"
                                 ))
                         }
                     }
@@ -505,7 +506,8 @@ struct FileTranscriptionView: View {
                     de: "Gespeichertes Transkript von \(item.fileName) im Finder zeigen",
                     ja: "\(item.fileName)の保存済み文字起こしをFinderで表示",
                     zh: "在访达中显示\(item.fileName)已保存的转录",
-                    es: "Mostrar en Finder la transcripción guardada de \(item.fileName)"
+                    es: "Mostrar en Finder la transcripción guardada de \(item.fileName)",
+                    ru: "Показать сохранённую расшифровку «\(item.fileName)» в Finder"
                 ))
             }
 
@@ -522,7 +524,8 @@ struct FileTranscriptionView: View {
                     de: "Transkript von \(item.fileName) kopieren",
                     ja: "\(item.fileName)の文字起こしをコピー",
                     zh: "复制\(item.fileName)的转录",
-                    es: "Copiar la transcripción de \(item.fileName)"
+                    es: "Copiar la transcripción de \(item.fileName)",
+                    ru: "Скопировать расшифровку «\(item.fileName)»"
                 ))
             }
 
@@ -560,7 +563,8 @@ struct FileTranscriptionView: View {
                         de: "Transkript von \(item.fileName) exportieren",
                         ja: "\(item.fileName)の文字起こしを書き出し",
                         zh: "导出\(item.fileName)的转录",
-                        es: "Exportar la transcripción de \(item.fileName)"
+                        es: "Exportar la transcripción de \(item.fileName)",
+                        ru: "Экспортировать расшифровку «\(item.fileName)»"
                     ))
                 }
             }
@@ -704,7 +708,8 @@ struct FileTranscriptionView: View {
             de: "\(processed) von \(total) Dateien verarbeitet",
             ja: "\(total)件中\(processed)件のファイルを処理済み",
             zh: "已处理 \(processed)/\(total) 个文件",
-            es: "\(processed) de \(total) archivos procesados"
+            es: "\(processed) de \(total) archivos procesados",
+            ru: "Обработано файлов: \(processed) из \(total)"
         )
     }
 
@@ -714,7 +719,8 @@ struct FileTranscriptionView: View {
             de: "Neben der Originaldatei speichern",
             ja: "元のファイルと同じ場所に保存",
             zh: "保存到原始文件旁边",
-            es: "Guardar junto al archivo original"
+            es: "Guardar junto al archivo original",
+            ru: "Сохранять рядом с исходным файлом"
         )
     }
 
@@ -809,7 +815,8 @@ struct FileTranscriptionView: View {
                     de: "Ordner für automatisches Speichern auswählen …",
                     ja: "自動保存フォルダを選択…",
                     zh: "选择自动保存文件夹…",
-                    es: "Seleccionar carpeta de guardado automático…"
+                    es: "Seleccionar carpeta de guardado automático…",
+                    ru: "Выбрать папку автосохранения…"
                 ))
             }
         }

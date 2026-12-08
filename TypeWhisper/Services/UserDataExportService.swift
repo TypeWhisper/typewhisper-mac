@@ -96,25 +96,29 @@ enum UserDataExportService {
                 return localizedAppText(
                     "A module exported two files named \(name), differing only in case.",
                     de: "Ein Modul hat zwei Dateien namens \(name) exportiert, die sich nur in der Groß- und Kleinschreibung unterscheiden.",
-                    es: "Un módulo exportó dos archivos llamados \(name) que solo difieren en mayúsculas y minúsculas."
+                    es: "Un módulo exportó dos archivos llamados \(name) que solo difieren en mayúsculas y minúsculas.",
+                    ru: "Модуль экспортировал два файла с именем «\(name)», которые различаются только регистром букв."
                 )
             case .archiveFailed(let status):
                 return localizedAppText(
                     "The ZIP archive could not be created (ditto exit code \(status)).",
                     de: "Das ZIP-Archiv konnte nicht erstellt werden (ditto-Exit-Code \(status)).",
-                    es: "No se pudo crear el archivo ZIP (código de salida de ditto: \(status))."
+                    es: "No se pudo crear el archivo ZIP (código de salida de ditto: \(status)).",
+                    ru: "Не удалось создать ZIP-архив (код завершения ditto: \(status))."
                 )
             case .unreadableDirectory(let path):
                 return localizedAppText(
                     "The folder \(path) could not be read.",
                     de: "Der Ordner \(path) konnte nicht gelesen werden.",
-                    es: "No se pudo leer la carpeta \(path)."
+                    es: "No se pudo leer la carpeta \(path).",
+                    ru: "Не удалось прочитать папку «\(path)»."
                 )
             case .databaseSnapshotFailed(let name):
                 return localizedAppText(
                     "The database \(name) could not be copied.",
                     de: "Die Datenbank \(name) konnte nicht kopiert werden.",
-                    es: "No se pudo copiar la base de datos \(name)."
+                    es: "No se pudo copiar la base de datos \(name).",
+                    ru: "Не удалось скопировать базу данных «\(name)»."
                 )
             }
         }

@@ -314,7 +314,8 @@ final class PermissionGuideModel: ObservableObject {
                 de: "\(appName) hinzuf\u{00FC}gen",
                 ja: "\(appName) を追加",
                 zh: "添加 \(appName)",
-                es: "A\u{00F1}ade \(appName)"
+                es: "A\u{00F1}ade \(appName)",
+                ru: "Добавить \(appName)"
             )
         }
         return localizedAppText(
@@ -322,7 +323,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "\(appName) einschalten",
             ja: "\(appName) をオンにする",
             zh: "开启 \(appName)",
-            es: "Activa \(appName)"
+            es: "Activa \(appName)",
+            ru: "Включить \(appName)"
         )
     }
 
@@ -335,7 +337,8 @@ final class PermissionGuideModel: ObservableObject {
                 de: "Klicke unter \u{201E}\(list)\u{201C} auf + und f\u{00FC}ge \(appName) hinzu. W\u{00E4}hle dann die Apps, in die du diktierst.",
                 ja: "「\(list)」で + をクリックして \(appName) を追加し、音声入力するアプリを選択してください。",
                 zh: "在“\(list)”中点按 +，添加 \(appName)，然后选择你要听写输入的应用。",
-                es: "En \u{201C}\(list)\u{201D}, haz clic en + y a\u{00F1}ade \(appName). Despu\u{00E9}s elige las apps en las que dictas."
+                es: "En \u{201C}\(list)\u{201D}, haz clic en + y a\u{00F1}ade \(appName). Despu\u{00E9}s elige las apps en las que dictas.",
+                ru: "В разделе «\(list)» нажмите «+» и добавьте \(appName). Затем выберите приложения, в которых вы диктуете."
             )
         }
         return localizedAppText(
@@ -343,7 +346,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "Schalte unter \u{201E}\(list)\u{201C} den Schalter neben \(appName) ein.",
             ja: "「\(list)」で \(appName) の横のスイッチをオンにしてください。",
             zh: "在“\(list)”中打开 \(appName) 旁边的开关。",
-            es: "En \u{201C}\(list)\u{201D}, activa el interruptor junto a \(appName)."
+            es: "En \u{201C}\(list)\u{201D}, activa el interruptor junto a \(appName).",
+            ru: "В разделе «\(list)» включите переключатель рядом с \(appName)."
         )
     }
 
@@ -353,7 +357,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "Nicht in der Liste? Zieh dieses Symbol hinein.",
             ja: "リストにない場合は、このアイコンをリストにドラッグしてください。",
             zh: "不在列表中？把这个图标拖进列表。",
-            es: "¿No aparece en la lista? Arrastra este icono a ella."
+            es: "¿No aparece en la lista? Arrastra este icono a ella.",
+            ru: "Если приложения нет в списке, перетащите туда этот значок."
         )
     }
 
@@ -363,7 +368,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "App-Symbol von \(appName). Zieh es in die Liste in den Systemeinstellungen.",
             ja: "\(appName) のアプリアイコン。システム設定のリストにドラッグします。",
             zh: "\(appName) 应用图标。将其拖到系统设置的列表中。",
-            es: "Icono de \(appName). Arrástralo a la lista de Ajustes del Sistema."
+            es: "Icono de \(appName). Arrástralo a la lista de Ajustes del Sistema.",
+            ru: "Значок \(appName). Перетащите его в список в Системных настройках."
         )
     }
 
@@ -373,7 +379,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "Warte auf die Freigabe\u{2026}",
             ja: "アクセスの許可を待っています\u{2026}",
             zh: "正在等待授权\u{2026}",
-            es: "Esperando el acceso\u{2026}"
+            es: "Esperando el acceso\u{2026}",
+            ru: "Ожидание разрешения…"
         )
     }
 
@@ -383,7 +390,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "\(appName) ist erlaubt.",
             ja: "\(appName) が許可されました。",
             zh: "已允许 \(appName)。",
-            es: "\(appName) tiene acceso."
+            es: "\(appName) tiene acceso.",
+            ru: "Доступ для \(appName) разрешён."
         )
     }
 
@@ -393,7 +401,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "macOS übernimmt die Berechtigung erst nach einem Neustart von \(appName).",
             ja: "この許可は \(appName) の再起動後に適用されます。",
             zh: "macOS 会在 \(appName) 重新启动后应用此权限。",
-            es: "macOS aplica el permiso cuando \(appName) se reinicia."
+            es: "macOS aplica el permiso cuando \(appName) se reinicia.",
+            ru: "macOS применит разрешение после перезапуска \(appName)."
         )
     }
 
@@ -403,7 +412,8 @@ final class PermissionGuideModel: ObservableObject {
             de: "\(appName) neu starten",
             ja: "\(appName) を再起動",
             zh: "重新启动 \(appName)",
-            es: "Reiniciar \(appName)"
+            es: "Reiniciar \(appName)",
+            ru: "Перезапустить \(appName)"
         )
     }
 

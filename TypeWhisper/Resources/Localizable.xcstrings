@@ -1,6 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Strip final period from standalone values" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убирать точку после отдельных значений"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlusspunkt bei alleinstehenden Werten entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar el punto final de los valores aislados"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単独の値の末尾のピリオドを削除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除独立值末尾的句点"
+          }
+        }
+      }
+    },
+    "Removes a model-added period when a dictated email address, URL, number, or version string is inserted on its own, keeping the value usable in form fields. Abbreviations, dates, and sentences are left alone." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убирает точку, которую модель добавила после отдельно продиктованного адреса электронной почты, ссылки, числа или номера версии. Так значение можно сразу вставить в поле формы. Сокращения, даты и предложения сохраняются как есть."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt einen vom Modell hinzugefügten Punkt, wenn eine diktierte E-Mail-Adresse, URL, Zahl oder Versionsangabe allein eingefügt wird. So bleibt der Wert in Formularfeldern verwendbar. Abkürzungen, Datumsangaben und Sätze bleiben unverändert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quita el punto añadido por el modelo si se inserta por separado una dirección de correo electrónico, una URL, un número o una versión dictada. Así se puede usar el valor en campos de formulario. Las abreviaturas, fechas y frases se conservan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力したメールアドレス、URL、数値、バージョンを単独で挿入する際に、モデルが追加した末尾のピリオドを削除します。フォーム欄にそのまま入力できます。略語、日付、文は変更しません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单独插入听写的电子邮件地址、网址、数字或版本号时，移除模型添加的末尾句点，以便直接用于表单字段。缩写、日期和句子保持原样。"
+          }
+        }
+      }
+    },
+    "Imported File" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортированный файл"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importierte Datei"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo importado"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込んだファイル"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入的文件"
+          }
+        }
+      }
+    },
     "Volume" : {
       "comment" : "Label of the sound cue volume slider in Settings › Sound.",
       "localizations" : {
@@ -24477,7 +24579,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использованные приложения"
+            "value" : "Приложения"
           }
         },
         "de" : {
@@ -25539,7 +25641,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ср. слов/мин"
+            "value" : "Слов/мин в среднем"
           }
         },
         "de" : {
@@ -34822,7 +34924,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enterprise"
+            "value" : "Корпоративный"
           }
         },
         "es" : {
@@ -35054,7 +35156,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EUR/mo"
+            "value" : "€/мес."
           }
         },
         "de" : {
@@ -37396,7 +37498,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Предоставить доступ"
+            "value" : "Разрешить"
           }
         },
         "de" : {
@@ -38970,7 +39072,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Individual"
+            "value" : "Индивидуальный"
           }
         },
         "es" : {
@@ -61884,7 +61986,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Системный по умолчанию"
+            "value" : "По умолчанию"
           }
         },
         "de" : {
@@ -62144,7 +62246,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Team"
+            "value" : "Командный"
           }
         },
         "es" : {
@@ -65753,7 +65855,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сэкономленное время"
+            "value" : "Экономия времени"
           }
         },
         "de" : {
@@ -69496,7 +69598,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просмотреть всю историю"
+            "value" : "Вся история"
           }
         },
         "de" : {
@@ -69530,7 +69632,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просмотреть всю статистику"
+            "value" : "Вся статистика"
           }
         },
         "de" : {

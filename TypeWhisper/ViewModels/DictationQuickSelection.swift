@@ -124,7 +124,8 @@ enum DictationQuickSelection {
                     : localizedAppText(
                         "\(deviceTitle(device)) (unavailable)",
                         de: "\(deviceTitle(device)) (nicht verfügbar)",
-                        es: "\(deviceTitle(device)) (no disponible)"
+                        es: "\(deviceTitle(device)) (no disponible)",
+                        ru: "\(deviceTitle(device)) (недоступно)"
                     ),
                 isSelected: device.uid == selectedDeviceUID,
                 isEnabled: isAvailable
@@ -141,7 +142,8 @@ enum DictationQuickSelection {
                 title: localizedAppText(
                     "\(item.name) (disconnected)",
                     de: "\(item.name) (getrennt)",
-                    es: "\(item.name) (desconectado)"
+                    es: "\(item.name) (desconectado)",
+                    ru: "\(item.name) (отключён)"
                 ),
                 isEnabled: false
             ))
@@ -211,7 +213,8 @@ enum DictationQuickSelection {
                         : localizedAppText(
                             "\(language.name) (not supported by the model)",
                             de: "\(language.name) (vom Modell nicht unterstützt)",
-                            es: "\(language.name) (el modelo no lo admite)"
+                            es: "\(language.name) (el modelo no lo admite)",
+                            ru: "\(language.name) (модель не поддерживает этот язык)"
                         ),
                     isSelected: language.code == selectedCode
                 )
@@ -281,7 +284,8 @@ enum DictationQuickSelection {
                 title: localizedAppText(
                     "\(engine.displayName) (unavailable)",
                     de: "\(engine.displayName) (nicht verfügbar)",
-                    es: "\(engine.displayName) (no disponible)"
+                    es: "\(engine.displayName) (no disponible)",
+                    ru: "\(engine.displayName) (недоступно)"
                 ),
                 isSelected: isSelectedProvider,
                 isEnabled: false
@@ -387,14 +391,20 @@ enum DictationQuickSelection {
     /// Dictation fails instead of falling back when a workflow names an engine that is
     /// disabled, uninstalled or lacks access, so the menu says so.
     static func unavailableEngineSummary(engineName: String) -> String {
-        localizedAppText("\(engineName) (unavailable)", de: "\(engineName) (nicht verfügbar)", es: "\(engineName) (no disponible)")
+        localizedAppText(
+            "\(engineName) (unavailable)",
+            de: "\(engineName) (nicht verfügbar)",
+            es: "\(engineName) (no disponible)",
+            ru: "\(engineName) (недоступно)"
+        )
     }
 
     static func workflowNote(workflowName: String, summary: String) -> String {
         localizedAppText(
             "Workflow “\(workflowName)” uses \(summary) here",
             de: "Workflow „\(workflowName)“ verwendet hier \(summary)",
-            es: "El flujo de trabajo “\(workflowName)” usa aquí \(summary)"
+            es: "El flujo de trabajo “\(workflowName)” usa aquí \(summary)",
+            ru: "Здесь применяется настройка сценария «\(workflowName)»: \(summary)"
         )
     }
 }
@@ -520,7 +530,12 @@ enum IndicatorModelMenu {
             if !group.setupRequiredOptions.isEmpty {
                 let count = group.setupRequiredOptions.count
                 entries.append(.moreModels(
-                    title: localizedAppText("More Models (\(count))", de: "Weitere Modelle (\(count))", es: "Más modelos (\(count))"),
+                    title: localizedAppText(
+                        "More Models (\(count))",
+                        de: "Weitere Modelle (\(count))",
+                        es: "Más modelos (\(count))",
+                        ru: "Другие модели (\(count))"
+                    ),
                     options: group.setupRequiredOptions.map(option)
                 ))
             }
@@ -794,7 +809,7 @@ final class DictationQuickSelectionModel: ObservableObject {
         let noModelSelected = localizedAppText("No model selected", de: "Kein Modell ausgewählt")
         let globalModelSummary = modelManager.activeModelName.map {
             DictationQuickSelection.modelLabel(engine: modelManager.activeEngineName, model: $0)
-        } ?? noModelSelected
+        } ?? String(localized: "None")
         next.modelSummary = globalModelSummary
         next.modelName = modelManager.activeModelName ?? noModelSelected
 

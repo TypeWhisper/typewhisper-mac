@@ -146,7 +146,8 @@ struct SpeakerRecordingRow: View {
                 de: "Schritt \(step) von 2: \(stepTitle)",
                 ja: "ステップ \(step)/2: \(stepTitle)",
                 zh: "第 \(step) 步，共 2 步：\(stepTitle)",
-                es: "Paso \(step) de 2: \(stepTitle)"
+                es: "Paso \(step) de 2: \(stepTitle)",
+                ru: "Шаг \(step) из 2: \(stepTitle)"
             )]
             if let fraction {
                 let overall = (Double(step - 1) + min(max(fraction, 0), 1)) / 2
@@ -428,7 +429,8 @@ struct SpeakerPersonCard: View {
                             de: "\(profile.name) umbenennen",
                             ja: "\(profile.name)の名前を変更",
                             zh: "重命名\(profile.name)",
-                            es: "Renombrar \(profile.name)"
+                            es: "Renombrar \(profile.name)",
+                            ru: "Переименовать «\(profile.name)»"
                         ))
                     Text(String.localizedStringWithFormat(
                         String(localized: "premium.window.speakers.profiles.learnedFormat"),
@@ -462,7 +464,8 @@ struct SpeakerPersonCard: View {
                     de: "Sprecherprofil von \(profile.name) löschen",
                     ja: "\(profile.name)の声のプロフィールを削除",
                     zh: "删除\(profile.name)的声音档案",
-                    es: "Eliminar el perfil de voz de \(profile.name)"
+                    es: "Eliminar el perfil de voz de \(profile.name)",
+                    ru: "Удалить голосовой профиль «\(profile.name)»"
                 ))
             }
 

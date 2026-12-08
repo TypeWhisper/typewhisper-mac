@@ -628,7 +628,8 @@ private struct SpeakerChip: View {
                 de: "Name vorgeschlagen",
                 ja: "名前の候補あり",
                 zh: "有建议的名称",
-                es: "Nombre sugerido"
+                es: "Nombre sugerido",
+                ru: "Предложенное имя"
             ))
         }
         if isFiltered {
@@ -769,7 +770,8 @@ private struct SpeakerInspectorRow: View {
                     de: "Weitere Aktionen für \(model.name(of: speakerID))",
                     ja: "\(model.name(of: speakerID))のその他の操作",
                     zh: "\(model.name(of: speakerID))的更多操作",
-                    es: "Más acciones para \(model.name(of: speakerID))"
+                    es: "Más acciones para \(model.name(of: speakerID))",
+                    ru: "Другие действия для «\(model.name(of: speakerID))»"
                 ))
             }
             .font(.caption.monospacedDigit())
@@ -820,7 +822,8 @@ private struct SpeakerInspectorRow: View {
             de: "Dem Sprecher diesen Namen geben",
             ja: "この名前を話者に付ける",
             zh: "为说话人使用此名称",
-            es: "Dar este nombre al hablante"
+            es: "Dar este nombre al hablante",
+            ru: "Присвоить это имя говорящему"
         )
         return VStack(alignment: .leading, spacing: 1) {
             Button {
@@ -1331,7 +1334,8 @@ private struct SpeakerTimeline: View {
                     de: "\(elapsed) abgespielt",
                     ja: "経過 \(elapsed)",
                     zh: "已播放 \(elapsed)",
-                    es: "\(elapsed) transcurrido"
+                    es: "\(elapsed) transcurrido",
+                    ru: "Прошло: \(elapsed)"
                 ))
             SpeakerScrubber(model: model, playback: playback, time: clock.time)
             Text("-" + remaining)
@@ -1341,7 +1345,8 @@ private struct SpeakerTimeline: View {
                     de: "Noch \(remaining)",
                     ja: "残り \(remaining)",
                     zh: "剩余 \(remaining)",
-                    es: "\(remaining) restante"
+                    es: "\(remaining) restante",
+                    ru: "Осталось: \(remaining)"
                 ))
         }
         .font(.caption2.monospacedDigit())
@@ -1456,7 +1461,8 @@ private struct SpeakerScrubber: View {
             de: "\(stamp) von \(total)",
             ja: "\(total)中 \(stamp)",
             zh: "\(stamp)/\(total)",
-            es: "\(stamp) de \(total)"
+            es: "\(stamp) de \(total)",
+            ru: "\(stamp) из \(total)"
         )
         guard let turn = SpeakerTranscriptPresentation.spokenTurn(in: model.turns, at: time) else { return position }
         return position + ", " + model.name(of: turn.speakerID)

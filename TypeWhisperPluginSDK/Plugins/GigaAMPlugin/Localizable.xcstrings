@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "~%lld MB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%lld MB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%lld MB"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約%lld MB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %lld МБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 %lld MB"
+          }
+        }
+      }
+    },
+    "%@ · RAM: %lld GB+": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · RAM: ab %lld GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · RAM: %lld GB o más"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · メモリ: %lld GB以上"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ОЗУ: от %lld ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 内存：%lld GB 或以上"
+          }
+        }
+      }
+    },
     "Auto-unload model is set to Immediate.": {
       "localizations": {
         "de": {
@@ -64,7 +132,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Скачать и загрузить"
+            "value": "Скачать и активировать"
           }
         }
       }
@@ -98,7 +166,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Скачать и загрузить %@"
+            "value": "Скачать и активировать %@"
           }
         }
       }
@@ -415,7 +483,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "GigaAM от Сбера распознаёт речь локально на CPU, расставляя знаки препинания и прописные буквы. Выберите v3 для русского, v4 для русского и английского или Multilingual v2 для 21 языка."
+            "value": "GigaAM от Сбера распознаёт речь локально на CPU, расставляя знаки препинания и восстанавливая регистр букв. Выберите v3 для русского, v4 для русского и английского или Multilingual v2 для 21 языка."
           }
         }
       }
@@ -801,8 +869,33 @@
             "state": "translated",
             "value": "GigaAM v3 (русский, с пунктуацией)"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3 (Russisch, mit Satzzeichen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3 (ruso, con puntuación)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3（ロシア語、句読点あり）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3（俄语，带标点）"
+          }
         }
-      }
+      },
+      "extractionState": "manual"
     },
     "GigaAM v4 (Russian and English, with punctuation)": {
       "localizations": {
@@ -811,8 +904,33 @@
             "state": "translated",
             "value": "GigaAM v4 (русский и английский, с пунктуацией)"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 (Russisch und Englisch, mit Satzzeichen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 (ruso e inglés, con puntuación)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4（ロシア語・英語、句読点あり）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4（俄语和英语，带标点）"
+          }
         }
-      }
+      },
+      "extractionState": "manual"
     },
     "GigaAM Multilingual v2 (21 languages, with punctuation)": {
       "localizations": {
@@ -821,8 +939,33 @@
             "state": "translated",
             "value": "GigaAM Multilingual v2 (21 язык, с пунктуацией)"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2 (21 Sprachen, mit Satzzeichen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2 (21 idiomas, con puntuación)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2（21言語、句読点あり）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2（21 种语言，带标点）"
+          }
         }
-      }
+      },
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

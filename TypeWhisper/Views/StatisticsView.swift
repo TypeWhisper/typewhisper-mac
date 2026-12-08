@@ -553,7 +553,8 @@ struct StatisticsView: View {
                 de: "\(dayName): keine Diktate",
                 ja: "\(dayName): 文字起こしなし",
                 zh: "\(dayName)：无听写",
-                es: "\(dayName): sin dictados"
+                es: "\(dayName): sin dictados",
+                ru: "\(dayName): диктовок нет"
             )
         }
         return "\(dayName): " + activeHours.joined(separator: "; ")
@@ -689,12 +690,14 @@ struct StatisticsMetricCard: View {
     var trend: Double?
     /// Overrides `value` for VoiceOver, e.g. "2 minutes" instead of the compact "2m".
     var accessibilityValue: String?
+    @ScaledMetric(relativeTo: .title2) private var iconHeight = 24.0
 
     var body: some View {
         SettingsCard {
             VStack(spacing: 6) {
                 Image(systemName: systemImage)
                     .font(.title2)
+                    .frame(height: iconHeight)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
                 CountUpText(value: value)
@@ -707,6 +710,8 @@ struct StatisticsMetricCard: View {
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
             }
             .frame(maxWidth: .infinity)
         }

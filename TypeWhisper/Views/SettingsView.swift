@@ -846,7 +846,8 @@ private struct SettingsSidebarRow: View {
                 de: "\(badge) Updates",
                 ja: "\(badge)件の更新",
                 zh: "\(badge) 个更新",
-                es: "\(badge) actualizaciones"
+                es: "\(badge) actualizaciones",
+                ru: "Доступно обновлений: \(badge)"
             ))
         }
         return parts.joined(separator: ", ")
@@ -1144,7 +1145,8 @@ struct RecordingSettingsView: View {
                 de: "\(deviceName) entfernen",
                 ja: "\(deviceName)を削除",
                 zh: "移除\(deviceName)",
-                es: "Quitar \(deviceName)"
+                es: "Quitar \(deviceName)",
+                ru: "Удалить «\(deviceName)»"
             ))
         }
         .padding(.vertical, 3)
@@ -1181,7 +1183,8 @@ struct RecordingSettingsView: View {
             de: "Priorität \(index + 1) von \(audioDevice.inputDevicePriorityList.count)",
             ja: "優先順位 \(index + 1)/\(audioDevice.inputDevicePriorityList.count)",
             zh: "优先级 \(index + 1)/\(audioDevice.inputDevicePriorityList.count)",
-            es: "Prioridad \(index + 1) de \(audioDevice.inputDevicePriorityList.count)"
+            es: "Prioridad \(index + 1) de \(audioDevice.inputDevicePriorityList.count)",
+            ru: "Приоритет: \(index + 1) из \(audioDevice.inputDevicePriorityList.count)"
         )
         guard !isAvailable else { return position }
         return "\(position), \(String(localized: "Disconnected"))"
@@ -1344,24 +1347,35 @@ struct RecordingSettingsView: View {
                     }
                 } label: {
                     SettingsInfoLabel(
-                        title: localizedAppText("Microphone gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"),
+                        title: localizedAppText(
+                            "Microphone gain",
+                            de: "Mikrofonverstärkung",
+                            es: "Ganancia del micrófono",
+                            ru: "Усиление микрофона"
+                        ),
                         info: localizedAppText(
                             "Raises the microphone level before the level meter, the live preview and transcription. Automatic (Whisper Mode) lifts quiet speech on its own. Manual adds a fixed boost; a limiter keeps loud sounds from clipping. Louder settings also raise room noise. Use Test Microphone to check the level.",
                             de: "Hebt den Mikrofonpegel vor Pegelanzeige, Live-Vorschau und Transkription an. Automatisch (Whisper-Modus) hebt leise Sprache selbstständig an. Manuell verstärkt um einen festen Wert; ein Limiter verhindert Übersteuerung bei lauten Geräuschen. Höhere Werte verstärken auch Umgebungsgeräusche. Mit „Mikrofon testen“ lässt sich der Pegel prüfen.",
-                            es: "Sube el nivel del micrófono antes del medidor de nivel, la vista previa en vivo y la transcripción. Automático (modo Whisper) sube la voz baja por sí solo. Manual aplica un aumento fijo; un limitador evita que los sonidos fuertes saturen. Los valores altos también suben el ruido de la sala. Usa Probar micrófono para comprobar el nivel."
+                            es: "Sube el nivel del micrófono antes del medidor de nivel, la vista previa en vivo y la transcripción. Automático (modo Whisper) sube la voz baja por sí solo. Manual aplica un aumento fijo; un limitador evita que los sonidos fuertes saturen. Los valores altos también suben el ruido de la sala. Usa Probar micrófono para comprobar el nivel.",
+                            ru: "Усиливает сигнал микрофона до того, как он попадёт на индикатор уровня, в предпросмотр и на расшифровку. В режиме «Авто (режим шёпота)» тихая речь усиливается автоматически. В ручном режиме усиление фиксированное, а ограничитель защищает громкие звуки от искажений. Чем выше усиление, тем заметнее фоновый шум. Чтобы проверить уровень сигнала, нажмите «Проверить микрофон»."
                         )
                     )
                 }
 
                 if dictation.microphoneGainMode == .manual {
-                    LabeledContent(localizedAppText("Boost", de: "Verstärkung", es: "Aumento")) {
+                    LabeledContent(localizedAppText("Boost", de: "Verstärkung", es: "Aumento", ru: "Усиление")) {
                         HStack(spacing: 8) {
                             Slider(
                                 value: $dictation.microphoneManualGainDB,
                                 in: MicrophoneGainSetting.manualGainRangeDB,
                                 step: 1
                             )
-                            .accessibilityLabel(localizedAppText("Microphone boost", de: "Mikrofonverstärkung", es: "Aumento del micrófono"))
+                            .accessibilityLabel(localizedAppText(
+                                "Microphone boost",
+                                de: "Mikrofonverstärkung",
+                                es: "Aumento del micrófono",
+                                ru: "Усиление микрофона"
+                            ))
                             .accessibilityValue(MicrophoneGainSetting.formattedGainDB(dictation.microphoneManualGainDB))
 
                             Text(MicrophoneGainSetting.formattedGainDB(dictation.microphoneManualGainDB))
@@ -1821,7 +1835,8 @@ private struct SoundEventPicker: View {
                 de: "Sound für „\(event.displayName)“ abspielen",
                 ja: "「\(event.displayName)」の音を再生",
                 zh: "预览“\(event.displayName)”的声音",
-                es: "Escuchar el sonido de \(event.displayName)"
+                es: "Escuchar el sonido de \(event.displayName)",
+                ru: "Прослушать звук для «\(event.displayName)»"
             ))
 
             Button {
@@ -1836,7 +1851,8 @@ private struct SoundEventPicker: View {
                 de: "Eigenen Sound für „\(event.displayName)“ hinzufügen",
                 ja: "「\(event.displayName)」にカスタム音を追加",
                 zh: "为“\(event.displayName)”添加自定义声音",
-                es: "Agregar un sonido personalizado para \(event.displayName)"
+                es: "Agregar un sonido personalizado para \(event.displayName)",
+                ru: "Добавить свой звук для «\(event.displayName)»"
             ))
         }
     }

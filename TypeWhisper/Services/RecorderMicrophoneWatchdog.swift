@@ -36,7 +36,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "Ab \(stopped) in der Aufnahme hat das Mikrofon immer wieder dasselbe Audio geliefert.",
                 ja: "録音の\(stopped)の時点で、マイクが同じ音声を繰り返し始めました。",
                 zh: "录音进行到 \(stopped) 时，麦克风开始重复同一段音频。",
-                es: "En \(stopped) de la grabación, el micrófono empezó a repetir el mismo audio."
+                es: "En \(stopped) de la grabación, el micrófono empezó a repetir el mismo audio.",
+                ru: "На отметке \(stopped) микрофон начал повторять один и тот же звук."
             )
         case .noAudio:
             localizedAppText(
@@ -44,7 +45,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "Ab \(stopped) in der Aufnahme hat das Mikrofon kein Audio mehr geliefert.",
                 ja: "録音の\(stopped)の時点で、マイクから音声が届かなくなりました。",
                 zh: "录音进行到 \(stopped) 时，麦克风停止传送音频。",
-                es: "En \(stopped) de la grabación, el micrófono dejó de enviar audio."
+                es: "En \(stopped) de la grabación, el micrófono dejó de enviar audio.",
+                ru: "На отметке \(stopped) микрофон перестал передавать звук."
             )
         }
 
@@ -56,7 +58,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "TypeWhisper hat es bei \(resumed) neu gestartet; dazwischen ist die Mikrofonspur still.",
                 ja: "TypeWhisperが\(resumed)にマイクを再起動しました。その間のマイクトラックは無音です。",
                 zh: "TypeWhisper 已在 \(resumed) 重新启动麦克风，其间的麦克风音轨为静音。",
-                es: "TypeWhisper lo reinició en \(resumed); la pista del micrófono queda en silencio entre ambos momentos."
+                es: "TypeWhisper lo reinició en \(resumed); la pista del micrófono queda en silencio entre ambos momentos.",
+                ru: "TypeWhisper перезапустил микрофон на отметке \(resumed). Между этими отметками звука с микрофона нет."
             )
         } else if recordingEnded {
             outcome = localizedAppText(
@@ -64,7 +67,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "Die Aufnahme endete, bevor TypeWhisper es neu starten konnte; ab dort ist die Mikrofonspur still.",
                 ja: "TypeWhisperがマイクを再起動する前に録音が終了しました。その時点以降のマイクトラックは無音です。",
                 zh: "录音在 TypeWhisper 重新启动麦克风之前结束，此后的麦克风音轨为静音。",
-                es: "La grabación terminó antes de que TypeWhisper pudiera reiniciarlo; desde ahí la pista del micrófono queda en silencio."
+                es: "La grabación terminó antes de que TypeWhisper pudiera reiniciarlo; desde ahí la pista del micrófono queda en silencio.",
+                ru: "Запись завершилась до перезапуска микрофона. После сбоя звука с микрофона нет."
             )
         } else if failedRestarts > 0 {
             outcome = localizedAppText(
@@ -72,7 +76,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "TypeWhisper konnte es noch nicht neu starten und versucht es weiter. Prüfe das Mikrofon.",
                 ja: "TypeWhisperはまだマイクを再起動できず、再試行を続けています。マイクを確認してください。",
                 zh: "TypeWhisper 尚未能重新启动麦克风，正在继续尝试。请检查麦克风。",
-                es: "TypeWhisper todavía no pudo reiniciarlo y sigue intentándolo. Revisa el micrófono."
+                es: "TypeWhisper todavía no pudo reiniciarlo y sigue intentándolo. Revisa el micrófono.",
+                ru: "TypeWhisper продолжает попытки перезапустить микрофон. Проверьте подключение микрофона."
             )
         } else {
             outcome = localizedAppText(
@@ -80,7 +85,8 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "TypeWhisper startet das Mikrofon neu.",
                 ja: "TypeWhisperがマイクを再起動しています。",
                 zh: "TypeWhisper 正在重新启动麦克风。",
-                es: "TypeWhisper está reiniciando el micrófono."
+                es: "TypeWhisper está reiniciando el micrófono.",
+                ru: "TypeWhisper перезапускает микрофон."
             )
         }
 
@@ -91,10 +97,11 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "In dieser Aufnahme ist das \(number)-mal passiert.",
                 ja: "この録音では\(number)回発生しました。",
                 zh: "此录音中已发生 \(number) 次。",
-                es: "Esto ha ocurrido \(number) veces en esta grabación."
+                es: "Esto ha ocurrido \(number) veces en esta grabación.",
+                ru: "Число сбоев в этой записи: \(number)."
             ))
         }
-        return sentences.joined(separator: localizedAppText(" ", de: " ", ja: "", zh: "", es: " "))
+        return sentences.joined(separator: localizedAppText(" ", de: " ", ja: "", zh: "", es: " ", ru: " "))
     }
 
     var notificationTitle: String {
@@ -104,14 +111,16 @@ struct RecorderMicrophoneIncident: Equatable, Sendable {
                 de: "Mikrofon ausgefallen",
                 ja: "マイクが停止しました",
                 zh: "麦克风已停止",
-                es: "El micrófono se detuvo"
+                es: "El micrófono se detuvo",
+                ru: "Микрофон перестал работать"
             )
             : localizedAppText(
                 "Microphone restarted",
                 de: "Mikrofon neu gestartet",
                 ja: "マイクを再起動しました",
                 zh: "麦克风已重新启动",
-                es: "Micrófono reiniciado"
+                es: "Micrófono reiniciado",
+                ru: "Микрофон перезапущен"
             )
     }
 

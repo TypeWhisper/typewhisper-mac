@@ -56,7 +56,8 @@ enum AccessibilityPermissionPane {
             de: "\(name) zum automatischen Einfügen nötig",
             ja: "自動で貼り付けるには「\(name)」が必要です",
             zh: "需要“\(name)”才能自动粘贴",
-            es: "Se necesita \(name) para pegar automáticamente"
+            es: "Se necesita \(name) para pegar automáticamente",
+            ru: "Для автоматической вставки нужен доступ в разделе «\(name)»"
         )
     }
 
@@ -74,7 +75,8 @@ enum AccessibilityPermissionPane {
             de: "In die Zwischenablage kopiert. Füge den Text mit ⌘V ein oder erlaube TypeWhisper unter „\(name)“, um automatisch einzufügen.",
             ja: "クリップボードにコピーしました。⌘V で貼り付けるか、「\(name)」で TypeWhisper を許可すると自動で貼り付けられます。",
             zh: "已复制到剪贴板。按 ⌘V 粘贴，或在“\(name)”中允许 TypeWhisper 以自动粘贴。",
-            es: "Copiado en el portapapeles. Presiona ⌘V para pegar o permite TypeWhisper en “\(name)” para pegar automáticamente."
+            es: "Copiado en el portapapeles. Presiona ⌘V para pegar o permite TypeWhisper en “\(name)” para pegar automáticamente.",
+            ru: "Текст скопирован. Нажмите ⌘V для вставки. Чтобы вставлять текст автоматически, разрешите доступ для TypeWhisper в разделе «\(name)»."
         )
     }
 }
@@ -119,7 +121,8 @@ enum AppProtectionOverride {
         localizedAppText(
             "System & App Protection Override",
             de: "System & App Protection Override",
-            es: "System & App Protection Override"
+            es: "System & App Protection Override",
+            ru: "Обход защиты системы и приложений"
         )
     }
 
@@ -134,7 +137,8 @@ enum AppProtectionOverride {
             de: "In die Zwischenablage kopiert. F\u{00FC}ge den Text mit \u{2318}V ein oder erlaube TypeWhisper unter \u{201E}\(list)\u{201C}, \(appName) zu steuern, um automatisch einzuf\u{00FC}gen.",
             ja: "クリップボードにコピーしました。\u{2318}V で貼り付けるか、「\(list)」で TypeWhisper に \(appName) の操作を許可すると自動で貼り付けられます。",
             zh: "已复制到剪贴板。按 \u{2318}V 粘贴，或在“\(list)”中允许 TypeWhisper 控制 \(appName) 以自动粘贴。",
-            es: "Copiado en el portapapeles. Presiona \u{2318}V para pegar o permite que TypeWhisper controle \(appName) en \u{201C}\(list)\u{201D} para pegar autom\u{00E1}ticamente."
+            es: "Copiado en el portapapeles. Presiona \u{2318}V para pegar o permite que TypeWhisper controle \(appName) en \u{201C}\(list)\u{201D} para pegar autom\u{00E1}ticamente.",
+            ru: "Текст скопирован. Нажмите ⌘V для вставки. Чтобы вставлять текст автоматически, разрешите TypeWhisper управлять приложением «\(appName)» в разделе «\(list)»."
         )
     }
 }

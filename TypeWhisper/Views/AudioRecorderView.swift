@@ -426,7 +426,8 @@ struct AudioRecorderView: View {
                 de: "Warnung: \(warning)",
                 ja: "警告: \(warning)",
                 zh: "警告：\(warning)",
-                es: "Advertencia: \(warning)"
+                es: "Advertencia: \(warning)",
+                ru: "Предупреждение: \(warning)"
             ))
     }
 
@@ -515,7 +516,8 @@ private struct LevelMeterRow: View {
             de: "Eingangspegel \(label)",
             ja: "\(label)の入力レベル",
             zh: "\(label)输入电平",
-            es: "Nivel de entrada de \(label)"
+            es: "Nivel de entrada de \(label)",
+            ru: "Уровень входного сигнала: \(label)"
         ))
         .accessibilityValue(accessibilityLevelValue)
         .accessibilityAddTraits(.updatesFrequently)
@@ -628,7 +630,8 @@ private struct RecordingRow: View {
                                 de: "Dauer \(recorderSpokenDuration(item.duration))",
                                 ja: "長さ \(recorderSpokenDuration(item.duration))",
                                 zh: "时长 \(recorderSpokenDuration(item.duration))",
-                                es: "Duración \(recorderSpokenDuration(item.duration))"
+                                es: "Duración \(recorderSpokenDuration(item.duration))",
+                                ru: "Длительность: \(recorderSpokenDuration(item.duration))"
                             ))
                         Label(viewModel.formattedFileSize(item.fileSize), systemImage: "doc")
                         if item.transcript != nil {
@@ -662,14 +665,16 @@ private struct RecordingRow: View {
                                 de: "Transkript von \(item.fileName) ausblenden",
                                 ja: "\(item.fileName)の文字起こしを非表示",
                                 zh: "隐藏\(item.fileName)的转录",
-                                es: "Ocultar la transcripción de \(item.fileName)"
+                                es: "Ocultar la transcripción de \(item.fileName)",
+                                ru: "Скрыть расшифровку «\(item.fileName)»"
                             )
                             : localizedAppText(
                                 "Show transcript of \(item.fileName)",
                                 de: "Transkript von \(item.fileName) anzeigen",
                                 ja: "\(item.fileName)の文字起こしを表示",
                                 zh: "显示\(item.fileName)的转录",
-                                es: "Mostrar la transcripción de \(item.fileName)"
+                                es: "Mostrar la transcripción de \(item.fileName)",
+                                ru: "Показать расшифровку «\(item.fileName)»"
                             ))
 
                         Button {
@@ -685,7 +690,8 @@ private struct RecordingRow: View {
                             de: "Transkript von \(item.fileName) kopieren",
                             ja: "\(item.fileName)の文字起こしをコピー",
                             zh: "复制\(item.fileName)的转录",
-                            es: "Copiar la transcripción de \(item.fileName)"
+                            es: "Copiar la transcripción de \(item.fileName)",
+                            ru: "Скопировать расшифровку «\(item.fileName)»"
                         ))
                         .accessibilityIdentifier("recorder.recording.copyTranscript")
                     }
@@ -740,7 +746,8 @@ private struct RecordingRow: View {
                             de: "\(item.fileName) erneut transkribieren",
                             ja: "\(item.fileName)を再文字起こし",
                             zh: "重新转录\(item.fileName)",
-                            es: "Volver a transcribir \(item.fileName)"
+                            es: "Volver a transcribir \(item.fileName)",
+                            ru: "Повторно расшифровать «\(item.fileName)»"
                         ))
                     }
 
@@ -757,7 +764,8 @@ private struct RecordingRow: View {
                         de: "\(item.fileName) im Finder anzeigen",
                         ja: "\(item.fileName)をFinderで表示",
                         zh: "在访达中显示\(item.fileName)",
-                        es: "Mostrar \(item.fileName) en el Finder"
+                        es: "Mostrar \(item.fileName) en el Finder",
+                        ru: "Показать «\(item.fileName)» в Finder"
                     ))
 
                     Button(role: .destructive) {
@@ -774,7 +782,8 @@ private struct RecordingRow: View {
                         de: "\(item.fileName) löschen",
                         ja: "\(item.fileName)を削除",
                         zh: "删除\(item.fileName)",
-                        es: "Eliminar \(item.fileName)"
+                        es: "Eliminar \(item.fileName)",
+                        ru: "Удалить «\(item.fileName)»"
                     ))
                 }
             }

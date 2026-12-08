@@ -47,7 +47,8 @@ struct AdvancedSettingsView: View {
             de: "Diktiere in Textfelder in Chrome, Firefox und Safari. In dieser Edition brauchen Website-Workflows die Erweiterung, weil TypeWhisper Browser-Adressen nicht selbst lesen kann. Die Safari-Erweiterung ist in TypeWhisper enthalten und verbindet sich selbst. Der API-Server muss laufen.",
             ja: "Chrome、Firefox、Safari のテキストフィールドに音声入力できます。このエディションでは TypeWhisper がブラウザのアドレスを読み取れないため、Web サイトのワークフローには拡張機能が必要です。Safari 拡張機能は TypeWhisper に含まれており、自動的に接続します。API サーバーが動作している必要があります。",
             zh: "在 Chrome、Firefox 和 Safari 的文本字段中听写。在此版本中，网站工作流需要该扩展，因为 TypeWhisper 无法自行读取浏览器地址。Safari 扩展随 TypeWhisper 提供，并会自动连接。需要运行 API 服务器。",
-            es: "Dicta en campos de texto de Chrome, Firefox y Safari. En esta edición, los flujos de trabajo por sitio web necesitan la extensión, porque TypeWhisper no puede leer las direcciones del navegador por sí mismo. La extensión de Safari viene con TypeWhisper y se conecta sola. Requiere que el servidor de API esté en marcha."
+            es: "Dicta en campos de texto de Chrome, Firefox y Safari. En esta edición, los flujos de trabajo por sitio web necesitan la extensión, porque TypeWhisper no puede leer las direcciones del navegador por sí mismo. La extensión de Safari viene con TypeWhisper y se conecta sola. Requiere que el servidor de API esté en marcha.",
+            ru: "Диктуйте текст в поля ввода Chrome, Firefox и Safari. В этой версии для сценариев по сайтам нужно расширение, поскольку TypeWhisper не может сам читать адреса страниц. Расширение Safari поставляется с TypeWhisper и подключается автоматически. Для работы запустите API-сервер."
         )
 #else
         return localizedAppText(
@@ -55,7 +56,8 @@ struct AdvancedSettingsView: View {
             de: "Diktiere in Textfelder in Chrome, Firefox und Safari und lass Website-Workflows zur geöffneten Seite passen. Die Safari-Erweiterung ist in TypeWhisper enthalten und verbindet sich selbst. Der API-Server muss laufen.",
             ja: "Chrome、Firefox、Safari のテキストフィールドに音声入力し、Web サイトのワークフローを開いているページに合わせます。Safari 拡張機能は TypeWhisper に含まれており、自動的に接続します。API サーバーが動作している必要があります。",
             zh: "在 Chrome、Firefox 和 Safari 的文本字段中听写，并让网站工作流匹配当前页面。Safari 扩展随 TypeWhisper 提供，并会自动连接。需要运行 API 服务器。",
-            es: "Dicta en campos de texto de Chrome, Firefox y Safari, y haz que los flujos de trabajo por sitio web coincidan con la página abierta. La extensión de Safari viene con TypeWhisper y se conecta sola. Requiere que el servidor de API esté en marcha."
+            es: "Dicta en campos de texto de Chrome, Firefox y Safari, y haz que los flujos de trabajo por sitio web coincidan con la página abierta. La extensión de Safari viene con TypeWhisper y se conecta sola. Requiere que el servidor de API esté en marcha.",
+            ru: "Диктуйте текст в поля ввода Chrome, Firefox и Safari. Сценарии могут срабатывать в зависимости от открытой страницы. Расширение Safari поставляется с TypeWhisper и подключается автоматически. Для работы запустите API-сервер."
         )
 #endif
     }
@@ -658,7 +660,8 @@ struct AdvancedSettingsView: View {
                             de: "Anzeigen: \(companionAppTitle)",
                             ja: "\(companionAppTitle)を表示",
                             zh: "显示\(companionAppTitle)",
-                            es: "Mostrar \(companionAppTitle)"
+                            es: "Mostrar \(companionAppTitle)",
+                            ru: "Показать \(companionAppTitle)"
                         ))
 
                         SettingsInfoButton(text: localizedAppText(
@@ -748,7 +751,8 @@ struct AdvancedSettingsView: View {
             de: "Mehr erfahren: \(title)",
             ja: "\(title)の詳細を見る",
             zh: "进一步了解\(title)",
-            es: "Más información sobre \(title)"
+            es: "Más información sobre \(title)",
+            ru: "Подробнее о \(title)"
         )
     }
 
@@ -831,7 +835,8 @@ struct AdvancedSettingsView: View {
             de: "Befehl „\(name)“ kopieren",
             ja: "「\(name)」のコマンドをコピー",
             zh: "复制“\(name)”命令",
-            es: "Copiar el comando \(name)"
+            es: "Copiar el comando \(name)",
+            ru: "Скопировать команду для \(name)"
         )
     }
 
@@ -1203,7 +1208,8 @@ struct SettingsInfoButton: View {
             de: "Weitere Informationen zu \(topic)",
             ja: "\(topic)の詳細情報",
             zh: "关于“\(topic)”的更多信息",
-            es: "Más información sobre \(topic)"
+            es: "Más información sobre \(topic)",
+            ru: "Подробнее о \(topic)"
         )
     }
 }

@@ -97,14 +97,14 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         guard let loadedModelId else { return [] }
         return Self.availableModels
             .filter { $0.id == loadedModelId }
-            .map { PluginModelInfo(id: $0.id, displayName: $0.displayName, languageCount: $0.files.languages.count) }
+            .map { PluginModelInfo(id: $0.id, displayName: $0.localizedDisplayName, languageCount: $0.files.languages.count) }
     }
 
     var availableModels: [PluginModelInfo] {
         Self.availableModels.map { def in
             PluginModelInfo(
                 id: def.id,
-                displayName: def.displayName,
+                displayName: def.localizedDisplayName,
                 sizeDescription: def.sizeDescription,
                 languageCount: def.files.languages.count,
                 downloaded: hasDownloadedModel(def),
@@ -308,7 +308,7 @@ extension GigaAMPlugin {
                 .repositoryCacheDirectory(for: modelDef.repoId),
             // HubClient downloads through URLSession's temporary directory.
             stagingDirectory: FileManager.default.temporaryDirectory,
-            modelName: modelDef.displayName
+            modelName: modelDef.localizedDisplayName
         )
         defer { spaceReservation?.release() }
         let client = HubClient(
@@ -506,8 +506,8 @@ extension GigaAMPlugin {
             displayName: "GigaAM v3 (Russian, with punctuation)",
             repoId: "istupakov/gigaam-v3-onnx",
             files: .v3,
-            sizeDescription: "~230 MB",
-            ramRequirement: "2 GB+"
+            sizeMegabytes: 230,
+            minimumRAMGigabytes: 2
         ),
         GigaAMModelDef(
             id: "gigaam-v4-rnnt",
@@ -515,8 +515,8 @@ extension GigaAMPlugin {
             repoId: "TypeWhisper/gigaam-v4-onnx",
             revision: "9ae7c36c908bf7386913b447f6d9d6d2e856d3f8",
             files: .v4,
-            sizeDescription: "~255 MB",
-            ramRequirement: "2 GB+"
+            sizeMegabytes: 255,
+            minimumRAMGigabytes: 2
         ),
         GigaAMModelDef(
             id: "gigaam-multilingual-v2-rnnt",
@@ -524,8 +524,8 @@ extension GigaAMPlugin {
             repoId: "TypeWhisper/gigaam-multilingual-v2-onnx",
             revision: "6d6976b2e2cd53290f822501b3d68ebcdf5c9bb6",
             files: .multilingualV2,
-            sizeDescription: "~805 MB",
-            ramRequirement: "4 GB+"
+            sizeMegabytes: 805,
+            minimumRAMGigabytes: 4
         ),
     ]
 }
@@ -570,8 +570,16 @@ struct GigaAMModelDef: Identifiable {
     let repoId: String
     var revision: String? = nil
     let files: GigaAMModelFiles
-    let sizeDescription: String
-    let ramRequirement: String
+    let sizeMegabytes: Int
+    let minimumRAMGigabytes: Int
+
+    var localizedDisplayName: String {
+        pluginModuleBundle.localizedString(forKey: displayName, value: nil, table: nil)
+    }
+
+    var sizeDescription: String {
+        String(localized: "~\(sizeMegabytes) MB", bundle: pluginModuleBundle)
+    }
 
     var requirements: PluginHuggingFaceModelStore.Requirements {
         .init(requiredFiles: Set(files.all), weightFileExtensions: ["onnx"])
@@ -761,9 +769,9 @@ private struct GigaAMSettingsView: View {
     private func modelRow(_ modelDef: GigaAMModelDef) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(bundle.localizedString(forKey: modelDef.displayName, value: nil, table: nil))
+                Text(modelDef.localizedDisplayName)
                     .font(.body)
-                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)")
+                Text("\(modelDef.sizeDescription) · RAM: \(modelDef.minimumRAMGigabytes) GB+", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -773,7 +781,7 @@ private struct GigaAMSettingsView: View {
             if case .loading = modelState {
                 ProgressView()
                     .controlSize(.small)
-                    .accessibilityLabel(Text("Loading \(modelDef.displayName)", bundle: bundle))
+                    .accessibilityLabel(Text("Loading \(modelDef.localizedDisplayName)", bundle: bundle))
             } else if case .ready(let loadedId) = modelState, loadedId == modelDef.id {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
@@ -786,7 +794,7 @@ private struct GigaAMSettingsView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .accessibilityLabel(Text("Unload \(modelDef.displayName)", bundle: bundle))
+                    .accessibilityLabel(Text("Unload \(modelDef.localizedDisplayName)", bundle: bundle))
                 }
             } else if modelDef.id == onDemandModelId, modelState == .notLoaded {
                 PluginModelLoadsOnDemandStatus(bundle: bundle)
@@ -803,7 +811,7 @@ private struct GigaAMSettingsView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(modelState == .loading)
-                .accessibilityLabel(Text("Download and load \(modelDef.displayName)", bundle: bundle))
+                .accessibilityLabel(Text("Download and load \(modelDef.localizedDisplayName)", bundle: bundle))
             }
         }
         .padding(.vertical, 4)

@@ -213,7 +213,8 @@ private struct VoiceProfileRow: View {
                             de: "\(profile.name) umbenennen",
                             ja: "\(profile.name)の名前を変更",
                             zh: "重命名\(profile.name)",
-                            es: "Renombrar \(profile.name)"
+                            es: "Renombrar \(profile.name)",
+                            ru: "Переименовать «\(profile.name)»"
                         ))
                     Text(String.localizedStringWithFormat(
                         String(localized: "premium.window.speakers.profiles.learnedFormat"),
@@ -247,7 +248,8 @@ private struct VoiceProfileRow: View {
                     de: "Sprecherprofil von \(profile.name) löschen",
                     ja: "\(profile.name)の声のプロフィールを削除",
                     zh: "删除\(profile.name)的声音档案",
-                    es: "Eliminar el perfil de voz de \(profile.name)"
+                    es: "Eliminar el perfil de voz de \(profile.name)",
+                    ru: "Удалить голосовой профиль «\(profile.name)»"
                 ))
             }
 
@@ -280,7 +282,8 @@ private struct VoiceProfileRow: View {
                             de: "\(appearance.title) öffnen",
                             ja: "\(appearance.title)を開く",
                             zh: "打开\(appearance.title)",
-                            es: "Abrir \(appearance.title)"
+                            es: "Abrir \(appearance.title)",
+                            ru: "Открыть «\(appearance.title)»"
                         ))
                     }
                     .font(.caption)

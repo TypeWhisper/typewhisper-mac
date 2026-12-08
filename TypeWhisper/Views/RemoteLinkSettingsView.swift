@@ -18,7 +18,8 @@ struct RemoteLinkSettingsView: View {
                     de: "Gekoppelte Smartphones und Tablets transkribieren und schreiben über das lokale Netzwerk mit den Modellen und Workflows dieses Macs.",
                     ja: "ペアリング済みのスマートフォンとタブレットは、ローカルネットワーク経由でこの Mac のモデルとワークフローを使って文字起こしや文章作成を行えます。",
                     zh: "已配对的手机和平板电脑可以通过本地网络使用这台 Mac 的模型和工作流进行转写和写作。",
-                    es: "Los teléfonos y tablets vinculados transcriben y escriben con los modelos y flujos de trabajo de este Mac a través de la red local."
+                    es: "Los teléfonos y tablets vinculados transcriben y escriben con los modelos y flujos de trabajo de este Mac a través de la red local.",
+                    ru: "Подключённые телефоны и планшеты могут расшифровывать речь и обрабатывать текст по локальной сети с помощью моделей и сценариев этого Mac."
                 ),
                 status: viewModel.isEnabled ? statusText : String(localized: "premium.hub.status.off"),
                 statusColor: viewModel.isEnabled && viewModel.isAdvertised ? .green : .secondary
@@ -39,7 +40,8 @@ struct RemoteLinkSettingsView: View {
                                 de: "Gekoppelte Smartphones und Tablets im selben Netzwerk können Aufnahmen an diesen Mac senden und mit seinen Modellen transkribieren lassen. Nur gekoppelte Geräte werden angenommen, und jede Verbindung ist verschlüsselt. Die lokale API und ihr Token bleiben davon unberührt.",
                                 ja: "同じネットワーク上のペアリング済みスマートフォンとタブレットは、録音をこの Mac に送信し、この Mac のモデルで文字起こしできます。ペアリング済みのデバイスのみが受け入れられ、すべての接続は暗号化されます。ローカル API とそのトークンは公開されません。",
                                 zh: "同一网络上的已配对手机和平板电脑可以将录音发送到这台 Mac，并使用它的模型进行转写。只接受已配对的设备，所有连接均经过加密。本地 API 及其令牌不会被公开。",
-                                es: "Los teléfonos y tablets vinculados en la misma red pueden enviar grabaciones a este Mac y transcribirlas con sus modelos. Solo se aceptan dispositivos vinculados y todas las conexiones están cifradas. La API local y su token no quedan expuestos."
+                                es: "Los teléfonos y tablets vinculados en la misma red pueden enviar grabaciones a este Mac y transcribirlas con sus modelos. Solo se aceptan dispositivos vinculados y todas las conexiones están cifradas. La API local y su token no quedan expuestos.",
+                                ru: "Подключённые телефоны и планшеты могут отправлять записи на этот Mac и расшифровывать их с помощью его моделей. Связь доступна только в локальной сети для подключённых устройств. Все соединения шифруются, а локальный API и его ключ остаются закрытыми."
                             )
                         )
                     }
@@ -149,7 +151,8 @@ private extension RemoteLinkSettingsView {
                 de: "Sichtbar als „\(viewModel.computerName)“",
                 ja: "「\(viewModel.computerName)」として表示中",
                 zh: "显示为“\(viewModel.computerName)”",
-                es: "Visible como “\(viewModel.computerName)”"
+                es: "Visible como “\(viewModel.computerName)”",
+                ru: "Отображается как «\(viewModel.computerName)»"
             )
         }
         if viewModel.isRunning {
@@ -188,7 +191,8 @@ private struct RemoteLinkDeviceRow: View {
                     de: "\(device.name) entfernen",
                     ja: "\(device.name) を削除",
                     zh: "移除 \(device.name)",
-                    es: "Quitar \(device.name)"
+                    es: "Quitar \(device.name)",
+                    ru: "Удалить «\(device.name)»"
                 ))
         }
     }
@@ -196,10 +200,24 @@ private struct RemoteLinkDeviceRow: View {
     private var lastUsedText: String {
         guard let lastSeenAt = device.lastSeenAt else {
             let paired = device.pairedAt.formatted(date: .abbreviated, time: .omitted)
-            return localizedAppText("Paired \(paired)", de: "Gekoppelt am \(paired)", ja: "\(paired) にペアリング", zh: "配对于 \(paired)", es: "Vinculado: \(paired)")
+            return localizedAppText(
+                "Paired \(paired)",
+                de: "Gekoppelt am \(paired)",
+                ja: "\(paired) にペアリング",
+                zh: "配对于 \(paired)",
+                es: "Vinculado: \(paired)",
+                ru: "Подключено: \(paired)"
+            )
         }
         let used = lastSeenAt.formatted(.relative(presentation: .named))
-        return localizedAppText("Last used \(used)", de: "Zuletzt verwendet \(used)", ja: "最終使用: \(used)", zh: "上次使用：\(used)", es: "Último uso: \(used)")
+        return localizedAppText(
+            "Last used \(used)",
+            de: "Zuletzt verwendet \(used)",
+            ja: "最終使用: \(used)",
+            zh: "上次使用：\(used)",
+            es: "Último uso: \(used)",
+            ru: "Последнее использование: \(used)"
+        )
     }
 }
 
@@ -213,7 +231,8 @@ private struct RemoteLinkPairingSheet: View {
                 de: "Smartphone oder Tablet koppeln",
                 ja: "スマートフォンまたはタブレットをペアリング",
                 zh: "配对手机或平板电脑",
-                es: "Vincular un teléfono o tablet"
+                es: "Vincular un teléfono o tablet",
+                ru: "Подключить телефон или планшет"
             ))
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
@@ -265,17 +284,32 @@ private struct RemoteLinkPairingSheet: View {
             de: "„\(request.deviceName)“ möchte sich mit diesem Mac koppeln.",
             ja: "「\(request.deviceName)」がこの Mac とのペアリングを求めています。",
             zh: "“\(request.deviceName)”想要与这台 Mac 配对。",
-            es: "“\(request.deviceName)” quiere vincularse con este Mac."
+            es: "“\(request.deviceName)” quiere vincularse con este Mac.",
+            ru: "Устройство «\(request.deviceName)» запрашивает подключение к этому Mac."
         )
     }
 
     static func spokenCode(_ code: String) -> String {
         let digits = code.map(String.init).joined(separator: " ")
-        return localizedAppText("Code \(digits)", de: "Code \(digits)", ja: "コード \(digits)", zh: "代码 \(digits)", es: "Código \(digits)")
+        return localizedAppText(
+            "Code \(digits)",
+            de: "Code \(digits)",
+            ja: "コード \(digits)",
+            zh: "代码 \(digits)",
+            es: "Código \(digits)",
+            ru: "Код: \(digits)"
+        )
     }
 
     static func pairedText(_ name: String) -> String {
-        localizedAppText("Paired with “\(name)”.", de: "Mit „\(name)“ gekoppelt.", ja: "「\(name)」とペアリングしました。", zh: "已与“\(name)”配对。", es: "Vinculado con “\(name)”.")
+        localizedAppText(
+            "Paired with “\(name)”.",
+            de: "Mit „\(name)“ gekoppelt.",
+            ja: "「\(name)」とペアリングしました。",
+            zh: "已与“\(name)”配对。",
+            es: "Vinculado con “\(name)”.",
+            ru: "Устройство «\(name)» подключено."
+        )
     }
 
     static var failedText: String {
@@ -293,7 +327,8 @@ private struct RemoteLinkPairingSheet: View {
             de: "Gehe in TypeWhisper auf deinem Smartphone oder Tablet zu Einstellungen → Mac → QR-Code scannen und richte die Kamera auf diesen Code.",
             ja: "スマートフォンまたはタブレットの TypeWhisper で、設定 → Mac → QR コードをスキャン を開き、カメラをこのコードに向けてください。",
             zh: "在手机或平板电脑上的 TypeWhisper 中，前往“设置”→“Mac”→“扫描二维码”，然后将相机对准此二维码。",
-            es: "En TypeWhisper en tu teléfono o tablet, ve a Ajustes → Mac → Escanear código QR y apunta la cámara a este código."
+            es: "En TypeWhisper en tu teléfono o tablet, ve a Ajustes → Mac → Escanear código QR y apunta la cámara a este código.",
+            ru: "Откройте в TypeWhisper на телефоне или планшете «Настройки → Mac → Сканировать QR-код» и наведите камеру на этот код."
         )
     }
 
@@ -303,7 +338,8 @@ private struct RemoteLinkPairingSheet: View {
             de: "Du kannst den Code nicht scannen? Wähle in TypeWhisper auf deinem Gerät unter Einstellungen → Mac „\(computerName)“ und vergleiche den Code.",
             ja: "コードをスキャンできない場合は、デバイスの TypeWhisper で設定 → Mac から「\(computerName)」を選び、コードを照合してください。",
             zh: "无法扫描此二维码？请在设备上的 TypeWhisper 中，于“设置”→“Mac”中选择“\(computerName)”，然后核对代码。",
-            es: "¿No puedes escanear el código? En TypeWhisper en tu dispositivo, elige “\(computerName)” en Ajustes → Mac y compara el código."
+            es: "¿No puedes escanear el código? En TypeWhisper en tu dispositivo, elige “\(computerName)” en Ajustes → Mac y compara el código.",
+            ru: "Если код не сканируется, в TypeWhisper на устройстве откройте «Настройки → Mac», выберите «\(computerName)» и сверьте код."
         )
     }
 
@@ -427,7 +463,8 @@ private struct RemoteLinkPairingSheet: View {
                 de: "Weiteres Gerät koppeln",
                 ja: "別のデバイスをペアリング",
                 zh: "配对其他设备",
-                es: "Vincular otro dispositivo"
+                es: "Vincular otro dispositivo",
+                ru: "Подключить ещё одно устройство"
             )) {
                 viewModel.beginPairing()
             }
@@ -487,7 +524,8 @@ private struct RemoteLinkPairingQRCode: View {
                     de: "Der QR-Code kann nicht angezeigt werden.",
                     ja: "QR コードを表示できません。",
                     zh: "无法显示二维码。",
-                    es: "No se puede mostrar el código QR."
+                    es: "No se puede mostrar el código QR.",
+                    ru: "Не удалось показать QR-код."
                 ))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -505,7 +543,8 @@ private struct RemoteLinkPairingQRCode: View {
             de: "QR-Code zum Koppeln. Scanne ihn mit TypeWhisper auf deinem Smartphone oder Tablet unter Einstellungen → Mac → QR-Code scannen.",
             ja: "ペアリング用 QR コード。スマートフォンまたはタブレットの TypeWhisper で、設定 → Mac → QR コードをスキャン からスキャンしてください。",
             zh: "配对二维码。请在手机或平板电脑上的 TypeWhisper 中，通过“设置”→“Mac”→“扫描二维码”扫描它。",
-            es: "Código QR de vinculación. Escanéalo con TypeWhisper en tu teléfono o tablet en Ajustes → Mac → Escanear código QR."
+            es: "Código QR de vinculación. Escanéalo con TypeWhisper en tu teléfono o tablet en Ajustes → Mac → Escanear código QR.",
+            ru: "QR-код для подключения. Отсканируйте его в TypeWhisper на телефоне или планшете в разделе «Настройки → Mac → Сканировать QR-код»."
         )
     }
 
