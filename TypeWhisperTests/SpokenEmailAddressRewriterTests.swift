@@ -106,11 +106,17 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
 
         let continued = ["Mail Anna at Example Labs dot com", "dot au please"]
         XCTAssertEqual(rewriter.rewrite(segments: continued), continued)
+        let continuedFurther = ["Mail Anna at Example Labs dot com", "dot", "au please"]
+        XCTAssertEqual(rewriter.rewrite(segments: continuedFurther), continuedFurther)
         let preceded = ["Mail bob dot", "anna at examplelabs dot com"]
         XCTAssertEqual(rewriter.rewrite(segments: preceded), preceded)
         XCTAssertEqual(
             rewriter.rewrite(segments: ["Mail Anna at Example Labs dot com.", "Thanks"]),
             ["Mail anna@examplelabs.com.", "Thanks"]
+        )
+        XCTAssertEqual(
+            rewriter.rewrite(segments: ["Hi", "", "anna at examplelabs dot com and Anna at Example Labs dot com", "Bye"]),
+            ["Hi", "", "anna@examplelabs.com and anna@examplelabs.com", "Bye"]
         )
     }
 

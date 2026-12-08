@@ -38,43 +38,38 @@ struct SpokenEmailAddressRewriter {
     }
 
     func rewrite(_ text: String) -> String {
-        rewrite(text, before: "", after: "")
+        rewrite(segments: [text])[0]
     }
 
-    /// Rewrites consecutive segments of one transcript. Each segment sees its neighbours, so
-    /// an address that continues into the next segment (`… dot com` | `dot au`) is not cut
+    /// Rewrites consecutive segments of one transcript. The segments are matched as one text, so
+    /// an address that continues in later segments (`… dot com` | `dot` | `au`) is not cut
     /// short; an address has to lie within one segment to be rewritten there.
     func rewrite(segments: [String]) -> [String] {
-        segments.indices.map { index in
-            rewrite(
-                segments[index],
-                before: index > segments.startIndex ? segments[index - 1] : "",
-                after: index + 1 < segments.endIndex ? segments[index + 1] : ""
-            )
-        }
-    }
+        guard !matchers.isEmpty, !segments.isEmpty else { return segments }
 
-    private func rewrite(_ text: String, before: String, after: String) -> String {
-        guard !matchers.isEmpty, !text.isEmpty else { return text }
-
-        let prefix = before.isEmpty ? "" : before + " "
-        let suffix = after.isEmpty ? "" : " " + after
-        var result = text
+        var result = segments
         for matcher in matchers {
-            let context = prefix + result + suffix
+            let context = result.joined(separator: " ")
             let contextRange = NSRange(context.startIndex..., in: context)
-            let start = prefix.utf16.count
-            let end = start + result.utf16.count
+            var bounds: [NSRange] = []
+            var offset = 0
+            for segment in result {
+                let length = segment.utf16.count
+                bounds.append(NSRange(location: offset, length: length))
+                offset += length + 1
+            }
             let writtenAddresses = Self.writtenAddressExpression?.matches(in: context, range: contextRange) ?? []
-            let matches = matcher.expression.matches(in: context, range: contextRange)
-            for match in matches.reversed() where match.range.location >= start && NSMaxRange(match.range) <= end {
-                guard !writtenAddresses.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) else {
-                    continue
-                }
-                let localRange = NSRange(location: match.range.location - start, length: match.range.length)
-                guard let range = Range(localRange, in: result),
-                      !Self.isEmailAddress(String(result[range])) else { continue }
-                result.replaceSubrange(range, with: matcher.address)
+            // Matches in reverse order, so replacing one keeps the ranges of the earlier ones valid.
+            for match in matcher.expression.matches(in: context, range: contextRange).reversed() {
+                guard let index = bounds.firstIndex(where: {
+                          match.range.location >= $0.location && NSMaxRange(match.range) <= NSMaxRange($0)
+                      }),
+                      !writtenAddresses.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 })
+                else { continue }
+                let localRange = NSRange(location: match.range.location - bounds[index].location, length: match.range.length)
+                guard let range = Range(localRange, in: result[index]),
+                      !Self.isEmailAddress(String(result[index][range])) else { continue }
+                result[index].replaceSubrange(range, with: matcher.address)
             }
         }
         return result
