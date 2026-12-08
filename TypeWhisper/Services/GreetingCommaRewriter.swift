@@ -15,7 +15,7 @@ import Foundation
 struct GreetingCommaRewriter {
     /// Enabled dictionary terms, lowercased, with one space between their words.
     private let knownNames: Set<String>
-    /// The words of dictionary terms with punctuation inside (`dr. med. müller`, `p!nk`).
+    /// The words of dictionary terms with punctuation (`dr. med. müller`, `p!nk`, `yahoo!`).
     /// Where one of them follows the comma in full, it counts as one unit.
     private let knownNamesWithPunctuation: [[String]]
     /// The most words an address can have: four, or the longest dictionary term.
@@ -29,7 +29,7 @@ struct GreetingCommaRewriter {
             let words = name.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
             let normalized = words.joined(separator: " ")
             guard !normalized.isEmpty, knownNames.insert(normalized).inserted else { continue }
-            if normalized.dropLast().contains(where: { Self.addressEndPunctuation.contains($0) }) {
+            if normalized.contains(where: { Self.addressEndPunctuation.contains($0) }) {
                 knownNamesWithPunctuation.append(words)
             }
             maximumAddressWords = max(maximumAddressWords, words.count)
@@ -110,8 +110,8 @@ struct GreetingCommaRewriter {
 
     /// Whether `rest`, the line after the comma, starts with an address that ends there.
     private func startsWithAddress(_ rest: Substring) -> Bool {
-        // Inside a dictionary term that follows in full (`Dr. med. Müller`, `p!nk`), neither
-        // its punctuation nor the words before it end the address.
+        // Inside a dictionary term that follows in full (`Dr. med. Müller`, `p!nk`, `Yahoo!`),
+        // neither its punctuation nor the words before it end the address.
         let knownNameEnd = endOfKnownNameWithPunctuation(startingAt: rest)
         var index = rest.startIndex
         var completedWords = 0
@@ -139,8 +139,8 @@ struct GreetingCommaRewriter {
         }
     }
 
-    /// The end of the longest dictionary term with punctuation inside that `rest` starts with
-    /// in full, such as `Dr. med. Müller` or `p!nk`.
+    /// The end of the longest dictionary term with punctuation that `rest` starts with in full,
+    /// such as `Dr. med. Müller`, `p!nk` or `Yahoo!`.
     private func endOfKnownNameWithPunctuation(startingAt rest: Substring) -> Substring.Index? {
         var longestEnd: Substring.Index?
         for words in knownNamesWithPunctuation {

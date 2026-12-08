@@ -100,6 +100,11 @@ final class GreetingCommaRewriterTests: XCTestCase {
         let punctuatedName = GreetingCommaRewriter(names: ["p!nk"])
         XCTAssertEqual(punctuatedName.rewrite("Hi, p!nk!"), "Hi p!nk!")
         XCTAssertEqual(punctuatedName.rewrite("Hi, P!nk is unavailable."), "Hi, P!nk is unavailable.")
+        // Nor at its end.
+        let exclaimedName = GreetingCommaRewriter(names: ["alex!"])
+        XCTAssertEqual(exclaimedName.rewrite("Hi, alex!"), "Hi alex!")
+        XCTAssertEqual(exclaimedName.rewrite("Hi, alex!,"), "Hi alex!,")
+        XCTAssertEqual(exclaimedName.rewrite("Hi, alex! is unavailable."), "Hi, alex! is unavailable.")
     }
 
     @MainActor
