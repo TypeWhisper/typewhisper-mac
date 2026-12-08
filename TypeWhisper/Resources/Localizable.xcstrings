@@ -4,6 +4,12 @@
     "Volume" : {
       "comment" : "Label of the sound cue volume slider in Settings › Sound.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Громкость"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33,6 +39,12 @@
     "Sound feedback volume" : {
       "comment" : "Accessibility label of the sound cue volume slider in Settings › Sound.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Громкость звуковых сигналов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -202,6 +214,12 @@
     },
     "API Keys" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключи API"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -230,6 +248,12 @@
     },
     "Sync with iCloud Keychain" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация со Связкой ключей iCloud"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -538,6 +562,12 @@
     },
     "Terminal Apps" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложения терминала"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2172,6 +2202,12 @@
     },
     "Auto-Save" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автосохранение"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2200,6 +2236,12 @@
     },
     "Auto-save folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка автосохранения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2228,6 +2270,12 @@
     },
     "Auto-save format" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Формат автосохранения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2256,6 +2304,12 @@
     },
     "Auto-save transcripts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически сохранять расшифровки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2460,6 +2514,12 @@
     },
     "Export All as Markdown" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать всё в Markdown"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2488,6 +2548,12 @@
     },
     "Export All as Text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать всё как текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2516,6 +2582,12 @@
     },
     "Export Transcript" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать расшифровку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2644,6 +2716,12 @@
     },
     "Full source code on GitHub" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полный исходный код на GitHub"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2732,6 +2810,12 @@
     },
     "License key" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лицензионный ключ"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2754,6 +2838,12 @@
     },
     "Licensing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лицензирование"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2776,6 +2866,12 @@
     },
     "Local engines keep audio on your Mac" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальные движки сохраняют аудио на вашем Mac"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2798,6 +2894,12 @@
     },
     "Local first" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приоритет локальной обработки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2820,6 +2922,12 @@
     },
     "Managed by your organization" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управляется вашей организацией"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2864,6 +2972,12 @@
     },
     "Monthly" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежемесячно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2886,6 +3000,12 @@
     },
     "Next to the original file" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядом с исходным файлом"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2914,6 +3034,12 @@
     },
     "No account needed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учётная запись не требуется"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2936,6 +3062,12 @@
     },
     "No text found" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст не найден"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3096,6 +3228,12 @@
     },
     "Plans" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тарифы"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3118,6 +3256,12 @@
     },
     "Purchase" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Купить"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3418,6 +3562,12 @@
     },
     "Yearly" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежегодно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3462,6 +3612,12 @@
     },
     "Your license" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша лицензия"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3484,6 +3640,12 @@
     },
     "Your plan" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш тариф"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3528,6 +3690,12 @@
     },
     "per year" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "в год"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4310,6 +4478,12 @@
     },
     "Not allowed by your organization" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрещено вашей организацией"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4562,6 +4736,12 @@
     },
     "Open Login Items" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть «Объекты входа»"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4618,6 +4798,12 @@
     },
     "Managed Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управляемые настройки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4646,6 +4832,12 @@
     },
     "Setting" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4674,6 +4866,12 @@
     },
     "Scope" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Область действия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4702,6 +4900,12 @@
     },
     "Value" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значение"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4814,6 +5018,12 @@
     },
     "Refresh" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5122,6 +5332,12 @@
     },
     "New in TypeWhisper" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новое в TypeWhisper"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5347,6 +5563,12 @@
     "Skip" : {
       "extractionState" : "stale",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропустить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5431,6 +5653,12 @@
     },
     "Regular expression" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Регулярное выражение"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5459,6 +5687,12 @@
     },
     "Regex pattern" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаблон регулярного выражения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5487,6 +5721,12 @@
     },
     "Invalid regular expression." : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недопустимое регулярное выражение."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5543,6 +5783,12 @@
     },
     "Dismiss notification" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть уведомление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5572,6 +5818,12 @@
     "Paste requested" : {
       "comment" : "Neutral feedback after sending a paste when the target field cannot confirm whether it consumed the text.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрошена вставка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7666,6 +7918,12 @@
     "Insert" : {
       "comment" : "Button in the dictation indicator that inserts a transcript that did not reach a text field.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7695,6 +7953,12 @@
     "No text field detected" : {
       "comment" : "Shown in the dictation indicator when a dictation finished without a focused text field.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текстовое поле не обнаружено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7753,6 +8017,12 @@
     "The text field changed" : {
       "comment" : "Shown in the dictation indicator when the target text field changed before the transcript could be inserted.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текстовое поле изменилось"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7811,6 +8081,12 @@
     "Enable" : {
       "comment" : "Button that turns on a transcription engine setting so dictionary Terms are used.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7868,6 +8144,12 @@
     },
     "No Synced Devices" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет синхронизированных устройств"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7952,6 +8234,12 @@
     },
     "This Device" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это устройство"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7980,6 +8268,12 @@
     },
     "Platform" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Платформа"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8008,6 +8302,12 @@
     },
     "App Version" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия приложения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8036,6 +8336,12 @@
     },
     "Device ID" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентификатор устройства"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8120,6 +8426,12 @@
     },
     "Remove Device" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить устройство"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13184,6 +13496,12 @@
     },
     "API Key" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13324,6 +13642,12 @@
     },
     "Collapse stuttered words" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убирать повторы при запинках"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14658,6 +14982,12 @@
     },
     "Cancelling…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмена…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14686,6 +15016,12 @@
     },
     "Checking model compatibility…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка совместимости модели…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14714,6 +15050,12 @@
     },
     "Choose Folder…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать папку…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14798,6 +15140,12 @@
     },
     "Hugging Face model URL" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL модели Hugging Face"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14854,6 +15202,12 @@
     },
     "Hugging Face token (optional)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен Hugging Face (необязательно)"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14882,6 +15236,12 @@
     },
     "Import" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14910,6 +15270,12 @@
     },
     "Import Model…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать модель…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14938,6 +15304,12 @@
     },
     "Import Speech Model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать речевую модель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14966,6 +15338,12 @@
     },
     "Import a local speech model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импорт локальной речевой модели"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15078,6 +15456,12 @@
     },
     "Local Folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальная папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15106,6 +15490,12 @@
     },
     "Menu Bar & Dock" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Строка меню и Dock"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15190,6 +15580,12 @@
     },
     "Theme" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15414,6 +15810,12 @@
     },
     "Convert numbers to digits" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преобразовывать числа в цифры"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17658,6 +18060,12 @@
     },
     "30 days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17686,6 +18094,12 @@
     },
     "60 days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17714,6 +18128,12 @@
     },
     "90 days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17742,6 +18162,12 @@
     },
     "180 days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17894,6 +18320,12 @@
     },
     "About" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О приложении"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17922,6 +18354,12 @@
     },
     "About TypeWhisper" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О TypeWhisper"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17950,6 +18388,12 @@
     },
     "Accessibility" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Универсальный доступ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17978,6 +18422,12 @@
     },
     "Accessibility Access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешение универсального доступа"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18000,6 +18450,12 @@
     },
     "Action Items" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачи по итогам встречи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18022,6 +18478,12 @@
     },
     "Action Target" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цель действия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18050,6 +18512,12 @@
     },
     "Actions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18190,6 +18658,12 @@
     },
     "Active" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18272,6 +18746,12 @@
     },
     "Active Screen" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активный экран"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18300,6 +18780,12 @@
     },
     "Active workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активный сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18322,6 +18808,12 @@
     },
     "Activity" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активность"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18463,6 +18955,12 @@
     },
     "Add Correction" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить исправление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18491,6 +18989,12 @@
     },
     "Add custom sound" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить свой звук"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18519,6 +19023,12 @@
     },
     "Add Fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить резервный вариант"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18569,6 +19079,12 @@
     },
     "Add Microphone" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить микрофон"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18597,6 +19113,12 @@
     },
     "Add new prompt" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить новый промпт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18653,6 +19175,12 @@
     },
     "Add Prompt" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить промпт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18681,6 +19209,12 @@
     },
     "Add Shortcut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить сочетание клавиш"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18703,6 +19237,12 @@
     },
     "Add Snippet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить сниппет"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18731,6 +19271,12 @@
     },
     "Add Term" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить термин"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18803,6 +19349,12 @@
     },
     "Advanced" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18887,6 +19439,12 @@
     },
     "After 1 hour" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через 1 час"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18915,6 +19473,12 @@
     },
     "After 2 minutes" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через 2 минуты"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18943,6 +19507,12 @@
     },
     "After 5 minutes" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через 5 минут"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18971,6 +19541,12 @@
     },
     "After 10 minutes" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через 10 минут"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18999,6 +19575,12 @@
     },
     "After 30 minutes" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через 30 минут"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19083,6 +19665,12 @@
     },
     "AI & Engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ИИ и движок"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19105,6 +19693,12 @@
     },
     "AI enhanced" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Улучшено с помощью ИИ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19133,6 +19727,12 @@
     },
     "AI Processed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработано ИИ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19191,6 +19791,12 @@
     },
     "All" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19219,6 +19825,12 @@
     },
     "All Apps" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все приложения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19383,6 +19995,12 @@
     },
     "All Time" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За всё время"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19439,6 +20057,12 @@
     },
     "Already Installed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже установлено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19467,6 +20091,12 @@
     },
     "Also Available" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Также доступно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19497,6 +20127,12 @@
       "comment" : "A label displayed above a list of transcription engines that have been installed but are not the currently selected one.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Также установлено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19547,6 +20183,12 @@
     },
     "Always" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всегда"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19597,6 +20239,12 @@
     },
     "Always visible" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всегда виден"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19691,6 +20339,12 @@
     },
     "API key configured" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API настроен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19719,6 +20373,12 @@
     },
     "API key required" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется ключ API"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19777,6 +20437,12 @@
     },
     "API Server" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер API"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19805,6 +20471,12 @@
     },
     "App" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19827,6 +20499,12 @@
     },
     "App + Website" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение и веб-сайт"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19849,6 +20527,12 @@
     },
     "App Language" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык приложения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19933,6 +20617,12 @@
     },
     "Appearance" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оформление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19989,6 +20679,12 @@
     },
     "Apple Silicon only" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только Apple Silicon"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20256,6 +20952,12 @@
     },
     "Apps Used" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использованные приложения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20284,6 +20986,12 @@
     },
     "Architecture" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архитектура"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20336,6 +21044,12 @@
     },
     "Audio" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аудио"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20400,6 +21114,12 @@
     },
     "Audio Ducking" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приглушение звука"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20458,6 +21178,12 @@
       "comment" : "Display name for the \"Auto\" term boosting mode.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Авто"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20509,6 +21235,12 @@
     },
     "Auto-delete after" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоудаление через"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20537,6 +21269,12 @@
     },
     "Auto-delete recovery recordings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически удалять резервные записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20593,6 +21331,12 @@
     },
     "1 day" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 день"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20621,6 +21365,12 @@
     },
     "7 days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20677,6 +21427,12 @@
     },
     "Recovery recording is disabled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервная запись отключена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20705,6 +21461,12 @@
     },
     "Storage" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20762,6 +21524,12 @@
     },
     "Auto-Detect" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоопределение"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20784,6 +21552,12 @@
     },
     "Auto-detect all languages" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически определять все языки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20840,6 +21614,12 @@
     },
     "Auto-unload model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически выгружать модель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20868,6 +21648,12 @@
     },
     "Automatic" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20890,6 +21676,12 @@
     },
     "Automatic Fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматический резервный вариант"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20918,6 +21710,12 @@
     },
     "Automatic Correction Learning" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматическое обучение на исправлениях"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -20948,6 +21746,12 @@
       "comment" : "Text displayed in a toggle to enable automatic iCloud syncing of premium account information.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически через iCloud"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21076,6 +21880,12 @@
     },
     "Available" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21154,6 +21964,12 @@
     },
     "Back" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назад"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21182,6 +21998,12 @@
     },
     "Back to List" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуться к списку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21204,6 +22026,12 @@
     },
     "Backup & Restore" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервное копирование и восстановление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21232,6 +22060,12 @@
     },
     "Backup Failed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать резервную копию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21260,6 +22094,12 @@
     },
     "Balanced" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбалансированный"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21466,6 +22306,12 @@
     },
     "Offline" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Офлайн"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21686,6 +22532,12 @@
     },
     "Bottom" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снизу"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21830,6 +22682,12 @@
     },
     "Browse plugin catalog" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть каталог плагинов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21852,6 +22710,12 @@
     },
     "Browse Term Packs" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть наборы терминов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21912,6 +22776,12 @@
       "comment" : "A label indicating that a plugin is included with the app.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встроенный"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21940,6 +22810,12 @@
     },
     "Built-in Display" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встроенный дисплей"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22018,6 +22894,12 @@
     },
     "Buy Commercial License" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Купить коммерческую лицензию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22102,6 +22984,12 @@
     },
     "Cancel" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22130,6 +23018,12 @@
     },
     "Cancelled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22186,6 +23080,12 @@
     },
     "Case sensitive" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С учётом регистра"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22364,6 +23264,12 @@
     },
     "Choose a sound file" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать звуковой файл"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22470,6 +23376,12 @@
     },
     "Choose Folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать папку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22592,6 +23504,12 @@
     },
     "Choose Your Hotkey" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите сочетание клавиш"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22696,6 +23614,12 @@
     },
     "Cleaned Text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очищенный текст"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22718,6 +23642,12 @@
     },
     "Clear" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22746,6 +23676,12 @@
     },
     "Clear All" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить всё"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22861,6 +23797,12 @@
     },
     "Clear Error Log?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить журнал ошибок?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22889,6 +23831,12 @@
     },
     "Clear Filters" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить фильтры"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22917,6 +23865,12 @@
     },
     "Clear search" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить поиск"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22945,6 +23899,12 @@
     },
     "Clear Search" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить поиск"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22989,6 +23949,12 @@
     },
     "Clear shortcut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23017,6 +23983,12 @@
     },
     "Clear Statistics" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить статистику"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23039,6 +24011,12 @@
     },
     "Clear Usage Statistics" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить статистику использования"
+          }
+        },
         "de" : {
           "stringUnit": {
             "state": "translated",
@@ -23067,6 +24045,12 @@
     },
     "Clear Usage Statistics?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить статистику использования?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23175,6 +24159,12 @@
     },
     "Clipboard" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Буфер обмена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23203,6 +24193,12 @@
     },
     "Clipboard content" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержимое буфера обмена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23231,6 +24227,12 @@
     },
     "Close" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23261,6 +24263,12 @@
       "comment" : "A badge indicating that a plugin is installed from the user's iCloud storage.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Облако"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23313,6 +24321,12 @@
     },
     "Cloud Folder Sync" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация облачной папки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23497,6 +24511,12 @@
     },
     "Code" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23577,6 +24597,12 @@
     },
     "Command Line Tool" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инструмент командной строки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23739,6 +24765,12 @@
     },
     "Community Packs" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наборы сообщества"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23767,6 +24799,12 @@
     },
     "Local Packs" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальные наборы"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23963,6 +25001,12 @@
     },
     "Compare" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сравнить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23991,6 +25035,12 @@
     },
     "Complete Setup" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершить настройку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24013,6 +25063,12 @@
     },
     "Completed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24085,6 +25141,12 @@
     },
     "Configured" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроено"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24159,6 +25221,12 @@
     },
     "Continue" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24265,6 +25333,12 @@
     },
     "Copied to clipboard" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировано в буфер обмена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24293,6 +25367,12 @@
     },
     "Copy" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24321,6 +25401,12 @@
     },
     "Copy All Text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать весь текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24349,6 +25435,12 @@
     },
     "Copy Last Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать последнюю расшифровку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24405,6 +25497,12 @@
     },
     "Correct Last Dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправить последнюю диктовку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24999,6 +26097,12 @@
     },
     "Copy original" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать оригинал"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25027,6 +26131,12 @@
     },
     "Copy processed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать обработанный текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25083,6 +26193,12 @@
     },
     "Correct Text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправить текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25113,6 +26229,12 @@
       "comment" : "Description of a dictionary entry type when it is a correction.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25199,6 +26321,12 @@
       "comment" : "A tab in the dictionary settings view that filters for corrections.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправления"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25341,6 +26469,12 @@
     },
     "Could Not Remove Model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить модель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25369,6 +26503,12 @@
     },
     "Could Not Remove Plugin Bundle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить пакет плагина"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25419,6 +26559,12 @@
     },
     "Create First Workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать первый сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25593,6 +26739,12 @@
     },
     "Current Streak" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущая серия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25621,6 +26773,12 @@
     },
     "Custom" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользовательский"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25671,6 +26829,12 @@
     },
     "Custom folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользовательская папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25699,6 +26863,12 @@
     },
     "Custom Folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользовательская папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25727,6 +26897,12 @@
     },
     "Custom Workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользовательский сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25799,6 +26975,12 @@
     },
     "Daily" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежедневно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25855,6 +27037,12 @@
     },
     "Dashboard" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обзор"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25912,6 +27100,12 @@
     },
     "Date" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26076,6 +27270,12 @@
     },
     "Default" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26106,6 +27306,12 @@
       "comment" : "A section header that instructs the user to select the default transcription engine.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движок по умолчанию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26162,6 +27368,12 @@
     },
     "Default Engine (none available)" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движок по умолчанию (нет доступных)"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26190,6 +27402,12 @@
     },
     "Change Default Engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить движок по умолчанию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26364,6 +27582,12 @@
     },
     "Default LLM" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LLM по умолчанию"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26408,6 +27632,12 @@
     },
     "Delete" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26523,6 +27753,12 @@
       "comment" : "A button that deletes the user's premium account.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить учётную запись"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26573,6 +27809,12 @@
     },
     "Delete All Visible" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все видимые"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26601,6 +27843,12 @@
     },
     "Delete Entries" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26725,6 +27973,12 @@
     },
     "Delete workflow?" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить сценарий?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26798,6 +28052,12 @@
     },
     "Details" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробнее"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26858,6 +28118,12 @@
       "comment" : "A label displayed in the settings view that describes the number of devices that use TypeWhisper.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройства"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26937,6 +28203,12 @@
     },
     "Dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктовка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26965,6 +28237,12 @@
     },
     "Dictation hotkeys paused" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетания клавиш диктовки приостановлены"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26993,6 +28271,12 @@
     },
     "Dictation Only" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только диктовка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27037,6 +28321,12 @@
     },
     "Dictation Recovery" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановление диктовки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27059,6 +28349,12 @@
     },
     "Dictation shortcut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание клавиш диктовки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27087,6 +28383,12 @@
     },
     "Dictionary" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Словарь"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27193,6 +28495,12 @@
     },
     "Diff" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Различия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27221,6 +28529,12 @@
     },
     "Disabled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27249,6 +28563,12 @@
     },
     "Discard" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27277,6 +28597,12 @@
     },
     "Discard Changes" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить изменения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27305,6 +28631,12 @@
     },
     "Disconnected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27445,6 +28777,12 @@
     },
     "Discover new plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти новые плагины"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27467,6 +28805,12 @@
     },
     "Discover plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог плагинов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27489,6 +28833,12 @@
     },
     "Display" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дисплей"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27545,6 +28895,12 @@
     },
     "Dock icon" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значок в Dock"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27573,6 +28929,12 @@
     },
     "Dock icon only while a window is open" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значок в Dock только при открытом окне"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27619,6 +28981,12 @@
     },
     "Done" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27703,6 +29071,12 @@
     },
     "Draft" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Черновик"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27813,6 +29187,12 @@
     },
     "Drop audio or video files here" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перетащите сюда аудио- или видеофайлы"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28103,6 +29483,12 @@
     },
     "Edit" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28162,6 +29548,12 @@
       "comment" : "A label describing the type of correction that can be edited in the dictionary editor.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редактировать исправление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28190,6 +29582,12 @@
     },
     "Edit Snippet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редактировать сниппет"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28220,6 +29618,12 @@
       "comment" : "A label for an edit type that refers to editing a recognized term.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редактировать термин"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28248,6 +29652,12 @@
     },
     "Edit Workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редактировать сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28270,6 +29680,12 @@
     },
     "Email" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Электронная почта"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28292,6 +29708,12 @@
     },
     "Email Reply" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответ на письмо"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28342,6 +29764,12 @@
     },
     "Enable API Server" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить сервер API"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28370,6 +29798,12 @@
     },
     "Enable in System Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить в Системных настройках"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28455,6 +29889,12 @@
     },
     "Enabled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28483,6 +29923,12 @@
     },
     "Engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движок"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28511,6 +29957,12 @@
     },
     "Engine Default" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию для движка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28535,6 +29987,12 @@
       "comment" : "A label displayed above the engine support information.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поддержка движка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28587,6 +30045,12 @@
       "comment" : "A language option in the \"Language\" section of the general settings view.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Английский"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28645,6 +30109,12 @@
     },
     "Enhance with AI" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Улучшить с помощью ИИ"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28689,6 +30159,12 @@
     },
     "Enter License Key" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести лицензионный ключ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28767,6 +30243,12 @@
     },
     "Error" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28823,6 +30305,12 @@
     },
     "Error Log" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Журнал ошибок"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29015,6 +30503,12 @@
     },
     "Export All" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать всё"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29043,6 +30537,12 @@
     },
     "Export All as SRT" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать всё в SRT"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29071,6 +30571,12 @@
     },
     "Export All as VTT" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать всё в VTT"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29127,6 +30633,12 @@
     },
     "Export Diagnostics" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать диагностику"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29155,6 +30667,12 @@
     },
     "Export Failed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось экспортировать"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29183,6 +30701,12 @@
     },
     "Export Here" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать сюда"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29211,6 +30735,12 @@
     },
     "Export Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать настройки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29239,6 +30769,12 @@
     },
     "Export Settings…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать настройки…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29643,6 +31179,12 @@
     },
     "Fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервный вариант"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29749,6 +31291,12 @@
     },
     "Start speaking right away" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начинайте говорить сразу"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29806,6 +31354,12 @@
     "Toggle Mode" : {
       "comment" : "Dictation settings section for dictations started with the Toggle shortcut or a short press of the Hybrid shortcut.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим переключателя"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29835,6 +31389,12 @@
     "Stop recording after silence" : {
       "comment" : "Dictation setting that ends a toggle-mode dictation after the user stops speaking.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Останавливать запись после тишины"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29864,6 +31424,12 @@
     "Silence duration" : {
       "comment" : "Label of the stepper for how long the silence before an automatic stop lasts.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длительность тишины"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29892,6 +31458,12 @@
     },
     "seconds" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "секунд"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29920,6 +31492,12 @@
     },
     "Seconds, from 1 to 10" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секунды, от 1 до 10"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30006,6 +31584,12 @@
       "comment" : "A description of the \"Fastest\" transcription engine.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самый быстрый"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30034,6 +31618,12 @@
     },
     "File automation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматизация файлов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30062,6 +31652,12 @@
     },
     "File Automations" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматизация файлов"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30084,6 +31680,12 @@
     },
     "File Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка файлов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30306,6 +31908,12 @@
     },
     "Folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30334,6 +31942,12 @@
     },
     "Folder selected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка выбрана"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30384,6 +31998,12 @@
     },
     "Format" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Формат"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30406,6 +32026,12 @@
     },
     "Free" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бесплатно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30484,6 +32110,12 @@
     },
     "Fri" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30512,6 +32144,12 @@
     },
     "Friendly" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дружелюбный"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30562,6 +32200,12 @@
     },
     "General" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Основные"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30590,6 +32234,12 @@
     },
     "General writing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Общие тексты"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30614,6 +32264,12 @@
       "comment" : "The text on a button that lets a user get started with the setup process.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30670,6 +32326,12 @@
     },
     "Global LLM Fallbacks" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Глобальные резервные LLM"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30823,6 +32485,12 @@
     },
     "Grant Access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предоставить доступ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30851,6 +32519,12 @@
     },
     "Grant Microphone Access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предоставить доступ к микрофону"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30873,6 +32547,12 @@
     },
     "Granted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предоставлен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -30987,6 +32667,12 @@
     },
     "History" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31099,6 +32785,12 @@
     },
     "Home" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главная"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31127,6 +32819,12 @@
     },
     "Homepage" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главная страница"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31149,6 +32847,12 @@
     },
     "Hotkey" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31177,6 +32881,12 @@
     },
     "Hotkeys" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетания клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31419,6 +33129,12 @@
     },
     "Idle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31447,6 +33163,12 @@
     },
     "Immediate" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немедленно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31475,6 +33197,12 @@
     },
     "Import All" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать всё"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31503,6 +33231,12 @@
     },
     "Import Complete" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импорт завершён"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31895,6 +33629,12 @@
     },
     "Import Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать настройки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31923,6 +33663,12 @@
     },
     "Import Settings…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать настройки…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32065,6 +33811,12 @@
     },
     "Incompatible Bundle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несовместимый пакет"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32087,6 +33839,12 @@
     },
     "Indicator" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индикатор"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32181,6 +33939,12 @@
     },
     "Process long dictations in segments" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обрабатывать длинные диктовки по сегментам"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32309,6 +34073,12 @@
     },
     "Input Device" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство ввода"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32337,6 +34107,12 @@
     },
     "Insert Text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставить текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32393,6 +34169,12 @@
     },
     "Inserting text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставка текста"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32421,6 +34203,12 @@
     },
     "Insertion failed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось вставить текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32451,6 +34239,12 @@
       "comment" : "A button that triggers the installation of a plugin.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32601,6 +34395,12 @@
     },
     "Install Command Line Tool" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установить инструмент командной строки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32631,6 +34431,12 @@
       "comment" : "A title for an alert that shows when installing a plugin from a file fails.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось установить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32689,6 +34495,12 @@
     },
     "Install Plugin" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установить плагин"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32713,6 +34525,12 @@
       "comment" : "A label displayed above the list of installed plugins.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установлено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32959,6 +34777,12 @@
     },
     "Instruction" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инструкция"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -32983,6 +34807,12 @@
       "comment" : "A section header in the plugin settings view, describing the integration section.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интеграции"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33040,6 +34870,12 @@
     },
     "Japanese" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Японский"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33300,6 +35136,12 @@
     },
     "Keep Automatic" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить автоматический выбор"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33422,6 +35264,12 @@
     },
     "Language" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33450,6 +35298,12 @@
     },
     "Languages" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Языки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33472,6 +35326,12 @@
     },
     "Last 7 Days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За последние 7 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33500,6 +35360,12 @@
     },
     "Last 30 Days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За последние 30 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33528,6 +35394,12 @@
     },
     "Last 90 Days" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За последние 90 дней"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33556,6 +35428,12 @@
     },
     "Last Month" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За последний месяц"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33584,6 +35462,12 @@
     },
     "Last Sync" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя синхронизация"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33612,6 +35496,12 @@
     },
     "Later" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позже"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33640,6 +35530,12 @@
     },
     "Launch at Login" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывать при входе"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33696,6 +35592,12 @@
     },
     "Learn More" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробнее"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33902,6 +35804,12 @@
     },
     "Left Side" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слева"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -33952,6 +35860,12 @@
     },
     "Legal" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Юридические вопросы"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34024,6 +35938,12 @@
     },
     "License" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лицензия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34080,6 +36000,12 @@
     },
     "License Status" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус лицензии"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34164,6 +36090,12 @@
     },
     "Lifetime" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бессрочно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34322,6 +36254,12 @@
     },
     "List" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34372,6 +36310,12 @@
     },
     "Live preview engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движок предпросмотра в реальном времени"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34400,6 +36344,12 @@
     },
     "Live transcript size" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размер текста текущей расшифровки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34450,6 +36400,12 @@
     },
     "LLM Override" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переопределение LLM"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34472,6 +36428,12 @@
     },
     "LLM Prompt" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Промпт LLM"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34494,6 +36456,12 @@
     },
     "LLM Provider" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поставщик LLM"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34522,6 +36490,12 @@
     },
     "LLM Providers" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поставщики LLM"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34579,6 +36553,12 @@
     },
     "Loaded" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34609,6 +36589,12 @@
       "comment" : "A description of the loading state.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34637,6 +36623,12 @@
     },
     "Loading audio" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка аудио"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34711,6 +36703,12 @@
     },
     "Local" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локально"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34739,6 +36737,12 @@
     },
     "Local & Cloud" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локально и в облаке"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34783,6 +36787,12 @@
     },
     "Longest Streak" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самая длинная серия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34933,6 +36943,12 @@
     },
     "Manage Purchase" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управлять покупкой"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34961,6 +36977,12 @@
     },
     "Manage Purchases" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управлять покупками"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34983,6 +37005,12 @@
     },
     "Manage Subscription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управлять подпиской"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35033,6 +37061,12 @@
     },
     "Manual" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вручную"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35187,6 +37221,12 @@
     },
     "Marketplace" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35249,6 +37289,12 @@
     },
     "Match dictation engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать движок диктовки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35277,6 +37323,12 @@
     },
     "Media Pause" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пауза воспроизведения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35305,6 +37357,12 @@
     },
     "Medium" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Средний"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35333,6 +37391,12 @@
     },
     "Meeting Notes" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки встречи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35445,6 +37509,12 @@
     },
     "Menu bar icon" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значок в строке меню"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35473,6 +37543,12 @@
     },
     "Microphone" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Микрофон"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35501,6 +37577,12 @@
     },
     "Microphone Access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к микрофону"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35582,6 +37664,12 @@
     },
     "Microphone access required" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ к микрофону"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35612,6 +37700,12 @@
       "comment" : "Feedback message shown when the user disconnects their microphone during a dictation.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Микрофон отключён"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35668,6 +37762,12 @@
     },
     "Microphone Priority" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приоритет микрофонов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35696,6 +37796,12 @@
     },
     "Middle Click" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажатие средней кнопки мыши"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35858,6 +37964,12 @@
     },
     "Mode" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35880,6 +37992,12 @@
     },
     "Model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35908,6 +38026,12 @@
     },
     "Model:" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель:"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35936,6 +38060,12 @@
     },
     "Models Used" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использованные модели"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35964,6 +38094,12 @@
     },
     "Mon" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пн"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35992,6 +38128,12 @@
     },
     "Month" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Месяц"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36020,6 +38162,12 @@
     },
     "Monthly Subscription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежемесячная подписка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36048,6 +38196,12 @@
     },
     "More Actions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие действия"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36070,6 +38224,12 @@
     },
     "More information" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительная информация"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36155,6 +38315,12 @@
     },
     "Mouse Button 4" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка мыши 4"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36183,6 +38349,12 @@
     },
     "Mouse Button 5" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка мыши 5"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36393,6 +38565,12 @@
     },
     "My Plugins" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мои плагины"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36415,6 +38593,12 @@
     },
     "Name" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36443,6 +38627,12 @@
     },
     "Native" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нативный"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36509,6 +38699,12 @@
     },
     "Needs access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36531,6 +38727,12 @@
     },
     "Needs Access" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36581,6 +38783,12 @@
     },
     "Neutral" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нейтральный"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36603,6 +38811,12 @@
     },
     "Never" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никогда"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36633,6 +38847,12 @@
       "comment" : "A button label for adding a new correction.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новое исправление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36661,6 +38881,12 @@
     },
     "New Snippet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый сниппет"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36691,6 +38917,12 @@
       "comment" : "A label for a button that creates a new term.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый термин"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36719,6 +38951,12 @@
     },
     "New Workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36763,6 +39001,12 @@
     },
     "Next" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далее"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37031,6 +39275,12 @@
     },
     "No dictionary entries" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей словаря"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37059,6 +39309,12 @@
     },
     "No Entries" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37087,6 +39343,12 @@
     },
     "No entries for this filter" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей по этому фильтру"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37143,6 +39405,12 @@
     },
     "No folder selected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка не выбрана"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37215,6 +39483,12 @@
     },
     "No hotkey" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет сочетания клавиш"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37365,6 +39639,12 @@
     },
     "No matching prompts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет подходящих промптов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37393,6 +39673,12 @@
     },
     "No matching results" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего не найдено"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37415,6 +39701,12 @@
     },
     "No matching workflows" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет подходящих сценариев"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37515,6 +39807,12 @@
     },
     "No model loaded" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель не загружена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37543,6 +39841,12 @@
     },
     "No more microphones" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет других микрофонов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37601,6 +39905,12 @@
     },
     "No prompts yet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нет промптов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37651,6 +39961,12 @@
     },
     "No recent transcriptions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет недавних расшифровок"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37679,6 +39995,12 @@
     },
     "No recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37701,6 +40023,12 @@
     },
     "No Recording to Recover" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записи для восстановления"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37773,6 +40101,12 @@
     },
     "No snippets yet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нет сниппетов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37859,6 +40193,12 @@
     },
     "No speech detected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Речь не обнаружена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -37887,6 +40227,12 @@
     },
     "No speech recognized" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Речь не распознана"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38097,6 +40443,12 @@
     },
     "No Workflows Yet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нет сценариев"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38176,6 +40528,12 @@
     },
     "None" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38204,6 +40562,12 @@
     },
     "Normalize spoken numbers to digits" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преобразовывать произнесённые числа в цифры"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38260,6 +40624,12 @@
     },
     "Not compatible" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несовместимо"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38284,6 +40654,12 @@
       "comment" : "A description of a transcription engine that is not yet configured.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не настроено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38312,6 +40688,12 @@
     },
     "Not installed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не установлено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38340,6 +40722,12 @@
     },
     "Not now" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не сейчас"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38390,6 +40778,12 @@
     },
     "Not running" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не запущено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38418,6 +40812,12 @@
     },
     "Not set" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не задано"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38468,6 +40868,12 @@
     },
     "Notch" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вырез экрана"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38496,6 +40902,12 @@
     },
     "Number formatting" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Форматирование чисел"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38518,6 +40930,12 @@
     },
     "Off" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38632,6 +41050,12 @@
     },
     "On" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38776,6 +41200,12 @@
     },
     "Only during activity" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только во время активности"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38804,6 +41234,12 @@
     },
     "Open in History" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в истории"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38941,6 +41377,12 @@
     },
     "Open online catalog" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть онлайн-каталог"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38965,6 +41407,12 @@
       "comment" : "A button that opens the folder containing the app's plugins.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть папку плагинов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -38993,6 +41441,12 @@
     },
     "Open Recovery" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть восстановление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39021,6 +41475,12 @@
     },
     "Open Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39049,6 +41509,12 @@
     },
     "Open Setup Wizard" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть помощник настройки"
+          }
+        },
         "de" : {
           "stringUnit": {
             "state": "translated",
@@ -39155,6 +41621,12 @@
     },
     "Optional" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необязательно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39227,6 +41699,12 @@
     },
     "Order" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порядок"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39277,6 +41755,12 @@
     },
     "Original Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исходная расшифровка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39305,6 +41789,12 @@
     },
     "Output" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вывод"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39356,6 +41846,12 @@
     },
     "Output Formatting" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Форматирование вывода"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39384,6 +41880,12 @@
     },
     "Overlay" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плавающее окно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39527,6 +42029,12 @@
     },
     "Paragraph" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Абзац"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39595,6 +42103,12 @@
     },
     "Paste Last Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставить последнюю расшифровку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39651,6 +42165,12 @@
     },
     "Pause" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39679,6 +42199,12 @@
     },
     "Pause Dictation Hotkeys" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить сочетания клавиш диктовки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39707,6 +42233,12 @@
     },
     "Pause media playback during recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостанавливать воспроизведение во время записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39787,6 +42319,12 @@
       "comment" : "A label indicating that a file is currently being processed.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39815,6 +42353,12 @@
     },
     "per month" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "в месяц"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39893,6 +42437,12 @@
     },
     "Permissions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40027,6 +42577,12 @@
     },
     "Plain Text" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обычный текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40057,6 +42613,12 @@
       "comment" : "The label for an export option that downloads a transcription as plain text.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обычный текст (.txt)"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40085,6 +42647,12 @@
     },
     "Play" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воспроизвести"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40113,6 +42681,12 @@
     },
     "Play sound feedback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воспроизводить звуковые сигналы"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40141,6 +42715,12 @@
     },
     "Playback position" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позиция воспроизведения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40285,6 +42865,12 @@
     },
     "Plugin" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плагин"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40315,6 +42901,12 @@
       "comment" : "A section header in the plugin settings view, indicating that the view lists installed plugins.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плагины"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40421,6 +43013,12 @@
     },
     "Position" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Положение"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40449,6 +43047,12 @@
     },
     "Post-processing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постобработка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40477,6 +43081,12 @@
     },
     "Post-Processors" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Средства постобработки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40535,6 +43145,12 @@
       "comment" : "Label for the \"Precise\" term boosting mode.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точный"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40689,6 +43305,12 @@
       "comment" : "A message displayed when the user has not linked a premium account.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется учётная запись Premium"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40713,6 +43335,12 @@
       "comment" : "A label that indicates that the user's premium is active.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium активен"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40735,6 +43363,12 @@
     },
     "Premium Control Center" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Центр управления Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40765,6 +43399,12 @@
       "comment" : "A label displayed above the premium sync settings.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация Premium"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -40925,6 +43565,12 @@
     },
     "Preserve clipboard content" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранять содержимое буфера обмена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41268,6 +43914,12 @@
     },
     "Presets" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаблоны"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41400,6 +44052,12 @@
     },
     "Press a key or mouse button…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите клавишу или кнопку мыши…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41450,6 +44108,12 @@
     },
     "Press Enter after inserting" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажимать Return после вставки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41529,6 +44193,12 @@
     },
     "Press Esc again to cancel recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите Esc ещё раз, чтобы отменить запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41557,6 +44227,12 @@
     },
     "Press Esc again to cancel transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите Esc ещё раз, чтобы отменить расшифровку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41767,6 +44443,12 @@
     },
     "Preview" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предпросмотр"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41789,6 +44471,12 @@
     },
     "Preview sound" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прослушать звук"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41868,6 +44556,12 @@
     },
     "Primary Screen" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Основной экран"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42050,6 +44744,12 @@
     },
     "Processing transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработка расшифровки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42157,6 +44857,12 @@
     },
     "Profiles" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профили"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42213,6 +44919,12 @@
     },
     "Prompt" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Промпт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42241,6 +44953,12 @@
     },
     "Prompt Actions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия с промптами"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42297,6 +45015,12 @@
     },
     "Prompt Palette" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Палитра промптов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42325,6 +45049,12 @@
     },
     "Prompt Presets" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаблоны промптов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42353,6 +45083,12 @@
     },
     "Prompts" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Промпты"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42381,6 +45117,12 @@
     },
     "Prompts & AI" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Промпты и ИИ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42465,6 +45207,12 @@
     },
     "Provider" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поставщик"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42493,6 +45241,12 @@
     },
     "Provider Default" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию для поставщика"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42537,6 +45291,12 @@
     },
     "Purchase a License" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Купить лицензию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42565,6 +45325,12 @@
     },
     "Push-to-Talk" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удержание для диктовки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42593,6 +45359,12 @@
     },
     "Quit" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42621,6 +45393,12 @@
     },
     "Quote" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цитата"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42671,6 +45449,12 @@
     },
     "Read Back Last Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитать последнюю расшифровку вслух"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42727,6 +45511,12 @@
     },
     "Ready" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42829,6 +45619,12 @@
     },
     "Real Estate" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недвижимость"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42875,6 +45671,12 @@
     },
     "Recent Transcription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавняя расшифровка"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42925,6 +45727,12 @@
     },
     "Recent Transcriptions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавние расшифровки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42983,6 +45791,12 @@
       "comment" : "A badge indicating whether a permission is required or recommended.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рекомендуется"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -43107,6 +45921,12 @@
     },
     "Record Shortcut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записать сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45410,6 +48230,12 @@
     },
     "Recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45462,6 +48288,12 @@
       "comment" : "A choice in the \"Notch Indicator\" picker.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индикатор записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45518,6 +48350,12 @@
     },
     "Recording Start" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начало записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45548,6 +48386,12 @@
       "comment" : "Announcement text when recording starts.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись началась"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45607,6 +48451,12 @@
       "comment" : "A label describing the timer that appears when recording audio.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Таймер записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45663,6 +48513,12 @@
     },
     "Recordings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45685,6 +48541,12 @@
     },
     "Recover Last Recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить последнюю запись"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45707,6 +48569,12 @@
     },
     "Recovered recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановленная запись"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45729,6 +48597,12 @@
     },
     "Recovery" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45779,6 +48653,12 @@
     },
     "Reduce system volume during recording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уменьшать системную громкость во время записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45913,6 +48793,12 @@
     },
     "Remove" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46153,6 +49039,12 @@
     },
     "Remove downloaded model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить загруженную модель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46181,6 +49073,12 @@
     },
     "Remove Downloaded Model" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить загруженную модель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46209,6 +49107,12 @@
     },
     "Remove fallback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить резервный вариант"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46287,6 +49191,12 @@
     },
     "Remove microphone" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить микрофон"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46381,6 +49291,12 @@
     },
     "Replace" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46493,6 +49409,12 @@
     },
     "Replacement" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46629,6 +49551,12 @@
       "comment" : "A label indicating that a particular permission is necessary for the app to function correctly.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обязательно"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46771,6 +49699,12 @@
     },
     "Reset to Default" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить до значения по умолчанию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46799,6 +49733,12 @@
     },
     "Restart Now" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустить сейчас"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46827,6 +49767,12 @@
     },
     "Restart Required" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется перезапуск"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46941,6 +49887,12 @@
     },
     "Resume Dictation Hotkeys" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возобновить сочетания клавиш диктовки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46969,6 +49921,12 @@
     },
     "Retry" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46997,6 +49955,12 @@
     },
     "Retry failed dictations with this engine" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторять неудачные диктовки этим движком"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47047,6 +50011,12 @@
     },
     "Retry later" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить позже"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47091,6 +50061,12 @@
     },
     "Rewrite" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переписать"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47135,6 +50111,12 @@
     },
     "Right Side" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Справа"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47211,6 +50193,12 @@
       "comment" : "A label for a notch indicator that displays a rule.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правило"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47233,6 +50221,12 @@
     },
     "Rules" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47255,6 +50249,12 @@
     },
     "Run setup again" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить настройку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47387,6 +50387,12 @@
     },
     "Exclude apps" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исключить приложения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47415,6 +50421,12 @@
     },
     "Exclude websites" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исключить веб-сайты"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47471,6 +50483,12 @@
     },
     "Sat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сб"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47499,6 +50517,12 @@
     },
     "Save" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47527,6 +50551,12 @@
     },
     "Save audio with transcriptions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранять аудио вместе с расшифровками"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47555,6 +50585,12 @@
     },
     "Save history" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранять историю"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47583,6 +50619,12 @@
     },
     "Save Workflow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить сценарий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47661,6 +50703,12 @@
     },
     "Saved to History" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено в истории"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47717,6 +50765,12 @@
     },
     "Search Apps…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск приложений…"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47741,6 +50795,12 @@
       "comment" : "A label for a search bar in the language picker.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск языков"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47769,6 +50829,12 @@
     },
     "Search plugins, providers, or features" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск плагинов, поставщиков или функций"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47793,6 +50859,12 @@
       "comment" : "A label for a text field used to search through a list of prompts.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск промптов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47849,6 +50921,12 @@
     },
     "Search Settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск настроек"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47893,6 +50971,12 @@
     },
     "Search workflows" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск сценариев"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48066,6 +51150,12 @@
     },
     "Select" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48168,6 +51258,12 @@
     },
     "Select All" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать всё"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48224,6 +51320,12 @@
     },
     "Select Apps" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать приложения"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48246,6 +51348,12 @@
     },
     "Select Apps…" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать приложения…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48276,6 +51384,12 @@
       "comment" : "A button that opens a picker for selecting languages.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать языки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48298,6 +51412,12 @@
     },
     "Select None" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снять выделение"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48404,6 +51524,12 @@
     },
     "Selected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрано"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48454,6 +51580,12 @@
     },
     "Selected:" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрано:"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48602,6 +51734,12 @@
       "comment" : "The title of the settings window.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48810,6 +51948,12 @@
     },
     "Short" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Короткий"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48862,6 +52006,12 @@
       "comment" : "Title of a view that allows the user to record a shortcut.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48890,6 +52040,12 @@
     },
     "Shortcut Behavior" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поведение сочетания клавиш"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48962,6 +52118,12 @@
     },
     "Show in Finder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать в Finder"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49046,6 +52208,12 @@
     },
     "Show live transcript preview" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать предпросмотр расшифровки в реальном времени"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49182,6 +52350,12 @@
       "comment" : "A button that signs out of the premium account.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выйти"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49254,6 +52428,12 @@
     },
     "Skip AI post-processing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропустить постобработку ИИ"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49278,6 +52458,12 @@
       "comment" : "A button that lets users skip the setup wizard and go directly to the main app.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропустить настройку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49306,6 +52492,12 @@
     },
     "Snippet" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сниппет"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49334,6 +52526,12 @@
     },
     "Snippets" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сниппеты"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49419,6 +52617,12 @@
     },
     "Sound" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звук"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49449,6 +52653,12 @@
       "comment" : "A title for a feature highlight in the \"Welcome\" step of the setup wizard.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Говорить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49477,6 +52687,12 @@
     },
     "Speak naturally" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Говорите естественно"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49499,6 +52715,12 @@
     },
     "Speech Provider" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поставщик распознавания речи"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49521,6 +52743,12 @@
     },
     "Spoken feedback" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Голосовые уведомления"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49580,6 +52808,12 @@
     },
     "Spoken Language" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык речи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49636,6 +52870,12 @@
     },
     "Spoken Punctuation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Произносимая пунктуация"
+          }
+        },
         "de" : {
           "stringUnit": {
             "state": "translated",
@@ -49770,6 +53010,12 @@
     },
     "Start Dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать диктовку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49886,6 +53132,12 @@
     },
     "Starts dictation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начинает диктовку"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49936,6 +53188,12 @@
     },
     "Statistics" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статистика"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50020,6 +53278,12 @@
     },
     "Stop" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50042,6 +53306,12 @@
     },
     "Stop Preview" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить предпросмотр"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50150,6 +53420,12 @@
       "comment" : "An accessibility label for the streaming text view. It describes the content of the view.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потоковый текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50180,6 +53456,12 @@
       "comment" : "Display name for the term boosting mode \"Strong\".",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сильный"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50297,6 +53579,12 @@
     },
     "Summary" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Краткое содержание"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50319,6 +53607,12 @@
     },
     "Sun" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вс"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50375,6 +53669,12 @@
     },
     "Support Diagnostics" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диагностика для поддержки"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50397,6 +53697,12 @@
     },
     "Support TypeWhisper" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поддержать TypeWhisper"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50525,6 +53831,12 @@
     },
     "Sync" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50607,6 +53919,12 @@
       "comment" : "A label displayed when the user has selected \"Sync is off\" in the premium settings.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация выключена"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50629,6 +53947,12 @@
     },
     "Sync Now" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать сейчас"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50955,6 +54279,12 @@
     },
     "Target" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цель"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -53930,6 +57260,12 @@
     },
     "Thu" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -55230,6 +58566,12 @@
     },
     "Tue" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -55310,6 +58652,12 @@
       "comment" : "A description of the typing feature in the setup wizard.",
       "isCommentAutoGenerated" : true,
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58233,6 +61581,12 @@
     },
     "Wed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ср"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58799,6 +62153,12 @@
     },
     "Workflows" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сценарии"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72458,6 +75818,12 @@
     },
     "Disable" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
