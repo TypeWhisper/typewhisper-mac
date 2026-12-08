@@ -37,16 +37,39 @@ struct SpokenEmailAddressRewriter {
     }
 
     func rewrite(_ text: String) -> String {
+        rewrite(text, before: "", after: "")
+    }
+
+    /// Rewrites consecutive segments of one transcript. Each segment sees its neighbours, so
+    /// an address that continues into the next segment (`… dot com` | `dot au`) is not cut
+    /// short; an address has to lie within one segment to be rewritten there.
+    func rewrite(segments: [String]) -> [String] {
+        segments.indices.map { index in
+            rewrite(
+                segments[index],
+                before: index > segments.startIndex ? segments[index - 1] : "",
+                after: index + 1 < segments.endIndex ? segments[index + 1] : ""
+            )
+        }
+    }
+
+    private func rewrite(_ text: String, before: String, after: String) -> String {
         guard !matchers.isEmpty, !text.isEmpty else { return text }
 
+        let prefix = before.isEmpty ? "" : before + " "
+        let suffix = after.isEmpty ? "" : " " + after
         var result = text
         for matcher in matchers {
+            let context = prefix + result + suffix
+            let start = prefix.utf16.count
+            let end = start + result.utf16.count
             let matches = matcher.expression.matches(
-                in: result,
-                range: NSRange(result.startIndex..., in: result)
+                in: context,
+                range: NSRange(context.startIndex..., in: context)
             )
-            for match in matches.reversed() {
-                guard let range = Range(match.range, in: result),
+            for match in matches.reversed() where match.range.location >= start && NSMaxRange(match.range) <= end {
+                let localRange = NSRange(location: match.range.location - start, length: match.range.length)
+                guard let range = Range(localRange, in: result),
                       !Self.isEmailAddress(String(result[range])) else { continue }
                 result.replaceSubrange(range, with: matcher.address)
             }
@@ -103,9 +126,10 @@ struct SpokenEmailAddressRewriter {
         let localPart = address[..<atIndex]
         let domain = address[address.index(after: atIndex)...]
 
-        // Not the tail of a longer word or address, written (`bob.anna`) or spoken
-        // (`bob dot anna`, `bob plus anna`).
-        var pattern = #"(?<![\p{L}\p{N}._%+\-@])"#
+        // Not the tail of a longer word or address, written (`bob.anna`, `bob . anna`) or
+        // spoken (`bob dot anna`, `bob plus anna`). A sentence period before the address
+        // (`My address. anna at …`) is fine.
+        var pattern = #"(?<![\p{L}\p{N}._%+\-@])(?<!\h[._%+@]\h{1,4})"#
         pattern += #"(?<!\b(?:dot|punkt|plus|dash|hyphen|bindestrich|underscore|unterstrich)\h{1,4})"#
         pattern += spokenPattern(for: localPart, isDomain: false)
         pattern += #"(?:\h*@\h*|\h+(?:at|ät)\h+)"#
@@ -114,10 +138,11 @@ struct SpokenEmailAddressRewriter {
         // (`dot com dot au`, `dash labs`, `Punkt com Punkt au`). A sentence period does not
         // count as a continuation, and neither does a dictated `Punkt` that ends the sentence:
         // after `Punkt`, only a top-level domain at the end of the text, before punctuation or
-        // before another dot continues the address.
+        // before another dot continues the address. A top-level domain is spelled in lowercase
+        // or all capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`).
         pattern += #"(?![\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
         pattern += #"|\h+(?:dot|dash|hyphen|bindestrich)\h+[\p{L}\p{N}]"#
-        pattern += #"|\h+punkt\h+(?:[a-z]{2}|com|org|net|info|biz|edu|gov)(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h))"#
+        pattern += #"|\h+punkt\h+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h))"#
         return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
 

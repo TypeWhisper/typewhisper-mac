@@ -634,7 +634,8 @@ final class APIHandlers: @unchecked Sendable {
                 let segmentTexts = correctsSegments ? responseSegments.map(\.text) : []
                 let correctedTexts = await MainActor.run {
                     dictionaryService.applyCorrections(
-                        to: ([finalText] + segmentTexts).map { dictionaryService.rewriteSpokenEmailAddresses(in: $0) }
+                        to: [dictionaryService.rewriteSpokenEmailAddresses(in: finalText)]
+                            + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segmentTexts)
                     )
                 }
                 finalText = correctedTexts.first ?? finalText

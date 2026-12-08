@@ -1104,7 +1104,8 @@ private extension TranscriptionResult {
     @MainActor
     func applyingCorrections(using dictionaryService: DictionaryService) -> TranscriptionResult {
         let correctedTexts = dictionaryService.applyCorrections(
-            to: ([text] + segments.map(\.text)).map { dictionaryService.rewriteSpokenEmailAddresses(in: $0) }
+            to: [dictionaryService.rewriteSpokenEmailAddresses(in: text)]
+                + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segments.map(\.text))
         )
         let correctedSegments = zip(segments, correctedTexts.dropFirst()).map { segment, correctedText in
             TranscriptionSegment(

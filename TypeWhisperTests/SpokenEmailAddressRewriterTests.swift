@@ -16,6 +16,7 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             ("Anna@Example Labs dot com", "anna@examplelabs.com"),
             ("Write to Anna at Example Labs dot com or call.", "Write to anna@examplelabs.com or call."),
             ("Reach me at Anna at Example Labs dot com", "Reach me at anna@examplelabs.com"),
+            ("My address. Anna at Example Labs dot com", "My address. anna@examplelabs.com"),
         ]
         for (spoken, expected) in cases {
             XCTAssertEqual(rewriter.rewrite(spoken), expected, spoken)
@@ -81,6 +82,8 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             "anna at examplelabs dot com punkt au",
             "anna at examplelabs dot com dash labs dot org",
             "anna at examplelabs dot com . au",
+            "anna at examplelabs dot com punkt travel",
+            "bob . anna at examplelabs dot com",
             // The tail of a longer spoken local part belongs to a different address.
             "bob dot anna at examplelabs dot com",
             "bob plus anna at examplelabs dot com",
@@ -88,6 +91,19 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         ] {
             XCTAssertEqual(rewriter.rewrite(text), text)
         }
+    }
+
+    func testSegmentsSeeTheirNeighbours() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["anna@examplelabs.com"])
+
+        let continued = ["Mail Anna at Example Labs dot com", "dot au please"]
+        XCTAssertEqual(rewriter.rewrite(segments: continued), continued)
+        let preceded = ["Mail bob dot", "anna at examplelabs dot com"]
+        XCTAssertEqual(rewriter.rewrite(segments: preceded), preceded)
+        XCTAssertEqual(
+            rewriter.rewrite(segments: ["Mail Anna at Example Labs dot com.", "Thanks"]),
+            ["Mail anna@examplelabs.com.", "Thanks"]
+        )
     }
 
     func testIgnoresTermsThatAreNotAddresses() {

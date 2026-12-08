@@ -998,14 +998,24 @@ final class DictionaryService: ObservableObject {
     /// `Anna at Example Labs dot com` -> `anna@examplelabs.com`. Enabled terms and the targets
     /// of enabled plain corrections count as known addresses.
     func rewriteSpokenEmailAddresses(in text: String) -> String {
+        spokenEmailAddressRewriter().rewrite(text)
+    }
+
+    /// Like `rewriteSpokenEmailAddresses(in:)` for consecutive segments of one transcript: an
+    /// address that continues into the next segment is not cut short.
+    func rewriteSpokenEmailAddresses(inSegments segments: [String]) -> [String] {
+        spokenEmailAddressRewriter().rewrite(segments: segments)
+    }
+
+    private func spokenEmailAddressRewriter() -> SpokenEmailAddressRewriter {
         if let cache = spokenEmailAddressRewriterCache, cache.generation == entriesGeneration {
-            return cache.rewriter.rewrite(text)
+            return cache.rewriter
         }
         let rewriter = SpokenEmailAddressRewriter(
             addresses: terms.map(\.original) + corrections.filter { !$0.isRegex }.compactMap(\.replacement)
         )
         spokenEmailAddressRewriterCache = (entriesGeneration, rewriter)
-        return rewriter.rewrite(text)
+        return rewriter
     }
 
     /// Apply all enabled corrections to related text fields while counting each correction once.
