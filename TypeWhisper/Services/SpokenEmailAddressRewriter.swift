@@ -12,8 +12,9 @@ import Foundation
 /// (`anna lee` for `anna.lee`).
 ///
 /// Text the engine already wrote as an address stays as it is, even when it differs from the
-/// stored address (`annalee@example.com` with `anna.lee@example.com` stored): it may be a
-/// different recipient.
+/// stored address (`annalee@example.com` with `anna.lee@example.com` stored) or a word before
+/// it would complete one (`Email anna@example.com` with `emailanna@example.com` stored): it
+/// may be a different recipient.
 struct SpokenEmailAddressRewriter {
     private struct Matcher {
         let address: String
@@ -61,13 +62,15 @@ struct SpokenEmailAddressRewriter {
         var result = text
         for matcher in matchers {
             let context = prefix + result + suffix
+            let contextRange = NSRange(context.startIndex..., in: context)
             let start = prefix.utf16.count
             let end = start + result.utf16.count
-            let matches = matcher.expression.matches(
-                in: context,
-                range: NSRange(context.startIndex..., in: context)
-            )
+            let writtenAddresses = Self.writtenAddressExpression?.matches(in: context, range: contextRange) ?? []
+            let matches = matcher.expression.matches(in: context, range: contextRange)
             for match in matches.reversed() where match.range.location >= start && NSMaxRange(match.range) <= end {
+                guard !writtenAddresses.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) else {
+                    continue
+                }
                 let localRange = NSRange(location: match.range.location - start, length: match.range.length)
                 guard let range = Range(localRange, in: result),
                       !Self.isEmailAddress(String(result[range])) else { continue }

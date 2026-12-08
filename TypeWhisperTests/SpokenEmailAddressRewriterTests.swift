@@ -65,6 +65,14 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         for text in ["Send to annalee@example.com", "Send to anna@examplelabs.com", "Send to anna_lee@example.com"] {
             XCTAssertEqual(separated.rewrite(text), text)
         }
+        // So is one that a word before it would complete to the stored address.
+        let prefixed = SpokenEmailAddressRewriter(addresses: ["emailanna@example.com"])
+        for text in ["Email anna@example.com", "Email anna@example.com and emailanna at example dot com"] {
+            XCTAssertEqual(
+                prefixed.rewrite(text),
+                text.replacingOccurrences(of: "emailanna at example dot com", with: "emailanna@example.com")
+            )
+        }
     }
 
     func testLeavesSentencesThatDoNotSpellTheWholeAddress() {
