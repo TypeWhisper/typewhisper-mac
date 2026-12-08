@@ -1,4 +1,4 @@
-TypeWhisper for Mac 1.8.0 is the first macOS version of this app record. It is a universal purchase with the existing iPhone and iPad app.
+TypeWhisper for Mac is a universal purchase with the existing iPhone and iPad app. 1.8.0 was the first macOS version of this app record.
 
 TypeWhisper is a menu bar app. On first launch the setup assistant opens. No account is needed for any free feature.
 
@@ -12,12 +12,19 @@ Optional permissions:
 - Input Monitoring: only needed for Fn, modifier-only, double-tap, and mouse-button shortcuts, and for cancelling with Esc while another app is active. Regular shortcuts such as Option-Space work without it.
 - Calendars: only for the optional meeting reminders and automatic meeting recording.
 - Local network: only when the user enables pairing so their own iPhone or iPad can use this Mac for transcription.
+- Contacts: only when the user imports names under Dictionary > More Dictionary Actions > Import from Contacts. Only names, nicknames and company names are read and added to the dictionary.
 
 Integrations:
-All integrations shown on the Integrations page are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.
+All plugins listed under Settings > Discover plugins are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.
+
+Safari extension:
+The bundled Safari web extension is off until the user turns it on in Safari. It starts dictation from a shortcut, the context menu or an optional button in text fields, and can report the active tab's address so website workflows match. It talks only to the app's local API on 127.0.0.1.
+
+API key sync:
+Settings > General > API Keys > Sync with iCloud Keychain (off by default) stores the user's API keys in iCloud Keychain, in the access group shared with the iOS app.
 
 Premium:
-Open Settings > Premium to see the localized monthly and lifetime offers and Restore Purchases. These are the same in-app purchases as in the iOS app. Buying and restoring only need the Apple Account; Sign in with Apple is optional and only connects devices for cloud sync. Premium features: meeting automation, speaker detection, cloud sync of dictionary and snippets, and use of this Mac from a paired iPhone or iPad.
+Open Settings > Premium to see the localized monthly and lifetime offers and Restore Purchases. These are the same in-app purchases as in the iOS app. Buying and restoring only need the Apple Account; Sign in with Apple is optional and only connects devices for cloud sync. Premium features: meeting automation, speaker detection, cloud sync of dictionary and snippets, use of this Mac from a paired iPhone or iPad, and Ask History. Ask History (menu bar) answers questions about the user's own History with Apple Intelligence, a local model or the user's own cloud provider, which needs consent first.
 
 Existing TypeWhisper license:
 Customers who already own a TypeWhisper license can connect it in Settings > Premium > Connect Existing TypeWhisper License after Sign in with Apple. The license key is entered only on a TypeWhisper web page (app.typewhisper.com) in the system web authentication sheet, never in the app, and activates this Mac as one device of that license. This is access to a purchase made outside the app under guideline 3.1.3(b); the same Premium features are offered as in-app purchases, and the app shows no prices or links to buy outside the App Store. The iOS app offers the same button.
