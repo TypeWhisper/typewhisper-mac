@@ -12,7 +12,7 @@ Optional permissions:
 - Input Monitoring: only needed for Fn, modifier-only, double-tap, and mouse-button shortcuts, and for cancelling with Esc while another app is active. Regular shortcuts such as Option-Space work without it.
 - Calendars: only for the optional meeting reminders and automatic meeting recording.
 - Local network: only when the user enables pairing so their own iPhone or iPad can use this Mac for transcription.
-- Contacts: only when the user imports names under Dictionary > More Dictionary Actions > Import from Contacts. Only names, nicknames and company names are read and added to the dictionary.
+- Contacts: only when the user imports names under Dictionary > More Dictionary Actions > Import from Contacts, and at later launches if the user turns on "Update names when TypeWhisper starts" there. Only names, nicknames and company names are read and added to the dictionary.
 
 Integrations:
 All plugins listed under Settings > Discover plugins are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.
@@ -21,7 +21,7 @@ Safari extension:
 The bundled Safari web extension is off until the user turns it on in Safari. It starts dictation from a shortcut, the context menu or an optional button in text fields, and can report the active tab's address so website workflows match. It talks only to the app's local API on 127.0.0.1.
 
 API key sync:
-Settings > General > API Keys > Sync with iCloud Keychain (off by default) stores the user's API keys in iCloud Keychain, in the access group shared with the iOS app.
+Settings > General > API Keys > Sync with iCloud Keychain (off by default) stores the API keys of the bundled plugins in iCloud Keychain, in the access group shared with the iOS app. Keys bound to a server address the user enters, such as OpenAI Compatible, stay on this Mac.
 
 Premium:
 Open Settings > Premium to see the localized monthly and lifetime offers and Restore Purchases. These are the same in-app purchases as in the iOS app. Buying and restoring only need the Apple Account; Sign in with Apple is optional and only connects devices for cloud sync. Premium features: meeting automation, speaker detection, cloud sync of dictionary and snippets, use of this Mac from a paired iPhone or iPad, and Ask History. Ask History (menu bar) answers questions about the user's own History with Apple Intelligence, a local model or the user's own cloud provider, which needs consent first.
