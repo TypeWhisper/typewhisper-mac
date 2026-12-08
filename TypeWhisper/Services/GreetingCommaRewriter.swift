@@ -15,22 +15,21 @@ import Foundation
 struct GreetingCommaRewriter {
     /// Enabled dictionary terms, lowercased.
     private let knownNames: Set<String>
-    /// Each dictionary term up to and including each of its periods (`dr.` and `dr. med.` for
-    /// `Dr. med. Müller`), so the search goes on past such a period.
-    private let knownNamePeriodPrefixes: Set<String>
+    /// Dictionary terms with a period inside (`dr. med. müller`). Where one of them follows
+    /// the comma in full, its periods do not end the address.
+    private let knownNamesWithPeriods: [String]
     /// The most words an address can have: four, or the longest dictionary term.
     private let maximumAddressWords: Int
 
     init(names: some Sequence<String>) {
         var knownNames = Set<String>()
-        var knownNamePeriodPrefixes = Set<String>()
+        var knownNamesWithPeriods: [String] = []
         var maximumAddressWords = Self.maximumNameWords
         for name in names {
             let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !normalized.isEmpty {
-                knownNames.insert(normalized)
-                for index in normalized.indices where normalized[index] == "." {
-                    knownNamePeriodPrefixes.insert(String(normalized[...index]))
+                if knownNames.insert(normalized).inserted, normalized.dropLast().contains(".") {
+                    knownNamesWithPeriods.append(normalized)
                 }
                 maximumAddressWords = max(
                     maximumAddressWords,
@@ -39,7 +38,7 @@ struct GreetingCommaRewriter {
             }
         }
         self.knownNames = knownNames
-        self.knownNamePeriodPrefixes = knownNamePeriodPrefixes
+        self.knownNamesWithPeriods = knownNamesWithPeriods
         self.maximumAddressWords = maximumAddressWords
     }
 
@@ -114,17 +113,19 @@ struct GreetingCommaRewriter {
 
     /// Whether `rest`, the line after the comma, starts with an address that ends there.
     private func startsWithAddress(_ rest: Substring) -> Bool {
+        let knownNameEnd = endOfKnownNameWithPeriods(startingAt: rest)
         var index = rest.startIndex
         var completedWords = 0
         while true {
-            if isAddressEnd(rest, at: index),
+            if isAddressEnd(rest, at: index, knownNameEnd: knownNameEnd),
                isAddress(rest[rest.startIndex..<index].trimmingCharacters(in: .whitespaces)) {
                 return true
             }
             guard index < rest.endIndex else { return false }
             let character = rest[index]
             // Punctuation that ends the words before it ends the search too.
-            if Self.addressEndPunctuation.contains(character), isAddressEnd(rest, at: index) {
+            if Self.addressEndPunctuation.contains(character),
+               isAddressEnd(rest, at: index, knownNameEnd: knownNameEnd) {
                 return false
             }
             if character.isWhitespace, index > rest.startIndex,
@@ -138,16 +139,35 @@ struct GreetingCommaRewriter {
         }
     }
 
-    /// A period of a title, inside a word or inside a dictionary term (`Dr. Smith`, `Node.js`,
-    /// `Dr. med. Müller`) does not end the address.
-    private func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
-        if index < rest.endIndex, rest[index] == "." {
-            let wordsWithPeriod = rest[rest.startIndex...index]
-                .trimmingCharacters(in: .whitespaces)
-                .lowercased()
-            if knownNamePeriodPrefixes.contains(wordsWithPeriod) {
-                return false
+    /// The end of the longest dictionary term with a period inside that `rest` starts with in
+    /// full, such as `Dr. med. Müller`.
+    private func endOfKnownNameWithPeriods(startingAt rest: Substring) -> Substring.Index? {
+        var end: Substring.Index?
+        for name in knownNamesWithPeriods {
+            guard let range = rest.range(of: name, options: [.caseInsensitive, .anchored]) else {
+                continue
             }
+            if range.upperBound < rest.endIndex,
+               rest[range.upperBound].isLetter || rest[range.upperBound].isNumber {
+                continue
+            }
+            if end.map({ range.upperBound > $0 }) ?? true {
+                end = range.upperBound
+            }
+        }
+        return end
+    }
+
+    /// A period of a title, inside a word or inside a dictionary term that follows in full
+    /// (`Dr. Smith`, `Node.js`, `Dr. med. Müller`) does not end the address.
+    private func isAddressEnd(
+        _ rest: Substring,
+        at index: Substring.Index,
+        knownNameEnd: Substring.Index?
+    ) -> Bool {
+        if let knownNameEnd, index < rest.endIndex, rest[index] == ".",
+           rest.index(after: index) < knownNameEnd {
+            return false
         }
         return Self.isAddressEnd(rest, at: index)
     }

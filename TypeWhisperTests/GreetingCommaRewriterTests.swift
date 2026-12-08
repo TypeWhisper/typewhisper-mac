@@ -89,6 +89,11 @@ final class GreetingCommaRewriterTests: XCTestCase {
         let capitalizedTitle = GreetingCommaRewriter(names: ["Dr. Med. Müller"])
         XCTAssertEqual(capitalizedTitle.rewrite("Hallo, Dr. Med. Müller ist krank."), "Hallo, Dr. Med. Müller ist krank.")
         XCTAssertEqual(capitalizedTitle.rewrite("Hallo, Dr. Med. Müller!"), "Hallo Dr. Med. Müller!")
+        // Only a term that follows in full keeps its periods from ending the address.
+        let firstNameWithPeriod = GreetingCommaRewriter(names: ["Max. Mustermann"])
+        XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max. Can you help?"), "Hi Max. Can you help?")
+        XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max. Mustermann,"), "Hi Max. Mustermann,")
+        XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max. Mustermann is out."), "Hi, Max. Mustermann is out.")
     }
 
     @MainActor
