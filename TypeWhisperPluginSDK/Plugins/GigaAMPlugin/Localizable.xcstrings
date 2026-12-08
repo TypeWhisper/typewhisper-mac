@@ -26,6 +26,12 @@
             "state": "translated",
             "value": "“自动卸载模型”已设为“立即”。"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автовыгрузка модели настроена на немедленное выполнение."
+          }
         }
       }
     },
@@ -53,6 +59,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载并加载"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
           }
         }
       }
@@ -82,6 +94,12 @@
             "state": "translated",
             "value": "下载并加载 %@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить %@"
+          }
         }
       }
     },
@@ -110,11 +128,25 @@
             "state": "translated",
             "value": "错误"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
         }
       }
     },
     "GigaAM": {
-      "shouldTranslate": false
+      "shouldTranslate": false,
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM"
+          }
+        }
+      }
     },
     "Hide Hugging Face token": {
       "localizations": {
@@ -140,6 +172,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏 Hugging Face 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть токен Hugging Face"
           }
         }
       }
@@ -169,6 +207,12 @@
             "state": "translated",
             "value": "Hugging Face 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
         }
       }
     },
@@ -196,6 +240,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "HuggingFace 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
           }
         }
       }
@@ -225,6 +275,12 @@
             "state": "translated",
             "value": "无效的 HuggingFace 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
+          }
         }
       }
     },
@@ -252,6 +308,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已加载"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружено"
           }
         }
       }
@@ -281,6 +343,12 @@
             "state": "translated",
             "value": "正在加载 %@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
+          }
         }
       }
     },
@@ -308,6 +376,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "按需加载"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по запросу"
           }
         }
       }
@@ -337,6 +411,12 @@
             "state": "translated",
             "value": "Sber 的 GigaAM 在本机 CPU 上转写语音，并自动添加标点和处理大小写。v3 支持俄语，v4 支持俄语和英语，Multilingual v2 支持 21 种语言。"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM от Сбера распознаёт речь локально на CPU, расставляя знаки препинания и прописные буквы. Выберите v3 для русского, v4 для русского и английского или Multilingual v2 для 21 языка."
+          }
         }
       }
     },
@@ -364,6 +444,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         }
       }
@@ -393,6 +479,12 @@
             "state": "translated",
             "value": "可选。提高下载速率限制。在 huggingface.co/settings/tokens 免费获取。"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Повышает лимиты скорости скачивания. Бесплатный токен: huggingface.co/settings/tokens"
+          }
         }
       }
     },
@@ -420,6 +512,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         }
       }
@@ -449,6 +547,12 @@
             "state": "translated",
             "value": "移除 Hugging Face 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
+          }
         }
       }
     },
@@ -476,6 +580,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         }
       }
@@ -505,6 +615,12 @@
             "state": "translated",
             "value": "保存 Hugging Face 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
+          }
         }
       }
     },
@@ -532,6 +648,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示 Hugging Face 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать токен Hugging Face"
           }
         }
       }
@@ -561,6 +683,12 @@
             "state": "translated",
             "value": "卸载"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
+          }
         }
       }
     },
@@ -588,6 +716,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "卸载 %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
           }
         }
       }
@@ -617,6 +751,12 @@
             "state": "translated",
             "value": "有效的 HuggingFace 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face действителен"
+          }
         }
       }
     },
@@ -644,6 +784,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在验证令牌..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена..."
+          }
+        }
+      }
+    },
+    "GigaAM v3 (Russian, with punctuation)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3 (русский, с пунктуацией)"
+          }
+        }
+      }
+    },
+    "GigaAM v4 (Russian and English, with punctuation)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 (русский и английский, с пунктуацией)"
+          }
+        }
+      }
+    },
+    "GigaAM Multilingual v2 (21 languages, with punctuation)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2 (21 язык, с пунктуацией)"
           }
         }
       }
