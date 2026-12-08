@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Lokale Spracherkennung von Salesforce mit MLX auf Apple Silicon. Erkennt Englisch, Deutsch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch mit Satzzeichen. Benötigt einen Mac mit mindestens 32 GB Arbeitsspeicher.",
         "es": "Voz a texto local de Salesforce, con MLX en Apple Silicon. Transcribe inglés, alemán, francés, español, italiano, portugués y neerlandés con puntuación. Requiere un Mac con 32 GB de memoria o más.",
-        "ja": "Apple Silicon上のMLXで動作するSalesforceのローカル音声認識です。英語、ドイツ語、フランス語、スペイン語、イタリア語、ポルトガル語、オランダ語を句読点付きで書き起こします。32 GB以上のメモリを搭載したMacが必要です。"
+        "ja": "Apple Silicon上のMLXで動作するSalesforceのローカル音声認識です。英語、ドイツ語、フランス語、スペイン語、イタリア語、ポルトガル語、オランダ語を句読点付きで書き起こします。32 GB以上のメモリを搭載したMacが必要です。",
+        "ru": "Локальное распознавание речи с моделями Salesforce через MLX на Mac с чипом Apple. Модель расставляет знаки препинания при расшифровке английской, немецкой, французской, испанской, итальянской, португальской и нидерландской речи. Требуется не менее 32 ГБ памяти."
     },
     "category": "transcription",
     "iconSystemName": "cpu",

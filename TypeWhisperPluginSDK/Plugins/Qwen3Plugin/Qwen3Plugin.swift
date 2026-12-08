@@ -710,7 +710,7 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
         case .notLoaded, .ready:
             return nil
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: Bundle(for: Self.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }
@@ -773,24 +773,24 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             id: "qwen3-asr-0.6b-4bit",
             displayName: "Qwen3 0.6B (4-bit)",
             repoId: "mlx-community/Qwen3-ASR-0.6B-4bit",
-            sizeDescription: "~0.7 GB",
-            ramRequirement: "8 GB+",
+            sizeDescription: String(localized: "~0.7 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Smallest download; use when memory matters more than quality."
         ),
         Qwen3ModelDef(
             id: "qwen3-asr-0.6b-5bit",
             displayName: "Qwen3 0.6B (5-bit)",
             repoId: "mlx-community/Qwen3-ASR-0.6B-5bit",
-            sizeDescription: "~0.8 GB",
-            ramRequirement: "8 GB+",
+            sizeDescription: String(localized: "~0.8 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Slightly more precision than 4-bit with a similar footprint."
         ),
         Qwen3ModelDef(
             id: "qwen3-asr-0.6b-6bit",
             displayName: "Qwen3 0.6B (6-bit)",
             repoId: "mlx-community/Qwen3-ASR-0.6B-6bit",
-            sizeDescription: "~0.9 GB",
-            ramRequirement: "8 GB+",
+            sizeDescription: String(localized: "~0.9 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Fast pick for 8 GB Macs and casual dictation.",
             recommendation: .lowMemory
         ),
@@ -798,40 +798,40 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             id: "qwen3-asr-0.6b-8bit",
             displayName: "Qwen3 0.6B (8-bit)",
             repoId: "mlx-community/Qwen3-ASR-0.6B-8bit",
-            sizeDescription: "~1.0 GB",
-            ramRequirement: "16 GB+",
+            sizeDescription: String(localized: "~1.0 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Higher-precision small model when 0.6B quality matters."
         ),
         Qwen3ModelDef(
             id: "qwen3-asr-0.6b-bf16",
             displayName: "Qwen3 0.6B (BF16)",
             repoId: "mlx-community/Qwen3-ASR-0.6B-bf16",
-            sizeDescription: "~1.6 GB",
-            ramRequirement: "16 GB+",
+            sizeDescription: String(localized: "~1.6 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Unquantized small model; useful for comparison or validation."
         ),
         Qwen3ModelDef(
             id: "qwen3-asr-1.7b-4bit",
             displayName: "Qwen3 1.7B (4-bit)",
             repoId: "mlx-community/Qwen3-ASR-1.7B-4bit",
-            sizeDescription: "~1.6 GB",
-            ramRequirement: "16 GB+",
+            sizeDescription: String(localized: "~1.6 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Smallest 1.7B option; use when 6-bit is too heavy."
         ),
         Qwen3ModelDef(
             id: "qwen3-asr-1.7b-5bit",
             displayName: "Qwen3 1.7B (5-bit)",
             repoId: "mlx-community/Qwen3-ASR-1.7B-5bit",
-            sizeDescription: "~1.8 GB",
-            ramRequirement: "16 GB+",
+            sizeDescription: String(localized: "~1.8 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Middle ground if the default 6-bit model is tight on memory."
         ),
         Qwen3ModelDef(
             id: "qwen3-asr-1.7b-6bit",
             displayName: "Qwen3 1.7B (6-bit)",
             repoId: "mlx-community/Qwen3-ASR-1.7B-6bit",
-            sizeDescription: "~2.0 GB",
-            ramRequirement: "16 GB+",
+            sizeDescription: String(localized: "~2.0 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Best default for most 16 GB+ Macs.",
             recommendation: .balanced
         ),
@@ -839,8 +839,8 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             id: "qwen3-asr-1.7b-8bit",
             displayName: "Qwen3 1.7B (8-bit)",
             repoId: "mlx-community/Qwen3-ASR-1.7B-8bit",
-            sizeDescription: "~2.5 GB",
-            ramRequirement: "32 GB+",
+            sizeDescription: String(localized: "~2.5 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "32 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Higher-quality pick for 32 GB+ Macs.",
             recommendation: .highQuality
         ),
@@ -848,8 +848,8 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             id: "qwen3-asr-1.7b-bf16",
             displayName: "Qwen3 1.7B (BF16)",
             repoId: "mlx-community/Qwen3-ASR-1.7B-bf16",
-            sizeDescription: "~4.1 GB",
-            ramRequirement: "32 GB+",
+            sizeDescription: String(localized: "~4.1 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "32 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Largest unquantized model; use for max-fidelity validation."
         ),
         // Reson8's fine-tune of Qwen3-ASR 0.6B with a 14-layer decoder, converted to MLX by
@@ -858,8 +858,8 @@ final class Qwen3Plugin: NSObject, TranscriptionEnginePlugin, TranscriptionModel
             id: "rumble-2-flash-8bit",
             displayName: "Rumble-2-Flash (8-bit)",
             repoId: "TypeWhisper/Rumble-2-Flash-8bit",
-            sizeDescription: "~0.7 GB",
-            ramRequirement: "8 GB+",
+            sizeDescription: String(localized: "~0.7 GB", bundle: Bundle(for: Qwen3Plugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: Qwen3Plugin.self)),
             usageHint: "Reson8's fine-tune of Qwen3 0.6B: nearly 1.7B accuracy, faster than 0.6B."
         ),
     ]
@@ -1740,7 +1740,7 @@ private struct Qwen3SettingsView: View {
                     }
                 }
 
-                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)")
+                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

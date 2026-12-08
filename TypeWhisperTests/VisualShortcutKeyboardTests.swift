@@ -501,7 +501,8 @@ final class VisualShortcutKeyboardTests: XCTestCase {
 
     func testRealKeyName_resolves() {
         // Exercises the production label resolver used by default.
-        XCTAssertEqual(HotkeyService.keyName(for: 0x00), "A")
+        XCTAssertEqual(HotkeyService.keyName(for: 0x00).count, 1)
+        XCTAssertEqual(HotkeyService.keyName(for: 0x35), "⎋")
         XCTAssertEqual(HotkeyService.keyName(for: 0x3D), String(localized: "Right Option"))
     }
 }

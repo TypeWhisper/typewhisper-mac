@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Downloading language model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el modelo de idioma"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание языковой модели"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载语言模型"
+          }
+        }
+      }
+    },
     "Active": {
       "localizations": {
         "de": {
@@ -19,6 +41,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "アクティブ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Активно"
           }
         },
         "zh-Hans": {
@@ -49,6 +77,12 @@
             "value": "エラー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +109,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "言語を検索"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск языков"
           }
         },
         "zh-Hans": {
@@ -105,6 +145,12 @@
             "value": "%@を選択"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +177,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を無効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
           }
         },
         "zh-Hans": {
@@ -161,6 +213,12 @@
             "value": "アクティブ: %@"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Активно: %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +245,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声モデルをダウンロード中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание языковой модели…"
           }
         },
         "zh-Hans": {
@@ -217,6 +281,12 @@
             "value": "利用可能な言語を読み込み中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка доступных языков…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +313,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "デバイスベースの音声認識は、AppleのSpeech-Frameworkを使用し、ストリーミングをサポートしています。下から音声モデルを選択してください。一度に1つしかアクティブにできません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальное распознавание речи на основе фреймворка Apple Speech с поддержкой потоковой обработки. Выберите языковую модель ниже. Одновременно может быть активна только одна модель."
           }
         },
         "zh-Hans": {
@@ -273,6 +349,12 @@
             "value": "言語を検索..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск языков…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +381,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "選択"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать"
           }
         },
         "zh-Hans": {
@@ -329,6 +417,12 @@
             "value": "無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -357,6 +451,12 @@
             "value": "必要時に読み込み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по мере необходимости"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +483,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「モデルを自動でアンロード」が「すぐに」に設定されています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
           }
         },
         "zh-Hans": {

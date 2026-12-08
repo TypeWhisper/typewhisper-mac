@@ -1998,7 +1998,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             break
         case .downloading:
             return PluginSettingsActivity(
-                message: "Downloading model",
+                message: String(localized: "Downloading model", bundle: Bundle(for: Self.self)),
                 progress: downloadProgress
             )
         case .error(let message):
@@ -2015,7 +2015,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         case .notDownloaded, .ready:
             return nil
         case .downloading:
-            return PluginSettingsActivity(message: "Downloading vocabulary model")
+            return PluginSettingsActivity(message: String(localized: "Downloading vocabulary model", bundle: Bundle(for: Self.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }
@@ -2193,50 +2193,50 @@ enum ParakeetVersion: Hashable, CaseIterable {
             return ParakeetModelDef(
                 id: "parakeet-tdt-0.6b-v2",
                 displayName: "Parakeet TDT v2",
-                sizeDescription: "~600 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~600 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .v3:
             return ParakeetModelDef(
                 id: "parakeet-tdt-0.6b-v3",
                 displayName: "Parakeet TDT v3",
-                sizeDescription: "~600 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~600 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .ultra:
             return ParakeetModelDef(
                 id: "parakeet-ultra",
                 displayName: "Parakeet Ultra",
-                sizeDescription: "~630 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~630 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .fluidSpeechPro:
             return ParakeetModelDef(
                 id: "fluid-speech-pro",
                 displayName: "Fluid Speech Pro",
-                sizeDescription: "~650 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~650 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .fluidSpeechMini:
             return ParakeetModelDef(
                 id: "fluid-speech-mini",
                 displayName: "Fluid Speech Mini",
-                sizeDescription: "~250 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~250 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .nemotronStreaming:
             return ParakeetModelDef(
                 id: "nemotron-3.5-asr-streaming-0.6b",
                 displayName: "Nemotron 3.5 ASR Streaming",
-                sizeDescription: "~665 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~665 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .imported(let model):
             return ParakeetModelDef(
                 id: model.id,
                 displayName: model.displayName,
                 sizeDescription: model.sizeDescription,
-                ramRequirement: "8 GB+"
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         }
     }
@@ -3130,7 +3130,7 @@ private struct ParakeetSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(version.modelDef.displayName)
                     .font(.body)
-                Text("\(version.modelDef.sizeDescription) - RAM: \(version.modelDef.ramRequirement)")
+                Text("\(version.modelDef.sizeDescription) - RAM: \(version.modelDef.ramRequirement)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(version.settingsDescription(bundle: bundle))

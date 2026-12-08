@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C527747470D5422E860F1806 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 781B2580AC4F49A8B04FA820 /* Localizable.xcstrings */; };
+		D40AE5059B084053BA4DA13B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DF30F4A2744C441696C486D8 /* Localizable.xcstrings */; };
+		0183D01604484B2B83D6934B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 95C8C59013034F7C97C3F02A /* Localizable.xcstrings */; };
+		62D1D67F417D4DE5B169CF8B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = ECCC7415D12C42D0B48DE692 /* Localizable.xcstrings */; };
+		854D3C6FD0344A4EBCE1C1B9 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2B9E9B2971F94BC096124E64 /* Localizable.xcstrings */; };
+		9BF59FA4A65F459992CDD7B1 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5F09108E441044EF966BCA19 /* Localizable.xcstrings */; };
+		877520E03D66466DBF04F52B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DB4712727D304BA5AD828CE9 /* Localizable.xcstrings */; };
 		4D0D00000000000000000005 /* TypeWhisperModuleKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D0D00000000000000000003 /* TypeWhisperModuleKit */; };
 		4D0D00000000000000000006 /* TypeWhisperModules in Frameworks */ = {isa = PBXBuildFile; productRef = 4D0D00000000000000000004 /* TypeWhisperModules */; };
 		4D0D00000000000000000008 /* ModuleRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D00000000000000000007 /* ModuleRegistry.swift */; };
@@ -932,6 +939,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		781B2580AC4F49A8B04FA820 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		DF30F4A2744C441696C486D8 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		95C8C59013034F7C97C3F02A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		ECCC7415D12C42D0B48DE692 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		2B9E9B2971F94BC096124E64 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		5F09108E441044EF966BCA19 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		DB4712727D304BA5AD828CE9 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		4D0D00000000000000000007 /* ModuleRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleRegistry.swift; sourceTree = "<group>"; };
 		4D0D0000000000000000000A /* ModuleRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleRegistryTests.swift; sourceTree = "<group>"; };
 		4D0D0000000000000000000C /* AppModuleCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModuleCapabilities.swift; sourceTree = "<group>"; };
@@ -2984,6 +2998,7 @@
 			children = (
 				431FB4FC55585FCB53C7019A /* SpeakerDiarizationPlugin.swift */,
 				9A970FB204A715DC5F34B224 /* manifest.json */,
+				95C8C59013034F7C97C3F02A /* Localizable.xcstrings */,
 			);
 			name = SpeakerDiarizationPlugin;
 			path = TypeWhisperPluginSDK/Plugins/SpeakerDiarizationPlugin;
@@ -3012,6 +3027,7 @@
 				BB00000000000000000186 /* Assets.xcassets */,
 				BB00000000000000000187 /* TypeWhisperWidgetExtension.entitlements */,
 				BB00000000000000000189 /* Info.plist */,
+				DB4712727D304BA5AD828CE9 /* Localizable.xcstrings */,
 			);
 			path = TypeWhisperWidgetExtension;
 			sourceTree = "<group>";
@@ -3153,6 +3169,7 @@
 			children = (
 				5B2200000000000000000010 /* SaluteSpeechPlugin.swift */,
 				5B2200000000000000000011 /* manifest.json */,
+				ECCC7415D12C42D0B48DE692 /* Localizable.xcstrings */,
 			);
 			name = SaluteSpeechPlugin;
 			path = TypeWhisperPluginSDK/Plugins/SaluteSpeechPlugin;
@@ -3201,6 +3218,7 @@
 				C07B00000000000000000004 /* ContributorPlugin.swift */,
 				C07B00000000000000000005 /* ContributorSettingsView.swift */,
 				C07B00000000000000000006 /* manifest.json */,
+				781B2580AC4F49A8B04FA820 /* Localizable.xcstrings */,
 			);
 			name = ContributorPlugin;
 			path = TypeWhisperPluginSDK/Plugins/ContributorPlugin;
@@ -3346,6 +3364,7 @@
 			children = (
 				B10000000000000000000001 /* SystemTTSPlugin.swift */,
 				B10000000000000000000002 /* manifest.json */,
+				DF30F4A2744C441696C486D8 /* Localizable.xcstrings */,
 			);
 			name = SystemTTSPlugin;
 			path = TypeWhisperPluginSDK/Plugins/SystemTTSPlugin;
@@ -3370,6 +3389,7 @@
 			children = (
 				BB00000000000000000232 /* OpenAIVectorMemoryPlugin.swift */,
 				BB00000000000000000233 /* manifest.json */,
+				2B9E9B2971F94BC096124E64 /* Localizable.xcstrings */,
 			);
 			name = OpenAIVectorMemoryPlugin;
 			path = TypeWhisperPluginSDK/Plugins/OpenAIVectorMemoryPlugin;
@@ -3385,6 +3405,7 @@
 				4D45504C4143450000000005 /* OfflineQueue.swift */,
 				4D45504C4143450000000006 /* SidecarStore.swift */,
 				4D45504C4143450000000007 /* manifest.json */,
+				5F09108E441044EF966BCA19 /* Localizable.xcstrings */,
 			);
 			name = MemPalacePlugin;
 			path = TypeWhisperPluginSDK/Plugins/MemPalacePlugin;
@@ -5434,6 +5455,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0183D01604484B2B83D6934B /* Localizable.xcstrings in Resources */,
 				951D9AC4D0B4FD5B7F475F5D /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5451,6 +5473,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				877520E03D66466DBF04F52B /* Localizable.xcstrings in Resources */,
 				AA00000000000000000196 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5524,6 +5547,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				62D1D67F417D4DE5B169CF8B /* Localizable.xcstrings in Resources */,
 				5B2200000000000000000002 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5559,6 +5583,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C527747470D5422E860F1806 /* Localizable.xcstrings in Resources */,
 				C07A00000000000000000006 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5677,6 +5702,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D40AE5059B084053BA4DA13B /* Localizable.xcstrings in Resources */,
 				A10000000000000000000002 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5694,6 +5720,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				854D3C6FD0344A4EBCE1C1B9 /* Localizable.xcstrings in Resources */,
 				AA00000000000000000245 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5702,6 +5729,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9BF59FA4A65F459992CDD7B1 /* Localizable.xcstrings in Resources */,
 				4D45504C4143450000000010 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

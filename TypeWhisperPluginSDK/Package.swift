@@ -224,6 +224,7 @@ let package = Package(
             path: "Plugins/SpeakerDiarizationPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -322,6 +323,7 @@ let package = Package(
             path: "Plugins/ContributorPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -331,6 +333,7 @@ let package = Package(
             path: "Plugins/SystemTTSPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -378,6 +381,7 @@ let package = Package(
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/MemPalacePlugin",
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -489,6 +493,7 @@ let package = Package(
             path: "Plugins/SaluteSpeechPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),

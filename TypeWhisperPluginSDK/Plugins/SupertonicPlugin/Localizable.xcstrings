@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Downloading Supertonic model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el modelo de Supertonic"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание модели Supertonic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 Supertonic 模型"
+          }
+        }
+      }
+    },
+    "Local TTS assets": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos locales de síntesis de voz"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы для локального озвучивания"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地语音合成资源"
+          }
+        }
+      }
+    },
     "Downloading model": {
       "localizations": {
         "de": {
@@ -19,6 +63,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルをダウンロード中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание модели"
           }
         },
         "zh-Hans": {
@@ -49,6 +99,12 @@
             "value": "Hugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +131,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -105,6 +167,12 @@
             "value": "Hugging Faceトークンを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +199,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "バランス"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбалансированно"
           }
         },
         "zh-Hans": {
@@ -161,6 +235,12 @@
             "value": "キャッシュ済みモデルを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить модель из кэша"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +267,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ダウンロードして読み込む"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
           }
         },
         "zh-Hans": {
@@ -217,6 +303,12 @@
             "value": "高速"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Быстро"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +335,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "高品質"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокий"
           }
         },
         "zh-Hans": {
@@ -273,6 +371,12 @@
             "value": "Hugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +403,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supertonic 3モデルのライセンス条項を読み、同意します"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Я прочитал и принимаю условия лицензии модели Supertonic 3"
           }
         },
         "zh-Hans": {
@@ -329,6 +439,12 @@
             "value": "無効なHugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -355,6 +471,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supertonic 3 ONNXモデルによるローカル音声合成です。モデルアセットは、モデルライセンスに同意した後にのみダウンロードされます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальное озвучивание с помощью моделей Supertonic 3 в формате ONNX. Файлы модели скачиваются только после принятия лицензии."
           }
         },
         "zh-Hans": {
@@ -385,6 +507,12 @@
             "value": "モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -411,6 +539,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルライセンス"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия модели"
           }
         },
         "zh-Hans": {
@@ -441,6 +575,12 @@
             "value": "Supertonic 3 OpenRAIL-Mライセンスを開く"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть лицензию Supertonic 3 OpenRAIL-M"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -467,6 +607,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "任意です。モデルダウンロード時のレート制限を緩和できる場合があります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Токен может увеличить лимиты скачивания модели."
           }
         },
         "zh-Hans": {
@@ -497,6 +643,12 @@
             "value": "品質"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Качество"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -523,6 +675,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "準備完了"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
           }
         },
         "zh-Hans": {
@@ -553,6 +711,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -579,6 +743,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -609,6 +779,12 @@
             "value": "速度"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скорость"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -635,6 +811,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supertonic（実験的）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supertonic (экспериментальный)"
           }
         },
         "zh-Hans": {
@@ -665,6 +847,12 @@
             "value": "Supertonic 3のモデルアセットはOpenRAIL-Mライセンスで提供され、利用制限があります。モデルをダウンロードする前にライセンス全文を確認してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы модели Supertonic 3 распространяются по лицензии OpenRAIL-M с ограничениями использования. Ознакомьтесь с полной лицензией перед скачиванием модели."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -693,6 +881,12 @@
             "value": "有効なHugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +913,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голос"
           }
         },
         "zh-Hans": {

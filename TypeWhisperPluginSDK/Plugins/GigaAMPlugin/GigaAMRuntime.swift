@@ -299,9 +299,12 @@ enum GigaAMRuntimeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingOutput(let name): "GigaAM returned no \(name) output."
-        case .unexpectedShape(let shape): "GigaAM returned an unexpected tensor shape \(shape)."
-        case .invalidVocabulary: "The GigaAM vocabulary file is invalid."
+        case .missingOutput(let name):
+            String(localized: "GigaAM returned no \(name) output.", bundle: gigaAMPluginBundle)
+        case .unexpectedShape(let shape):
+            String(localized: "GigaAM returned an unexpected tensor shape \(String(describing: shape)).", bundle: gigaAMPluginBundle)
+        case .invalidVocabulary:
+            String(localized: "The GigaAM vocabulary file is invalid.", bundle: gigaAMPluginBundle)
         }
     }
 }

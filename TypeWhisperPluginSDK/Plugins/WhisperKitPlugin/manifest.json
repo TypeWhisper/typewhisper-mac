@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Lokale Spracherkennung mit WhisperKit. 8 Modellgrößen, 99 Sprachen, Streaming-Unterstützung.",
         "es": "Voz a texto local con WhisperKit. 8 tamaños de modelo, 99 idiomas y transcripción en tiempo real.",
-        "ja": "WhisperKitによるローカル音声認識です。8種類のモデルサイズ、99言語、ストリーミングに対応します。"
+        "ja": "WhisperKitによるローカル音声認識です。8種類のモデルサイズ、99言語、ストリーミングに対応します。",
+        "ru": "Локальное распознавание речи с WhisperKit. Восемь размеров моделей, 99 языков и поддержка потокового распознавания."
     },
     "category": "transcription",
     "capabilities": [

@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "LLM-Anbieter und Cloud-Spracherkennung über die Mistral AI API. Erfordert API-Key.",
         "es": "Proveedor de LLM y transcripción de voz en la nube con la API de Mistral AI. Requiere una clave de API.",
-        "ja": "Mistral AI APIによるLLMプロバイダーとクラウド音声文字起こしです。APIキーが必要です。"
+        "ja": "Mistral AI APIによるLLMプロバイダーとクラウド音声文字起こしです。APIキーが必要です。",
+        "ru": "Языковые модели и облачное распознавание речи через API Mistral AI. Требуется ключ API."
     },
     "category": "transcription",
     "categories": [

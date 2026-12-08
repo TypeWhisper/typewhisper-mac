@@ -887,7 +887,7 @@ struct VercelAIGatewayFetchedModel: Codable, Sendable, Equatable {
         if inputPer1M == 0 && outputPer1M == 0 {
             return String(localized: "Free", bundle: bundle)
         }
-        return String(format: "$%.2f/$%.2f per 1M", inputPer1M, outputPer1M)
+        return String(format: String(localized: "$%.2f/$%.2f per 1M", bundle: bundle), locale: .current, inputPer1M, outputPer1M)
     }
 }
 

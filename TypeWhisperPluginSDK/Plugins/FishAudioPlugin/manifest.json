@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription mit Fish Audio: Transcribe 2 Pro für Aufnahmen und Dateien, Transcribe Stream 2 für Live-Diktate, in 29 Sprachen mit Wörterbuchbegriffen. Erfordert einen API-Schlüssel von Fish Audio.",
         "es": "Transcripción en la nube con Fish Audio: Transcribe 2 Pro para grabaciones y archivos, Transcribe Stream 2 para dictados en directo, en 29 idiomas con términos del diccionario. Requiere una clave de API de Fish Audio.",
-        "ja": "Fish Audioによるクラウド文字起こしです。録音とファイルにはTranscribe 2 Pro、ライブ音声入力にはTranscribe Stream 2を使用し、29言語と辞書の用語に対応します。Fish AudioのAPIキーが必要です。"
+        "ja": "Fish Audioによるクラウド文字起こしです。録音とファイルにはTranscribe 2 Pro、ライブ音声入力にはTranscribe Stream 2を使用し、29言語と辞書の用語に対応します。Fish AudioのAPIキーが必要です。",
+        "ru": "Облачное распознавание речи через Fish Audio на 29 языках с учётом словаря. Transcribe 2 Pro — для записей и файлов, Transcribe Stream 2 — для диктовки в реальном времени. Требуется ключ API Fish Audio."
     },
     "category": "transcription",
     "hosting": "cloud",

@@ -21,6 +21,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルを更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список моделей"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "APIキーを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "APIキーはキーチェーンに安全に保存されます"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API надёжно хранятся в Связке ключей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動（最新）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически (последняя модель)"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "確認"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ファイル文字起こしでは最新のAsync STTモデルが自動的に使用されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для файлов автоматически используется последняя модель асинхронного распознавания."
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "欧州連合"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Европейский союз"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ファイル文字起こしではSTT Async v5が自動的に使用されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для файлов автоматически используется STT Async v5."
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "無効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "日本"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Япония"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "リアルタイムモデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель для работы в реальном времени"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "更新"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルを更新中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновление списка моделей…"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "リージョン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Регион"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "リージョン: %@; 音声: %@; Soniox"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Регион: %@ · Голос: %@ · Soniox"
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "Text-to-Speech音声"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голос для озвучивания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text-to-Speechモデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель озвучивания"
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "米国"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "США"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効なAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный ключ API"
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "確認中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "録音のトピック、状況、関連する背景を入力してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите тему записи, её условия или другой полезный контекст."
           }
         },
         "zh-Hans": {
@@ -805,6 +973,12 @@
             "value": "文字起こしのたびにSonioxへ送信されます。辞書の用語は自動的に追加されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляется в Soniox при каждой расшифровке. Слова из словаря добавляются автоматически."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -831,6 +1005,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字起こしのコンテキスト"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст распознавания"
           }
         },
         "zh-Hans": {

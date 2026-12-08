@@ -11,7 +11,8 @@
         "de": "TypeWhisper-Workflows über stdio oder Streamable HTTP mit lokalen oder entfernten MCP-Tools verbinden.",
         "es": "Conecta los flujos de trabajo de TypeWhisper con herramientas MCP locales o remotas mediante stdio o Streamable HTTP.",
         "ja": "TypeWhisperのワークフローをstdioまたはStreamable HTTP経由でローカルまたはリモートのMCPツールに接続します。",
-        "zh-Hans": "通过 stdio 或 Streamable HTTP 将 TypeWhisper 工作流连接到本地或远程 MCP 工具。"
+        "zh-Hans": "通过 stdio 或 Streamable HTTP 将 TypeWhisper 工作流连接到本地或远程 MCP 工具。",
+        "ru": "Подключайте сценарии TypeWhisper к локальным и удалённым инструментам MCP через stdio или Streamable HTTP."
     },
     "category": "action",
     "iconSystemName": "point.3.connected.trianglepath.dotted",

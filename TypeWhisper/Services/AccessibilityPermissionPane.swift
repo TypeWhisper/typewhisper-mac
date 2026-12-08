@@ -122,7 +122,7 @@ enum AppProtectionOverride {
             "System & App Protection Override",
             de: "System & App Protection Override",
             es: "System & App Protection Override",
-            ru: "Обход защиты системы и приложений"
+            ru: "System & App Protection Override"
         )
     }
 

@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Lokales LLM auf Apple Silicon via MLX mit Gemma-4-, Qwen3.5- und LFM2.5-Modellen. Kein API-Key erforderlich.",
         "es": "LLM local en Apple Silicon con MLX y modelos Gemma 4, Qwen3.5 y LFM2.5. No necesita clave de API.",
-        "ja": "Apple Silicon上でMLX経由で動作するローカルLLM。Gemma 4、Qwen3.5、LFM2.5モデルに対応。APIキーは不要です。"
+        "ja": "Apple Silicon上でMLX経由で動作するローカルLLM。Gemma 4、Qwen3.5、LFM2.5モデルに対応。APIキーは不要です。",
+        "ru": "Локальные языковые модели Gemma 4, Qwen3.5 и LFM2.5 через MLX на Mac с чипом Apple. Ключ API не требуется."
     },
     "category": "llm",
     "iconSystemName": "cpu",

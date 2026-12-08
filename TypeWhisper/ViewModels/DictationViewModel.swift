@@ -5159,7 +5159,7 @@ final class DictationViewModel: ObservableObject {
         for match: WorkflowMatchResult,
         activeApp: (name: String?, bundleId: String?, url: String?)?
     ) -> String {
-        let appDescriptor = activeApp?.name ?? activeApp?.bundleId ?? "the active app"
+        let appDescriptor = activeApp?.name ?? activeApp?.bundleId ?? String(localized: "the active app")
 
         let base: String
         switch match.kind {
@@ -5170,7 +5170,7 @@ final class DictationViewModel: ObservableObject {
                     de: "Dieser Workflow greift, weil \(appDescriptor) zusammen mit \(domain) erkannt wurde.",
                     ja: "\(appDescriptor) と \(domain) が一緒に検出されたため、このワークフローが適用されます。",
                     es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor) junto con \(domain).",
-                    ru: "Сценарий применён, поскольку распознаны языки «\(appDescriptor)» и «\(domain)»."
+                    ru: "Сценарий применяется для приложения «\(appDescriptor)» и сайта «\(domain)»."
                 )
             } else {
                 base = localizedAppText(
@@ -5186,7 +5186,7 @@ final class DictationViewModel: ObservableObject {
                     de: "Dieser Workflow greift, weil \(domain) erkannt wurde.",
                     ja: "\(domain) が検出されたため、このワークフローが適用されます。",
                     es: "Este flujo de trabajo se aplica porque se detectó \(domain).",
-                    ru: "Сценарий применён, поскольку распознан язык «\(domain)»."
+                    ru: "Сценарий применяется для сайта «\(domain)»."
                 )
             } else {
                 base = localizedAppText(
@@ -5201,7 +5201,7 @@ final class DictationViewModel: ObservableObject {
                 de: "Dieser Workflow greift, weil \(appDescriptor) erkannt wurde.",
                 ja: "\(appDescriptor) が検出されたため、このワークフローが適用されます。",
                 es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor).",
-                ru: "Сценарий применён, поскольку распознан язык «\(appDescriptor)»."
+                ru: "Сценарий применяется для приложения «\(appDescriptor)»."
             )
         case .globalFallback:
             base = localizedAppText(

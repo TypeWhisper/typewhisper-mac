@@ -868,7 +868,7 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         let savedURL = outputFolder.appendingPathComponent("podcast.md")
         let content = try String(contentsOf: savedURL, encoding: .utf8)
         XCTAssertTrue(content.hasPrefix("---\n"))
-        XCTAssertTrue(content.hasSuffix("# Transcription: podcast.mp3\n\nPodcast transcript\n"))
+        XCTAssertTrue(content.hasSuffix("# \(String(localized: "Transcription: \("podcast.mp3")"))\n\nPodcast transcript\n"))
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: fileURL.deletingLastPathComponent().appendingPathComponent("podcast.md").path
         ))
@@ -1080,7 +1080,7 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertTrue(didReportProgress, "Timed out waiting for loading progress callback")
 
         let item = try XCTUnwrap(viewModel.files.first)
-        XCTAssertEqual(item.phaseDescription, "Loading audio 25%")
+        XCTAssertEqual(item.phaseDescription, String(localized: "Loading audio \(25)%"))
         XCTAssertNotNil(viewModel.elapsedTime(for: item))
 
         await finishLoading.open()
@@ -1427,8 +1427,8 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         let secondContent = try String(contentsOf: exportFolder.appendingPathComponent("retro.md"))
         XCTAssertTrue(firstContent.hasPrefix("---\naudio: "))
         XCTAssertTrue(firstContent.contains("\nengine: \"test\"\n"))
-        XCTAssertTrue(firstContent.hasSuffix("# Transcription: standup.wav\n\nStandup notes\n"))
-        XCTAssertTrue(secondContent.hasSuffix("# Transcription: retro.wav\n\nRetro notes\n"))
+        XCTAssertTrue(firstContent.hasSuffix("# \(String(localized: "Transcription: \("standup.wav")"))\n\nStandup notes\n"))
+        XCTAssertTrue(secondContent.hasSuffix("# \(String(localized: "Transcription: \("retro.wav")"))\n\nRetro notes\n"))
     }
 
     func testExportAllTranscriptsKeepsFilesWithTheSameName() throws {

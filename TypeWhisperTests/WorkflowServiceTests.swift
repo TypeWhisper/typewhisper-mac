@@ -1602,7 +1602,7 @@ final class WorkflowServiceTests: XCTestCase {
 
     func testWorkflowOutputFormatPresetsExposeAutoDetect() {
         XCTAssertTrue(WorkflowOutputFormatPreset.all.contains { preset in
-            preset.title == "Auto-Detect" && preset.value == "auto"
+            preset.title == String(localized: "Auto-Detect") && preset.value == "auto"
         })
     }
 
@@ -3359,7 +3359,7 @@ final class WatchFolderExportTests: XCTestCase {
         XCTAssertEqual(markdown.fileExtension, "md")
         XCTAssertTrue(markdown.content.hasPrefix("---\n"))
         XCTAssertTrue(markdown.content.contains("engine: \"WhisperKit\""))
-        XCTAssertTrue(markdown.content.contains("# Transcription: meeting.m4a"))
+        XCTAssertTrue(markdown.content.contains("# \(String(localized: "Transcription: \("meeting.m4a")"))"))
         XCTAssertTrue(markdown.content.contains("Hello world"))
 
         let plainText = try WatchFolderExportBuilder.build(
@@ -3399,6 +3399,8 @@ final class WatchFolderExportTests: XCTestCase {
             timestampsPath: "/Volumes/Card/Interview \"A\".timestamps.json"
         ).content
 
+        let fileName = #"Interview "A".wav"#
+        let title = String(localized: "Transcription: \(fileName)")
         XCTAssertEqual(markdown, """
         ---
         audio: "/Volumes/Card/Interview \\"A\\".wav"
@@ -3412,7 +3414,7 @@ final class WatchFolderExportTests: XCTestCase {
           - "Speaker 2"
         ---
 
-        # Transcription: Interview "A".wav
+        # \(title)
 
         **[00:00:03] Speaker 1:** Hello there. How are you?
 

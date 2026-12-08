@@ -12,7 +12,8 @@
     "description": "On-device speaker detection for recordings and file transcriptions. Tells who spoke when; the audio never leaves your Mac.",
     "descriptions": {
         "de": "Sprechererkennung auf dem Gerät für Aufnahmen und Dateitranskriptionen. Erkennt, wer wann gesprochen hat; das Audio verlässt deinen Mac nicht.",
-        "ja": "録音とファイル文字起こしのためのオンデバイス話者検出です。誰がいつ話したかを判別し、音声はMacの外に送信されません。"
+        "ja": "録音とファイル文字起こしのためのオンデバイス話者検出です。誰がいつ話したかを判別し、音声はMacの外に送信されません。",
+        "ru": "Определяет, кто и когда говорит в записях и расшифровываемых файлах. Аудио обрабатывается на вашем Mac."
     },
     "category": "utility",
     "iconSystemName": "person.2.wave.2.fill",

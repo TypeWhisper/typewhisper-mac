@@ -243,7 +243,7 @@ struct HomeSettingsView: View {
                 .accessibilityAddTraits(.isButton)
 
                 if viewModel.recentTranscriptions.isEmpty {
-                    Text(String(localized: "Press \(primaryHotkeyLabel) in any app to get started."))
+                    dictationShortcutHint
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 60)
                 } else {
@@ -372,6 +372,14 @@ struct HomeSettingsView: View {
         return dictation.hybridHotkeyLabel
     }
 
+    private var dictationShortcutHint: Text {
+        let shortcut = primaryHotkeyLabel
+        if shortcut.isEmpty {
+            return Text("Set a dictation shortcut...")
+        }
+        return Text("Press \(Text(verbatim: shortcut).bold()) in any app to get started.")
+    }
+
     private var gettingStartedCard: some View {
         SettingsCard {
             VStack(spacing: 12) {
@@ -384,32 +392,10 @@ struct HomeSettingsView: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
 
-                HStack(spacing: 6) {
-                    Text(String(localized: "Press"))
-                        .foregroundStyle(.secondary)
-                    Text(primaryHotkeyLabel)
-                        .font(.body.weight(.medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: SettingsLayoutMetrics.compactCornerRadius)
-                                .fill(Color.accentColor.opacity(0.1))
-                        )
-                    Text(String(localized: "in any app to begin."))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.callout)
-                // Read as one sentence instead of three fragments.
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(localizedAppText(
-                    "Press \(primaryHotkeyLabel) in any app to begin.",
-                    de: "Drücke \(primaryHotkeyLabel) in einer beliebigen App, um zu beginnen.",
-                    ja: "任意のアプリで\(primaryHotkeyLabel)を押して開始します。",
-                    zh: "在任意应用中按 \(primaryHotkeyLabel) 开始。",
-                    es: "Presiona \(primaryHotkeyLabel) en cualquier app para empezar.",
-                    ru: "Чтобы начать, нажмите \(primaryHotkeyLabel) в любом приложении."
-                ))
-                .accessibilityAddTraits(.isStaticText)
+                dictationShortcutHint
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)

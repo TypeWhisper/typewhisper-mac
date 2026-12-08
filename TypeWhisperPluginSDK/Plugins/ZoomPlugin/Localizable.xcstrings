@@ -21,6 +21,12 @@
             "value": "API-Schlüssel"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "zoom.aiのAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API с zoom.ai"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "録音後"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После записи"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoom Scribeによるクラウド音声認識です。Zoom AI ServicesのAPIキーが必要です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Облачное распознавание речи с Zoom Scribe. Требуется ключ API от Zoom AI Services."
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "zoom.aiの「Configure > API Keys」でキーを作成してください。利用料金はBuild Creditsで請求されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте ключ на zoom.ai в разделе Configure → API Keys. Zoom списывает плату в кредитах Build Credits."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "デフォルト（Scribe Multilingual）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию (Scribe Multilingual)"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ungültiger API-Schlüssel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Live"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "英語、ドイツ語、スペイン語、フランス語、イタリア語、ポルトガル語、日本語、韓国語、中国語、アラビア語に対応する1つのモデルです。言語が設定されていない場合は自動で検出します。辞書の用語は使用しません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна модель для английского, немецкого, испанского, французского, итальянского, португальского, японского, корейского, китайского и арабского языков. Если язык не задан, модель определяет его автоматически. Слова из словаря не используются."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entfernen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "APIキーを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止するとZoomに録音を送信します。テキストは通常1秒ほどで準備できます。Zoomによるライブプレビューはありません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После остановки запись отправляется в Zoom. Обычно текст готов примерно через секунду. Предпросмотр от Zoom недоступен."
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "APIキーを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ライブプレビューを表示する音声入力を、話している間にZoomへストリーミングします。最終テキストは通常、停止から0.5秒ほどで準備できます。録音、ファイル、プレビューのない音声入力は終了時に送信されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если включён предпросмотр диктовки, аудио передаётся в Zoom, пока вы говорите. Итоговый текст обычно готов через полсекунды после остановки. Записи, файлы и диктовки без предпросмотра отправляются целиком в конце."
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "文字起こし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gültiger API-Schlüssel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный ключ API"
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "Überprüfung..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -604,6 +730,12 @@
           }
         },
         "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom Scribe"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Zoom Scribe"
@@ -637,6 +769,12 @@
             "value": "音声入力の言語に合わせたZoomのモデルで、辞書の用語を使用します。英語、ドイツ語、スペイン語、フランス語、イタリア語、ポルトガル語、日本語、中国語、アラビア語に対応します。言語が設定されていない場合は、Scribe Multilingualが検出します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Zoom для выбранного языка диктовки с поддержкой словаря. Поддерживает английский, немецкий, испанский, французский, итальянский, португальский, японский, китайский и арабский. Если язык не задан, его определяет Scribe Multilingual."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoomで最も精度の高い英語モデルで、辞書の用語を使用します。その他の言語はScribe Multilingualで処理されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая точная модель Zoom для английского языка с поддержкой словаря. Для других языков используется Scribe Multilingual."
           }
         },
         "zh-Hans": {

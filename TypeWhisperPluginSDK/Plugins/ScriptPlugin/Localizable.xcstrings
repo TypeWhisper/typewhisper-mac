@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lldms": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld мс"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 毫秒"
+          }
+        }
+      }
+    },
     "Delete %@": {
       "localizations": {
         "de": {
@@ -19,6 +41,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@"
           }
         },
         "zh-Hans": {
@@ -49,6 +77,12 @@
             "value": "%@を編集"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +109,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を有効にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить %@"
           }
         },
         "zh-Hans": {
@@ -105,6 +145,12 @@
             "value": "失敗"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +177,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "成功"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Успешно"
           }
         },
         "zh-Hans": {
@@ -161,6 +213,12 @@
             "value": "Keine Regeln konfiguriert."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила не настроены."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +245,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "すべてのテキスト転写に有効。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает для всех расшифровок."
           }
         },
         "zh-Hans": {
@@ -217,6 +281,12 @@
             "value": "選択したルールのみに有効。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает только для выбранных правил."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +313,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ルール"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила"
           }
         },
         "zh-Hans": {
@@ -273,6 +349,12 @@
             "value": "ルール: %@"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила: %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +381,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "スクリプトを追加して、シェルコマンドで転写テキストを処理します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте скрипт, чтобы обрабатывать распознанный текст командами оболочки."
           }
         },
         "zh-Hans": {
@@ -329,6 +417,12 @@
             "value": "例を追加"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить пример"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -355,6 +449,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "スクリプトを追加"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить скрипт"
           }
         },
         "zh-Hans": {
@@ -385,6 +485,12 @@
             "value": "キャンセル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -411,6 +517,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "コマンド"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда"
           }
         },
         "zh-Hans": {
@@ -441,6 +553,12 @@
             "value": "完了"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -467,6 +585,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "スクリプトを編集"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить скрипт"
           }
         },
         "zh-Hans": {
@@ -497,6 +621,12 @@
             "value": "実行ログ"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Журнал запусков"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -523,6 +653,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "一般"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основные"
           }
         },
         "zh-Hans": {
@@ -553,6 +689,12 @@
             "value": "名前"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -579,6 +721,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "構成されたプロファイルはありません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профили не настроены."
           }
         },
         "zh-Hans": {
@@ -609,6 +757,12 @@
             "value": "スクリプトなし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет скриптов"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -635,6 +789,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "選択したプロファイルのみに有効。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает только для выбранных профилей."
           }
         },
         "zh-Hans": {
@@ -665,6 +825,12 @@
             "value": "プロファイル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профили"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -691,6 +857,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -721,6 +893,12 @@
             "value": "スクリプトランナー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск скриптов"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -747,6 +925,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "テキストはstdin経由で渡され、結果はstdout経由で返されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст передаётся через stdin. Выведите результат в stdout."
           }
         },
         "zh-Hans": {
@@ -778,6 +962,12 @@
             "value": "レコーダーの完成した文字起こしにも実行"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также запускать для готовых расшифровок диктофона"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -807,6 +997,12 @@
             "value": "録音"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записи"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -834,6 +1030,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存後に実行します。再文字起こしも対象です。文字起こしは標準入力、ファイルパスは環境変数で渡されます。出力は保存済み文字起こしを変更しません。ルールフィルターとは独立しています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается после сохранения, в том числе при повторной расшифровке. Расшифровка поступает через stdin, пути к файлам — через переменные среды. Вывод скрипта не меняет сохранённую расшифровку. Фильтры правил не применяются."
           }
         },
         "zh-Hans": {

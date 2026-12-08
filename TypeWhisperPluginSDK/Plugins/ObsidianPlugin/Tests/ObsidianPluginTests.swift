@@ -669,8 +669,10 @@ final class ObsidianPluginTests: XCTestCase {
     func testActionNameMatchesWorkflowInstructionTarget() {
         let plugin = ObsidianPlugin()
 
-        XCTAssertEqual(plugin.actionName, "Save to Obsidian")
-        XCTAssertTrue(Self.workflowInstructionHelp.contains("\"\(plugin.actionName)\""))
+        XCTAssertEqual(plugin.actionId, "obsidian-save-note")
+        XCTAssertEqual(plugin.actionName, String(localized: "Save to Obsidian", bundle: .module))
+        let instruction = Bundle.module.localizedString(forKey: Self.workflowInstructionHelp, value: nil, table: nil)
+        XCTAssertTrue(instruction.contains(plugin.actionName))
     }
 
     func testSettingsCopyDescribesWorkflowActionTarget() throws {

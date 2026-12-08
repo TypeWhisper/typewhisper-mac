@@ -697,8 +697,8 @@ final class IndicatorModelMenuTests: XCTestCase {
     }
 
     func testModelContentTitleFallsBackUntilTheModelNameIsKnown() {
-        XCTAssertEqual(IndicatorModelMenu.contentTitle(modelName: nil), "Model")
-        XCTAssertEqual(IndicatorModelMenu.contentTitle(modelName: ""), "Model")
+        XCTAssertEqual(IndicatorModelMenu.contentTitle(modelName: nil), String(localized: "Model"))
+        XCTAssertEqual(IndicatorModelMenu.contentTitle(modelName: ""), String(localized: "Model"))
         XCTAssertEqual(IndicatorModelMenu.contentTitle(modelName: "Parakeet TDT v3"), "Parakeet TDT v3")
     }
 

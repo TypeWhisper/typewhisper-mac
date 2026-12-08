@@ -21,6 +21,12 @@
             "value": "%@（利用不可）"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (недоступно)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenAIはこの音声の提供を終了しました。別の音声を選んでください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI больше не предлагает этот голос. Выберите другой голос."
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "LLMモデルを更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список языковых моделей"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ChatGPTログインを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключить учётную запись ChatGPT"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "APIキーを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを表示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Anweisungen für die Stimme"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструкции для озвучивания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperaturmodus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим температуры"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "Die ChatGPT-Anmeldung verwendet die unterstützte ChatGPT-/Codex-Modellliste. Verwende den API-Schlüssel-Modus für den vollständigen OpenAI-API-Katalog."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При входе через ChatGPT доступен список поддерживаемых моделей ChatGPT и Codex. Чтобы получить доступ ко всему каталогу OpenAI, выберите «Ключ API»."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modelle konnten nicht aktualisiert werden. Die aktuelle Liste bleibt erhalten."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось обновить список моделей. Доступен прежний список."
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "Benutzerdefiniert"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательская"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die benutzerdefinierte Temperatur wird für das gewählte Modell und den gewählten Denkaufwand ignoriert."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для выбранной модели и уровня рассуждения пользовательская температура не применяется."
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "Anbieterstandard"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у поставщика"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird aktualisiert"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновление"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "OpenAI-Modelle werden aktualisiert …"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновление списка моделей OpenAI…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperatur"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "Stimme für die Sprachausgabe"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голос для озвучивания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ChatGPT-/Codex-Modellliste aktualisiert."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список моделей ChatGPT и Codex обновлён."
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "Verwende deine bestehende ChatGPT-Plus-/Pro- oder Codex-Anmeldung für die Prompt-Verarbeitung. Transkription und Sprachausgabe benötigen weiterhin einen API-Schlüssel."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для обработки запросов войдите в свою учётную запись ChatGPT Plus, ChatGPT Pro или Codex. Для распознавания и озвучивания по-прежнему требуется ключ API."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "APIキーはキーチェーンに安全に保存されます"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API надёжно хранятся в Связке ключей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "詳細"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширенные настройки"
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "ChatGPTログイン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход через ChatGPT"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ChatGPTログインが接続済み"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учётная запись ChatGPT подключена"
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "ChatGPTログインが接続済み。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учётная запись ChatGPT подключена."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ChatGPTログインはサポートされているChatGPT/Codexモデルのみを表示します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При входе через ChatGPT доступны только поддерживаемые модели ChatGPT и Codex."
           }
         },
         "zh-Hans": {
@@ -805,6 +973,12 @@
             "value": "ブラウザでOpenAIログインを完了してください。TypeWhisperはその後自動でアカウントを接続します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите вход в OpenAI в браузере. TypeWhisper автоматически установит подключение."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -831,6 +1005,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "接続済みプラン: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключённый тариф: %@"
           }
         },
         "zh-Hans": {
@@ -861,6 +1041,12 @@
             "value": "接続方法"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Способ подключения"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -887,6 +1073,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "録音のトピック、状況、または関連するコンテキストを説明します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите тему записи, её условия или другой полезный контекст."
           }
         },
         "zh-Hans": {
@@ -917,6 +1109,12 @@
             "value": "GPT-4oモデルはWhisper Translate（英語への翻訳）をサポートしていません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели GPT-4o не поддерживают Whisper Translate (перевод на английский)."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -943,6 +1141,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "言語ヒントと辞書用語は自動的に追加されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказки о языке и слова из словаря добавляются автоматически."
           }
         },
         "zh-Hans": {
@@ -973,6 +1177,12 @@
             "value": "ライブ文字起こしの遅延"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задержка при распознавании в реальном времени"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -999,6 +1209,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "遅延を低くすると部分テキストが早く表示され、高くするとモデルがより多くの音声コンテキストを利用できます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чем меньше задержка, тем раньше появляются фрагменты текста. Чем больше задержка, тем длиннее фрагмент аудио, который модель может учесть."
           }
         },
         "zh-Hans": {
@@ -1029,6 +1245,12 @@
             "value": "最小"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Минимальный"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1055,6 +1277,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最大"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Максимальный"
           }
         },
         "zh-Hans": {
@@ -1085,6 +1313,12 @@
             "value": "なし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1111,6 +1345,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "リアルタイム文字起こしは、OpenAIのRealtime APIを通じて24 kHz PCMをストリーミングします。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При распознавании в реальном времени звук передаётся через Realtime API OpenAI в формате PCM 24 кГц."
           }
         },
         "zh-Hans": {
@@ -1141,6 +1381,12 @@
             "value": "文字起こしコンテキスト"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст распознавания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1167,6 +1413,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "翻訳にはWhisper 1が必要です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для перевода требуется Whisper 1."
           }
         },
         "zh-Hans": {
@@ -1197,6 +1449,12 @@
             "value": "最高"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очень высокий"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1223,6 +1481,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "既存のCodexログインがインポートされました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные для входа в Codex импортированы."
           }
         },
         "zh-Hans": {
@@ -1253,6 +1517,12 @@
             "value": "Codexログインをインポート"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать данные для входа в Codex"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1279,6 +1549,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効なAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
           }
         },
         "zh-Hans": {
@@ -1309,6 +1585,12 @@
             "value": "LLMモデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковая модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1335,6 +1617,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルが回答前にどのくらい考える時間を取るかを制御します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Определяет, сколько времени модель может потратить на рассуждение перед ответом."
           }
         },
         "zh-Hans": {
@@ -1365,6 +1653,12 @@
             "value" : "ワークフローで思考負荷が「プロバイダーのデフォルト」のままの場合に適用されます。レベルが高いほど遅くなり、出力トークンも多く消費します。"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применяется, если в сценарии задано значение «По умолчанию у поставщика». Более высокие уровни замедляют ответ и увеличивают расход выходных токенов."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1391,6 +1685,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "高"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокий"
           }
         },
         "zh-Hans": {
@@ -1421,6 +1721,12 @@
             "value": "低"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Низкий"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1447,6 +1753,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний"
           }
         },
         "zh-Hans": {
@@ -1477,6 +1789,12 @@
             "value": "更新"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1503,6 +1821,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -1533,6 +1857,12 @@
             "value": "思考負荷"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень рассуждения"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1559,6 +1889,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -1589,6 +1925,12 @@
             "value": "ブラウザでログイン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти в браузере"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1615,6 +1957,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声認識モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель распознавания"
           }
         },
         "zh-Hans": {
@@ -1645,6 +1993,12 @@
             "value": "既存のChatGPT Plus/ProまたはCodexログインを使用してプロンプト処理を行います。音声認識には引き続きAPIキーが必要です。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для обработки запросов войдите в свою учётную запись ChatGPT Plus, ChatGPT Pro или Codex. Для распознавания по-прежнему требуется ключ API."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1671,6 +2025,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "標準モデルが使用されます。更新をクリックして利用可能なすべてのモデルを取得してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используются модели по умолчанию. Нажмите «Обновить», чтобы получить все доступные модели."
           }
         },
         "zh-Hans": {
@@ -1701,6 +2061,12 @@
             "value": "有効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1729,6 +2095,12 @@
             "value": "確認中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1755,6 +2127,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenAIログインを待機中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидание входа в OpenAI…"
           }
         },
         "zh-Hans": {

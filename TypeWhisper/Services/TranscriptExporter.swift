@@ -63,7 +63,7 @@ enum TranscriptExporter {
         case .markdown:
             return TranscriptMarkdown.render(
                 result: result,
-                title: "Transcription: \(fileName)",
+                title: String(localized: "Transcription: \(fileName)"),
                 engineName: engineName,
                 date: date,
                 audioPath: audioPath,

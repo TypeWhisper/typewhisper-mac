@@ -192,7 +192,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         try await PluginLocalInferenceGate.shared.withLock { [self] in
             guard let runtime else { throw PluginTranscriptionError.notConfigured }
             guard !translate else {
-                throw PluginTranscriptionError.apiError("GigaAM cannot translate.")
+                throw PluginTranscriptionError.apiError(String(localized: "GigaAM cannot translate.", bundle: gigaAMPluginBundle))
             }
             let detected = runtime.files.transcriptLanguage(for: language)
             let progress = GigaAMTranscriptProgress()
@@ -212,7 +212,8 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
                 throw error
             } catch {
                 // ONNX Runtime and model errors are unknown to the host; report them as engine errors.
-                throw PluginTranscriptionError.apiError("GigaAM transcription failed: \(error.localizedDescription)")
+                let message = String(localized: "GigaAM transcription failed: \(error.localizedDescription)", bundle: gigaAMPluginBundle)
+                throw PluginTranscriptionError.apiError(message)
             }
         }
     }
@@ -295,8 +296,8 @@ extension GigaAMPlugin {
     private func downloadModel(_ modelDef: GigaAMModelDef, modelsDirectory: URL) async throws -> URL {
         removeIncompleteModelIfNeeded(modelDef, modelsDirectory: modelsDirectory)
         guard let repoID = Repo.ID(rawValue: modelDef.repoId) else {
-            throw NSError(domain: "GigaAMPlugin", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "Invalid repository ID: \(modelDef.repoId)"])
+            let message = String(localized: "Invalid repository ID: \(modelDef.repoId)", bundle: gigaAMPluginBundle)
+            throw NSError(domain: "GigaAMPlugin", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
         }
         let spaceReservation = try await PluginDownloadDiskSpace.reserveHuggingFaceDownload(
             repositoryID: modelDef.repoId,
@@ -322,8 +323,8 @@ extension GigaAMPlugin {
             )
             guard PluginHuggingFaceModelStore(modelsDirectory: modelsDirectory)
                 .isUsableModelDirectory(directory, requirements: modelDef.requirements) else {
-                throw NSError(domain: "GigaAMPlugin", code: 2,
-                              userInfo: [NSLocalizedDescriptionKey: "Downloaded model is incomplete: \(modelDef.repoId)"])
+                let message = String(localized: "Downloaded model is incomplete: \(modelDef.repoId)", bundle: gigaAMPluginBundle)
+                throw NSError(domain: "GigaAMPlugin", code: 2, userInfo: [NSLocalizedDescriptionKey: message])
             }
             return directory
         } catch {
@@ -334,7 +335,7 @@ extension GigaAMPlugin {
 
     /// The feature extractor ships with the plugin; only the model weights are downloaded.
     static var preprocessorURL: URL? {
-        pluginModuleBundle.url(forResource: "gigaam_v3_preprocessor", withExtension: "onnx")
+        gigaAMPluginBundle.url(forResource: "gigaam_v3_preprocessor", withExtension: "onnx")
     }
 
     @objc func triggerAutoUnload() { unloadModel(clearPersistence: false) }
@@ -472,7 +473,7 @@ extension GigaAMPlugin {
         case .notLoaded, .ready:
             return nil
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: gigaAMPluginBundle))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }
@@ -530,7 +531,7 @@ extension GigaAMPlugin {
     ]
 }
 
-private let pluginModuleBundle: Bundle = {
+let gigaAMPluginBundle: Bundle = {
 #if SWIFT_PACKAGE
     Bundle.module
 #else
@@ -574,11 +575,11 @@ struct GigaAMModelDef: Identifiable {
     let minimumRAMGigabytes: Int
 
     var localizedDisplayName: String {
-        pluginModuleBundle.localizedString(forKey: displayName, value: nil, table: nil)
+        gigaAMPluginBundle.localizedString(forKey: displayName, value: nil, table: nil)
     }
 
     var sizeDescription: String {
-        String(localized: "~\(sizeMegabytes) MB", bundle: pluginModuleBundle)
+        String(localized: "~\(sizeMegabytes) MB", bundle: gigaAMPluginBundle)
     }
 
     var requirements: PluginHuggingFaceModelStore.Requirements {
@@ -597,7 +598,7 @@ enum GigaAMModelState: Equatable {
 
 private struct GigaAMSettingsView: View {
     let plugin: GigaAMPlugin
-    private let bundle = pluginModuleBundle
+    private let bundle = gigaAMPluginBundle
     @State private var modelState: GigaAMModelState = .notLoaded
     @State private var isPolling = false
     @State private var onDemandModelId: String?

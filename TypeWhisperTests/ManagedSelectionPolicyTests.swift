@@ -428,7 +428,10 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
         let hotkeyService = HotkeyService()
         var draft = WorkflowDraft(template: .dictation)
         draft.transcriptionEngineId = "removed-engine"
-        let missingEngine = "The selected transcription engine is not installed."
+        let missingEngine = localizedAppText(
+            "The selected transcription engine is not installed.",
+            de: "Die ausgewählte Transkriptions-Engine ist nicht installiert."
+        )
 
         let unmanaged = draft.validationError(
             hotkeyService: hotkeyService, workflowService: workflowService, pluginManager: manager, existingWorkflowId: nil
@@ -458,7 +461,10 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
                 hotkeyService: hotkeyService, workflowService: workflowService, pluginManager: manager, existingWorkflowId: nil
             )
         }
-        let unavailableModel = "The selected transcription model is not available for this engine."
+        let unavailableModel = localizedAppText(
+            "The selected transcription model is not available for this engine.",
+            de: "Das ausgewählte Transkriptionsmodell ist für diese Engine nicht verfügbar."
+        )
         var draft = WorkflowDraft(template: .dictation)
         draft.transcriptionEngineId = "renamed-engine"
         draft.transcriptionModelId = "old-model"

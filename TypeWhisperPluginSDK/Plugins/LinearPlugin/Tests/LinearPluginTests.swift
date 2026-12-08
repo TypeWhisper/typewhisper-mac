@@ -20,7 +20,7 @@ final class LinearPluginTests: XCTestCase {
         )
 
         XCTAssertFalse(result.success)
-        XCTAssertEqual(result.message, "Linear API key not configured")
+        XCTAssertEqual(result.message, String(localized: "Linear API key not configured", bundle: .module))
     }
 
     func testSettingsPersistToHostServices() throws {
@@ -46,8 +46,10 @@ final class LinearPluginTests: XCTestCase {
     func testActionNameMatchesWorkflowInstructionTarget() {
         let plugin = LinearPlugin()
 
-        XCTAssertEqual(plugin.actionName, "Create Linear Issue")
-        XCTAssertTrue(Self.workflowInstructionHelp.contains("\"\(plugin.actionName)\""))
+        XCTAssertEqual(plugin.actionId, "linear-create-issue")
+        XCTAssertEqual(plugin.actionName, String(localized: "Create Linear Issue", bundle: .module))
+        let instruction = Bundle.module.localizedString(forKey: Self.workflowInstructionHelp, value: nil, table: nil)
+        XCTAssertTrue(instruction.contains(plugin.actionName))
     }
 
     func testSettingsCopyDescribesWorkflowActionTarget() throws {

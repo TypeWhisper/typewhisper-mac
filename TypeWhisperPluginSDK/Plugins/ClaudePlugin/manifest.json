@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "LLM-Anbieter über die Anthropic Claude API. Erfordert API-Key.",
         "es": "Proveedor de LLM con la API de Anthropic Claude. Requiere una clave de API.",
-        "ja": "Anthropic Claude APIによるLLMプロバイダーです。APIキーが必要です。"
+        "ja": "Anthropic Claude APIによるLLMプロバイダーです。APIキーが必要です。",
+        "ru": "Языковые модели через API Anthropic Claude. Требуется ключ API."
     },
     "category": "llm",
     "iconSystemName": "brain.head.profile",

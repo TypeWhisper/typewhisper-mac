@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Gerätebasierte Spracherkennung mit Apples Speech-Framework. Erfordert macOS 26+, Streaming-Unterstützung.",
         "es": "Reconocimiento de voz en el dispositivo con el framework Speech de Apple. Requiere macOS 26 o posterior; admite transcripción en tiempo real.",
-        "ja": "Apple Speechフレームワークを使うオンデバイス音声認識です。macOS 26以降が必要で、ストリーミングに対応します。"
+        "ja": "Apple Speechフレームワークを使うオンデバイス音声認識です。macOS 26以降が必要で、ストリーミングに対応します。",
+        "ru": "Распознавание речи на Mac с помощью фреймворка Apple Speech. Поддерживает потоковое распознавание. Требуется macOS 26 или новее."
     },
     "category": "transcription",
     "iconSystemName": "apple.logo",

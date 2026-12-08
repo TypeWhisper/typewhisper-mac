@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Lokale Spracherkennung und Übersetzung von IBM mit MLX auf Apple Silicon. Granite 5.0 TurboCTC erkennt 7 Sprachen mit Satzzeichen; Granite 5.0 2B übersetzt auch.",
         "es": "Voz a texto y traducción locales de IBM, con MLX en Apple Silicon. Granite 5.0 TurboCTC transcribe 7 idiomas con puntuación; Granite 5.0 2B también traduce.",
-        "ja": "Apple Silicon上のMLXで動作するIBMのローカル音声認識と翻訳です。Granite 5.0 TurboCTCは7言語を句読点付きで書き起こし、Granite 5.0 2Bは翻訳にも対応します。"
+        "ja": "Apple Silicon上のMLXで動作するIBMのローカル音声認識と翻訳です。Granite 5.0 TurboCTCは7言語を句読点付きで書き起こし、Granite 5.0 2Bは翻訳にも対応します。",
+        "ru": "Локальное распознавание речи и перевод с моделями IBM Granite через MLX на Mac с чипом Apple. Granite 5.0 TurboCTC расшифровывает речь на 7 языках со знаками препинания, а Granite 5.0 2B также переводит текст."
     },
     "category": "transcription",
     "iconSystemName": "cpu",

@@ -533,7 +533,7 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
             return nil
         case .downloading:
             return PluginSettingsActivity(
-                message: "Downloading language model",
+                message: String(localized: "Downloading language model", bundle: Bundle(for: Self.self)),
                 progress: downloadProgress
             )
         case .error(let message):

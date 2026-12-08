@@ -42,23 +42,18 @@ struct ContributorSettingsView: View {
             plugin.sendConfirmed = false
         }
         .alert(
-            contributorText(
-                "Send selected changes?",
-                de: "Ausgewählte Änderungen senden?",
-                ja: "選択した変更を送信しますか？"
-            ),
+            String(localized: "Send selected changes?", bundle: contributorBundle),
             isPresented: $showingSendConfirmation
         ) {
-            Button(contributorText("Cancel", de: "Abbrechen", ja: "キャンセル"), role: .cancel) {}
-            Button(contributorText("Send", de: "Senden", ja: "送信")) {
+            Button(String(localized: "Cancel", bundle: contributorBundle), role: .cancel) {}
+            Button(String(localized: "Send", bundle: contributorBundle)) {
                 plugin.sendConfirmed = true
                 plugin.sendSelected()
             }
         } message: {
-            Text(contributorText(
-                "Both complete text versions of \(locallySelectedCount) changes will be sent for review. You can delete a submission until it is included in a validated training dataset.",
-                de: "Für jede der \(locallySelectedCount) Änderungen werden beide vollständigen Textversionen zur Prüfung gesendet. Du kannst eine Einsendung löschen, bis sie in einen validierten Trainingsdatensatz übernommen wurde.",
-                ja: "\(locallySelectedCount)件の変更について、修正前後の全文をレビュー用に送信します。検証済みの学習データセットに追加されるまでは削除できます。"
+            Text(String(
+                localized: "Both complete text versions of \(locallySelectedCount) changes will be sent for review. You can delete a submission until it is included in a validated training dataset.",
+                bundle: contributorBundle
             ))
         }
     }
@@ -72,17 +67,12 @@ struct ContributorSettingsView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(contributorText(
-                    "Collect corrections",
-                    de: "Korrekturen sammeln",
-                    ja: "修正を収集"
-                ))
+                Text(String(localized: "Collect corrections", bundle: contributorBundle))
                 .font(.headline)
 
-                Text(contributorText(
-                    "Only manually changed before/after text is kept locally. Audio, target app, URL, and unchanged dictations are excluded.",
-                    de: "Lokal gespeichert werden nur manuell geänderte Vorher-/Nachher-Texte. Audio, Ziel-App, URL und unveränderte Diktate sind ausgeschlossen.",
-                    ja: "手動で変更した修正前後のテキストのみローカルに保存します。音声、対象アプリ、URL、未変更の音声入力は除外されます。"
+                Text(String(
+                    localized: "Only manually changed before/after text is kept locally. Audio, target app, URL, and unchanged dictations are excluded.",
+                    bundle: contributorBundle
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -90,11 +80,7 @@ struct ContributorSettingsView: View {
 
                 Link(destination: ContributorPlugin.contributionPolicyURL) {
                     Label(
-                        contributorText(
-                            "Contribution and privacy policy",
-                            de: "Beitrags- und Datenschutzregeln",
-                            ja: "提供とプライバシーに関する方針"
-                        ),
+                        String(localized: "Contribution and privacy policy", bundle: contributorBundle),
                         systemImage: "arrow.up.right.square"
                     )
                 }
@@ -106,11 +92,7 @@ struct ContributorSettingsView: View {
             Toggle("", isOn: $captureEnabled)
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .accessibilityLabel(contributorText(
-                    "Collect corrections",
-                    de: "Korrekturen sammeln",
-                    ja: "修正を収集"
-                ))
+                .accessibilityLabel(String(localized: "Collect corrections", bundle: contributorBundle))
                 .onChange(of: captureEnabled) { _, enabled in
                     plugin.updateCaptureEnabled(enabled)
                 }
@@ -121,7 +103,7 @@ struct ContributorSettingsView: View {
 
     private var queueHeader: some View {
         HStack(spacing: 8) {
-            Text(contributorText("Changes", de: "Änderungen", ja: "変更"))
+            Text(String(localized: "Changes", bundle: contributorBundle))
                 .font(.headline)
 
             Text("\(plugin.records.count)")
@@ -130,11 +112,7 @@ struct ContributorSettingsView: View {
 
             if sentRecordCount > 0 {
                 Label(
-                    contributorText(
-                        "\(sentRecordCount) sent",
-                        de: "\(sentRecordCount) gesendet",
-                        ja: "\(sentRecordCount)件送信済み"
-                    ),
+                    String(localized: "\(sentRecordCount) sent", bundle: contributorBundle),
                     systemImage: "paperplane.fill"
                 )
                 .font(.caption)
@@ -142,11 +120,7 @@ struct ContributorSettingsView: View {
             }
 
             if locallySelectedCount > 0 {
-                Text(contributorText(
-                    "\(locallySelectedCount) selected",
-                    de: "\(locallySelectedCount) ausgewählt",
-                    ja: "\(locallySelectedCount)件選択"
-                ))
+                Text(String(localized: "\(locallySelectedCount) selected", bundle: contributorBundle))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -158,20 +132,12 @@ struct ContributorSettingsView: View {
                     plugin.refreshStatuses()
                 } label: {
                     Label(
-                        contributorText(
-                            "Refresh status",
-                            de: "Status aktualisieren",
-                            ja: "状況を更新"
-                        ),
+                        String(localized: "Refresh status", bundle: contributorBundle),
                         systemImage: "arrow.clockwise"
                     )
                 }
                 .labelStyle(.iconOnly)
-                .help(contributorText(
-                    "Refresh review status",
-                    de: "Prüfstatus aktualisieren",
-                    ja: "レビュー状況を更新"
-                ))
+                .help(String(localized: "Refresh review status", bundle: contributorBundle))
                 .disabled(plugin.isWorking)
             }
         }
@@ -183,11 +149,7 @@ struct ContributorSettingsView: View {
     private var queueContent: some View {
         if plugin.records.isEmpty {
             ContentUnavailableView(
-                contributorText(
-                    "No corrections",
-                    de: "Keine Korrekturen",
-                    ja: "修正はありません"
-                ),
+                String(localized: "No corrections", bundle: contributorBundle),
                 systemImage: "checkmark.bubble"
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -215,11 +177,7 @@ struct ContributorSettingsView: View {
                         .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ContentUnavailableView(
-                        contributorText(
-                            "Select a change",
-                            de: "Änderung auswählen",
-                            ja: "変更を選択"
-                        ),
+                        String(localized: "Select a change", bundle: contributorBundle),
                         systemImage: "text.magnifyingglass"
                     )
                     .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
@@ -249,11 +207,7 @@ struct ContributorSettingsView: View {
                 showingSendConfirmation = true
             } label: {
                 Label(
-                    contributorText(
-                        "Send \(locallySelectedCount)",
-                        de: "\(locallySelectedCount) senden",
-                        ja: "\(locallySelectedCount)件を送信"
-                    ),
+                    String(localized: "Send \(locallySelectedCount)", bundle: contributorBundle),
                     systemImage: "paperplane"
                 )
             }
@@ -280,17 +234,9 @@ private struct ContributionRow: View {
                     Image(systemName: isSelected ? "checkmark.square.fill" : "square")
                 }
                 .buttonStyle(.plain)
-                .help(contributorText(
-                    "Select for sending",
-                    de: "Zum Versand auswählen",
-                    ja: "送信用に選択"
-                ))
+                .help(String(localized: "Select for sending", bundle: contributorBundle))
                 .frame(width: 18, height: 18)
-                .accessibilityLabel(contributorText(
-                    "Select for sending",
-                    de: "Zum Versand auswählen",
-                    ja: "送信用に選択"
-                ))
+                .accessibilityLabel(String(localized: "Select for sending", bundle: contributorBundle))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             } else {
                 // The status is also written out next to the text.
@@ -331,16 +277,8 @@ private struct ContributionRow: View {
                 Image(systemName: "trash")
             }
             .buttonStyle(.plain)
-            .help(contributorText(
-                "Delete correction",
-                de: "Korrektur löschen",
-                ja: "修正を削除"
-            ))
-            .accessibilityLabel(contributorText(
-                "Delete correction",
-                de: "Korrektur löschen",
-                ja: "修正を削除"
-            ))
+            .help(String(localized: "Delete correction", bundle: contributorBundle))
+            .accessibilityLabel(String(localized: "Delete correction", bundle: contributorBundle))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -356,7 +294,7 @@ private struct ContributionPreview: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(contributorText("Preview", de: "Vorschau", ja: "プレビュー"))
+                Text(String(localized: "Preview", bundle: contributorBundle))
                     .font(.headline)
                 Spacer()
                 Label(
@@ -377,7 +315,7 @@ private struct ContributionPreview: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     previewSection(
-                        title: contributorText("Before", de: "Vorher", ja: "修正前"),
+                        title: String(localized: "Before", bundle: contributorBundle),
                         text: record.originalText,
                         color: .red
                     )
@@ -385,7 +323,7 @@ private struct ContributionPreview: View {
                     Divider()
 
                     previewSection(
-                        title: contributorText("After", de: "Nachher", ja: "修正後"),
+                        title: String(localized: "After", bundle: contributorBundle),
                         text: record.correctedText,
                         color: .green
                     )
@@ -422,23 +360,15 @@ private struct ContributionPreview: View {
 private func contributionStatusTitle(_ status: ContributionLocalStatus) -> String {
     switch status {
     case .local:
-        contributorText("Ready to send", de: "Bereit zum Senden", ja: "送信準備完了")
+        String(localized: "Ready to send", bundle: contributorBundle)
     case .pending:
-        contributorText(
-            "Sent · Pending review",
-            de: "Gesendet · Prüfung ausstehend",
-            ja: "送信済み・レビュー待ち"
-        )
+        String(localized: "Sent · Pending review", bundle: contributorBundle)
     case .accepted:
-        contributorText("Accepted", de: "Angenommen", ja: "承認済み")
+        String(localized: "Accepted", bundle: contributorBundle)
     case .rejected:
-        contributorText("Rejected", de: "Abgelehnt", ja: "却下")
+        String(localized: "Rejected", bundle: contributorBundle)
     case .quarantined:
-        contributorText(
-            "Sent · Manual review",
-            de: "Gesendet · Manuelle Prüfung",
-            ja: "送信済み・要確認"
-        )
+        String(localized: "Sent · Manual review", bundle: contributorBundle)
     }
 }
 

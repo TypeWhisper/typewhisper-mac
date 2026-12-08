@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Zugriff auf Spracherkennungsmodelle und Hunderte LLMs von OpenAI, Anthropic, Google, xAI und mehr über Vercel AI Gateway mit einem einzigen API-Schlüssel. Zeigt Modellpreise und Guthaben.",
         "es": "Accede a modelos de voz a texto y a cientos de LLM de OpenAI, Anthropic, Google, xAI y más a través de Vercel AI Gateway con una sola clave de API. Muestra los precios de los modelos y el saldo de créditos.",
-        "ja": "Vercel AI Gateway経由で、OpenAI、Anthropic、Google、xAIなどの音声認識モデルと数百のLLMに1つのAPIキーでアクセスできます。モデル料金とクレジット残高を表示します。"
+        "ja": "Vercel AI Gateway経由で、OpenAI、Anthropic、Google、xAIなどの音声認識モデルと数百のLLMに1つのAPIキーでアクセスできます。モデル料金とクレジット残高を表示します。",
+        "ru": "Модели распознавания речи и сотни языковых моделей от OpenAI, Anthropic, Google, xAI и других разработчиков через Vercel AI Gateway. Достаточно одного ключа API. Показывает цены моделей и баланс."
     },
     "category": "transcription",
     "categories": [

@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Lokale GGUF- und Metal-Spracherkennung mit Cohere Transcribe 2 und 03-2026 in 14 Sprachen. Transcribe 2 erkennt die Sprache und liefert Wortzeitstempel.",
         "es": "Voz a texto local con GGUF y Metal basado en Cohere Transcribe 2 y 03-2026 en 14 idiomas. Transcribe 2 detecta el idioma y devuelve marcas de tiempo por palabra.",
-        "ja": "Cohere Transcribe 2と03-2026を使用するローカルGGUF・Metal音声認識。14言語に対応し、Transcribe 2は言語を検出して単語ごとのタイムスタンプを返します。"
+        "ja": "Cohere Transcribe 2と03-2026を使用するローカルGGUF・Metal音声認識。14言語に対応し、Transcribe 2は言語を検出して単語ごとのタイムスタンプを返します。",
+        "ru": "Локальное распознавание речи на 14 языках с моделями Cohere Transcribe 2 и 03-2026 в формате GGUF и с ускорением Metal. Transcribe 2 автоматически определяет язык и возвращает отметки времени для отдельных слов."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

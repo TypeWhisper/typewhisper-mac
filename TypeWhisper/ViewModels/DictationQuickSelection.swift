@@ -809,7 +809,7 @@ final class DictationQuickSelectionModel: ObservableObject {
         let noModelSelected = localizedAppText("No model selected", de: "Kein Modell ausgewählt")
         let globalModelSummary = modelManager.activeModelName.map {
             DictationQuickSelection.modelLabel(engine: modelManager.activeEngineName, model: $0)
-        } ?? String(localized: "None")
+        } ?? localizedAppText("No model selected", de: "Kein Modell ausgewählt", ru: "не выбрана")
         next.modelSummary = globalModelSummary
         next.modelName = modelManager.activeModelName ?? noModelSelected
 
