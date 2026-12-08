@@ -761,7 +761,7 @@ private struct GigaAMSettingsView: View {
     private func modelRow(_ modelDef: GigaAMModelDef) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(modelDef.displayName)
+                Text(bundle.localizedString(forKey: modelDef.displayName, value: nil, table: nil))
                     .font(.body)
                 Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)")
                     .font(.caption)
