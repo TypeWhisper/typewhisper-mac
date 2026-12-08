@@ -510,6 +510,9 @@ private func extractOAuthMetadata(from tokens: OpenAIOAuthTokenResponse) -> Open
 // MARK: - Responses API
 
 struct OpenAIResponsesClient: Sendable {
+    /// How long a prompt waits for OpenAI's reply before the caller falls back.
+    static let requestTimeout: TimeInterval = 120
+
     private let apiKey: String
 
     init(apiKey: String) {
@@ -531,7 +534,7 @@ struct OpenAIResponsesClient: Sendable {
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 120
+        request.timeoutInterval = Self.requestTimeout
         request.httpBody = try JSONSerialization.data(
             withJSONObject: Self.requestBody(
                 model: model,
@@ -542,7 +545,12 @@ struct OpenAIResponsesClient: Sendable {
             )
         )
 
-        let (data, response) = try await PluginHTTPClient.data(for: request)
+        // A dictation waits on this reply and falls back to the next LLM provider
+        // or to its raw text, so the first timeout ends the attempt (#1769).
+        let (data, response) = try await Self.data(
+            for: request,
+            endingAfter: .seconds(Self.requestTimeout + 2)
+        )
         guard let httpResponse = response as? HTTPURLResponse else {
             throw PluginChatError.networkError("Invalid response")
         }
@@ -599,9 +607,41 @@ struct OpenAIResponsesClient: Sendable {
         return body
     }
 
+    /// `PluginHTTPClient` sends a request that timed out once more at once,
+    /// which doubles the wait. The SDK's variant without that retry is internal,
+    /// and this plugin also runs on hosts that predate it, so the wait ends here:
+    /// after `limit`, the request and its retry are cancelled and the call
+    /// throws `URLError(.timedOut)`.
+    static func data(
+        for request: URLRequest,
+        endingAfter limit: Duration
+    ) async throws -> (Data, URLResponse) {
+        try await withThrowingTaskGroup(of: (Data, URLResponse)?.self) { group in
+            group.addTask { try await PluginHTTPClient.data(for: request) }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                return nil
+            }
+            let first = try await group.next() ?? nil
+            group.cancelAll()
+            guard let first else { throw URLError(.timedOut) }
+            return first
+        }
+    }
+
     static func parseResponse(_ data: Data) throws -> String {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw PluginChatError.apiError("Failed to parse response")
+        }
+
+        // A reply the model stopped early is not the finished text. Failing here
+        // lets the caller fall back instead of pasting a partial result.
+        if (json["status"] as? String) == "incomplete" {
+            let reason = (json["incomplete_details"] as? [String: Any])?["reason"] as? String
+            if reason == "max_output_tokens" {
+                throw PluginChatError.apiError("The reply was cut off at the output token limit, so the text is incomplete.")
+            }
+            throw PluginChatError.apiError("OpenAI stopped the reply early (\(reason ?? "unknown reason")), so the text is incomplete.")
         }
 
         if let outputText = json["output_text"] as? String {

@@ -1,5 +1,5 @@
 import XCTest
-import TypeWhisperPluginSDK
+@_spi(Testing) import TypeWhisperPluginSDK
 @_spi(Testing) import TypeWhisperPluginSDKTesting
 @testable import OpenAIPlugin
 import os
@@ -1662,6 +1662,39 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertEqual(try OpenAIResponsesClient.parseResponse(data), "Cleaned transcript")
     }
 
+    func testOpenAIResponsesParserRejectsAnIncompleteReply() throws {
+        let reply = #"{"status":"%@",%@"output":[{"type":"message","content":[{"type":"output_text","text":"He went to"}]}]}"#
+        let cutOff = Data(String(format: reply, "incomplete", #""incomplete_details":{"reason":"max_output_tokens"},"#).utf8)
+        let completed = Data(String(format: reply, "completed", "").utf8)
+
+        XCTAssertThrowsError(try OpenAIResponsesClient.parseResponse(cutOff)) { error in
+            guard case PluginChatError.apiError(let message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertTrue(message.contains("cut off"), message)
+        }
+        XCTAssertEqual(try OpenAIResponsesClient.parseResponse(completed), "He went to")
+    }
+
+    func testOpenAIResponsesRequestEndsAtTheFirstTimeoutInsteadOfWaitingForTheRetry() async throws {
+        // The first attempt times out at once; the client's immediate retry then stalls.
+        let session = StalledRetrySession()
+        PluginHTTPClient.configureForTesting { _ in session }
+        PluginHTTPClient.configureRetryForTesting(sleeper: { _ in })
+        let request = URLRequest(url: try XCTUnwrap(URL(string: "https://api.openai.com/v1/responses")))
+        let start = ContinuousClock.now
+
+        do {
+            _ = try await OpenAIResponsesClient.data(for: request, endingAfter: .milliseconds(300))
+            XCTFail("Expected a timeout")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .timedOut)
+        }
+
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(10))
+        XCTAssertEqual(session.requestCount, 2)
+    }
+
     func testOpenAIRefreshFetchedLLMModelsQueriesModelsEndpointAndPersistsCurrentChatModels() async throws {
         let host = try PluginTestHostServices(
             defaults: ["selectedLLMModel": "stale-model"],
@@ -2170,4 +2203,27 @@ private final class MockOpenAITTSAudioPlayback: OpenAITTSAudioPlayback, @uncheck
     func stop() {
         lock.withLock { $0 += 1 }
     }
+}
+
+/// Times out the first request at once and leaves every later one hanging until
+/// it is cancelled, like a stalled connection and the client's immediate retry.
+private final class StalledRetrySession: PluginHTTPClientSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var requestCount: Int { lock.withLock { count } }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let attempt = lock.withLock {
+            count += 1
+            return count
+        }
+        if attempt == 1 {
+            throw URLError(.timedOut)
+        }
+        try await Task.sleep(for: .seconds(60))
+        throw URLError(.timedOut)
+    }
+
+    func finishTasksAndInvalidate() {}
 }
