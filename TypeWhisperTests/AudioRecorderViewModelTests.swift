@@ -756,6 +756,65 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(words.first?["end"] as? Double, 43.5)
     }
 
+    // Issue #2144: a dictation on the meeting's local engine waited for the whole meeting.
+    func testLocalEngineGetsALongRecordingInPartsAndADictationGoesFirst() async throws {
+        try preserveStandardDefaults()
+        let plugin = AudioRecorderMockTranscriptionPlugin(
+            providerId: "local-engine",
+            displayName: "Local Engine",
+            models: [PluginModelInfo(id: "local-model", displayName: "Local Model")],
+            selectedModelId: "local-model",
+            behavior: .timed(
+                text: "Part.",
+                segments: [PluginTranscriptionSegment(text: "Part.", start: 1, end: 2)],
+                words: [PluginWordTiming(text: "Part.", start: 1, end: 2)]
+            )
+        )
+        setupLocalPluginManager(plugin)
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("local-engine")
+        let sampleRate = AudioRecorderService.transcriptionSampleRate
+        // Five minutes with a quiet second after 100 and 200 seconds.
+        var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
+        for quietStart in [100.0, 200.0] {
+            let start = Int(quietStart * sampleRate)
+            samples.replaceSubrange(start..<(start + Int(sampleRate)), with: repeatElement(0, count: Int(sampleRate)))
+        }
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            samples: samples
+        )
+        viewModel.detectSpeakers = true
+        var inputs: [SpeakerRecordingInput] = []
+        viewModel.speakerRecordIntake = { input in
+            inputs.append(input)
+            return UUID()
+        }
+
+        // A dictation on the same engine records while the Recorder stops.
+        modelManager.beginDictationModelPrewarm(engineOverrideId: "local-engine")
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(plugin.requests.isEmpty)
+
+        let dictationSamples = Array(repeating: Float(0.25), count: Int(3 * sampleRate))
+        _ = try await modelManager.transcribe(audioSamples: dictationSamples, language: nil, task: .transcribe)
+        modelManager.endDictationModelPrewarm()
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+
+        // The dictation first, then the parts, cut in the quiet seconds.
+        XCTAssertEqual(
+            plugin.requests.map(\.audioSampleCount),
+            [dictationSamples.count, 1_612_800, 1_600_000, 1_587_200]
+        )
+        XCTAssertEqual(session.text, "Part. Part. Part.")
+        let input = try XCTUnwrap(inputs.first)
+        XCTAssertEqual(input.result.duration, 300, accuracy: 0.001)
+        XCTAssertEqual(input.result.words.map(\.start), [1, 101.8, 201.8])
+    }
+
     func testRecorderDoesNotTranscribeARecordingWithoutSpeech() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Продолжение следует..."))
@@ -4167,6 +4226,33 @@ final class AudioRecorderViewModelTests: XCTestCase {
                 sourceURL: appSupportDirectory,
                 isEnabled: true
             )
+        ]
+        PluginManager.shared = pluginManager
+    }
+
+    /// The plugin as the only engine, declared local like Parakeet.
+    private func setupLocalPluginManager(_ plugin: AudioRecorderMockTranscriptionPlugin) {
+        let previousPluginManager = PluginManager.shared
+        addTeardownBlock {
+            PluginManager.shared = previousPluginManager
+        }
+
+        let appSupportDirectory = makeTemporaryDirectory()
+        let pluginManager = PluginManager(appSupportDirectory: appSupportDirectory)
+        pluginManager.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: "com.typewhisper.mock.local-engine",
+                    name: "Local Engine",
+                    version: "1.0.0",
+                    principalClass: "AudioRecorderMockTranscriptionPlugin",
+                    locality: "local"
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: appSupportDirectory,
+                isEnabled: true
+            ),
         ]
         PluginManager.shared = pluginManager
     }
