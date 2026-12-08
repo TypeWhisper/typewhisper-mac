@@ -510,6 +510,9 @@ private func extractOAuthMetadata(from tokens: OpenAIOAuthTokenResponse) -> Open
 // MARK: - Responses API
 
 struct OpenAIResponsesClient: Sendable {
+    /// How long a prompt waits for OpenAI's reply before the caller falls back.
+    static let requestTimeout: TimeInterval = 120
+
     private let apiKey: String
 
     init(apiKey: String) {
@@ -531,7 +534,7 @@ struct OpenAIResponsesClient: Sendable {
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 120
+        request.timeoutInterval = Self.requestTimeout
         request.httpBody = try JSONSerialization.data(
             withJSONObject: Self.requestBody(
                 model: model,
@@ -542,7 +545,12 @@ struct OpenAIResponsesClient: Sendable {
             )
         )
 
-        let (data, response) = try await PluginHTTPClient.data(for: request)
+        // A dictation waits on this reply and falls back to the next LLM provider
+        // or to its raw text, so the first timeout ends the attempt (#1769).
+        let (data, response) = try await Self.data(
+            for: request,
+            endingAfter: .seconds(Self.requestTimeout + 2)
+        )
         guard let httpResponse = response as? HTTPURLResponse else {
             throw PluginChatError.networkError("Invalid response")
         }
@@ -599,9 +607,41 @@ struct OpenAIResponsesClient: Sendable {
         return body
     }
 
+    /// `PluginHTTPClient` sends a request that timed out once more at once,
+    /// which doubles the wait. The SDK's variant without that retry is internal,
+    /// and this plugin also runs on hosts that predate it, so the wait ends here:
+    /// after `limit`, the request and its retry are cancelled and the call
+    /// throws `URLError(.timedOut)`.
+    static func data(
+        for request: URLRequest,
+        endingAfter limit: Duration
+    ) async throws -> (Data, URLResponse) {
+        try await withThrowingTaskGroup(of: (Data, URLResponse)?.self) { group in
+            group.addTask { try await PluginHTTPClient.data(for: request) }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                return nil
+            }
+            let first = try await group.next() ?? nil
+            group.cancelAll()
+            guard let first else { throw URLError(.timedOut) }
+            return first
+        }
+    }
+
     static func parseResponse(_ data: Data) throws -> String {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw PluginChatError.apiError("Failed to parse response")
+        }
+
+        // A reply the model stopped early is not the finished text. Failing here
+        // lets the caller fall back instead of pasting a partial result.
+        if (json["status"] as? String) == "incomplete" {
+            let reason = (json["incomplete_details"] as? [String: Any])?["reason"] as? String
+            if reason == "max_output_tokens" {
+                throw PluginChatError.apiError("The reply was cut off at the output token limit, so the text is incomplete.")
+            }
+            throw PluginChatError.apiError("OpenAI stopped the reply early (\(reason ?? "unknown reason")), so the text is incomplete.")
         }
 
         if let outputText = json["output_text"] as? String {
@@ -3607,15 +3647,24 @@ final class OpenAIPlugin: NSObject,
         return true
     }
 
+    /// Chat Completions deprecated `max_tokens`, and reasoning models reject it
+    /// with HTTP 400. Only GPT-3.5, GPT-4, ChatGPT-4o and fine-tuned models keep
+    /// the parameter they were always sent, so a model family the plugin does
+    /// not know yet gets the one every current model accepts.
     nonisolated static func outputTokenParameter(for modelID: String) -> String {
         let lowered = modelID.lowercased()
-        if lowered.hasPrefix("gpt-5")
-            || lowered.hasPrefix("o1")
-            || lowered.hasPrefix("o3")
-            || lowered.hasPrefix("o4") {
-            return "max_completion_tokens"
-        }
-        return "max_tokens"
+        let legacyPrefixes = ["gpt-3.5", "gpt-4", "chatgpt-", "ft:"]
+        return legacyPrefixes.contains(where: { lowered.hasPrefix($0) })
+            ? "max_tokens"
+            : "max_completion_tokens"
+    }
+
+    /// GPT-6 Astra, Luna and Sol, GPT-6.1 Sol and Terra, GPT-6.2 Astra and Sol,
+    /// their snapshots and `-healthcare` variants, and the GPT-6 models that
+    /// follow them. They are reasoning models like GPT-5 and take the same path.
+    nonisolated static func isGPT6Model(_ modelID: String) -> Bool {
+        let lowered = modelID.lowercased()
+        return lowered == "gpt-6" || lowered.hasPrefix("gpt-6-") || lowered.hasPrefix("gpt-6.")
     }
 
     nonisolated static func supportsReasoningEffort(for modelID: String) -> Bool {
@@ -3627,6 +3676,18 @@ final class OpenAIPlugin: NSObject,
         // https://developers.openai.com/api/docs/guides/reasoning.
         let lowered = modelID.lowercased()
         guard !lowered.contains("-chat") else { return [] }
+
+        if isGPT6Model(lowered) {
+            // Checked against the API on 8 December 2026: every GPT-6 model
+            // takes "low" to "max", but only GPT-6 Luna, GPT-6 Sol and GPT-6.1
+            // Terra take "none". GPT-6 Astra, GPT-6.1 Sol and GPT-6.2 reject it
+            // with HTTP 400, so a saved "none" falls back to the default there.
+            let modelsTakingNone = ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra"]
+            let takesNone = modelsTakingNone.contains { lowered == $0 || lowered.hasPrefix($0 + "-") }
+            return takesNone
+                ? [.none, .low, .medium, .high, .xhigh, .max]
+                : [.low, .medium, .high, .xhigh, .max]
+        }
 
         if lowered.hasPrefix("gpt-5.6") {
             return [.none, .low, .medium, .high, .xhigh, .max]
@@ -3736,7 +3797,7 @@ final class OpenAIPlugin: NSObject,
     }
 
     nonisolated static func usesResponsesAPI(for modelID: String) -> Bool {
-        modelID.lowercased().hasPrefix("gpt-5")
+        modelID.lowercased().hasPrefix("gpt-5") || isGPT6Model(modelID)
     }
 
     nonisolated static func supportsCustomTemperature(for modelID: String, reasoningEffort: String?) -> Bool {
@@ -3745,6 +3806,12 @@ final class OpenAIPlugin: NSObject,
 
     nonisolated static func chatCompletionTemperature(for modelID: String, reasoningEffort: String?) -> Double? {
         let lowered = modelID.lowercased()
+        // GPT-6 models keep the provider default temperature at every effort,
+        // so the plugin never sends one. The API rejects a custom temperature
+        // unless the effort is "none", which most GPT-6 models do not take.
+        if isGPT6Model(lowered) {
+            return nil
+        }
         if lowered.hasPrefix("gpt-5") {
             let supportsTemperatureAtNone = lowered.hasPrefix("gpt-5.1")
                 || lowered.hasPrefix("gpt-5.2")
@@ -4328,7 +4395,7 @@ private struct OpenAISettingsView: View {
 
                     if llmTemperatureMode == .custom,
                        !plugin.supportsCustomTemperature(for: selectedLLMModel) {
-                        Text("Custom temperature is ignored for the selected GPT-5 reasoning configuration.", bundle: bundle)
+                        Text("Custom temperature is ignored for the selected model and reasoning effort.", bundle: bundle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
