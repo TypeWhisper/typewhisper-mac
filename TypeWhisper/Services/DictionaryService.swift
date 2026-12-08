@@ -74,6 +74,7 @@ final class DictionaryService: ObservableObject {
     private var promptVocabularyCache: (generation: Int, localeIdentifier: String, limit: Int, vocabulary: [String])?
     private var termsCache = TermsCache(generation: -1, localeIdentifier: "")
     private var spokenEmailAddressRewriterCache: (generation: Int, rewriter: SpokenEmailAddressRewriter)?
+    private var greetingCommaRewriterCache: (generation: Int, rewriter: GreetingCommaRewriter)?
 
     @Published private(set) var entries: [DictionaryEntry] = [] {
         didSet { entriesByIdentity = nil }
@@ -1016,6 +1017,17 @@ final class DictionaryService: ObservableObject {
         )
         spokenEmailAddressRewriterCache = (entriesGeneration, rewriter)
         return rewriter
+    }
+
+    /// Drops the comma between a greeting and a name at the start of a line (`Hi, Pratik` →
+    /// `Hi Pratik`). Enabled terms, names from Contacts included, count as names.
+    func removeGreetingCommas(in text: String) -> String {
+        if let cache = greetingCommaRewriterCache, cache.generation == entriesGeneration {
+            return cache.rewriter.rewrite(text)
+        }
+        let rewriter = GreetingCommaRewriter(names: terms.map(\.original))
+        greetingCommaRewriterCache = (entriesGeneration, rewriter)
+        return rewriter.rewrite(text)
     }
 
     /// Apply all enabled corrections to related text fields while counting each correction once.
