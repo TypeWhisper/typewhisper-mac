@@ -15,6 +15,7 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             ("Anna at Example Labs. Com.", "anna@examplelabs.com."),
             ("Anna@Example Labs dot com", "anna@examplelabs.com"),
             ("Write to Anna at Example Labs dot com or call.", "Write to anna@examplelabs.com or call."),
+            ("Reach me at Anna at Example Labs dot com", "Reach me at anna@examplelabs.com"),
         ]
         for (spoken, expected) in cases {
             XCTAssertEqual(rewriter.rewrite(spoken), expected, spoken)
@@ -34,6 +35,19 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
 
         XCTAssertEqual(rewriter.rewrite("Schreib an max ät Firma Beispiel Punkt de"), "Schreib an max@firma-beispiel.de")
         XCTAssertEqual(rewriter.rewrite("Max at Firma Bindestrich Beispiel Punkt DE Punkt"), "max@firma-beispiel.de Punkt")
+        // A dictated `Punkt` that ends the sentence is no continuation of the address.
+        XCTAssertEqual(
+            rewriter.rewrite("Max ät Firma Beispiel Punkt de Punkt Danke."),
+            "max@firma-beispiel.de Punkt Danke."
+        )
+        XCTAssertEqual(
+            rewriter.rewrite("max ät firma beispiel punkt de punkt es geht weiter"),
+            "max@firma-beispiel.de punkt es geht weiter"
+        )
+        // A longer domain is.
+        for text in ["max ät Firma Beispiel Punkt de Punkt at", "max ät firma beispiel punkt de punkt co punkt uk"] {
+            XCTAssertEqual(rewriter.rewrite(text), text)
+        }
     }
 
     func testKeepsAddressesTheEngineAlreadyWrote() {
@@ -44,6 +58,12 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         }
         let once = rewriter.rewrite("Anna at Example Labs dot com")
         XCTAssertEqual(rewriter.rewrite(once), once)
+
+        // A written address that only resembles the stored one may be a different recipient.
+        let separated = SpokenEmailAddressRewriter(addresses: ["anna.lee@example.com", "anna@example-labs.com"])
+        for text in ["Send to annalee@example.com", "Send to anna@examplelabs.com", "Send to anna_lee@example.com"] {
+            XCTAssertEqual(separated.rewrite(text), text)
+        }
     }
 
     func testLeavesSentencesThatDoNotSpellTheWholeAddress() {
@@ -58,6 +78,11 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             "anna at examplelabs dot com dot au",
             "anna at examplelabs.com.au",
             "anna at examplelabs dot co",
+            "anna at examplelabs dot com punkt au",
+            // The tail of a longer spoken local part belongs to a different address.
+            "bob dot anna at examplelabs dot com",
+            "bob plus anna at examplelabs dot com",
+            "bob underscore anna at examplelabs dot com",
         ] {
             XCTAssertEqual(rewriter.rewrite(text), text)
         }

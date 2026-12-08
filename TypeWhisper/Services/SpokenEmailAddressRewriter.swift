@@ -11,7 +11,9 @@ import Foundation
 /// case does not count, and separators inside the local part may go unspoken
 /// (`anna lee` for `anna.lee`).
 ///
-/// An address the engine already wrote, in any letter case, keeps the engine's spelling.
+/// Text the engine already wrote as an address stays as it is, even when it differs from the
+/// stored address (`annalee@example.com` with `anna.lee@example.com` stored): it may be a
+/// different recipient.
 struct SpokenEmailAddressRewriter {
     private struct Matcher {
         let address: String
@@ -45,7 +47,7 @@ struct SpokenEmailAddressRewriter {
             )
             for match in matches.reversed() {
                 guard let range = Range(match.range, in: result),
-                      result[range].caseInsensitiveCompare(matcher.address) != .orderedSame else { continue }
+                      !Self.isEmailAddress(String(result[range])) else { continue }
                 result.replaceSubrange(range, with: matcher.address)
             }
         }
@@ -71,14 +73,19 @@ struct SpokenEmailAddressRewriter {
         let localPart = address[..<atIndex]
         let domain = address[address.index(after: atIndex)...]
 
-        // Not the tail of a longer word or address.
+        // Not the tail of a longer word or address, written (`bob.anna`) or spoken
+        // (`bob dot anna`, `bob plus anna`).
         var pattern = #"(?<![\p{L}\p{N}._%+\-@])"#
+        pattern += #"(?<!\b(?:dot|punkt|plus|dash|hyphen|bindestrich|underscore|unterstrich)\h{1,4})"#
         pattern += spokenPattern(for: localPart, isDomain: false)
         pattern += #"(?:\h*@\h*|\h+(?:at|ät)\h+)"#
         pattern += spokenPattern(for: domain, isDomain: true)
-        // Not the start of a longer address (`.com.au`, `dot com dot au`). A sentence period
-        // or a dictated `Punkt` after the address does not count as a continuation.
-        pattern += #"(?![\p{L}\p{N}_@]|[.\-][\p{L}\p{N}]|\h+dot\h+[\p{L}\p{N}])"#
+        // Not the start of a longer address (`.com.au`, `dot com dot au`, `Punkt com Punkt au`).
+        // A sentence period does not count as a continuation, and neither does a dictated
+        // `Punkt` that ends the sentence: after `Punkt`, only a top-level domain at the end of
+        // the text, before punctuation or before another dot continues the address.
+        pattern += #"(?![\p{L}\p{N}_@]|[.\-][\p{L}\p{N}]|\h+dot\h+[\p{L}\p{N}]"#
+        pattern += #"|\h+punkt\h+(?:[a-z]{2}|com|org|net|info|biz|edu|gov)(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h))"#
         return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
 
