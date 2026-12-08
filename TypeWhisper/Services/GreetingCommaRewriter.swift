@@ -9,21 +9,30 @@ import Foundation
 /// end there: a line end, a comma, `.`, `!`, `?`, `…`, or a symbol or emoji after a space. An
 /// address is up to four capitalized words (`Anna`, `Frau Müller`, `Dr. Smith`), an enabled
 /// dictionary term such as a name imported from Contacts, or a group such as `everyone` or
-/// `zusammen`. So `Hi, how are you`, `Hello, it's me`, `Hi, I wanted to ask` and
+/// `zusammen`. The period of a title or an initial (`Dr.`, `J.`) does not end it. So
+/// `Hi, how are you`, `Hello, it's me`, `Hi, It's Marco`, `Hi, Dr. Smith is on leave` and
 /// `Hallo, Kaffee ist fertig` keep their comma, and so does a greeting inside a sentence.
 struct GreetingCommaRewriter {
     /// Enabled dictionary terms, lowercased.
     private let knownNames: Set<String>
+    /// The most words an address can have: four, or the longest dictionary term.
+    private let maximumAddressWords: Int
 
     init(names: some Sequence<String>) {
         var knownNames = Set<String>()
+        var maximumAddressWords = Self.maximumNameWords
         for name in names {
             let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !normalized.isEmpty {
                 knownNames.insert(normalized)
+                maximumAddressWords = max(
+                    maximumAddressWords,
+                    normalized.split(whereSeparator: { $0.isWhitespace }).count
+                )
             }
         }
         self.knownNames = knownNames
+        self.maximumAddressWords = maximumAddressWords
     }
 
     static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
@@ -62,8 +71,8 @@ struct GreetingCommaRewriter {
         options: [.caseInsensitive, .anchorsMatchLines]
     )
 
-    /// An address longer than this is not a name.
-    private static let maximumAddressLength = 60
+    /// Capitalized words that can form a name.
+    private static let maximumNameWords = 4
 
     private static let addressEndPunctuation: Set<Character> = [",", ".", "!", "?", "…"]
 
@@ -73,21 +82,32 @@ struct GreetingCommaRewriter {
         "zusammen", "allerseits", "alle", "ihr lieben",
     ]
 
-    /// Capitalized words that answer or exclaim rather than address someone, as in
-    /// `Hallo, Danke!` or `Hi, Sorry.`, and the pronoun `I`.
+    /// Capitalized words that answer, exclaim or start a sentence rather than address
+    /// someone, as in `Hallo, Danke!`, `Hi, Sorry.` or `Hi, It is me.`
     private static let nonAddressWords: Set<String> = [
-        "i", "i'm", "i’m", "i've", "i’ve", "i'll", "i’ll", "i'd", "i’d",
+        "i", "it", "this", "that", "here", "we", "you", "they", "he", "she",
         "thanks", "thank", "sorry", "yes", "yeah", "yep", "no", "nope", "ok", "okay", "please",
         "sure", "great", "cool", "wow", "oh", "well", "so",
-        "ich", "danke", "bitte", "ja", "nein", "genau", "gut", "super", "achtung", "moment",
-        "entschuldigung", "also",
+        "ich", "es", "das", "hier", "wir", "danke", "bitte", "ja", "nein", "genau", "gut",
+        "super", "achtung", "moment", "entschuldigung", "also",
+    ]
+
+    /// Endings of contractions such as `It's`, `I'm` or `Don't`, which start a sentence.
+    private static let contractionSuffixes = [
+        "'s", "'re", "'ve", "'ll", "'d", "'m", "n't",
+        "’s", "’re", "’ve", "’ll", "’d", "’m", "n’t",
+    ]
+
+    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`).
+    private static let titleAbbreviations: Set<String> = [
+        "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "hr", "fr",
     ]
 
     /// Whether `rest`, the line after the comma, starts with an address that ends there.
     private func startsWithAddress(_ rest: Substring) -> Bool {
         var index = rest.startIndex
-        var scanned = 0
-        while scanned <= Self.maximumAddressLength {
+        var completedWords = 0
+        while true {
             if Self.isAddressEnd(rest, at: index),
                isAddress(rest[rest.startIndex..<index].trimmingCharacters(in: .whitespaces)) {
                 return true
@@ -98,21 +118,40 @@ struct GreetingCommaRewriter {
             if character != ".", Self.addressEndPunctuation.contains(character) {
                 return false
             }
+            if character.isWhitespace, index > rest.startIndex,
+               !rest[rest.index(before: index)].isWhitespace {
+                completedWords += 1
+                if completedWords >= maximumAddressWords {
+                    return false
+                }
+            }
             index = rest.index(after: index)
-            scanned += 1
         }
-        return false
     }
 
     private static func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
         guard index < rest.endIndex else { return true }
         let character = rest[index]
+        if character == "." {
+            return !isAbbreviation(before: index, in: rest)
+        }
         if addressEndPunctuation.contains(character) { return true }
         guard character.isWhitespace else { return false }
         // After a space, more words continue the sentence (`Hi, Pratik how are you`), while
         // an emoji or a dash does not (`Hi, Pratik 👋`).
         guard let next = rest[index...].first(where: { !$0.isWhitespace }) else { return true }
         return !(next.isLetter || next.isNumber)
+    }
+
+    /// Whether the period at `index` belongs to a title (`Dr.`) or an initial (`J.`).
+    private static func isAbbreviation(before index: Substring.Index, in rest: Substring) -> Bool {
+        let wordStart = rest[..<index].lastIndex(where: { $0.isWhitespace || $0 == "." })
+            .map { rest.index(after: $0) } ?? rest.startIndex
+        let word = rest[wordStart..<index]
+        if word.count == 1, let letter = word.first, letter.isLetter {
+            return true
+        }
+        return titleAbbreviations.contains(word.lowercased())
     }
 
     private func isAddress(_ candidate: String) -> Bool {
@@ -122,12 +161,19 @@ struct GreetingCommaRewriter {
             return true
         }
         let words = candidate.split(whereSeparator: { $0.isWhitespace })
-        guard (1...4).contains(words.count), let first = words.first else { return false }
+        guard (1...Self.maximumNameWords).contains(words.count), let first = words.first else {
+            return false
+        }
         let firstWord = first.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         if Self.nonAddressWords.contains(firstWord), !knownNames.contains(firstWord) {
             return false
         }
-        return words.allSatisfy { Self.isCapitalizedName($0) || knownNames.contains($0.lowercased()) }
+        return words.allSatisfy { word in
+            let lowercased = word.lowercased()
+            if knownNames.contains(lowercased) { return true }
+            return Self.isCapitalizedName(word)
+                && !Self.contractionSuffixes.contains(where: { lowercased.hasSuffix($0) })
+        }
     }
 
     /// `Anna`, `Anna-Lena`, `O'Brien`, `Dr.`, `Zoë`.

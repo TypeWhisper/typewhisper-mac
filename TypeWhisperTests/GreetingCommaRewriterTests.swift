@@ -14,6 +14,12 @@ final class GreetingCommaRewriterTests: XCTestCase {
             ("Hey, Pratik! Quick question.", "Hey Pratik! Quick question."),
             ("Hey, Pratik 👋", "Hey Pratik 👋"),
             ("Dear, Mr. Smith,", "Dear Mr. Smith,"),
+            ("Hi, Dr. Smith.", "Hi Dr. Smith."),
+            ("Hello, J. R. Smith!", "Hello J. R. Smith!"),
+            (
+                "Hi, Bartholomew Maximilian Constantinopoulos Schwarzenegger-Wellington,",
+                "Hi Bartholomew Maximilian Constantinopoulos Schwarzenegger-Wellington,"
+            ),
             ("Good morning, Anna-Lena.", "Good morning Anna-Lena."),
             ("Hi, everyone, the build is green.", "Hi everyone, the build is green."),
             ("Hallo, Anna", "Hallo Anna"),
@@ -38,6 +44,11 @@ final class GreetingCommaRewriterTests: XCTestCase {
             "Hello, it's me.",
             "Hi, I wanted to ask about the invoice.",
             "Hi, I'm Marco.",
+            "Hi, It's Marco.",
+            "Hi, It’s Marco.",
+            // The period of a title does not end the address.
+            "Hi, Dr. Smith is on leave.",
+            "Hello, Mr. Jones called earlier.",
             // A capitalized word that the sentence continues after is no address.
             "Hi, Claude is down again.",
             "Hallo, Kaffee ist fertig.",
