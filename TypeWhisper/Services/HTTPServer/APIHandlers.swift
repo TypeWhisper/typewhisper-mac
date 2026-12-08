@@ -628,11 +628,14 @@ final class APIHandlers: @unchecked Sendable {
 
             if options.applyCorrections {
                 // Correct the text and the returned segments in one pass so each
-                // correction is counted once per request.
+                // correction is counted once per request. Dictated dictionary addresses
+                // are written first, as in the dictation pipeline.
                 let correctsSegments = options.responseFormat == "verbose_json"
                 let segmentTexts = correctsSegments ? responseSegments.map(\.text) : []
                 let correctedTexts = await MainActor.run {
-                    dictionaryService.applyCorrections(to: [finalText] + segmentTexts)
+                    dictionaryService.applyCorrections(
+                        to: ([finalText] + segmentTexts).map { dictionaryService.rewriteSpokenEmailAddresses(in: $0) }
+                    )
                 }
                 finalText = correctedTexts.first ?? finalText
                 if correctsSegments {

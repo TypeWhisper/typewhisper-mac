@@ -3669,6 +3669,38 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(usageCount, 1)
     }
 
+    func testTranscribeEndpointWritesDictatedDictionaryAddresses() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        MockTranscriptionPlugin.reset()
+        defer { MockTranscriptionPlugin.reset() }
+        MockTranscriptionPlugin.setResponseText("Mail Anna at Example Labs dot com")
+        context = await MainActor.run {
+            Self.makeAPIContext(appSupportDirectory: appSupportDirectory, withMockTranscriptionPlugin: true)
+        }
+        let apiContext = try XCTUnwrap(context)
+        await MainActor.run {
+            _ = apiContext.dictionaryService.addEntry(type: .term, original: "anna@examplelabs.com")
+        }
+
+        let response = try Self.jsonObject(await apiContext.router.route(
+            HTTPRequest(
+                method: "POST",
+                path: "/v1/transcribe",
+                queryParams: [:],
+                headers: ["content-type": "audio/wav", "x-language": "en"],
+                body: WavEncoder.encode(Array(repeating: Float(0), count: 1600))
+            )
+        ))
+
+        XCTAssertEqual(response["text"] as? String, "Mail anna@examplelabs.com")
+    }
+
     func testTranscribeEndpointApplyCorrectionsFalsePreservesRawText() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         var context: APIContext?

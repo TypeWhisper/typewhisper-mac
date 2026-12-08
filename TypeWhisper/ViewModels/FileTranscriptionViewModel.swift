@@ -1099,10 +1099,12 @@ final class FileTranscriptionViewModel: ObservableObject {
 }
 
 private extension TranscriptionResult {
+    /// Writes dictated dictionary addresses and applies the corrections, in the order the
+    /// dictation pipeline uses.
     @MainActor
     func applyingCorrections(using dictionaryService: DictionaryService) -> TranscriptionResult {
         let correctedTexts = dictionaryService.applyCorrections(
-            to: [text] + segments.map(\.text)
+            to: ([text] + segments.map(\.text)).map { dictionaryService.rewriteSpokenEmailAddresses(in: $0) }
         )
         let correctedSegments = zip(segments, correctedTexts.dropFirst()).map { segment, correctedText in
             TranscriptionSegment(
