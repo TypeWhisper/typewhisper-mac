@@ -191,9 +191,10 @@ struct GreetingCommaRewriter {
         return !(next.isLetter || next.isNumber)
     }
 
-    /// Whether the period at `index` belongs to a title (`Dr.`) or an initial (`J.`).
+    /// Whether the period at `index` belongs to a title (`Dr.`) or an initial (`J.`, the `P.` of
+    /// `J.-P.`).
     private static func isAbbreviation(before index: Substring.Index, in rest: Substring) -> Bool {
-        let wordStart = rest[..<index].lastIndex(where: { $0.isWhitespace || $0 == "." })
+        let wordStart = rest[..<index].lastIndex(where: { $0.isWhitespace || $0 == "." || $0 == "-" })
             .map { rest.index(after: $0) } ?? rest.startIndex
         let word = rest[wordStart..<index]
         if word.count == 1, let letter = word.first, letter.isLetter {

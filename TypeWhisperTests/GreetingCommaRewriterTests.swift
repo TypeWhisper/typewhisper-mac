@@ -16,6 +16,7 @@ final class GreetingCommaRewriterTests: XCTestCase {
             ("Dear, Mr. Smith,", "Dear Mr. Smith,"),
             ("Hi, Dr. Smith.", "Hi Dr. Smith."),
             ("Hello, J. R. Smith!", "Hello J. R. Smith!"),
+            ("Hi, J.-P. Smith!", "Hi J.-P. Smith!"),
             ("Hallo, Dr. med. Müller,", "Hallo Dr. med. Müller,"),
             (
                 "Hi, Bartholomew Maximilian Constantinopoulos Schwarzenegger-Wellington,",
@@ -50,6 +51,7 @@ final class GreetingCommaRewriterTests: XCTestCase {
             // The period of a title does not end the address.
             "Hi, Dr. Smith is on leave.",
             "Hello, Mr. Jones called earlier.",
+            "Hi, J.-P. Smith is on leave.",
             "Hallo, Dr. Med. Müller ist krank.",
             "Hi, Node.js is down.",
             "Hi, Don't.",
