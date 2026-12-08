@@ -9,6 +9,7 @@
       "description": "LLM provider and cloud speech transcription via Mistral AI API. Requires API key.",
       "descriptions": {
         "de": "LLM-Anbieter und Cloud-Spracherkennung über die Mistral AI API. Erfordert API-Key.",
+        "es": "Proveedor de LLM y transcripción de voz en la nube con la API de Mistral AI. Requiere una clave de API.",
         "ja": "Mistral AI APIによるLLMプロバイダーとクラウド音声文字起こしです。APIキーが必要です。"
       },
       "category": "transcription",
@@ -30,6 +31,7 @@
       "description": "Cloud transcription via AssemblyAI API with real-time WebSocket streaming. Requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription über die AssemblyAI-API mit Echtzeit-WebSocket-Streaming. Erfordert API-Key.",
+        "es": "Transcripción en la nube con la API de AssemblyAI y streaming en tiempo real por WebSocket. Requiere una clave de API.",
         "ja": "AssemblyAI APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -68,6 +70,7 @@
       "description": "Ultra-fast LLM inference via Cerebras API. Up to 3,000 tokens/sec. Requires API key.",
       "descriptions": {
         "de": "Ultra-schnelle LLM-Inferenz über die Cerebras-API. Bis zu 3.000 Tokens/Sek. Erfordert API-Key.",
+        "es": "Inferencia de LLM ultrarrápida con la API de Cerebras. Hasta 3000 tokens por segundo. Requiere una clave de API.",
         "ja": "Cerebras APIによる超高速LLM推論です。最大3,000トークン/秒に対応し、APIキーが必要です。"
       },
       "category": "llm",
@@ -117,6 +120,7 @@
       "description": "Cloud transcription via Cohere Transcribe API. State-of-the-art accuracy across 14 languages. Requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription über die Cohere Transcribe API. Beste Genauigkeit für 14 Sprachen. Erfordert API-Key.",
+        "es": "Transcripción en la nube con la API de Cohere Transcribe. Precisión de vanguardia en 14 idiomas. Requiere una clave de API.",
         "ja": "Cohere Transcribe APIによるクラウド文字起こしです。14言語で高精度に対応し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -134,6 +138,7 @@
       "description": "Cloud transcription via Deepgram API with real-time WebSocket streaming. Requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription über die Deepgram-API mit Echtzeit-WebSocket-Streaming. Erfordert API-Key.",
+        "es": "Transcripción en la nube con la API de Deepgram y streaming en tiempo real por WebSocket. Requiere una clave de API.",
         "ja": "Deepgram APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -150,6 +155,7 @@
       "description": "Cloud transcription via ElevenLabs Scribe API with real-time WebSocket streaming.",
       "descriptions": {
         "de": "Cloud-Transkription über die ElevenLabs-Scribe-API mit Echtzeit-WebSocket-Streaming.",
+        "es": "Transcripción en la nube con la API Scribe de ElevenLabs y streaming en tiempo real por WebSocket.",
         "ja": "ElevenLabs Scribe APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。"
       },
       "category": "transcription",
@@ -193,6 +199,26 @@
       "requiresAPIKey": true,
       "locality": "cloud",
       "detailsURL": "https://www.typewhisper.com/addons/fireworks/"
+    },
+    {
+      "id": "com.typewhisper.fish-audio",
+      "bundleName": "FishAudioPlugin.bundle",
+      "name": "Fish Audio",
+      "author": "TypeWhisper",
+      "description": "Cloud transcription with Fish Audio: Transcribe 2 Pro for recordings and files, Transcribe Stream 2 for live dictation, in 29 languages with dictionary terms. Requires an API key from Fish Audio.",
+      "descriptions": {
+        "de": "Cloud-Transkription mit Fish Audio: Transcribe 2 Pro für Aufnahmen und Dateien, Transcribe Stream 2 für Live-Diktate, in 29 Sprachen mit Wörterbuchbegriffen. Erfordert einen API-Schlüssel von Fish Audio.",
+        "es": "Transcripción en la nube con Fish Audio: Transcribe 2 Pro para grabaciones y archivos, Transcribe Stream 2 para dictados en directo, en 29 idiomas con términos del diccionario. Requiere una clave de API de Fish Audio.",
+        "ja": "Fish Audioによるクラウド文字起こしです。録音とファイルにはTranscribe 2 Pro、ライブ音声入力にはTranscribe Stream 2を使用し、29言語と辞書の用語に対応します。Fish AudioのAPIキーが必要です。"
+      },
+      "category": "transcription",
+      "iconSystemName": "waveform.badge.mic",
+      "requiresAPIKey": true,
+      "hosting": "cloud",
+      "locality": "cloud",
+      "detailsURL": "https://www.typewhisper.com/addons/fish-audio/",
+      "iconURL": "https://www.typewhisper.com/brand-logos/fish-audio/logo-light.svg",
+      "iconDarkURL": "https://www.typewhisper.com/brand-logos/fish-audio/logo-dark.svg"
     },
     {
       "id": "com.typewhisper.gemini",
@@ -256,9 +282,13 @@
       "description": "Cloud transcription via Google Cloud Speech-to-Text using a service-account JSON key. Handles long recordings by chunking audio into multiple recognize requests.",
       "descriptions": {
         "de": "Cloud-Transkription über Google Cloud Speech-to-Text mit einem Service-Account-JSON-Schlüssel. Zerlegt längere Aufnahmen automatisch in mehrere Recognize-Requests.",
+        "es": "Transcripción en la nube con Google Cloud Speech-to-Text usando la clave JSON de una cuenta de servicio. Procesa grabaciones largas dividiendo el audio en varias solicitudes de reconocimiento.",
         "ja": "サービスアカウントJSONキーを使うGoogle Cloud Speech-to-Textのクラウド文字起こしです。長時間録音は音声を分割して複数の認識リクエストで処理します。"
       },
       "category": "transcription",
+      "capabilities": [
+        "default-spoken-language"
+      ],
       "iconSystemName": "globe.badge.chevron.backward",
       "requiresAPIKey": true,
       "locality": "cloud",
@@ -273,6 +303,7 @@
       "description": "Cloud transcription and LLM via Groq API. Fast inference, requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription und LLM über die Groq-API. Schnelle Inferenz, erfordert API-Key.",
+        "es": "Transcripción y LLM en la nube con la API de Groq. Inferencia rápida; requiere una clave de API.",
         "ja": "Groq APIによるクラウド文字起こしとLLMです。高速推論に対応し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -341,6 +372,7 @@
       "description": "Local LLM on Apple Silicon via MLX with Gemma 4, Qwen3.5, and LFM2.5 models. No API key required.",
       "descriptions": {
         "de": "Lokales LLM auf Apple Silicon via MLX mit Gemma-4-, Qwen3.5- und LFM2.5-Modellen. Kein API-Key erforderlich.",
+        "es": "LLM local en Apple Silicon con MLX y modelos Gemma 4, Qwen3.5 y LFM2.5. No necesita clave de API.",
         "ja": "Apple Silicon上でMLX経由で動作するローカルLLM。Gemma 4、Qwen3.5、LFM2.5モデルに対応。APIキーは不要です。"
       },
       "category": "llm",
@@ -402,6 +434,7 @@
       "description": "Realtime and file transcription with Muse Voice Transcribe, optional speaker diarization, and prompt processing with Muse Spark. Requires a Meta Model API key.",
       "descriptions": {
         "de": "Echtzeit- und Datei-Transkription mit Muse Voice Transcribe, optionaler Sprechererkennung und Prompt-Verarbeitung mit Muse Spark. Erfordert einen Meta-Model-API-Schlüssel.",
+        "es": "Transcripción en tiempo real y de archivos con Muse Voice Transcribe, detección de hablantes opcional y procesamiento de prompts con Muse Spark. Requiere una clave de Meta Model API.",
         "ja": "Muse Voice Transcribeによるリアルタイム・ファイル文字起こし、オプションの話者分離、Muse Sparkによるプロンプト処理に対応します。Meta Model APIキーが必要です。"
       },
       "category": "transcription",
@@ -423,6 +456,7 @@
       "description": "Fast cloud transcription with Microsoft MAI Transcribe, language detection, terminology biasing, transcript styles, and optional speaker diarization. Requires an Azure Speech endpoint and API key.",
       "descriptions": {
         "de": "Schnelle Cloud-Transkription mit Microsoft MAI Transcribe, Spracherkennung, Fachbegriffs-Biasing, Transkriptionsstilen und optionaler Sprechererkennung. Erfordert Azure-Speech-Endpunkt und API-Schlüssel.",
+        "es": "Transcripción rápida en la nube con Microsoft MAI Transcribe, detección de idioma, priorización de terminología, estilos de transcripción y detección de hablantes opcional. Requiere un endpoint y una clave de API de Azure Speech.",
         "ja": "Microsoft MAI Transcribeによる高速クラウド文字起こしです。言語検出、用語バイアス、文字起こしスタイル、オプションの話者分離に対応し、Azure SpeechエンドポイントとAPIキーが必要です。"
       },
       "category": "transcription",
@@ -440,6 +474,7 @@
       "description": "Save transcriptions to your Obsidian vault as Markdown notes. Supports templates, YAML frontmatter, auto-export, and live sync.",
       "descriptions": {
         "de": "Transkriptionen als Markdown-Notizen in deinem Obsidian-Vault speichern. Unterstützt Vorlagen, YAML-Frontmatter, Auto-Export und Live-Sync.",
+        "es": "Guarda las transcripciones en tu bóveda de Obsidian como notas Markdown. Admite plantillas, frontmatter YAML, exportación automática y sincronización en vivo.",
         "ja": "文字起こしをMarkdownノートとしてObsidian Vaultに保存します。テンプレート、YAMLフロントマター、自動エクスポート、ライブ同期に対応します。"
       },
       "category": "action",
@@ -480,6 +515,7 @@
       "description": "Connect to any OpenAI-compatible API server for transcription and LLM. Works with Ollama, LM Studio, vLLM, and more.",
       "descriptions": {
         "de": "Verbindung zu jedem OpenAI-kompatiblen API-Server für Transkription und LLM. Funktioniert mit Ollama, LM Studio, vLLM und mehr.",
+        "es": "Conéctate a cualquier servidor de API compatible con OpenAI para transcripción y LLM. Funciona con Ollama, LM Studio, vLLM y más.",
         "ja": "文字起こしとLLM用に任意のOpenAI互換APIサーバーへ接続します。Ollama、LM Studio、vLLMなどで動作します。"
       },
       "category": "transcription",
@@ -499,6 +535,7 @@
       "description": "Access OpenRouter speech-to-text models and 300+ LLMs from OpenAI, Anthropic, Meta, Google and more. Shows model pricing and account balance. Requires API key.",
       "descriptions": {
         "de": "Zugriff auf OpenRouter-Spracherkennungsmodelle und über 300 LLMs von OpenAI, Anthropic, Meta, Google und mehr. Zeigt Modellpreise und Kontoguthaben. Erfordert API-Key.",
+        "es": "Accede a los modelos de voz a texto de OpenRouter y a más de 300 LLM de OpenAI, Anthropic, Meta, Google y más. Muestra los precios de los modelos y el saldo de la cuenta. Requiere una clave de API.",
         "ja": "OpenAI、Anthropic、Meta、GoogleなどのOpenRouter音声認識モデルと300以上のLLMにアクセスできます。モデル料金とアカウント残高を表示し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -521,6 +558,7 @@
       "description": "Local speech-to-text powered by NVIDIA Parakeet TDT. Fast and accurate, 25 languages.",
       "descriptions": {
         "de": "Lokale Spracherkennung mit NVIDIA Parakeet TDT. Schnell und präzise, 25 Sprachen.",
+        "es": "Voz a texto local con NVIDIA Parakeet TDT. Rápido y preciso, 25 idiomas.",
         "ja": "NVIDIA Parakeet TDTによるローカル音声認識です。高速かつ高精度で、25言語に対応します。"
       },
       "category": "transcription",
@@ -539,6 +577,7 @@
       "description": "Local Qwen3-ASR speech-to-text powered by MLX on Apple Silicon. 30 languages plus Chinese dialect coverage, no API key required.",
       "descriptions": {
         "de": "Lokale Qwen3-ASR-Spracherkennung mit MLX auf Apple Silicon. 30 Sprachen plus chinesische Dialektabdeckung, kein API-Key nötig.",
+        "es": "Voz a texto local con Qwen3-ASR y MLX en Apple Silicon. 30 idiomas más dialectos del chino, no necesita clave de API.",
         "ja": "Apple Silicon上のMLXで動作するローカルQwen3-ASR音声認識です。30言語と中国語方言に対応し、APIキーは不要です。"
       },
       "category": "transcription",
@@ -554,6 +593,7 @@
       "description": "Cloud transcription via Reson8 speech-to-text API with real-time WebSocket streaming. Requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription über die Reson8-Speech-to-Text-API mit Echtzeit-WebSocket-Streaming. Erfordert API-Key.",
+        "es": "Transcripción en la nube con la API de voz a texto de Reson8 y streaming en tiempo real por WebSocket. Requiere una clave de API.",
         "ja": "Reson8音声認識APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -588,6 +628,7 @@
       "description": "Cloud speech-to-text and text-to-speech via Soniox APIs with regional endpoint support. Requires API key.",
       "descriptions": {
         "de": "Cloud Speech-to-Text und Text-to-Speech über Soniox APIs mit regionaler Endpunkt-Auswahl. Erfordert API-Key.",
+        "es": "Voz a texto y texto a voz en la nube con las API de Soniox, con endpoints regionales. Requiere una clave de API.",
         "ja": "Soniox APIによるクラウド音声認識と音声合成です。リージョン別エンドポイントに対応し、APIキーが必要です。"
       },
       "category": "transcription",
@@ -715,6 +756,7 @@
       "description": "Send transcribed or processed text to any webhook URL via HTTP POST.",
       "descriptions": {
         "de": "Transkribierten oder verarbeiteten Text per HTTP POST an eine beliebige Webhook-URL senden.",
+        "es": "Envía el texto transcrito o procesado a cualquier URL de webhook mediante HTTP POST.",
         "ja": "文字起こし済みまたは処理済みのテキストをHTTP POSTで任意のWebhook URLへ送信します。"
       },
       "category": "post-processor",
@@ -748,6 +790,7 @@
       "description": "Cloud LLM, speech-to-text, and text-to-speech via xAI Grok APIs. Requires an xAI API key.",
       "descriptions": {
         "de": "Cloud-LLM, Speech-to-Text und Text-to-Speech über xAI-Grok-APIs. Erfordert einen xAI API-Key.",
+        "es": "LLM, voz a texto y texto a voz en la nube con las API de xAI Grok. Requiere una clave de API de xAI.",
         "ja": "xAI Grok APIによるクラウドLLM、音声認識、音声合成です。xAI APIキーが必要です。"
       },
       "category": "transcription",
@@ -763,6 +806,25 @@
       "detailsURL": "https://www.typewhisper.com/addons/xai-grok/",
       "iconURL": "https://www.typewhisper.com/brand-logos/xai/logo-light.svg",
       "iconDarkURL": "https://www.typewhisper.com/brand-logos/xai/logo-dark.svg"
+    },
+    {
+      "id": "com.typewhisper.zoom",
+      "bundleName": "ZoomPlugin.bundle",
+      "name": "Zoom Scribe",
+      "author": "TypeWhisper",
+      "description": "Cloud transcription with Zoom Scribe: a multilingual model for ten languages, single-language models with dictionary terms, English Pro, and live streaming for dictations. Requires an API key from Zoom AI Services.",
+      "descriptions": {
+        "de": "Cloud-Transkription mit Zoom Scribe: ein mehrsprachiges Modell für zehn Sprachen, Einzelsprachmodelle mit Wörterbuchbegriffen, English Pro und Live-Streaming für Diktate. Erfordert einen API-Schlüssel von Zoom AI Services.",
+        "es": "Transcripción en la nube con Zoom Scribe: un modelo multilingüe para diez idiomas, modelos por idioma con términos del diccionario, English Pro y streaming en directo para dictados. Requiere una clave de API de Zoom AI Services.",
+        "ja": "Zoom Scribeによるクラウド文字起こしです。10言語に対応する多言語モデル、辞書の用語を使える単一言語モデル、English Pro、音声入力のライブストリーミングに対応します。Zoom AI ServicesのAPIキーが必要です。"
+      },
+      "category": "transcription",
+      "iconSystemName": "waveform.badge.mic",
+      "requiresAPIKey": true,
+      "hosting": "cloud",
+      "locality": "cloud",
+      "detailsURL": "https://www.typewhisper.com/addons/zoom/",
+      "iconURL": "https://www.typewhisper.com/brand-logos/zoom/logo.svg"
     }
   ]
 }
