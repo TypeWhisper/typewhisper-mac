@@ -856,6 +856,36 @@
     },
     "askHistory.answer.omitted" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld запись не включена."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld записи не включены."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld записей не включено."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld записи не включено."
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -2046,6 +2076,36 @@
     },
     "askHistory.sources.more" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Найден ещё %lld фрагмент"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Найдено ещё %lld фрагмента"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Найдено ещё %lld фрагментов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Найдено ещё %lld фрагмента"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -7514,6 +7574,36 @@
     "history.retranscribe.differences" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выделено %lld различие"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выделено %lld различия"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выделено %lld различий"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выделено %lld различия"
+                }
+              }
+            }
+          }
+        },
         "en" : {
           "variations" : {
             "plural" : {
@@ -19632,6 +19722,36 @@
     },
     "%d Prompts" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d промпт"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d промпта"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d промптов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d промпта"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -19878,6 +19998,36 @@
     },
     "%lld days" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld день"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld дня"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld дней"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld дня"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -20024,6 +20174,36 @@
     },
     "%lld dictations" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld диктовка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld диктовки"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld диктовок"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld диктовки"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -20172,6 +20352,36 @@
     },
     "%lld entries" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld запись"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записи"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записей"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld записи"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -20494,6 +20704,36 @@
     },
     "%lld words" : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld слово"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld слова"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld слов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld слова"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -50177,7 +50417,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажимать Return после вставки"
+            "value" : "Нажимать Enter после вставки"
           }
         },
         "es" : {
@@ -61403,6 +61643,36 @@
     },
     "Synced %lld changes." : {
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Синхронизировано %lld изменение."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Синхронизировано %lld изменения."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Синхронизировано %lld изменений."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Синхронизировано %lld изменения."
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -79910,7 +80180,37 @@
         }
       }
     },
-    "%lld Entries Selected" : {"localizations":{"de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Eintrag ausgewählt"}},"other":{"stringUnit":{"state":"translated","value":"%lld Einträge ausgewählt"}}}}},"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Entry Selected"}},"other":{"stringUnit":{"state":"translated","value":"%lld Entries Selected"}}}}},"es":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld entrada seleccionada"}},"many":{"stringUnit":{"state":"translated","value":"%lld entradas seleccionadas"}},"other":{"stringUnit":{"state":"translated","value":"%lld entradas seleccionadas"}}}}},"ja":{"stringUnit":{"state":"translated","value":"%lld件を選択"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已选择 %lld 个条目"}}}},
+    "%lld Entries Selected" : {"localizations":{
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выбрана %lld запись"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выбрано %lld записи"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выбрано %lld записей"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выбрано %lld записи"
+                }
+              }
+            }
+          }
+        },"de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Eintrag ausgewählt"}},"other":{"stringUnit":{"state":"translated","value":"%lld Einträge ausgewählt"}}}}},"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Entry Selected"}},"other":{"stringUnit":{"state":"translated","value":"%lld Entries Selected"}}}}},"es":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld entrada seleccionada"}},"many":{"stringUnit":{"state":"translated","value":"%lld entradas seleccionadas"}},"other":{"stringUnit":{"state":"translated","value":"%lld entradas seleccionadas"}}}}},"ja":{"stringUnit":{"state":"translated","value":"%lld件を選択"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已选择 %lld 个条目"}}}},
     "All History" : {"localizations":{
         "ru" : {
           "stringUnit" : {
@@ -79988,7 +80288,37 @@
             "value" : "Исправления добавлены в словарь"
           }
         },"de":{"stringUnit":{"state":"translated","value":"Korrekturen zum Wörterbuch hinzugefügt"}},"es":{"stringUnit":{"state":"translated","value":"Correcciones agregadas al diccionario"}},"ja":{"stringUnit":{"state":"translated","value":"修正を辞書に追加しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已将更正添加到词典"}}}},
-    "Delete %lld Entries?" : {"localizations":{"de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Eintrag löschen?"}},"other":{"stringUnit":{"state":"translated","value":"%lld Einträge löschen?"}}}}},"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"Delete %lld Entry?"}},"other":{"stringUnit":{"state":"translated","value":"Delete %lld Entries?"}}}}},"es":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entrada?"}},"many":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entradas?"}},"other":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entradas?"}}}}},"ja":{"stringUnit":{"state":"translated","value":"%lld件の項目を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除 %lld 个条目？"}}}},
+    "Delete %lld Entries?" : {"localizations":{
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld запись?"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld записи?"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld записей?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld записи?"
+                }
+              }
+            }
+          }
+        },"de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Eintrag löschen?"}},"other":{"stringUnit":{"state":"translated","value":"%lld Einträge löschen?"}}}}},"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"Delete %lld Entry?"}},"other":{"stringUnit":{"state":"translated","value":"Delete %lld Entries?"}}}}},"es":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entrada?"}},"many":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entradas?"}},"other":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entradas?"}}}}},"ja":{"stringUnit":{"state":"translated","value":"%lld件の項目を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除 %lld 个条目？"}}}},
     "Delete All History?" : {"localizations":{
         "ru" : {
           "stringUnit" : {
@@ -91927,6 +92257,36 @@
     "contactsImport.remove.title" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld импортированное имя?"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld импортированных имени?"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld импортированных имён?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалить %lld импортированного имени?"
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -91998,6 +92358,36 @@
     "contactsImport.status.imported" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В словаре %lld имя из Контактов."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В словаре %lld имени из Контактов."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В словаре %lld имён из Контактов."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В словаре %lld имени из Контактов."
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -92069,6 +92459,36 @@
     "contactsImport.result.added" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Добавлено %lld имя."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Добавлено %lld имени."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Добавлено %lld имён."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Добавлено %lld имени."
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -92140,6 +92560,36 @@
     "contactsImport.result.removed" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалено %lld имя, которого больше нет в Контактах."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалено %lld имени, которых больше нет в Контактах."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалено %lld имён, которых больше нет в Контактах."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Удалено %lld имени, которого больше нет в Контактах."
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
@@ -92211,6 +92661,36 @@
     "contactsImport.result.alreadyInDictionary" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Уже было в словаре: %lld."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Уже было в словаре: %lld."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Уже было в словаре: %lld."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Уже было в словаре: %lld."
+                }
+              }
+            }
+          }
+        },
         "de" : {
           "variations" : {
             "plural" : {
