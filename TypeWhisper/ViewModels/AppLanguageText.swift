@@ -21,7 +21,8 @@ func localizedAppText(
     de german: String,
     ja japanese: String? = nil,
     zh chinese: String? = nil,
-    es spanish: String? = nil
+    es spanish: String? = nil,
+    ru russian: String? = nil
 ) -> String {
     let language = preferredAppLanguageCode()
     if language.hasPrefix("de") {
@@ -53,6 +54,17 @@ func localizedAppText(
     if language.hasPrefix("es") {
         if let spanish {
             return spanish
+        }
+
+        let localized = Bundle.main.localizedString(forKey: english, value: nil, table: nil)
+        if localized != english {
+            return localized
+        }
+    }
+
+    if language.hasPrefix("ru") {
+        if let russian {
+            return russian
         }
 
         let localized = Bundle.main.localizedString(forKey: english, value: nil, table: nil)
