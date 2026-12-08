@@ -106,9 +106,10 @@ struct GreetingCommaRewriter {
         "’s", "’re", "’ve", "’ll", "’d", "’m", "n’t",
     ]
 
-    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`).
+    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`, `Dr. med. Müller`).
     private static let titleAbbreviations: Set<String> = [
         "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "hr", "fr",
+        "med", "rer", "nat", "phil", "jur", "dent", "vet", "dipl", "ing", "mag",
     ]
 
     /// Whether `rest`, the line after the comma, starts with an address that ends there.
@@ -116,22 +117,15 @@ struct GreetingCommaRewriter {
         var index = rest.startIndex
         var completedWords = 0
         while true {
-            if Self.isAddressEnd(rest, at: index),
+            if isAddressEnd(rest, at: index),
                isAddress(rest[rest.startIndex..<index].trimmingCharacters(in: .whitespaces)) {
                 return true
             }
             guard index < rest.endIndex else { return false }
             let character = rest[index]
-            // Punctuation that ends the words before it ends the search too. A period of a
-            // title, inside a word or inside a dictionary term (`Dr. Smith`, `Node.js`,
-            // `Dr. med. Müller`) does not.
-            if Self.addressEndPunctuation.contains(character), Self.isAddressEnd(rest, at: index) {
-                let wordsWithPeriod = rest[rest.startIndex...index]
-                    .trimmingCharacters(in: .whitespaces)
-                    .lowercased()
-                guard character == ".", knownNamePeriodPrefixes.contains(wordsWithPeriod) else {
-                    return false
-                }
+            // Punctuation that ends the words before it ends the search too.
+            if Self.addressEndPunctuation.contains(character), isAddressEnd(rest, at: index) {
+                return false
             }
             if character.isWhitespace, index > rest.startIndex,
                !rest[rest.index(before: index)].isWhitespace {
@@ -142,6 +136,20 @@ struct GreetingCommaRewriter {
             }
             index = rest.index(after: index)
         }
+    }
+
+    /// A period of a title, inside a word or inside a dictionary term (`Dr. Smith`, `Node.js`,
+    /// `Dr. med. Müller`) does not end the address.
+    private func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
+        if index < rest.endIndex, rest[index] == "." {
+            let wordsWithPeriod = rest[rest.startIndex...index]
+                .trimmingCharacters(in: .whitespaces)
+                .lowercased()
+            if knownNamePeriodPrefixes.contains(wordsWithPeriod) {
+                return false
+            }
+        }
+        return Self.isAddressEnd(rest, at: index)
     }
 
     private static func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
@@ -191,6 +199,7 @@ struct GreetingCommaRewriter {
             let lowercased = word.lowercased()
             if knownNames.contains(lowercased) { return true }
             let bare = lowercased.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            if word.hasSuffix("."), Self.titleAbbreviations.contains(bare) { return true }
             return Self.isCapitalizedName(word)
                 && !Self.contractionSuffixes.contains(where: { bare.hasSuffix($0) })
         }

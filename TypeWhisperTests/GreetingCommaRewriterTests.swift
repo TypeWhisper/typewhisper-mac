@@ -16,6 +16,7 @@ final class GreetingCommaRewriterTests: XCTestCase {
             ("Dear, Mr. Smith,", "Dear Mr. Smith,"),
             ("Hi, Dr. Smith.", "Hi Dr. Smith."),
             ("Hello, J. R. Smith!", "Hello J. R. Smith!"),
+            ("Hallo, Dr. med. Müller,", "Hallo Dr. med. Müller,"),
             (
                 "Hi, Bartholomew Maximilian Constantinopoulos Schwarzenegger-Wellington,",
                 "Hi Bartholomew Maximilian Constantinopoulos Schwarzenegger-Wellington,"
@@ -49,6 +50,7 @@ final class GreetingCommaRewriterTests: XCTestCase {
             // The period of a title does not end the address.
             "Hi, Dr. Smith is on leave.",
             "Hello, Mr. Jones called earlier.",
+            "Hallo, Dr. Med. Müller ist krank.",
             "Hi, Node.js is down.",
             "Hi, Don't.",
             // A capitalized word that the sentence continues after is no address.
@@ -83,6 +85,10 @@ final class GreetingCommaRewriterTests: XCTestCase {
         let withTitle = GreetingCommaRewriter(names: ["Dr. med. Müller"])
         XCTAssertEqual(withTitle.rewrite("Hallo, Dr. med. Müller,"), "Hallo Dr. med. Müller,")
         XCTAssertEqual(withTitle.rewrite("Hallo, Dr. med. Müller ist krank."), "Hallo, Dr. med. Müller ist krank.")
+        // Words before a period where a term goes on are no address on their own.
+        let capitalizedTitle = GreetingCommaRewriter(names: ["Dr. Med. Müller"])
+        XCTAssertEqual(capitalizedTitle.rewrite("Hallo, Dr. Med. Müller ist krank."), "Hallo, Dr. Med. Müller ist krank.")
+        XCTAssertEqual(capitalizedTitle.rewrite("Hallo, Dr. Med. Müller!"), "Hallo Dr. Med. Müller!")
     }
 
     @MainActor
