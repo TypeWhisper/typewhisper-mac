@@ -939,6 +939,7 @@ struct RecordingSettingsView: View {
     @AppStorage(UserDefaultsKeys.airPodsInstantStartEnabled) private var bluetoothInstantStartEnabled = false
     @AppStorage(UserDefaultsKeys.microphonePrerollEnabled) private var microphonePrerollEnabled = false
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationEnabled) private var numberNormalizationEnabled = true
+    @AppStorage(UserDefaultsKeys.greetingCommaRemovalEnabled) private var greetingCommaRemovalEnabled = true
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue)
     private var numberNormalizationMinimumValue = TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue
     private let soundService = ServiceContainer.shared.soundService
@@ -1520,6 +1521,12 @@ struct RecordingSettingsView: View {
                 ))
 
                 Text(String(localized: "Removes a model-added period when a dictated email address, URL, number, or version string is inserted on its own, keeping the value usable in form fields. Abbreviations, dates, and sentences are left alone."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle(String(localized: "Remove comma between greeting and name"), isOn: $greetingCommaRemovalEnabled)
+
+                Text(String(localized: "Writes “Hi, Anna” as “Hi Anna” when a dictated line starts with an English or German greeting and a name. Sentences such as “Hi, how are you” keep their comma."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

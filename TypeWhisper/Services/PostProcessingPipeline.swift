@@ -75,6 +75,7 @@ final class PostProcessingPipeline {
             case -6: return "Number Normalization"
             case -7: return "Time Notation"
             case -9: return "Email Addresses"
+            case -10: return "Greeting Comma"
             case -4: return "Formatting"
             case -5: return "Speech Punctuation"
             case -1: return llmStepName ?? "Prompt"
@@ -196,7 +197,8 @@ final class PostProcessingPipeline {
 
     /// Builds the priority-ordered step list: (priority, id).
     /// IDs: -1 = LLM, -2 = snippets, -3 = dictionary, -4 = app formatter, -5 = punctuation, -6 = normalization, -7 = time notation (late),
-    /// -8 = dictionary (pre-LLM pass), -9 = email addresses from the dictionary, 0+ = plugin index
+    /// -8 = dictionary (pre-LLM pass), -9 = email addresses from the dictionary,
+    /// -10 = comma between a greeting and a name, 0+ = plugin index
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
@@ -210,6 +212,13 @@ final class PostProcessingPipeline {
         // punctuation turns a German `Punkt` into a sentence period and before the LLM
         // or the app formatter sees the text.
         steps.append((120, -9))
+
+        // The comma between a greeting and a name goes before app formatting wraps lines
+        // in markup and before spoken punctuation, so a comma dictated as a word stays. The
+        // LLM step only sees the result and writes its own greeting.
+        if GreetingCommaRewriter.isEnabled() {
+            steps.append((140, -10))
+        }
 
         // App formatter at priority 150 (before LLM at 300)
         let formattingEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled)
@@ -308,6 +317,8 @@ final class PostProcessingPipeline {
             }
         case -9:
             return dictionaryService.rewriteSpokenEmailAddresses(in: text)
+        case -10:
+            return dictionaryService.removeGreetingCommas(in: text)
         case -2:
             return snippetService.applySnippets(to: text, deferUsageCountSave: deferUsageCountSave)
         case -8:
