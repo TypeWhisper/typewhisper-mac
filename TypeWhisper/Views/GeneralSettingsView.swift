@@ -25,6 +25,9 @@ struct GeneralSettingsView: View {
         if preferredLanguage?.hasPrefix("zh") == true {
             return "zh-Hans"
         }
+        if preferredLanguage?.hasPrefix("ru") == true {
+            return "ru"
+        }
         if preferredLanguage?.hasPrefix("es") == true {
             return "es"
         }
@@ -47,6 +50,7 @@ struct GeneralSettingsView: View {
                     Text(String(localized: "日本語")).tag("ja")
                     Text(String(localized: "简体中文")).tag("zh-Hans")
                     Text(String(localized: "Español")).tag("es")
+                    Text(verbatim: "Русский").tag("ru")
                 }
                 .onChange(of: appLanguage) {
                     UserDefaults.standard.set(appLanguage, forKey: UserDefaultsKeys.preferredAppLanguage)
