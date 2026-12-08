@@ -815,6 +815,53 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(input.result.words.map(\.start), [1, 101.8, 201.8])
     }
 
+    // Issue #2144: a dictation that starts while a part is transcribed goes before the next part.
+    func testDictationThatStartsDuringAPartGoesBeforeTheNextPart() async throws {
+        try preserveStandardDefaults()
+        let gate = RecorderTranscriptionGate()
+        setupGatedPluginManager(gate: gate, providerIds: ["local-engine"], locality: "local")
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("local-engine")
+        // A failing test must not leave the Recorder waiting for the dictation.
+        addTeardownBlock { @MainActor in
+            modelManager.endDictationModelPrewarm()
+        }
+        let sampleRate = AudioRecorderService.transcriptionSampleRate
+        // Five minutes with a quiet second after 100 and 200 seconds: three parts.
+        var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
+        for quietStart in [100.0, 200.0] {
+            let start = Int(quietStart * sampleRate)
+            samples.replaceSubrange(start..<(start + Int(sampleRate)), with: repeatElement(0, count: Int(sampleRate)))
+        }
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            samples: samples
+        )
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        try await waitUntil("the first part started") { await gate.waitingCount == 1 }
+
+        // The dictation starts during the first part; the second part waits for it.
+        modelManager.beginDictationModelPrewarm(engineOverrideId: "local-engine")
+        await gate.finishNext(.text("Part."))
+        try await Task.sleep(for: .milliseconds(300))
+        let startedDuringDictation = await gate.startedMarkers.count
+        XCTAssertEqual(startedDuringDictation, 1)
+
+        modelManager.endDictationModelPrewarm()
+        try await waitUntil("the second part started") { await gate.waitingCount == 1 }
+        await gate.finishNext(.text("Part."))
+        try await waitUntil("the third part started") { await gate.waitingCount == 1 }
+        await gate.finishNext(.text("Part."))
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+
+        XCTAssertEqual(session.text, "Part. Part. Part.")
+        let startedParts = await gate.startedMarkers.count
+        XCTAssertEqual(startedParts, 3)
+    }
+
     func testRecorderDoesNotTranscribeARecordingWithoutSpeech() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Продолжение следует..."))
@@ -3981,7 +4028,11 @@ final class AudioRecorderViewModelTests: XCTestCase {
     }
 
     /// Engines whose transcriptions wait for `gate`.
-    private func setupGatedPluginManager(gate: RecorderTranscriptionGate, providerIds: [String] = ["groq"]) {
+    private func setupGatedPluginManager(
+        gate: RecorderTranscriptionGate,
+        providerIds: [String] = ["groq"],
+        locality: String? = nil
+    ) {
         let previousPluginManager = PluginManager.shared
         addTeardownBlock {
             PluginManager.shared = previousPluginManager
@@ -3999,7 +4050,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
                     id: "com.typewhisper.mock.gated.\(providerId)",
                     name: providerId,
                     version: "1.0.0",
-                    principalClass: "RecorderGatedTranscriptionPlugin"
+                    principalClass: "RecorderGatedTranscriptionPlugin",
+                    locality: locality
                 ),
                 instance: RecorderGatedTranscriptionPlugin(providerId: providerId, gate: gate),
                 bundle: Bundle.main,
