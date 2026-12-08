@@ -172,6 +172,10 @@ targets:
         embed: true
         copy:
           destination: plugins
+      - target: FishAudioPlugin
+        embed: true
+        copy:
+          destination: plugins
       - target: GeminiPlugin
         embed: true
         copy:
@@ -225,6 +229,10 @@ targets:
         copy:
           destination: plugins
       - target: XAIPlugin
+        embed: true
+        copy:
+          destination: plugins
+      - target: ZoomPlugin
         embed: true
         copy:
           destination: plugins
@@ -385,6 +393,10 @@ targets:
     templates: [AppStorePlugin]
     templateAttributes:
       bundleId: com.typewhisper.fireworks
+  FishAudioPlugin:
+    templates: [AppStorePlugin]
+    templateAttributes:
+      bundleId: com.typewhisper.fish-audio
   GeminiPlugin:
     templates: [AppStorePlugin]
     templateAttributes:
@@ -441,6 +453,10 @@ targets:
     templates: [AppStorePlugin]
     templateAttributes:
       bundleId: com.typewhisper.xai
+  ZoomPlugin:
+    templates: [AppStorePlugin]
+    templateAttributes:
+      bundleId: com.typewhisper.zoom
   WhisperKitPlugin:
     templates: [AppStorePlugin]
     templateAttributes:
