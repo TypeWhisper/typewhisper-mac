@@ -696,6 +696,14 @@
       "detailsURL": "https://www.typewhisper.com/addons/openai/",
       "releases": [
         {
+          "version": "1.5.1",
+          "minHostVersion": "1.8.3",
+          "sdkCompatibilityVersion": "v1",
+          "size": 749226,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openai-v1.5.1/OpenAIPlugin.zip",
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.5.0",
           "minHostVersion": "1.8.3",
           "sdkCompatibilityVersion": "v1",
