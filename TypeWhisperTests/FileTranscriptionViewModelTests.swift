@@ -724,6 +724,40 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.files.map(\.state), [.error, .done])
     }
 
+    func testTranscribeAllWritesDictatedDictionaryAddresses() async throws {
+        try registerEngines(["whisper"])
+        let dictionaryService = makeDictionaryService()
+        dictionaryService.addEntry(type: .term, original: "anna@examplelabs.com")
+
+        let viewModel = FileTranscriptionViewModel(
+            modelManager: ModelManagerService(),
+            audioFileService: AudioFileService(),
+            dictionaryService: dictionaryService,
+            defaults: try makeDefaults(),
+            audioSamplesLoader: { _, _, _ in [0.1, -0.1] },
+            transcriptionRunner: { _, _, _, engineOverrideId, _, _, _, _ in
+                TranscriptionResult(
+                    text: "Mail Anna at Example Labs dot com.",
+                    detectedLanguage: "en",
+                    duration: 2,
+                    processingTime: 0.1,
+                    engineUsed: engineOverrideId ?? "default",
+                    segments: [TranscriptionSegment(text: "Mail Anna at Example Labs dot com.", start: 0, end: 2)]
+                )
+            },
+            engineReadinessChecker: { _ in true }
+        )
+
+        viewModel.addFiles([makeTemporaryFile(named: "spoken-address.wav")])
+        viewModel.selectedEngine = "whisper"
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+
+        let result = try XCTUnwrap(viewModel.files.first?.result)
+        XCTAssertEqual(result.text, "Mail anna@examplelabs.com.")
+        XCTAssertEqual(result.segments.map(\.text), ["Mail anna@examplelabs.com."])
+    }
+
     func testTranscribeAllAppliesDictionaryCorrectionsToTextAndSegmentsPreservingMetadata() async throws {
         try registerEngines(["whisper"])
         let defaults = try makeDefaults()
