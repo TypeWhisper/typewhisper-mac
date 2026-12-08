@@ -731,10 +731,24 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertFalse(plugin.authStatus(for: .tts).isAvailable)
     }
 
-    func testOpenAIUsesResponsesAPIForGPT5ModelsOnly() {
+    func testOpenAIUsesResponsesAPIForGPT5AndGPT6ModelsOnly() {
         XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-5.5"))
         XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-5.4-mini"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6-luna"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6.2-sol"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6-astra-healthcare"))
         XCTAssertFalse(OpenAIPlugin.usesResponsesAPI(for: "gpt-4o"))
+    }
+
+    func testOpenAIChatCompletionsSendMaxTokensOnlyToLegacyChatModels() {
+        for model in ["gpt-4o", "gpt-4.1-mini", "gpt-3.5-turbo", "chatgpt-4o-latest", "ft:gpt-4o-mini:org::abc"] {
+            XCTAssertEqual(OpenAIPlugin.outputTokenParameter(for: model), "max_tokens", model)
+        }
+        // Reasoning models, GPT-6 and families the plugin does not know yet reject max_tokens.
+        for model in ["o3", "o4-mini", "gpt-5.5", "gpt-6-astra", "gpt-7"] {
+            XCTAssertEqual(OpenAIPlugin.outputTokenParameter(for: model), "max_completion_tokens", model)
+        }
     }
 
     func testOpenAIReasoningEffortsMatchModelCapabilities() {
@@ -768,6 +782,68 @@ final class OpenAIPluginTests: XCTestCase {
         )
         XCTAssertEqual(OpenAIPlugin.supportedReasoningEfforts(for: "gpt-5-chat-latest"), [])
         XCTAssertEqual(OpenAIPlugin.supportedReasoningEfforts(for: "gpt-4.1"), [])
+    }
+
+    func testOpenAIGPT6ReasoningEffortsMatchTheLevelsTheAPIAccepts() {
+        for model in ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra"] {
+            XCTAssertEqual(
+                OpenAIPlugin.supportedReasoningEfforts(for: model),
+                [.none, .low, .medium, .high, .xhigh, .max],
+                model
+            )
+        }
+        for model in ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol-healthcare", "gpt-6"] {
+            XCTAssertEqual(
+                OpenAIPlugin.supportedReasoningEfforts(for: model),
+                [.low, .medium, .high, .xhigh, .max],
+                model
+            )
+        }
+
+        // A saved "none" falls back to Medium where the model rejects it.
+        XCTAssertEqual(
+            OpenAIPlugin.effectiveReasoningEffort(.none, for: "gpt-6-luna"),
+            OpenAIReasoningEffort.none
+        )
+        XCTAssertEqual(OpenAIPlugin.effectiveReasoningEffort(.none, for: "gpt-6-astra"), .medium)
+        XCTAssertEqual(OpenAIPlugin.effectiveReasoningEffort(.none, for: "gpt-6.2-sol"), .medium)
+        XCTAssertEqual(OpenAIPlugin.effectiveReasoningEffort(.minimal, for: "gpt-6-luna"), .medium)
+    }
+
+    func testOpenAIGPT6RequestUsesResponsesAPIWithAcceptedEffortAndNoTemperature() async throws {
+        let catalog = try JSONEncoder().encode([
+            OpenAIFetchedModel(id: "gpt-6-astra", owned_by: "system"),
+            OpenAIFetchedModel(id: "gpt-6-luna", owned_by: "system"),
+        ])
+        let plugin = try Self.activatedPlugin(defaults: [
+            "fetchedLLMModels": catalog,
+            "selectedLLMModel": "gpt-6-astra",
+            "reasoningEffort": "none",
+            "llmTemperatureMode": PluginLLMTemperatureMode.custom.rawValue,
+            "llmTemperatureValue": 0.3,
+        ])
+
+        let astra = try await processedRequest(
+            plugin: plugin,
+            model: nil,
+            effort: nil,
+            responseURL: "https://api.openai.com/v1/responses"
+        )
+        let luna = try await processedRequest(
+            plugin: plugin,
+            model: "gpt-6-luna",
+            effort: nil,
+            responseURL: "https://api.openai.com/v1/responses"
+        )
+
+        XCTAssertEqual(astra.url?.path, "/v1/responses")
+        XCTAssertEqual(astra.body["model"] as? String, "gpt-6-astra")
+        XCTAssertEqual(Self.reasoningEffort(in: astra.body), "medium")
+        XCTAssertNil(astra.body["temperature"])
+        XCTAssertNil(astra.body["max_tokens"])
+        XCTAssertEqual(luna.url?.path, "/v1/responses")
+        XCTAssertEqual(Self.reasoningEffort(in: luna.body), "none")
+        XCTAssertNil(luna.body["temperature"])
     }
 
     func testOpenAIReasoningEffortFallsBackToModelDefault() {

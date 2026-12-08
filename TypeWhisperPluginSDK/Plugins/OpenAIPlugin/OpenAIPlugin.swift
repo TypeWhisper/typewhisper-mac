@@ -3607,15 +3607,24 @@ final class OpenAIPlugin: NSObject,
         return true
     }
 
+    /// Chat Completions deprecated `max_tokens`, and reasoning models reject it
+    /// with HTTP 400. Only GPT-3.5, GPT-4, ChatGPT-4o and fine-tuned models keep
+    /// the parameter they were always sent, so a model family the plugin does
+    /// not know yet gets the one every current model accepts.
     nonisolated static func outputTokenParameter(for modelID: String) -> String {
         let lowered = modelID.lowercased()
-        if lowered.hasPrefix("gpt-5")
-            || lowered.hasPrefix("o1")
-            || lowered.hasPrefix("o3")
-            || lowered.hasPrefix("o4") {
-            return "max_completion_tokens"
-        }
-        return "max_tokens"
+        let legacyPrefixes = ["gpt-3.5", "gpt-4", "chatgpt-", "ft:"]
+        return legacyPrefixes.contains(where: { lowered.hasPrefix($0) })
+            ? "max_tokens"
+            : "max_completion_tokens"
+    }
+
+    /// GPT-6 Astra, Luna and Sol, GPT-6.1 Sol and Terra, GPT-6.2 Astra and Sol,
+    /// their snapshots and `-healthcare` variants, and the GPT-6 models that
+    /// follow them. They are reasoning models like GPT-5 and take the same path.
+    nonisolated static func isGPT6Model(_ modelID: String) -> Bool {
+        let lowered = modelID.lowercased()
+        return lowered == "gpt-6" || lowered.hasPrefix("gpt-6-") || lowered.hasPrefix("gpt-6.")
     }
 
     nonisolated static func supportsReasoningEffort(for modelID: String) -> Bool {
@@ -3627,6 +3636,18 @@ final class OpenAIPlugin: NSObject,
         // https://developers.openai.com/api/docs/guides/reasoning.
         let lowered = modelID.lowercased()
         guard !lowered.contains("-chat") else { return [] }
+
+        if isGPT6Model(lowered) {
+            // Checked against the API on 8 December 2026: every GPT-6 model
+            // takes "low" to "max", but only GPT-6 Luna, GPT-6 Sol and GPT-6.1
+            // Terra take "none". GPT-6 Astra, GPT-6.1 Sol and GPT-6.2 reject it
+            // with HTTP 400, so a saved "none" falls back to the default there.
+            let modelsTakingNone = ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra"]
+            let takesNone = modelsTakingNone.contains { lowered == $0 || lowered.hasPrefix($0 + "-") }
+            return takesNone
+                ? [.none, .low, .medium, .high, .xhigh, .max]
+                : [.low, .medium, .high, .xhigh, .max]
+        }
 
         if lowered.hasPrefix("gpt-5.6") {
             return [.none, .low, .medium, .high, .xhigh, .max]
@@ -3736,7 +3757,7 @@ final class OpenAIPlugin: NSObject,
     }
 
     nonisolated static func usesResponsesAPI(for modelID: String) -> Bool {
-        modelID.lowercased().hasPrefix("gpt-5")
+        modelID.lowercased().hasPrefix("gpt-5") || isGPT6Model(modelID)
     }
 
     nonisolated static func supportsCustomTemperature(for modelID: String, reasoningEffort: String?) -> Bool {
@@ -3745,6 +3766,11 @@ final class OpenAIPlugin: NSObject,
 
     nonisolated static func chatCompletionTemperature(for modelID: String, reasoningEffort: String?) -> Double? {
         let lowered = modelID.lowercased()
+        // GPT-6 rejects a temperature unless the reasoning effort is "none",
+        // so these models keep the provider default.
+        if isGPT6Model(lowered) {
+            return nil
+        }
         if lowered.hasPrefix("gpt-5") {
             let supportsTemperatureAtNone = lowered.hasPrefix("gpt-5.1")
                 || lowered.hasPrefix("gpt-5.2")
@@ -4328,7 +4354,7 @@ private struct OpenAISettingsView: View {
 
                     if llmTemperatureMode == .custom,
                        !plugin.supportsCustomTemperature(for: selectedLLMModel) {
-                        Text("Custom temperature is ignored for the selected GPT-5 reasoning configuration.", bundle: bundle)
+                        Text("Custom temperature is ignored for the selected model and reasoning effort.", bundle: bundle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
