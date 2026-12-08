@@ -29,6 +29,11 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         XCTAssertEqual(rewriter.rewrite("anna dot lee at example dot com"), "anna.lee@example.com")
         XCTAssertEqual(rewriter.rewrite("Anna Lee at example dot com"), "anna.lee@example.com")
         XCTAssertEqual(rewriter.rewrite("Lee at example dot com"), "lee@example.com")
+
+        let tagged = SpokenEmailAddressRewriter(addresses: ["anna+work@example.com"])
+        for spoken in ["anna plus work at example dot com", "Anna+Work at example dot com", "Anna work at example dot com"] {
+            XCTAssertEqual(tagged.rewrite(spoken), "anna+work@example.com", spoken)
+        }
     }
 
     func testWritesGermanDictation() {

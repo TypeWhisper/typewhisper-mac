@@ -176,9 +176,10 @@ struct SpokenEmailAddressRewriter {
         case "_":
             return #"(?:\h*_\h*|\h+(?:underscore|unterstrich)\h+|[\h\-]*)"#
         case "+":
-            return #"(?:\h*\+\h*|\h+plus\h+)"#
+            return #"(?:\h*\+\h*|\h+plus\h+|[\h\-]*)"#
         default:
-            return #"\h*"# + NSRegularExpression.escapedPattern(for: String(character)) + #"\h*"#
+            // Only the local part has other separators (`%`); they may go unspoken as well.
+            return #"(?:\h*"# + NSRegularExpression.escapedPattern(for: String(character)) + #"\h*|[\h\-]*)"#
         }
     }
 }
