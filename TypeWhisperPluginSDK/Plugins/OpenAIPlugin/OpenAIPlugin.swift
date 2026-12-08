@@ -3806,8 +3806,9 @@ final class OpenAIPlugin: NSObject,
 
     nonisolated static func chatCompletionTemperature(for modelID: String, reasoningEffort: String?) -> Double? {
         let lowered = modelID.lowercased()
-        // GPT-6 rejects a temperature unless the reasoning effort is "none",
-        // so these models keep the provider default.
+        // GPT-6 models keep the provider default temperature at every effort,
+        // so the plugin never sends one. The API rejects a custom temperature
+        // unless the effort is "none", which most GPT-6 models do not take.
         if isGPT6Model(lowered) {
             return nil
         }
