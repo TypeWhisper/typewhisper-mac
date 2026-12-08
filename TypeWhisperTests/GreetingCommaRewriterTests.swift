@@ -94,6 +94,12 @@ final class GreetingCommaRewriterTests: XCTestCase {
         XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max. Can you help?"), "Hi Max. Can you help?")
         XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max. Mustermann,"), "Hi Max. Mustermann,")
         XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max. Mustermann is out."), "Hi, Max. Mustermann is out.")
+        XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max.  Mustermann,"), "Hi Max.  Mustermann,")
+        XCTAssertEqual(firstNameWithPeriod.rewrite("Hi, Max.  Mustermann is out."), "Hi, Max.  Mustermann is out.")
+        // Other punctuation inside a term does not end it either.
+        let punctuatedName = GreetingCommaRewriter(names: ["p!nk"])
+        XCTAssertEqual(punctuatedName.rewrite("Hi, p!nk!"), "Hi p!nk!")
+        XCTAssertEqual(punctuatedName.rewrite("Hi, P!nk is unavailable."), "Hi, P!nk is unavailable.")
     }
 
     @MainActor
