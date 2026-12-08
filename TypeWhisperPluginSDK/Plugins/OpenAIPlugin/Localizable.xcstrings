@@ -365,30 +365,30 @@
         }
       }
     },
-    "Custom temperature is ignored for the selected GPT-5 reasoning configuration.": {
+    "Custom temperature is ignored for the selected model and reasoning effort.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La temperatura personalizada se ignora con la configuración de razonamiento de GPT-5 seleccionada."
+            "value": "La temperatura personalizada se ignora con el modelo y el esfuerzo de razonamiento seleccionados."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択したGPT-5の推論設定では、カスタム温度は無視されます。"
+            "value": "選択したモデルと思考負荷では、カスタム温度は無視されます。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die benutzerdefinierte Temperatur wird für die gewählte GPT-5-Denkkonfiguration ignoriert."
+            "value": "Die benutzerdefinierte Temperatur wird für das gewählte Modell und den gewählten Denkaufwand ignoriert."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所选的 GPT-5 推理配置不使用自定义温度。"
+            "value": "所选的模型和推理力度不使用自定义温度。"
           }
         }
       }
