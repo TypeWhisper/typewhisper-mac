@@ -78,6 +78,11 @@ final class GreetingCommaRewriterTests: XCTestCase {
         // Contacts import first and last names as separate terms.
         XCTAssertEqual(rewriter.rewrite("Hi, pratik shah, welcome."), "Hi pratik shah, welcome.")
         XCTAssertEqual(GreetingCommaRewriter(names: []).rewrite("Hi, deVries,"), "Hi, deVries,")
+
+        // A period inside a term does not end it.
+        let withTitle = GreetingCommaRewriter(names: ["Dr. med. Müller"])
+        XCTAssertEqual(withTitle.rewrite("Hallo, Dr. med. Müller,"), "Hallo Dr. med. Müller,")
+        XCTAssertEqual(withTitle.rewrite("Hallo, Dr. med. Müller ist krank."), "Hallo, Dr. med. Müller ist krank.")
     }
 
     @MainActor

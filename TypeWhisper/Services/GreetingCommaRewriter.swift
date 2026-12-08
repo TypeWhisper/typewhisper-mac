@@ -15,16 +15,23 @@ import Foundation
 struct GreetingCommaRewriter {
     /// Enabled dictionary terms, lowercased.
     private let knownNames: Set<String>
+    /// Each dictionary term up to and including each of its periods (`dr.` and `dr. med.` for
+    /// `Dr. med. Müller`), so the search goes on past such a period.
+    private let knownNamePeriodPrefixes: Set<String>
     /// The most words an address can have: four, or the longest dictionary term.
     private let maximumAddressWords: Int
 
     init(names: some Sequence<String>) {
         var knownNames = Set<String>()
+        var knownNamePeriodPrefixes = Set<String>()
         var maximumAddressWords = Self.maximumNameWords
         for name in names {
             let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !normalized.isEmpty {
                 knownNames.insert(normalized)
+                for index in normalized.indices where normalized[index] == "." {
+                    knownNamePeriodPrefixes.insert(String(normalized[...index]))
+                }
                 maximumAddressWords = max(
                     maximumAddressWords,
                     normalized.split(whereSeparator: { $0.isWhitespace }).count
@@ -32,6 +39,7 @@ struct GreetingCommaRewriter {
             }
         }
         self.knownNames = knownNames
+        self.knownNamePeriodPrefixes = knownNamePeriodPrefixes
         self.maximumAddressWords = maximumAddressWords
     }
 
@@ -115,9 +123,15 @@ struct GreetingCommaRewriter {
             guard index < rest.endIndex else { return false }
             let character = rest[index]
             // Punctuation that ends the words before it ends the search too. A period of a
-            // title or inside a word (`Dr. Smith`, `Node.js`) does not.
+            // title, inside a word or inside a dictionary term (`Dr. Smith`, `Node.js`,
+            // `Dr. med. Müller`) does not.
             if Self.addressEndPunctuation.contains(character), Self.isAddressEnd(rest, at: index) {
-                return false
+                let wordsWithPeriod = rest[rest.startIndex...index]
+                    .trimmingCharacters(in: .whitespaces)
+                    .lowercased()
+                guard character == ".", knownNamePeriodPrefixes.contains(wordsWithPeriod) else {
+                    return false
+                }
             }
             if character.isWhitespace, index > rest.startIndex,
                !rest[rest.index(before: index)].isWhitespace {
