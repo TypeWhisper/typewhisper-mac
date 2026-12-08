@@ -72191,6 +72191,12 @@
     },
     "calendarMeeting.notification.startAction" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72225,6 +72231,12 @@
     },
     "calendarMeeting.notification.suppressAction" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть для этой встречи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72259,6 +72271,12 @@
     },
     "calendarMeeting.notification.inProgressTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встреча уже началась"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72293,6 +72311,12 @@
     },
     "calendarMeeting.notification.upcomingTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скоро начнётся встреча"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72327,6 +72351,12 @@
     },
     "calendarMeeting.notification.upcomingAutomaticBody" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper начнёт запись, когда вы присоединитесь к встрече."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72361,6 +72391,12 @@
     },
     "calendarMeeting.notification.detectedTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обнаружена встреча — начать запись?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72395,6 +72431,12 @@
     },
     "calendarMeeting.notification.untitledBody" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встреча из календаря"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72429,6 +72471,12 @@
     },
     "calendarMeeting.countdown.cancel" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72463,6 +72511,12 @@
     },
     "calendarMeeting.notification.continueAction" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72497,6 +72551,12 @@
     },
     "calendarMeeting.countdown.keyboardHint" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите Command + точка, чтобы выполнить это действие."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72531,6 +72591,12 @@
     },
     "calendarMeeting.countdown.startDetail" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До начала записи: %d с"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72565,6 +72631,12 @@
     },
     "calendarMeeting.autoStopIndicator.countdown.one" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись остановится через 1 секунду"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72599,6 +72671,12 @@
     },
     "calendarMeeting.autoStopIndicator.countdown.other" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До остановки записи: %lld с"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72633,6 +72711,12 @@
     },
     "calendarMeeting.notification.autoStopBody" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись остановится через 15 секунд."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72667,6 +72751,12 @@
     },
     "calendarMeeting.notification.autoStopTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Похоже, встреча завершилась"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72701,6 +72791,12 @@
     },
     "calendarMeeting.countdown.untitled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встреча из календаря"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72735,6 +72831,12 @@
     },
     "calendarMeeting.settings.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматизация встреч"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72769,6 +72871,12 @@
     },
     "calendarMeeting.settings.detectAdHoc" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обнаруживать звонки без событий календаря"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72803,6 +72911,12 @@
     },
     "calendarMeeting.settings.detectAdHocHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Также обнаруживает активность микрофона в Zoom, Teams и Контур Толк и встречи в браузере, например Google Meet, даже на фоновых вкладках. Доступ к календарю необязателен. Выбранный режим запуска и сервисы применяются и к этим звонкам."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72837,6 +72951,12 @@
     },
     "calendarMeeting.settings.autoStopNotificationsOptional" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без уведомлений действие «Продолжить запись» остаётся доступным в индикаторе записи, который отображается во время обратного отсчёта, даже если обычно скрыт."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72871,6 +72991,12 @@
     },
     "calendarMeeting.settings.adHocAutoStopHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для звонков без события календаря обратный отсчёт начинается через 90 секунд отсутствия звука встречи, чтобы кратковременные паузы не прерывали запись."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72905,6 +73031,12 @@
     },
     "calendarMeeting.detected.titleFormat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звонок %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72939,6 +73071,12 @@
     },
     "calendarMeeting.settings.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получайте напоминания о встречах или автоматически начинайте запись при обнаружении звонка."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72973,6 +73111,12 @@
     },
     "calendarMeeting.settings.configureTranscription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73007,6 +73151,12 @@
     },
     "calendarMeeting.settings.transcriptionHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создаёт расшифровку после окончания записи, запущенной по календарю. Метаданные календаря в любом случае сохраняются локально вместе с записью."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73041,6 +73191,12 @@
     },
     "calendarMeeting.settings.startMode" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим запуска"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73075,6 +73231,12 @@
     },
     "calendarMeeting.mode.off" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73109,6 +73271,12 @@
     },
     "calendarMeeting.mode.reminder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только напоминания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73143,6 +73311,12 @@
     },
     "calendarMeeting.mode.automatic" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматическая запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73177,6 +73351,12 @@
     },
     "calendarMeeting.settings.autoStop" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически останавливать записи, запущенные по календарю"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73211,6 +73391,12 @@
     },
     "calendarMeeting.settings.autoStopHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда встреча предположительно завершена, индикатор записи показывает 15-секундный обратный отсчёт с действием «Продолжить запись». Уведомления macOS необязательны."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73245,6 +73431,12 @@
     },
     "calendarMeeting.settings.calendars" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Календари"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73279,6 +73471,12 @@
     },
     "calendarMeeting.settings.noCalendars" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступных календарей событий."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73313,6 +73511,12 @@
     },
     "calendarMeeting.settings.providers" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервисы встреч"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73347,6 +73551,12 @@
     },
     "calendarMeeting.settings.privacy" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные календаря остаются на этом Mac. TypeWhisper определяет только активность звука встречи или камеры и никогда не считывает содержимое аудио или видео. Названия используются только в локальных уведомлениях, настройках и именах файлов записей."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73381,6 +73591,12 @@
     },
     "calendarMeeting.settings.notificationHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для режима напоминаний необходимы уведомления macOS. Автоматическая запись и обратный отсчёт в приложении работают и без них."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73415,6 +73631,12 @@
     },
     "calendarMeeting.settings.openCalendarSettings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки календаря"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73449,6 +73671,12 @@
     },
     "calendarMeeting.settings.requestCalendarAccess" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросить доступ к календарю"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73483,6 +73711,12 @@
     },
     "calendarMeeting.settings.requestingCalendarAccess" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрашивается доступ к календарю…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73517,6 +73751,12 @@
     },
     "calendarMeeting.settings.openNotificationSettings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки уведомлений"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73551,6 +73791,12 @@
     },
     "calendarMeeting.permission.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить автоматизацию встреч по календарю?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73585,6 +73831,12 @@
     },
     "calendarMeeting.permission.message" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper запросит полный доступ к календарю, чтобы найти поддерживаемые ссылки на встречи в выбранных календарях. Затем будет запрошено разрешение на уведомления для напоминаний."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73619,6 +73871,12 @@
     },
     "calendarMeeting.permission.continue" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73653,6 +73911,12 @@
     },
     "calendarMeeting.permission.calendarGranted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к календарю предоставлен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73687,6 +73951,12 @@
     },
     "calendarMeeting.permission.calendarNotDetermined" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к календарю не запрашивался"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73721,6 +73991,12 @@
     },
     "calendarMeeting.permission.calendarDenied" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ к календарю"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73755,6 +74031,12 @@
     },
     "calendarMeeting.permission.calendarRestricted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к календарю ограничен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73789,6 +74071,12 @@
     },
     "calendarMeeting.permission.calendarRestrictedHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к календарю ограничен macOS или управлением устройством и не может быть изменён здесь."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73823,6 +74111,12 @@
     },
     "calendarMeeting.permission.requestFailedTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось запросить доступ к календарю"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73857,6 +74151,12 @@
     },
     "calendarMeeting.permission.requestFailedMessage" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS не завершила запрос доступа к календарю. Закройте это сообщение и повторите запрос."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73891,6 +74191,12 @@
     },
     "calendarMeeting.permission.notificationsGranted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления разрешены"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73925,6 +74231,12 @@
     },
     "calendarMeeting.permission.notificationsNotDetermined" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешение на уведомления не запрашивалось"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73959,6 +74271,12 @@
     },
     "calendarMeeting.permission.notificationsDenied" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления недоступны"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73993,6 +74311,12 @@
     },
     "calendarMeeting.status.off" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74027,6 +74351,12 @@
     },
     "calendarMeeting.status.permissionRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется разрешение"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74061,6 +74391,12 @@
     },
     "calendarMeeting.status.automatic" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматическая запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74095,6 +74431,12 @@
     },
     "calendarMeeting.status.reminder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только напоминания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74129,6 +74471,12 @@
     },
     "calendarMeeting.preview.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получайте напоминания о запланированной встрече или начинайте запись после того, как TypeWhisper подтвердит ваше участие."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74163,6 +74511,12 @@
     },
     "calendarMeeting.preview.exampleTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Еженедельная встреча команды продукта"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74197,6 +74551,12 @@
     },
     "calendarMeeting.preview.exampleTime" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завтра, 10:00"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74231,6 +74591,12 @@
     },
     "calendarMeeting.preview.privacy" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только локальный доступ к календарю после активации."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74265,6 +74631,12 @@
     },
     "calendarMeeting.preview.upgrade" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74299,6 +74671,12 @@
     },
     "premium.hub.access.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74333,6 +74711,12 @@
     },
     "premium.hub.access.locked" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не открыт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74367,6 +74751,12 @@
     },
     "premium.hub.access.supporter" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supporter активен · Premium не открыт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74401,6 +74791,12 @@
     },
     "premium.hub.access.commercial" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коммерческая лицензия активна"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74435,6 +74831,12 @@
     },
     "premium.hub.access.account" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт Premium активен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74469,6 +74871,12 @@
     },
     "premium.hub.access.both" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коммерческая лицензия и аккаунт Premium активны"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74503,6 +74911,12 @@
     },
     "premium.hub.access.manage" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управлять доступом…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74537,6 +74951,12 @@
     },
     "premium.hub.locked.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возможности Premium, экономящие время"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74571,6 +74991,12 @@
     },
     "premium.hub.locked.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически записывайте запланированные встречи, обучайте приложение на исправлениях и синхронизируйте словарь и сниппеты."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74606,6 +75032,12 @@
     "premium.hub.modulesMissing" : {
       "comment" : "Premium page of builds without the Premium modules. Names no feature.",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Некоторые возможности Premium не включены в эту сборку."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74640,6 +75072,12 @@
     },
     "premium.hub.unlock" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74674,6 +75112,12 @@
     },
     "premium.hub.supporter.note" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш статус Supporter активен. Для функций Premium требуется отдельный доступ Premium."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74708,6 +75152,12 @@
     },
     "premium.hub.active.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши функции Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74742,6 +75192,12 @@
     },
     "premium.hub.active.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просматривайте текущее состояние и открывайте только нужные настройки."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74776,6 +75232,12 @@
     },
     "premium.hub.calendar.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматизация встреч"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74810,6 +75272,12 @@
     },
     "premium.hub.calendar.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминает о запланированной встрече или автоматически начинает запись при подключении."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74844,6 +75312,12 @@
     },
     "premium.hub.calendar.providersPreview" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom · Teams · Meet · FaceTime · Talk"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74878,6 +75352,12 @@
     },
     "premium.hub.calendar.accessGranted" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к календарю предоставлен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74912,6 +75392,12 @@
     },
     "premium.hub.calendar.accessNotRequested" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к календарю ещё не запрашивался"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74946,6 +75432,12 @@
     },
     "premium.hub.calendar.accessNeeded" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ к календарю"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74980,6 +75472,12 @@
     },
     "premium.hub.calendar.selectionFormat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Календари: %1$lld · Сервисы: %2$lld"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75014,6 +75512,12 @@
     },
     "premium.hub.learning.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение на исправлениях"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75048,6 +75552,12 @@
     },
     "premium.hub.learning.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запоминает однозначные правки после вставки и улучшает будущие результаты."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75082,6 +75592,12 @@
     },
     "premium.hub.learning.preview" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучается только на однозначных исправлениях"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75116,6 +75632,12 @@
     },
     "premium.hub.sync.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация словаря и сниппетов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75150,6 +75672,12 @@
     },
     "premium.hub.sync.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обеспечивает доступ к личным терминам и текстовым сниппетам на всех устройствах."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75184,6 +75712,12 @@
     },
     "premium.hub.sync.preview" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Словарь · Сниппеты · Ваша облачная папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75218,6 +75752,12 @@
     },
     "premium.hub.sync.notConfigured" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не настроено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75252,6 +75792,12 @@
     },
     "premium.hub.sync.neverSynced" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация ещё не выполнялась"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75286,6 +75832,12 @@
     },
     "premium.hub.sync.lastSyncFormat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя синхронизация: %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75320,6 +75872,12 @@
     },
     "premium.hub.status.off" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75354,6 +75912,12 @@
     },
     "premium.hub.status.on" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75388,6 +75952,12 @@
     },
     "premium.hub.status.remindersOnly" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только напоминания"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75422,6 +75992,12 @@
     },
     "premium.hub.status.automaticRecording" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматическая запись"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75456,6 +76032,12 @@
     },
     "premium.hub.status.actionRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется действие"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75490,6 +76072,12 @@
     },
     "premium.hub.status.signInRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется вход"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75524,6 +76112,12 @@
     },
     "premium.hub.status.commercialRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется коммерческая лицензия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75558,6 +76152,12 @@
     },
     "premium.hub.status.accountRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется аккаунт Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75592,6 +76192,12 @@
     },
     "premium.hub.status.linkPurchase" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Привязать покупку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75626,6 +76232,12 @@
     },
     "premium.hub.status.premium" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75660,6 +76272,12 @@
     },
     "premium.hub.status.premiumRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75694,6 +76312,12 @@
     },
     "premium.hub.settings" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75728,6 +76352,12 @@
     },
     "premium.common.cancel" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75762,6 +76392,12 @@
     },
     "premium.window.access.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75796,6 +76432,12 @@
     },
     "premium.window.access.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управляйте лицензией и аккаунтом Premium для нескольких устройств."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75830,6 +76472,12 @@
     },
     "premium.window.access.currentAccess" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущий доступ"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75864,6 +76512,12 @@
     },
     "premium.window.access.manageLicense" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управлять лицензией…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75898,6 +76552,12 @@
     },
     "premium.window.access.linkDescription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша коммерческая лицензия активна на этом Mac, но ещё не привязана к этому аккаунту. Привяжите её для синхронизации между устройствами."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75932,6 +76592,12 @@
     },
     "premium.window.access.linkLicense" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Привязать коммерческую лицензию"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75966,6 +76632,12 @@
     },
     "premium.window.access.linkFailed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось привязать коммерческую лицензию к этому аккаунту Premium."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76000,6 +76672,12 @@
     },
     "premium.window.access.signedInDescription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш аккаунт Apple обеспечивает доступ к привязанному Premium на Mac и iPhone."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76034,6 +76712,12 @@
     },
     "premium.window.access.signInDescription" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войдите, чтобы привязать доступ Premium и использовать облачную синхронизацию между устройствами."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76068,6 +76752,12 @@
     },
     "premium.window.access.privacy" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизируемое содержимое остаётся в выбранном облачном хранилище и не проходит через сервис аккаунтов TypeWhisper."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76102,6 +76792,12 @@
     },
     "premium.window.access.accountTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт Premium для нескольких устройств"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76136,6 +76832,12 @@
     },
     "premium.window.access.accountActive" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium активен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76170,6 +76872,12 @@
     },
     "premium.window.access.signOut" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выйти"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76204,6 +76912,12 @@
     },
     "premium.window.access.deleteAccount" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить аккаунт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76238,6 +76952,12 @@
     },
     "premium.window.access.deleteConfirmationTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить аккаунт TypeWhisper?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76272,6 +76992,12 @@
     },
     "premium.window.access.deleteConfirmationMessage" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт и привязка прав доступа будут удалены. Локальные записи и личные облачные файлы не удаляются."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76306,6 +77032,12 @@
     },
     "premium.window.calendar.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматизация встреч"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76340,6 +77072,12 @@
     },
     "premium.window.calendar.locked" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для автоматизации встреч требуется коммерческая лицензия или активный аккаунт Premium."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76374,6 +77112,12 @@
     },
     "premium.window.learning.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение на исправлениях"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76408,6 +77152,12 @@
     },
     "premium.window.learning.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper запоминает только однозначные правки и пропускает сомнительные изменения."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76442,6 +77192,12 @@
     },
     "premium.window.learning.help" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После непосредственной вставки TypeWhisper проверяет только наличие однозначного исправления."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76476,6 +77232,12 @@
     },
     "premium.window.learning.lastActivity" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя активность"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76510,6 +77272,12 @@
     },
     "premium.window.learning.examplesHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изученные закономерности помогают TypeWhisper при будущих вставках."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76544,6 +77312,12 @@
     },
     "premium.window.learning.locked" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для обучения на исправлениях требуется активная коммерческая лицензия."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76578,6 +77352,12 @@
     },
     "premium.window.learning.toggle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучаться на правках после вставки"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76612,6 +77392,12 @@
     },
     "premium.window.learning.repeatCount.label" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранять исправление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76646,6 +77432,12 @@
     },
     "premium.window.learning.repeatCount.immediately" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сразу"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76680,6 +77472,12 @@
     },
     "premium.window.learning.repeatCount.afterFormat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После повторений: %lld"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76714,6 +77512,12 @@
     },
     "premium.window.learning.repeatCount.help" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При большем значении исправление сохраняется в словарь только после указанного числа одинаковых правок за 30 дней. Разовые изменения игнорируются."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76748,6 +77552,12 @@
     },
     "premium.window.learning.noActivity" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попыток обучения ещё не было"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76782,6 +77592,12 @@
     },
     "premium.window.learning.examplesTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Примеры исправлений"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76816,6 +77632,12 @@
     },
     "premium.window.learning.correctionsLearnedFormat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изучено исправлений: %d"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76850,6 +77672,12 @@
     },
     "premium.window.learning.outcome.learned" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправление изучено"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76884,6 +77712,12 @@
     },
     "premium.window.learning.outcome.unsupportedTextObservation" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось отслеживать текст"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76918,6 +77752,12 @@
     },
     "premium.window.learning.outcome.noEdit" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правки не обнаружены"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76952,6 +77792,12 @@
     },
     "premium.window.learning.outcome.ambiguousEdit" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неоднозначная правка пропущена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -76986,6 +77832,12 @@
     },
     "premium.window.learning.outcome.noCommitBeforeTimeout" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сигнал завершения не обнаружен"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77020,6 +77872,12 @@
     },
     "premium.window.learning.outcome.duplicateCorrection" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправление уже существует"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77054,6 +77912,12 @@
     },
     "premium.window.learning.outcome.awaitingRepeat" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправление отмечено и будет сохранено при повторении"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77088,6 +77952,12 @@
     },
     "premium.window.learning.outcome.cancelled" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытка обучения отменена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77122,6 +77992,12 @@
     },
     "premium.window.learning.outcome.failed" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить исправление"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77156,6 +78032,12 @@
     },
     "premium.window.learning.signal.return" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77190,6 +78072,12 @@
     },
     "premium.window.learning.signal.enter" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77224,6 +78112,12 @@
     },
     "premium.window.learning.signal.tab" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77258,6 +78152,12 @@
     },
     "premium.window.learning.signal.focusChanged" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фокус изменён"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77292,6 +78192,12 @@
     },
     "premium.window.learning.signal.appChanged" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение изменилось"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77326,6 +78232,12 @@
     },
     "premium.window.sync.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация словаря и сниппетов"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77360,6 +78272,12 @@
     },
     "premium.window.sync.description" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизируйте личные термины и текстовые сниппеты через собственное облачное хранилище."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77394,6 +78312,12 @@
     },
     "premium.window.sync.modeTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77428,6 +78352,12 @@
     },
     "premium.window.sync.modeHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите автоматическую синхронизацию iCloud или собственную синхронизируемую папку."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77462,6 +78392,12 @@
     },
     "premium.window.sync.statusTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущее состояние"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77496,6 +78432,12 @@
     },
     "premium.window.sync.actionsTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77530,6 +78472,12 @@
     },
     "premium.window.sync.deleteTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить синхронизированные данные"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77564,6 +78512,12 @@
     },
     "premium.window.sync.deleteHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удаляет личную папку синхронизации, сохраняя локальный словарь и сниппеты."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77598,6 +78552,12 @@
     },
     "premium.window.sync.locked" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для облачной синхронизации требуется вход в активный аккаунт Premium."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77632,6 +78592,12 @@
     },
     "premium.window.sync.linkRequired" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Привяжите активную на этом Mac коммерческую лицензию к аккаунту, в который выполнен вход, чтобы включить облачную синхронизацию."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77666,6 +78632,12 @@
     },
     "premium.window.sync.mode.off" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77700,6 +78672,12 @@
     },
     "premium.window.sync.mode.automaticICloud" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматическая синхронизация iCloud"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77734,6 +78712,12 @@
     },
     "premium.window.sync.mode.cloudFolder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Облачная папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77768,6 +78752,12 @@
     },
     "premium.window.sync.privateICloudContainer" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Личный контейнер iCloud TypeWhisper"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77802,6 +78792,12 @@
     },
     "premium.window.sync.noFolderSelected" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка не выбрана"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77836,6 +78832,12 @@
     },
     "premium.window.sync.syncOff" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация выключена"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77870,6 +78872,12 @@
     },
     "premium.window.sync.modePicker" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77904,6 +78912,12 @@
     },
     "premium.window.sync.provider" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервис"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77938,6 +78952,12 @@
     },
     "premium.window.sync.folder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77972,6 +78992,12 @@
     },
     "premium.window.sync.lastSync" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя синхронизация"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78006,6 +79032,12 @@
     },
     "premium.window.sync.pending" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78040,6 +79072,12 @@
     },
     "premium.window.sync.devices" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройства"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78074,6 +79112,12 @@
     },
     "premium.window.sync.chooseFolder" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать папку"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78108,6 +79152,12 @@
     },
     "premium.window.sync.syncing" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация…"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78142,6 +79192,12 @@
     },
     "premium.window.sync.syncNow" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать сейчас"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78176,6 +79232,12 @@
     },
     "premium.window.sync.clear" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78210,6 +79272,12 @@
     },
     "premium.window.sync.deleteData" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить данные синхронизации"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78244,6 +79312,12 @@
     },
     "premium.window.sync.deleteConfirmationTitle" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить личную папку синхронизации TypeWhisper?"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78278,6 +79352,12 @@
     },
     "premium.window.sync.deleteConfirmationAction" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить папку синхронизации"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78312,6 +79392,12 @@
     },
     "premium.window.sync.deleteConfirmationMessage" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Облачные операции удаляются, но локальные записи словаря и сниппеты остаются на этом Mac."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78346,6 +79432,12 @@
     },
     "premium.window.sync.never" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никогда"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78380,6 +79472,12 @@
     },
     "premium.window.locked.title" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется доступ Premium"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78414,6 +79512,12 @@
     },
     "calendarMeeting.settings.recordingStart" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начало записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78448,6 +79552,12 @@
     },
     "calendarMeeting.settings.showIndicator" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать обратный отсчёт и индикатор записи встреч"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78482,6 +79592,12 @@
     },
     "calendarMeeting.settings.showIndicatorHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При отключении запись начинается и останавливается после тех же интервалов, но без отображения на экране, поэтому нельзя отменить начало или продолжить запись. Индикатор диктовки имеет отдельную настройку, а macOS по-прежнему показывает использование микрофона."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78516,6 +79632,12 @@
     },
     "calendarMeeting.settings.startModeHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите напоминание с возможностью начать запись или автоматическую запись с отменяемым обратным отсчётом."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78550,6 +79672,12 @@
     },
     "calendarMeeting.settings.permissions" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешения"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78584,6 +79712,12 @@
     },
     "calendarMeeting.settings.calendarsHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учитываются только встречи из выбранных календарей."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78618,6 +79752,12 @@
     },
     "calendarMeeting.settings.confirmSoloEvents" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спрашивать перед записью событий без других участников"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78652,6 +79792,12 @@
     },
     "calendarMeeting.settings.confirmSoloEventsHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применяется к событиям, на которые никто больше не приглашён, например личным встречам со ссылкой на звонок. TypeWhisper напомнит о событии и начнёт запись только после подтверждения."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78686,6 +79832,12 @@
     },
     "calendarMeeting.settings.providersHelp" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите приложения для встреч, которые TypeWhisper может распознавать по событиям календаря."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78720,6 +79872,12 @@
     },
     "calendarMeeting.settings.stopping" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановка записи"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78753,33 +79911,189 @@
       }
     },
     "%lld Entries Selected" : {"localizations":{"de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Eintrag ausgewählt"}},"other":{"stringUnit":{"state":"translated","value":"%lld Einträge ausgewählt"}}}}},"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Entry Selected"}},"other":{"stringUnit":{"state":"translated","value":"%lld Entries Selected"}}}}},"es":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld entrada seleccionada"}},"many":{"stringUnit":{"state":"translated","value":"%lld entradas seleccionadas"}},"other":{"stringUnit":{"state":"translated","value":"%lld entradas seleccionadas"}}}}},"ja":{"stringUnit":{"state":"translated","value":"%lld件を選択"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已选择 %lld 个条目"}}}},
-    "All History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Gesamter Verlauf"}},"es":{"stringUnit":{"state":"translated","value":"Todo el historial"}},"ja":{"stringUnit":{"state":"translated","value":"すべての履歴"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所有历史记录"}}}},
-    "App Name" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"App-Name"}},"es":{"stringUnit":{"state":"translated","value":"Nombre de la app"}},"ja":{"stringUnit":{"state":"translated","value":"アプリ名"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用名称"}}}},
-    "Apple Watch" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Apple Watch"}},"es":{"stringUnit":{"state":"translated","value":"Apple Watch"}},"ja":{"stringUnit":{"state":"translated","value":"Apple Watch"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Apple Watch"}}}},
-    "Audio available" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Audio verfügbar"}},"es":{"stringUnit":{"state":"translated","value":"Audio disponible"}},"ja":{"stringUnit":{"state":"translated","value":"音声あり"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"有音频"}}}},
-    "Audio download failed" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Audio-Download fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Error al descargar el audio"}},"ja":{"stringUnit":{"state":"translated","value":"音声のダウンロードに失敗しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"音频下载失败"}}}},
-    "Audio is available in iCloud." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Audio ist in iCloud verfügbar."}},"es":{"stringUnit":{"state":"translated","value":"El audio está disponible en iCloud."}},"ja":{"stringUnit":{"state":"translated","value":"音声はiCloudで利用できます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"音频可从 iCloud 获取。"}}}},
-    "Changes" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Änderungen"}},"es":{"stringUnit":{"state":"translated","value":"Cambios"}},"ja":{"stringUnit":{"state":"translated","value":"変更"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"更改"}}}},
-    "Changes Unavailable" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Änderungen nicht verfügbar"}},"es":{"stringUnit":{"state":"translated","value":"Cambios no disponibles"}},"ja":{"stringUnit":{"state":"translated","value":"変更を表示できません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法显示更改"}}}},
-    "Choose an entry to read its text, audio, and details." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Wähle einen Eintrag aus, um Text, Audio und Details anzuzeigen."}},"es":{"stringUnit":{"state":"translated","value":"Elige una entrada para leer su texto, escuchar su audio y ver sus detalles."}},"ja":{"stringUnit":{"state":"translated","value":"テキスト、音声、詳細を表示する項目を選択してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择一个条目以查看文本、音频和详细信息。"}}}},
-    "Copy, export, complete, reopen, or delete the selected entries." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Ausgewählte Einträge kopieren, exportieren, abschließen, erneut öffnen oder löschen."}},"es":{"stringUnit":{"state":"translated","value":"Copia, exporta, completa, vuelve a abrir o elimina las entradas seleccionadas."}},"ja":{"stringUnit":{"state":"translated","value":"選択した項目をコピー、書き出し、完了、再開、削除できます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"可以复制、导出、完成、重新打开或删除所选条目。"}}}},
-    "Corrections added to the dictionary" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Korrekturen zum Wörterbuch hinzugefügt"}},"es":{"stringUnit":{"state":"translated","value":"Correcciones agregadas al diccionario"}},"ja":{"stringUnit":{"state":"translated","value":"修正を辞書に追加しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已将更正添加到词典"}}}},
+    "All History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вся история"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Gesamter Verlauf"}},"es":{"stringUnit":{"state":"translated","value":"Todo el historial"}},"ja":{"stringUnit":{"state":"translated","value":"すべての履歴"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"所有历史记录"}}}},
+    "App Name" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название приложения"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"App-Name"}},"es":{"stringUnit":{"state":"translated","value":"Nombre de la app"}},"ja":{"stringUnit":{"state":"translated","value":"アプリ名"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"应用名称"}}}},
+    "Apple Watch" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Apple Watch"}},"es":{"stringUnit":{"state":"translated","value":"Apple Watch"}},"ja":{"stringUnit":{"state":"translated","value":"Apple Watch"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Apple Watch"}}}},
+    "Audio available" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аудио доступно"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Audio verfügbar"}},"es":{"stringUnit":{"state":"translated","value":"Audio disponible"}},"ja":{"stringUnit":{"state":"translated","value":"音声あり"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"有音频"}}}},
+    "Audio download failed" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить аудио"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Audio-Download fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Error al descargar el audio"}},"ja":{"stringUnit":{"state":"translated","value":"音声のダウンロードに失敗しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"音频下载失败"}}}},
+    "Audio is available in iCloud." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аудио доступно в iCloud."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Audio ist in iCloud verfügbar."}},"es":{"stringUnit":{"state":"translated","value":"El audio está disponible en iCloud."}},"ja":{"stringUnit":{"state":"translated","value":"音声はiCloudで利用できます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"音频可从 iCloud 获取。"}}}},
+    "Changes" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Änderungen"}},"es":{"stringUnit":{"state":"translated","value":"Cambios"}},"ja":{"stringUnit":{"state":"translated","value":"変更"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"更改"}}}},
+    "Changes Unavailable" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения недоступны"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Änderungen nicht verfügbar"}},"es":{"stringUnit":{"state":"translated","value":"Cambios no disponibles"}},"ja":{"stringUnit":{"state":"translated","value":"変更を表示できません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法显示更改"}}}},
+    "Choose an entry to read its text, audio, and details." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите запись, чтобы просмотреть текст и сведения или прослушать аудио."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Wähle einen Eintrag aus, um Text, Audio und Details anzuzeigen."}},"es":{"stringUnit":{"state":"translated","value":"Elige una entrada para leer su texto, escuchar su audio y ver sus detalles."}},"ja":{"stringUnit":{"state":"translated","value":"テキスト、音声、詳細を表示する項目を選択してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择一个条目以查看文本、音频和详细信息。"}}}},
+    "Copy, export, complete, reopen, or delete the selected entries." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копируйте, экспортируйте, завершайте, открывайте повторно или удаляйте выбранные записи."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Ausgewählte Einträge kopieren, exportieren, abschließen, erneut öffnen oder löschen."}},"es":{"stringUnit":{"state":"translated","value":"Copia, exporta, completa, vuelve a abrir o elimina las entradas seleccionadas."}},"ja":{"stringUnit":{"state":"translated","value":"選択した項目をコピー、書き出し、完了、再開、削除できます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"可以复制、导出、完成、重新打开或删除所选条目。"}}}},
+    "Corrections added to the dictionary" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исправления добавлены в словарь"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Korrekturen zum Wörterbuch hinzugefügt"}},"es":{"stringUnit":{"state":"translated","value":"Correcciones agregadas al diccionario"}},"ja":{"stringUnit":{"state":"translated","value":"修正を辞書に追加しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已将更正添加到词典"}}}},
     "Delete %lld Entries?" : {"localizations":{"de":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld Eintrag löschen?"}},"other":{"stringUnit":{"state":"translated","value":"%lld Einträge löschen?"}}}}},"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"Delete %lld Entry?"}},"other":{"stringUnit":{"state":"translated","value":"Delete %lld Entries?"}}}}},"es":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entrada?"}},"many":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entradas?"}},"other":{"stringUnit":{"state":"translated","value":"¿Eliminar %lld entradas?"}}}}},"ja":{"stringUnit":{"state":"translated","value":"%lld件の項目を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除 %lld 个条目？"}}}},
-    "Delete All History?" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Gesamten Verlauf löschen?"}},"es":{"stringUnit":{"state":"translated","value":"¿Eliminar todo el historial?"}},"ja":{"stringUnit":{"state":"translated","value":"すべての履歴を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除所有历史记录？"}}}},
-    "Delete Entry?" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Eintrag löschen?"}},"es":{"stringUnit":{"state":"translated","value":"¿Eliminar la entrada?"}},"ja":{"stringUnit":{"state":"translated","value":"項目を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除条目？"}}}},
-    "Delete History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf löschen"}},"es":{"stringUnit":{"state":"translated","value":"Eliminar historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を削除"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除历史记录"}}}},
-    "Download Audio" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Audio laden"}},"es":{"stringUnit":{"state":"translated","value":"Descargar audio"}},"ja":{"stringUnit":{"state":"translated","value":"音声をダウンロード"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"下载音频"}}}},
-    "Downloading and verifying audio…" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Audio wird geladen und überprüft …"}},"es":{"stringUnit":{"state":"translated","value":"Descargando y verificando el audio…"}},"ja":{"stringUnit":{"state":"translated","value":"音声をダウンロードして検証中…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在下载并验证音频…"}}}},
-    "Duration" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dauer"}},"es":{"stringUnit":{"state":"translated","value":"Duración"}},"ja":{"stringUnit":{"state":"translated","value":"長さ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"时长"}}}},
-    "Empty transcription" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Leere Transkription"}},"es":{"stringUnit":{"state":"translated","value":"Transcripción vacía"}},"ja":{"stringUnit":{"state":"translated","value":"空の文字起こし"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"空转录"}}}},
-    "Enable History Sync" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlaufssync aktivieren"}},"es":{"stringUnit":{"state":"translated","value":"Activar la sincronización del historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴同期を有効にする"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启用历史记录同步"}}}},
-    "Enable Premium Sync first, then choose whether this Mac participates in History and Inbox sync." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Aktiviere zuerst Premium Sync und lege dann fest, ob dieser Mac Verlauf und Posteingang synchronisiert."}},"es":{"stringUnit":{"state":"translated","value":"Activa primero la sincronización Premium y luego elige si este Mac participa en la sincronización del historial y la bandeja de entrada."}},"ja":{"stringUnit":{"state":"translated","value":"まずPremium同期を有効にしてから、このMacで履歴と受信箱を同期するか選択してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请先启用 Premium 同步，然后选择此 Mac 是否参与历史记录和收件箱同步。"}}}},
-    "Enable Sync" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Sync aktivieren"}},"es":{"stringUnit":{"state":"translated","value":"Activar sincronización"}},"ja":{"stringUnit":{"state":"translated","value":"同期を有効にする"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启用同步"}}}},
-    "Existing transcription text and metadata will be added to your private sync folder. Audio is synchronized only for new entries created after you enable this feature." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Vorhandene Transkriptionstexte und Metadaten werden deinem privaten Sync-Ordner hinzugefügt. Audio wird nur für neue Einträge synchronisiert, die nach der Aktivierung erstellt werden."}},"es":{"stringUnit":{"state":"translated","value":"El texto y los metadatos de las transcripciones existentes se agregarán a tu carpeta privada de sincronización. El audio solo se sincroniza para las entradas nuevas creadas después de activar esta función."}},"ja":{"stringUnit":{"state":"translated","value":"既存の文字起こしテキストとメタデータがプライベート同期フォルダに追加されます。音声は、この機能を有効にした後に作成された新しい項目だけ同期されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"现有转录文本和元数据将添加到你的私人同步文件夹。仅同步启用此功能后创建的新条目的音频。"}}}},
-    "Export as…" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Exportieren als …"}},"es":{"stringUnit":{"state":"translated","value":"Exportar como…"}},"ja":{"stringUnit":{"state":"translated","value":"書き出す…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导出为…"}}}},
-    "Filter" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Filter"}},"es":{"stringUnit":{"state":"translated","value":"Filtrar"}},"ja":{"stringUnit":{"state":"translated","value":"フィルタ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"筛选"}}}},
-    "Filter History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf filtern"}},"es":{"stringUnit":{"state":"translated","value":"Filtrar historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を絞り込む"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"筛选历史记录"}}}},
-    "Final" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Final"}},"es":{"stringUnit":{"state":"translated","value":"Final"}},"ja":{"stringUnit":{"state":"translated","value":"最終版"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最终版本"}}}},
+    "Delete All History?" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить всю историю?"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Gesamten Verlauf löschen?"}},"es":{"stringUnit":{"state":"translated","value":"¿Eliminar todo el historial?"}},"ja":{"stringUnit":{"state":"translated","value":"すべての履歴を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除所有历史记录？"}}}},
+    "Delete Entry?" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить запись?"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Eintrag löschen?"}},"es":{"stringUnit":{"state":"translated","value":"¿Eliminar la entrada?"}},"ja":{"stringUnit":{"state":"translated","value":"項目を削除しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除条目？"}}}},
+    "Delete History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить историю"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf löschen"}},"es":{"stringUnit":{"state":"translated","value":"Eliminar historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を削除"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"删除历史记录"}}}},
+    "Download Audio" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузить аудио"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Audio laden"}},"es":{"stringUnit":{"state":"translated","value":"Descargar audio"}},"ja":{"stringUnit":{"state":"translated","value":"音声をダウンロード"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"下载音频"}}}},
+    "Downloading and verifying audio…" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка и проверка аудио…"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Audio wird geladen und überprüft …"}},"es":{"stringUnit":{"state":"translated","value":"Descargando y verificando el audio…"}},"ja":{"stringUnit":{"state":"translated","value":"音声をダウンロードして検証中…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在下载并验证音频…"}}}},
+    "Duration" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длительность"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dauer"}},"es":{"stringUnit":{"state":"translated","value":"Duración"}},"ja":{"stringUnit":{"state":"translated","value":"長さ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"时长"}}}},
+    "Empty transcription" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пустая расшифровка"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Leere Transkription"}},"es":{"stringUnit":{"state":"translated","value":"Transcripción vacía"}},"ja":{"stringUnit":{"state":"translated","value":"空の文字起こし"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"空转录"}}}},
+    "Enable History Sync" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить синхронизацию истории"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlaufssync aktivieren"}},"es":{"stringUnit":{"state":"translated","value":"Activar la sincronización del historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴同期を有効にする"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启用历史记录同步"}}}},
+    "Enable Premium Sync first, then choose whether this Mac participates in History and Inbox sync." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала включите синхронизацию Premium, затем выберите, будет ли этот Mac участвовать в синхронизации истории и входящих."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Aktiviere zuerst Premium Sync und lege dann fest, ob dieser Mac Verlauf und Posteingang synchronisiert."}},"es":{"stringUnit":{"state":"translated","value":"Activa primero la sincronización Premium y luego elige si este Mac participa en la sincronización del historial y la bandeja de entrada."}},"ja":{"stringUnit":{"state":"translated","value":"まずPremium同期を有効にしてから、このMacで履歴と受信箱を同期するか選択してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请先启用 Premium 同步，然后选择此 Mac 是否参与历史记录和收件箱同步。"}}}},
+    "Enable Sync" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить синхронизацию"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Sync aktivieren"}},"es":{"stringUnit":{"state":"translated","value":"Activar sincronización"}},"ja":{"stringUnit":{"state":"translated","value":"同期を有効にする"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启用同步"}}}},
+    "Existing transcription text and metadata will be added to your private sync folder. Audio is synchronized only for new entries created after you enable this feature." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст и метаданные существующих расшифровок будут добавлены в личную папку синхронизации. Аудио синхронизируется только для новых записей, созданных после включения функции."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Vorhandene Transkriptionstexte und Metadaten werden deinem privaten Sync-Ordner hinzugefügt. Audio wird nur für neue Einträge synchronisiert, die nach der Aktivierung erstellt werden."}},"es":{"stringUnit":{"state":"translated","value":"El texto y los metadatos de las transcripciones existentes se agregarán a tu carpeta privada de sincronización. El audio solo se sincroniza para las entradas nuevas creadas después de activar esta función."}},"ja":{"stringUnit":{"state":"translated","value":"既存の文字起こしテキストとメタデータがプライベート同期フォルダに追加されます。音声は、この機能を有効にした後に作成された新しい項目だけ同期されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"现有转录文本和元数据将添加到你的私人同步文件夹。仅同步启用此功能后创建的新条目的音频。"}}}},
+    "Export as…" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать как…"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Exportieren als …"}},"es":{"stringUnit":{"state":"translated","value":"Exportar como…"}},"ja":{"stringUnit":{"state":"translated","value":"書き出す…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导出为…"}}}},
+    "Filter" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Filter"}},"es":{"stringUnit":{"state":"translated","value":"Filtrar"}},"ja":{"stringUnit":{"state":"translated","value":"フィルタ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"筛选"}}}},
+    "Filter History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтровать историю"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf filtern"}},"es":{"stringUnit":{"state":"translated","value":"Filtrar historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を絞り込む"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"筛选历史记录"}}}},
+    "Final" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Итоговый текст"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Final"}},"es":{"stringUnit":{"state":"translated","value":"Final"}},"ja":{"stringUnit":{"state":"translated","value":"最終版"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最终版本"}}}},
     "History & Sync" : {"localizations":{
         "ru" : {
           "stringUnit" : {
@@ -78787,25 +80101,139 @@
             "value" : "История и синхронизация"
           }
         },"de":{"stringUnit":{"state":"translated","value":"Verlauf & Sync"}},"es":{"stringUnit":{"state":"translated","value":"Historial y sincronización"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と同期"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"历史记录与同步"}}}},
-    "History Workspace" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlaufsarbeitsbereich"}},"es":{"stringUnit":{"state":"translated","value":"Espacio de trabajo del historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴ワークスペース"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"历史记录工作区"}}}},
-    "History sync is optional on each device. Audio stays inside your selected private sync storage and downloads only when requested." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Der Verlaufssync ist auf jedem Gerät optional. Audio bleibt im ausgewählten privaten Sync-Speicher und wird nur bei Bedarf geladen."}},"es":{"stringUnit":{"state":"translated","value":"La sincronización del historial es opcional en cada dispositivo. El audio permanece en el almacenamiento privado de sincronización que elegiste y solo se descarga cuando lo solicitas."}},"ja":{"stringUnit":{"state":"translated","value":"履歴同期はデバイスごとに任意です。音声は選択したプライベート同期ストレージ内に保存され、必要なときだけダウンロードされます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每台设备都可单独选择是否同步历史记录。音频保留在所选的私人同步存储中，仅在需要时下载。"}}}},
-    "Imported Files" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Importierte Dateien"}},"es":{"stringUnit":{"state":"translated","value":"Archivos importados"}},"ja":{"stringUnit":{"state":"translated","value":"読み込んだファイル"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导入的文件"}}}},
-    "Importing…" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Wird importiert …"}},"es":{"stringUnit":{"state":"translated","value":"Importando…"}},"ja":{"stringUnit":{"state":"translated","value":"読み込み中…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在导入…"}}}},
-    "Inbox" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Posteingang"}},"es":{"stringUnit":{"state":"translated","value":"Bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"受信箱"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"收件箱"}}}},
-    "Inbox is Empty" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Posteingang ist leer"}},"es":{"stringUnit":{"state":"translated","value":"La bandeja de entrada está vacía"}},"ja":{"stringUnit":{"state":"translated","value":"受信箱は空です"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"收件箱为空"}}}},
-    "iOS Keyboard" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"iOS-Tastatur"}},"es":{"stringUnit":{"state":"translated","value":"Teclado de iOS"}},"ja":{"stringUnit":{"state":"translated","value":"iOSキーボード"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iOS 键盘"}}}},
-    "Library" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Mediathek"}},"es":{"stringUnit":{"state":"translated","value":"Biblioteca"}},"ja":{"stringUnit":{"state":"translated","value":"ライブラリ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"资料库"}}}},
-    "Local History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Lokaler Verlauf"}},"es":{"stringUnit":{"state":"translated","value":"Historial local"}},"ja":{"stringUnit":{"state":"translated","value":"ローカル履歴"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"本地历史记录"}}}},
-    "Mark Complete" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Als erledigt markieren"}},"es":{"stringUnit":{"state":"translated","value":"Marcar como completado"}},"ja":{"stringUnit":{"state":"translated","value":"完了にする"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"标记为已完成"}}}},
-    "New captures that need attention will appear here." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Neue Aufnahmen, die deine Aufmerksamkeit benötigen, erscheinen hier."}},"es":{"stringUnit":{"state":"translated","value":"Las capturas nuevas que requieran tu atención aparecerán aquí."}},"ja":{"stringUnit":{"state":"translated","value":"確認が必要な新しいキャプチャがここに表示されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"需要处理的新捕获内容会显示在这里。"}}}},
-    "Newest First" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Neueste zuerst"}},"es":{"stringUnit":{"state":"translated","value":"Más recientes primero"}},"ja":{"stringUnit":{"state":"translated","value":"新しい順"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最新优先"}}}},
-    "No History Yet" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Noch kein Verlauf"}},"es":{"stringUnit":{"state":"translated","value":"Todavía no hay historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴はまだありません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"尚无历史记录"}}}},
-    "No Results" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Keine Ergebnisse"}},"es":{"stringUnit":{"state":"translated","value":"No hay resultados"}},"ja":{"stringUnit":{"state":"translated","value":"結果なし"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无结果"}}}},
-    "No history entries match the current search and filters." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Keine Verlaufseinträge entsprechen der aktuellen Suche und den Filtern."}},"es":{"stringUnit":{"state":"translated","value":"Ninguna entrada del historial coincide con la búsqueda y los filtros actuales."}},"ja":{"stringUnit":{"state":"translated","value":"現在の検索条件とフィルタに一致する履歴項目はありません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有历史记录符合当前搜索和筛选条件。"}}}},
-    "Oldest First" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Älteste zuerst"}},"es":{"stringUnit":{"state":"translated","value":"Más antiguas primero"}},"ja":{"stringUnit":{"state":"translated","value":"古い順"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最早优先"}}}},
-    "Open History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf öffnen"}},"es":{"stringUnit":{"state":"translated","value":"Abrir historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を開く"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"打开历史记录"}}}},
-    "Open in Inbox" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Im Posteingang öffnen"}},"es":{"stringUnit":{"state":"translated","value":"Abrir en la bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"受信箱で開く"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"在收件箱中打开"}}}},
-    "Origin" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Ursprung"}},"es":{"stringUnit":{"state":"translated","value":"Origen"}},"ja":{"stringUnit":{"state":"translated","value":"作成元"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源"}}}},
+    "History Workspace" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочая область истории"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlaufsarbeitsbereich"}},"es":{"stringUnit":{"state":"translated","value":"Espacio de trabajo del historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴ワークスペース"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"历史记录工作区"}}}},
+    "History sync is optional on each device. Audio stays inside your selected private sync storage and downloads only when requested." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация истории необязательна на каждом устройстве. Аудио остаётся в выбранном личном хранилище синхронизации и загружается только по запросу."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Der Verlaufssync ist auf jedem Gerät optional. Audio bleibt im ausgewählten privaten Sync-Speicher und wird nur bei Bedarf geladen."}},"es":{"stringUnit":{"state":"translated","value":"La sincronización del historial es opcional en cada dispositivo. El audio permanece en el almacenamiento privado de sincronización que elegiste y solo se descarga cuando lo solicitas."}},"ja":{"stringUnit":{"state":"translated","value":"履歴同期はデバイスごとに任意です。音声は選択したプライベート同期ストレージ内に保存され、必要なときだけダウンロードされます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每台设备都可单独选择是否同步历史记录。音频保留在所选的私人同步存储中，仅在需要时下载。"}}}},
+    "Imported Files" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортированные файлы"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Importierte Dateien"}},"es":{"stringUnit":{"state":"translated","value":"Archivos importados"}},"ja":{"stringUnit":{"state":"translated","value":"読み込んだファイル"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"导入的文件"}}}},
+    "Importing…" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импорт…"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Wird importiert …"}},"es":{"stringUnit":{"state":"translated","value":"Importando…"}},"ja":{"stringUnit":{"state":"translated","value":"読み込み中…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在导入…"}}}},
+    "Inbox" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входящие"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Posteingang"}},"es":{"stringUnit":{"state":"translated","value":"Bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"受信箱"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"收件箱"}}}},
+    "Inbox is Empty" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входящие пусты"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Posteingang ist leer"}},"es":{"stringUnit":{"state":"translated","value":"La bandeja de entrada está vacía"}},"ja":{"stringUnit":{"state":"translated","value":"受信箱は空です"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"收件箱为空"}}}},
+    "iOS Keyboard" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клавиатура iOS"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"iOS-Tastatur"}},"es":{"stringUnit":{"state":"translated","value":"Teclado de iOS"}},"ja":{"stringUnit":{"state":"translated","value":"iOSキーボード"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iOS 键盘"}}}},
+    "Library" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Медиатека"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Mediathek"}},"es":{"stringUnit":{"state":"translated","value":"Biblioteca"}},"ja":{"stringUnit":{"state":"translated","value":"ライブラリ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"资料库"}}}},
+    "Local History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальная история"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Lokaler Verlauf"}},"es":{"stringUnit":{"state":"translated","value":"Historial local"}},"ja":{"stringUnit":{"state":"translated","value":"ローカル履歴"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"本地历史记录"}}}},
+    "Mark Complete" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить выполненным"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Als erledigt markieren"}},"es":{"stringUnit":{"state":"translated","value":"Marcar como completado"}},"ja":{"stringUnit":{"state":"translated","value":"完了にする"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"标记为已完成"}}}},
+    "New captures that need attention will appear here." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся новые записи, требующие внимания."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Neue Aufnahmen, die deine Aufmerksamkeit benötigen, erscheinen hier."}},"es":{"stringUnit":{"state":"translated","value":"Las capturas nuevas que requieran tu atención aparecerán aquí."}},"ja":{"stringUnit":{"state":"translated","value":"確認が必要な新しいキャプチャがここに表示されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"需要处理的新捕获内容会显示在这里。"}}}},
+    "Newest First" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала новые"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Neueste zuerst"}},"es":{"stringUnit":{"state":"translated","value":"Más recientes primero"}},"ja":{"stringUnit":{"state":"translated","value":"新しい順"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最新优先"}}}},
+    "No History Yet" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Истории пока нет"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Noch kein Verlauf"}},"es":{"stringUnit":{"state":"translated","value":"Todavía no hay historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴はまだありません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"尚无历史记录"}}}},
+    "No Results" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет результатов"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Keine Ergebnisse"}},"es":{"stringUnit":{"state":"translated","value":"No hay resultados"}},"ja":{"stringUnit":{"state":"translated","value":"結果なし"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无结果"}}}},
+    "No history entries match the current search and filters." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей истории, соответствующих поиску и фильтрам."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Keine Verlaufseinträge entsprechen der aktuellen Suche und den Filtern."}},"es":{"stringUnit":{"state":"translated","value":"Ninguna entrada del historial coincide con la búsqueda y los filtros actuales."}},"ja":{"stringUnit":{"state":"translated","value":"現在の検索条件とフィルタに一致する履歴項目はありません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有历史记录符合当前搜索和筛选条件。"}}}},
+    "Oldest First" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала старые"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Älteste zuerst"}},"es":{"stringUnit":{"state":"translated","value":"Más antiguas primero"}},"ja":{"stringUnit":{"state":"translated","value":"古い順"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"最早优先"}}}},
+    "Open History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть историю"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf öffnen"}},"es":{"stringUnit":{"state":"translated","value":"Abrir historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を開く"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"打开历史记录"}}}},
+    "Open in Inbox" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть во входящих"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Im Posteingang öffnen"}},"es":{"stringUnit":{"state":"translated","value":"Abrir en la bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"受信箱で開く"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"在收件箱中打开"}}}},
+    "Origin" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Ursprung"}},"es":{"stringUnit":{"state":"translated","value":"Origen"}},"ja":{"stringUnit":{"state":"translated","value":"作成元"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源"}}}},
     "Original" : {"localizations":{
         "ru" : {
           "stringUnit" : {
@@ -78813,55 +80241,349 @@
             "value" : "Оригинал"
           }
         },"de":{"stringUnit":{"state":"translated","value":"Original"}},"es":{"stringUnit":{"state":"translated","value":"Original"}},"ja":{"stringUnit":{"state":"translated","value":"オリジナル"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"原始版本"}}}},
-    "Other" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Andere"}},"es":{"stringUnit":{"state":"translated","value":"Otros"}},"ja":{"stringUnit":{"state":"translated","value":"その他"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"其他"}}}},
-    "Processing" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verarbeitung"}},"es":{"stringUnit":{"state":"translated","value":"Procesamiento"}},"ja":{"stringUnit":{"state":"translated","value":"処理中"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"处理中"}}}},
-    "Processing Failed" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verarbeitung fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Error de procesamiento"}},"ja":{"stringUnit":{"state":"translated","value":"処理に失敗しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"处理失败"}}}},
-    "Processing failed" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verarbeitung fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Error de procesamiento"}},"ja":{"stringUnit":{"state":"translated","value":"処理に失敗しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"处理失败"}}}},
-    "Processing on %@" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verarbeitung auf %@"}},"es":{"stringUnit":{"state":"translated","value":"Procesando en %@"}},"ja":{"stringUnit":{"state":"translated","value":"%@で処理中"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在 %@ 上处理"}}}},
-    "Processing on %@…" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verarbeitung auf %@ …"}},"es":{"stringUnit":{"state":"translated","value":"Procesando en %@…"}},"ja":{"stringUnit":{"state":"translated","value":"%@で処理中…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在 %@ 上处理…"}}}},
-    "Reopen" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Erneut öffnen"}},"es":{"stringUnit":{"state":"translated","value":"Volver a abrir"}},"ja":{"stringUnit":{"state":"translated","value":"再開"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"重新打开"}}}},
-    "Restore & Delete" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Wiederherstellen & Löschen"}},"es":{"stringUnit":{"state":"translated","value":"Restaurar y eliminar"}},"ja":{"stringUnit":{"state":"translated","value":"復元と削除"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复与删除"}}}},
-    "Restore Automatically Removed History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Automatisch entfernten Verlauf wiederherstellen"}},"es":{"stringUnit":{"state":"translated","value":"Restaurar el historial eliminado automáticamente"}},"ja":{"stringUnit":{"state":"translated","value":"自動削除された履歴を復元"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复自动移除的历史记录"}}}},
-    "Restoring re-imports synchronized entries removed only by local retention. Deleting history while sync is enabled removes it from all synchronized devices." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Beim Wiederherstellen werden synchronisierte Einträge erneut importiert, die nur durch die lokale Aufbewahrung entfernt wurden. Wenn Sync aktiv ist, wird gelöschter Verlauf von allen synchronisierten Geräten entfernt."}},"es":{"stringUnit":{"state":"translated","value":"La restauración vuelve a importar las entradas sincronizadas que solo eliminó la conservación local. Si eliminas el historial con la sincronización activada, se elimina de todos los dispositivos sincronizados."}},"ja":{"stringUnit":{"state":"translated","value":"復元すると、ローカルの保存期間によってのみ削除された同期済み項目が再度読み込まれます。同期中に履歴を削除すると、すべての同期デバイスから削除されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复会重新导入仅因本地保留策略而移除的已同步条目。启用同步时删除历史记录，会将其从所有已同步设备中移除。"}}}},
-    "Search History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf durchsuchen"}},"es":{"stringUnit":{"state":"translated","value":"Buscar en el historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を検索"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"搜索历史记录"}}}},
-    "Search, review, edit, export, and complete Inbox entries in a dedicated window." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Posteingangseinträge in einem eigenen Fenster suchen, prüfen, bearbeiten, exportieren und abschließen."}},"es":{"stringUnit":{"state":"translated","value":"Busca, revisa, edita, exporta y completa las entradas de la bandeja de entrada en una ventana propia."}},"ja":{"stringUnit":{"state":"translated","value":"専用ウインドウで受信箱の項目を検索、確認、編集、書き出し、完了できます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"在专用窗口中搜索、检查、编辑、导出和完成收件箱条目。"}}}},
-    "Select an Entry" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Eintrag auswählen"}},"es":{"stringUnit":{"state":"translated","value":"Selecciona una entrada"}},"ja":{"stringUnit":{"state":"translated","value":"項目を選択"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择一个条目"}}}},
-    "Shortcuts" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Kurzbefehle"}},"es":{"stringUnit":{"state":"translated","value":"Atajos"}},"ja":{"stringUnit":{"state":"translated","value":"ショートカット"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"快捷指令"}}}},
-    "Sort" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Sortieren"}},"es":{"stringUnit":{"state":"translated","value":"Ordenar"}},"ja":{"stringUnit":{"state":"translated","value":"並べ替え"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"排序"}}}},
-    "Sort History" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf sortieren"}},"es":{"stringUnit":{"state":"translated","value":"Ordenar historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を並べ替え"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"历史记录排序"}}}},
-    "Sources" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Quellen"}},"es":{"stringUnit":{"state":"translated","value":"Fuentes"}},"ja":{"stringUnit":{"state":"translated","value":"ソース"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源"}}}},
-    "Sync Audio for New Entries" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Audio für neue Einträge synchronisieren"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizar el audio de las entradas nuevas"}},"ja":{"stringUnit":{"state":"translated","value":"新しい項目の音声を同期"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步新条目的音频"}}}},
-    "Sync History & Inbox" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf & Posteingang synchronisieren"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizar historial y bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と受信箱を同期"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步历史记录和收件箱"}}}},
-    "Sync History & Inbox?" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Verlauf & Posteingang synchronisieren?"}},"es":{"stringUnit":{"state":"translated","value":"¿Sincronizar historial y bandeja de entrada?"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と受信箱を同期しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步历史记录和收件箱？"}}}},
-    "Synchronized" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Synchronisiert"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizado"}},"ja":{"stringUnit":{"state":"translated","value":"同期済み"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步"}}}},
-    "Text Input" : {"comment":"History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.","localizations":{"de":{"stringUnit":{"state":"translated","value":"Texteingabe"}},"es":{"stringUnit":{"state":"translated","value":"Entrada de texto"}},"ja":{"stringUnit":{"state":"translated","value":"テキスト入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文本输入"}}}},
-    "Text Version" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Textversion"}},"es":{"stringUnit":{"state":"translated","value":"Versión de texto"}},"ja":{"stringUnit":{"state":"translated","value":"テキスト版"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文本版本"}}}},
-    "The origin device could not finish this transcription." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Das Ursprungsgerät konnte diese Transkription nicht abschließen."}},"es":{"stringUnit":{"state":"translated","value":"El dispositivo de origen no pudo terminar esta transcripción."}},"ja":{"stringUnit":{"state":"translated","value":"作成元のデバイスでこの文字起こしを完了できませんでした。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源设备无法完成此转录。"}}}},
-    "The result will update here automatically." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Das Ergebnis wird hier automatisch aktualisiert."}},"es":{"stringUnit":{"state":"translated","value":"El resultado se actualizará aquí automáticamente."}},"ja":{"stringUnit":{"state":"translated","value":"結果はここで自動的に更新されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"结果会在此处自动更新。"}}}},
-    "The synchronized audio could not be verified." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Das synchronisierte Audio konnte nicht überprüft werden."}},"es":{"stringUnit":{"state":"translated","value":"No se pudo verificar el audio sincronizado."}},"ja":{"stringUnit":{"state":"translated","value":"同期した音声を検証できませんでした。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法验证已同步的音频。"}}}},
-    "The synchronized audio is not available yet." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Das synchronisierte Audio ist noch nicht verfügbar."}},"es":{"stringUnit":{"state":"translated","value":"El audio sincronizado todavía no está disponible."}},"ja":{"stringUnit":{"state":"translated","value":"同期した音声はまだ利用できません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步的音频尚不可用。"}}}},
-    "The synchronized audio reference is invalid." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Der Verweis auf das synchronisierte Audio ist ungültig."}},"es":{"stringUnit":{"state":"translated","value":"La referencia al audio sincronizado no es válida."}},"ja":{"stringUnit":{"state":"translated","value":"同期した音声の参照が無効です。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步音频的引用无效。"}}}},
-    "This Mac" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dieser Mac"}},"es":{"stringUnit":{"state":"translated","value":"Este Mac"}},"ja":{"stringUnit":{"state":"translated","value":"このMac"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此 Mac"}}}},
-    "This Month" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dieser Monat"}},"es":{"stringUnit":{"state":"translated","value":"Este mes"}},"ja":{"stringUnit":{"state":"translated","value":"今月"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"本月"}}}},
-    "This deletes all history from every synchronized device. This cannot be undone." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der gesamte Verlauf von allen synchronisierten Geräten gelöscht. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto elimina todo el historial de todos los dispositivos sincronizados. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"すべての同期デバイスから履歴がすべて削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会从所有已同步设备中删除全部历史记录，且无法撤销。"}}}},
-    "This deletes all history stored on this Mac. This cannot be undone." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der gesamte auf diesem Mac gespeicherte Verlauf gelöscht. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto elimina todo el historial guardado en este Mac. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"このMacに保存された履歴がすべて削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会删除此 Mac 上存储的全部历史记录，且无法撤销。"}}}},
-    "This entry is too long to compare word by word. Use Final or Original to read the full text." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dieser Eintrag ist zu lang für einen wortweisen Vergleich. Verwende „Final“ oder „Original“, um den vollständigen Text zu lesen."}},"es":{"stringUnit":{"state":"translated","value":"Esta entrada es demasiado larga para compararla palabra por palabra. Usa “Final” u “Original” para leer el texto completo."}},"ja":{"stringUnit":{"state":"translated","value":"この項目は長すぎるため、単語単位で比較できません。全文を読むには「最終版」または「オリジナル」を使用してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此条目过长，无法逐词比较。请使用“最终版本”或“原始版本”阅读全文。"}}}},
-    "This removes the selected history from every synchronized device. This cannot be undone." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der ausgewählte Verlauf von allen synchronisierten Geräten entfernt. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto quita el historial seleccionado de todos los dispositivos sincronizados. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"選択した履歴がすべての同期デバイスから削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会从所有已同步设备中移除所选历史记录，且无法撤销。"}}}},
-    "This removes the selected history from this Mac. This cannot be undone." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der ausgewählte Verlauf von diesem Mac entfernt. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto quita el historial seleccionado de este Mac. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"選択した履歴がこのMacから削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会从此 Mac 中移除所选历史记录，且无法撤销。"}}}},
-    "With Audio" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Mit Audio"}},"es":{"stringUnit":{"state":"translated","value":"Con audio"}},"ja":{"stringUnit":{"state":"translated","value":"音声あり"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"含音频"}}}},
-    "Your saved text and Inbox state will be added to your private sync folder and become available on your other enabled TypeWhisper devices." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Gespeicherter Text und der Posteingangsstatus werden deinem privaten Sync-Ordner hinzugefügt und auf deinen anderen aktivierten TypeWhisper-Geräten verfügbar."}},"es":{"stringUnit":{"state":"translated","value":"Tu texto guardado y el estado de la bandeja de entrada se agregarán a tu carpeta privada de sincronización y estarán disponibles en tus otros dispositivos con TypeWhisper activado."}},"ja":{"stringUnit":{"state":"translated","value":"保存済みのテキストと受信箱の状態がプライベート同期フォルダに追加され、有効化した他のTypeWhisperデバイスでも利用できるようになります。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已保存的文本和收件箱状态将添加到你的私人同步文件夹，并可在其他已启用的 TypeWhisper 设备上使用。"}}}},
-    "Your saved transcriptions will appear here." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Deine gespeicherten Transkriptionen erscheinen hier."}},"es":{"stringUnit":{"state":"translated","value":"Tus transcripciones guardadas aparecerán aquí."}},"ja":{"stringUnit":{"state":"translated","value":"保存した文字起こしがここに表示されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"你保存的转录会显示在这里。"}}}},
-    "iPhone & iPad" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"iPhone & iPad"}},"es":{"stringUnit":{"state":"translated","value":"iPhone y iPad"}},"ja":{"stringUnit":{"state":"translated","value":"iPhoneとiPad"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iPhone 和 iPad"}}}},
-    "Choose an entry to read and edit its text or inspect its details." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Wähle einen Eintrag aus, um seinen Text zu lesen und zu bearbeiten oder seine Details anzusehen."}},"es":{"stringUnit":{"state":"translated","value":"Elige una entrada para leer y editar su texto o ver sus detalles."}},"ja":{"stringUnit":{"state":"translated","value":"項目を選択してテキストを読んだり編集したり、詳細を確認したりできます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择一个条目以阅读和编辑文本，或查看其详细信息。"}}}},
-    "Device" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Gerät"}},"es":{"stringUnit":{"state":"translated","value":"Dispositivo"}},"ja":{"stringUnit":{"state":"translated","value":"デバイス"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备"}}}},
-    "Failed" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Con errores"}},"ja":{"stringUnit":{"state":"translated","value":"失敗"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"失败"}}}},
-    "Failed imports and transcriptions will appear here." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Fehlgeschlagene Importe und Transkriptionen erscheinen hier."}},"es":{"stringUnit":{"state":"translated","value":"Las importaciones y transcripciones con errores aparecerán aquí."}},"ja":{"stringUnit":{"state":"translated","value":"失敗した読み込みと文字起こしがここに表示されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"失败的导入和转录会显示在这里。"}}}},
-    "History sync is optional on each device. Audio sync applies to new entries and downloads automatically on enabled devices." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Der Verlaufssync ist auf jedem Gerät optional. Audiosync gilt für neue Einträge und lädt Audio auf aktivierten Geräten automatisch herunter."}},"es":{"stringUnit":{"state":"translated","value":"La sincronización del historial es opcional en cada dispositivo. La sincronización del audio se aplica a las entradas nuevas y se descarga automáticamente en los dispositivos activados."}},"ja":{"stringUnit":{"state":"translated","value":"履歴同期はデバイスごとに任意です。音声同期は新しい項目に適用され、有効なデバイスに自動的にダウンロードされます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每台设备都可单独选择是否同步历史记录。音频同步适用于新条目，并会自动下载到已启用的设备。"}}}},
-    "iPad App" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"iPad-App"}},"es":{"stringUnit":{"state":"translated","value":"App para iPad"}},"ja":{"stringUnit":{"state":"translated","value":"iPadアプリ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iPad App"}}}},
-    "iPhone App" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"iPhone-App"}},"es":{"stringUnit":{"state":"translated","value":"App para iPhone"}},"ja":{"stringUnit":{"state":"translated","value":"iPhoneアプリ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iPhone App"}}}},
-    "Mac Dictation" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Mac-Diktat"}},"es":{"stringUnit":{"state":"translated","value":"Dictado en el Mac"}},"ja":{"stringUnit":{"state":"translated","value":"Macの音声入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Mac 听写"}}}},
-    "Windows Dictation" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Windows-Diktat"}},"es":{"stringUnit":{"state":"translated","value":"Dictado en Windows"}},"ja":{"stringUnit":{"state":"translated","value":"Windowsの音声入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Windows 听写"}}}},
-    "Windows" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Windows"}},"es":{"stringUnit":{"state":"translated","value":"Windows"}},"ja":{"stringUnit":{"state":"translated","value":"Windows"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Windows"}}}},
+    "Other" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Andere"}},"es":{"stringUnit":{"state":"translated","value":"Otros"}},"ja":{"stringUnit":{"state":"translated","value":"その他"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"其他"}}}},
+    "Processing" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработка"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verarbeitung"}},"es":{"stringUnit":{"state":"translated","value":"Procesamiento"}},"ja":{"stringUnit":{"state":"translated","value":"処理中"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"处理中"}}}},
+    "Processing Failed" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка обработки"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verarbeitung fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Error de procesamiento"}},"ja":{"stringUnit":{"state":"translated","value":"処理に失敗しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"处理失败"}}}},
+    "Processing failed" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка обработки"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verarbeitung fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Error de procesamiento"}},"ja":{"stringUnit":{"state":"translated","value":"処理に失敗しました"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"处理失败"}}}},
+    "Processing on %@" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработка на %@"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verarbeitung auf %@"}},"es":{"stringUnit":{"state":"translated","value":"Procesando en %@"}},"ja":{"stringUnit":{"state":"translated","value":"%@で処理中"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在 %@ 上处理"}}}},
+    "Processing on %@…" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработка на %@…"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verarbeitung auf %@ …"}},"es":{"stringUnit":{"state":"translated","value":"Procesando en %@…"}},"ja":{"stringUnit":{"state":"translated","value":"%@で処理中…"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正在 %@ 上处理…"}}}},
+    "Reopen" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть повторно"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Erneut öffnen"}},"es":{"stringUnit":{"state":"translated","value":"Volver a abrir"}},"ja":{"stringUnit":{"state":"translated","value":"再開"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"重新打开"}}}},
+    "Restore & Delete" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановление и удаление"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Wiederherstellen & Löschen"}},"es":{"stringUnit":{"state":"translated","value":"Restaurar y eliminar"}},"ja":{"stringUnit":{"state":"translated","value":"復元と削除"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复与删除"}}}},
+    "Restore Automatically Removed History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить автоматически удалённую историю"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Automatisch entfernten Verlauf wiederherstellen"}},"es":{"stringUnit":{"state":"translated","value":"Restaurar el historial eliminado automáticamente"}},"ja":{"stringUnit":{"state":"translated","value":"自動削除された履歴を復元"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复自动移除的历史记录"}}}},
+    "Restoring re-imports synchronized entries removed only by local retention. Deleting history while sync is enabled removes it from all synchronized devices." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановление повторно импортирует синхронизированные записи, удалённые только по локальным правилам хранения. При включённой синхронизации удаление истории затрагивает все синхронизированные устройства."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Beim Wiederherstellen werden synchronisierte Einträge erneut importiert, die nur durch die lokale Aufbewahrung entfernt wurden. Wenn Sync aktiv ist, wird gelöschter Verlauf von allen synchronisierten Geräten entfernt."}},"es":{"stringUnit":{"state":"translated","value":"La restauración vuelve a importar las entradas sincronizadas que solo eliminó la conservación local. Si eliminas el historial con la sincronización activada, se elimina de todos los dispositivos sincronizados."}},"ja":{"stringUnit":{"state":"translated","value":"復元すると、ローカルの保存期間によってのみ削除された同期済み項目が再度読み込まれます。同期中に履歴を削除すると、すべての同期デバイスから削除されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复会重新导入仅因本地保留策略而移除的已同步条目。启用同步时删除历史记录，会将其从所有已同步设备中移除。"}}}},
+    "Search History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск по истории"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf durchsuchen"}},"es":{"stringUnit":{"state":"translated","value":"Buscar en el historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を検索"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"搜索历史记录"}}}},
+    "Search, review, edit, export, and complete Inbox entries in a dedicated window." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищите, просматривайте, редактируйте, экспортируйте и завершайте входящие записи в отдельном окне."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Posteingangseinträge in einem eigenen Fenster suchen, prüfen, bearbeiten, exportieren und abschließen."}},"es":{"stringUnit":{"state":"translated","value":"Busca, revisa, edita, exporta y completa las entradas de la bandeja de entrada en una ventana propia."}},"ja":{"stringUnit":{"state":"translated","value":"専用ウインドウで受信箱の項目を検索、確認、編集、書き出し、完了できます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"在专用窗口中搜索、检查、编辑、导出和完成收件箱条目。"}}}},
+    "Select an Entry" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите запись"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Eintrag auswählen"}},"es":{"stringUnit":{"state":"translated","value":"Selecciona una entrada"}},"ja":{"stringUnit":{"state":"translated","value":"項目を選択"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择一个条目"}}}},
+    "Shortcuts" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетания клавиш"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Kurzbefehle"}},"es":{"stringUnit":{"state":"translated","value":"Atajos"}},"ja":{"stringUnit":{"state":"translated","value":"ショートカット"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"快捷指令"}}}},
+    "Sort" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортировка"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Sortieren"}},"es":{"stringUnit":{"state":"translated","value":"Ordenar"}},"ja":{"stringUnit":{"state":"translated","value":"並べ替え"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"排序"}}}},
+    "Sort History" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортировать историю"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf sortieren"}},"es":{"stringUnit":{"state":"translated","value":"Ordenar historial"}},"ja":{"stringUnit":{"state":"translated","value":"履歴を並べ替え"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"历史记录排序"}}}},
+    "Sources" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Quellen"}},"es":{"stringUnit":{"state":"translated","value":"Fuentes"}},"ja":{"stringUnit":{"state":"translated","value":"ソース"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源"}}}},
+    "Sync Audio for New Entries" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать аудио новых записей"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Audio für neue Einträge synchronisieren"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizar el audio de las entradas nuevas"}},"ja":{"stringUnit":{"state":"translated","value":"新しい項目の音声を同期"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步新条目的音频"}}}},
+    "Sync History & Inbox" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать историю и входящие"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf & Posteingang synchronisieren"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizar historial y bandeja de entrada"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と受信箱を同期"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步历史记录和收件箱"}}}},
+    "Sync History & Inbox?" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать историю и входящие?"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Verlauf & Posteingang synchronisieren?"}},"es":{"stringUnit":{"state":"translated","value":"¿Sincronizar historial y bandeja de entrada?"}},"ja":{"stringUnit":{"state":"translated","value":"履歴と受信箱を同期しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"同步历史记录和收件箱？"}}}},
+    "Synchronized" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировано"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Synchronisiert"}},"es":{"stringUnit":{"state":"translated","value":"Sincronizado"}},"ja":{"stringUnit":{"state":"translated","value":"同期済み"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步"}}}},
+    "Text Input" : {"comment":"History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.","localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввод текста"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Texteingabe"}},"es":{"stringUnit":{"state":"translated","value":"Entrada de texto"}},"ja":{"stringUnit":{"state":"translated","value":"テキスト入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文本输入"}}}},
+    "Text Version" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия текста"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Textversion"}},"es":{"stringUnit":{"state":"translated","value":"Versión de texto"}},"ja":{"stringUnit":{"state":"translated","value":"テキスト版"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"文本版本"}}}},
+    "The origin device could not finish this transcription." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исходное устройство не смогло завершить расшифровку."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Das Ursprungsgerät konnte diese Transkription nicht abschließen."}},"es":{"stringUnit":{"state":"translated","value":"El dispositivo de origen no pudo terminar esta transcripción."}},"ja":{"stringUnit":{"state":"translated","value":"作成元のデバイスでこの文字起こしを完了できませんでした。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"来源设备无法完成此转录。"}}}},
+    "The result will update here automatically." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Результат здесь обновится автоматически."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Das Ergebnis wird hier automatisch aktualisiert."}},"es":{"stringUnit":{"state":"translated","value":"El resultado se actualizará aquí automáticamente."}},"ja":{"stringUnit":{"state":"translated","value":"結果はここで自動的に更新されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"结果会在此处自动更新。"}}}},
+    "The synchronized audio could not be verified." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось проверить синхронизированное аудио."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Das synchronisierte Audio konnte nicht überprüft werden."}},"es":{"stringUnit":{"state":"translated","value":"No se pudo verificar el audio sincronizado."}},"ja":{"stringUnit":{"state":"translated","value":"同期した音声を検証できませんでした。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法验证已同步的音频。"}}}},
+    "The synchronized audio is not available yet." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизированное аудио пока недоступно."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Das synchronisierte Audio ist noch nicht verfügbar."}},"es":{"stringUnit":{"state":"translated","value":"El audio sincronizado todavía no está disponible."}},"ja":{"stringUnit":{"state":"translated","value":"同期した音声はまだ利用できません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步的音频尚不可用。"}}}},
+    "The synchronized audio reference is invalid." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недействительная ссылка на синхронизированное аудио."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Der Verweis auf das synchronisierte Audio ist ungültig."}},"es":{"stringUnit":{"state":"translated","value":"La referencia al audio sincronizado no es válida."}},"ja":{"stringUnit":{"state":"translated","value":"同期した音声の参照が無効です。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已同步音频的引用无效。"}}}},
+    "This Mac" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dieser Mac"}},"es":{"stringUnit":{"state":"translated","value":"Este Mac"}},"ja":{"stringUnit":{"state":"translated","value":"このMac"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此 Mac"}}}},
+    "This Month" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этом месяце"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dieser Monat"}},"es":{"stringUnit":{"state":"translated","value":"Este mes"}},"ja":{"stringUnit":{"state":"translated","value":"今月"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"本月"}}}},
+    "This deletes all history from every synchronized device. This cannot be undone." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вся история будет удалена со всех синхронизированных устройств. Это действие нельзя отменить."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der gesamte Verlauf von allen synchronisierten Geräten gelöscht. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto elimina todo el historial de todos los dispositivos sincronizados. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"すべての同期デバイスから履歴がすべて削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会从所有已同步设备中删除全部历史记录，且无法撤销。"}}}},
+    "This deletes all history stored on this Mac. This cannot be undone." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вся история, сохранённая на этом Mac, будет удалена. Это действие нельзя отменить."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der gesamte auf diesem Mac gespeicherte Verlauf gelöscht. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto elimina todo el historial guardado en este Mac. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"このMacに保存された履歴がすべて削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会删除此 Mac 上存储的全部历史记录，且无法撤销。"}}}},
+    "This entry is too long to compare word by word. Use Final or Original to read the full text." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись слишком длинная для пословного сравнения. Используйте итоговый или исходный текст для просмотра полной версии."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dieser Eintrag ist zu lang für einen wortweisen Vergleich. Verwende „Final“ oder „Original“, um den vollständigen Text zu lesen."}},"es":{"stringUnit":{"state":"translated","value":"Esta entrada es demasiado larga para compararla palabra por palabra. Usa “Final” u “Original” para leer el texto completo."}},"ja":{"stringUnit":{"state":"translated","value":"この項目は長すぎるため、単語単位で比較できません。全文を読むには「最終版」または「オリジナル」を使用してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"此条目过长，无法逐词比较。请使用“最终版本”或“原始版本”阅读全文。"}}}},
+    "This removes the selected history from every synchronized device. This cannot be undone." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные записи истории будут удалены со всех синхронизированных устройств. Это действие нельзя отменить."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der ausgewählte Verlauf von allen synchronisierten Geräten entfernt. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto quita el historial seleccionado de todos los dispositivos sincronizados. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"選択した履歴がすべての同期デバイスから削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会从所有已同步设备中移除所选历史记录，且无法撤销。"}}}},
+    "This removes the selected history from this Mac. This cannot be undone." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные записи истории будут удалены с этого Mac. Это действие нельзя отменить."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Dadurch wird der ausgewählte Verlauf von diesem Mac entfernt. Dies kann nicht rückgängig gemacht werden."}},"es":{"stringUnit":{"state":"translated","value":"Esto quita el historial seleccionado de este Mac. Esta acción no se puede deshacer."}},"ja":{"stringUnit":{"state":"translated","value":"選択した履歴がこのMacから削除されます。この操作は取り消せません。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"这会从此 Mac 中移除所选历史记录，且无法撤销。"}}}},
+    "With Audio" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С аудио"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Mit Audio"}},"es":{"stringUnit":{"state":"translated","value":"Con audio"}},"ja":{"stringUnit":{"state":"translated","value":"音声あり"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"含音频"}}}},
+    "Your saved text and Inbox state will be added to your private sync folder and become available on your other enabled TypeWhisper devices." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранённый текст и состояние входящих будут добавлены в личную папку синхронизации и станут доступны на других устройствах с включённой синхронизацией TypeWhisper."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Gespeicherter Text und der Posteingangsstatus werden deinem privaten Sync-Ordner hinzugefügt und auf deinen anderen aktivierten TypeWhisper-Geräten verfügbar."}},"es":{"stringUnit":{"state":"translated","value":"Tu texto guardado y el estado de la bandeja de entrada se agregarán a tu carpeta privada de sincronización y estarán disponibles en tus otros dispositivos con TypeWhisper activado."}},"ja":{"stringUnit":{"state":"translated","value":"保存済みのテキストと受信箱の状態がプライベート同期フォルダに追加され、有効化した他のTypeWhisperデバイスでも利用できるようになります。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"已保存的文本和收件箱状态将添加到你的私人同步文件夹，并可在其他已启用的 TypeWhisper 设备上使用。"}}}},
+    "Your saved transcriptions will appear here." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся сохранённые расшифровки."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Deine gespeicherten Transkriptionen erscheinen hier."}},"es":{"stringUnit":{"state":"translated","value":"Tus transcripciones guardadas aparecerán aquí."}},"ja":{"stringUnit":{"state":"translated","value":"保存した文字起こしがここに表示されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"你保存的转录会显示在这里。"}}}},
+    "iPhone & iPad" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone и iPad"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"iPhone & iPad"}},"es":{"stringUnit":{"state":"translated","value":"iPhone y iPad"}},"ja":{"stringUnit":{"state":"translated","value":"iPhoneとiPad"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iPhone 和 iPad"}}}},
+    "Choose an entry to read and edit its text or inspect its details." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите запись, чтобы просмотреть и изменить текст или открыть сведения."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Wähle einen Eintrag aus, um seinen Text zu lesen und zu bearbeiten oder seine Details anzusehen."}},"es":{"stringUnit":{"state":"translated","value":"Elige una entrada para leer y editar su texto o ver sus detalles."}},"ja":{"stringUnit":{"state":"translated","value":"項目を選択してテキストを読んだり編集したり、詳細を確認したりできます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"选择一个条目以阅读和编辑文本，或查看其详细信息。"}}}},
+    "Device" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Gerät"}},"es":{"stringUnit":{"state":"translated","value":"Dispositivo"}},"ja":{"stringUnit":{"state":"translated","value":"デバイス"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设备"}}}},
+    "Failed" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Fehlgeschlagen"}},"es":{"stringUnit":{"state":"translated","value":"Con errores"}},"ja":{"stringUnit":{"state":"translated","value":"失敗"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"失败"}}}},
+    "Failed imports and transcriptions will appear here." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся неудачные импорты и расшифровки."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Fehlgeschlagene Importe und Transkriptionen erscheinen hier."}},"es":{"stringUnit":{"state":"translated","value":"Las importaciones y transcripciones con errores aparecerán aquí."}},"ja":{"stringUnit":{"state":"translated","value":"失敗した読み込みと文字起こしがここに表示されます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"失败的导入和转录会显示在这里。"}}}},
+    "History sync is optional on each device. Audio sync applies to new entries and downloads automatically on enabled devices." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация истории необязательна на каждом устройстве. Синхронизация аудио применяется к новым записям; аудио автоматически загружается на устройствах, где она включена."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Der Verlaufssync ist auf jedem Gerät optional. Audiosync gilt für neue Einträge und lädt Audio auf aktivierten Geräten automatisch herunter."}},"es":{"stringUnit":{"state":"translated","value":"La sincronización del historial es opcional en cada dispositivo. La sincronización del audio se aplica a las entradas nuevas y se descarga automáticamente en los dispositivos activados."}},"ja":{"stringUnit":{"state":"translated","value":"履歴同期はデバイスごとに任意です。音声同期は新しい項目に適用され、有効なデバイスに自動的にダウンロードされます。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"每台设备都可单独选择是否同步历史记录。音频同步适用于新条目，并会自动下载到已启用的设备。"}}}},
+    "iPad App" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение для iPad"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"iPad-App"}},"es":{"stringUnit":{"state":"translated","value":"App para iPad"}},"ja":{"stringUnit":{"state":"translated","value":"iPadアプリ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iPad App"}}}},
+    "iPhone App" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение для iPhone"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"iPhone-App"}},"es":{"stringUnit":{"state":"translated","value":"App para iPhone"}},"ja":{"stringUnit":{"state":"translated","value":"iPhoneアプリ"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"iPhone App"}}}},
+    "Mac Dictation" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктовка на Mac"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Mac-Diktat"}},"es":{"stringUnit":{"state":"translated","value":"Dictado en el Mac"}},"ja":{"stringUnit":{"state":"translated","value":"Macの音声入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Mac 听写"}}}},
+    "Windows Dictation" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктовка в Windows"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Windows-Diktat"}},"es":{"stringUnit":{"state":"translated","value":"Dictado en Windows"}},"ja":{"stringUnit":{"state":"translated","value":"Windowsの音声入力"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Windows 听写"}}}},
+    "Windows" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Windows"}},"es":{"stringUnit":{"state":"translated","value":"Windows"}},"ja":{"stringUnit":{"state":"translated","value":"Windows"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Windows"}}}},
     "Recorder" : {"localizations":{
         "ru" : {
           "stringUnit" : {
@@ -78869,15 +80591,63 @@
             "value" : "Запись"
           }
         },"de":{"stringUnit":{"state":"translated","value":"Recorder"}},"es":{"stringUnit":{"state":"translated","value":"Grabadora"}},"ja":{"stringUnit":{"state":"translated","value":"レコーダー"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"录音"}}}},
-    "More History Options" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Weitere Verlaufsoptionen"}},"es":{"stringUnit":{"state":"translated","value":"Más opciones del historial"}},"ja":{"stringUnit":{"state":"translated","value":"その他の履歴オプション"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"更多历史记录选项"}}}},
-    "No Failed Entries" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Keine fehlgeschlagenen Einträge"}},"es":{"stringUnit":{"state":"translated","value":"No hay entradas con errores"}},"ja":{"stringUnit":{"state":"translated","value":"失敗した項目はありません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有失败的条目"}}}},
-    "Save Changes?" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Änderungen speichern?"}},"es":{"stringUnit":{"state":"translated","value":"¿Guardar los cambios?"}},"ja":{"stringUnit":{"state":"translated","value":"変更を保存しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"保存更改？"}}}},
-    "Save or discard your changes before leaving this entry." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Speichere oder verwirf deine Änderungen, bevor du diesen Eintrag verlässt."}},"es":{"stringUnit":{"state":"translated","value":"Guarda o descarta tus cambios antes de salir de esta entrada."}},"ja":{"stringUnit":{"state":"translated","value":"この項目を離れる前に変更を保存または破棄してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"离开此条目前，请保存或放弃更改。"}}}},
-    "Smart Mailboxes" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Intelligente Postfächer"}},"es":{"stringUnit":{"state":"translated","value":"Buzones inteligentes"}},"ja":{"stringUnit":{"state":"translated","value":"スマートメールボックス"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"智能邮箱"}}}},
-    "Enable the integration to open this page." : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Aktiviere die Integration, um diese Seite zu öffnen."}},"es":{"stringUnit":{"state":"translated","value":"Activa la integración para abrir esta página."}},"ja":{"stringUnit":{"state":"translated","value":"このページを開くには、プラグインを有効にしてください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启用集成后即可打开此页面。"}}}},
-    "Integration Unavailable" : {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Integration nicht verfügbar"}},"es":{"stringUnit":{"state":"translated","value":"Integración no disponible"}},"ja":{"stringUnit":{"state":"translated","value":"プラグインを利用できません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"集成不可用"}}}},
+    "More History Options" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительные параметры истории"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Weitere Verlaufsoptionen"}},"es":{"stringUnit":{"state":"translated","value":"Más opciones del historial"}},"ja":{"stringUnit":{"state":"translated","value":"その他の履歴オプション"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"更多历史记录选项"}}}},
+    "No Failed Entries" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей с ошибками"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Keine fehlgeschlagenen Einträge"}},"es":{"stringUnit":{"state":"translated","value":"No hay entradas con errores"}},"ja":{"stringUnit":{"state":"translated","value":"失敗した項目はありません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有失败的条目"}}}},
+    "Save Changes?" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить изменения?"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Änderungen speichern?"}},"es":{"stringUnit":{"state":"translated","value":"¿Guardar los cambios?"}},"ja":{"stringUnit":{"state":"translated","value":"変更を保存しますか？"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"保存更改？"}}}},
+    "Save or discard your changes before leaving this entry." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраните или отмените изменения перед выходом из записи."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Speichere oder verwirf deine Änderungen, bevor du diesen Eintrag verlässt."}},"es":{"stringUnit":{"state":"translated","value":"Guarda o descarta tus cambios antes de salir de esta entrada."}},"ja":{"stringUnit":{"state":"translated","value":"この項目を離れる前に変更を保存または破棄してください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"离开此条目前，请保存或放弃更改。"}}}},
+    "Smart Mailboxes" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смарт-ящики"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Intelligente Postfächer"}},"es":{"stringUnit":{"state":"translated","value":"Buzones inteligentes"}},"ja":{"stringUnit":{"state":"translated","value":"スマートメールボックス"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"智能邮箱"}}}},
+    "Enable the integration to open this page." : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите интеграцию, чтобы открыть эту страницу."
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Aktiviere die Integration, um diese Seite zu öffnen."}},"es":{"stringUnit":{"state":"translated","value":"Activa la integración para abrir esta página."}},"ja":{"stringUnit":{"state":"translated","value":"このページを開くには、プラグインを有効にしてください。"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"启用集成后即可打开此页面。"}}}},
+    "Integration Unavailable" : {"localizations":{
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интеграция недоступна"
+          }
+        },"de":{"stringUnit":{"state":"translated","value":"Integration nicht verfügbar"}},"es":{"stringUnit":{"state":"translated","value":"Integración no disponible"}},"ja":{"stringUnit":{"state":"translated","value":"プラグインを利用できません"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"集成不可用"}}}},
     "calendarMeeting.settings.howItWorks" : {
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обнаружение использует звуковую активность приложений для встреч и URL встреч, включая фоновые вкладки. Неоднозначно определённые встречи в браузере не запускают запись."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78913,6 +80683,12 @@
     "Visual Keyboard" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экранная клавиатура"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78942,6 +80718,12 @@
     "Click modifiers, then a key." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите клавиши-модификаторы, затем нужную клавишу."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78971,6 +80753,12 @@
     "Current combination: %@" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущее сочетание: %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79000,6 +80788,12 @@
     "Conflicts with %@" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфликтует с %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79029,6 +80823,12 @@
     "Conflicts with %@. Saving will reassign it." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфликтует с %@. При сохранении сочетание будет переназначено."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79058,6 +80858,12 @@
     "Conflicting" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфликт"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79087,6 +80893,12 @@
     "Reserved" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарезервировано"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79116,6 +80928,12 @@
     "Reserved, cannot be recorded" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарезервировано, назначить нельзя"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79145,6 +80963,12 @@
     "Double-tap" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Двойное нажатие"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79174,6 +80998,12 @@
     "More Keys" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие клавиши"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79203,6 +81033,12 @@
     "Follows your current macOS input source." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Соответствует текущему источнику ввода macOS."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79232,6 +81068,12 @@
     "Space" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пробел"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79261,6 +81103,12 @@
     "Clear composed shortcut" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить составленное сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79290,6 +81138,12 @@
     "Save Shortcut" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79319,6 +81173,12 @@
     "Save composed shortcut" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить составленное сочетание клавиш"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79348,6 +81208,12 @@
     "Edit with visual keyboard" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить с помощью экранной клавиатуры"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79377,6 +81243,12 @@
     "Edit shortcut with visual keyboard" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить сочетание клавиш с помощью экранной клавиатуры"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79406,6 +81278,12 @@
     "Left Command" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Левая Command"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79435,6 +81313,12 @@
     "Right Command" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правая Command"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79464,6 +81348,12 @@
     "Left Option" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Левая Option"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79493,6 +81383,12 @@
     "Right Option" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правая Option"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79522,6 +81418,12 @@
     "Left Control" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Левая Control"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79551,6 +81453,12 @@
     "Right Control" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правая Control"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79580,6 +81488,12 @@
     "Left Shift" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Левая Shift"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79609,6 +81523,12 @@
     "Right Shift" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правая Shift"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
