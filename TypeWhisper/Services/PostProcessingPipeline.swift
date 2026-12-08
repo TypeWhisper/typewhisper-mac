@@ -74,6 +74,7 @@ final class PostProcessingPipeline {
             switch id {
             case -6: return "Number Normalization"
             case -7: return "Time Notation"
+            case -9: return "Email Addresses"
             case -4: return "Formatting"
             case -5: return "Speech Punctuation"
             case -1: return llmStepName ?? "Prompt"
@@ -195,7 +196,7 @@ final class PostProcessingPipeline {
 
     /// Builds the priority-ordered step list: (priority, id).
     /// IDs: -1 = LLM, -2 = snippets, -3 = dictionary, -4 = app formatter, -5 = punctuation, -6 = normalization, -7 = time notation (late),
-    /// -8 = dictionary (pre-LLM pass), 0+ = plugin index
+    /// -8 = dictionary (pre-LLM pass), -9 = email addresses from the dictionary, 0+ = plugin index
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
@@ -204,6 +205,11 @@ final class PostProcessingPipeline {
         var steps: [(priority: Int, id: Int)] = []
 
         steps.append((100, -6))
+
+        // Dictated addresses from the dictionary go into written form before spoken
+        // punctuation turns a German `Punkt` into a sentence period and before the LLM
+        // or the app formatter sees the text.
+        steps.append((120, -9))
 
         // App formatter at priority 150 (before LLM at 300)
         let formattingEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled)
@@ -300,6 +306,8 @@ final class PostProcessingPipeline {
                     mode: .fullFallback
                 )
             }
+        case -9:
+            return dictionaryService.rewriteSpokenEmailAddresses(in: text)
         case -2:
             return snippetService.applySnippets(to: text, deferUsageCountSave: deferUsageCountSave)
         case -8:

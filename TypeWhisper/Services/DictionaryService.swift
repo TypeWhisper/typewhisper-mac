@@ -73,6 +73,7 @@ final class DictionaryService: ObservableObject {
     private var entriesGeneration = 0
     private var promptVocabularyCache: (generation: Int, localeIdentifier: String, limit: Int, vocabulary: [String])?
     private var termsCache = TermsCache(generation: -1, localeIdentifier: "")
+    private var spokenEmailAddressRewriterCache: (generation: Int, rewriter: SpokenEmailAddressRewriter)?
 
     @Published private(set) var entries: [DictionaryEntry] = [] {
         didSet { entriesByIdentity = nil }
@@ -991,6 +992,20 @@ final class DictionaryService: ObservableObject {
         }
         promptVocabularyCache = (entriesGeneration, localeIdentifier, limit, vocabulary)
         return vocabulary
+    }
+
+    /// Writes a dictated email address from the dictionary in its written form, such as
+    /// `Anna at Example Labs dot com` -> `anna@examplelabs.com`. Enabled terms and the targets
+    /// of enabled plain corrections count as known addresses.
+    func rewriteSpokenEmailAddresses(in text: String) -> String {
+        if let cache = spokenEmailAddressRewriterCache, cache.generation == entriesGeneration {
+            return cache.rewriter.rewrite(text)
+        }
+        let rewriter = SpokenEmailAddressRewriter(
+            addresses: terms.map(\.original) + corrections.filter { !$0.isRegex }.compactMap(\.replacement)
+        )
+        spokenEmailAddressRewriterCache = (entriesGeneration, rewriter)
+        return rewriter.rewrite(text)
     }
 
     /// Apply all enabled corrections to related text fields while counting each correction once.

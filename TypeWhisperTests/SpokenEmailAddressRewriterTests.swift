@@ -1,0 +1,160 @@
+import TypeWhisperPluginSDK
+import XCTest
+@testable import TypeWhisper
+
+final class SpokenEmailAddressRewriterTests: XCTestCase {
+    func testWritesDictatedFormsOfAStoredAddress() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["anna@examplelabs.com"])
+
+        let cases: [(spoken: String, expected: String)] = [
+            ("My email is Anna at Example Labs dot com.", "My email is anna@examplelabs.com."),
+            ("anna at examplelabs dot com", "anna@examplelabs.com"),
+            ("ANNA AT EXAMPLE-LABS DOT COM", "anna@examplelabs.com"),
+            ("Anna at examplelabs.com, thanks", "anna@examplelabs.com, thanks"),
+            // Engines that hear the dot as a sentence period.
+            ("Anna at Example Labs. Com.", "anna@examplelabs.com."),
+            ("Anna@Example Labs dot com", "anna@examplelabs.com"),
+            ("Write to Anna at Example Labs dot com or call.", "Write to anna@examplelabs.com or call."),
+        ]
+        for (spoken, expected) in cases {
+            XCTAssertEqual(rewriter.rewrite(spoken), expected, spoken)
+        }
+    }
+
+    func testLocalPartSeparatorsMayBeSpokenOrLeftOut() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["anna.lee@example.com", "lee@example.com"])
+
+        XCTAssertEqual(rewriter.rewrite("anna dot lee at example dot com"), "anna.lee@example.com")
+        XCTAssertEqual(rewriter.rewrite("Anna Lee at example dot com"), "anna.lee@example.com")
+        XCTAssertEqual(rewriter.rewrite("Lee at example dot com"), "lee@example.com")
+    }
+
+    func testWritesGermanDictation() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["max@firma-beispiel.de"])
+
+        XCTAssertEqual(rewriter.rewrite("Schreib an max ät Firma Beispiel Punkt de"), "Schreib an max@firma-beispiel.de")
+        XCTAssertEqual(rewriter.rewrite("Max at Firma Bindestrich Beispiel Punkt DE Punkt"), "max@firma-beispiel.de Punkt")
+    }
+
+    func testKeepsAddressesTheEngineAlreadyWrote() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["anna@examplelabs.com"])
+
+        for text in ["Anna@ExampleLabs.com", "Mail anna@examplelabs.com.", "ANNA@EXAMPLELABS.COM"] {
+            XCTAssertEqual(rewriter.rewrite(text), text)
+        }
+        let once = rewriter.rewrite("Anna at Example Labs dot com")
+        XCTAssertEqual(rewriter.rewrite(once), once)
+    }
+
+    func testLeavesSentencesThatDoNotSpellTheWholeAddress() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["anna@examplelabs.com"])
+
+        for text in [
+            "We met Anna at Example Labs.",
+            "Look at Example Labs dot com.",
+            "Anna is at Example Labs dot com today.",
+            "Joanna at Example Labs dot com",
+            "anna at examplelabs dot company",
+            "anna at examplelabs dot com dot au",
+            "anna at examplelabs.com.au",
+            "anna at examplelabs dot co",
+        ] {
+            XCTAssertEqual(rewriter.rewrite(text), text)
+        }
+    }
+
+    func testIgnoresTermsThatAreNotAddresses() {
+        let rewriter = SpokenEmailAddressRewriter(addresses: ["Example Labs", "anna@", "@example.com", "anna@example"])
+
+        XCTAssertEqual(rewriter.rewrite("Anna at Example dot com"), "Anna at Example dot com")
+    }
+
+    @MainActor
+    func testPipelineWritesDictionaryAddressBeforeLLMStep() async throws {
+        let appSupportDirectory = try makeAppSupportDirectory()
+        defer { try? FileManager.default.removeItem(at: appSupportDirectory) }
+        let previousPluginManager = PluginManager.shared
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        defer { PluginManager.shared = previousPluginManager }
+
+        let dictionaryService = DictionaryService(appSupportDirectory: appSupportDirectory)
+        dictionaryService.addEntry(type: .term, original: "anna@examplelabs.com")
+        let pipeline = makePipeline(dictionaryService: dictionaryService, defaultsName: #function)
+
+        var llmInput: String?
+        let result = try await pipeline.process(
+            text: "Please write to Anna at Example Labs dot com.",
+            context: PostProcessingContext(language: "en"),
+            llmHandler: { text in
+                llmInput = text
+                return text
+            }
+        )
+
+        XCTAssertEqual(llmInput, "Please write to anna@examplelabs.com.")
+        XCTAssertEqual(result.text, "Please write to anna@examplelabs.com.")
+        XCTAssertEqual(result.appliedSteps, ["Email Addresses"])
+    }
+
+    @MainActor
+    func testPipelineWritesGermanAddressBeforeSpokenPunctuation() async throws {
+        let appSupportDirectory = try makeAppSupportDirectory()
+        defer { try? FileManager.default.removeItem(at: appSupportDirectory) }
+        let previousPluginManager = PluginManager.shared
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        defer { PluginManager.shared = previousPluginManager }
+
+        let dictionaryService = DictionaryService(appSupportDirectory: appSupportDirectory)
+        // A plain correction's target counts as a known address as well.
+        dictionaryService.addEntry(type: .correction, original: "Max at Firma", replacement: "max@firma.de")
+        let pipeline = makePipeline(dictionaryService: dictionaryService, defaultsName: #function)
+
+        let result = try await pipeline.process(
+            text: "Schreib an max ät firma punkt de punkt",
+            context: PostProcessingContext(language: "de"),
+            dictationContext: DictationRuntimeContext(
+                engineId: "parakeet",
+                modelId: "parakeet-v3",
+                configuredLanguage: "de",
+                detectedLanguage: nil
+            )
+        )
+
+        XCTAssertEqual(result.text, "Schreib an max@firma.de.")
+        XCTAssertEqual(result.appliedSteps, ["Email Addresses", "Speech Punctuation"])
+    }
+
+    private func makeAppSupportDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    @MainActor
+    private func makePipeline(dictionaryService: DictionaryService, defaultsName: String) -> PostProcessingPipeline {
+        let rulesLoader = PunctuationRulesLoader { languageCode in
+            guard languageCode == "de" else { return nil }
+            return """
+            {
+              "language": "de",
+              "rules": [
+                { "phrase": "punkt", "replacement": ".", "category": "punctuation" }
+              ],
+              "verificationScenarios": []
+            }
+            """.data(using: .utf8)
+        }
+        let profileStore = DictationPunctuationProfileStore(
+            defaults: UserDefaults(suiteName: defaultsName)!,
+            storageKey: defaultsName
+        )
+        return PostProcessingPipeline(
+            snippetService: SnippetService(),
+            dictionaryService: dictionaryService,
+            appFormatterService: nil,
+            speechPunctuationService: SpeechPunctuationService(rulesLoader: rulesLoader),
+            punctuationStrategyResolver: PunctuationStrategyResolver(profileStore: profileStore)
+        )
+    }
+}
