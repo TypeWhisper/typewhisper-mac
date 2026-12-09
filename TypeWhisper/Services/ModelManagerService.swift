@@ -415,8 +415,9 @@ final class ModelManagerService: ObservableObject {
     private let dictationEngineId = CurrentValueSubject<String?, Never>(nil)
     /// Keeps a local engine on one model while a transcription uses it; see `EngineModelUseLock`.
     private let engineModelUse = EngineModelUseLock()
-    /// Counts model selections per engine, so a restore after a switch yields to a newer one.
-    private var modelSelectionGenerations: [String: Int] = [:]
+    /// The latest model picked per engine and how many picks there were, so a restore after a
+    /// switch asks for a model picked since instead of the previous one.
+    private var modelSelections: [String: (count: Int, modelId: String)] = [:]
     private var dictationModelLoadMonitor: Task<Void, Never>?
     private let providerKey = UserDefaultsKeys.selectedEngine
     private let modelKey = UserDefaultsKeys.selectedModelId
@@ -603,14 +604,14 @@ final class ModelManagerService: ObservableObject {
 
     func selectModel(_ providerId: String, modelId: String) {
         selectProvider(providerId)
-        modelSelectionGenerations[providerId, default: 0] += 1
+        noteModelSelection(modelId, of: providerId)
         PluginManager.shared.transcriptionEngine(for: providerId)?.selectModel(modelId)
     }
 
     /// Picks a model for an engine without making that engine the saved
     /// choice, for the engine that is in use, which may be a temporary fallback.
     func selectModel(_ modelId: String, of providerId: String) {
-        modelSelectionGenerations[providerId, default: 0] += 1
+        noteModelSelection(modelId, of: providerId)
         PluginManager.shared.transcriptionEngine(for: providerId)?.selectModel(modelId)
         objectWillChange.send()
     }
@@ -623,7 +624,7 @@ final class ModelManagerService: ObservableObject {
         guard catalog.isEmpty || catalog.contains(where: { $0.id == modelId }) else {
             throw ModelLifecycleError.modelNotFound(engineId: providerId, modelId: modelId)
         }
-        modelSelectionGenerations[providerId, default: 0] += 1
+        noteModelSelection(modelId, of: providerId)
 
         // A configured runtime can coexist with an import. Still deliver an
         // explicit request so the plugin can supersede that pending operation.
@@ -1840,7 +1841,9 @@ final class ModelManagerService: ObservableObject {
     /// until the previous one has loaded, and a transcription let in before would run on it. If the
     /// previous model doesn't come back in time, it asks for it explicitly, which makes Apple
     /// Speech unload the switch's model first; the next transcription then loads or fails itself.
-    /// A model selected in the meantime replaces that request.
+    /// A model picked in the meantime replaces the previous one there: the engine keeps it once
+    /// it reports it, and asks for it when it still reports the switch's model, so a pick that
+    /// failed to load doesn't leave the switch's model in use.
     private func endEngineModelUse(_ use: EngineModelUse?, plugin: any TranscriptionEnginePlugin) {
         guard let use else { return }
         let lock = engineModelUse
@@ -1850,39 +1853,41 @@ final class ModelManagerService: ObservableObject {
             return
         }
         let switchedModelId = plugin.selectedModelId
-        let selectionGeneration = modelSelectionGenerations[use.providerId, default: 0]
+        let selectionCount = modelSelections[use.providerId]?.count ?? 0
         let attempts = pluginConfiguredWaitAttempts
         let pollInterval = pluginConfiguredPollInterval
         Task { @MainActor [weak self] in
+            @MainActor func wantedModelId() -> String {
+                guard let selection = self?.modelSelections[use.providerId],
+                      selection.count != selectionCount else { return previousModelId }
+                return selection.modelId
+            }
+            @MainActor func awaitsWantedModel() -> Bool {
+                !Self.pluginSelects(plugin, wantedModelId())
+                    && Self.pluginReportsSwitchOrNone(plugin, switchedModelId: switchedModelId)
+            }
             var attempt = 0
-            while attempt < attempts, Self.pluginStillReportsSwitch(
-                plugin,
-                previousModelId: previousModelId,
-                switchedModelId: switchedModelId
-            ) {
+            while attempt < attempts, awaitsWantedModel() {
                 attempt += 1
                 try? await Task.sleep(for: pollInterval)
             }
-            let selectedSince = self?.modelSelectionGenerations[use.providerId, default: 0] != selectionGeneration
-            if !selectedSince,
-               Self.pluginStillReportsSwitch(plugin, previousModelId: previousModelId, switchedModelId: switchedModelId),
-               let nsPlugin = plugin as? NSObject {
-                _ = Self.performRestore(nsPlugin, preferredModelId: previousModelId)
+            if awaitsWantedModel(), let nsPlugin = plugin as? NSObject {
+                _ = Self.performRestore(nsPlugin, preferredModelId: wantedModelId())
             }
             lock.release(use.providerId, switchesModel: true)
         }
     }
 
-    /// Whether the plugin still reports the switch's model, or none, and neither the previous
-    /// model nor one selected since.
-    private static func pluginStillReportsSwitch(
+    private func noteModelSelection(_ modelId: String, of providerId: String) {
+        modelSelections[providerId] = ((modelSelections[providerId]?.count ?? 0) + 1, modelId)
+    }
+
+    /// Whether the plugin still reports the switch's model, or none.
+    private static func pluginReportsSwitchOrNone(
         _ plugin: any TranscriptionEnginePlugin,
-        previousModelId: String,
         switchedModelId: String?
     ) -> Bool {
-        guard let selectedModelId = plugin.selectedModelId else { return true }
-        if selectedModelId.caseInsensitiveCompare(previousModelId) == .orderedSame { return false }
-        guard let switchedModelId else { return true }
+        guard let selectedModelId = plugin.selectedModelId, let switchedModelId else { return true }
         return selectedModelId.caseInsensitiveCompare(switchedModelId) == .orderedSame
     }
 
