@@ -586,6 +586,15 @@ final class GeminiPluginTests: XCTestCase {
         )
     }
 
+    func testCantoneseResolvesToTraditionalHongKongLocale() {
+        XCTAssertTrue(GeminiPlugin().supportedLanguages.contains("yue"))
+        XCTAssertEqual(GeminiPlugin.resolvedTranscriptionLanguageCode("yue"), "yue-Hant-HK")
+        XCTAssertEqual(
+            GeminiPlugin.resolvedLanguageCodes(from: PluginLanguageSelection(languageHints: ["en", "yue"])),
+            ["en-US", "yue-Hant-HK"]
+        )
+    }
+
     func testDedicatedTranscriptionResponseParsesOutputText() throws {
         let data = Data(#"{"status":"completed","output_text":" hello from transcribe \n"}"#.utf8)
         XCTAssertEqual(try GeminiPlugin.parseDedicatedTranscriptionResponse(data), "hello from transcribe")

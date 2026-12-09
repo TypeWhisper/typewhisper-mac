@@ -349,7 +349,7 @@ final class GeminiPlugin: NSObject,
         [
             "ar", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he",
             "hi", "hu", "id", "it", "ja", "ko", "nl", "no", "pl", "pt",
-            "ro", "ru", "sv", "th", "tr", "uk", "vi", "zh",
+            "ro", "ru", "sv", "th", "tr", "uk", "vi", "yue", "zh",
         ]
     }
 
@@ -381,6 +381,7 @@ final class GeminiPlugin: NSObject,
         "tr": "tr-TR",
         "uk": "uk-UA",
         "vi": "vi-VN",
+        "yue": "yue-Hant-HK",
         "zh": "cmn-Hans-CN",
     ]
 
