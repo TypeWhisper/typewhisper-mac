@@ -1001,7 +1001,8 @@ final class PluginRegistryService: ObservableObject {
                 installStates[plugin.id] = .error("No .bundle found in ZIP")
                 return false
             }
-            if plugin.isPremiumOnly {
+            // TypeWhisper's own plugins must come signed by its team; Premium-only ones are always official.
+            if plugin.source == .official {
                 try PluginArchiveIntegrity.verifySignature(
                     of: bundleURL,
                     teamIdentifier: PluginArchiveIntegrity.officialTeamIdentifier
