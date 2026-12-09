@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import TypeWhisperModuleKit
 import TypeWhisperPluginSDK
 
 struct PluginScreenshotPagination {
@@ -426,6 +427,7 @@ struct PluginSettingsView: View {
     @ObservedObject private var pluginManager = PluginManager.shared
     @ObservedObject private var registryService = PluginRegistryService.shared
     @ObservedObject private var modelManager = ServiceContainer.shared.modelManagerService
+    @ObservedObject private var managedPolicyService = ServiceContainer.shared.managedPolicyService
     /// Set when the view shows one installed plugin from the sidebar instead of the marketplace.
     private let focusedPluginId: String?
     @State private var showUninstallAlert = false
@@ -442,6 +444,8 @@ struct PluginSettingsView: View {
     @State private var searchText = ""
     @State private var discoverSort: DiscoverSort = .popularity
     @State private var discoverHostingFilter: DiscoverHostingFilter = PluginSettingsView.initialDiscoverHostingFilter
+    /// The module engine whose details Discover shows.
+    @State private var shownModuleEngineOfferID: String?
 
     init(focusedPluginId: String? = nil) {
         self.focusedPluginId = focusedPluginId
@@ -472,6 +476,14 @@ struct PluginSettingsView: View {
             }
         }
         .frame(minWidth: 560, minHeight: 420)
+        .sheet(isPresented: Binding(
+            get: { shownModuleEngineOfferID != nil },
+            set: { if !$0 { shownModuleEngineOfferID = nil } }
+        )) {
+            if let shownModuleEngineOfferID {
+                ModuleEngineOfferDetailView(pluginId: shownModuleEngineOfferID)
+            }
+        }
         .alert(String(localized: "Uninstall Plugin"), isPresented: $showUninstallAlert, presenting: pluginToUninstall) { plugin in
             Button(String(localized: "Uninstall"), role: .destructive) {
                 do {
@@ -768,8 +780,21 @@ struct PluginSettingsView: View {
 
                 Divider()
 
-                if settingsView == nil || !plugin.isEnabled {
+                if let moduleEngine = plugin.moduleEngineAdapter, let settingsView, plugin.isEnabled {
+                    // The engine's own settings replace the app's model list and status row.
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: SettingsLayoutMetrics.sectionSpacing) {
+                            ModuleEngineStatusView(adapter: moduleEngine)
+                            installedPluginSettings(settingsView)
+                        }
+                        .padding(SettingsLayoutMetrics.pagePadding)
+                    }
+                } else if settingsView == nil || !plugin.isEnabled {
                     VStack(alignment: .leading, spacing: 0) {
+                        if let moduleEngine = plugin.moduleEngineAdapter {
+                            ModuleEngineStatusView(adapter: moduleEngine, showsSummary: false)
+                                .padding(.bottom, SettingsLayoutMetrics.sectionSpacing)
+                        }
                         installedPluginRow(plugin)
                         installedPluginPlaceholder(plugin)
                     }
@@ -819,7 +844,8 @@ struct PluginSettingsView: View {
                     ?? validatedHTTPSURL(plugin.manifest.iconURL)
                     ?? plugin.iconResourceURL,
                 darkImageURL: validatedHTTPSURL(registryPlugin?.iconDarkURL)
-                    ?? validatedHTTPSURL(plugin.manifest.iconDarkURL)
+                    ?? validatedHTTPSURL(plugin.manifest.iconDarkURL),
+                customIcon: plugin.moduleEngineAdapter?.makeIcon()
             )
 
             // When space runs out, the secondary actions lose their titles first. Then the category
@@ -894,7 +920,8 @@ struct PluginSettingsView: View {
                 : localizedAppText("This plugin is disabled.", de: "Dieses Plugin ist deaktiviert.", ja: "このプラグインは無効です。"))
                 .font(.title3.weight(.semibold))
 
-            if let description = registryPlugin?.localizedDescription {
+            if let description = plugin.moduleEngineAdapter.map({ ModuleEngineOffers.summary(of: $0.snapshot) })
+                ?? registryPlugin?.localizedDescription {
                 Text(description)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -966,7 +993,8 @@ struct PluginSettingsView: View {
                         .font(.title2.weight(.semibold))
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
-                    if showsSummary {
+                    // A module's engine is part of the app; the app's version says nothing about it.
+                    if showsSummary, plugin.origin != .module {
                         Text(installedPluginSummary(plugin))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1190,6 +1218,21 @@ struct PluginSettingsView: View {
             }
     }
 
+    /// The module engines that only lack Premium and pass the filters and the search.
+    private var filteredModuleEngineOffers: [ModuleEngineOffer] {
+        guard discoverHostingFilter.includes(.local),
+              selectedCapabilityFilters.isEmpty || selectedCapabilityFilters.contains(.transcription) else {
+            return []
+        }
+        let categoryTitles = [PluginCategory.transcription.badgeTitle, PluginCategory.transcription.displayName]
+        return ModuleEngineOffers.offers(
+            in: pluginManager.loadedPlugins,
+            policyRefusals: pluginManager.policyRefusals,
+            suppressesOptionalPrompts: ManagedPromptPolicy.suppressesOptionalPrompts(managedPolicyService.current)
+        )
+        .filter { ModuleEngineOffers.matches($0, query: searchText, categoryTitles: categoryTitles) }
+    }
+
     private var availableTab: some View {
         VStack(alignment: .leading, spacing: 16) {
             // The App Store edition offers only the plugins inside the app.
@@ -1227,7 +1270,7 @@ struct PluginSettingsView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 160)
             case .loaded:
-                if filteredAvailablePlugins.isEmpty {
+                if filteredAvailablePlugins.isEmpty && filteredModuleEngineOffers.isEmpty {
                     IntegrationEmptyState(
                         title: String(localized: "No available plugins match this search or filter."),
                         systemImage: "line.3.horizontal.decrease.circle"
@@ -1606,27 +1649,43 @@ struct PluginSettingsView: View {
 
     private var discoverPluginList: some View {
         LazyVStack(spacing: 12) {
-            ForEach(filteredAvailablePlugins, id: \.id) { plugin in
-                let detailsURLString = resolvedPluginDetailURLString(for: plugin)
-                AvailablePluginRow(
-                    plugin: plugin,
-                    categories: displayCategories(categories(from: plugin.categories)),
-                    source: integrationSource(for: plugin),
-                    installState: registryService.installStates[plugin.id],
-                    detailsURLString: detailsURLString,
-                    policyRefusal: PluginRegistryService.installRefusal(for: plugin, policy: pluginManager.providerPolicy),
-                    onInstall: {
-                        startInstall(plugin)
-                    },
-                    onOpenDetails: {
-                        openExternalURL(detailsURLString)
+            ForEach(ModuleEngineOffers.merge(filteredModuleEngineOffers, into: filteredAvailablePlugins, name: \.name)) { entry in
+                switch entry {
+                case .plugin(let plugin):
+                    availablePluginRow(plugin)
+                case .moduleEngine(let offer):
+                    ModuleEngineOfferRow(
+                        offer: offer,
+                        icon: pluginManager.loadedPlugins.first { $0.id == offer.id }?.moduleEngineAdapter?.makeIcon(),
+                        onOpenDetails: { shownModuleEngineOfferID = offer.id }
+                    )
+                    .background {
+                        integrationGroupedSurface(cornerRadius: 14)
                     }
-                )
-                .disabled(registryService.isBulkUpdating)
-                .background {
-                    integrationGroupedSurface(cornerRadius: 14)
                 }
             }
+        }
+    }
+
+    private func availablePluginRow(_ plugin: RegistryPlugin) -> some View {
+        let detailsURLString = resolvedPluginDetailURLString(for: plugin)
+        return AvailablePluginRow(
+            plugin: plugin,
+            categories: displayCategories(categories(from: plugin.categories)),
+            source: integrationSource(for: plugin),
+            installState: registryService.installStates[plugin.id],
+            detailsURLString: detailsURLString,
+            policyRefusal: PluginRegistryService.installRefusal(for: plugin, policy: pluginManager.providerPolicy),
+            onInstall: {
+                startInstall(plugin)
+            },
+            onOpenDetails: {
+                openExternalURL(detailsURLString)
+            }
+        )
+        .disabled(registryService.isBulkUpdating)
+        .background {
+            integrationGroupedSurface(cornerRadius: 14)
         }
     }
 
@@ -2125,6 +2184,8 @@ private struct IntegrationIcon: View {
     let tint: Color
     var imageURL: URL?
     var darkImageURL: URL?
+    /// A logo the app draws itself, such as a module engine's, shown instead of the URLs.
+    var customIcon: AnyView?
     @Environment(\.colorScheme) private var colorScheme
     @State private var loadedImage: NSImage?
 
@@ -2138,7 +2199,10 @@ private struct IntegrationIcon: View {
 
     var body: some View {
         Group {
-            if let image = loadedImage {
+            if let customIcon {
+                customIcon
+                    .frame(width: 26, height: 26)
+            } else if let image = loadedImage {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
@@ -2486,6 +2550,252 @@ private struct DownloadedPluginModelRow: View {
             parts.append(String(localized: "\(model.languageCount) languages"))
         }
         return parts.joined(separator: " - ")
+    }
+}
+
+// MARK: - Module engines
+
+/// The line under a module engine's name: what it does, and why it cannot be used right now.
+private struct ModuleEngineStatusView: View {
+    let summary: String
+    let availability: ModuleTranscriptionAvailability
+    /// Why the last preparation the app asked for failed.
+    let preparationError: String?
+    var showsSummary = true
+    @ObservedObject private var managedPolicyService = ServiceContainer.shared.managedPolicyService
+
+    init(adapter: ModuleTranscriptionEngineAdapter, showsSummary: Bool = true) {
+        let snapshot = adapter.snapshot
+        summary = ModuleEngineOffers.summary(of: snapshot)
+        availability = snapshot.availability
+        let activity = adapter.currentSettingsActivity
+        preparationError = activity?.isError == true ? activity?.message : nil
+        self.showsSummary = showsSummary
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if showsSummary {
+                Text(summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let reason = availability.unavailableReason {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Label(reason, systemImage: availability.needsPremium ? "lock.fill" : "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if availability.needsPremium, !ManagedPromptPolicy.suppressesOptionalPrompts(managedPolicyService.current) {
+                        Button(ModuleEngineOfferText.showPremium) {
+                            SettingsNavigationCoordinator.shared.navigate(to: .premium)
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            } else if let preparationError {
+                Label(preparationError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(String(localized: "Error: \(preparationError)"))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The texts of a module engine that only lacks Premium.
+enum ModuleEngineOfferText {
+    static var premiumBadge: String {
+        localizedAppText("Premium", de: "Premium", ja: "Premium", zh: "Premium", es: "Premium")
+    }
+
+    static var access: String {
+        localizedAppText(
+            "Part of TypeWhisper Premium. It runs on this Mac, so audio stays on the Mac.",
+            de: "Teil von TypeWhisper Premium. Läuft auf diesem Mac, das Audio bleibt also auf dem Mac.",
+            ja: "TypeWhisper Premiumに含まれます。このMacで動作するため、音声はMacの外に出ません。",
+            zh: "TypeWhisper Premium 的一部分。它在这台 Mac 上运行，因此音频不会离开 Mac。",
+            es: "Forma parte de TypeWhisper Premium. Funciona en este Mac, así que el audio no sale del Mac."
+        )
+    }
+
+    static var compatibility: String {
+        localizedAppText(
+            "Included with TypeWhisper Premium.",
+            de: "In TypeWhisper Premium enthalten.",
+            ja: "TypeWhisper Premiumに含まれています。",
+            zh: "包含在 TypeWhisper Premium 中。",
+            es: "Incluido en TypeWhisper Premium."
+        )
+    }
+
+    static var showPremium: String {
+        localizedAppText("Show Premium", de: "Premium anzeigen", ja: "Premiumを表示", zh: "查看 Premium", es: "Ver Premium")
+    }
+
+    static var openSettings: String {
+        localizedAppText("Open Settings", de: "Einstellungen öffnen", ja: "設定を開く", zh: "打开设置", es: "Abrir ajustes")
+    }
+
+    static var close: String {
+        localizedAppText("Close", de: "Schließen", ja: "閉じる", zh: "关闭", es: "Cerrar")
+    }
+
+    static func detailsAccessibilityLabel(_ name: String) -> String {
+        localizedAppText(
+            "Open details for \(name)",
+            de: "Details für \(name) öffnen",
+            ja: "\(name)の詳細を開く",
+            zh: "打开“\(name)”的详细信息",
+            es: "Abrir los detalles de \(name)"
+        )
+    }
+}
+
+private struct PremiumStatusBadge: View {
+    var body: some View {
+        Label(ModuleEngineOfferText.premiumBadge, systemImage: "sparkles")
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.purple.opacity(0.14)))
+            .foregroundStyle(.purple)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel(ModuleEngineOfferText.premiumBadge)
+    }
+}
+
+/// Premium, Local and Transcription, read as one element.
+private struct ModuleEngineOfferBadgeLine: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            PremiumStatusBadge()
+            HostingBadge(hosting: .local)
+            PluginCategoryBadge(category: .transcription)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+/// A module engine in the Discover list that runs on this Mac and only lacks Premium.
+private struct ModuleEngineOfferRow: View {
+    let offer: ModuleEngineOffer
+    let icon: AnyView?
+    let onOpenDetails: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            IntegrationIcon(systemName: "waveform", tint: .purple, customIcon: icon)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(offer.name)
+                    .font(.headline)
+                    .lineLimit(1)
+
+                ModuleEngineOfferBadgeLine()
+
+                Text(offer.summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isStaticText)
+
+            Spacer(minLength: 12)
+
+            Button {
+                onOpenDetails()
+            } label: {
+                Label(localizedAppText("Details", de: "Details"), systemImage: "info.circle")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel(ModuleEngineOfferText.detailsAccessibilityLabel(offer.name))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpenDetails)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(offer.name)
+    }
+}
+
+/// The details of a module engine offered in Discover. While only Premium is missing it leads to the
+/// Premium page; once the engine can be used it leads to the engine's own page.
+private struct ModuleEngineOfferDetailView: View {
+    let pluginId: String
+    @ObservedObject private var pluginManager = PluginManager.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if let plugin = pluginManager.loadedPlugins.first(where: { $0.id == pluginId }),
+           let adapter = plugin.moduleEngineAdapter {
+            let snapshot = adapter.snapshot
+            content(snapshot: snapshot, icon: adapter.makeIcon())
+        } else {
+            ContentUnavailableView(String(localized: "Integration Unavailable"), systemImage: "puzzlepiece.extension")
+                .frame(width: 480, height: 240)
+        }
+    }
+
+    private func content(snapshot: ModuleTranscriptionEngineAdapter.Snapshot, icon: AnyView?) -> some View {
+        let needsPremium = snapshot.availability.needsPremium
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 12) {
+                IntegrationIcon(systemName: "waveform", tint: .purple, customIcon: icon)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(snapshot.displayName)
+                        .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    ModuleEngineOfferBadgeLine()
+                }
+            }
+
+            Text(ModuleEngineOffers.summary(of: snapshot))
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Label(ModuleEngineOfferText.access, systemImage: "lock.shield")
+                Label(ModuleEngineOfferText.compatibility, systemImage: "checkmark.seal")
+                if needsPremium, let reason = snapshot.availability.unavailableReason {
+                    Label(reason, systemImage: "info.circle")
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Spacer()
+                Button(ModuleEngineOfferText.close) {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button(needsPremium ? ModuleEngineOfferText.showPremium : ModuleEngineOfferText.openSettings) {
+                    dismiss()
+                    if needsPremium {
+                        SettingsNavigationCoordinator.shared.navigate(to: .premium)
+                    } else {
+                        SettingsNavigationCoordinator.shared.navigate(to: .installedPlugin(pluginId: pluginId))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 480, alignment: .topLeading)
     }
 }
 
