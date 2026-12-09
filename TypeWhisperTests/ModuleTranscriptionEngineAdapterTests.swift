@@ -400,6 +400,25 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         XCTAssertTrue(engine.requests.isEmpty)
     }
 
+    func testAQueuedTranscriptionStopsWhenTheEngineIsDeactivatedRightAfterTheModelCheck() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+
+        do {
+            _ = try await transcribeAfterWaiting(adapter, engine: engine) {
+                // The next read, after the gate, still sees the model loaded.
+                engine.afterNextModelsRead = {
+                    manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
+                }
+            }
+            XCTFail("Expected the transcription to stop")
+        } catch TranscriptionEngineError.engineUnavailable {}
+
+        XCTAssertTrue(engine.requests.isEmpty)
+    }
+
     func testAReloadStopsWhenTheEngineIsTurnedOffAndOnWhileItLoads() async throws {
         let engine = FakeEngine()
         engine.setState(.loaded, of: "small")
@@ -575,7 +594,12 @@ private final class FakeEngine: ModuleTranscriptionEngine {
     var models: [ModuleTranscriptionModel] {
         get {
             modelReads += 1
-            return storedModels
+            let models = storedModels
+            if let afterRead = afterNextModelsRead {
+                afterNextModelsRead = nil
+                afterRead()
+            }
+            return models
         }
         set {
             storedModels = newValue
@@ -584,6 +608,8 @@ private final class FakeEngine: ModuleTranscriptionEngine {
     }
     /// How often `models` was read, so a test can tell when the adapter checked a model.
     private(set) var modelReads = 0
+    /// Runs once right after the next read of `models`, which returns what it read before.
+    var afterNextModelsRead: (() -> Void)?
     private var storedModels: [ModuleTranscriptionModel]
     var selectedModelID: String? = "small" { didSet { changes.send() } }
 

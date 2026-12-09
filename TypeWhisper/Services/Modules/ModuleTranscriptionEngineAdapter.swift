@@ -439,26 +439,34 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         await refresh()
     }
 
-    /// Loads the model again for a transcription that waited for its turn,
-    /// in case the engine unloaded it meanwhile. It downloads nothing, so a
-    /// model deleted meanwhile stays deleted, and it gives up when the app
-    /// deactivated the engine since the transcription started.
-    private func reloadAfterWaiting(_ modelID: String, activation: Int) async throws {
-        let engine = engine
-        let unavailable = TranscriptionEngineError.engineUnavailable(engineName: snapshot.displayName, reason: nil)
-        guard isActive(since: activation) else {
-            await MainActor.run { unloadIfDeactivated() }
-            throw unavailable
-        }
-        let model = await MainActor.run { engine.models.first { $0.id == modelID } }
+    /// Runs a transcription that waited for its turn. It loads the model again
+    /// if the engine unloaded it meanwhile, but downloads nothing, so a model
+    /// deleted meanwhile stays deleted. It gives up when the app deactivated
+    /// the engine since the transcription started. On the main actor, so the
+    /// app cannot deactivate the engine between the last check and the start.
+    @MainActor
+    private func transcribeAfterWaiting(
+        _ request: ModuleTranscriptionRequest,
+        activation: Int,
+        progress: @escaping @Sendable (ModuleTranscriptionProgress) -> Bool
+    ) async throws -> ModuleTranscriptionResult {
+        let model = engine.models.first { $0.id == request.modelID }
+        try requireActive(since: activation)
         guard let model, Self.isDownloaded(model) else { throw TranscriptionEngineError.modelNotLoaded }
-        if model.state == .loaded { return }
-        try await engine.prepare(modelID: modelID)
-        guard isActive(since: activation) else {
-            await MainActor.run { unloadIfDeactivated() }
-            throw unavailable
+        if model.state != .loaded {
+            try await engine.prepare(modelID: request.modelID)
+            refresh()
+            try requireActive(since: activation)
         }
-        await refresh()
+        return try await engine.transcribe(request, progress: progress)
+    }
+
+    @MainActor
+    private func requireActive(since activation: Int) throws {
+        guard isActive(since: activation) else {
+            unloadIfDeactivated()
+            throw TranscriptionEngineError.engineUnavailable(engineName: snapshot.displayName, reason: nil)
+        }
     }
 
     func deleteDownloadedModel(_ modelId: String) async throws {
@@ -541,11 +549,9 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             return PluginTranscriptionResult(text: "", detectedLanguage: request.language)
         }
 
-        let engine = engine
         return try await PluginLocalInferenceGate.shared.withLock {
             try Task.checkCancellation()
-            try await self.reloadAfterWaiting(request.modelID, activation: activation)
-            let result = try await engine.transcribe(request) { progress in
+            let result = try await self.transcribeAfterWaiting(request, activation: activation) { progress in
                 let continuesSource = onSourceProgress(PluginTranscriptionSourceProgress(
                     processedDuration: progress.processedSeconds,
                     totalDuration: progress.totalSeconds,
