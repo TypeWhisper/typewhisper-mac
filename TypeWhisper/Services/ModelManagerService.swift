@@ -407,7 +407,12 @@ final class ModelManagerService: ObservableObject {
     var preferredLanguages: () -> [String] = { Locale.preferredLanguages }
 
     private var passiveRestoreSelection: (providerId: String, instance: ObjectIdentifier)?
-    private var dictationPrewarm: (key: ObjectIdentifier, plugin: any TranscriptionEnginePlugin)?
+    private var dictationPrewarm: (key: ObjectIdentifier, plugin: any TranscriptionEnginePlugin)? {
+        didSet { dictationEngineId.send(dictationPrewarm?.plugin.providerId) }
+    }
+    /// The engine of the dictation that records or transcribes, from its start until its
+    /// transcript is done. Not published, so a dictation does not redraw views of this object.
+    private let dictationEngineId = CurrentValueSubject<String?, Never>(nil)
     private var dictationModelLoadMonitor: Task<Void, Never>?
     private let providerKey = UserDefaultsKeys.selectedEngine
     private let modelKey = UserDefaultsKeys.selectedModelId
@@ -1759,6 +1764,23 @@ final class ModelManagerService: ObservableObject {
         guard let prewarm = dictationPrewarm else { return }
         dictationPrewarm = nil
         endAutoUnloadProtectedUse(of: prewarm.plugin)
+    }
+
+    /// Whether a dictation records or transcribes with this engine right now.
+    func dictationUsesEngine(_ providerId: String) -> Bool {
+        dictationEngineId.value == providerId
+    }
+
+    /// Returns once no dictation records or transcribes with the engine. A long Recorder
+    /// transcription waits here between its parts, so a dictation on the same local engine
+    /// goes first instead of waiting for the whole recording (#2144).
+    func waitWhileDictationUsesEngine(_ providerId: String) async throws {
+        for await _ in dictationEngineId.values {
+            try Task.checkCancellation()
+            // The current value decides: one sent while this task was busy may be skipped.
+            if dictationEngineId.value != providerId { return }
+        }
+        try Task.checkCancellation()
     }
 
     /// Follows the protected engine until its model is ready. A load can start with the

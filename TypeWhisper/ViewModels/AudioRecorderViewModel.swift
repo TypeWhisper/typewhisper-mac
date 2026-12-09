@@ -2276,12 +2276,54 @@ final class AudioRecorderViewModel: ObservableObject {
         task: TranscriptionTask
     ) async throws -> TranscriptionResult {
         let speechOnlyAudio = try await speechOnlyAudio(for: request)
-        let result = try await transcribeFinalRecording(
+        let result = try await transcribeFinalRecordingInParts(
             request,
             samples: speechOnlyAudio?.samples ?? request.buffer,
             task: task
         )
         return speechOnlyAudio?.restoringOriginalTimes(of: result) ?? result
+    }
+
+    /// A local engine runs one transcription at a time, so a whole meeting would keep a
+    /// dictation on that engine waiting until the dictation timed out (#2144). Such an
+    /// engine gets the recording in parts, and a dictation on it goes first between two.
+    /// Other engines get the whole recording at once.
+    private func transcribeFinalRecordingInParts(
+        _ request: FinalTranscriptionRequest,
+        samples: [Float],
+        task: TranscriptionTask
+    ) async throws -> TranscriptionResult {
+        guard let providerId = modelManager.effectiveEngineId(request.providerId),
+              modelManager.isLocalTranscriptionEngine(providerId) else {
+            return try await transcribeFinalRecording(request, samples: samples, task: task)
+        }
+
+        let sampleRate = AudioRecorderService.transcriptionSampleRate
+        let ranges = await Task.detached(priority: .userInitiated) {
+            RecorderTranscriptionParts.ranges(in: samples, sampleRate: sampleRate)
+        }.value
+        try Task.checkCancellation()
+        if ranges.count > 1 {
+            logger.info(
+                "Transcribing in parts [parts=\(ranges.count, privacy: .public), providerId=\(providerId, privacy: .public)]"
+            )
+        }
+
+        var parts: [(start: TimeInterval, result: TranscriptionResult)] = []
+        for range in ranges {
+            if modelManager.dictationUsesEngine(providerId) {
+                logger.info("Recorder transcription waits for a dictation on providerId=\(providerId, privacy: .public)")
+                try await modelManager.waitWhileDictationUsesEngine(providerId)
+            }
+            let partSamples = ranges.count == 1 ? samples : Array(samples[range])
+            let result = try await transcribeFinalRecording(request, samples: partSamples, task: task)
+            parts.append((Double(range.lowerBound) / sampleRate, result))
+        }
+        // The ranges are never empty; a single part is the whole recording's result.
+        guard parts.count > 1, let result = RecorderTranscriptionParts.joined(parts) else {
+            return parts[0].result
+        }
+        return result
     }
 
     /// `nil` sends the whole recording: it is speech throughout, or detection failed.

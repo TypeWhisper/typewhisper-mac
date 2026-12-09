@@ -140,6 +140,45 @@ final class SpeechOnlyAudioTests: XCTestCase {
         XCTAssertEqual(restored.words, [TranscriptionWord(text: "Three.", start: 40.5, end: 41.5)])
     }
 
+    // MARK: - Recorder transcription parts
+
+    // Issue #2144: a local engine got the whole meeting at once, and a dictation waited for it.
+    func testLongRecordingIsCutInItsQuietestMomentsAndAShortOneStaysWhole() {
+        var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
+        for quietStart in [100.0, 200.0] {
+            let start = Int(quietStart * sampleRate)
+            samples.replaceSubrange(start..<(start + Int(sampleRate)), with: repeatElement(0, count: Int(sampleRate)))
+        }
+
+        // The latest quiet stretch of 0.4 s lies from 100.6 to 101 s, so the cut is at 100.8 s.
+        XCTAssertEqual(
+            RecorderTranscriptionParts.ranges(in: samples, sampleRate: sampleRate),
+            [0..<1_612_800, 1_612_800..<3_212_800, 3_212_800..<4_800_000]
+        )
+        let shortRecording = Array(repeating: Float(0.25), count: Int(150 * sampleRate))
+        XCTAssertEqual(
+            RecorderTranscriptionParts.ranges(in: shortRecording, sampleRate: sampleRate),
+            [0..<2_400_000]
+        )
+    }
+
+    func testJoinedPartsKeepTheirRecordingTimes() throws {
+        let result = try XCTUnwrap(RecorderTranscriptionParts.joined([
+            (0, partResult("我们开始吧。", language: "zh", duration: 100)),
+            (100, partResult("今天讨论预算。", language: "zh", duration: 100)),
+            (200, partResult("OK, thanks.", language: "en", duration: 50)),
+        ]))
+
+        // Chinese runs on without a space, also across a cut.
+        XCTAssertEqual(result.text, "我们开始吧。今天讨论预算。 OK, thanks.")
+        XCTAssertEqual(result.detectedLanguage, "zh")
+        XCTAssertEqual(result.duration, 250)
+        XCTAssertEqual(result.processingTime, 3)
+        XCTAssertEqual(result.segments.map(\.start), [1, 101, 201])
+        XCTAssertEqual(result.segments.map(\.end), [2, 102, 202])
+        XCTAssertEqual(result.words.map(\.start), [1, 101, 201])
+    }
+
     // MARK: - Sound classifier
 
     func testSoundClassifierHearsNoSpeechInNoiseChimesAndSilence() async throws {
@@ -226,6 +265,19 @@ final class SpeechOnlyAudioTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A part's result with one segment and one word from 1 to 2 s into the part.
+    private func partResult(_ text: String, language: String, duration: TimeInterval) -> TranscriptionResult {
+        TranscriptionResult(
+            text: text,
+            detectedLanguage: language,
+            duration: duration,
+            processingTime: 1,
+            engineUsed: "local-engine",
+            segments: [TranscriptionSegment(text: text, start: 1, end: 2)],
+            words: [TranscriptionWord(text: text, start: 1, end: 2)]
+        )
+    }
 
     private func window(_ start: TimeInterval, _ end: TimeInterval, confidence: Double) -> SpeechActivityWindow {
         SpeechActivityWindow(start: start, end: end, speechConfidence: confidence)

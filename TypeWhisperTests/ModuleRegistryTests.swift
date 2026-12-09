@@ -1,3 +1,4 @@
+import Combine
 import TypeWhisperModuleKit
 import XCTest
 @testable import TypeWhisper
@@ -60,6 +61,63 @@ final class ModuleRegistryTests: XCTestCase {
         XCTAssertTrue(older.modules.isEmpty)
         XCTAssertTrue(older.contributions.isEmpty)
         XCTAssertFalse(older.isStub)
+    }
+
+    func testKeepsTranscriptionEnginesWithValidUniqueIdentifiers() {
+        let registry = ModuleRegistry(entry: EngineModulesEntry.self, host: AppModuleHost())
+
+        XCTAssertEqual(registry.contributions.transcriptionEngines.map(\.id), ["test.engine", "test.other-engine"])
+    }
+}
+
+private enum EngineModulesEntry: ModuleEntryPoint {
+    static var isStub: Bool { false }
+    static var requiredModuleKitVersion: ModuleKitVersion { .current }
+
+    static func makeModules() -> [any HostModule] {
+        [
+            EngineModule(identifier: "test.first", engineIDs: ["test.engine", "test engine", "../escape"]),
+            EngineModule(identifier: "test.second", engineIDs: ["test.engine", "Test.Engine", "test.other-engine"]),
+        ]
+    }
+}
+
+private final class EngineModule: HostModule {
+    let identifier: String
+    private let engineIDs: [String]
+
+    init(identifier: String, engineIDs: [String]) {
+        self.identifier = identifier
+        self.engineIDs = engineIDs
+    }
+
+    func contributions(for host: any ModuleHost) -> ModuleContributions {
+        ModuleContributions(transcriptionEngines: engineIDs.map(IdentifiedEngine.init))
+    }
+}
+
+/// An engine that is only ever asked for its identifier.
+private final class IdentifiedEngine: ModuleTranscriptionEngine {
+    let id: String
+
+    init(id: String) {
+        self.id = id
+    }
+
+    @MainActor var displayName: String { id }
+    @MainActor var availability: ModuleTranscriptionAvailability { .available }
+    @MainActor var models: [ModuleTranscriptionModel] { [] }
+    @MainActor var selectedModelID: String? { nil }
+    @MainActor func selectModel(_ id: String) {}
+    @MainActor func observeChanges(_ handler: @escaping @MainActor () -> Void) -> AnyCancellable { AnyCancellable {} }
+    func prepare(modelID: String) async throws {}
+    @MainActor func unload() {}
+    func deleteModel(_ id: String) async throws {}
+    func transcribe(
+        _ request: ModuleTranscriptionRequest,
+        progress: @escaping @Sendable (ModuleTranscriptionProgress) -> Bool
+    ) async throws -> ModuleTranscriptionResult {
+        ModuleTranscriptionResult(text: "")
     }
 }
 

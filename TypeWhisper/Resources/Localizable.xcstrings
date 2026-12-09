@@ -93279,6 +93279,62 @@
           }
         }
       }
+    },
+    "Remove comma between greeting and name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komma zwischen Gruß und Namen entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar la coma entre saludo y nombre"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "挨拶と名前の間のカンマを削除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除问候语与名字之间的逗号"
+          }
+        }
+      }
+    },
+    "Writes “Hi, Anna” as “Hi Anna” when a dictated line starts with an English or German greeting and a name. Sentences such as “Hi, how are you” keep their comma." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibt „Hallo, Anna“ als „Hallo Anna“, wenn eine diktierte Zeile mit einem deutschen oder englischen Gruß und einem Namen beginnt. Sätze wie „Hallo, wie geht's?“ behalten ihr Komma."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe «Hi, Anna» como «Hi Anna» cuando una línea dictada empieza con un saludo en inglés o alemán y un nombre. Frases como «Hi, how are you» conservan la coma."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "口述した行が英語またはドイツ語の挨拶と名前で始まる場合、「Hi, Anna」を「Hi Anna」と書きます。「Hi, how are you」のような文ではカンマを残します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当口述的一行以英语或德语问候语加名字开头时，将“Hi, Anna”写成“Hi Anna”。“Hi, how are you”这类句子保留逗号。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

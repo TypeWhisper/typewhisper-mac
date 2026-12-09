@@ -62,8 +62,8 @@ final class ModuleRegistry {
 
     /// The contributions of a module without the identifiers an earlier
     /// module already uses, which would share its settings. Hotkey actions
-    /// also need an identifier that `ModuleIdentifier` accepts, because the
-    /// app stores their shortcuts under it.
+    /// and transcription engines also need an identifier that
+    /// `ModuleIdentifier` accepts, because the app stores settings under it.
     private static func withoutDuplicates(
         _ new: ModuleContributions, after existing: ModuleContributions
     ) -> ModuleContributions {
@@ -80,8 +80,17 @@ final class ModuleRegistry {
             managedPolicyKeys: new.managedPolicyKeys,
             historySidebarGroups: unique(new.historySidebarGroups, existing.historySidebarGroups),
             speakerNameSuggestions: unique(new.speakerNameSuggestions, existing.speakerNameSuggestions),
-            settingsSections: unique(new.settingsSections, existing.settingsSections)
+            settingsSections: unique(new.settingsSections, existing.settingsSections),
+            transcriptionEngines: uniqueEngines(new.transcriptionEngines, existing.transcriptionEngines)
         )
+    }
+
+    private static func uniqueEngines(
+        _ engines: [any ModuleTranscriptionEngine], _ taken: [any ModuleTranscriptionEngine]
+    ) -> [any ModuleTranscriptionEngine] {
+        // Compared ignoring case: each engine keeps its files in a folder named after it.
+        var seen = Set(taken.map { $0.id.lowercased() })
+        return engines.filter { ModuleIdentifier.isValid($0.id) && seen.insert($0.id.lowercased()).inserted }
     }
 }
 

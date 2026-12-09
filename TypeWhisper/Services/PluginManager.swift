@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import SwiftUI
+import TypeWhisperModuleKit
 import TypeWhisperPluginSDK
 import os.log
 
@@ -166,15 +167,27 @@ private final class UnloadedPluginPlaceholder: NSObject, TypeWhisperPlugin, @unc
 }
 
 struct LoadedPlugin: Identifiable {
+    /// Where the code of a plugin comes from.
+    enum Origin: Equatable {
+        /// A plugin bundle, downloaded or inside the app.
+        case bundle
+        /// A transcription engine of a module the app is built with, registered
+        /// by `registerModuleTranscriptionEngines(_:)`. Its bundle is the app's.
+        case module
+    }
+
     let manifest: PluginManifest
     let instance: TypeWhisperPlugin
     let bundle: Bundle
     let sourceURL: URL
     var isEnabled: Bool
+    var origin: Origin = .bundle
 
     var id: String { manifest.id }
 
+    /// Modules count as built in: they cannot be uninstalled or updated on their own.
     var isBundled: Bool {
+        if origin == .module { return true }
         #if APPSTORE
         // App Store plugins ship inside the app but are installed and
         // uninstalled like downloaded plugins (see AppStorePluginCatalog).
@@ -763,6 +776,12 @@ final class PluginManager: ObservableObject {
             rememberProviderIds(of: plugin)
             plugin.instance.deactivate()
         }
+        // A module's code stays in the app; its engine only leaves the lists.
+        if plugin.origin == .module {
+            loadedPlugins[index].isEnabled = false
+            logger.info("Stopped module engine \(pluginId, privacy: .public) refused by managed settings")
+            return
+        }
         if let placeholder = try? makeUnloadedPluginRecord(manifest: plugin.manifest, sourceURL: plugin.sourceURL) {
             loadedPlugins[index] = placeholder
         } else {
@@ -773,6 +792,11 @@ final class PluginManager: ObservableObject {
 
     private func resumeAllowedPlugin(_ pluginId: String) {
         guard let index = loadedPlugins.firstIndex(where: { $0.manifest.id == pluginId }) else { return }
+        if loadedPlugins[index].origin == .module {
+            loadedPlugins[index].isEnabled = true
+            activatePlugin(loadedPlugins[index])
+            return
+        }
         let placeholder = loadedPlugins.remove(at: index)
         do {
             try loadPlugin(at: placeholder.sourceURL)
@@ -946,6 +970,66 @@ final class PluginManager: ObservableObject {
         coalescingRegistryChangeNotifications {
             loadAllPluginBundles()
         }
+    }
+
+    /// Whether a module's engine uses this identifier, ignoring case: each
+    /// engine keeps its files in a folder named after it, and the Mac's file
+    /// system ignores case by default.
+    func isModuleEngineIdentifier(_ id: String) -> Bool {
+        loadedPlugins.contains { $0.origin == .module && $0.manifest.id.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    /// Registers the transcription engines of the app's modules as built-in
+    /// plugins with a local manifest, so the managed settings for plugins apply
+    /// to them. Runs before the plugin scan, so a bundle that uses an engine's
+    /// identifier is skipped. An engine whose identifier is taken is left out.
+    @discardableResult
+    func registerModuleTranscriptionEngines(_ engines: [any ModuleTranscriptionEngine]) -> [ModuleTranscriptionEngineAdapter] {
+        coalescingRegistryChangeNotifications {
+            var adapters: [ModuleTranscriptionEngineAdapter] = []
+            for engine in engines {
+                guard !loadedPlugins.contains(where: { $0.manifest.id.caseInsensitiveCompare(engine.id) == .orderedSame }) else {
+                    logger.error("Module engine skipped: \(engine.id, privacy: .public) is already registered")
+                    continue
+                }
+                let adapter = ModuleTranscriptionEngineAdapter(engine: engine)
+                adapter.onStateChange = { [weak self] in self?.notifyPluginStateChanged() }
+                let manifest = Self.moduleEngineManifest(for: adapter)
+                let refusal = providerPolicy.packageRefusal(for: manifest)
+                if let refusal {
+                    policyRefusals[manifest.id] = refusal
+                }
+                let isEnabled = (UserDefaults.standard.object(forKey: "plugin.\(manifest.id).enabled") as? Bool) ?? true
+                let plugin = LoadedPlugin(
+                    manifest: manifest,
+                    instance: adapter,
+                    bundle: .main,
+                    sourceURL: Bundle.main.bundleURL,
+                    isEnabled: isEnabled && refusal == nil,
+                    origin: .module
+                )
+                loadedPlugins.append(plugin)
+                if plugin.isEnabled {
+                    activatePlugin(plugin)
+                }
+                adapters.append(adapter)
+                logger.info("Registered module engine \(manifest.id, privacy: .public)")
+            }
+            return adapters
+        }
+    }
+
+    static func moduleEngineManifest(for adapter: ModuleTranscriptionEngineAdapter) -> PluginManifest {
+        PluginManifest(
+            id: adapter.providerId,
+            name: adapter.providerDisplayName,
+            version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0",
+            principalClass: NSStringFromClass(ModuleTranscriptionEngineAdapter.self),
+            hosting: .local,
+            iconSystemName: "waveform",
+            categories: ["transcription"],
+            locality: PluginLocality.local.rawValue
+        )
     }
 
     private func loadAllPluginBundles() {
@@ -1123,6 +1207,11 @@ final class PluginManager: ObservableObject {
         // A plugin the managed settings refuse is registered like a disabled one: none of its code runs.
         let policyRefusal = providerPolicy.packageRefusal(for: manifest)
 
+        guard !isModuleEngineIdentifier(manifest.id) else {
+            logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, skipping \(url.lastPathComponent, privacy: .public)")
+            return
+        }
+
         if let existingIndex = loadedPlugins.firstIndex(where: { $0.manifest.id == manifest.id }) {
             let existing = loadedPlugins[existingIndex]
             guard shouldReplace(existing: existing, with: manifest, from: url) else {
@@ -1220,6 +1309,10 @@ final class PluginManager: ObservableObject {
     }
 
     func registerUnloadedPlugin(manifest: PluginManifest, sourceURL: URL, isEnabled: Bool) throws {
+        guard !isModuleEngineIdentifier(manifest.id) else {
+            logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, not registering it")
+            return
+        }
         if let existingIndex = loadedPlugins.firstIndex(where: { $0.manifest.id == manifest.id }) {
             loadedPlugins.remove(at: existingIndex)
         }
@@ -1374,6 +1467,11 @@ final class PluginManager: ObservableObject {
 
         UserDefaults.standard.set(enabled, forKey: "plugin.\(pluginId).enabled")
 
+        if loadedPlugins[index].origin == .module {
+            setModuleEngineEnabled(at: index, enabled)
+            return
+        }
+
         if enabled {
             if loadedPlugins[index].isRuntimeLoaded {
                 loadedPlugins[index].isEnabled = true
@@ -1423,6 +1521,23 @@ final class PluginManager: ObservableObject {
                 loadedPlugins[index].isEnabled = false
             }
         }
+    }
+
+    /// A module's engine keeps its code loaded while it is disabled; it only
+    /// leaves the lists, like a disabled plugin.
+    private func setModuleEngineEnabled(at index: Int, _ enabled: Bool) {
+        let plugin = loadedPlugins[index]
+        guard plugin.isEnabled != enabled else { return }
+        if enabled {
+            loadedPlugins[index].isEnabled = true
+            activatePlugin(loadedPlugins[index])
+        } else {
+            PluginSettingsWindowManager.shared.closeWindow(for: plugin.manifest.id)
+            selectFallbackTranscriptionProviderIfNeeded(disabling: transcriptionProviderIds(exposedBy: plugin.instance))
+            plugin.instance.deactivate()
+            loadedPlugins[index].isEnabled = false
+        }
+        logger.info("\(enabled ? "Enabled" : "Disabled", privacy: .public) module engine \(plugin.manifest.id, privacy: .public)")
     }
 
     static func disabledEngineIdsKey(_ pluginId: String) -> String {
@@ -1532,7 +1647,8 @@ final class PluginManager: ObservableObject {
     ///   `restoreProviderSelection()` bridges the gap with a temporary fallback
     ///   (#1533). Disabling and uninstalling replace it, as the user asked for.
     func unloadPlugin(_ pluginId: String, keepsSavedEngine: Bool = false) {
-        guard let index = loadedPlugins.firstIndex(where: { $0.manifest.id == pluginId }) else { return }
+        guard let index = loadedPlugins.firstIndex(where: { $0.manifest.id == pluginId }),
+              loadedPlugins[index].origin == .bundle else { return }
         let plugin = loadedPlugins[index]
         // An update can leave a restart-required placeholder that exposes no
         // engines, a disabled plugin exposes none either, and an earlier version
