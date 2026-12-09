@@ -2595,6 +2595,25 @@ final class SpeechAnalyzerSelectionPersistenceTests: XCTestCase {
             "speechanalyzer-en_US"
         )
     }
+
+    /// The Recorder's model override loads and saves its model. When the host asks for the
+    /// dictation's model again, that one is saved before it loads, so a failed load can't bring
+    /// the override's model back for the next dictation (#2144).
+    func testRestoreRequestSavesTheRequestedModelBeforeItLoads() {
+        let host = TestHostServices(
+            userDefaults: ["loadedModel": "speechanalyzer-de_DE"],
+            restoresLoadedModelsPassively: false
+        )
+        let plugin = SpeechAnalyzerPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        // A model the system doesn't offer, so the test loads no speech assets.
+        plugin.triggerRestoreModel(forModel: "speechanalyzer-xx_TEST" as NSString)
+
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, "speechanalyzer-xx_TEST")
+        XCTAssertEqual(plugin.selectedModelId, "speechanalyzer-xx_TEST")
+    }
 }
 
 private final class CatalogBackedTranscriptionPlugin: NSObject, TranscriptionModelCatalogProviding, @unchecked Sendable {
@@ -2662,8 +2681,9 @@ private final class CatalogBackedTranscriptionPlugin: NSObject, TranscriptionMod
     }
 }
 
-private final class TestHostServices: HostServices, @unchecked Sendable {
+private final class TestHostServices: HostServices, HostModelLifecyclePolicyProviding, @unchecked Sendable {
     private var userDefaults: [String: Any]
+    let shouldRestoreLoadedModelsPassively: Bool
 
     let pluginDataDirectory: URL
     let eventBus: EventBusProtocol = TestEventBus()
@@ -2672,8 +2692,9 @@ private final class TestHostServices: HostServices, @unchecked Sendable {
     let availableRuleNames: [String] = []
     let availableWorkflows: [PluginWorkflowInfo] = []
 
-    init(userDefaults: [String: Any] = [:]) {
+    init(userDefaults: [String: Any] = [:], restoresLoadedModelsPassively: Bool = true) {
         self.userDefaults = userDefaults
+        self.shouldRestoreLoadedModelsPassively = restoresLoadedModelsPassively
         self.pluginDataDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("TypeWhisperTests-\(UUID().uuidString)", isDirectory: true)
     }

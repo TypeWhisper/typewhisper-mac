@@ -340,6 +340,9 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
         if loadedModelId != nil, loadedModelId != modelId {
             unloadModel(clearPersistence: false)
         }
+        // Saved before it loads, so a failed load falls back to this model and not to the one just
+        // unloaded: after a model override, such as the Recorder's, that one is the override's.
+        host?.setUserDefault(modelId, forKey: "loadedModel")
         Task {
             if cachedModels.isEmpty {
                 await populateModels()

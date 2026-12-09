@@ -750,6 +750,456 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertEqual(engine.selectedModelId, SelfDetectingModelManagerPlugin.selfDetectingModelId)
     }
 
+    // MARK: - Model switches on local engines (#2144)
+
+    /// The Recorder transcribes with its own model through an override. A dictation that
+    /// arrived during a Recorder part ran on the Recorder's model, or failed with no model
+    /// loaded once the Recorder switched back and the engine unloaded its model.
+    func testTranscriptionWaitsWhileAnotherOneSwitchesTheLocalEngineToItsModel() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model",
+                onProgress: { _ in true },
+                onSourceProgress: { _ in true }
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(plugin.startedModels, ["recorder-model"], "The dictation waits for the switch back")
+
+        plugin.finishNext()
+        _ = try await recorder.value
+        try await waitUntil("the dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await dictation.value
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model"])
+        XCTAssertEqual(plugin.selectedModelId, "user-model")
+    }
+
+    /// Engines such as WhisperKit transcribe in parallel; keeping the model must not queue them.
+    func testTranscriptionsThatKeepTheModelShareTheLocalEngine() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let first = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        // An override of the model in use is no switch.
+        let second = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "user-model"
+            )
+        }
+        defer {
+            first.cancel()
+            second.cancel()
+        }
+        try await waitUntil("both transcriptions run") { plugin.startedModels.count == 2 }
+        plugin.finishAll()
+        _ = try await first.value
+        _ = try await second.value
+        XCTAssertEqual(plugin.startedModels, ["user-model", "user-model"])
+    }
+
+    /// A dictation that reaches its deadline while it waits for a switch stops waiting at once.
+    func testTranscriptionCancelledWhileWaitingForASwitchStopsAtOnce() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        dictation.cancel()
+        do {
+            _ = try await dictation.value
+            XCTFail("The cancelled dictation should not transcribe")
+        } catch is CancellationError {}
+        XCTAssertEqual(plugin.startedModels, ["recorder-model"])
+
+        plugin.finishNext()
+        _ = try await recorder.value
+        // The engine is free again.
+        let next = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        try await waitUntil("the next dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await next.value
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model"])
+    }
+
+    /// Apple Speech keeps reporting the Recorder's model after the switch back until the
+    /// dictation's model has loaded; a dictation let in before would run on the Recorder's model.
+    func testTranscriptionWaitsUntilTheEngineReportsItsModelAgainAfterASwitch() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(keepsModelWhileLoading: true)
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        plugin.finishNext()
+        _ = try await recorder.value
+        try await waitUntil("the dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await dictation.value
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model"])
+    }
+
+    /// When the dictation's model doesn't come back after the switch, the dictation must not run
+    /// on the Recorder's model: asking for its model again makes the engine unload the Recorder's.
+    func testTranscriptionNeverRunsOnTheSwitchedModelWhenThePreviousOneFailsToLoad() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(keepsModelWhileLoading: true, failsToLoad: ["user-model"])
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 50,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        plugin.finishNext()
+        _ = try await recorder.value
+        // Ends a dictation that runs after all, so the test fails instead of waiting for it.
+        let safety = Task {
+            try? await Task.sleep(for: .seconds(3))
+            plugin.finishAll()
+        }
+        defer { safety.cancel() }
+        do {
+            _ = try await dictation.value
+            XCTFail("The dictation has no model to run on")
+        } catch {}
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model"])
+    }
+
+    /// A model the user picks while the engine waits for the previous one replaces that model:
+    /// the engine doesn't ask for the previous model again, and the next dictation runs on the
+    /// picked one.
+    func testModelPickedWhileWaitingForThePreviousModelIsKept() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(keepsModelWhileLoading: true, failsToLoad: ["user-model"])
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 100,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        plugin.finishNext()
+        _ = try await recorder.value
+        modelManager.selectModel("third-model", of: plugin.providerId)
+
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        try await waitUntil("the dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await dictation.value
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "third-model"])
+        XCTAssertEqual(plugin.restoreRequests, ["recorder-model"])
+    }
+
+    /// Picking the Recorder's own model while the engine waits counts as well: the engine keeps
+    /// it instead of asking for the previous model when the wait ends.
+    func testRecorderModelPickedWhileWaitingForThePreviousModelIsKept() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(keepsModelWhileLoading: true, failsToLoad: ["user-model"])
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 50,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        plugin.finishNext()
+        _ = try await recorder.value
+        modelManager.selectModel("recorder-model", of: plugin.providerId)
+
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        try await waitUntil("the dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await dictation.value
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "recorder-model"])
+        XCTAssertEqual(plugin.restoreRequests, ["recorder-model"])
+    }
+
+    /// A model the user picks while the engine waits but that fails to load leaves the Recorder's
+    /// model in Apple Speech; the engine asks for the picked model again, so the next dictation
+    /// fails instead of running on the Recorder's model.
+    func testFailedPickWhileWaitingForThePreviousModelNeverLeavesTheRecorderModelInUse() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(
+            keepsModelWhileLoading: true,
+            failsToLoad: ["user-model", "third-model"]
+        )
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 50,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        plugin.finishNext()
+        _ = try await recorder.value
+        modelManager.selectModel("third-model", of: plugin.providerId)
+
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        // Ends a dictation that runs after all, so the test fails instead of waiting for it.
+        let safety = Task {
+            try? await Task.sleep(for: .seconds(3))
+            plugin.finishAll()
+        }
+        defer { safety.cancel() }
+        do {
+            _ = try await dictation.value
+            XCTFail("The dictation has no model to run on")
+        } catch {}
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model"])
+        XCTAssertEqual(plugin.restoreRequests, ["recorder-model", "third-model"])
+    }
+
+    /// The previous model can still finish loading after the user picked another one that then
+    /// fails to load; the engine asks for the picked model instead of keeping the previous one.
+    func testFailedPickIsAskedForEvenWhenThePreviousModelCameBack() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(keepsModelWhileLoading: true, failsToLoad: ["third-model"])
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 50,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        plugin.finishNext()
+        _ = try await recorder.value
+        modelManager.selectModel("third-model", of: plugin.providerId)
+
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        // Ends a dictation that runs after all, so the test fails instead of waiting for it.
+        let safety = Task {
+            try? await Task.sleep(for: .seconds(3))
+            plugin.finishAll()
+        }
+        defer { safety.cancel() }
+        do {
+            _ = try await dictation.value
+            XCTFail("The picked model did not load, so the dictation has none to run on")
+        } catch {}
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model"])
+        XCTAssertEqual(plugin.restoreRequests, ["recorder-model", "third-model"])
+    }
+
+    /// A waiter that a release lets in just before its cancellation reaches the queue gives the
+    /// engine back and stops, so a cancelled dictation never switches the model.
+    func testCancelledWaiterLetInByAReleaseGivesTheEngineBack() async throws {
+        let lock = EngineModelUseLock()
+        try await lock.acquire("engine", switchesModel: false)
+        let waiter = Task { try await lock.acquire("engine", switchesModel: true) }
+        try await waitUntil("the switch waits") { lock.hasSwitch("engine") }
+
+        // The cancellation handler only schedules its cleanup, so the release comes first.
+        waiter.cancel()
+        lock.release("engine", switchesModel: false)
+        do {
+            try await waiter.value
+            XCTFail("The cancelled waiter should not keep the engine")
+        } catch is CancellationError {}
+
+        XCTAssertFalse(lock.hasSwitch("engine"))
+    }
+
+    private func installLocalPlugin(
+        _ plugin: ModelSwitchingLocalEnginePlugin,
+        appSupportDirectory: URL
+    ) -> ModelManagerService {
+        EventBus.shared = EventBus()
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: ModelSwitchingLocalEnginePlugin.pluginId,
+                    name: ModelSwitchingLocalEnginePlugin.pluginName,
+                    version: "1.0.0",
+                    principalClass: "ModelSwitchingLocalEnginePlugin",
+                    locality: "local"
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: appSupportDirectory,
+                isEnabled: true
+            )
+        ]
+        let modelManager = ModelManagerService()
+        modelManager.preferredLanguages = { ["en"] }
+        modelManager.selectProvider(plugin.providerId)
+        return modelManager
+    }
+
+    private func waitUntil(
+        _ description: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: () -> Bool
+    ) async throws {
+        for _ in 0..<300 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting until \(description)", file: file, line: line)
+        // Stop the test, which would otherwise wait for a transcription that never starts.
+        throw WaitTimeout()
+    }
+
+    private struct WaitTimeout: Error {}
+
     private func installLivePlugin(
         _ plugin: LiveModelOverrideTranscriptionPlugin,
         appSupportDirectory: URL
@@ -1552,5 +2002,140 @@ private final class SelfDetectingModelManagerPlugin: NSObject, HostLanguageDetec
     ) async throws -> PluginTranscriptionResult {
         receivedLanguages.append(language)
         return PluginTranscriptionResult(text: "done", detectedLanguage: language)
+    }
+}
+
+
+/// A local engine that unloads its model as soon as another is selected and loads the new one
+/// shortly after, as Parakeet does. Each transcription records the model it found and runs
+/// until the test finishes it.
+private final class ModelSwitchingLocalEnginePlugin: NSObject, TranscriptionEnginePlugin, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.mock.model-switching-local"
+    static let pluginName = "Model Switching Local Mock"
+
+    private struct State {
+        var selected = "user-model"
+        var loaded: String? = "user-model"
+        var started: [String] = []
+        var restoreRequests: [String] = []
+        var running: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    /// Like Apple Speech: a selected model replaces the loaded one only once it has loaded, and
+    /// until then the plugin reports the loaded one. Otherwise like Parakeet, which unloads at once.
+    private let keepsModelWhileLoading: Bool
+
+    /// Models whose load never finishes.
+    private let failsToLoad: Set<String>
+
+    override convenience init() {
+        self.init(keepsModelWhileLoading: false)
+    }
+
+    init(keepsModelWhileLoading: Bool, failsToLoad: Set<String> = []) {
+        self.keepsModelWhileLoading = keepsModelWhileLoading
+        self.failsToLoad = failsToLoad
+        super.init()
+    }
+
+    var providerId: String { "model-switching-local" }
+    var providerDisplayName: String { Self.pluginName }
+    var isConfigured: Bool { state.withLock { $0.loaded != nil } }
+    var selectedModelId: String? {
+        state.withLock { keepsModelWhileLoading ? ($0.loaded ?? $0.selected) : $0.selected }
+    }
+    var transcriptionModels: [PluginModelInfo] {
+        [
+            PluginModelInfo(id: "user-model", displayName: "User Model"),
+            PluginModelInfo(id: "recorder-model", displayName: "Recorder Model"),
+            PluginModelInfo(id: "third-model", displayName: "Third Model"),
+        ]
+    }
+    var supportsTranslation: Bool { false }
+    var supportedLanguages: [String] { ["en"] }
+    var startedModels: [String] { state.withLock { $0.started } }
+    var restoreRequests: [String] { state.withLock { $0.restoreRequests } }
+
+    func activate(host: HostServices) {}
+    func deactivate() {}
+
+    func selectModel(_ modelId: String) {
+        let loads = state.withLock { state -> Bool in
+            state.selected = modelId
+            guard state.loaded != modelId else { return false }
+            if !keepsModelWhileLoading { state.loaded = nil }
+            return true
+        }
+        if loads { load(modelId) }
+    }
+
+    @objc func triggerRestoreModel() {
+        load(state.withLock { $0.selected })
+    }
+
+    /// Unloads a different model first, as Apple Speech does.
+    @objc(triggerRestoreModelForModel:)
+    func triggerRestoreModel(forModel modelId: NSString?) {
+        guard let modelId = modelId.map(String.init) else { return }
+        state.withLock { state in
+            state.restoreRequests.append(modelId)
+            state.selected = modelId
+            if state.loaded != modelId { state.loaded = nil }
+        }
+        load(modelId)
+    }
+
+    private func load(_ modelId: String) {
+        guard !failsToLoad.contains(modelId) else { return }
+        // Long enough in the Apple Speech mode that a dictation let in at once would still find
+        // the Recorder's model loaded.
+        let delay: Duration = keepsModelWhileLoading ? .milliseconds(300) : .milliseconds(20)
+        // Apple Speech finishes each load it started, even for a model no longer selected.
+        let finishesEveryLoad = keepsModelWhileLoading
+        Task { [state] in
+            try? await Task.sleep(for: delay)
+            state.withLock { if finishesEveryLoad || $0.selected == modelId { $0.loaded = modelId } }
+        }
+    }
+
+    func transcribe(
+        audio: AudioData,
+        language: String?,
+        translate: Bool,
+        prompt: String?
+    ) async throws -> PluginTranscriptionResult {
+        guard let model = state.withLock({ $0.loaded }) else { throw PluginTranscriptionError.notConfigured }
+        // Cancellable, so a test whose host lets a transcription in too early fails instead of hanging.
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                state.withLock {
+                    $0.started.append(model)
+                    if Task.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                    } else {
+                        $0.running.append((id, continuation))
+                    }
+                }
+            }
+        } onCancel: { [state] in
+            state.withLock { state -> CheckedContinuation<Void, any Error>? in
+                guard let index = state.running.firstIndex(where: { $0.id == id }) else { return nil }
+                return state.running.remove(at: index).continuation
+            }?.resume(throwing: CancellationError())
+        }
+        return PluginTranscriptionResult(text: model, detectedLanguage: "en")
+    }
+
+    func finishNext() {
+        state.withLock { $0.running.isEmpty ? nil : $0.running.removeFirst().continuation }?.resume()
+    }
+
+    func finishAll() {
+        state.withLock { state -> [CheckedContinuation<Void, any Error>] in
+            defer { state.running.removeAll() }
+            return state.running.map(\.continuation)
+        }.forEach { $0.resume() }
     }
 }
