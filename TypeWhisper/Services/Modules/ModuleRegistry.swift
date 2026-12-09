@@ -116,6 +116,7 @@ final class AppModuleHost: ModuleHost {
     let userDataLifecycle: (any UserDataLifecycle)?
     let recordingSessionReading: (any RecordingSessionReading)?
     let speakerTranscriptReading: (any SpeakerTranscriptReading)?
+    let installsDownloadedPlugins: Bool
 
     /// The panels of all modules. Set by `ModuleRegistry` once it has them.
     var panels: [ModulePanel] = []
@@ -129,7 +130,8 @@ final class AppModuleHost: ModuleHost {
         premiumAccessReading: (any PremiumAccessReading)? = nil,
         userDataLifecycle: (any UserDataLifecycle)? = nil,
         recordingSessionReading: (any RecordingSessionReading)? = nil,
-        speakerTranscriptReading: (any SpeakerTranscriptReading)? = nil
+        speakerTranscriptReading: (any SpeakerTranscriptReading)? = nil,
+        installsDownloadedPlugins: Bool = AppModuleHost.editionInstallsDownloadedPlugins
     ) {
         self.historyReading = historyReading
         self.historySearching = historySearching
@@ -139,6 +141,16 @@ final class AppModuleHost: ModuleHost {
         self.userDataLifecycle = userDataLifecycle
         self.recordingSessionReading = recordingSessionReading
         self.speakerTranscriptReading = speakerTranscriptReading
+        self.installsDownloadedPlugins = installsDownloadedPlugins
+    }
+
+    /// The App Store edition installs only the plugins inside the app.
+    static var editionInstallsDownloadedPlugins: Bool {
+        #if APPSTORE
+        false
+        #else
+        true
+        #endif
     }
 
     func showPanel(withID id: String) {

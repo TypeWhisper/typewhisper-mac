@@ -17,6 +17,10 @@ public protocol ModuleHost: AnyObject {
     var recordingSessionReading: (any RecordingSessionReading)? { get }
     /// Since ModuleKit 2.4.
     var speakerTranscriptReading: (any SpeakerTranscriptReading)? { get }
+    /// Whether the app installs plugins downloaded from its catalog. An edition that cannot
+    /// (the App Store edition) leaves it false, so a module can bring there what the other
+    /// editions download as a plugin. Since ModuleKit 2.6.
+    var installsDownloadedPlugins: Bool { get }
 
     /// Shows one of the module's panels (`ModuleContributions.panels`) and makes it key.
     func showPanel(withID id: String)
@@ -32,4 +36,6 @@ public extension ModuleHost {
     var recordingSessionReading: (any RecordingSessionReading)? { nil }
     /// Hosts before ModuleKit 2.4 offer none.
     var speakerTranscriptReading: (any SpeakerTranscriptReading)? { nil }
+    /// Hosts before ModuleKit 2.6 do not say.
+    var installsDownloadedPlugins: Bool { false }
 }

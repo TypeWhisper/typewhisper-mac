@@ -198,6 +198,12 @@ final class ModuleEngineOffersTests: XCTestCase {
         let name: String
     }
 
+    func testModulesLearnWhetherTheAppInstallsDownloadedPlugins() {
+        // The direct edition downloads plugins; the App Store edition sets false.
+        XCTAssertTrue(AppModuleHost().installsDownloadedPlugins)
+        XCTAssertFalse(AppModuleHost(installsDownloadedPlugins: false).installsDownloadedPlugins)
+    }
+
     private static func offer(_ name: String) -> ModuleEngineOffer {
         ModuleEngineOffer(id: name, name: name, summary: "", reason: "Needs Premium.")
     }

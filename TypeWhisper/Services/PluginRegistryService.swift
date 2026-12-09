@@ -621,6 +621,16 @@ final class PluginRegistryService: ObservableObject {
         return .orderedSame
     }
 
+    /// Debug builds read the catalog from `debug.pluginRegistryBaseURL` when it is set, for
+    /// trying catalog entries before they are published.
+    static var debugRegistryBaseURL: URL? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "debug.pluginRegistryBaseURL").flatMap(URL.init(string:))
+        #else
+        nil
+        #endif
+    }
+
     nonisolated static func isTrustedRegistryDownloadURL(
         _ downloadURL: String,
         source: PluginDistributionSource

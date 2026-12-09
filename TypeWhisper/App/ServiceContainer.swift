@@ -245,7 +245,8 @@ final class ServiceContainer: ObservableObject {
         promptProcessingService = PromptProcessingService()
         pluginManager = PluginManager()
         apiKeySyncService = APIKeySyncService()
-        pluginRegistryService = PluginRegistryService()
+        pluginRegistryService = PluginRegistryService.debugRegistryBaseURL
+            .map { PluginRegistryService(registryBaseURL: $0) } ?? PluginRegistryService()
         termPackRegistryService = TermPackRegistryService()
         localTermPackStore = LocalTermPackStore(
             directory: AppConstants.appSupportDirectory
