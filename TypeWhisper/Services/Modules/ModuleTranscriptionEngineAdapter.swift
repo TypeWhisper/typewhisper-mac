@@ -78,9 +78,9 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         var restorableModelID: String?
         /// The preparations the app asked for, so deactivating can stop them.
         var preparations: [UUID: Task<Void, Never>] = [:]
-        /// Counts deactivations. A preparation from an earlier activation
-        /// leaves the error and the activity alone.
-        var activation = 0
+        /// The last preparation the app asked for. Only it ends the activity
+        /// and reports its error; deactivating clears it.
+        var currentPreparation: UUID?
     }
 
     let engine: any ModuleTranscriptionEngine
@@ -169,7 +169,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             state.host = nil
             state.preparationError = nil
             state.preparingModelID = nil
-            state.activation += 1
+            state.currentPreparation = nil
             defer { state.preparations = [:] }
             return Array(state.preparations.values)
         }
@@ -358,13 +358,18 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             return
         }
         if snapshot.models.first(where: { $0.id == modelID })?.state == .loaded { return }
+        if let refusal = downloadRefusal(for: modelID) {
+            state.withLock { $0.preparationError = refusal }
+            onMain { $0.onStateChange?() }
+            return
+        }
         let token = UUID()
         // The task is stored under the lock it needs to finish, so it is
         // always stored before it removes itself.
         state.withLock { state in
             state.preparationError = nil
             state.preparingModelID = modelID
-            let activation = state.activation
+            state.currentPreparation = token
             state.preparations[token] = Task { [weak self, engine] in
                 let failure: String?
                 do {
@@ -375,16 +380,17 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
                 } catch {
                     failure = error.localizedDescription
                 }
-                await self?.finishPreparation(token, of: modelID, activation: activation, failure: failure)
+                await self?.finishPreparation(token, failure: failure)
             }
         }
     }
 
-    private func finishPreparation(_ token: UUID, of modelID: String, activation: Int, failure: String?) async {
+    private func finishPreparation(_ token: UUID, failure: String?) async {
         let isCurrent = state.withLock { state in
             state.preparations[token] = nil
-            guard state.activation == activation else { return false }
-            if state.preparingModelID == modelID { state.preparingModelID = nil }
+            guard state.currentPreparation == token else { return false }
+            state.currentPreparation = nil
+            state.preparingModelID = nil
             if let failure { state.preparationError = failure }
             return true
         }
@@ -396,6 +402,32 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             // An error or an ended activity changes no model state; the app still has to see it.
             onStateChange?()
         }
+    }
+
+    /// Why the managed settings refuse preparing a model whose files are not
+    /// on this Mac yet. Loading a downloaded model stays allowed.
+    private func downloadRefusal(for modelID: String) -> String? {
+        let (snapshot, host) = state.withLock { ($0.snapshot, $0.host) }
+        guard let model = snapshot.models.first(where: { $0.id == modelID }), !Self.isDownloaded(model) else {
+            return nil
+        }
+        if let host {
+            return host.modelDownloadRefusal
+        }
+        return ManagedPolicySnapshotStore.shared.providerPolicy.modelDownloadRefusal
+    }
+
+    /// Loads the model unless the engine has it loaded, downloading it first
+    /// when the managed settings allow that.
+    private func loadIfNeeded(_ modelID: String) async throws {
+        let engine = engine
+        let isLoaded = await MainActor.run { engine.models.first { $0.id == modelID }?.state == .loaded }
+        guard !isLoaded else { return }
+        if let refusal = downloadRefusal(for: modelID) {
+            throw ManagedPolicyRefusal(reason: refusal)
+        }
+        try await engine.prepare(modelID: modelID)
+        await refresh()
     }
 
     func deleteDownloadedModel(_ modelId: String) async throws {
@@ -461,10 +493,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         guard let model = snapshot.selectedModel else {
             throw TranscriptionEngineError.modelNotLoaded
         }
-        if model.state != .loaded {
-            try await engine.prepare(modelID: model.id)
-            await refresh()
-        }
+        try await loadIfNeeded(model.id)
 
         let wantsWords = model.features.contains(.wordTimestamps) && PluginWordTimings.collector != nil
         let request = ModuleTranscriptionRequest(
@@ -483,6 +512,8 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         let engine = engine
         return try await PluginLocalInferenceGate.shared.withLock {
             try Task.checkCancellation()
+            // The engine may have unloaded the model while this transcription waited for its turn.
+            try await self.loadIfNeeded(request.modelID)
             let result = try await engine.transcribe(request) { progress in
                 let continuesSource = onSourceProgress(PluginTranscriptionSourceProgress(
                     processedDuration: progress.processedSeconds,

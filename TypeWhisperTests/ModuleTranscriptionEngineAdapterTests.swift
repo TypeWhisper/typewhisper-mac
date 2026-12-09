@@ -16,12 +16,14 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedEngine)
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
+        ManagedPolicySnapshotStore.shared.update(.empty)
         EventBus.shared = EventBus()
     }
 
     override func tearDown() async throws {
         PluginManager.shared = nil
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
+        ManagedPolicySnapshotStore.shared.update(.empty)
         PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
         TestSupport.remove(directory)
         try await super.tearDown()
@@ -281,6 +283,89 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         XCTAssertNil(adapter.currentSettingsActivity)
     }
 
+    func testOnlyTheLatestPreparationReportsItsError() async throws {
+        let engine = FakeEngine()
+        engine.holdsPreparations = true
+        engine.prepareErrors["small"] = FakeError(message: "Small failed.")
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+        let previous = adapter.onStateChange
+        var changes = 0
+        adapter.onStateChange = {
+            changes += 1
+            previous?()
+        }
+
+        adapter.triggerRestoreModel(forModel: "small" as NSString)
+        try await waitUntil { engine.heldPreparationCount == 1 }
+        adapter.triggerRestoreModel(forModel: "large" as NSString)
+        try await waitUntil { engine.heldPreparationCount == 2 }
+        changes = 0
+
+        // The superseded preparation fails: its model's state and its end both reach the app.
+        engine.releaseFirstPreparation()
+        try await waitUntil { changes >= 2 }
+        XCTAssertEqual(adapter.currentSettingsActivity?.isError, false)
+
+        engine.releasePreparations()
+        try await waitUntil { engine.models.first { $0.id == "large" }?.state == .loaded }
+        try await waitUntil { adapter.currentSettingsActivity == nil }
+    }
+
+    func testManagedSettingsCanRefuseModelDownloads() async throws {
+        ManagedPolicySnapshotStore.shared.update(ManagedPolicyValidator.validate(
+            ManagedPolicyRawReading(forcedValues: ["AllowModelDownloads": .boolean(false)]),
+            revision: 1,
+            readAt: Date()
+        ))
+        let engine = FakeEngine()
+        engine.selectedModelID = "large"
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+        let refusal = ManagedProviderPolicy(allowsModelDownloads: false).modelDownloadRefusal
+
+        adapter.triggerRestoreModel(forModel: "large" as NSString)
+        XCTAssertEqual(adapter.currentSettingsActivity?.message, refusal)
+        do {
+            _ = try await adapter.transcribe(audio: Self.audio(seconds: 1), language: nil, translate: false, prompt: nil)
+            XCTFail("Expected the download to be refused")
+        } catch let error as ManagedPolicyRefusal {
+            XCTAssertEqual(error.reason, refusal)
+        }
+        XCTAssertEqual(engine.prepareCalls, [])
+
+        // A model already on this Mac still loads.
+        adapter.triggerRestoreModel(forModel: "small" as NSString)
+        try await waitUntil { engine.models.first { $0.id == "small" }?.state == .loaded }
+    }
+
+    func testAQueuedTranscriptionLoadsTheModelAgainWhenItWasUnloaded() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+        let (release, releaseGate) = AsyncStream<Void>.makeStream()
+        let holdsGate = LockedList<Bool>()
+        let holder = Task.detached {
+            try await PluginLocalInferenceGate.shared.withLock {
+                holdsGate.append(true)
+                for await _ in release { break }
+            }
+        }
+        try await waitUntil { !holdsGate.items.isEmpty }
+
+        let audio = Self.audio(seconds: 1)
+        let transcription = Task.detached {
+            try await adapter.transcribe(audio: audio, language: nil, translate: false, prompt: nil)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        engine.unload()
+        releaseGate.yield()
+        releaseGate.finish()
+        try await holder.value
+
+        let result = try await transcription.value
+        XCTAssertEqual(result.text, "Module text")
+        XCTAssertEqual(engine.prepareCalls, ["small"])
+    }
+
     func testDeletingAModelKeepsTheEngineEnabled() async throws {
         let engine = FakeEngine()
         let (manager, _) = install([engine])
@@ -390,6 +475,7 @@ private final class FakeEngine: ModuleTranscriptionEngine {
 
     var prepareCalls: [String] = []
     var prepareError: (any Error)?
+    var prepareErrors: [String: any Error] = [:]
     var unloadCount = 0
     var deletedModels: [String] = []
     var requests: [ModuleTranscriptionRequest] = []
@@ -452,6 +538,11 @@ private final class FakeEngine: ModuleTranscriptionEngine {
         held.forEach { $0.resume() }
     }
 
+    func releaseFirstPreparation() {
+        guard !heldPreparations.isEmpty else { return }
+        heldPreparations.removeFirst().resume()
+    }
+
     func prepare(modelID: String) async throws {
         prepareCalls.append(modelID)
         setState(.loading, of: modelID)
@@ -461,9 +552,9 @@ private final class FakeEngine: ModuleTranscriptionEngine {
         } else {
             await Task.yield()
         }
-        if let prepareError {
+        if let error = prepareErrors[modelID] ?? prepareError {
             setState(.downloaded, of: modelID)
-            throw prepareError
+            throw error
         }
         setState(.loaded, of: modelID)
     }
@@ -484,6 +575,9 @@ private final class FakeEngine: ModuleTranscriptionEngine {
         _ request: ModuleTranscriptionRequest,
         progress: @escaping @Sendable (ModuleTranscriptionProgress) -> Bool
     ) async throws -> ModuleTranscriptionResult {
+        guard models.first(where: { $0.id == request.modelID })?.state == .loaded else {
+            throw FakeError(message: "\(request.modelID) is not loaded.")
+        }
         requests.append(request)
         let parts = ["Module", "Module text"]
         for (index, preview) in parts.enumerated() {

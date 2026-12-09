@@ -88,8 +88,9 @@ final class ModuleRegistry {
     private static func uniqueEngines(
         _ engines: [any ModuleTranscriptionEngine], _ taken: [any ModuleTranscriptionEngine]
     ) -> [any ModuleTranscriptionEngine] {
-        var seen = Set(taken.map(\.id))
-        return engines.filter { ModuleIdentifier.isValid($0.id) && seen.insert($0.id).inserted }
+        // Compared ignoring case: each engine keeps its files in a folder named after it.
+        var seen = Set(taken.map { $0.id.lowercased() })
+        return engines.filter { ModuleIdentifier.isValid($0.id) && seen.insert($0.id.lowercased()).inserted }
     }
 }
 

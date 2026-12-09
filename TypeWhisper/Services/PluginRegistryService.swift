@@ -1126,7 +1126,7 @@ final class PluginRegistryService: ObservableObject {
         }
 
         // A module's engine is part of the app; checked before anything changes, so it stays listed.
-        if existingLoadedPlugin?.origin == .module {
+        if PluginManager.shared.isModuleEngineIdentifier(manifest.id) {
             throw NSError(
                 domain: "PluginRegistry",
                 code: 7,

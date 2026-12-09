@@ -77,7 +77,7 @@ private enum EngineModulesEntry: ModuleEntryPoint {
     static func makeModules() -> [any HostModule] {
         [
             EngineModule(identifier: "test.first", engineIDs: ["test.engine", "test engine", "../escape"]),
-            EngineModule(identifier: "test.second", engineIDs: ["test.engine", "test.other-engine"]),
+            EngineModule(identifier: "test.second", engineIDs: ["test.engine", "Test.Engine", "test.other-engine"]),
         ]
     }
 }

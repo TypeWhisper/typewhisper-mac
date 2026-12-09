@@ -972,6 +972,13 @@ final class PluginManager: ObservableObject {
         }
     }
 
+    /// Whether a module's engine uses this identifier, ignoring case: each
+    /// engine keeps its files in a folder named after it, and the Mac's file
+    /// system ignores case by default.
+    func isModuleEngineIdentifier(_ id: String) -> Bool {
+        loadedPlugins.contains { $0.origin == .module && $0.manifest.id.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
     /// Registers the transcription engines of the app's modules as built-in
     /// plugins with a local manifest, so the managed settings for plugins apply
     /// to them. Runs before the plugin scan, so a bundle that uses an engine's
@@ -1200,12 +1207,13 @@ final class PluginManager: ObservableObject {
         // A plugin the managed settings refuse is registered like a disabled one: none of its code runs.
         let policyRefusal = providerPolicy.packageRefusal(for: manifest)
 
+        guard !isModuleEngineIdentifier(manifest.id) else {
+            logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, skipping \(url.lastPathComponent, privacy: .public)")
+            return
+        }
+
         if let existingIndex = loadedPlugins.firstIndex(where: { $0.manifest.id == manifest.id }) {
             let existing = loadedPlugins[existingIndex]
-            guard existing.origin != .module else {
-                logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, skipping \(url.lastPathComponent, privacy: .public)")
-                return
-            }
             guard shouldReplace(existing: existing, with: manifest, from: url) else {
                 logger.warning("Plugin \(manifest.id) already loaded from preferred source, skipping \(url.lastPathComponent)")
                 return
@@ -1301,11 +1309,11 @@ final class PluginManager: ObservableObject {
     }
 
     func registerUnloadedPlugin(manifest: PluginManifest, sourceURL: URL, isEnabled: Bool) throws {
+        guard !isModuleEngineIdentifier(manifest.id) else {
+            logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, not registering it")
+            return
+        }
         if let existingIndex = loadedPlugins.firstIndex(where: { $0.manifest.id == manifest.id }) {
-            guard loadedPlugins[existingIndex].origin != .module else {
-                logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, not registering it")
-                return
-            }
             loadedPlugins.remove(at: existingIndex)
         }
 

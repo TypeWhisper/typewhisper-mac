@@ -19,7 +19,8 @@ public protocol ModuleTranscriptionEngine: AnyObject, Sendable {
     ///
     /// Letters, digits, dots, hyphens and underscores, at most 128 characters.
     /// The app leaves out an engine with another identifier, or with one an
-    /// earlier engine already uses, and loads no plugin with the same identifier.
+    /// earlier engine already uses, and loads no plugin with the same
+    /// identifier. Identifiers are compared ignoring case.
     var id: String { get }
 
     /// The engine's name in pickers and settings.

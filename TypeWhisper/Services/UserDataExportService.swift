@@ -149,7 +149,7 @@ enum UserDataExportService {
     /// case-insensitively.
     static let excludedModuleDataNames: Set<String> = ["models"]
 
-    static func shouldExport(relativePath: String) -> Bool {
+    static func shouldExport(relativePath: String, isDirectory: Bool = true) -> Bool {
         let components = (relativePath as NSString).pathComponents
         guard let first = components.first else { return false }
         if excludedTopLevelNames.contains(first) { return false }
@@ -157,7 +157,8 @@ enum UserDataExportService {
            excludedPluginDataNames.contains(components[2].lowercased()) {
             return false
         }
-        if first == "Modules", components.count >= 3,
+        // Only the folder: a file with that name is the module's data.
+        if first == "Modules", components.count > 3 || (components.count == 3 && isDirectory),
            excludedModuleDataNames.contains(components[2].lowercased()) {
             return false
         }
@@ -303,7 +304,7 @@ enum UserDataExportService {
             // Links could point outside the export once the archive is unpacked.
             if type == .typeSymbolicLink { continue }
             let isDirectory = type == .typeDirectory
-            guard shouldExport(relativePath: relativePath) else {
+            guard shouldExport(relativePath: relativePath, isDirectory: isDirectory) else {
                 if isDirectory { enumerator.skipDescendants() }
                 continue
             }

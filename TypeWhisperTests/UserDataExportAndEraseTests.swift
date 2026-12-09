@@ -79,6 +79,7 @@ final class UserDataExportAndEraseTests: XCTestCase {
         XCTAssertTrue(UserDataExportService.shouldExport(relativePath: "Modules/com.test/settings.json"))
         XCTAssertTrue(UserDataExportService.shouldExport(relativePath: "Modules/models"))
         XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "Modules/com.test/models"))
+        XCTAssertTrue(UserDataExportService.shouldExport(relativePath: "Modules/com.test/models", isDirectory: false))
         XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "Modules/com.test/Models/large/model.safetensors"))
     }
 
