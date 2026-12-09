@@ -14,6 +14,8 @@ public struct ModuleContributions: Sendable {
     public var speakerNameSuggestions: [ModuleSpeakerNameSuggestionSource]
     /// Since ModuleKit 2.4.
     public var settingsSections: [ModuleSettingsSection]
+    /// Since ModuleKit 2.5.
+    public var transcriptionEngines: [any ModuleTranscriptionEngine]
 
     public init(
         hotkeyActions: [ModuleHotkeyAction] = [],
@@ -24,7 +26,8 @@ public struct ModuleContributions: Sendable {
         managedPolicyKeys: [ModuleManagedPolicyKey] = [],
         historySidebarGroups: [ModuleHistorySidebarGroup] = [],
         speakerNameSuggestions: [ModuleSpeakerNameSuggestionSource] = [],
-        settingsSections: [ModuleSettingsSection] = []
+        settingsSections: [ModuleSettingsSection] = [],
+        transcriptionEngines: [any ModuleTranscriptionEngine] = []
     ) {
         self.hotkeyActions = hotkeyActions
         self.menuItems = menuItems
@@ -35,12 +38,14 @@ public struct ModuleContributions: Sendable {
         self.historySidebarGroups = historySidebarGroups
         self.speakerNameSuggestions = speakerNameSuggestions
         self.settingsSections = settingsSections
+        self.transcriptionEngines = transcriptionEngines
     }
 
     public var isEmpty: Bool {
         hotkeyActions.isEmpty && menuItems.isEmpty && panels.isEmpty
             && recordActions.isEmpty && premiumCards.isEmpty && managedPolicyKeys.isEmpty
             && historySidebarGroups.isEmpty && speakerNameSuggestions.isEmpty && settingsSections.isEmpty
+            && transcriptionEngines.isEmpty
     }
 
     /// Adds the contributions of another module after these.
@@ -54,6 +59,7 @@ public struct ModuleContributions: Sendable {
         historySidebarGroups += other.historySidebarGroups
         speakerNameSuggestions += other.speakerNameSuggestions
         settingsSections += other.settingsSections
+        transcriptionEngines += other.transcriptionEngines
     }
 }
 
