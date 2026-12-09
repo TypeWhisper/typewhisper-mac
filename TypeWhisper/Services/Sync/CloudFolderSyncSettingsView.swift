@@ -804,10 +804,7 @@ final class PremiumAccountService: ObservableObject {
     /// on the account server, so the session never goes anywhere else.
     func authorizedDownloadRequest(for url: URL) -> URLRequest? {
         guard isSignedIn,
-              url.scheme?.lowercased() == "https",
-              url.scheme?.lowercased() == baseURL.scheme?.lowercased(),
-              url.host?.lowercased() == baseURL.host?.lowercased(),
-              url.port == baseURL.port,
+              isAccountServerURL(url),
               let token = storedTokenReader(keychainService) else {
             return nil
         }
@@ -817,6 +814,25 @@ final class PremiumAccountService: ObservableObject {
         request.setValue("macos", forHTTPHeaderField: "X-TypeWhisper-Platform")
         request.setValue("2", forHTTPHeaderField: "X-TypeWhisper-Entitlement-Version")
         return request
+    }
+
+    /// The same download with a commercial license instead of the account: the
+    /// license key and this Mac's activation, which the server confirms. Nil when
+    /// `url` is not on the account server, so the key never goes anywhere else.
+    func licenseDownloadRequest(for url: URL, proof: CommercialLicenseLinkProof) -> URLRequest? {
+        guard isAccountServerURL(url) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue(proof.key, forHTTPHeaderField: "X-TypeWhisper-License-Key")
+        request.setValue(proof.activationId, forHTTPHeaderField: "X-TypeWhisper-License-Activation")
+        request.setValue("macos", forHTTPHeaderField: "X-TypeWhisper-Platform")
+        return request
+    }
+
+    private func isAccountServerURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https"
+            && url.scheme?.lowercased() == baseURL.scheme?.lowercased()
+            && url.host?.lowercased() == baseURL.host?.lowercased()
+            && url.port == baseURL.port
     }
 
     func clearAuthorizationForHTTPStatus(_ statusCode: Int) {

@@ -428,8 +428,9 @@ struct PluginSettingsView: View {
     @ObservedObject private var registryService = PluginRegistryService.shared
     @ObservedObject private var modelManager = ServiceContainer.shared.modelManagerService
     @ObservedObject private var managedPolicyService = ServiceContainer.shared.managedPolicyService
-    /// Redraws Discover when Premium access changes.
+    /// Both redraw Discover when Premium access changes.
     @ObservedObject private var premiumAccountService = ServiceContainer.shared.premiumAccountService
+    @ObservedObject private var licenseService = ServiceContainer.shared.licenseService
     /// Set when the view shows one installed plugin from the sidebar instead of the marketplace.
     private let focusedPluginId: String?
     @State private var showUninstallAlert = false

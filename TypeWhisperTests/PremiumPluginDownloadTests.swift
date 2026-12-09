@@ -157,6 +157,34 @@ final class PremiumPluginDownloadTests: XCTestCase {
     }
 
     @MainActor
+    func testTheLicenseIsSentOnlyToTheAccountServer() throws {
+        let suiteName = "PremiumPluginDownload-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let account = PremiumAccountService(
+            defaults: defaults,
+            baseURL: URL(string: "https://accounts.example.com"),
+            keychainService: suiteName,
+            isSignedInOverride: false,
+            automaticallyRefresh: false,
+            startupTokenReader: { _ in nil }
+        )
+        let proof = CommercialLicenseLinkProof(key: "LICENSE-KEY", activationId: "activation-1")
+
+        let request = try XCTUnwrap(account.licenseDownloadRequest(
+            for: XCTUnwrap(URL(string: "https://accounts.example.com/v1/plugins/a.zip")),
+            proof: proof
+        ))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-TypeWhisper-License-Key"), "LICENSE-KEY")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-TypeWhisper-License-Activation"), "activation-1")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-TypeWhisper-Platform"), "macos")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        for other in ["https://example.com/a.zip", "http://accounts.example.com/a.zip"] {
+            XCTAssertNil(account.licenseDownloadRequest(for: try XCTUnwrap(URL(string: other)), proof: proof))
+        }
+    }
+
+    @MainActor
     func testAPremiumOnlyPluginIsNotDownloadedWithoutAccess() async throws {
         let service = PluginRegistryService(
             cacheDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

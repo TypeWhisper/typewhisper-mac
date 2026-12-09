@@ -288,12 +288,19 @@ final class ServiceContainer: ObservableObject {
             )
             : PremiumAccountService()
         #if !APPSTORE
+        // A commercial license is enough; an account needs to be signed in with Premium.
         pluginRegistryService.premiumPluginDownloads = PluginRegistryService.PremiumPluginDownloads(
-            hasAccess: { [premiumAccountService] in
-                premiumAccountService.isSignedIn && premiumAccountService.hasPremiumEntitlement
+            hasAccess: { [licenseService, premiumAccountService] in
+                licenseService.hasCommercialLicense
+                    || (premiumAccountService.isSignedIn && premiumAccountService.hasPremiumEntitlement)
             },
-            authorizedRequest: { [premiumAccountService] url in
-                premiumAccountService.authorizedDownloadRequest(for: url)
+            authorizedRequest: { [licenseService, premiumAccountService] url in
+                if premiumAccountService.isSignedIn, premiumAccountService.hasPremiumEntitlement {
+                    return premiumAccountService.authorizedDownloadRequest(for: url)
+                }
+                // Read from the Keychain only here, when a download starts.
+                guard let proof = licenseService.commercialLicenseProofForAccountLink else { return nil }
+                return premiumAccountService.licenseDownloadRequest(for: url, proof: proof)
             }
         )
         #endif

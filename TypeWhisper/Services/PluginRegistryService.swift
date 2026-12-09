@@ -803,10 +803,11 @@ final class PluginRegistryService: ObservableObject {
 
     /// How the app downloads plugins that only Premium can download.
     struct PremiumPluginDownloads {
-        /// Whether this Mac has an account session with Premium, which the download needs.
+        /// Whether this Mac may download them: with a commercial license or an
+        /// account session with Premium.
         var hasAccess: @MainActor () -> Bool
-        /// The request for `url` with the account session; nil without one or for any
-        /// other server than the account server.
+        /// The request for `url` with the account session or the license; nil without
+        /// either or for any other server than the account server.
         var authorizedRequest: @MainActor (URL) -> URLRequest?
     }
 
