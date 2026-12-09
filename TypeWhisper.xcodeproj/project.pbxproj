@@ -441,6 +441,7 @@
 		AA00000000000000000125 /* HostServicesImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000125 /* HostServicesImpl.swift */; };
 		AA00000000000000000126 /* PostProcessingPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000126 /* PostProcessingPipeline.swift */; };
 		AA00000000000000000127 /* PluginSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000127 /* PluginSettingsView.swift */; };
+		4D0D0000000000000000001B /* EngineIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D0000000000000000001A /* EngineIcons.swift */; };
 		AA00000000000000000128 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000005 /* TypeWhisperPluginSDK */; };
 		AA00000000000000000131 /* WebhookPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000131 /* WebhookPlugin.swift */; };
 		AA00000000000000000132 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000132 /* manifest.json */; };
@@ -1264,6 +1265,7 @@
 		BB00000000000000000125 /* HostServicesImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostServicesImpl.swift; sourceTree = "<group>"; };
 		BB00000000000000000126 /* PostProcessingPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostProcessingPipeline.swift; sourceTree = "<group>"; };
 		BB00000000000000000127 /* PluginSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSettingsView.swift; sourceTree = "<group>"; };
+		4D0D0000000000000000001A /* EngineIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineIcons.swift; sourceTree = "<group>"; };
 		BB00000000000000000131 /* WebhookPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebhookPlugin.swift; sourceTree = "<group>"; };
 		BB00000000000000000132 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		BB00000000000000000133 /* WebhookPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WebhookPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2689,6 +2691,7 @@
 				BB00000000000000000121 /* NotchIndicatorView.swift */,
 				BB00000000000000000122 /* NotchShape.swift */,
 				BB00000000000000000127 /* PluginSettingsView.swift */,
+				4D0D0000000000000000001A /* EngineIcons.swift */,
 				BB00000000000000000207 /* IndicatorPreviewView.swift */,
 				BB00000000000000000240 /* AudioRecorderView.swift */,
 				5EAC7463EDDBD91A0E3710C8 /* RecorderFolderSettingsSection.swift */,
@@ -6320,6 +6323,7 @@
 					4E5353420000000000000001 /* NativeSearchField.swift in Sources */,
 					AA00000000000000000126 /* PostProcessingPipeline.swift in Sources */,
 				AA00000000000000000127 /* PluginSettingsView.swift in Sources */,
+				4D0D0000000000000000001B /* EngineIcons.swift in Sources */,
 				AA00000000000000000152 /* AppConstants.swift in Sources */,
 				AA00000000000000000189 /* WidgetData.swift in Sources */,
 				AA00000000000000000197 /* WidgetDataService.swift in Sources */,

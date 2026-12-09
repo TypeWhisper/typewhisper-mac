@@ -445,12 +445,9 @@ struct DictationRecoveryView: View {
 
     @ViewBuilder
     private func enginePickerLabel(for engine: TranscriptionEnginePlugin) -> some View {
-        HStack {
-            Text(engine.providerDisplayName)
-            if !viewModel.canUseForTranscription(engine) {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        EngineNameLabel(
+            engine: engine,
+            note: viewModel.canUseForTranscription(engine) ? nil : String(localized: "not ready")
+        )
     }
 }

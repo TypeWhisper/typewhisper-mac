@@ -246,7 +246,7 @@ struct HistoryRetranscriptionView: View {
             GridRow {
                 Picker(String(localized: "Engine"), selection: $engineID) {
                     ForEach(engines, id: \.providerId) { engine in
-                        Text(engine.providerDisplayName).tag(engine.providerId)
+                        EngineNameLabel(engine: engine).tag(engine.providerId)
                     }
                 }
                 Picker(String(localized: "Model"), selection: $modelID) {

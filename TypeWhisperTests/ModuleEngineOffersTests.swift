@@ -122,6 +122,30 @@ final class ModuleEngineOffersTests: XCTestCase {
         ), [])
     }
 
+    // MARK: - Picker icons
+
+    func testThePickersShowAModuleEnginesLogoAtMenuSize() {
+        let engine = OfferEngine(availability: .available)
+        engine.icon = AnyView(Circle().fill(Color.red))
+        let (manager, _) = install([engine])
+        let store = EngineIconStore(pluginManager: { manager }, registry: { [] })
+
+        let image = store.icon(forProviderId: OfferEngine.engineID, isDark: false)
+
+        XCTAssertEqual(image.size, EngineIconStore.menuIconSize)
+        XCTAssertFalse(image.isTemplate)
+        // Rendered once per appearance.
+        XCTAssertTrue(store.icon(forProviderId: OfferEngine.engineID, isDark: false) === image)
+    }
+
+    func testAnEngineWithoutLogoGetsASymbol() {
+        let (manager, _) = install([OfferEngine(availability: .available)])
+        let store = EngineIconStore(pluginManager: { manager }, registry: { [] })
+
+        XCTAssertTrue(store.icon(forProviderId: OfferEngine.engineID, isDark: true).isTemplate)
+        XCTAssertTrue(store.icon(forProviderId: "com.example.unknown", isDark: false).isTemplate)
+    }
+
     // MARK: - Placement and search
 
     func testAnOfferFollowsThePluginsThatShareItsFirstWord() {
@@ -193,6 +217,7 @@ private final class OfferEngine: ModuleTranscriptionEngine {
     nonisolated let id: String
     let displayName = "Offer Engine"
     var summary = "" { didSet { changes.send() } }
+    var icon: AnyView?
     var availability: ModuleTranscriptionAvailability { didSet { changes.send() } }
     let models = [ModuleTranscriptionModel(
         id: "small",
@@ -210,6 +235,8 @@ private final class OfferEngine: ModuleTranscriptionEngine {
     }
 
     func selectModel(_ id: String) {}
+
+    func makeIcon() -> AnyView? { icon }
 
     func observeChanges(_ handler: @escaping @MainActor () -> Void) -> AnyCancellable {
         changes.sink { MainActor.assumeIsolated { handler() } }

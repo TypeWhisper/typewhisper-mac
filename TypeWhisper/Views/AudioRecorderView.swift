@@ -21,16 +21,12 @@ struct AudioRecorderView: View {
     @ViewBuilder
     private func enginePickerLabel(for engine: TranscriptionEnginePlugin) -> some View {
         let authStatus = modelManager.transcriptionAuthStatus(for: engine)
-        HStack {
-            Text(engine.providerDisplayName)
-            if !authStatus.isAvailable {
-                Text("(\(String(localized: "unavailable")))")
-                    .foregroundStyle(.secondary)
-            } else if !engine.isConfigured {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        EngineNameLabel(
+            engine: engine,
+            note: !authStatus.isAvailable
+                ? String(localized: "unavailable")
+                : (!engine.isConfigured ? String(localized: "not ready") : nil)
+        )
     }
 
     var body: some View {
