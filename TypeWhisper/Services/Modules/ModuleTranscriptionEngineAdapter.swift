@@ -417,6 +417,10 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         return ManagedPolicySnapshotStore.shared.providerPolicy.modelDownloadRefusal
     }
 
+    private var isActive: Bool {
+        state.withLock { $0.host != nil }
+    }
+
     /// Loads the model unless the engine has it loaded, downloading it first
     /// when the managed settings allow that.
     private func loadIfNeeded(_ modelID: String) async throws {
@@ -427,6 +431,28 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             throw ManagedPolicyRefusal(reason: refusal)
         }
         try await engine.prepare(modelID: modelID)
+        await refresh()
+    }
+
+    /// Loads the model again for a transcription that waited for its turn,
+    /// in case the engine unloaded it meanwhile. It downloads nothing, so a
+    /// model deleted meanwhile stays deleted, and it gives up when the app
+    /// deactivated the engine meanwhile.
+    private func reloadAfterWaiting(_ modelID: String) async throws {
+        let engine = engine
+        let unavailable = TranscriptionEngineError.engineUnavailable(engineName: snapshot.displayName, reason: nil)
+        guard isActive else {
+            await MainActor.run { unloadIfDeactivated() }
+            throw unavailable
+        }
+        let model = await MainActor.run { engine.models.first { $0.id == modelID } }
+        guard let model, Self.isDownloaded(model) else { throw TranscriptionEngineError.modelNotLoaded }
+        if model.state == .loaded { return }
+        try await engine.prepare(modelID: modelID)
+        guard isActive else {
+            await MainActor.run { unloadIfDeactivated() }
+            throw unavailable
+        }
         await refresh()
     }
 
@@ -512,8 +538,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         let engine = engine
         return try await PluginLocalInferenceGate.shared.withLock {
             try Task.checkCancellation()
-            // The engine may have unloaded the model while this transcription waited for its turn.
-            try await self.loadIfNeeded(request.modelID)
+            try await self.reloadAfterWaiting(request.modelID)
             let result = try await engine.transcribe(request) { progress in
                 let continuesSource = onSourceProgress(PluginTranscriptionSourceProgress(
                     processedDuration: progress.processedSeconds,

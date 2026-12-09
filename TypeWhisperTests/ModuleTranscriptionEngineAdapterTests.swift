@@ -341,29 +341,46 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         let engine = FakeEngine()
         engine.setState(.loaded, of: "small")
         let adapter = try XCTUnwrap(install([engine]).adapters.first)
-        let (release, releaseGate) = AsyncStream<Void>.makeStream()
-        let holdsGate = LockedList<Bool>()
-        let holder = Task.detached {
-            try await PluginLocalInferenceGate.shared.withLock {
-                holdsGate.append(true)
-                for await _ in release { break }
-            }
-        }
-        try await waitUntil { !holdsGate.items.isEmpty }
 
-        let audio = Self.audio(seconds: 1)
-        let transcription = Task.detached {
-            try await adapter.transcribe(audio: audio, language: nil, translate: false, prompt: nil)
+        let result = try await transcribeAfterWaiting(adapter) {
+            engine.unload()
         }
-        try await Task.sleep(for: .milliseconds(100))
-        engine.unload()
-        releaseGate.yield()
-        releaseGate.finish()
-        try await holder.value
 
-        let result = try await transcription.value
         XCTAssertEqual(result.text, "Module text")
         XCTAssertEqual(engine.prepareCalls, ["small"])
+    }
+
+    func testAQueuedTranscriptionDownloadsNoModelDeletedMeanwhile() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+
+        do {
+            _ = try await transcribeAfterWaiting(adapter) {
+                try await engine.deleteModel("small")
+            }
+            XCTFail("Expected the transcription to stop")
+        } catch TranscriptionEngineError.modelNotLoaded {}
+
+        XCTAssertEqual(engine.prepareCalls, [])
+        XCTAssertEqual(engine.models.first { $0.id == "small" }?.state, .notDownloaded)
+    }
+
+    func testAQueuedTranscriptionStopsWhenTheEngineWasDeactivated() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+
+        do {
+            _ = try await transcribeAfterWaiting(adapter) {
+                manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
+            }
+            XCTFail("Expected the transcription to stop")
+        } catch TranscriptionEngineError.engineUnavailable {}
+
+        XCTAssertEqual(engine.prepareCalls, [])
+        XCTAssertEqual(engine.models.first { $0.id == "small" }?.state, .downloaded)
     }
 
     func testDeletingAModelKeepsTheEngineEnabled() async throws {
@@ -426,6 +443,38 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
             pollInterval: .milliseconds(10)
         )
         return modelManager
+    }
+
+    /// Starts a transcription while the local inference gate is busy and runs
+    /// `meanwhile` before the transcription gets its turn.
+    private func transcribeAfterWaiting(
+        _ adapter: ModuleTranscriptionEngineAdapter,
+        meanwhile: () async throws -> Void
+    ) async throws -> PluginTranscriptionResult {
+        let (release, releaseGate) = AsyncStream<Void>.makeStream()
+        let holdsGate = LockedList<Bool>()
+        let holder = Task.detached {
+            try await PluginLocalInferenceGate.shared.withLock {
+                holdsGate.append(true)
+                for await _ in release {}
+            }
+        }
+        try await waitUntil { !holdsGate.items.isEmpty }
+
+        let audio = Self.audio(seconds: 1)
+        let transcription = Task.detached {
+            try await adapter.transcribe(audio: audio, language: nil, translate: false, prompt: nil)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        do {
+            try await meanwhile()
+        } catch {
+            releaseGate.finish()
+            throw error
+        }
+        releaseGate.finish()
+        try await holder.value
+        return try await transcription.value
     }
 
     private func waitUntil(
