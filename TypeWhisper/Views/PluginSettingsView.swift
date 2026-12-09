@@ -1191,9 +1191,13 @@ struct PluginSettingsView: View {
     }
 
     private var discoverCapabilityOptions: [PluginCategory] {
-        let presentCategories = Set(discoverFilter.scoped(availablePlugins).flatMap { plugin in
+        var presentCategories = Set(discoverFilter.scoped(availablePlugins).flatMap { plugin in
             displayCategories(categories(from: plugin.categories))
         })
+        // The engine offers are transcription engines, also while the catalog is empty.
+        if discoverHostingFilter.includes(.local), !moduleEngineOffers.isEmpty {
+            presentCategories.insert(.transcription)
+        }
         return PluginCategory.allCases.filter { presentCategories.contains($0) }
     }
 
@@ -1225,6 +1229,15 @@ struct PluginSettingsView: View {
             }
     }
 
+    /// The module engines that only lack Premium, before the filters and the search.
+    private var moduleEngineOffers: [ModuleEngineOffer] {
+        ModuleEngineOffers.offers(
+            in: pluginManager.loadedPlugins,
+            policyRefusals: pluginManager.policyRefusals,
+            suppressesOptionalPrompts: ManagedPromptPolicy.suppressesOptionalPrompts(managedPolicyService.current)
+        )
+    }
+
     /// The module engines that only lack Premium and pass the filters and the search.
     private var filteredModuleEngineOffers: [ModuleEngineOffer] {
         guard discoverHostingFilter.includes(.local),
@@ -1232,12 +1245,8 @@ struct PluginSettingsView: View {
             return []
         }
         let categoryTitles = [PluginCategory.transcription.badgeTitle, PluginCategory.transcription.displayName]
-        return ModuleEngineOffers.offers(
-            in: pluginManager.loadedPlugins,
-            policyRefusals: pluginManager.policyRefusals,
-            suppressesOptionalPrompts: ManagedPromptPolicy.suppressesOptionalPrompts(managedPolicyService.current)
-        )
-        .filter { ModuleEngineOffers.matches($0, query: searchText, categoryTitles: categoryTitles) }
+        return moduleEngineOffers
+            .filter { ModuleEngineOffers.matches($0, query: searchText, categoryTitles: categoryTitles) }
     }
 
     private var availableTab: some View {
@@ -1258,6 +1267,10 @@ struct PluginSettingsView: View {
                         ja: "プラグインを読み込み中",
                         zh: "正在加载插件"
                     ))
+                // The engine offers come from the app, not from the catalog.
+                if !filteredModuleEngineOffers.isEmpty {
+                    discoverPluginList(plugins: [])
+                }
             case .error(let message):
                 VStack(spacing: 8) {
                     Text(String(localized: "Failed to load plugins."))
@@ -1276,9 +1289,8 @@ struct PluginSettingsView: View {
                     ))
                 }
                 .frame(maxWidth: .infinity, minHeight: 160)
-                // The engine offers come from the app, not from the catalog.
                 if !filteredModuleEngineOffers.isEmpty {
-                    discoverPluginList
+                    discoverPluginList(plugins: [])
                 }
             case .loaded:
                 if filteredAvailablePlugins.isEmpty && filteredModuleEngineOffers.isEmpty {
@@ -1290,7 +1302,7 @@ struct PluginSettingsView: View {
                         integrationGroupedSurface(cornerRadius: 16)
                     }
                 } else {
-                    discoverPluginList
+                    discoverPluginList(plugins: filteredAvailablePlugins)
                 }
             }
         }
@@ -1658,9 +1670,10 @@ struct PluginSettingsView: View {
         }
     }
 
-    private var discoverPluginList: some View {
+    /// The catalog's `plugins` with the engine offers among them.
+    private func discoverPluginList(plugins: [RegistryPlugin]) -> some View {
         LazyVStack(spacing: 12) {
-            ForEach(ModuleEngineOffers.merge(filteredModuleEngineOffers, into: filteredAvailablePlugins, name: \.name)) { entry in
+            ForEach(ModuleEngineOffers.merge(filteredModuleEngineOffers, into: plugins, name: \.name)) { entry in
                 switch entry {
                 case .plugin(let plugin):
                     availablePluginRow(plugin)
