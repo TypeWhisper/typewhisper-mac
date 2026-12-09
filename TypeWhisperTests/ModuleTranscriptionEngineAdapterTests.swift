@@ -7,18 +7,21 @@ import XCTest
 
 @MainActor
 final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
+    private static let enabledKey = "plugin.\(FakeEngine.engineID).enabled"
     private var directory: URL!
 
     override func setUp() async throws {
         try await super.setUp()
         directory = try TestSupport.makeTemporaryDirectory()
         UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedEngine)
+        UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
         EventBus.shared = EventBus()
     }
 
     override func tearDown() async throws {
         PluginManager.shared = nil
+        UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
         TestSupport.remove(directory)
         try await super.tearDown()
@@ -141,7 +144,20 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("de-DE", for: detecting), "de")
         XCTAssertNil(ModuleTranscriptionEngineAdapter.requestLanguage("fr", for: detecting))
         XCTAssertNil(ModuleTranscriptionEngineAdapter.requestLanguage(nil, for: detecting))
-        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("fr", for: fixed), "fr")
+
+        // A model that cannot detect the language always gets one it lists.
+        let bilingual = ModuleTranscriptionModel(
+            id: "bilingual",
+            displayName: "Bilingual",
+            languages: ["en", "de"],
+            detectsLanguage: false,
+            state: .loaded
+        )
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("fr", for: fixed, preferredLanguages: ["de-DE"]), "en")
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage(nil, for: fixed, preferredLanguages: ["de-DE"]), "en")
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage(nil, for: bilingual, preferredLanguages: ["fr-FR", "de-AT"]), "de")
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("auto", for: bilingual, preferredLanguages: ["fr"]), "en")
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("de", for: bilingual, preferredLanguages: ["en"]), "de")
     }
 
     func testReportsProgressAndStopsWhenTheAppAsks() async throws {
@@ -246,6 +262,25 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         }
     }
 
+    func testDeactivatingStopsAPreparationTheAppAskedFor() async throws {
+        let engine = FakeEngine()
+        engine.holdsPreparations = true
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+
+        adapter.triggerRestoreModel(forModel: "small" as NSString)
+        try await waitUntil { engine.heldPreparationCount == 1 }
+        manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
+        XCTAssertEqual(engine.unloadCount, 1)
+        engine.releasePreparations()
+
+        // The engine ignores the stop and loads the model anyway; the app unloads it again.
+        try await waitUntil { engine.unloadCount == 2 }
+        XCTAssertEqual(engine.cancelledPreparations, 1)
+        XCTAssertEqual(engine.models.first { $0.id == "small" }?.state, .downloaded)
+        XCTAssertNil(adapter.currentSettingsActivity)
+    }
+
     func testDeletingAModelKeepsTheEngineEnabled() async throws {
         let engine = FakeEngine()
         let (manager, _) = install([engine])
@@ -308,6 +343,19 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         return modelManager
     }
 
+    private func waitUntil(
+        _ condition: () -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        var attempts = 0
+        while !condition(), attempts < 300 {
+            attempts += 1
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(condition(), "Timed out waiting", file: file, line: line)
+    }
+
     private static func audio(seconds: Int) -> AudioData {
         let samples = [Float](repeating: 0.1, count: seconds * ModuleTranscriptionRequest.sampleRate)
         return AudioData(samples: samples, wavData: Data(), duration: TimeInterval(seconds))
@@ -346,6 +394,12 @@ private final class FakeEngine: ModuleTranscriptionEngine {
     var deletedModels: [String] = []
     var requests: [ModuleTranscriptionRequest] = []
     var stoppedAfterSteps: Int?
+    /// Holds each preparation until `releasePreparations()`, which then
+    /// loads the model even when the preparation was cancelled.
+    var holdsPreparations = false
+    var cancelledPreparations = 0
+    private var heldPreparations: [CheckedContinuation<Void, Never>] = []
+    var heldPreparationCount: Int { heldPreparations.count }
 
     private let changes = PassthroughSubject<Void, Never>()
 
@@ -392,10 +446,21 @@ private final class FakeEngine: ModuleTranscriptionEngine {
         changes.sink { MainActor.assumeIsolated { handler() } }
     }
 
+    func releasePreparations() {
+        let held = heldPreparations
+        heldPreparations = []
+        held.forEach { $0.resume() }
+    }
+
     func prepare(modelID: String) async throws {
         prepareCalls.append(modelID)
         setState(.loading, of: modelID)
-        await Task.yield()
+        if holdsPreparations {
+            await withCheckedContinuation { heldPreparations.append($0) }
+            if Task.isCancelled { cancelledPreparations += 1 }
+        } else {
+            await Task.yield()
+        }
         if let prepareError {
             setState(.downloaded, of: modelID)
             throw prepareError

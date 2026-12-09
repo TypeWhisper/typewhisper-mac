@@ -1302,6 +1302,10 @@ final class PluginManager: ObservableObject {
 
     func registerUnloadedPlugin(manifest: PluginManifest, sourceURL: URL, isEnabled: Bool) throws {
         if let existingIndex = loadedPlugins.firstIndex(where: { $0.manifest.id == manifest.id }) {
+            guard loadedPlugins[existingIndex].origin != .module else {
+                logger.warning("Plugin \(manifest.id, privacy: .public) uses the identifier of a module's engine, not registering it")
+                return
+            }
             loadedPlugins.remove(at: existingIndex)
         }
 

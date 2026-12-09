@@ -1125,6 +1125,15 @@ final class PluginRegistryService: ObservableObject {
             )
         }
 
+        // A module's engine is part of the app; checked before anything changes, so it stays listed.
+        if existingLoadedPlugin?.origin == .module {
+            throw NSError(
+                domain: "PluginRegistry",
+                code: 7,
+                userInfo: [NSLocalizedDescriptionKey: "\(manifest.name) uses the identifier of an engine that is part of TypeWhisper"]
+            )
+        }
+
         // The catalog entry was judged before downloading; the bundle's own manifest decides, and
         // a refused plugin must not be installed even though it would never load.
         if let refusal = PluginManager.shared?.providerPolicy.packageRefusal(for: manifest) {

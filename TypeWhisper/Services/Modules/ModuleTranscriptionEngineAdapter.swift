@@ -76,6 +76,11 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         /// as an activity from the moment it was asked, so the app waits for it.
         var preparingModelID: String?
         var restorableModelID: String?
+        /// The preparations the app asked for, so deactivating can stop them.
+        var preparations: [UUID: Task<Void, Never>] = [:]
+        /// Counts deactivations. A preparation from an earlier activation
+        /// leaves the error and the activity alone.
+        var activation = 0
     }
 
     let engine: any ModuleTranscriptionEngine
@@ -160,9 +165,16 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
 
     func deactivate() {
         passiveRestore.cancel()
-        state.withLock { state in
+        let preparations = state.withLock { state in
             state.host = nil
             state.preparationError = nil
+            state.preparingModelID = nil
+            state.activation += 1
+            defer { state.preparations = [:] }
+            return Array(state.preparations.values)
+        }
+        for preparation in preparations {
+            preparation.cancel()
         }
         onMain { adapter in
             adapter.engine.unload()
@@ -323,7 +335,17 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         } catch {
             logger.error("Restoring \(model.id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
         }
+        unloadIfDeactivated()
         refresh()
+    }
+
+    /// An engine may finish loading after the app deactivated it; the model
+    /// must not stay in memory then.
+    @MainActor
+    private func unloadIfDeactivated() {
+        if state.withLock({ $0.host == nil }) {
+            engine.unload()
+        }
     }
 
     /// Downloads and loads a model in the background. The app follows the
@@ -336,29 +358,43 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             return
         }
         if snapshot.models.first(where: { $0.id == modelID })?.state == .loaded { return }
+        let token = UUID()
+        // The task is stored under the lock it needs to finish, so it is
+        // always stored before it removes itself.
         state.withLock { state in
             state.preparationError = nil
             state.preparingModelID = modelID
+            let activation = state.activation
+            state.preparations[token] = Task { [weak self, engine] in
+                let failure: String?
+                do {
+                    try await engine.prepare(modelID: modelID)
+                    failure = nil
+                } catch is CancellationError {
+                    failure = nil
+                } catch {
+                    failure = error.localizedDescription
+                }
+                await self?.finishPreparation(token, of: modelID, activation: activation, failure: failure)
+            }
         }
-        Task { [weak self, engine] in
-            let failure: String?
-            do {
-                try await engine.prepare(modelID: modelID)
-                failure = nil
-            } catch is CancellationError {
-                failure = nil
-            } catch {
-                failure = error.localizedDescription
+    }
+
+    private func finishPreparation(_ token: UUID, of modelID: String, activation: Int, failure: String?) async {
+        let isCurrent = state.withLock { state in
+            state.preparations[token] = nil
+            guard state.activation == activation else { return false }
+            if state.preparingModelID == modelID { state.preparingModelID = nil }
+            if let failure { state.preparationError = failure }
+            return true
+        }
+        await MainActor.run {
+            if !isCurrent {
+                unloadIfDeactivated()
             }
-            self?.state.withLock { state in
-                if state.preparingModelID == modelID { state.preparingModelID = nil }
-                if let failure { state.preparationError = failure }
-            }
-            await MainActor.run {
-                self?.refresh()
-                // An error or an ended activity changes no model state; the app still has to see it.
-                self?.onStateChange?()
-            }
+            refresh()
+            // An error or an ended activity changes no model state; the app still has to see it.
+            onStateChange?()
         }
     }
 
@@ -473,14 +509,26 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
     }
 
     /// The language as the model lists it: "de-DE" becomes "de" for a model
-    /// that lists "de". A language the model does not list goes through
-    /// unchanged, except for models that detect the language themselves.
-    static func requestLanguage(_ language: String?, for model: ModuleTranscriptionModel) -> String? {
+    /// that lists "de". A model that detects the language itself gets nil
+    /// instead of a language it does not list. Any other model always gets
+    /// one of its languages: the first of the user's preferred languages it
+    /// lists, else its first.
+    static func requestLanguage(
+        _ language: String?,
+        for model: ModuleTranscriptionModel,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> String? {
+        if let listed = listedLanguage(language, in: model.languages) { return listed }
+        guard !model.detectsLanguage else { return nil }
+        return preferredLanguages.lazy.compactMap { listedLanguage($0, in: model.languages) }.first
+            ?? model.languages.first
+    }
+
+    private static func listedLanguage(_ language: String?, in languages: [String]) -> String? {
         guard let language, !language.isEmpty, language != "auto" else { return nil }
-        if model.languages.contains(language) { return language }
+        if languages.contains(language) { return language }
         let base = String(language.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
-        if model.languages.contains(base) { return base }
-        return model.detectsLanguage ? nil : language
+        return languages.contains(base) ? base : nil
     }
 
     static func vocabulary(hints: [PluginDictionaryTermHint], prompt: String?) -> [String] {
