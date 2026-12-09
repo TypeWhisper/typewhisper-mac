@@ -1832,7 +1832,9 @@ final class ModelManagerService: ObservableObject {
 
     /// Releases the engine. After a switch it first waits until the plugin reports the previous
     /// model again, within the usual model wait: Apple Speech keeps reporting the switch's model
-    /// until the previous one has loaded, and a transcription let in before would run on it.
+    /// until the previous one has loaded, and a transcription let in before would run on it. If the
+    /// previous model doesn't come back in time, it asks for it explicitly, which makes Apple
+    /// Speech unload the switch's model first; the next transcription then loads or fails itself.
     private func endEngineModelUse(_ use: EngineModelUse?, plugin: any TranscriptionEnginePlugin) {
         guard let use else { return }
         let lock = engineModelUse
@@ -1848,6 +1850,9 @@ final class ModelManagerService: ObservableObject {
             while attempt < attempts, !Self.pluginSelects(plugin, previousModelId) {
                 attempt += 1
                 try? await Task.sleep(for: pollInterval)
+            }
+            if !Self.pluginSelects(plugin, previousModelId), let nsPlugin = plugin as? NSObject {
+                _ = Self.performRestore(nsPlugin, preferredModelId: previousModelId)
             }
             lock.release(use.providerId, switchesModel: true)
         }
@@ -2788,16 +2793,9 @@ final class ModelManagerService: ObservableObject {
             return .unavailable
         }
 
-        if !joiningInFlightRestore {
-            let preferredRestoreSelector = NSSelectorFromString("triggerRestoreModelForModel:")
-            let genericRestoreSelector = NSSelectorFromString("triggerRestoreModel")
-            if let preferredModelId, nsPlugin.responds(to: preferredRestoreSelector) {
-                _ = nsPlugin.perform(preferredRestoreSelector, with: preferredModelId as NSString)
-            } else if nsPlugin.responds(to: genericRestoreSelector) {
-                _ = nsPlugin.perform(genericRestoreSelector)
-            } else {
-                return .unavailable
-            }
+        if !joiningInFlightRestore,
+           !Self.performRestore(nsPlugin, preferredModelId: preferredModelId) {
+            return .unavailable
         }
 
         let identityCheckModelId = plugin.selectedModelId == nil ? nil : preferredModelId
@@ -2813,6 +2811,21 @@ final class ModelManagerService: ObservableObject {
             guard let activity else { return .unavailable }
             return .failed(Self.restoreTimeoutMessage(activity: activity))
         }
+    }
+
+    /// Asks the plugin to load `preferredModelId`, or its selection without a model-specific
+    /// restore. Returns false when the plugin has no restore at all.
+    private static func performRestore(_ nsPlugin: NSObject, preferredModelId: String?) -> Bool {
+        let preferredRestoreSelector = NSSelectorFromString("triggerRestoreModelForModel:")
+        let genericRestoreSelector = NSSelectorFromString("triggerRestoreModel")
+        if let preferredModelId, nsPlugin.responds(to: preferredRestoreSelector) {
+            _ = nsPlugin.perform(preferredRestoreSelector, with: preferredModelId as NSString)
+        } else if nsPlugin.responds(to: genericRestoreSelector) {
+            _ = nsPlugin.perform(genericRestoreSelector)
+        } else {
+            return false
+        }
+        return true
     }
 
     private func waitForPluginConfigured(
