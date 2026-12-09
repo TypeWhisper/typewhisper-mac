@@ -255,6 +255,8 @@ struct RegistryPluginRelease: Decodable, Equatable {
     }
 
     func isTrusted(for source: PluginDistributionSource, requiresPremium: Bool = false) -> Bool {
+        // A checksum that is not a SHA-256 could not be checked, so the release is left out.
+        if sha256 != nil, normalizedSHA256 == nil { return false }
         if requiresPremium {
             // Only an official release from an HTTPS server, with a checksum to check it against.
             guard source == .official,

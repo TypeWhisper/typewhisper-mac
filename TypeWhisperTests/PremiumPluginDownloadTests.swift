@@ -64,6 +64,9 @@ final class PremiumPluginDownloadTests: XCTestCase {
 
         let unchecked = try XCTUnwrap(resolve(entry(requiresPremium: false, sha256: nil, url: "https://example.com/a.zip")))
         XCTAssertNil(unchecked.sha256)
+
+        // A checksum that is there but no SHA-256 is not dropped, which would skip the check.
+        XCTAssertNil(try resolve(entry(requiresPremium: false, sha256: "1234", url: "https://example.com/a.zip")))
     }
 
     func testTheArchiveMustMatchItsChecksum() throws {
