@@ -1841,9 +1841,9 @@ final class ModelManagerService: ObservableObject {
     /// until the previous one has loaded, and a transcription let in before would run on it. If the
     /// previous model doesn't come back in time, it asks for it explicitly, which makes Apple
     /// Speech unload the switch's model first; the next transcription then loads or fails itself.
-    /// A model picked in the meantime replaces the previous one there: the engine keeps it once
-    /// it reports it, and asks for it when it still reports the switch's model, so a pick that
-    /// failed to load doesn't leave the switch's model in use.
+    /// A model picked in the meantime replaces the previous one there: the engine waits for that
+    /// model and asks for it at the end of the wait, so a pick that failed to load leaves neither
+    /// the switch's model nor the previous one in use.
     private func endEngineModelUse(_ use: EngineModelUse?, plugin: any TranscriptionEnginePlugin) {
         guard let use else { return }
         let lock = engineModelUse
@@ -1857,14 +1857,20 @@ final class ModelManagerService: ObservableObject {
         let attempts = pluginConfiguredWaitAttempts
         let pollInterval = pluginConfiguredPollInterval
         Task { @MainActor [weak self] in
-            @MainActor func wantedModelId() -> String {
+            @MainActor func pickedModelId() -> String? {
                 guard let selection = self?.modelSelections[use.providerId],
-                      selection.count != selectionCount else { return previousModelId }
+                      selection.count != selectionCount else { return nil }
                 return selection.modelId
             }
+            @MainActor func wantedModelId() -> String {
+                pickedModelId() ?? previousModelId
+            }
+            // A picked model must come back itself. Without a pick, a model other than the
+            // switch's was picked elsewhere and counts as well.
             @MainActor func awaitsWantedModel() -> Bool {
                 !Self.pluginSelects(plugin, wantedModelId())
-                    && Self.pluginReportsSwitchOrNone(plugin, switchedModelId: switchedModelId)
+                    && (pickedModelId() != nil
+                        || Self.pluginReportsSwitchOrNone(plugin, switchedModelId: switchedModelId))
             }
             var attempt = 0
             while attempt < attempts, awaitsWantedModel() {
