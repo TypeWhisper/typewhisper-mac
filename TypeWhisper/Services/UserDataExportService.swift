@@ -145,12 +145,20 @@ enum UserDataExportService {
     /// case-insensitively.
     static let excludedPluginDataNames: Set<String> = ["models", "custom-models"]
 
+    /// Model download folders inside `Modules/<moduleId>/`, compared
+    /// case-insensitively.
+    static let excludedModuleDataNames: Set<String> = ["models"]
+
     static func shouldExport(relativePath: String) -> Bool {
         let components = (relativePath as NSString).pathComponents
         guard let first = components.first else { return false }
         if excludedTopLevelNames.contains(first) { return false }
         if first == "PluginData", components.count >= 3,
            excludedPluginDataNames.contains(components[2].lowercased()) {
+            return false
+        }
+        if first == "Modules", components.count >= 3,
+           excludedModuleDataNames.contains(components[2].lowercased()) {
             return false
         }
         return true

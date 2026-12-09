@@ -1,0 +1,466 @@
+import Combine
+import Foundation
+import TypeWhisperModuleKit
+import TypeWhisperPluginSDK
+import XCTest
+@testable import TypeWhisper
+
+@MainActor
+final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        directory = try TestSupport.makeTemporaryDirectory()
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedEngine)
+        PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
+        EventBus.shared = EventBus()
+    }
+
+    override func tearDown() async throws {
+        PluginManager.shared = nil
+        PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
+        TestSupport.remove(directory)
+        try await super.tearDown()
+    }
+
+    // MARK: - Registration
+
+    func testListsTheEngineAsALocalBuiltInEngine() throws {
+        let engine = FakeEngine()
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+
+        XCTAssertEqual(manager.transcriptionEngines.map(\.providerId), [FakeEngine.engineID])
+        let plugin = try XCTUnwrap(manager.loadedTranscriptionPlugin(for: FakeEngine.engineID))
+        XCTAssertEqual(plugin.origin, .module)
+        XCTAssertTrue(plugin.isBundled)
+        XCTAssertEqual(plugin.manifest.resolvedLocality, .local)
+        XCTAssertEqual(plugin.manifest.name, "Fake Engine")
+        XCTAssertTrue(ModelManagerService().isLocalTranscriptionEngine(FakeEngine.engineID))
+
+        let catalog = adapter.modelCatalog
+        XCTAssertEqual(catalog.map(\.id), ["small", "large"])
+        XCTAssertEqual(catalog.map(\.downloaded), [true, false])
+        XCTAssertEqual(catalog.map(\.loaded), [false, false])
+        XCTAssertEqual(catalog.first?.sizeDescription, "500 MB")
+        XCTAssertEqual(adapter.downloadedModels.map(\.id), ["small"])
+        XCTAssertEqual(adapter.selectedModelId, "small")
+        XCTAssertFalse(adapter.isConfigured)
+        // The selected model is on disk, so the app counts the engine as ready to load.
+        XCTAssertEqual(
+            UserDefaults.standard.string(forKey: "plugin.\(FakeEngine.engineID).loadedModel"),
+            "small"
+        )
+    }
+
+    func testReportsTheLanguagesAndFeaturesOfTheSelectedModel() throws {
+        let engine = FakeEngine()
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+
+        XCTAssertEqual(adapter.supportedLanguages, ["en", "de"])
+        XCTAssertEqual(adapter.languagesForHostDetection, [])
+        XCTAssertEqual(adapter.dictionaryTermsSupport, .supported)
+        XCTAssertEqual(adapter.supportedLanguages(forModelId: "large"), ["en"])
+        XCTAssertFalse(adapter.supportsDictionaryTerms(forModelId: "large").boolValue)
+
+        adapter.selectModel("large")
+
+        XCTAssertEqual(engine.selectedModelID, "large")
+        XCTAssertEqual(adapter.selectedModelId, "large")
+        // The large model needs a language from the app; it is not downloaded yet.
+        XCTAssertEqual(adapter.languagesForHostDetection, ["en"])
+        XCTAssertEqual(adapter.dictionaryTermsSupport, .unsupported)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "plugin.\(FakeEngine.engineID).loadedModel"))
+    }
+
+    func testLeavesOutAnEngineWhoseIdentifierIsTaken() {
+        let (manager, adapters) = install([FakeEngine(), FakeEngine(id: FakeEngine.engineID.uppercased())])
+
+        XCTAssertEqual(adapters.count, 1)
+        XCTAssertEqual(manager.loadedPlugins.filter { $0.origin == .module }.count, 1)
+    }
+
+    // MARK: - Transcription
+
+    func testTranscriptionLoadsTheSelectedModelAndPassesTheRequest() async throws {
+        let engine = FakeEngine()
+        install([engine])
+        let modelManager = makeModelManager()
+
+        let result = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0.1, count: 16_000),
+            language: "de",
+            task: .transcribe,
+            prompt: "Ignored, Terms",
+            dictionaryTermHints: [PluginDictionaryTermHint(text: "TypeWhisper"), PluginDictionaryTermHint(text: " Marco ")]
+        )
+
+        XCTAssertEqual(engine.prepareCalls, ["small"])
+        let request = try XCTUnwrap(engine.requests.first)
+        XCTAssertEqual(request.modelID, "small")
+        XCTAssertEqual(request.samples.count, 16_000)
+        XCTAssertEqual(request.language, "de")
+        XCTAssertEqual(request.vocabulary, ["TypeWhisper", "Marco"])
+        XCTAssertTrue(request.wantsWordTimestamps)
+        XCTAssertEqual(result.text, "Module text")
+        XCTAssertEqual(result.words.map(\.text), ["Module", "text"])
+    }
+
+    func testModelsWithoutFeaturesGetNoVocabularyAndNoWordRequest() async throws {
+        let engine = FakeEngine()
+        engine.selectedModelID = "large"
+        engine.setState(.loaded, of: "large")
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+
+        _ = try await adapter.transcribe(
+            audio: Self.audio(seconds: 1),
+            language: "en-US",
+            translate: false,
+            prompt: "TypeWhisper",
+            dictionaryTermHints: [PluginDictionaryTermHint(text: "TypeWhisper")],
+            onProgress: { _ in true },
+            onSourceProgress: { _ in true }
+        )
+
+        let request = try XCTUnwrap(engine.requests.first)
+        XCTAssertEqual(request.vocabulary, [])
+        XCTAssertFalse(request.wantsWordTimestamps)
+        XCTAssertEqual(request.language, "en")
+        XCTAssertEqual(engine.prepareCalls, [])
+    }
+
+    func testTermsComeFromThePromptWithoutHints() {
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.vocabulary(hints: [], prompt: "Alpha, Beta"), ["Alpha", "Beta"])
+    }
+
+    func testRequestLanguageFollowsTheModelsList() {
+        let detecting = FakeEngine.small(state: .loaded)
+        let fixed = FakeEngine.large(state: .loaded)
+
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("de-DE", for: detecting), "de")
+        XCTAssertNil(ModuleTranscriptionEngineAdapter.requestLanguage("fr", for: detecting))
+        XCTAssertNil(ModuleTranscriptionEngineAdapter.requestLanguage(nil, for: detecting))
+        XCTAssertEqual(ModuleTranscriptionEngineAdapter.requestLanguage("fr", for: fixed), "fr")
+    }
+
+    func testReportsProgressAndStopsWhenTheAppAsks() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let adapter = try XCTUnwrap(install([engine]).adapters.first)
+        let previews = LockedList<String>()
+        let fractions = LockedList<Double>()
+
+        _ = try await adapter.transcribe(
+            audio: Self.audio(seconds: 2),
+            language: nil,
+            translate: false,
+            prompt: nil,
+            dictionaryTermHints: [],
+            onProgress: { previews.append($0); return true },
+            onSourceProgress: { fractions.append($0.fractionCompleted ?? -1); return true }
+        )
+        XCTAssertEqual(previews.items, ["Module", "Module text"])
+        XCTAssertEqual(fractions.items, [0.5, 1])
+
+        do {
+            _ = try await adapter.transcribe(
+                audio: Self.audio(seconds: 2),
+                language: nil,
+                translate: false,
+                prompt: nil,
+                dictionaryTermHints: [],
+                onProgress: { _ in true },
+                onSourceProgress: { _ in false }
+            )
+            XCTFail("Expected the transcription to stop")
+        } catch is CancellationError {
+            XCTAssertEqual(engine.stoppedAfterSteps, 1)
+        }
+    }
+
+    // MARK: - Availability
+
+    func testAnUnavailableEngineGivesWayAndComesBack() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+        let other = OtherEngine()
+        manager.loadedPlugins.append(LoadedPlugin(
+            manifest: PluginManifest(id: OtherEngine.pluginId, name: OtherEngine.pluginName, version: "1.0", principalClass: "OtherEngine"),
+            instance: other,
+            bundle: .main,
+            sourceURL: directory,
+            isEnabled: true
+        ))
+        let modelManager = makeModelManager()
+        modelManager.restoreProviderSelection()
+        XCTAssertEqual(modelManager.selectedProviderId, FakeEngine.engineID)
+
+        engine.availability = .unavailable(reason: "Needs access.")
+        modelManager.restoreProviderSelection()
+
+        XCTAssertEqual(modelManager.selectedProviderId, OtherEngine.providerIdentifier)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: UserDefaultsKeys.selectedEngine), FakeEngine.engineID)
+        XCTAssertEqual(adapter.authStatus(for: .transcription), .unavailable(reason: "Needs access."))
+        XCTAssertFalse(adapter.isConfigured)
+        do {
+            _ = try await adapter.transcribe(audio: Self.audio(seconds: 1), language: nil, translate: false, prompt: nil)
+            XCTFail("Expected the unavailable engine to refuse")
+        } catch let TranscriptionEngineError.engineUnavailable(_, reason) {
+            XCTAssertEqual(reason, "Needs access.")
+        }
+
+        engine.availability = .available
+        modelManager.restoreProviderSelection()
+
+        XCTAssertEqual(modelManager.selectedProviderId, FakeEngine.engineID)
+        XCTAssertEqual(adapter.authStatus(for: .transcription), .available)
+    }
+
+    // MARK: - Model lifecycle
+
+    func testAutoUnloadFreesTheModelRightAway() throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        install([engine])
+        let modelManager = makeModelManager()
+
+        XCTAssertEqual(try modelManager.unloadModel(FakeEngine.engineID), "small")
+        XCTAssertEqual(engine.unloadCount, 1)
+        XCTAssertFalse(try XCTUnwrap(PluginManager.shared.transcriptionEngine(for: FakeEngine.engineID)).isConfigured)
+    }
+
+    func testAFailedPreparationReachesTheApp() async throws {
+        let engine = FakeEngine()
+        engine.prepareError = FakeError(message: "Not enough disk space.")
+        install([engine])
+        let modelManager = makeModelManager()
+
+        do {
+            try await modelManager.loadModel(FakeEngine.engineID, modelId: "small")
+            XCTFail("Expected the load to fail")
+        } catch let TranscriptionEngineError.modelLoadFailed(message) {
+            XCTAssertEqual(message, "Not enough disk space.")
+        }
+    }
+
+    func testDeletingAModelKeepsTheEngineEnabled() async throws {
+        let engine = FakeEngine()
+        let (manager, _) = install([engine])
+
+        try await manager.deleteDownloadedModel(pluginId: FakeEngine.engineID, modelId: "small")
+
+        XCTAssertEqual(engine.deletedModels, ["small"])
+        XCTAssertEqual(manager.transcriptionEngines.map(\.providerId), [FakeEngine.engineID])
+    }
+
+    func testDisablingAndManagedSettingsKeepTheEngine() throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+
+        manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
+        XCTAssertTrue(manager.transcriptionEngines.isEmpty)
+        XCTAssertEqual(engine.unloadCount, 1)
+        manager.setPluginEnabled(FakeEngine.engineID, enabled: true)
+        XCTAssertTrue(manager.transcriptionEngines.first === adapter)
+
+        var policy = ManagedProviderPolicy.unmanaged
+        policy.allowedPlugins = ["com.example.other"]
+        manager.applyProviderPolicy(policy)
+        XCTAssertTrue(manager.transcriptionEngines.isEmpty)
+        XCTAssertNotNil(manager.policyRefusals[FakeEngine.engineID])
+
+        manager.applyProviderPolicy(.unmanaged)
+        XCTAssertTrue(manager.transcriptionEngines.first === adapter)
+        XCTAssertTrue(try XCTUnwrap(manager.loadedPlugins.first { $0.id == FakeEngine.engineID }).isEnabled)
+    }
+
+    func testUninstallLeavesTheEngine() {
+        let (manager, _) = install([FakeEngine()])
+
+        manager.unloadPlugin(FakeEngine.engineID)
+
+        XCTAssertEqual(manager.transcriptionEngines.map(\.providerId), [FakeEngine.engineID])
+    }
+
+    // MARK: - Helpers
+
+    @discardableResult
+    private func install(_ engines: [FakeEngine]) -> (manager: PluginManager, adapters: [ModuleTranscriptionEngineAdapter]) {
+        let manager = PluginManager(appSupportDirectory: directory)
+        PluginManager.shared = manager
+        let adapters = manager.registerModuleTranscriptionEngines(engines)
+        return (manager, adapters)
+    }
+
+    private func makeModelManager() -> ModelManagerService {
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider(FakeEngine.engineID)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 100,
+            busyAttempts: 100,
+            pollInterval: .milliseconds(10)
+        )
+        return modelManager
+    }
+
+    private static func audio(seconds: Int) -> AudioData {
+        let samples = [Float](repeating: 0.1, count: seconds * ModuleTranscriptionRequest.sampleRate)
+        return AudioData(samples: samples, wavData: Data(), duration: TimeInterval(seconds))
+    }
+}
+
+private struct FakeError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+private final class LockedList<Element: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [Element] = []
+
+    var items: [Element] { lock.withLock { storage } }
+
+    func append(_ element: Element) {
+        lock.withLock { storage.append(element) }
+    }
+}
+
+@MainActor
+private final class FakeEngine: ModuleTranscriptionEngine {
+    static let engineID = "com.example.fake-engine"
+
+    nonisolated let id: String
+    var displayName = "Fake Engine"
+    var availability: ModuleTranscriptionAvailability = .available { didSet { changes.send() } }
+    var models: [ModuleTranscriptionModel] { didSet { changes.send() } }
+    var selectedModelID: String? = "small" { didSet { changes.send() } }
+
+    var prepareCalls: [String] = []
+    var prepareError: (any Error)?
+    var unloadCount = 0
+    var deletedModels: [String] = []
+    var requests: [ModuleTranscriptionRequest] = []
+    var stoppedAfterSteps: Int?
+
+    private let changes = PassthroughSubject<Void, Never>()
+
+    init(id: String = FakeEngine.engineID) {
+        self.id = id
+        models = [Self.small(state: .downloaded), Self.large(state: .notDownloaded)]
+    }
+
+    static func small(state: ModuleTranscriptionModelState) -> ModuleTranscriptionModel {
+        ModuleTranscriptionModel(
+            id: "small",
+            displayName: "Small",
+            detail: "500 MB",
+            languages: ["en", "de"],
+            detectsLanguage: true,
+            features: [.wordTimestamps, .vocabulary],
+            state: state
+        )
+    }
+
+    static func large(state: ModuleTranscriptionModelState) -> ModuleTranscriptionModel {
+        ModuleTranscriptionModel(
+            id: "large",
+            displayName: "Large",
+            detail: "2 GB",
+            languages: ["en"],
+            detectsLanguage: false,
+            state: state
+        )
+    }
+
+    func setState(_ state: ModuleTranscriptionModelState, of modelID: String) {
+        guard let index = models.firstIndex(where: { $0.id == modelID }) else { return }
+        models[index].state = state
+    }
+
+    func selectModel(_ id: String) {
+        guard models.contains(where: { $0.id == id }) else { return }
+        unload()
+        selectedModelID = id
+    }
+
+    func observeChanges(_ handler: @escaping @MainActor () -> Void) -> AnyCancellable {
+        changes.sink { MainActor.assumeIsolated { handler() } }
+    }
+
+    func prepare(modelID: String) async throws {
+        prepareCalls.append(modelID)
+        setState(.loading, of: modelID)
+        await Task.yield()
+        if let prepareError {
+            setState(.downloaded, of: modelID)
+            throw prepareError
+        }
+        setState(.loaded, of: modelID)
+    }
+
+    func unload() {
+        unloadCount += 1
+        for model in models where model.state == .loaded {
+            setState(.downloaded, of: model.id)
+        }
+    }
+
+    func deleteModel(_ id: String) async throws {
+        deletedModels.append(id)
+        setState(.notDownloaded, of: id)
+    }
+
+    func transcribe(
+        _ request: ModuleTranscriptionRequest,
+        progress: @escaping @Sendable (ModuleTranscriptionProgress) -> Bool
+    ) async throws -> ModuleTranscriptionResult {
+        requests.append(request)
+        let parts = ["Module", "Module text"]
+        for (index, preview) in parts.enumerated() {
+            let step = ModuleTranscriptionProgress(
+                processedSeconds: request.duration * Double(index + 1) / Double(parts.count),
+                totalSeconds: request.duration,
+                previewText: preview
+            )
+            guard progress(step) else {
+                stoppedAfterSteps = index + 1
+                throw CancellationError()
+            }
+        }
+        return ModuleTranscriptionResult(
+            text: "  Module text ",
+            segments: [ModuleTimedText(text: "Module text", start: 0, end: request.duration)],
+            words: request.wantsWordTimestamps
+                ? [ModuleTimedText(text: "Module", start: 0, end: 0.4), ModuleTimedText(text: "text", start: 0.5, end: 0.9)]
+                : []
+        )
+    }
+}
+
+private final class OtherEngine: NSObject, TranscriptionEnginePlugin, @unchecked Sendable {
+    static let pluginId = "com.example.other"
+    static let pluginName = "Other"
+    static let providerIdentifier = "other-engine"
+
+    required override init() {}
+
+    func activate(host: any HostServices) {}
+    func deactivate() {}
+
+    var providerId: String { Self.providerIdentifier }
+    var providerDisplayName: String { "Other" }
+    var isConfigured: Bool { true }
+    var transcriptionModels: [PluginModelInfo] { [PluginModelInfo(id: "other-model", displayName: "Other model")] }
+    var selectedModelId: String? { "other-model" }
+    func selectModel(_ modelId: String) {}
+    var supportsTranslation: Bool { false }
+
+    func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
+        PluginTranscriptionResult(text: "other")
+    }
+}

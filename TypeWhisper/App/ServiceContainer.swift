@@ -800,6 +800,8 @@ final class ServiceContainer: ObservableObject {
         // Plugins read their API key while they activate; with API key sync on it comes from
         // iCloud Keychain. Returns at once while sync is off.
         await apiKeySyncService.prepareForPluginActivation(policy: managedPolicyService.current)
+        // Before the scan, so a plugin bundle cannot take an engine's identifier.
+        pluginManager.registerModuleTranscriptionEngines(moduleRegistry.contributions.transcriptionEngines)
         pluginManager.scanAndLoadPlugins()
         apiKeySyncService.pluginsDidLoad()
 

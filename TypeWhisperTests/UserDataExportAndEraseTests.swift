@@ -76,6 +76,10 @@ final class UserDataExportAndEraseTests: XCTestCase {
         XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "PluginData/com.test/models"))
         XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "PluginData/com.test/Models/a.gguf"))
         XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "PluginData/com.test/custom-models"))
+        XCTAssertTrue(UserDataExportService.shouldExport(relativePath: "Modules/com.test/settings.json"))
+        XCTAssertTrue(UserDataExportService.shouldExport(relativePath: "Modules/models"))
+        XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "Modules/com.test/models"))
+        XCTAssertFalse(UserDataExportService.shouldExport(relativePath: "Modules/com.test/Models/large/model.safetensors"))
     }
 
     func testExportWritesArchiveWithUserDataOnly() async throws {

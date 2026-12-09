@@ -11,6 +11,8 @@
 		4D0D00000000000000000006 /* TypeWhisperModules in Frameworks */ = {isa = PBXBuildFile; productRef = 4D0D00000000000000000004 /* TypeWhisperModules */; };
 		4D0D00000000000000000008 /* ModuleRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D00000000000000000007 /* ModuleRegistry.swift */; };
 		4D0D0000000000000000000B /* ModuleRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D0000000000000000000A /* ModuleRegistryTests.swift */; };
+		4D0D00000000000000000013 /* ModuleTranscriptionEngineAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D00000000000000000012 /* ModuleTranscriptionEngineAdapter.swift */; };
+		4D0D00000000000000000015 /* ModuleTranscriptionEngineAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D00000000000000000014 /* ModuleTranscriptionEngineAdapterTests.swift */; };
 		4D0D0000000000000000000D /* AppModuleCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D0000000000000000000C /* AppModuleCapabilities.swift */; };
 		4D0D0000000000000000000F /* ModuleContributionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D0000000000000000000E /* ModuleContributionViews.swift */; };
 		4D0D00000000000000000011 /* ModuleHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D00000000000000000010 /* ModuleHostTests.swift */; };
@@ -936,6 +938,8 @@
 /* Begin PBXFileReference section */
 		4D0D00000000000000000007 /* ModuleRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleRegistry.swift; sourceTree = "<group>"; };
 		4D0D0000000000000000000A /* ModuleRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleRegistryTests.swift; sourceTree = "<group>"; };
+		4D0D00000000000000000012 /* ModuleTranscriptionEngineAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleTranscriptionEngineAdapter.swift; sourceTree = "<group>"; };
+		4D0D00000000000000000014 /* ModuleTranscriptionEngineAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleTranscriptionEngineAdapterTests.swift; sourceTree = "<group>"; };
 		4D0D0000000000000000000C /* AppModuleCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModuleCapabilities.swift; sourceTree = "<group>"; };
 		4D0D0000000000000000000E /* ModuleContributionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleContributionViews.swift; sourceTree = "<group>"; };
 		4D0D00000000000000000010 /* ModuleHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleHostTests.swift; sourceTree = "<group>"; };
@@ -2733,6 +2737,7 @@
 			children = (
 				4D0D0000000000000000000C /* AppModuleCapabilities.swift */,
 				4D0D00000000000000000007 /* ModuleRegistry.swift */,
+				4D0D00000000000000000012 /* ModuleTranscriptionEngineAdapter.swift */,
 			);
 			path = Modules;
 			sourceTree = "<group>";
@@ -3655,6 +3660,7 @@
 			children = (
 				4D0D00000000000000000010 /* ModuleHostTests.swift */,
 				4D0D0000000000000000000A /* ModuleRegistryTests.swift */,
+				4D0D00000000000000000014 /* ModuleTranscriptionEngineAdapterTests.swift */,
 				CA2F00000000000000000001 /* MeetingLinkParserTests.swift */,
 				CA2F00000000000000000002 /* BrowserURLResolverTests.swift */,
 				CA2F00000000000000000003 /* CalendarMeetingEventProviderTests.swift */,
@@ -5960,6 +5966,7 @@
 				6A9D1EE0C163693B1A798779 /* HistoryServiceTests.swift in Sources */,
 				AA4A5C000000000000000004 /* HistorySearchIndexTests.swift in Sources */,
 				4D0D0000000000000000000B /* ModuleRegistryTests.swift in Sources */,
+				4D0D00000000000000000015 /* ModuleTranscriptionEngineAdapterTests.swift in Sources */,
 				4D0D00000000000000000011 /* ModuleHostTests.swift in Sources */,
 				AA4A5C000000000000000009 /* HistoryRetrievalTests.swift in Sources */,
 				AA4A5C00000000000000000D /* AskHistoryAnswerTests.swift in Sources */,
@@ -6086,6 +6093,7 @@
 				AA00000000000000000001 /* TypeWhisperApp.swift in Sources */,
 				AA00000000000000000002 /* ServiceContainer.swift in Sources */,
 				4D0D00000000000000000008 /* ModuleRegistry.swift in Sources */,
+				4D0D00000000000000000013 /* ModuleTranscriptionEngineAdapter.swift in Sources */,
 				4D0D0000000000000000000D /* AppModuleCapabilities.swift in Sources */,
 				4D0D0000000000000000000F /* ModuleContributionViews.swift in Sources */,
 				AA00000000000000000005 /* TranscriptionResult.swift in Sources */,
