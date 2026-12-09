@@ -93300,6 +93300,12 @@
             "value" : "挨拶と名前の間のカンマを削除"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убирать запятую между приветствием и именем"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93326,6 +93332,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "口述した行が英語またはドイツ語の挨拶と名前で始まる場合、「Hi, Anna」を「Hi Anna」と書きます。「Hi, how are you」のような文ではカンマを残します。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если диктовка начинается с приветствия и имени на английском или немецком языке, заменяет «Hi, Anna» на «Hi Anna». В предложениях вроде «Hi, how are you» запятая сохраняется."
           }
         },
         "zh-Hans" : {
