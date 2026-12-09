@@ -816,6 +816,10 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
                 cloudModelOverride: "user-model"
             )
         }
+        defer {
+            first.cancel()
+            second.cancel()
+        }
         try await waitUntil("both transcriptions run") { plugin.startedModels.count == 2 }
         plugin.finishAll()
         _ = try await first.value
@@ -869,6 +873,64 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model"])
     }
 
+    /// Apple Speech keeps reporting the Recorder's model after the switch back until the
+    /// dictation's model has loaded; a dictation let in before would run on the Recorder's model.
+    func testTranscriptionWaitsUntilTheEngineReportsItsModelAgainAfterASwitch() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin(keepsModelWhileLoading: true)
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let recorder = Task {
+            try await modelManager.transcribe(
+                audioSamples: samples,
+                languageSelection: .auto,
+                task: .transcribe,
+                cloudModelOverride: "recorder-model"
+            )
+        }
+        try await waitUntil("the Recorder part runs") { plugin.startedModels.count == 1 }
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { dictation.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        plugin.finishNext()
+        _ = try await recorder.value
+        try await waitUntil("the dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await dictation.value
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model"])
+    }
+
+    /// A waiter that a release lets in just before its cancellation reaches the queue gives the
+    /// engine back and stops, so a cancelled dictation never switches the model.
+    func testCancelledWaiterLetInByAReleaseGivesTheEngineBack() async throws {
+        let lock = EngineModelUseLock()
+        try await lock.acquire("engine", switchesModel: false)
+        let waiter = Task { try await lock.acquire("engine", switchesModel: true) }
+        try await waitUntil("the switch waits") { lock.hasSwitch("engine") }
+
+        // The cancellation handler only schedules its cleanup, so the release comes first.
+        waiter.cancel()
+        lock.release("engine", switchesModel: false)
+        do {
+            try await waiter.value
+            XCTFail("The cancelled waiter should not keep the engine")
+        } catch is CancellationError {}
+
+        XCTAssertFalse(lock.hasSwitch("engine"))
+    }
+
     private func installLocalPlugin(
         _ plugin: ModelSwitchingLocalEnginePlugin,
         appSupportDirectory: URL
@@ -907,7 +969,11 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Timed out waiting until \(description)", file: file, line: line)
+        // Stop the test, which would otherwise wait for a transcription that never starts.
+        throw WaitTimeout()
     }
+
+    private struct WaitTimeout: Error {}
 
     private func installLivePlugin(
         _ plugin: LiveModelOverrideTranscriptionPlugin,
@@ -1730,11 +1796,25 @@ private final class ModelSwitchingLocalEnginePlugin: NSObject, TranscriptionEngi
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+    /// Like Apple Speech: a selected model replaces the loaded one only once it has loaded, and
+    /// until then the plugin reports the loaded one. Otherwise like Parakeet, which unloads at once.
+    private let keepsModelWhileLoading: Bool
+
+    override convenience init() {
+        self.init(keepsModelWhileLoading: false)
+    }
+
+    init(keepsModelWhileLoading: Bool) {
+        self.keepsModelWhileLoading = keepsModelWhileLoading
+        super.init()
+    }
 
     var providerId: String { "model-switching-local" }
     var providerDisplayName: String { Self.pluginName }
     var isConfigured: Bool { state.withLock { $0.loaded != nil } }
-    var selectedModelId: String? { state.withLock { $0.selected } }
+    var selectedModelId: String? {
+        state.withLock { keepsModelWhileLoading ? ($0.loaded ?? $0.selected) : $0.selected }
+    }
     var transcriptionModels: [PluginModelInfo] {
         [
             PluginModelInfo(id: "user-model", displayName: "User Model"),
@@ -1749,22 +1829,36 @@ private final class ModelSwitchingLocalEnginePlugin: NSObject, TranscriptionEngi
     func deactivate() {}
 
     func selectModel(_ modelId: String) {
-        let unloaded = state.withLock { state -> Bool in
+        let loads = state.withLock { state -> Bool in
             state.selected = modelId
             guard state.loaded != modelId else { return false }
-            state.loaded = nil
+            if !keepsModelWhileLoading { state.loaded = nil }
             return true
         }
-        if unloaded { load(modelId) }
+        if loads { load(modelId) }
     }
 
     @objc func triggerRestoreModel() {
         load(state.withLock { $0.selected })
     }
 
+    /// Unloads a different model first, as Apple Speech does.
+    @objc(triggerRestoreModelForModel:)
+    func triggerRestoreModel(forModel modelId: NSString?) {
+        guard let modelId = modelId.map(String.init) else { return }
+        state.withLock { state in
+            state.selected = modelId
+            if state.loaded != modelId { state.loaded = nil }
+        }
+        load(modelId)
+    }
+
     private func load(_ modelId: String) {
+        // Long enough in the Apple Speech mode that a dictation let in at once would still find
+        // the Recorder's model loaded.
+        let delay: Duration = keepsModelWhileLoading ? .milliseconds(300) : .milliseconds(20)
         Task { [state] in
-            try? await Task.sleep(for: .milliseconds(20))
+            try? await Task.sleep(for: delay)
             state.withLock { if $0.selected == modelId { $0.loaded = modelId } }
         }
     }

@@ -1429,7 +1429,7 @@ final class ModelManagerService: ObservableObject {
             plugin: plugin,
             modelOverride: cloudModelOverride
         )
-        defer { endEngineModelUse(engineUse) }
+        defer { endEngineModelUse(engineUse, plugin: plugin) }
         // Dictionary terms are text: under a cloud text restriction they stay off engines that are not local.
         let promptTextAllowed = PluginManager.shared.allowsPromptText(forTranscriptionProviderId: providerId)
         let prompt = promptTextAllowed ? prompt : nil
@@ -1628,7 +1628,7 @@ final class ModelManagerService: ObservableObject {
             plugin: plugin,
             modelOverride: cloudModelOverride
         )
-        defer { endEngineModelUse(engineUse) }
+        defer { endEngineModelUse(engineUse, plugin: plugin) }
         // Dictionary terms are text: under a cloud text restriction they stay off engines that are not local.
         let promptTextAllowed = PluginManager.shared.allowsPromptText(forTranscriptionProviderId: providerId)
         let prompt = promptTextAllowed ? prompt : nil
@@ -1799,6 +1799,14 @@ final class ModelManagerService: ObservableObject {
         try Task.checkCancellation()
     }
 
+    /// One transcription's hold on a local engine; see `beginEngineModelUse`.
+    private struct EngineModelUse {
+        let providerId: String
+        let switchesModel: Bool
+        /// The model selected before the switch, which the transcription selects again at its end.
+        let previousModelId: String?
+    }
+
     /// Takes a local engine for one transcription; nil for other engines. A transcription with a
     /// model override that switches the engine to another model has it to itself until it
     /// switches back, so another transcription never runs on that model or finds it unloaded.
@@ -1806,21 +1814,47 @@ final class ModelManagerService: ObservableObject {
         providerId: String,
         plugin: any TranscriptionEnginePlugin,
         modelOverride: String?
-    ) async throws -> (providerId: String, switchesModel: Bool)? {
+    ) async throws -> EngineModelUse? {
         guard isLocalTranscriptionEngine(providerId) else { return nil }
         // While another switch holds or awaits the engine, the selection may be that switch's
         // model and not the user's, so any override then counts as a switch.
         let switchesModel = modelOverride.map { modelOverride in
             engineModelUse.hasSwitch(providerId)
-                || plugin.selectedModelId?.caseInsensitiveCompare(modelOverride) != .orderedSame
+                || !Self.pluginSelects(plugin, modelOverride)
         } ?? false
         try await engineModelUse.acquire(providerId, switchesModel: switchesModel)
-        return (providerId, switchesModel)
+        return EngineModelUse(
+            providerId: providerId,
+            switchesModel: switchesModel,
+            previousModelId: switchesModel ? plugin.selectedModelId : nil
+        )
     }
 
-    private func endEngineModelUse(_ use: (providerId: String, switchesModel: Bool)?) {
+    /// Releases the engine. After a switch it first waits until the plugin reports the previous
+    /// model again, within the usual model wait: Apple Speech keeps reporting the switch's model
+    /// until the previous one has loaded, and a transcription let in before would run on it.
+    private func endEngineModelUse(_ use: EngineModelUse?, plugin: any TranscriptionEnginePlugin) {
         guard let use else { return }
-        engineModelUse.release(use.providerId, switchesModel: use.switchesModel)
+        let lock = engineModelUse
+        guard use.switchesModel, let previousModelId = use.previousModelId,
+              !Self.pluginSelects(plugin, previousModelId) else {
+            lock.release(use.providerId, switchesModel: use.switchesModel)
+            return
+        }
+        let attempts = pluginConfiguredWaitAttempts
+        let pollInterval = pluginConfiguredPollInterval
+        Task { @MainActor in
+            var attempt = 0
+            while attempt < attempts, !Self.pluginSelects(plugin, previousModelId) {
+                attempt += 1
+                try? await Task.sleep(for: pollInterval)
+            }
+            lock.release(use.providerId, switchesModel: true)
+        }
+    }
+
+    private static func pluginSelects(_ plugin: any TranscriptionEnginePlugin, _ modelId: String) -> Bool {
+        plugin.selectedModelId?.caseInsensitiveCompare(modelId) == .orderedSame
     }
 
     /// Follows the protected engine until its model is ready. A load can start with the
@@ -2956,6 +2990,11 @@ final class EngineModelUseLock {
             }
         } onCancel: {
             Task { @MainActor in self.cancelWaiter(id, of: providerId) }
+        }
+        // A release can let this waiter in before the cancellation above reaches the queue.
+        if Task.isCancelled {
+            release(providerId, switchesModel: switchesModel)
+            throw CancellationError()
         }
     }
 
