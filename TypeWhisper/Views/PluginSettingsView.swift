@@ -1276,6 +1276,10 @@ struct PluginSettingsView: View {
                     ))
                 }
                 .frame(maxWidth: .infinity, minHeight: 160)
+                // The engine offers come from the app, not from the catalog.
+                if !filteredModuleEngineOffers.isEmpty {
+                    discoverPluginList
+                }
             case .loaded:
                 if filteredAvailablePlugins.isEmpty && filteredModuleEngineOffers.isEmpty {
                     IntegrationEmptyState(
