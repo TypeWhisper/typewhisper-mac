@@ -383,6 +383,46 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         XCTAssertEqual(engine.models.first { $0.id == "small" }?.state, .downloaded)
     }
 
+    func testAQueuedTranscriptionStopsWhenTheEngineWasTurnedOffAndOn() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+
+        do {
+            _ = try await transcribeAfterWaiting(adapter, engine: engine) {
+                manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
+                manager.setPluginEnabled(FakeEngine.engineID, enabled: true)
+            }
+            XCTFail("Expected the transcription to stop")
+        } catch TranscriptionEngineError.engineUnavailable {}
+
+        XCTAssertTrue(engine.requests.isEmpty)
+    }
+
+    func testAReloadStopsWhenTheEngineIsTurnedOffAndOnWhileItLoads() async throws {
+        let engine = FakeEngine()
+        engine.setState(.loaded, of: "small")
+        let (manager, adapters) = install([engine])
+        let adapter = try XCTUnwrap(adapters.first)
+        engine.holdsPreparations = true
+
+        let transcription = try await startTranscriptionAfterWaiting(adapter, engine: engine) {
+            engine.unload()
+        }
+        try await waitUntil { engine.heldPreparationCount == 1 }
+        manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
+        manager.setPluginEnabled(FakeEngine.engineID, enabled: true)
+        engine.holdsPreparations = false
+        engine.releasePreparations()
+
+        do {
+            _ = try await transcription.value
+            XCTFail("Expected the transcription to stop")
+        } catch TranscriptionEngineError.engineUnavailable {}
+        XCTAssertTrue(engine.requests.isEmpty)
+    }
+
     func testDeletingAModelKeepsTheEngineEnabled() async throws {
         let engine = FakeEngine()
         let (manager, _) = install([engine])
@@ -452,6 +492,15 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         engine: FakeEngine,
         meanwhile: () async throws -> Void
     ) async throws -> PluginTranscriptionResult {
+        try await startTranscriptionAfterWaiting(adapter, engine: engine, meanwhile: meanwhile).value
+    }
+
+    /// Like `transcribeAfterWaiting`, but returns once the transcription has its turn.
+    private func startTranscriptionAfterWaiting(
+        _ adapter: ModuleTranscriptionEngineAdapter,
+        engine: FakeEngine,
+        meanwhile: () async throws -> Void
+    ) async throws -> Task<PluginTranscriptionResult, any Error> {
         let (release, releaseGate) = AsyncStream<Void>.makeStream()
         let holdsGate = LockedList<Bool>()
         let holder = Task.detached {
@@ -478,7 +527,7 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         }
         releaseGate.finish()
         try await holder.value
-        return try await transcription.value
+        return transcription
     }
 
     private func waitUntil(

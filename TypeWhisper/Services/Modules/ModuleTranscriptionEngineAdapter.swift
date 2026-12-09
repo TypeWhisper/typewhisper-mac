@@ -81,6 +81,9 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         /// The last preparation the app asked for. Only it ends the activity
         /// and reports its error; deactivating clears it.
         var currentPreparation: UUID?
+        /// Counts deactivations. A transcription that started before one does
+        /// not load its model again, even when the engine is active again.
+        var activation = 0
     }
 
     let engine: any ModuleTranscriptionEngine
@@ -170,6 +173,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             state.preparationError = nil
             state.preparingModelID = nil
             state.currentPreparation = nil
+            state.activation += 1
             defer { state.preparations = [:] }
             return Array(state.preparations.values)
         }
@@ -417,8 +421,9 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         return ManagedPolicySnapshotStore.shared.providerPolicy.modelDownloadRefusal
     }
 
-    private var isActive: Bool {
-        state.withLock { $0.host != nil }
+    /// Whether the engine is active and was not deactivated since `activation`.
+    private func isActive(since activation: Int) -> Bool {
+        state.withLock { $0.host != nil && $0.activation == activation }
     }
 
     /// Loads the model unless the engine has it loaded, downloading it first
@@ -437,11 +442,11 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
     /// Loads the model again for a transcription that waited for its turn,
     /// in case the engine unloaded it meanwhile. It downloads nothing, so a
     /// model deleted meanwhile stays deleted, and it gives up when the app
-    /// deactivated the engine meanwhile.
-    private func reloadAfterWaiting(_ modelID: String) async throws {
+    /// deactivated the engine since the transcription started.
+    private func reloadAfterWaiting(_ modelID: String, activation: Int) async throws {
         let engine = engine
         let unavailable = TranscriptionEngineError.engineUnavailable(engineName: snapshot.displayName, reason: nil)
-        guard isActive else {
+        guard isActive(since: activation) else {
             await MainActor.run { unloadIfDeactivated() }
             throw unavailable
         }
@@ -449,7 +454,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         guard let model, Self.isDownloaded(model) else { throw TranscriptionEngineError.modelNotLoaded }
         if model.state == .loaded { return }
         try await engine.prepare(modelID: modelID)
-        guard isActive else {
+        guard isActive(since: activation) else {
             await MainActor.run { unloadIfDeactivated() }
             throw unavailable
         }
@@ -509,6 +514,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         onProgress: @Sendable @escaping (String) -> Bool,
         onSourceProgress: @Sendable @escaping (PluginTranscriptionSourceProgress) -> Bool
     ) async throws -> PluginTranscriptionResult {
+        let activation = state.withLock { $0.activation }
         let snapshot = snapshot
         if case .unavailable(let reason) = snapshot.availability {
             throw TranscriptionEngineError.engineUnavailable(engineName: snapshot.displayName, reason: reason)
@@ -538,7 +544,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         let engine = engine
         return try await PluginLocalInferenceGate.shared.withLock {
             try Task.checkCancellation()
-            try await self.reloadAfterWaiting(request.modelID)
+            try await self.reloadAfterWaiting(request.modelID, activation: activation)
             let result = try await engine.transcribe(request) { progress in
                 let continuesSource = onSourceProgress(PluginTranscriptionSourceProgress(
                     processedDuration: progress.processedSeconds,
