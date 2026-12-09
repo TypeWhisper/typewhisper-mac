@@ -342,7 +342,7 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         engine.setState(.loaded, of: "small")
         let adapter = try XCTUnwrap(install([engine]).adapters.first)
 
-        let result = try await transcribeAfterWaiting(adapter) {
+        let result = try await transcribeAfterWaiting(adapter, engine: engine) {
             engine.unload()
         }
 
@@ -356,7 +356,7 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         let adapter = try XCTUnwrap(install([engine]).adapters.first)
 
         do {
-            _ = try await transcribeAfterWaiting(adapter) {
+            _ = try await transcribeAfterWaiting(adapter, engine: engine) {
                 try await engine.deleteModel("small")
             }
             XCTFail("Expected the transcription to stop")
@@ -373,7 +373,7 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         let adapter = try XCTUnwrap(adapters.first)
 
         do {
-            _ = try await transcribeAfterWaiting(adapter) {
+            _ = try await transcribeAfterWaiting(adapter, engine: engine) {
                 manager.setPluginEnabled(FakeEngine.engineID, enabled: false)
             }
             XCTFail("Expected the transcription to stop")
@@ -446,9 +446,10 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
     }
 
     /// Starts a transcription while the local inference gate is busy and runs
-    /// `meanwhile` before the transcription gets its turn.
+    /// `meanwhile` once the transcription checked its model and waits for its turn.
     private func transcribeAfterWaiting(
         _ adapter: ModuleTranscriptionEngineAdapter,
+        engine: FakeEngine,
         meanwhile: () async throws -> Void
     ) async throws -> PluginTranscriptionResult {
         let (release, releaseGate) = AsyncStream<Void>.makeStream()
@@ -462,10 +463,13 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         try await waitUntil { !holdsGate.items.isEmpty }
 
         let audio = Self.audio(seconds: 1)
+        let readsBefore = engine.modelReads
         let transcription = Task.detached {
             try await adapter.transcribe(audio: audio, language: nil, translate: false, prompt: nil)
         }
-        try await Task.sleep(for: .milliseconds(100))
+        // Before the gate the adapter reads the engine's models once to check
+        // that the model is loaded; nothing else reads them meanwhile.
+        try await waitUntil { engine.modelReads > readsBefore }
         do {
             try await meanwhile()
         } catch {
@@ -519,7 +523,19 @@ private final class FakeEngine: ModuleTranscriptionEngine {
     nonisolated let id: String
     var displayName = "Fake Engine"
     var availability: ModuleTranscriptionAvailability = .available { didSet { changes.send() } }
-    var models: [ModuleTranscriptionModel] { didSet { changes.send() } }
+    var models: [ModuleTranscriptionModel] {
+        get {
+            modelReads += 1
+            return storedModels
+        }
+        set {
+            storedModels = newValue
+            changes.send()
+        }
+    }
+    /// How often `models` was read, so a test can tell when the adapter checked a model.
+    private(set) var modelReads = 0
+    private var storedModels: [ModuleTranscriptionModel]
     var selectedModelID: String? = "small" { didSet { changes.send() } }
 
     var prepareCalls: [String] = []
@@ -540,7 +556,7 @@ private final class FakeEngine: ModuleTranscriptionEngine {
 
     init(id: String = FakeEngine.engineID) {
         self.id = id
-        models = [Self.small(state: .downloaded), Self.large(state: .notDownloaded)]
+        storedModels = [Self.small(state: .downloaded), Self.large(state: .notDownloaded)]
     }
 
     static func small(state: ModuleTranscriptionModelState) -> ModuleTranscriptionModel {
