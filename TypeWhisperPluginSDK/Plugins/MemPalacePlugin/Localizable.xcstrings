@@ -79,10 +79,22 @@
     },
     "API Key": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Clave de API"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APIキー"
           }
         },
         "ru": {
@@ -145,10 +157,22 @@
     },
     "Clear All": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle entfernen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Borrar todo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてクリア"
           }
         },
         "ru": {
@@ -519,10 +543,22 @@
     },
     "No Memories": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erinnerungen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "No hay recuerdos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモリがありません"
           }
         },
         "ru": {

@@ -25,10 +25,22 @@
     },
     "Speed": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschwindigkeit"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Velocidad"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度"
           }
         },
         "ru": {
@@ -47,10 +59,22 @@
     },
     "System Default": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemstandard"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Predeterminado del sistema"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム標準"
           }
         },
         "ru": {

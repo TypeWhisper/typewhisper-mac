@@ -25,10 +25,22 @@
     },
     "Authorization Key": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisierungsschlüssel"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Clave de autorización"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証キー"
           }
         },
         "ru": {
@@ -47,10 +59,22 @@
     },
     "Authorization Key is stored securely in the Keychain. If validation fails with a certificate error, install the SaluteSpeech certificate trusted by macOS.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Autorisierungsschlüssel wird sicher im Schlüsselbund gespeichert. Falls die Prüfung wegen eines Zertifikatfehlers scheitert, installiere das von macOS als vertrauenswürdig eingestufte SaluteSpeech-Zertifikat."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "La clave de autorización se guarda de forma segura en el llavero. Si la comprobación falla por un error de certificado, instala el certificado de SaluteSpeech en el que confía macOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "認証キーはキーチェーンに安全に保存されます。確認時に証明書エラーが出る場合は、SaluteSpeechの証明書をインストールし、macOSで信頼する設定にしてください。"
           }
         },
         "ru": {
@@ -69,10 +93,22 @@
     },
     "Balance updated": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guthaben aktualisiert"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Saldo actualizado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残高の更新日時"
           }
         },
         "ru": {
@@ -114,10 +150,22 @@
     },
     "Clear balance": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guthaben löschen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Borrar saldo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残高をクリア"
           }
         },
         "ru": {
@@ -136,10 +184,22 @@
     },
     "Corporate": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unternehmen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Corporativo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "法人"
           }
         },
         "ru": {
@@ -180,10 +240,22 @@
     },
     "Done": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Aceptar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了"
           }
         },
         "ru": {
@@ -224,10 +296,22 @@
     },
     "Error": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehler"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Error"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エラー"
           }
         },
         "ru": {
@@ -246,10 +330,22 @@
     },
     "Estimated remaining": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschätztes Restguthaben"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Saldo restante estimado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推定残量"
           }
         },
         "ru": {
@@ -335,10 +431,22 @@
     },
     "General": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allgemein"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "General"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一般"
           }
         },
         "ru": {
@@ -555,10 +663,22 @@
     },
     "Last recognition": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Spracherkennung"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Último reconocimiento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の認識"
           }
         },
         "ru": {
@@ -578,10 +698,22 @@
     },
     "Local estimate. Update it from SaluteSpeech Studio.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokale Schätzung. Aktualisiere sie anhand von SaluteSpeech Studio."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Estimación local. Actualízala con los datos de SaluteSpeech Studio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacでの推定値です。SaluteSpeech Studioで確認した残高に更新してください。"
           }
         },
         "ru": {
@@ -600,10 +732,22 @@
     },
     "Minutes": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuten"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Minutos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分"
           }
         },
         "ru": {
@@ -622,10 +766,22 @@
     },
     "Model": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Modelo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデル"
           }
         },
         "ru": {
@@ -644,10 +800,22 @@
     },
     "OAuth Scope": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OAuth-Bereich"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Ámbito de OAuth"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OAuthの権限範囲"
           }
         },
         "ru": {
@@ -666,10 +834,22 @@
     },
     "Personal": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persönlich"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Personal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "個人"
           }
         },
         "ru": {
@@ -688,10 +868,22 @@
     },
     "Recognition Usage": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spracherkennungsnutzung"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Uso de reconocimiento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声認識の使用量"
           }
         },
         "ru": {
@@ -710,10 +902,22 @@
     },
     "Refresh": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisieren"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Actualizar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
           }
         },
         "ru": {
@@ -732,10 +936,22 @@
     },
     "Remove": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Quitar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
           }
         },
         "ru": {
@@ -776,10 +992,22 @@
     },
     "Reset tracked usage": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfassten Verbrauch zurücksetzen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Restablecer el contador de uso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録した使用量をリセット"
           }
         },
         "ru": {
@@ -798,10 +1026,22 @@
     },
     "Save": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Guardar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
           }
         },
         "ru": {
@@ -842,10 +1082,22 @@
     },
     "Save balance": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guthaben speichern"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Guardar saldo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残高を保存"
           }
         },
         "ru": {
@@ -1172,10 +1424,22 @@
     },
     "Spent since balance update": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbrauch seit Guthabenaktualisierung"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Consumido desde la actualización del saldo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残高更新後の使用量"
           }
         },
         "ru": {
@@ -1195,10 +1459,22 @@
     },
     "Studio remaining": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio-Restguthaben"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Saldo restante en Studio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studioの残量"
           }
         },
         "ru": {
@@ -1217,10 +1493,22 @@
     },
     "Tracked spent": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfasster Verbrauch"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Consumo registrado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録した使用量"
           }
         },
         "ru": {
@@ -1262,10 +1550,22 @@
     },
     "Valid until": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gültig bis"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Válido hasta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効期限"
           }
         },
         "ru": {

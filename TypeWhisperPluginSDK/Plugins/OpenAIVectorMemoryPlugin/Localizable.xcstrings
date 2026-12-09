@@ -3,10 +3,22 @@
   "strings": {
     "API Key": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Clave de API"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APIキー"
           }
         },
         "ru": {
@@ -25,10 +37,22 @@
     },
     "Clear All": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle entfernen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Borrar todo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてクリア"
           }
         },
         "ru": {
@@ -47,10 +71,22 @@
     },
     "Connected": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Conectado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続済み"
           }
         },
         "ru": {
@@ -91,10 +127,22 @@
     },
     "Memories will appear here after transcriptions are processed.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach der Verarbeitung von Transkriptionen erscheinen hier Erinnerungen."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Los recuerdos aparecerán aquí después de procesar las transcripciones."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字起こしの処理後に、メモリがここに表示されます。"
           }
         },
         "ru": {
@@ -113,10 +161,22 @@
     },
     "No Memories": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erinnerungen"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "No hay recuerdos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモリがありません"
           }
         },
         "ru": {
@@ -135,10 +195,22 @@
     },
     "No memories match your search.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erinnerungen passen zu deiner Suche."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Ningún recuerdo coincide con la búsqueda."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索に一致するメモリがありません。"
           }
         },
         "ru": {
@@ -157,10 +229,22 @@
     },
     "Not configured": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht konfiguriert"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Sin configurar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定されていません"
           }
         },
         "ru": {
@@ -201,10 +285,22 @@
     },
     "Save": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Guardar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
           }
         },
         "ru": {
@@ -245,10 +341,22 @@
     },
     "Search memories...": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen durchsuchen …"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Buscar recuerdos…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモリを検索..."
           }
         },
         "ru": {
