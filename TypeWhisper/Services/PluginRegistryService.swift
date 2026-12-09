@@ -1440,7 +1440,7 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         self.onProgress = onProgress
     }
 
-    /// An account session goes only to the server it was meant for, not to where it redirects.
+    /// The account session and the license go only to the server they were meant for, not to where it redirects.
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -1567,16 +1567,24 @@ enum PluginArchiveIntegrity {
         }
     }
 
-    /// The redirected request, without the `Authorization` header once it leaves the original server.
+    /// The headers that prove Premium access: the account session and the commercial license.
+    static let credentialHeaders = [
+        "Authorization",
+        "X-TypeWhisper-License-Key",
+        "X-TypeWhisper-License-Activation",
+    ]
+
+    /// The redirected request, without the credential headers once it leaves the original server.
     static func redirectRequest(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
-        guard request.value(forHTTPHeaderField: "Authorization") != nil else { return request }
         let originalURL = original?.url
         let sameServer = request.url?.scheme?.lowercased() == originalURL?.scheme?.lowercased()
             && request.url?.host?.lowercased() == originalURL?.host?.lowercased()
             && request.url?.port == originalURL?.port
         guard !sameServer else { return request }
         var stripped = request
-        stripped.setValue(nil, forHTTPHeaderField: "Authorization")
+        for header in credentialHeaders {
+            stripped.setValue(nil, forHTTPHeaderField: header)
+        }
         return stripped
     }
 }

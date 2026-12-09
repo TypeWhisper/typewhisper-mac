@@ -101,22 +101,32 @@ final class PremiumPluginDownloadTests: XCTestCase {
         }
     }
 
-    func testTheSessionStaysWithTheServerItWasSentTo() throws {
-        var original = URLRequest(url: try XCTUnwrap(URL(string: "https://accounts.example.com/v1/plugins/a.zip")))
-        original.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+    func testTheCredentialsStayWithTheServerTheyWereSentTo() throws {
+        let credentials = [
+            "Authorization": "Bearer secret",
+            "X-TypeWhisper-License-Key": "LICENSE-KEY",
+            "X-TypeWhisper-License-Activation": "activation-1",
+        ]
+        for (header, value) in credentials {
+            var original = URLRequest(url: try XCTUnwrap(URL(string: "https://accounts.example.com/v1/plugins/a.zip")))
+            original.setValue(value, forHTTPHeaderField: header)
 
-        var sameServer = original
-        sameServer.url = URL(string: "https://accounts.example.com/v1/files/a.zip")
-        XCTAssertEqual(
-            PluginArchiveIntegrity.redirectRequest(sameServer, from: original).value(forHTTPHeaderField: "Authorization"),
-            "Bearer secret"
-        )
+            var sameServer = original
+            sameServer.url = URL(string: "https://accounts.example.com/v1/files/a.zip")
+            XCTAssertEqual(
+                PluginArchiveIntegrity.redirectRequest(sameServer, from: original).value(forHTTPHeaderField: header),
+                value
+            )
 
-        var otherServer = original
-        otherServer.url = URL(string: "https://storage.example.net/a.zip?signature=1")
-        XCTAssertNil(
-            PluginArchiveIntegrity.redirectRequest(otherServer, from: original).value(forHTTPHeaderField: "Authorization")
-        )
+            for other in ["https://storage.example.net/a.zip?signature=1", "http://accounts.example.com/a.zip"] {
+                var otherServer = original
+                otherServer.url = URL(string: other)
+                XCTAssertNil(
+                    PluginArchiveIntegrity.redirectRequest(otherServer, from: original).value(forHTTPHeaderField: header),
+                    "\(header) followed a redirect to \(other)"
+                )
+            }
+        }
     }
 
     @MainActor
