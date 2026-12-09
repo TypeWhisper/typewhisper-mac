@@ -815,6 +815,7 @@ final class PremiumAccountService: ObservableObject {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(deviceID, forHTTPHeaderField: "X-TypeWhisper-Device-ID")
         request.setValue("macos", forHTTPHeaderField: "X-TypeWhisper-Platform")
+        request.setValue("2", forHTTPHeaderField: "X-TypeWhisper-Entitlement-Version")
         return request
     }
 

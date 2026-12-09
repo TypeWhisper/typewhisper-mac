@@ -137,6 +137,9 @@ final class PremiumPluginDownloadTests: XCTestCase {
             for: XCTUnwrap(URL(string: "https://accounts.example.com/v1/plugins/a.zip"))
         ))
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-TypeWhisper-Platform"), "macos")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-TypeWhisper-Entitlement-Version"), "2")
+        XCTAssertNotNil(request.value(forHTTPHeaderField: "X-TypeWhisper-Device-ID"))
         XCTAssertNil(account.authorizedDownloadRequest(for: try XCTUnwrap(URL(string: "https://example.com/a.zip"))))
         XCTAssertNil(account.authorizedDownloadRequest(for: try XCTUnwrap(URL(string: "http://accounts.example.com/a.zip"))))
 
