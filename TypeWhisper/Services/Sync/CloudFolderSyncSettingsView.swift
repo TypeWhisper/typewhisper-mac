@@ -294,6 +294,8 @@ final class PremiumAccountService: ObservableObject {
     private let entitlementVerifier: CrossDevicePremiumEntitlementVerifier?
     private let appleWebAuthenticator: any AppleWebAuthenticating
     private var startupTokenTask: Task<Void, Never>?
+    /// Reads the stored session token for a keychain service.
+    private let storedTokenReader: @Sendable (String) -> String?
     private let now: @Sendable () -> Date
     private let dailyRefreshTriggers: @Sendable () -> AsyncStream<Void>
     private var dailyRefreshTask: Task<Void, Never>?
@@ -375,6 +377,7 @@ final class PremiumAccountService: ObservableObject {
         }
     ) {
         self.defaults = defaults
+        self.storedTokenReader = startupTokenReader
         self.now = now
         self.dailyRefreshTriggers = dailyRefreshTriggers
         self.baseURL = baseURL
@@ -794,6 +797,25 @@ final class PremiumAccountService: ObservableObject {
             throw NSError(domain: "PremiumAccount", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
         }
         return try decoder.decode(Response.self, from: data)
+    }
+
+    /// A download request for `url` that carries this Mac's account session, for
+    /// files only Premium may download. Nil without a session or when `url` is not
+    /// on the account server, so the session never goes anywhere else.
+    func authorizedDownloadRequest(for url: URL) -> URLRequest? {
+        guard isSignedIn,
+              url.scheme?.lowercased() == "https",
+              url.scheme?.lowercased() == baseURL.scheme?.lowercased(),
+              url.host?.lowercased() == baseURL.host?.lowercased(),
+              url.port == baseURL.port,
+              let token = storedTokenReader(keychainService) else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(deviceID, forHTTPHeaderField: "X-TypeWhisper-Device-ID")
+        request.setValue("macos", forHTTPHeaderField: "X-TypeWhisper-Platform")
+        return request
     }
 
     func clearAuthorizationForHTTPStatus(_ statusCode: Int) {

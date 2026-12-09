@@ -428,6 +428,8 @@ struct PluginSettingsView: View {
     @ObservedObject private var registryService = PluginRegistryService.shared
     @ObservedObject private var modelManager = ServiceContainer.shared.modelManagerService
     @ObservedObject private var managedPolicyService = ServiceContainer.shared.managedPolicyService
+    /// Redraws Discover when Premium access changes.
+    @ObservedObject private var premiumAccountService = ServiceContainer.shared.premiumAccountService
     /// Set when the view shows one installed plugin from the sidebar instead of the marketplace.
     private let focusedPluginId: String?
     @State private var showUninstallAlert = false
@@ -1168,7 +1170,11 @@ struct PluginSettingsView: View {
     // MARK: - Available Tab
 
     private var availablePlugins: [RegistryPlugin] {
-        registryService.registry.filter { registryPlugin in
+        // Without Premium, Premium-only plugins are offered only where purchase prompts may show.
+        let offersPremiumOnly = registryService.canDownloadPremiumPlugins
+            || !ManagedPromptPolicy.suppressesOptionalPrompts(managedPolicyService.current)
+        return registryService.registry.filter { registryPlugin in
+            if registryPlugin.isPremiumOnly, !offersPremiumOnly { return false }
             let info = registryService.installInfo(for: registryPlugin.id)
             if case .notInstalled = info { return true }
             return false
@@ -1676,8 +1682,14 @@ struct PluginSettingsView: View {
             installState: registryService.installStates[plugin.id],
             detailsURLString: detailsURLString,
             policyRefusal: PluginRegistryService.installRefusal(for: plugin, policy: pluginManager.providerPolicy),
+            premiumAccess: plugin.isPremiumOnly
+                ? (registryService.canDownloadPremiumPlugins ? .granted : .missing)
+                : nil,
             onInstall: {
                 startInstall(plugin)
+            },
+            onShowPremium: {
+                SettingsNavigationCoordinator.shared.navigate(to: .premium)
             },
             onOpenDetails: {
                 openExternalURL(detailsURLString)
@@ -2807,8 +2819,17 @@ private struct AvailablePluginRow: View {
     let detailsURLString: String?
     /// Why the organization does not allow installing the plugin; replaces the Install button.
     var policyRefusal: String?
+    /// Set for a plugin only Premium can download.
+    var premiumAccess: PremiumPluginAccess?
     let onInstall: () -> Void
+    var onShowPremium: () -> Void = {}
     let onOpenDetails: () -> Void
+
+    enum PremiumPluginAccess {
+        case granted
+        /// Replaces the Install button with one that shows Premium.
+        case missing
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -2830,7 +2851,12 @@ private struct AvailablePluginRow: View {
                         .accessibilityLabel(pluginVersionAccessibilityLabel(plugin.version))
                 }
 
-                PluginBadgeLine(source: source, hosting: plugin.resolvedHosting, categories: categories)
+                HStack(spacing: 6) {
+                    if premiumAccess != nil {
+                        PremiumStatusBadge()
+                    }
+                    PluginBadgeLine(source: source, hosting: plugin.resolvedHosting, categories: categories)
+                }
 
                 Text(plugin.localizedDescription)
                     .font(.caption)
@@ -2867,6 +2893,15 @@ private struct AvailablePluginRow: View {
                         .help(policyRefusal)
                         // Read with the card's description instead, together with the reason.
                         .accessibilityHidden(true)
+                } else if premiumAccess == .missing, installState?.isInProgress != true {
+                    Button {
+                        onShowPremium()
+                    } label: {
+                        Label(ModuleEngineOfferText.showPremium, systemImage: "sparkles")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityLabel(showPremiumAccessibilityLabel)
                 } else if case .error = installState {
                     Button(String(localized: "Retry")) {
                         onInstall()
@@ -2919,6 +2954,16 @@ private struct AvailablePluginRow: View {
     private var policyRefusalAccessibilityText: String? {
         guard let policyRefusal else { return nil }
         return "\(String(localized: "Not allowed by your organization")): \(policyRefusal)"
+    }
+
+    private var showPremiumAccessibilityLabel: String {
+        localizedAppText(
+            "Show Premium for \(plugin.name)",
+            de: "Premium für \(plugin.name) anzeigen",
+            ja: "\(plugin.name)のPremiumを表示",
+            zh: "查看“\(plugin.name)”的 Premium",
+            es: "Ver Premium para \(plugin.name)"
+        )
     }
 
     private var retryInstallAccessibilityLabel: String {

@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Security
 import TypeWhisperPluginSDK
 import os.log
 
@@ -121,6 +123,12 @@ struct RegistryPlugin: Codable, Identifiable {
     let homepageURL: String?
     let iconURL: String?
     let iconDarkURL: String?
+    /// True for a plugin that only Premium can download; the account server hands out its archive.
+    let requiresPremium: Bool?
+    /// The SHA-256 of the release archive, lowercase hex. Checked before install when present.
+    let sha256: String?
+
+    var isPremiumOnly: Bool { requiresPremium == true }
 
     var resolvedLocality: PluginLocality? {
         locality.flatMap { PluginLocality(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -175,7 +183,9 @@ struct RegistryPlugin: Codable, Identifiable {
         homepageURL: String? = nil,
         iconURL: String? = nil,
         iconDarkURL: String? = nil,
-        locality: String? = nil
+        locality: String? = nil,
+        requiresPremium: Bool? = nil,
+        sha256: String? = nil
     ) {
         self.id = id
         self.source = source
@@ -202,6 +212,8 @@ struct RegistryPlugin: Codable, Identifiable {
         self.homepageURL = homepageURL
         self.iconURL = iconURL
         self.iconDarkURL = iconDarkURL
+        self.requiresPremium = requiresPremium
+        self.sha256 = sha256
     }
 }
 
@@ -216,6 +228,13 @@ struct RegistryPluginRelease: Decodable, Equatable {
     let downloadURL: String
     let publishedAt: String?
     let downloadCount: Int?
+    /// The SHA-256 of the archive, lowercase hex.
+    let sha256: String?
+
+    /// The checksum when it is 64 hex digits, lowercased; nil otherwise.
+    var normalizedSHA256: String? {
+        PluginArchiveIntegrity.normalizedSHA256(sha256)
+    }
 
     func isCompatible(
         withAppVersion appVersion: String,
@@ -235,8 +254,19 @@ struct RegistryPluginRelease: Decodable, Equatable {
             )
     }
 
-    func isTrusted(for source: PluginDistributionSource) -> Bool {
-        PluginRegistryService.isTrustedRegistryDownloadURL(downloadURL, source: source)
+    func isTrusted(for source: PluginDistributionSource, requiresPremium: Bool = false) -> Bool {
+        if requiresPremium {
+            // Only an official release from an HTTPS server, with a checksum to check it against.
+            guard source == .official,
+                  normalizedSHA256 != nil,
+                  let components = URLComponents(string: downloadURL),
+                  components.scheme?.lowercased() == "https",
+                  components.host != nil else {
+                return false
+            }
+            return true
+        }
+        return PluginRegistryService.isTrustedRegistryDownloadURL(downloadURL, source: source)
     }
 }
 
@@ -259,6 +289,7 @@ struct RegistryPluginEntry: Decodable {
     let homepageURL: String?
     let iconURL: String?
     let iconDarkURL: String?
+    let requiresPremium: Bool
     let releases: [RegistryPluginRelease]
 
     private enum CodingKeys: String, CodingKey {
@@ -280,6 +311,7 @@ struct RegistryPluginEntry: Decodable {
         case homepageURL
         case iconURL
         case iconDarkURL
+        case requiresPremium
         case releases
         case version
         case minHostVersion
@@ -317,6 +349,7 @@ struct RegistryPluginEntry: Decodable {
         homepageURL = Self.validHTTPURLString(from: try? container.decodeIfPresent(String.self, forKey: .homepageURL))
         iconURL = Self.validHTTPSURLString(from: try? container.decodeIfPresent(String.self, forKey: .iconURL))
         iconDarkURL = Self.validHTTPSURLString(from: try? container.decodeIfPresent(String.self, forKey: .iconDarkURL))
+        requiresPremium = (try? container.decodeIfPresent(Bool.self, forKey: .requiresPremium)) == true
 
         let decodedReleases = try container.decodeIfPresent([RegistryPluginRelease].self, forKey: .releases) ?? []
         releases = decodedReleases
@@ -359,7 +392,7 @@ struct RegistryPluginEntry: Decodable {
                     currentOSVersion: currentOSVersion,
                     architecture: architecture
                 )
-                && $0.isTrusted(for: source)
+                && $0.isTrusted(for: source, requiresPremium: requiresPremium)
             }
             .max { first, second in
                 PluginRegistryService.compareVersions(first.version, second.version) == .orderedAscending
@@ -394,7 +427,9 @@ struct RegistryPluginEntry: Decodable {
             homepageURL: homepageURL,
             iconURL: iconURL,
             iconDarkURL: iconDarkURL,
-            locality: locality
+            locality: locality,
+            requiresPremium: requiresPremium ? true : nil,
+            sha256: compatibleRelease.normalizedSHA256
         )
     }
 }
@@ -754,6 +789,25 @@ final class PluginRegistryService: ObservableObject {
         }
     }
 
+    // MARK: - Premium-only plugins
+
+    /// How the app downloads plugins that only Premium can download.
+    struct PremiumPluginDownloads {
+        /// Whether this Mac has an account session with Premium, which the download needs.
+        var hasAccess: @MainActor () -> Bool
+        /// The request for `url` with the account session; nil without one or for any
+        /// other server than the account server.
+        var authorizedRequest: @MainActor (URL) -> URLRequest?
+    }
+
+    /// Nil leaves Premium-only plugins uninstallable.
+    var premiumPluginDownloads: PremiumPluginDownloads?
+
+    /// Whether Premium-only plugins can be installed and updated on this Mac.
+    var canDownloadPremiumPlugins: Bool {
+        premiumPluginDownloads?.hasAccess() == true
+    }
+
     func updateAvailableUpdatesCount() {
         availableUpdatesCount = availableUpdatePlugins().count
     }
@@ -772,6 +826,7 @@ final class PluginRegistryService: ObservableObject {
 
                 if case .updateAvailable = installInfo(for: plugin.id) {
                     return Self.installRefusal(for: plugin) == nil
+                        && (!plugin.isPremiumOnly || canDownloadPremiumPlugins)
                 }
                 return false
             }
@@ -875,6 +930,16 @@ final class PluginRegistryService: ObservableObject {
             return false
         }
 
+        var request = URLRequest(url: url)
+        if plugin.isPremiumOnly {
+            guard canDownloadPremiumPlugins,
+                  let authorized = premiumPluginDownloads?.authorizedRequest(url) else {
+                installStates[plugin.id] = .error(PremiumPluginDownloadText.needsPremium)
+                return false
+            }
+            request = authorized
+        }
+
         guard activeInstallPluginIDs.insert(plugin.id).inserted else {
             logger.warning("Skipping duplicate install request for \(plugin.id)")
             return false
@@ -890,8 +955,21 @@ final class PluginRegistryService: ObservableObject {
                 }
             }
             let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-            let (tempURL, response) = try await session.download(from: url)
+            defer { session.finishTasksAndInvalidate() }
+            let (tempURL, response) = try await session.download(for: request)
+            if plugin.isPremiumOnly,
+               let status = (response as? HTTPURLResponse)?.statusCode,
+               status == 401 || status == 403 {
+                try? FileManager.default.removeItem(at: tempURL)
+                installStates[plugin.id] = .error(PremiumPluginDownloadText.refused(status: status))
+                return false
+            }
             try Self.validateDownloadedArchiveResponse(response)
+            if let expected = plugin.sha256 {
+                try PluginArchiveIntegrity.verifySHA256(of: tempURL, expected: expected)
+            } else if plugin.isPremiumOnly {
+                throw PluginArchiveIntegrityError.checksumMissing
+            }
 
             installStates[plugin.id] = .extracting
 
@@ -922,6 +1000,12 @@ final class PluginRegistryService: ObservableObject {
             guard let bundleURL = extracted.first(where: { $0.pathExtension == "bundle" }) else {
                 installStates[plugin.id] = .error("No .bundle found in ZIP")
                 return false
+            }
+            if plugin.isPremiumOnly {
+                try PluginArchiveIntegrity.verifySignature(
+                    of: bundleURL,
+                    teamIdentifier: PluginArchiveIntegrity.officialTeamIdentifier
+                )
             }
 
             // Judged again: the managed settings may have changed while the archive downloaded.
@@ -1344,6 +1428,17 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         self.onProgress = onProgress
     }
 
+    /// An account session goes only to the server it was meant for, not to where it redirects.
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(PluginArchiveIntegrity.redirectRequest(request, from: task.originalRequest))
+    }
+
     func urlSession(
         _ session: URLSession,
         downloadTask: URLSessionDownloadTask,
@@ -1358,5 +1453,118 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         // Handled by the async download(from:) API
+    }
+}
+
+// MARK: - Premium-only plugin downloads
+
+enum PremiumPluginDownloadText {
+    static var needsPremium: String {
+        localizedAppText(
+            "This plugin needs Premium. Sign in to your Premium account to install it.",
+            de: "Dieses Plugin braucht Premium. Melde dich mit deinem Premium-Konto an, um es zu installieren.",
+            ja: "このプラグインにはPremiumが必要です。インストールするにはPremiumアカウントにサインインしてください。",
+            zh: "此插件需要 Premium。请登录你的 Premium 账户后再安装。",
+            es: "Este plugin necesita Premium. Inicia sesión con tu cuenta Premium para instalarlo."
+        )
+    }
+
+    static func refused(status: Int) -> String {
+        status == 401
+            ? localizedAppText(
+                "Your Premium account session has ended. Sign in again to install this plugin.",
+                de: "Die Sitzung deines Premium-Kontos ist abgelaufen. Melde dich erneut an, um dieses Plugin zu installieren.",
+                ja: "Premiumアカウントのセッションが終了しました。このプラグインをインストールするには、もう一度サインインしてください。",
+                zh: "你的 Premium 账户会话已结束。请重新登录后安装此插件。",
+                es: "La sesión de tu cuenta Premium ha terminado. Vuelve a iniciar sesión para instalar este plugin."
+            )
+            : needsPremium
+    }
+}
+
+// MARK: - Archive integrity
+
+enum PluginArchiveIntegrityError: LocalizedError, Equatable {
+    case checksumMissing
+    case checksumMismatch
+    case signatureInvalid
+
+    var errorDescription: String? {
+        switch self {
+        case .checksumMissing:
+            "The plugin download has no checksum to verify it against."
+        case .checksumMismatch:
+            "The downloaded plugin does not match its checksum."
+        case .signatureInvalid:
+            "The downloaded plugin is not signed by TypeWhisper."
+        }
+    }
+}
+
+enum PluginArchiveIntegrity {
+    /// The team that signs TypeWhisper's own plugins.
+    static let officialTeamIdentifier = "2D8ALY3LCL"
+
+    /// `value` as 64 lowercase hex digits, or nil when it is not a SHA-256.
+    static func normalizedSHA256(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              value.count == 64,
+              value.allSatisfy(\.isHexDigit) else {
+            return nil
+        }
+        return value
+    }
+
+    static func sha256(of fileURL: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func verifySHA256(of fileURL: URL, expected: String) throws {
+        guard let expected = normalizedSHA256(expected) else {
+            throw PluginArchiveIntegrityError.checksumMissing
+        }
+        guard try sha256(of: fileURL) == expected else {
+            throw PluginArchiveIntegrityError.checksumMismatch
+        }
+    }
+
+    /// Throws unless `bundleURL` carries a valid Apple-issued signature of `teamIdentifier`.
+    static func verifySignature(of bundleURL: URL, teamIdentifier: String) throws {
+        var staticCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundleURL as CFURL, [], &staticCode) == errSecSuccess,
+              let staticCode else {
+            throw PluginArchiveIntegrityError.signatureInvalid
+        }
+        var requirement: SecRequirement?
+        let requirementText = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
+        guard SecRequirementCreateWithString(requirementText as CFString, [], &requirement) == errSecSuccess,
+              let requirement else {
+            throw PluginArchiveIntegrityError.signatureInvalid
+        }
+        let flags = SecCSFlags(rawValue: UInt32(kSecCSCheckAllArchitectures)
+            | UInt32(kSecCSCheckNestedCode)
+            | UInt32(kSecCSStrictValidate))
+        guard SecStaticCodeCheckValidity(staticCode, flags, requirement) == errSecSuccess else {
+            throw PluginArchiveIntegrityError.signatureInvalid
+        }
+    }
+
+    /// The redirected request, without the `Authorization` header once it leaves the original server.
+    static func redirectRequest(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
+        guard request.value(forHTTPHeaderField: "Authorization") != nil else { return request }
+        let originalURL = original?.url
+        let sameServer = request.url?.scheme?.lowercased() == originalURL?.scheme?.lowercased()
+            && request.url?.host?.lowercased() == originalURL?.host?.lowercased()
+            && request.url?.port == originalURL?.port
+        guard !sameServer else { return request }
+        var stripped = request
+        stripped.setValue(nil, forHTTPHeaderField: "Authorization")
+        return stripped
     }
 }

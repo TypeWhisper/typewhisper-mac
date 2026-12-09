@@ -173,6 +173,9 @@ final class ServiceContainer: ObservableObject {
     let watchFolderViewModel: WatchFolderViewModel
 
     private var managedPolicySubscription: AnyCancellable?
+    /// Premium access as modules read it; plugins get a copy through `PremiumAccessSnapshotStore`.
+    private let premiumAccessReading: AppPremiumAccessReading
+    private var premiumAccessSubscription: AnyCancellable?
 
     private init() {
         // Managed preferences are read before any service that may consult them.
@@ -283,6 +286,16 @@ final class ServiceContainer: ObservableObject {
                 automaticallyRefresh: false
             )
             : PremiumAccountService()
+        #if !APPSTORE
+        pluginRegistryService.premiumPluginDownloads = PluginRegistryService.PremiumPluginDownloads(
+            hasAccess: { [premiumAccountService] in
+                premiumAccountService.isSignedIn && premiumAccountService.hasPremiumEntitlement
+            },
+            authorizedRequest: { [premiumAccountService] url in
+                premiumAccountService.authorizedDownloadRequest(for: url)
+            }
+        )
+        #endif
         #if APPSTORE
         appStorePremiumService = AppStorePremiumService(
             licenseService: licenseService,
@@ -658,6 +671,7 @@ final class ServiceContainer: ObservableObject {
             premiumAccountService: premiumAccountService
         )
         #endif
+        self.premiumAccessReading = premiumAccessReading
         self.moduleUserData = moduleUserData
         moduleRegistry = ModuleRegistry(host: AppModuleHost(
             historyReading: AppHistoryReading(historyService: historyService),
@@ -752,6 +766,19 @@ final class ServiceContainer: ObservableObject {
         #endif
     }
 
+    /// Copies the Premium access into the store plugins read, and tells them when it changed.
+    private func publishPremiumAccessForPlugins() {
+        let state = premiumAccessReading.current
+        let changed = PremiumAccessSnapshotStore.shared.update(PremiumAccessSnapshotStore.Snapshot(
+            hasPremiumAccess: state.hasPremiumAccess,
+            hasCommercialLicense: state.hasCommercialLicense,
+            signedAccountEntitlement: state.signedAccountEntitlement
+        ))
+        if changed {
+            NotificationCenter.default.post(name: .typeWhisperPremiumAccessDidChange, object: nil)
+        }
+    }
+
     func initialize() async {
         guard !AppConstants.isRunningTests else { return }
 
@@ -800,6 +827,11 @@ final class ServiceContainer: ObservableObject {
         // Plugins read their API key while they activate; with API key sync on it comes from
         // iCloud Keychain. Returns at once while sync is off.
         await apiKeySyncService.prepareForPluginActivation(policy: managedPolicyService.current)
+        // Before the scan, so plugins read the current access while they activate.
+        publishPremiumAccessForPlugins()
+        premiumAccessSubscription = premiumAccessReading.observeChanges { [weak self] _ in
+            self?.publishPremiumAccessForPlugins()
+        }
         // Before the scan, so a plugin bundle cannot take an engine's identifier.
         pluginManager.registerModuleTranscriptionEngines(moduleRegistry.contributions.transcriptionEngines)
         pluginManager.scanAndLoadPlugins()

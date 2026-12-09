@@ -1,6 +1,38 @@
 import AppKit
 import Foundation
 import TypeWhisperPluginSDK
+import os
+
+/// Premium access as plugins read it on their own threads. The app updates it on the main actor.
+final class PremiumAccessSnapshotStore: Sendable {
+    struct Snapshot: Equatable, Sendable {
+        var hasPremiumAccess = false
+        var hasCommercialLicense = false
+        var signedAccountEntitlement: String?
+    }
+
+    static let shared = PremiumAccessSnapshotStore()
+
+    private let state: OSAllocatedUnfairLock<Snapshot>
+
+    init(_ snapshot: Snapshot = Snapshot()) {
+        state = OSAllocatedUnfairLock(initialState: snapshot)
+    }
+
+    var current: Snapshot {
+        state.withLock { $0 }
+    }
+
+    /// Stores `snapshot` and returns whether it differs from the stored one.
+    @discardableResult
+    func update(_ snapshot: Snapshot) -> Bool {
+        state.withLock { stored in
+            guard stored != snapshot else { return false }
+            stored = snapshot
+            return true
+        }
+    }
+}
 
 private enum PassiveLoadedModelRestoreContext {
     @TaskLocal static var suppressLoadedModelDefault = false
@@ -27,7 +59,7 @@ private enum PassiveLoadedModelRestoreContext {
     }
 }
 
-final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, HostModelAutoUnloadPolicyProviding, HostManagedPolicyProviding, @unchecked Sendable {
+final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, HostModelAutoUnloadPolicyProviding, HostManagedPolicyProviding, HostPremiumAccessProviding, @unchecked Sendable {
     let pluginId: String
     let pluginDataDirectory: URL
     /// Whether this plugin backs the engine the user actually has selected,
@@ -52,6 +84,7 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
     private let workflowProvider: @MainActor () -> [PluginWorkflowInfo]
 
     private let policyStore: ManagedPolicySnapshotStore
+    private let premiumAccessStore: PremiumAccessSnapshotStore
     private let locality: PluginLocality?
     /// The plugin's name for the label of a synced API key.
     private let pluginName: String?
@@ -65,6 +98,7 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
         pluginId: String,
         locality: PluginLocality? = nil,
         policyStore: ManagedPolicySnapshotStore = .shared,
+        premiumAccessStore: PremiumAccessSnapshotStore = .shared,
         eventBus: EventBusProtocol,
         ruleNamesProvider: @escaping @MainActor () -> [String],
         workflowProvider: @escaping @MainActor () -> [PluginWorkflowInfo] = { [] },
@@ -81,6 +115,7 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
         self.sharedKeyDeletionCancelled = sharedKeyDeletionCancelled
         self.backsSelectedEngine = backsSelectedTranscriptionEngine
         self.policyStore = policyStore
+        self.premiumAccessStore = premiumAccessStore
         self.locality = locality
         self.eventBus = ManagedPolicyEventBus(base: eventBus, pluginId: pluginId, locality: locality, store: policyStore)
         self.ruleNamesProvider = ruleNamesProvider
@@ -99,6 +134,20 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
     /// Read on the plugin's own threads, so it comes from the thread-safe snapshot store.
     var modelDownloadRefusal: String? {
         policyStore.providerPolicy.modelDownloadRefusal
+    }
+
+    // MARK: - Premium access
+
+    var hasPremiumAccess: Bool { premiumAccessStore.current.hasPremiumAccess }
+
+    var hasCommercialLicense: Bool { premiumAccessStore.current.hasCommercialLicense }
+
+    var signedPremiumAccountEntitlement: String? { premiumAccessStore.current.signedAccountEntitlement }
+
+    func showPremiumAccess() {
+        Task { @MainActor in
+            PremiumSettingsWindowManager.shared.present(.access)
+        }
     }
 
     // MARK: - Keychain
