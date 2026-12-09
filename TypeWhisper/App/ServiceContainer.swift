@@ -839,6 +839,8 @@ final class ServiceContainer: ObservableObject {
         publishPremiumAccessForPlugins()
         premiumAccessSubscription = premiumAccessReading.observeChanges { [weak self] _ in
             self?.publishPremiumAccessForPlugins()
+            // Updates of Premium-only plugins count only while this Mac can download them.
+            self?.pluginRegistryService.updateAvailableUpdatesCount()
         }
         // Before the scan, so a plugin bundle cannot take an engine's identifier.
         pluginManager.registerModuleTranscriptionEngines(moduleRegistry.contributions.transcriptionEngines)
