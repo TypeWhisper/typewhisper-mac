@@ -1013,7 +1013,7 @@ struct OpenRouterFetchedModel: Codable, Sendable {
         if promptPer1M == 0 && completionPer1M == 0 {
             return String(localized: "Free", bundle: Bundle(for: OpenRouterPlugin.self))
         }
-        return String(format: "$%.2f/$%.2f per 1M", promptPer1M, completionPer1M)
+        return String(format: String(localized: "$%.2f/$%.2f per 1M", bundle: Bundle(for: OpenRouterPlugin.self)), locale: .current, promptPer1M, completionPer1M)
     }
 }
 

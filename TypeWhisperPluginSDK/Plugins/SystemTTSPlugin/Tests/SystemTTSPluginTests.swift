@@ -10,7 +10,8 @@ final class SystemTTSPluginTests: XCTestCase {
         plugin.activate(host: host)
 
         XCTAssertEqual(plugin.selectedRateWPM, 210)
-        XCTAssertTrue(plugin.settingsSummary?.contains("210 WPM") == true)
+        let rateLabel = String(localized: "\(210) WPM", bundle: .module)
+        XCTAssertTrue(plugin.settingsSummary?.contains(rateLabel) == true)
     }
 
     func testSelectVoicePersistsChoiceWhenVoiceExists() throws {

@@ -21,6 +21,12 @@
             "value": "audiocpp_server mit einem confucius4_r2t2-Modell im Streaming-Modus."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "audiocpp_server с моделью confucius4_r2t2 в потоковом режиме."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Audio wird als 16-kHz-PCM nur an den hier eingestellten audio.cpp-Server gestreamt."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудио в формате PCM 16 кГц передаётся только на сервер audio.cpp, указанный здесь."
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "Verbunden"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключено"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modell-ID"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идентификатор модели"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "Speichern"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server-URL"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL сервера"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "Verbindung testen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить подключение"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die \"id\" des Modelleintrags in der Server-Konfiguration."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле «id» записи модели в конфигурации сервера."
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "%@ (empfohlen)"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (рекомендуется)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "audiocpp_server %@ läuft auf 127.0.0.1:%@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "audiocpp_server %@ запущен на 127.0.0.1:%@."
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "audiocpp_server %@ startet mit dem ersten Diktat und wird neu gestartet, falls er beendet wird."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "audiocpp_server %@ запускается при первой диктовке и перезапускается после остановки."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Integriert"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенный"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "Abbrechen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Löschen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "Das geladene Modell löschen?"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить скачанную модель?"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "Volle Präzision, am größten"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полная точность, самый большой размер"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "Modelllizenz"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия модели"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fast volle Qualität, von davidxifeng"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почти полная точность, версия davidxifeng"
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "Eigener Server"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой сервер"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "Im Finder zeigen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Am kleinsten und schnellsten, Community-Quantisierung von Nairod785"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая компактная и быстрая модель, квантованная участником сообщества Nairod785"
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "Die Modellgewichte stehen unter der Confucius4-R2T2 Model Use License von NetEase Youdao, die mit jedem Modell geladen wird (LICENSE, LICENSE_zh, NOTICE). Mit dem Download akzeptierst du sie. Der Server ist audio.cpp, Apache-2.0."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NetEase Youdao предоставляет веса по лицензии Confucius4-R2T2 Model Use License. Файлы лицензии (LICENSE, LICENSE_zh, NOTICE) скачиваются с каждой моделью. Скачивая модель, вы принимаете условия лицензии. Сервер audio.cpp распространяется по лицензии Apache-2.0."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -721,6 +871,12 @@
             "value": "audiocpp_server %@ ist noch nicht installiert."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "audiocpp_server %@ ещё не установлен."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -747,6 +903,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "内蔵サーバーにはAppleシリコン搭載のMacが必要です。このMacでは、自分で実行するaudio.cppサーバーに接続してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для встроенного сервера нужен Mac с чипом Apple. На этом Mac подключитесь к собственному серверу audio.cpp."
           }
         },
         "zh-Hans": {

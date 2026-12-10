@@ -3,6 +3,14 @@ import Foundation
 import TypeWhisperPluginSDK
 import os
 
+private let speakerDiarizationLocalizationBundle: Bundle = {
+#if SWIFT_PACKAGE
+    .module
+#else
+    Bundle(for: SpeakerDiarizationPlugin.self)
+#endif
+}()
+
 /// Runs FluidAudio's offline diarizer (segmentation, speaker embeddings, VBx
 /// clustering) on a recorded file.
 @objc(SpeakerDiarizationPlugin)
@@ -123,7 +131,7 @@ final class SpeakerDiarizationPlugin: NSObject, SpeakerDiarizationMinimumCountPr
     // MARK: - SpeakerDiarizationProviderPlugin
 
     var diarizationProviderId: String { Self.pluginId }
-    var diarizationProviderDisplayName: String { Self.pluginName }
+    var diarizationProviderDisplayName: String { String(localized: "Speaker Detection", bundle: speakerDiarizationLocalizationBundle) }
     var supportedSpeakerCounts: ClosedRange<Int> { Self.speakerCounts }
 
     var areDiarizationModelsInstalled: Bool {
@@ -209,7 +217,7 @@ final class SpeakerDiarizationPlugin: NSObject, SpeakerDiarizationMinimumCountPr
 
     private func requireModelsDirectory() throws -> URL {
         guard let modelsDirectory else {
-            throw PluginDiarizationError.processingFailed("Plugin is not active")
+            throw PluginDiarizationError.processingFailed(String(localized: "Plugin is not active", bundle: speakerDiarizationLocalizationBundle))
         }
         return modelsDirectory
     }

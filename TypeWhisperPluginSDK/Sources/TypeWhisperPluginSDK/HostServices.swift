@@ -1154,7 +1154,7 @@ public enum PluginAudioUploadEncoder {
             channels: 1,
             interleaved: false
         ) else {
-            throw PluginTranscriptionError.apiError("Failed to create compressed upload format")
+            throw PluginTranscriptionError.apiError(String(localized: "Failed to create compressed upload format"))
         }
 
         do {
@@ -1172,7 +1172,7 @@ public enum PluginAudioUploadEncoder {
                     pcmFormat: format,
                     frameCapacity: AVAudioFrameCount(count)
                 ) else {
-                    throw PluginTranscriptionError.apiError("Failed to create compressed upload buffer")
+                    throw PluginTranscriptionError.apiError(String(localized: "Failed to create compressed upload buffer"))
                 }
                 buffer.frameLength = AVAudioFrameCount(count)
                 samples.withUnsafeBufferPointer { pointer in
@@ -1201,19 +1201,19 @@ public enum PluginTranscriptionError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .notConfigured:
-            "Cloud provider not configured. Please set an API key."
+            String(localized: "Cloud provider not configured. Please set an API key.")
         case .noModelSelected:
-            "No cloud model selected."
+            String(localized: "No cloud model selected.")
         case .invalidApiKey:
-            "Invalid API key. Please check your API key and try again."
+            String(localized: "Invalid API key. Please check your API key and try again.")
         case .rateLimited:
-            "Rate limit or quota exceeded. Check your provider's usage limits and credit balance, or wait and try again."
+            String(localized: "Rate limit or quota exceeded. Check your provider's usage limits and credit balance, or wait and try again.")
         case .fileTooLarge:
-            "Audio file too large for the API."
+            String(localized: "Audio file too large for the API.")
         case .apiError(let message):
-            "API error: \(message)"
+            String(localized: "API error: \(message)")
         case .networkError(let message):
-            "Network error: \(message)"
+            String(localized: "Network error: \(message)")
         }
     }
 }

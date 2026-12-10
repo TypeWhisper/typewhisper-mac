@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription, OpenAI-/ChatGPT-Prompts und Text-to-Speech. STT/TTS brauchen einen API-Key, Prompts funktionieren auch per ChatGPT-Login.",
         "es": "Transcripción en la nube, prompts de OpenAI/ChatGPT y texto a voz. Usa una clave de API para STT/TTS o el inicio de sesión de ChatGPT para los prompts.",
-        "ja": "クラウド文字起こし、OpenAI/ChatGPTプロンプト、音声合成に対応します。音声認識/音声合成にはAPIキー、プロンプトにはChatGPTログインを使用できます。"
+        "ja": "クラウド文字起こし、OpenAI/ChatGPTプロンプト、音声合成に対応します。音声認識/音声合成にはAPIキー、プロンプトにはChatGPTログインを使用できます。",
+        "ru": "Облачное распознавание речи, обработка текста с OpenAI или ChatGPT и синтез речи. Для распознавания и синтеза нужен ключ API. Для обработки текста можно войти в ChatGPT."
     },
     "category": "transcription",
     "categories": [

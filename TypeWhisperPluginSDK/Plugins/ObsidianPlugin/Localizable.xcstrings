@@ -1,6 +1,78 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No Obsidian vault configured": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha configurado un almacén de Obsidian"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранилище Obsidian не настроено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置 Obsidian 仓库"
+          }
+        }
+      }
+    },
+    "No vault configured": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha configurado un almacén"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранилище не настроено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置仓库"
+          }
+        }
+      }
+    },
+    "Save to Obsidian": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to Obsidian"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidianに保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить в Obsidian"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到 Obsidian"
+          }
+        }
+      }
+    },
     "Custom append format": {
       "localizations": {
         "de": {
@@ -19,6 +91,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "カスタム追記形式"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой формат добавления"
           }
         },
         "zh-Hans": {
@@ -49,6 +127,12 @@
             "value": "日記メモのファイル名"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя файла ежедневной заметки"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -69,6 +153,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eres un asistente que convierte un dictado hablado en una nota Markdown limpia y compatible con Obsidian. Estructura el texto con encabezados, viñetas y párrafos adecuados. Corrige la gramática y elimina las muletillas sin cambiar el significado original. Devuelve solo el Markdown con formato, sin explicaciones."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are an assistant that formats spoken dictation into a clean Obsidian-compatible markdown note. Structure the text with appropriate headings, bullet points, and paragraphs. Fix grammar and remove filler words while preserving the original meaning. Output only the formatted markdown, no explanations."
           }
         },
         "zh-Hans": {
@@ -99,6 +189,12 @@
             "value": "各メモにメタデータ（日付、アプリ、言語、タグ）を追加します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлять метаданные (дату, приложение, язык и теги) к каждой заметке."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -125,6 +221,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "すべてのテキストを1日のファイルに追加し、個別のメモを作成しません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлять все расшифровки в один ежедневный файл вместо создания отдельных заметок."
           }
         },
         "zh-Hans": {
@@ -155,6 +257,12 @@
             "value": "追記形式:"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат добавления:"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -181,6 +289,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動エクスポート"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоэкспорт"
           }
         },
         "zh-Hans": {
@@ -211,6 +325,12 @@
             "value": "検索..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обзор…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -237,6 +357,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "指示をコピー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать инструкцию"
           }
         },
         "zh-Hans": {
@@ -267,6 +393,12 @@
             "value": "独自のワークフローを作成し、これを指示に追加し、アクションの目標を「Obsidianに保存」に設定してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте свой сценарий, вставьте этот текст в поле «Инструкция» и выберите «Сохранить в Obsidian» в поле «Цель действия»."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -293,6 +425,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "箇条書き"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Маркированный список"
           }
         },
         "zh-Hans": {
@@ -323,6 +461,12 @@
             "value": "カスタム"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательская"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -349,6 +493,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "日記メモモード"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим ежедневной заметки"
           }
         },
         "zh-Hans": {
@@ -379,6 +529,12 @@
             "value": "認識されたVault"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найденные хранилища"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -405,6 +561,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ファイル構成"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Организация файлов"
           }
         },
         "zh-Hans": {
@@ -435,6 +597,12 @@
             "value": "ファイル名:"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя файла:"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -461,6 +629,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "そのまま追記"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Простой текст"
           }
         },
         "zh-Hans": {
@@ -491,6 +665,12 @@
             "value": "TypeWhisper で文字起こしを編集したとき、エクスポート済みの個別ノートを更新します。Obsidian 側の編集は上書きされる場合があります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновлять отдельные экспортированные заметки при изменении расшифровки в TypeWhisper. Правки, внесённые в Obsidian, могут быть перезаписаны."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -517,6 +697,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "履歴の編集をライブ同期"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация правок из истории"
           }
         },
         "zh-Hans": {
@@ -547,6 +733,12 @@
             "value": "ライブ同期は個別ノートでのみ利用できます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация правок доступна только для отдельных заметок."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -573,6 +765,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ノートテンプレート"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон заметки"
           }
         },
         "zh-Hans": {
@@ -603,6 +801,12 @@
             "value": "選択されたVaultなし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранилище не выбрано"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -629,6 +833,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "プレースホルダー: {{DATE}}, {{TIME}}, {{APP}}, {{LANGUAGE}}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подстановки: {{DATE}}, {{TIME}}, {{APP}}, {{LANGUAGE}}"
           }
         },
         "zh-Hans": {
@@ -659,6 +869,12 @@
             "value": "プレースホルダー: {{TRANSCRIPT}}, {{RAW_TRANSCRIPT}}, {{DATE}}, {{TIME}}, {{APP}}, {{LANGUAGE}}, {{URL}}, {{ENGINE}}, {{MODEL}}, {{DURATION}}, {{WORDS}}"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подстановки: {{TRANSCRIPT}}, {{RAW_TRANSCRIPT}}, {{DATE}}, {{TIME}}, {{APP}}, {{LANGUAGE}}, {{URL}}, {{ENGINE}}, {{MODEL}}, {{DURATION}}, {{WORDS}}"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -685,6 +901,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "プレースホルダー: {{TEXT}}, {{TIME}}, {{DATE}}, {{APP}}, {{LANGUAGE}}, {{URL}}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подстановки: {{TEXT}}, {{TIME}}, {{DATE}}, {{APP}}, {{LANGUAGE}}, {{URL}}"
           }
         },
         "zh-Hans": {
@@ -715,6 +937,12 @@
             "value": "プレビュー: %@.md"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предпросмотр: %@.md"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -741,6 +969,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ワークフロー指示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструкция для сценария"
           }
         },
         "zh-Hans": {
@@ -771,6 +1005,12 @@
             "value": "Vaultを選択..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать хранилище…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -797,6 +1037,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ObsidianのVaultフォルダを選択してください"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку хранилища Obsidian"
           }
         },
         "zh-Hans": {
@@ -827,6 +1073,12 @@
             "value": "サブフォルダ:"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вложенная папка:"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -853,6 +1105,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "タグ:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Теги:"
           }
         },
         "zh-Hans": {
@@ -883,6 +1141,12 @@
             "value": "時刻付きセクション"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раздел с отметкой времени"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -909,6 +1173,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vault"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранилище"
           }
         },
         "zh-Hans": {
@@ -939,6 +1209,12 @@
             "value": "YAMLフロントマター"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заголовок YAML"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -965,6 +1241,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "TypeWhisper はこのVaultにアクセスできなくなりました。「検索...」でもう一度選択してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper потерял доступ к хранилищу. Нажмите «Обзор» и выберите его заново."
           }
         },
         "zh-Hans": {
@@ -995,6 +1277,12 @@
             "value": "音声入力"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовки"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1021,6 +1309,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "レコーダーの文字起こし"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровки диктофона"
           }
         },
         "zh-Hans": {
@@ -1051,6 +1345,12 @@
             "value": "完了した録音をそれぞれ個別のノートとして保存します（デイリーノートモードでも同様）。カレンダーからの録音は、タイトルと参加者をフロントマターに保持します。ライブ同期がオンの場合、録音を再度文字起こしするとそのノートが更新されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждая завершённая запись сохраняется как отдельная заметка даже в режиме ежедневной заметки. Для записей событий календаря название и участники сохраняются в заголовке YAML. При включённой синхронизации повторная расшифровка обновляет заметку."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1079,6 +1379,12 @@
             "value": "下で選択した文字起こしを自動的にObsidianに保存します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически сохранять в Obsidian выбранные ниже расшифровки."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1105,6 +1411,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "デイリーノートモードでは、ライブ同期はレコーダーの文字起こしのノートのみを更新します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме ежедневной заметки синхронизация обновляет только заметки с расшифровками диктофона."
           }
         },
         "zh-Hans": {

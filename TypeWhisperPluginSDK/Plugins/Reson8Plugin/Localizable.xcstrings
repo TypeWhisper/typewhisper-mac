@@ -21,6 +21,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルを更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список моделей"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "APIキーを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "APIキーはセキュアにキーチェーンに保存されます"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API надёжно хранятся в Связке ключей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "拡張"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширенные настройки"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "独自の認証ヘッダー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой заголовок авторизации"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "独自のベースURL"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой базовый URL"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "標準モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель по умолчанию"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "LiveKitゲートウェイまたは独自のプロキシ用"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для шлюза LiveKit или собственного прокси-сервера"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "無効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "独自のモデルはまだありません — 標準モデルが使用されます"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательских моделей пока нет. Используется модель по умолчанию"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "有効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "検証中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "フィラー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слова-паразиты"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自然"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Естественно"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "除去"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С редактурой"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "逐語"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дословно"
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "標準。モデルに指示を与えないため、「えー」などのフィラーが入る箇所と入らない箇所があります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию. Модель не получает инструкций и может сохранять или опускать слова-паразиты, такие как «эм»."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「えー」「あの」などのフィラーを文字起こしから除きます。口述筆記、メモ、後で処理するテキストに向いています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исключает из расшифровки слова-паразиты, например «эм» и «э». Подходит для диктовки, заметок и текста, который будет обработан дальше."
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "フィラーを話されたとおりに文字起こしします。インタビューなど、発言をそのまま記録する必要がある文字起こしに向いています。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраняет слова-паразиты в расшифровке. Подходит, когда важно точно передать сказанное, например в интервью."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "バイアス強度"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Влияние на распознавание"
           }
         },
         "zh-Hans": {
@@ -805,6 +973,12 @@
             "value": "リセット"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -831,6 +1005,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "バイアス強度をリセット"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить влияние на распознавание"
           }
         },
         "zh-Hans": {
@@ -861,6 +1041,12 @@
             "value": "話者分離"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделение по говорящим"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -887,6 +1073,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически"
           }
         },
         "zh-Hans": {
@@ -917,6 +1109,12 @@
             "value": "最大話者数"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Максимум говорящих"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -943,6 +1141,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "独自のモデルと辞書の用語が認識をどれだけ強く誘導するかを指定します。値を高くするとこれらの用語がより多く認識されますが、似た響きの語がその用語に置き換わることもあります。標準: %@。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Определяет, насколько пользовательские модели и словарь влияют на распознавание. При большем значении слова из словаря распознаются чаще, но модель может подставлять их вместо похожих по звучанию. По умолчанию: %@."
           }
         },
         "zh-Hans": {
@@ -973,6 +1177,12 @@
             "value": "Reson8 が誰がいつ話したかを最大8人まで区別します。「話者を検出」がオンのとき、録音とファイル文字起こしはこのMacで話者を検出する代わりにこのラベルを使用します。口述筆記のテキストにはラベルを付けません。このオプションがオンの間は、録音全体の処理が終わってから文字起こしが表示されます。5分を超える録音は5分ごとに区別されるため、同じ人が複数の番号で表示されることがあります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reson8 определяет, кто и когда говорит, и различает до восьми человек. Если включена настройка «Определять говорящих», для записей и файлов используются метки Reson8, а распознавание говорящих на Mac отключается. В диктовках метки не появляются. Расшифровка с метками будет готова после окончания записи. Записи длиннее пяти минут размечаются отдельными пятиминутными отрезками, поэтому у одного говорящего могут быть разные номера."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -999,6 +1209,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ は%@に対応していません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не поддерживает %@."
           }
         },
         "zh-Hans": {
@@ -1029,6 +1245,12 @@
             "value": "フィラー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слова-паразиты"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1055,6 +1277,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "話者分離"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "разделение по говорящим"
           }
         },
         "zh-Hans": {
@@ -1085,6 +1313,12 @@
             "value": "辞書の用語"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слова из словаря"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1111,6 +1345,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "辞書を独自のモデルで管理"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранить словарь в пользовательской модели"
           }
         },
         "zh-Hans": {
@@ -1141,6 +1381,12 @@
             "value": "TypeWhisper は辞書の用語を Reson8 アカウント内の「TypeWhisper Dictionary」という独自のモデルで管理し、辞書が変わると更新します。これにより Reson8 はリクエストごとに 250 件ではなく最大 50,000 件の用語を使用します。このモデルは API クライアントに設定された独自のモデルの代わりに使われます。上で独自のモデルを選択している場合、用語はフレーズとして送信されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper сохраняет слова из словаря в пользовательской модели «TypeWhisper Dictionary» в вашей учётной записи Reson8 и обновляет её при изменении словаря. Так Reson8 получает до 50 000 слов вместо 250 за запрос. Эта модель заменяет пользовательскую модель, заданную в клиенте API. Если выше выбрана пользовательская модель, слова передаются как фразы."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1167,6 +1413,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "パターン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблоны"
           }
         },
         "zh-Hans": {
@@ -1197,6 +1449,12 @@
             "value": "パターンセットを追加"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить набор шаблонов"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1223,6 +1481,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "パターンは注文番号、参照番号、ナンバープレートなどの構造化された文字列を認識します。各パターンセットはモデルとして表示されるため、プロファイルやワークフローでそのような文字列を話す場面に使えます。Reson8 はパターンをすべての場面に適用しないよう勧めています。パターンは辞書の用語の代わりに使われ、独自のモデルが設定された API クライアントでは機能しません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблоны помогают распознавать коды заказов, номера заявок и автомобильные номера. Каждый набор доступен как отдельная модель, которую можно выбрать для нужного профиля или сценария. Reson8 рекомендует включать шаблоны выборочно. Они заменяют слова из словаря и несовместимы с пользовательской моделью, заданной в клиенте API."
           }
         },
         "zh-Hans": {
@@ -1253,6 +1517,12 @@
             "value": "1 行に 1 つのパターン: [0-9] は数字、[A-Z] は英字、{n} または {m,n} は直前の要素の繰り返し、(…)? は省略可能な部分を表し、スペースまたはハイフンで区切ります。例: AMZ[0-9]{6}"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Один шаблон на строку. [0-9] означает цифру, [A-Z] — букву, {n} или {m,n} задают число повторов предыдущего элемента, (…)? отмечает необязательную часть. Пробел или дефис разделяют части. Пример: AMZ[0-9]{6}"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1279,6 +1549,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "名前"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
           }
         },
         "zh-Hans": {
@@ -1309,6 +1585,12 @@
             "value": "パターンセット名"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название набора шаблонов"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1335,6 +1617,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "パターンセットを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить набор шаблонов"
           }
         },
         "zh-Hans": {
@@ -1365,6 +1653,12 @@
             "value": "パターン（1 行に 1 つ）"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблоны, по одному на строку"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1391,6 +1685,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reson8 で確認"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить в Reson8"
           }
         },
         "zh-Hans": {
@@ -1421,6 +1721,12 @@
             "value": "Reson8 はこれらのパターンを受け付けます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reson8 принимает эти шаблоны."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1447,6 +1753,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "録音とファイル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записи и файлы"
           }
         },
         "zh-Hans": {
@@ -1477,6 +1789,12 @@
             "value": "録音済み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готовое аудио"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1503,6 +1821,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "リアルタイム"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени"
           }
         },
         "zh-Hans": {
@@ -1533,6 +1857,12 @@
             "value": "レコーダー、ファイル文字起こし、ライブプレビューのない口述筆記に使用します。録音済みは 1 分あたり 1 クレジットで、完成した音声ではより高速です。リアルタイムは 1 分あたり 2 クレジットで、届いたテキストを順に表示します。ライブプレビューのある口述筆記はどちらの場合もストリーミングされます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для диктофона, файлов и диктовки без предпросмотра. Режим «Готовое аудио» стоит 1 кредит за минуту и быстрее обрабатывает готовые записи. Распознавание в реальном времени стоит 2 кредита за минуту и показывает текст по мере обработки. Диктовки с предпросмотром всегда обрабатываются в реальном времени."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1559,6 +1889,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "パターンセット"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набор шаблонов"
           }
         },
         "zh-Hans": {
@@ -1589,6 +1925,12 @@
             "value": "%@（パターン）"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (шаблоны)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1617,6 +1959,12 @@
             "value": "話し終えたら口述筆記を終了"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершать диктовку, когда вы закончили говорить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1643,6 +1991,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「無音が続いたら録音を停止」がオンのとき、Reson8 は考えを言い終えたことを認識し、切り替えモードの口述筆記は無音時間の半分（最短 1 秒）で停止します。文の途中の間では、引き続き設定した時間だけ待ちます。このオプションがオンの間、ライブプレビューは話している最中ではなく、間を置いたときに言葉を表示します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если включена настройка «Останавливать запись после паузы в речи», Reson8 определяет, что вы закончили мысль. При диктовке в режиме переключения запись остановится через половину заданной паузы, но не раньше чем через секунду. При паузе в середине фразы действует полный интервал. В этом режиме текст предпросмотра обновляется во время пауз."
           }
         },
         "zh-Hans": {

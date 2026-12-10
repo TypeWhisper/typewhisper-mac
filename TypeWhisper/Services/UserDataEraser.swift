@@ -94,7 +94,8 @@ enum UserDataEraser {
                 message: localizedAppText(
                     "The license could not be released on the license server, so it stays activated on this Mac. Deactivate it later in TypeWhisper or in the Polar customer portal.",
                     de: "Die Lizenz konnte auf dem Lizenzserver nicht freigegeben werden und bleibt deshalb auf diesem Mac aktiviert. Deaktiviere sie später in TypeWhisper oder im Polar-Kundenportal.",
-                    es: "No se pudo liberar la licencia en el servidor de licencias, así que sigue activada en este Mac. Desactívala más tarde en TypeWhisper o en el portal de clientes de Polar."
+                    es: "No se pudo liberar la licencia en el servidor de licencias, así que sigue activada en este Mac. Desactívala más tarde en TypeWhisper o en el portal de clientes de Polar.",
+                    ru: "Сервер не смог деактивировать лицензию, поэтому она всё ещё действует на этом Mac. Деактивируйте её позже в TypeWhisper или в личном кабинете Polar."
                 )
             ))
         }

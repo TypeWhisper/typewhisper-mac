@@ -632,7 +632,12 @@ struct LicenseSettingsView: View {
             }
             if license.isSupporter, let tier = license.supporterTier {
                 activeKeyRow(
-                    title: localizedAppText("Supporter \(supporterTierDisplayName(tier))", de: "Supporter \(supporterTierDisplayName(tier))", es: "Supporter \(supporterTierDisplayName(tier))"),
+                    title: localizedAppText(
+                        "Supporter \(supporterTierDisplayName(tier))",
+                        de: "Supporter \(supporterTierDisplayName(tier))",
+                        es: "Supporter \(supporterTierDisplayName(tier))",
+                        ru: "Поддержка проекта: \(supporterTierDisplayName(tier))"
+                    ),
                     hint: storedKeyHints.supporter
                 )
             }
@@ -643,7 +648,12 @@ struct LicenseSettingsView: View {
                     .font(.caption)
             }
 
-            Button(localizedAppText("Enter Another Key", de: "Anderen Schlüssel eingeben", es: "Introducir otra clave")) {
+            Button(localizedAppText(
+                "Enter Another Key",
+                de: "Anderen Schlüssel eingeben",
+                es: "Introducir otra clave",
+                ru: "Ввести другой ключ"
+            )) {
                 activationNotice = nil
                 showsKeyEntry = true
                 // The field only exists after this update.
@@ -664,14 +674,24 @@ struct LicenseSettingsView: View {
                 .foregroundStyle(.green)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(localizedAppText("\(title): active on this Mac", de: "\(title): auf diesem Mac aktiv", es: "\(title): activa en este Mac"))
+                Text(localizedAppText(
+                    "\(title): active on this Mac",
+                    de: "\(title): auf diesem Mac aktiv",
+                    es: "\(title): activa en este Mac",
+                    ru: "\(title): активна на этом Mac"
+                ))
                     .fontWeight(.medium)
                 if let hint {
                     Text(hint)
                         .font(.callout.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.disabled)
-                        .accessibilityLabel(localizedAppText("Key ending in \(String(hint.suffix(4)))", de: "Schlüssel endet auf \(String(hint.suffix(4)))", es: "Clave que termina en \(String(hint.suffix(4)))"))
+                        .accessibilityLabel(localizedAppText(
+                            "Key ending in \(String(hint.suffix(4)))",
+                            de: "Schlüssel endet auf \(String(hint.suffix(4)))",
+                            es: "Clave que termina en \(String(hint.suffix(4)))",
+                            ru: "Последние символы ключа: \(String(hint.suffix(4)))"
+                        ))
                 }
             }
         }
@@ -769,7 +789,8 @@ struct LicenseSettingsView: View {
                     "Connect Discord to claim your \(supporterTierDisplayName(tier)) supporter status in the community server.",
                     de: "Verbinde Discord, um deinen \(supporterTierDisplayName(tier))-Supporter-Status im Community-Server zu bestätigen.",
                     ja: "Discordを連携して、コミュニティサーバーで\(supporterTierDisplayName(tier))サポーターステータスを受け取ります。",
-                    es: "Conecta Discord para reclamar tu estado de Supporter \(supporterTierDisplayName(tier)) en el servidor de la comunidad."
+                    es: "Conecta Discord para reclamar tu estado de Supporter \(supporterTierDisplayName(tier)) en el servidor de la comunidad.",
+                    ru: "Подключите Discord, чтобы получить роль «\(supporterTierDisplayName(tier))» на сервере сообщества."
                 ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -800,7 +821,13 @@ struct LicenseSettingsView: View {
                     .foregroundStyle(.green)
 
                 if let username = supporterDiscord.claimStatus.discordUsername {
-                    Text(localizedAppText("Linked account: \(username)", de: "Verknüpftes Konto: \(username)", ja: "連携済みアカウント: \(username)", es: "Cuenta vinculada: \(username)"))
+                    Text(localizedAppText(
+                        "Linked account: \(username)",
+                        de: "Verknüpftes Konto: \(username)",
+                        ja: "連携済みアカウント: \(username)",
+                        es: "Cuenta vinculada: \(username)",
+                        ru: "Привязанный аккаунт: \(username)"
+                    ))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -810,7 +837,8 @@ struct LicenseSettingsView: View {
                         "Active roles: \(supporterDiscord.claimStatus.linkedRoles.joined(separator: ", "))",
                         de: "Aktive Rollen: \(supporterDiscord.claimStatus.linkedRoles.joined(separator: ", "))",
                         ja: "有効なロール: \(supporterDiscord.claimStatus.linkedRoles.joined(separator: ", "))",
-                        es: "Roles activos: \(supporterDiscord.claimStatus.linkedRoles.joined(separator: ", "))"
+                        es: "Roles activos: \(supporterDiscord.claimStatus.linkedRoles.joined(separator: ", "))",
+                        ru: "Активные роли: \(supporterDiscord.claimStatus.linkedRoles.joined(separator: ", "))"
                     ))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1036,14 +1064,16 @@ struct LicenseSettingsView: View {
                 "Detected commercial key: \(businessTierDisplayName(tier))\(lifetimeSuffix).",
                 de: "Kommerzieller Schlüssel erkannt: \(businessTierDisplayName(tier))\(lifetimeSuffix).",
                 ja: "商用キーを検出しました: \(businessTierDisplayName(tier))\(lifetimeSuffix)。",
-                es: "Clave comercial detectada: \(businessTierDisplayName(tier))\(lifetimeSuffix)."
+                es: "Clave comercial detectada: \(businessTierDisplayName(tier))\(lifetimeSuffix).",
+                ru: "Найден ключ коммерческой лицензии: \(businessTierDisplayName(tier))\(lifetimeSuffix)."
             )
         case .supporter(let tier):
             return localizedAppText(
                 "Detected supporter key: \(supporterTierDisplayName(tier)).",
                 de: "Supporter-Schlüssel erkannt: \(supporterTierDisplayName(tier)).",
                 ja: "サポーターキーを検出しました: \(supporterTierDisplayName(tier))。",
-                es: "Clave de Supporter detectada: \(supporterTierDisplayName(tier))."
+                es: "Clave de Supporter detectada: \(supporterTierDisplayName(tier)).",
+                ru: "Найден ключ для поддержки проекта: \(supporterTierDisplayName(tier))."
             )
         }
     }

@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Experimentelles lokales Text-to-Speech mit Supertonic-3-ONNX-Modellen. Vor dem Download der Modellassets muss die OpenRAIL-M-Modelllizenz akzeptiert werden.",
         "es": "Texto a voz local experimental con los modelos ONNX de Supertonic 3. Requiere aceptar la licencia del modelo OpenRAIL-M antes de descargar los archivos del modelo.",
-        "ja": "Supertonic 3 ONNXモデルによる実験的なローカル音声合成です。モデルアセットのダウンロード前にOpenRAIL-Mモデルライセンスへの同意が必要です。"
+        "ja": "Supertonic 3 ONNXモデルによる実験的なローカル音声合成です。モデルアセットのダウンロード前にOpenRAIL-Mモデルライセンスへの同意が必要です。",
+        "ru": "Экспериментальный локальный синтез речи с моделями Supertonic 3 в формате ONNX. Перед скачиванием моделей нужно принять лицензию OpenRAIL-M."
     },
     "category": "tts",
     "categories": [

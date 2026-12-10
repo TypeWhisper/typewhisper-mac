@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Zugriff auf OpenRouter-Spracherkennungsmodelle und über 300 LLMs von OpenAI, Anthropic, Meta, Google und mehr. Zeigt Modellpreise und Kontoguthaben. Erfordert API-Key.",
         "es": "Accede a los modelos de voz a texto de OpenRouter y a más de 300 LLM de OpenAI, Anthropic, Meta, Google y más. Muestra los precios de los modelos y el saldo de la cuenta. Requiere una clave de API.",
-        "ja": "OpenAI、Anthropic、Meta、GoogleなどのOpenRouter音声認識モデルと300以上のLLMにアクセスできます。モデル料金とアカウント残高を表示し、APIキーが必要です。"
+        "ja": "OpenAI、Anthropic、Meta、GoogleなどのOpenRouter音声認識モデルと300以上のLLMにアクセスできます。モデル料金とアカウント残高を表示し、APIキーが必要です。",
+        "ru": "Модели распознавания речи и более 300 языковых моделей от OpenAI, Anthropic, Meta, Google и других разработчиков через OpenRouter. Показывает цены моделей и баланс. Требуется ключ API."
     },
     "category": "transcription",
     "categories": [

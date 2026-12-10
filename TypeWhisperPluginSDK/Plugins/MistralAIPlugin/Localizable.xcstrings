@@ -21,6 +21,12 @@
             "value": "APIキーを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを非表示にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを表示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "API-Schlüssel"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gilt nur für die Workflow-Verarbeitung (LLM)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только для обработки в сценариях с помощью языковой модели."
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "Cloud-API-Integration für Mistral-LLMs und Voxtral-STT."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение к облачному API языковых моделей Mistral и распознаванию речи Voxtral."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benutzerdefiniert"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательская"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Standard"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ungültiger API-Schlüssel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "LLM-Modell"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковая модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -318,6 +384,12 @@
           }
         },
         "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mistral AI"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Mistral AI"
@@ -351,6 +423,12 @@
             "value": "Anbieter-Standard"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у поставщика"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -377,6 +455,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entfernen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -407,6 +491,12 @@
             "value": "Speichern"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -433,6 +523,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperatur"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
           }
         },
         "zh-Hans": {
@@ -463,6 +559,12 @@
             "value": "Temperaturmodus"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим температуры"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -489,6 +591,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkriptionsmodell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель распознавания"
           }
         },
         "zh-Hans": {
@@ -519,6 +627,12 @@
             "value": "Gültiger API-Schlüssel"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -545,6 +659,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Überprüfung..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
           }
         },
         "zh-Hans": {
@@ -575,6 +695,12 @@
             "value": "z. B. LFztgP5WA..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например, LFztgP5WA…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -601,6 +727,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "録音後"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После записи"
           }
         },
         "zh-Hans": {
@@ -631,6 +763,12 @@
             "value": "録音後 – $0.21/時間"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После записи — 0,21 $/ч"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -657,6 +795,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "録音後 – $0.24/時間"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После записи — 0,24 $/ч"
           }
         },
         "zh-Hans": {
@@ -687,6 +831,12 @@
             "value": "組み込みのモデル一覧です。「更新」でMistralアカウントのモデルを読み込みます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенный список моделей. Обновите список, чтобы загрузить модели вашей учётной записи Mistral."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -713,6 +863,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mistralアカウントのモデルを読み込めませんでした。組み込みの一覧をそのまま使います。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить модели вашей учётной записи Mistral. Доступен встроенный список."
           }
         },
         "zh-Hans": {
@@ -743,6 +899,12 @@
             "value": "高"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокий"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -769,6 +931,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "低"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Низкий"
           }
         },
         "zh-Hans": {
@@ -799,6 +967,12 @@
             "value": "複数人の録音で、誰が話しているかを示します。文字起こしでは各話者の部分の先頭にラベルが付きます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывает, кто говорит на записи с несколькими участниками. В расшифровке перед каждой репликой указывается говорящий."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -825,6 +999,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний"
           }
         },
         "zh-Hans": {
@@ -855,6 +1035,12 @@
             "value": "2026年11月時点のMistralの定価（音声1時間あたり）。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тарифы Mistral за час аудио по состоянию на ноябрь 2026 г."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -881,6 +1067,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "オフ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкл."
           }
         },
         "zh-Hans": {
@@ -911,6 +1103,12 @@
             "value": "推論"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рассуждение"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -937,6 +1135,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
           }
         },
         "zh-Hans": {
@@ -967,6 +1171,12 @@
             "value": "モデルを更新"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список моделей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -993,6 +1203,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止すると録音を上の文字起こしモデルに送ります。テキストは通常1秒以内に届きます。Mistralによるライブプレビューはありません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После остановки записи звук отправляется выбранной выше модели распознавания. Обычно текст готов меньше чем за секунду. Предпросмотр от Mistral недоступен."
           }
         },
         "zh-Hans": {
@@ -1023,6 +1239,12 @@
             "value": "話者ラベル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метки говорящих"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1049,6 +1271,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最も低いレベルが最速です。高いレベルでは回答前に推論するため、数秒長くかかり、トークンも多く消費します。ワークフローごとに独自のレベルを選べます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Минимальный уровень даёт самый быстрый ответ. На более высоких уровнях модель рассуждает несколько секунд перед ответом и расходует больше токенов. Уровень можно задать отдельно для каждого сценария."
           }
         },
         "zh-Hans": {
@@ -1079,6 +1307,12 @@
             "value": "文字起こし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1105,6 +1339,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "話者ラベルがオンのとき、音声入力はストリーミングせず録音後に文字起こしします。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если включены метки говорящих, диктовка расшифровывается после записи."
           }
         },
         "zh-Hans": {
@@ -1135,6 +1375,12 @@
             "value": "Live"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1161,6 +1407,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live – $0.69/時間"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени — 0,69 $/ч"
           }
         },
         "zh-Hans": {
@@ -1191,6 +1443,12 @@
             "value": "Live – $0.72/時間"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени — 0,72 $/ч"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1217,6 +1475,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ライブプレビューを表示する音声入力をVoxtral Realtimeにストリーミングし、話している間にMistralのテキストをプレビューに表示します。停止すると上の文字起こしモデルが最終テキストを作成します。こちらの方が正確で、通常1秒以内に届きます。両方とも課金されます。録音、ファイル、プレビューのない音声入力には文字起こしモデルだけを使います。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если включён предпросмотр диктовки, Voxtral Realtime показывает текст Mistral, пока вы говорите. После остановки выбранная выше модель готовит более точную расшифровку, обычно меньше чем за секунду. Оплачивается работа обеих моделей. Для записей, файлов и диктовки без предпросмотра используется только модель распознавания."
           }
         },
         "zh-Hans": {

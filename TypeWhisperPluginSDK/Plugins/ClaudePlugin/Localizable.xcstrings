@@ -21,6 +21,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "APIキーを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperaturmodus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим температуры"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "Benutzerdefiniert"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательский"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anbieterstandard"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у поставщика"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Temperatur"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "APIキーはキーチェーンに安全に保存されます"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API защищены и хранятся в Связке ключей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効なAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "最終更新: %@"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последнее обновление: %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "LLMモデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковая модель"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "モデルを更新"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список моделей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルを更新できませんでした。接続を確認して、もう一度お試しください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось обновить список моделей. Проверьте подключение и повторите попытку."
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "有効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API действителен"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "デフォルトのモデルを使用しています。完全なリストを取得するには更新してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используются модели по умолчанию. Обновите список, чтобы увидеть все модели."
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "確認中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "API-Schlüssel konnte nicht überprüft werden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить ключ API"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "Erweitert"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дополнительно"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Denkaufwand"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень рассуждения"
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "Niedrig"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Низкий"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mittel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний"
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "Hoch"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокий"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sehr hoch"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очень высокий"
           }
         },
         "zh-Hans": {
@@ -805,6 +973,12 @@
             "value": "Maximum"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Максимальный"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -831,6 +1005,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Steuert, wie viel Denkzeit sich das Modell vor der Antwort nimmt."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задаёт, сколько времени модель тратит на рассуждение перед ответом."
           }
         },
         "zh-Hans": {
@@ -861,6 +1041,12 @@
             "value": "Gilt, wenn ein Workflow den Denkaufwand auf „Anbieterstandard“ lässt. Höhere Stufen sind langsamer und verbrauchen mehr Ausgabe-Tokens."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действует, если в сценарии выбран уровень «По умолчанию у поставщика». На высоких уровнях ответы формируются дольше и расходуется больше выходных токенов."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -887,6 +1073,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ausgewählte Modell unterstützt keinen einstellbaren Denkaufwand."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранная модель не поддерживает настройку уровня рассуждения."
           }
         },
         "zh-Hans": {
@@ -917,6 +1109,12 @@
             "value": "Modellstandard"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у модели"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -943,6 +1141,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modellstandard (%@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у модели (%@)"
           }
         },
         "zh-Hans": {
@@ -973,6 +1177,12 @@
             "value": "„%@“ ist für dieses Modell nicht verfügbar, daher gilt der Modellstandard."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим «%@» недоступен для этой модели. Запросы используют настройку модели по умолчанию."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -999,6 +1209,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die benutzerdefinierte Temperatur wird bei diesem Modell oder bei eingestelltem Denkaufwand ignoriert."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заданная температура не применяется к этой модели или при заданном уровне рассуждения."
           }
         },
         "zh-Hans": {
@@ -1029,6 +1245,12 @@
             "value": "Prompt-Caching"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэширование инструкций"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1055,6 +1277,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкл."
           }
         },
         "zh-Hans": {
@@ -1085,6 +1313,12 @@
             "value": "5 Minuten"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 минут"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1111,6 +1345,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Stunde"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 час"
           }
         },
         "zh-Hans": {
@@ -1141,6 +1381,12 @@
             "value": "Verwendet den Systemprompt innerhalb dieser Zeit für weitere Anfragen wieder, sodass wiederholte Anfragen weniger kosten. Zwischengespeichert werden Prompts, die die modellabhängige Mindestlänge erreichen oder überschreiten. Diese liegt je nach Modell zwischen 512 und 4.096 Tokens. Das Schreiben des Caches kostet das 1,25-Fache (5 Minuten) bzw. das 2-Fache (1 Stunde), das Lesen ein Zehntel oder weniger. Ein Wechsel des Modells oder des Denkaufwands startet einen neuen Cache."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторно использует системную инструкцию в течение указанного времени, снижая стоимость запросов. Минимальная длина кэшируемой инструкции зависит от модели и составляет от 512 до 4 096 токенов. Запись в кэш стоит в 1,25 раза дороже для 5 минут и в 2 раза дороже для 1 часа. Чтение стоит не больше одной десятой обычной цены. При смене модели или уровня рассуждения создаётся новый кэш."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1167,6 +1413,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte Anfrage"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний запрос"
           }
         },
         "zh-Hans": {
@@ -1197,6 +1449,12 @@
             "value": "Cache: %lld gelesen, %lld geschrieben · Eingabe: %lld · Ausgabe: %lld Tokens"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэш: прочитано %lld, записано %lld · Вход: %lld · Выход: %lld токенов"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1223,6 +1481,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgelehnte Anfragen mit einem Ersatzmodell wiederholen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторять отклонённые запросы на резервной модели"
           }
         },
         "zh-Hans": {
@@ -1253,6 +1517,12 @@
             "value": "Gilt für Claude Opus 5.5, Opus 5, Sonnet 5.5 und Fable 5.1. Lehnen die Sicherheitsprüfungen von Anthropic eine Anfrage ab, beantwortet sie ein Ersatzmodell im selben Aufruf, abgerechnet zu den Preisen dieses Modells."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применяется к Claude Opus 5.5, Opus 5, Sonnet 5.5 и Fable 5.1. Если проверка безопасности Anthropic отклонит запрос, на него в рамках того же вызова ответит резервная модель. Оплата по её тарифу."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1281,6 +1551,12 @@
             "value": "%1$@ (Ersatz, nachdem %2$@ abgelehnt hat)"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (резервная модель после отказа %@)"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1307,6 +1583,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "このAPIキーはどのワークスペースにも割り当てられていません。Claude Consoleで、Defaultなどのワークスペース内にキーを作成してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот ключ API не привязан к рабочей области. Создайте ключ в рабочей области Claude Console, например в Default."
           }
         },
         "zh-Hans": {

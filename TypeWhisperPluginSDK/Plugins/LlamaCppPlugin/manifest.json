@@ -13,7 +13,8 @@
     "descriptions": {
         "de": "Führt GGUF-Modelle mit llama.cpp und Metal auf dem Mac aus: Gemma 4, Qwen4, Qwen3.5, LFM2.5, jedes GGUF-Modell aus einer einzelnen Datei von Hugging Face oder eine eigene .gguf-Datei. Kein API-Key erforderlich.",
         "es": "Ejecuta modelos GGUF en tu Mac con llama.cpp y Metal: Gemma 4, Qwen4, Qwen3.5, LFM2.5, cualquier modelo GGUF de un solo archivo de Hugging Face o tu propio archivo .gguf. No necesita clave de API.",
-        "ja": "llama.cppとMetalでGGUFモデルをMac上で実行します。Gemma 4、Qwen4、Qwen3.5、LFM2.5、Hugging Faceの単一ファイルのGGUFモデル、または独自の.ggufファイルに対応。APIキーは不要です。"
+        "ja": "llama.cppとMetalでGGUFモデルをMac上で実行します。Gemma 4、Qwen4、Qwen3.5、LFM2.5、Hugging Faceの単一ファイルのGGUFモデル、または独自の.ggufファイルに対応。APIキーは不要です。",
+        "ru": "Запускайте модели GGUF на Mac через llama.cpp и Metal. Поддерживаются Gemma 4, Qwen4, Qwen3.5, LFM2.5, однофайловые модели GGUF с Hugging Face и собственные файлы .gguf. Ключ API не требуется."
     },
     "category": "llm",
     "iconSystemName": "cpu.fill",

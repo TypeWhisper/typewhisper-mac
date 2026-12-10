@@ -656,7 +656,7 @@ final class SetupWizardEngineRecommendationTests: XCTestCase {
         XCTAssertEqual(SetupWizardLocalEngine.gigaAM.models.count, 1)
         let definition = try XCTUnwrap(source.range(of: #"id: "\#(model.id)""#).map { String(source[$0.lowerBound...].prefix(400)) })
         XCTAssertTrue(definition.contains("files: .v3,")) // v3's Russian-only behavior is covered in GigaAMPluginTests.
-        let requirement = try XCTUnwrap(definition.range(of: #"ramRequirement: ""#).map { String(definition[$0.upperBound...]) })
+        let requirement = try XCTUnwrap(definition.range(of: "minimumRAMGigabytes: ").map { String(definition[$0.upperBound...]) })
         XCTAssertEqual(Self.gigabytes(requirement), model.minimumMemoryGB)
     }
 

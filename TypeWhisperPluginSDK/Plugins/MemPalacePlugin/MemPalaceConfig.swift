@@ -9,7 +9,7 @@ enum MemPalaceDeployment: String, Codable, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .cloud: return "MemPalace Cloud"
-        case .selfHosted: return "Self-Hosted"
+        case .selfHosted: return String(localized: "Self-Hosted", bundle: memPalaceLocalizationBundle)
         }
     }
 

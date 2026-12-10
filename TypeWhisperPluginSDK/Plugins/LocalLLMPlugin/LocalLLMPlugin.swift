@@ -1176,11 +1176,11 @@ final class LocalLLMPlugin: NSObject, ObservableObject, LLMProviderPlugin, LLMPr
             return nil
         case .downloading:
             return PluginSettingsActivity(
-                message: "Downloading model",
+                message: String(localized: "Downloading model", bundle: Bundle(for: LocalLLMPlugin.self)),
                 progress: hasVisibleDownloadProgress ? downloadProgress : nil
             )
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: Bundle(for: LocalLLMPlugin.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }

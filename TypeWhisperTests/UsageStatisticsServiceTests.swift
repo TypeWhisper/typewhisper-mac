@@ -89,7 +89,7 @@ final class UsageStatisticsServiceTests: XCTestCase {
         typed.sourceRaw = "textInput"
 
         XCTAssertEqual(typed.source, .textInput)
-        XCTAssertEqual(typed.source.displayName, "Text Input")
+        XCTAssertEqual(typed.source.displayName, String(localized: "Text Input"))
         XCTAssertTrue(HistorySourceScope.mobile.contains(.textInput))
 
         let service = UsageStatisticsService(appSupportDirectory: directory)

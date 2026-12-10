@@ -31,10 +31,10 @@ python3 scripts/validate_plugin_release_manifest.py TypeWhisperPluginSDK/Plugins
 log "validating community plugin registry"
 python3 scripts/assemble_community_plugin_registry.py
 
-log "checking localization completeness"
+log "checking Chinese, Spanish and Russian localization completeness"
 python3 scripts/check_localization_completeness.py
 
-log "checking Spanish for localizedAppText calls"
+log "checking Spanish and Russian for localizedAppText calls"
 python3 scripts/check_localized_app_text.py
 
 log "checks complete"

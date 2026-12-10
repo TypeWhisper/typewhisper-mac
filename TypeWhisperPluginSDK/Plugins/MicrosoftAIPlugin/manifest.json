@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Schnelle Cloud-Transkription mit Microsoft MAI Transcribe, Spracherkennung, Fachbegriffs-Biasing, Transkriptionsstilen und optionaler Sprechererkennung. Erfordert Azure-Speech-Endpunkt und API-Schlüssel.",
         "es": "Transcripción rápida en la nube con Microsoft MAI Transcribe, detección de idioma, priorización de terminología, estilos de transcripción y detección de hablantes opcional. Requiere un endpoint y una clave de API de Azure Speech.",
-        "ja": "Microsoft MAI Transcribeによる高速クラウド文字起こしです。言語検出、用語バイアス、文字起こしスタイル、オプションの話者分離に対応し、Azure SpeechエンドポイントとAPIキーが必要です。"
+        "ja": "Microsoft MAI Transcribeによる高速クラウド文字起こしです。言語検出、用語バイアス、文字起こしスタイル、オプションの話者分離に対応し、Azure SpeechエンドポイントとAPIキーが必要です。",
+        "ru": "Быстрое облачное распознавание речи с Microsoft MAI Transcribe. Поддерживает определение языка, приоритетные термины, стили расшифровки и определение говорящих. Требуются адрес Azure Speech и ключ API."
     },
     "category": "transcription",
     "hosting": "cloud",

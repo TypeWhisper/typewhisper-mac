@@ -2563,7 +2563,8 @@ final class LanguageLocalizationTests: XCTestCase {
             ("en", ["de-DE"], "de", "Erweiterungen"),
             ("de", ["xx", "en"], "en", "Plugins"),
             ("de", ["xx"], "en", "Plugins"),
-            ("en", ["zh-Hans"], "zh-Hans", "插件")
+            ("en", ["zh-Hans"], "zh-Hans", "插件"),
+            ("en", ["ru-RU"], "ru", "Плагины")
         ] {
             defaults.setPersistentDomain([
                 UserDefaultsKeys.preferredAppLanguage: saved,
@@ -2576,6 +2577,22 @@ final class LanguageLocalizationTests: XCTestCase {
                 XCTAssertEqual(localizedAppText("Plugins", de: "Erweiterungen", zh: "插件"), label)
             }
         }
+    }
+
+    @MainActor
+    func testRussianQuickSelectionAndPermissionText() async {
+        UserDefaults.standard.set("ru", forKey: UserDefaultsKeys.preferredAppLanguage)
+
+        XCTAssertEqual(
+            DictationQuickSelection.languageSummary(for: .auto, supportedCodes: ["ru", "en"]),
+            "Автоопределение"
+        )
+        XCTAssertEqual(
+            AccessibilityPermissionPane.neededToPasteText(
+                osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+            ),
+            "Для автоматической вставки нужен доступ в разделе «Управление устройством и доступ к данным»"
+        )
     }
 
     func testLaunchLanguageOverrideDoesNotPersistOrReplaceUnrelatedArguments() {

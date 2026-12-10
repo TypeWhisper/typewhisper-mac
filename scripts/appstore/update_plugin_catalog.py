@@ -36,6 +36,7 @@ APP_STORE_OVERRIDES = {
         "descriptions": {
             "de": "Cloud-Transkription, Prompt-Verarbeitung und Text-to-Speech mit deinem OpenAI-API-Key.",
             "ja": "OpenAI APIキーで、クラウド文字起こし、プロンプト処理、音声合成を利用できます。",
+            "ru": "Облачное распознавание речи, обработка текста и синтез речи с ключом API OpenAI.",
         },
         "requiresAPIKey": True,
     },
@@ -45,6 +46,7 @@ APP_STORE_OVERRIDES = {
             "de": "TypeWhisper-Workflows über Streamable HTTP mit entfernten MCP-Tools verbinden.",
             "ja": "TypeWhisperのワークフローをStreamable HTTP経由でリモートのMCPツールに接続します。",
             "zh-Hans": "通过 Streamable HTTP 将 TypeWhisper 工作流连接到远程 MCP 工具。",
+            "ru": "Подключайте сценарии TypeWhisper к удалённым инструментам MCP через Streamable HTTP.",
         },
     },
 }
@@ -89,6 +91,11 @@ def main():
         entry.setdefault("name", manifest["name"])
         entry.setdefault("author", manifest.get("author") or "TypeWhisper")
         entry.setdefault("description", manifest["name"])
+        # A local translation applies to the matching manifest description. A
+        # newer registry description or an App Store override may describe other features.
+        russian_description = manifest.get("descriptions", {}).get("ru")
+        if russian_description and entry["description"] == manifest.get("description"):
+            entry.setdefault("descriptions", {}).setdefault("ru", russian_description)
         if manifest["id"] not in feed:
             print(f"warning: {manifest['id']} is not in the registry feed", file=sys.stderr)
         catalog.append(entry)

@@ -179,7 +179,8 @@ final class DictationViewModel: ObservableObject {
             return localizedAppText(
                 "Primary transcription failed: \(primaryDescription). Recovery fallback failed: \(fallbackDescription)",
                 de: "Primäre Transkription fehlgeschlagen: \(primaryDescription). Recovery-Fallback fehlgeschlagen: \(fallbackDescription)",
-                es: "Falló la transcripción principal: \(primaryDescription). Falló el respaldo de recuperación: \(fallbackDescription)"
+                es: "Falló la transcripción principal: \(primaryDescription). Falló el respaldo de recuperación: \(fallbackDescription)",
+                ru: "Ошибка основного распознавания: \(primaryDescription). Ошибка резервного распознавания: \(fallbackDescription)"
             )
         }
     }
@@ -195,7 +196,8 @@ final class DictationViewModel: ObservableObject {
             return localizedAppText(
                 "Transcription timed out after \(rounded) seconds.",
                 de: "Die Transkription hat nach \(rounded) Sekunden das Zeitlimit überschritten.",
-                es: "Se agotó el tiempo de espera de la transcripción después de \(rounded) segundos."
+                es: "Se agotó el tiempo de espera de la transcripción después de \(rounded) segundos.",
+                ru: "Время ожидания расшифровки истекло (\(rounded) с)."
             )
         }
     }
@@ -3047,7 +3049,8 @@ final class DictationViewModel: ObservableObject {
                 de: "Absenden mit Enter ist nicht verfügbar, solange die sichere Eingabe aktiv ist, etwa in einem Passwortfeld. Verlasse das Feld oder wähle eine andere Enter-Option.",
                 ja: "セキュア入力が有効な間 (パスワードフィールドなど) は Enter キーで送信できません。そのフィールドから移動するか、別の Enter オプションを選択してください。",
                 zh: "“安全输入”启用期间（例如在密码栏中）无法使用 Enter 发送。请离开该输入栏，或选择其他 Enter 选项。",
-                es: "El envío con Intro no está disponible mientras la entrada segura está activa, por ejemplo en un campo de contraseña. Sal de ese campo o elige otra opción de Intro."
+                es: "El envío con Intro no está disponible mientras la entrada segura está activa, por ejemplo en un campo de contraseña. Sal de ese campo o elige otra opción de Intro.",
+                ru: "Отправка по Enter недоступна, пока включён безопасный ввод, например в поле пароля. Выйдите из этого поля или выберите другое действие по Enter."
             )
         case .eventTapUnavailable, .eventTapDisabled, .listenOnlyEventTap:
             return localizedAppText(
@@ -3055,7 +3058,8 @@ final class DictationViewModel: ObservableObject {
                 de: "Absenden mit Enter ist nicht verfügbar, weil TypeWhisper Tasten gerade nicht abfangen kann. Versuche es gleich noch einmal oder wähle eine andere Enter-Option.",
                 ja: "TypeWhisper が現在キー入力を捕捉できないため、Enter キーで送信できません。しばらくしてからもう一度試すか、別の Enter オプションを選択してください。",
                 zh: "TypeWhisper 目前无法拦截按键，因此无法使用 Enter 发送。请稍后重试，或选择其他 Enter 选项。",
-                es: "El envío con Intro no está disponible porque TypeWhisper no puede interceptar teclas en este momento. Vuelve a intentarlo en un momento o elige otra opción de Intro."
+                es: "El envío con Intro no está disponible porque TypeWhisper no puede interceptar teclas en este momento. Vuelve a intentarlo en un momento o elige otra opción de Intro.",
+                ru: "Отправка по Enter недоступна, так как TypeWhisper сейчас не может перехватывать нажатия клавиш. Повторите попытку чуть позже или выберите другое действие по Enter."
             )
         }
     }
@@ -3530,7 +3534,8 @@ final class DictationViewModel: ObservableObject {
                         message: localizedAppText(
                             "\(postProcessingFallback.failedStep) post-processing failed. Raw transcription fallback selected. \(postProcessingFallback.reason)",
                             de: "\(postProcessingFallback.failedStep)-Nachbearbeitung fehlgeschlagen. Rohtext-Fallback ausgewählt. \(postProcessingFallback.reason)",
-                            es: "Falló el posprocesamiento de \(postProcessingFallback.failedStep). Se eligió el respaldo con la transcripción sin procesar. \(postProcessingFallback.reason)"
+                            es: "Falló el posprocesamiento de \(postProcessingFallback.failedStep). Se eligió el respaldo con la transcripción sin procesar. \(postProcessingFallback.reason)",
+                            ru: "Не удалось обработать текст через \(postProcessingFallback.failedStep). Используется исходная расшифровка. \(postProcessingFallback.reason)"
                         ),
                         category: "prompt"
                     )
@@ -3824,7 +3829,8 @@ final class DictationViewModel: ObservableObject {
                             de: "KI-Nachbearbeitung fehlgeschlagen. Rohtext in die Zwischenablage kopiert.",
                             ja: "AI後処理に失敗しました。未処理の文字起こしをクリップボードにコピーしました。",
                             zh: "AI 后处理失败。已将原始转录复制到剪贴板。",
-                            es: "Falló el posprocesamiento con IA. Se copió la transcripción sin procesar al portapapeles."
+                            es: "Falló el posprocesamiento con IA. Se copió la transcripción sin procesar al portapapeles.",
+                            ru: "Не удалось обработать текст с помощью ИИ. Исходная расшифровка скопирована в буфер обмена."
                         )
                         : localizedAppText(
                             "AI post-processing failed — raw transcription inserted",
@@ -3852,7 +3858,8 @@ final class DictationViewModel: ObservableObject {
                         de: "KI-Nachbearbeitung fehlgeschlagen.",
                         ja: "AI後処理に失敗しました。",
                         zh: "AI 后处理失败。",
-                        es: "Falló el posprocesamiento con IA."
+                        es: "Falló el posprocesamiento con IA.",
+                        ru: "Не удалось обработать текст с помощью ИИ."
                     ))
                 }
                 // Shown last so it is not replaced: the transcript still needs a text field.
@@ -5152,7 +5159,7 @@ final class DictationViewModel: ObservableObject {
         for match: WorkflowMatchResult,
         activeApp: (name: String?, bundleId: String?, url: String?)?
     ) -> String {
-        let appDescriptor = activeApp?.name ?? activeApp?.bundleId ?? "the active app"
+        let appDescriptor = activeApp?.name ?? activeApp?.bundleId ?? String(localized: "the active app")
 
         let base: String
         switch match.kind {
@@ -5162,7 +5169,8 @@ final class DictationViewModel: ObservableObject {
                     "This workflow applies because \(appDescriptor) was detected together with \(domain).",
                     de: "Dieser Workflow greift, weil \(appDescriptor) zusammen mit \(domain) erkannt wurde.",
                     ja: "\(appDescriptor) と \(domain) が一緒に検出されたため、このワークフローが適用されます。",
-                    es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor) junto con \(domain)."
+                    es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor) junto con \(domain).",
+                    ru: "Сценарий применяется для приложения «\(appDescriptor)» и сайта «\(domain)»."
                 )
             } else {
                 base = localizedAppText(
@@ -5177,7 +5185,8 @@ final class DictationViewModel: ObservableObject {
                     "This workflow applies because \(domain) was detected.",
                     de: "Dieser Workflow greift, weil \(domain) erkannt wurde.",
                     ja: "\(domain) が検出されたため、このワークフローが適用されます。",
-                    es: "Este flujo de trabajo se aplica porque se detectó \(domain)."
+                    es: "Este flujo de trabajo se aplica porque se detectó \(domain).",
+                    ru: "Сценарий применяется для сайта «\(domain)»."
                 )
             } else {
                 base = localizedAppText(
@@ -5191,7 +5200,8 @@ final class DictationViewModel: ObservableObject {
                 "This workflow applies because \(appDescriptor) was detected.",
                 de: "Dieser Workflow greift, weil \(appDescriptor) erkannt wurde.",
                 ja: "\(appDescriptor) が検出されたため、このワークフローが適用されます。",
-                es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor)."
+                es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor).",
+                ru: "Сценарий применяется для приложения «\(appDescriptor)»."
             )
         case .globalFallback:
             base = localizedAppText(

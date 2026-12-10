@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über die Gladia-Solaria-API mit Echtzeit-WebSocket-Streaming.",
         "es": "Transcripción en la nube con la API Solaria de Gladia y streaming en tiempo real por WebSocket.",
-        "ja": "Gladia Solaria APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。"
+        "ja": "Gladia Solaria APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。",
+        "ru": "Облачное распознавание речи через API Gladia Solaria с потоковой передачей по WebSocket."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

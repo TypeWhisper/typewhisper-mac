@@ -9,7 +9,8 @@
     "description": "Store and search memories using the OpenAI Vector Store API with semantic embeddings.",
     "descriptions": {
         "de": "Speichert und durchsucht Erinnerungen über die OpenAI Vector Store API mit semantischen Embeddings.",
-        "ja": "OpenAI Vector Store APIとセマンティック埋め込みを使ってメモリを保存・検索します。"
+        "ja": "OpenAI Vector Store APIとセマンティック埋め込みを使ってメモリを保存・検索します。",
+        "ru": "Храните заметки и выполняйте смысловой поиск с векторными представлениями через API OpenAI Vector Store."
     },
     "category": "memory",
     "iconSystemName": "brain",

@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über die ElevenLabs-Scribe-API mit Echtzeit-WebSocket-Streaming.",
         "es": "Transcripción en la nube con la API Scribe de ElevenLabs y streaming en tiempo real por WebSocket.",
-        "ja": "ElevenLabs Scribe APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。"
+        "ja": "ElevenLabs Scribe APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。",
+        "ru": "Облачное распознавание речи через API ElevenLabs Scribe с потоковой передачей по WebSocket."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

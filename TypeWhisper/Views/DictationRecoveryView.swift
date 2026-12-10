@@ -66,7 +66,8 @@ struct DictationRecoveryView: View {
                 de: "\(message) (\(count) Aufnahmen)",
                 ja: "\(message)（\(count)件の録音）",
                 zh: "\(message)（\(count) 个录音）",
-                es: "\(message) (\(count) grabaciones)"
+                es: "\(message) (\(count) grabaciones)",
+                ru: "\(message) (записей: \(count))"
             )
         }
     }
@@ -152,7 +153,8 @@ struct DictationRecoveryView: View {
                                 Text(localizedAppText(
                                     "This will permanently delete all \(viewModel.recoveries.count) recovery recordings.",
                                     de: "Dadurch werden alle \(viewModel.recoveries.count) Wiederherstellungsaufnahmen dauerhaft gelöscht.",
-                                    es: "Esto eliminará de forma permanente las \(viewModel.recoveries.count) grabaciones de recuperación."
+                                    es: "Esto eliminará de forma permanente las \(viewModel.recoveries.count) grabaciones de recuperación.",
+                                    ru: "Все резервные записи будут удалены безвозвратно. Количество записей: \(viewModel.recoveries.count)."
                                 ))
                             }
                         }
@@ -257,7 +259,8 @@ struct DictationRecoveryView: View {
                             Text(localizedAppText(
                                 "\(hedgeThresholdLabelValue) seconds",
                                 de: "\(hedgeThresholdLabelValue) Sekunden",
-                                es: "\(hedgeThresholdLabelValue) segundos"
+                                es: "\(hedgeThresholdLabelValue) segundos",
+                                ru: "\(hedgeThresholdLabelValue) с"
                             ))
                         }
                         // One element: the text in front of the stepper names it.
@@ -272,7 +275,8 @@ struct DictationRecoveryView: View {
                             de: "\(hedgeThresholdLabelValue) Sekunden",
                             ja: "\(hedgeThresholdLabelValue) 秒",
                             zh: "\(hedgeThresholdLabelValue) 秒",
-                            es: "\(hedgeThresholdLabelValue) segundos"
+                            es: "\(hedgeThresholdLabelValue) segundos",
+                            ru: "\(hedgeThresholdLabelValue) с"
                         ))
                     }
                     .disabled(viewModel.isProcessing || !viewModel.canUseAutomaticFallback || !viewModel.automaticFallbackEnabled)
@@ -383,7 +387,8 @@ struct DictationRecoveryView: View {
             .accessibilityLabel(localizedAppText(
                 "Discard \(recovery.fileName)",
                 de: "\(recovery.fileName) verwerfen",
-                es: "Descartar \(recovery.fileName)"
+                es: "Descartar \(recovery.fileName)",
+                ru: "Удалить «\(recovery.fileName)»"
             ))
         }
     }

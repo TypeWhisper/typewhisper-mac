@@ -135,12 +135,9 @@ struct RegistryPlugin: Codable, Identifiable {
     }
 
     var localizedDescription: String {
-        if let descriptions,
-           let lang = Locale.current.language.languageCode?.identifier,
-           let localized = descriptions[lang] {
-            return localized
-        }
-        return description
+        let language = preferredAppLanguageCode()
+        let baseLanguage = Locale(identifier: language).language.languageCode?.identifier ?? language
+        return descriptions?[language] ?? descriptions?[baseLanguage] ?? description
     }
 
     var isCompatibleWithCurrentEnvironment: Bool {

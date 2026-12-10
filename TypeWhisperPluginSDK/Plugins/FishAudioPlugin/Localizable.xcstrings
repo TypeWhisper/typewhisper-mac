@@ -21,6 +21,12 @@
             "value" : "録音後"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После записи"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47,6 +53,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "APIキー"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API"
           }
         },
         "zh-Hans" : {
@@ -77,6 +89,12 @@
             "value" : "fish.audioのAPIキー"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API с fish.audio"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -103,6 +121,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fish Audioによるクラウド音声認識です。録音とファイルにはTranscribe 2 Pro、ライブ音声入力にはTranscribe Stream 2を使用します。Fish AudioのAPIキーが必要です。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Облачное распознавание речи Fish Audio. Transcribe 2 Pro обрабатывает записи и файлы, Transcribe Stream 2 — диктовку в реальном времени. Требуется ключ API Fish Audio."
           }
         },
         "zh-Hans" : {
@@ -133,6 +157,12 @@
             "value" : "fish.audioの「API Keys」でキーを作成してください。文字起こしの料金はAPIクレジットから差し引かれます。"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создайте ключ в разделе API Keys на fish.audio. Fish Audio списывает оплату за расшифровку с баланса API."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -156,6 +186,12 @@
           }
         },
         "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fish Audio"
+          }
+        },
+        "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fish Audio"
@@ -189,6 +225,12 @@
             "value" : "APIキーを非表示にする"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -215,6 +257,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無効なAPIキー"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недействительный ключ API"
           }
         },
         "zh-Hans" : {
@@ -245,6 +293,12 @@
             "value" : "Live"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В реальном времени"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -271,6 +325,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "削除"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить"
           }
         },
         "zh-Hans" : {
@@ -301,6 +361,12 @@
             "value" : "APIキーを削除"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -327,6 +393,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить"
           }
         },
         "zh-Hans" : {
@@ -357,6 +429,12 @@
             "value" : "APIキーを保存"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -383,6 +461,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止すると、録音をTranscribe 2 Proに送信します。Fish Audioによるライブプレビューはありません。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После остановки записи она отправляется в Transcribe 2 Pro. Предпросмотр Fish Audio в реальном времени недоступен."
           }
         },
         "zh-Hans" : {
@@ -413,6 +497,12 @@
             "value" : "APIキーを表示"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -439,6 +529,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ライブプレビューを表示する音声入力を、話している間にTranscribe Stream 2へストリーミングします。最終テキストは通常、停止から1秒もかからずに準備できます。録音、ファイル、プレビューのない音声入力は、終了時にTranscribe 2 Proで処理されます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во время диктовки с предпросмотром аудио передаётся в Transcribe Stream 2. Итоговый текст обычно готов через доли секунды после остановки. Записи, файлы и диктовки без предпросмотра отправляются в Transcribe 2 Pro после завершения."
           }
         },
         "zh-Hans" : {
@@ -469,6 +565,12 @@
             "value" : "文字起こし"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -497,6 +599,12 @@
             "value" : "有効なAPIキー"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API действителен"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -523,6 +631,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "検証中..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка…"
           }
         },
         "zh-Hans" : {

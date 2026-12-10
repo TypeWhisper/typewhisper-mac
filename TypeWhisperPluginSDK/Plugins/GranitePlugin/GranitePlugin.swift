@@ -740,7 +740,7 @@ final class GranitePlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMod
         case .notLoaded, .ready:
             return nil
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: Bundle(for: GranitePlugin.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }

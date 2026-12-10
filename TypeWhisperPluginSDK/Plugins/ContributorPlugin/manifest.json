@@ -9,7 +9,8 @@
     "description": "Review and manually contribute corrected dictation text to improve TypeWhisper.",
     "descriptions": {
         "de": "Korrigierte Diktattexte prüfen und manuell zur Verbesserung von TypeWhisper beitragen.",
-        "ja": "修正済みの音声入力テキストを確認し、TypeWhisperの改善に手動で提供します。"
+        "ja": "修正済みの音声入力テキストを確認し、TypeWhisperの改善に手動で提供します。",
+        "ru": "Проверяйте исправленные расшифровки и сами выбирайте, какие из них отправить для улучшения TypeWhisper."
     },
     "category": "utility",
     "hosting": "cloud",

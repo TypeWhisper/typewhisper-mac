@@ -503,7 +503,8 @@ final class FileTranscriptionViewModel: ObservableObject {
             de: "Transkription abgeschlossen: \(done) von \(total) Dateien",
             ja: "文字起こし完了: \(total)件中\(done)件のファイル",
             zh: "转录完成：\(total) 个文件中的 \(done) 个",
-            es: "Transcripción completada: \(done) de \(total) archivos"
+            es: "Transcripción completada: \(done) de \(total) archivos",
+            ru: "Расшифровка завершена. Обработано файлов: \(done) из \(total)"
         )
         if failed > 0 {
             message += ", " + localizedAppText(
@@ -511,7 +512,8 @@ final class FileTranscriptionViewModel: ObservableObject {
                 de: "\(failed) fehlgeschlagen",
                 ja: "\(failed)件失敗",
                 zh: "\(failed) 个失败",
-                es: "\(failed) con errores"
+                es: "\(failed) con errores",
+                ru: "Ошибок: \(failed)"
             )
         }
         accessibilityAnnouncementService?.announce(message)

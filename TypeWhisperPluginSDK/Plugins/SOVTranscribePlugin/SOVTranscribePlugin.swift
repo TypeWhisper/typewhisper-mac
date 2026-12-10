@@ -623,7 +623,7 @@ final class SOVTranscribePlugin: NSObject, TranscriptionEnginePlugin, Transcript
         case .notLoaded, .ready:
             return nil
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: Bundle(for: Self.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }
@@ -662,8 +662,8 @@ final class SOVTranscribePlugin: NSObject, TranscriptionEnginePlugin, Transcript
             displayName: "SOV-Transcribe-1 (4-bit)",
             repoId: modelRepoId,
             revision: modelRevision,
-            sizeDescription: "~15.6 GB",
-            ramRequirement: "\(minimumMemoryGB) GB+"
+            sizeDescription: String(localized: "~15.6 GB", bundle: Bundle(for: SOVTranscribePlugin.self)),
+            ramRequirement: String(localized: "\(minimumMemoryGB) GB+", bundle: Bundle(for: SOVTranscribePlugin.self))
         ),
     ]
 
@@ -978,7 +978,7 @@ private struct SOVTranscribeSettingsView: View {
                 Text("Uses about 16 GB of memory while transcribing. Supports dictionary terms, no translation.", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)")
+                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(isSupported ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                 if !isSupported {

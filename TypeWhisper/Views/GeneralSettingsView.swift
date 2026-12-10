@@ -14,22 +14,7 @@ private func completeApplicationRelaunch(_ application: NSRunningApplication?, _
 
 struct GeneralSettingsView: View {
     @ObservedObject private var launchAtLogin = ServiceContainer.shared.launchAtLoginController
-    @State private var appLanguage: String = {
-        if let lang = UserDefaults.standard.string(forKey: UserDefaultsKeys.preferredAppLanguage) {
-            return lang
-        }
-        let preferredLanguage = Locale.preferredLanguages.first
-        if preferredLanguage?.hasPrefix("ja") == true {
-            return "ja"
-        }
-        if preferredLanguage?.hasPrefix("zh") == true {
-            return "zh-Hans"
-        }
-        if preferredLanguage?.hasPrefix("es") == true {
-            return "es"
-        }
-        return preferredLanguage?.hasPrefix("de") == true ? "de" : "en"
-    }()
+    @State private var appLanguage = preferredAppLanguageCode()
     @State private var showRestartAlert = false
 
     var body: some View {
@@ -47,6 +32,7 @@ struct GeneralSettingsView: View {
                     Text(String(localized: "日本語")).tag("ja")
                     Text(String(localized: "简体中文")).tag("zh-Hans")
                     Text(String(localized: "Español")).tag("es")
+                    Text(verbatim: "Русский").tag("ru")
                 }
                 .onChange(of: appLanguage) {
                     UserDefaults.standard.set(appLanguage, forKey: UserDefaultsKeys.preferredAppLanguage)

@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Preparing model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель подготавливается…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell wird vorbereitet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el modelo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルを準備中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备模型…"
+          }
+        }
+      }
+    },
+    "Downloading model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель скачивается…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell wird heruntergeladen…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando el modelo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルをダウンロード中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载模型…"
+          }
+        }
+      }
+    },
     "Cancel loading %@": {
       "localizations": {
         "de": {
@@ -19,6 +87,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@の読み込みをキャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить загрузку %@"
           }
         },
         "zh-Hans": {
@@ -49,6 +123,12 @@
             "value": "%@のキャッシュされたモデルを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить модель %@ из кэша"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +155,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込んで有効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить %@"
           }
         },
         "zh-Hans": {
@@ -105,6 +191,12 @@
             "value": "%@をダウンロード中"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +223,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "エラー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
           }
         },
         "zh-Hans": {
@@ -161,6 +259,12 @@
             "value": "Hugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +291,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込む"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить %@"
           }
         },
         "zh-Hans": {
@@ -217,6 +327,12 @@
             "value": "読み込み済み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружена"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +359,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込み中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
           }
         },
         "zh-Hans": {
@@ -273,6 +395,12 @@
             "value": "%@を削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +427,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -329,6 +463,12 @@
             "value": "Hugging Faceトークンを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -355,6 +495,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@をそれでも試す"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё равно попробовать %@"
           }
         },
         "zh-Hans": {
@@ -385,6 +531,12 @@
             "value": "%@を無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -411,6 +563,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperaturmodus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим температуры"
           }
         },
         "zh-Hans": {
@@ -441,6 +599,12 @@
             "value": "Kreativ"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Творческий"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -467,6 +631,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benutzerdefiniert"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательский"
           }
         },
         "zh-Hans": {
@@ -497,6 +667,12 @@
             "value": "Generierung"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Генерация"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -523,6 +699,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить"
           }
         },
         "zh-Hans": {
@@ -553,6 +735,12 @@
             "value": "Präzise"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Точный"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -579,6 +767,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anbieterstandard"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у поставщика"
           }
         },
         "zh-Hans": {
@@ -609,6 +803,12 @@
             "value": "Temperatur"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -629,6 +829,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usa la temperatura predeterminada integrada del modelo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использует температуру, заданную в модели по умолчанию."
           }
         },
         "zh-Hans": {
@@ -665,6 +871,12 @@
             "value": "読み込み & 有効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -691,6 +903,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "キャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
           }
         },
         "zh-Hans": {
@@ -721,6 +939,12 @@
             "value": "キャッシュされたモデルを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить модель из кэша"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -747,6 +971,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceからのモデルのダウンロードがタイムアウトしました。再試行してください。このプラグインでHuggingFaceトークンを追加すると、ダウンロードのレート制限が緩和される場合があります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Истекло время скачивания модели с Hugging Face. Повторите попытку. Токен Hugging Face в настройках плагина может повысить лимит скачивания."
           }
         },
         "zh-Hans": {
@@ -777,6 +1007,12 @@
             "value": "%1$@ のダウンロードは %2$@ で停止し、5 分間新しいバイトを受信しませんでした。もう一度お試しください。問題が続く場合は、キャッシュされたモデルを削除して再度ダウンロードしてください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание %1$@ остановилось на отметке %2$@: за пять минут не поступило данных. Повторите попытку. Если ошибка повторится, удалите модель из кэша и скачайте её снова."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -803,6 +1039,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ の準備は 15 分後にタイムアウトしました（最後のダウンロード進捗: %2$@）。ダウンロード済みモデルは保持されています。もう一度読み込んでください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка %1$@ заняла больше 15 минут (последняя отметка скачивания — %2$@). Скачанная модель сохранена. Попробуйте загрузить её ещё раз."
           }
         },
         "zh-Hans": {
@@ -833,6 +1075,12 @@
             "value": "ダウンロードされたモデルキャッシュが不完全か互換性がないようです。キャッシュされたモデルを削除して、もう一度ダウンロードしてください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кэш скачанной модели повреждён или несовместим. Удалите модель из кэша и скачайте её снова."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -859,6 +1107,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "HuggingFace トークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -889,6 +1143,12 @@
             "value": "プロンプトで使用する前に、統合でローカルモデルを読み込んでください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы выполнять запросы, загрузите локальную модель в настройках плагина."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -915,6 +1175,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Silicon上でGemma 4、Qwen3.5、LFM2.5モデルを使うローカルLLM。APIキー不要。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные языковые модели Gemma 4, Qwen3.5 и LFM2.5 для Apple Silicon. Ключ API не требуется."
           }
         },
         "zh-Hans": {
@@ -945,6 +1211,12 @@
             "value": "モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -971,6 +1243,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効なHuggingFaceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -1001,6 +1279,12 @@
             "value": "実験的"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспериментальная функция"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1027,6 +1311,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "実験的です。ご自身の責任で試してみてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспериментальная функция. Включайте на свой страх и риск."
           }
         },
         "zh-Hans": {
@@ -1057,6 +1347,12 @@
             "value": "実験的。Gemma 4よりメモリ使用量は少ないものの、翻訳やテキストの再構成の精度は下がります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспериментальная модель. Занимает меньше памяти, чем Gemma 4, но хуже справляется с переводом и изменением структуры текста."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1083,6 +1379,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "実験的。メモリ使用量は1 GB未満ですが、単純な整形でも誤りがあり、翻訳、書き換え、カスタムプロンプトへの対応はしばしば失敗します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспериментальная модель. Занимает меньше 1 ГБ памяти, но ошибается даже при простой правке и часто не справляется с переводом, переработкой текста и пользовательскими инструкциями."
           }
         },
         "zh-Hans": {
@@ -1113,6 +1415,12 @@
             "value": "実験的。回答前に推論するため、結果が出るまで数秒かかります。LFM Open License：商用利用が無料なのは年間売上1,000万米ドル未満の場合のみです。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспериментальная модель. Рассуждает перед ответом, поэтому результат появляется через несколько секунд. По LFM Open License бесплатное коммерческое использование доступно при годовой выручке менее 10 млн долларов США."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1139,6 +1447,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効なHuggingFaceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face действителен"
           }
         },
         "zh-Hans": {
@@ -1169,6 +1483,12 @@
             "value": "トークンの検証中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1195,6 +1515,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "オプション。ダウンロードレート制限を高めます。huggingface.co/settings/tokensで無料で取得可能です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Повышает лимит скачивания. Бесплатный токен можно создать на huggingface.co/settings/tokens"
           }
         },
         "zh-Hans": {
@@ -1225,6 +1551,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1251,6 +1583,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -1281,6 +1619,12 @@
             "value": "それでも試す"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё равно попробовать"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1307,6 +1651,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
           }
         },
         "zh-Hans": {
@@ -1337,6 +1687,12 @@
             "value": "必要時に読み込み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по запросу"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1363,6 +1719,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「モデルを自動でアンロード」が「すぐに」に設定されています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
           }
         },
         "zh-Hans": {
@@ -1393,6 +1755,12 @@
             "value": "このMacにおすすめ"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рекомендуется для этого Mac"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1419,6 +1787,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "このMacのメモリは%lld GBで、このモデルに必要な容量に足りません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac %lld ГБ памяти. Для этой модели требуется больше."
           }
         },
         "zh-Hans": {
@@ -1449,6 +1823,12 @@
             "value": "メモリ%1$lld GBのこのMacには%2$@がおすすめです。小さいモデルは応答が速い一方、指示に従う精度が下がります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объём памяти этого Mac — %lld ГБ. Рекомендуемая модель — %@. Модели меньшего размера отвечают быстрее, но менее точно следуют инструкциям."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1475,6 +1855,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最速。整形や短い文章に向いていますが、インラインコマンドやメモでは精度が下がります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая быстрая модель. Подходит для правки и коротких текстов, хуже справляется со встроенными командами и заметками."
           }
         },
         "zh-Hans": {
@@ -1505,6 +1891,12 @@
             "value": "すべてのワークフローで速度と品質のバランスが取れています。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Баланс скорости и качества для любых сценариев."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1531,6 +1923,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "4-bit版よりやや正確ですが、より多くのメモリが必要で動作も遅くなります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Немного точнее 4-битной версии, но работает медленнее и требует больше памяти."
           }
         },
         "zh-Hans": {

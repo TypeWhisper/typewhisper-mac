@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Ultra-schnelle LLM-Inferenz über die Cerebras-API. Bis zu 3.000 Tokens/Sek. Erfordert API-Key.",
         "es": "Inferencia de LLM ultrarrápida con la API de Cerebras. Hasta 3000 tokens por segundo. Requiere una clave de API.",
-        "ja": "Cerebras APIによる超高速LLM推論です。最大3,000トークン/秒に対応し、APIキーが必要です。"
+        "ja": "Cerebras APIによる超高速LLM推論です。最大3,000トークン/秒に対応し、APIキーが必要です。",
+        "ru": "Быстрая обработка текста языковыми моделями через API Cerebras. Скорость до 3 000 токенов в секунду. Требуется ключ API."
     },
     "category": "llm",
     "iconSystemName": "bolt.fill",

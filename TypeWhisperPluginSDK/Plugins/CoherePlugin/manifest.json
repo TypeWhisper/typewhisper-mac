@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über die Cohere Transcribe API. Beste Genauigkeit für 14 Sprachen. Erfordert API-Key.",
         "es": "Transcripción en la nube con la API de Cohere Transcribe. Precisión de vanguardia en 14 idiomas. Requiere una clave de API.",
-        "ja": "Cohere Transcribe APIによるクラウド文字起こしです。14言語で高精度に対応し、APIキーが必要です。"
+        "ja": "Cohere Transcribe APIによるクラウド文字起こしです。14言語で高精度に対応し、APIキーが必要です。",
+        "ru": "Облачное распознавание речи через API Cohere Transcribe. Высокая точность на 14 языках. Требуется ключ API."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

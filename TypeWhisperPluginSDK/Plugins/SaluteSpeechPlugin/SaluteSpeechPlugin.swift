@@ -3,6 +3,14 @@ import SwiftUI
 import os
 import TypeWhisperPluginSDK
 
+private let saluteSpeechLocalizationBundle: Bundle = {
+#if SWIFT_PACKAGE
+    .module
+#else
+    Bundle(for: SaluteSpeechPlugin.self)
+#endif
+}()
+
 @objc(SaluteSpeechPlugin)
 final class SaluteSpeechPlugin: NSObject, TranscriptionEnginePlugin, PluginAuthRoleStatusProviding, TranscriptPreviewFallbackPolicyProviding, @unchecked Sendable {
     static let pluginId = "com.typewhisper.sber-salutespeech"
@@ -54,7 +62,7 @@ final class SaluteSpeechPlugin: NSObject, TranscriptionEnginePlugin, PluginAuthR
 
     var transcriptionModels: [PluginModelInfo] {
         [
-            PluginModelInfo(id: Self.defaultModelId, displayName: "General"),
+            PluginModelInfo(id: Self.defaultModelId, displayName: String(localized: "General", bundle: saluteSpeechLocalizationBundle)),
         ]
     }
 
@@ -82,7 +90,7 @@ final class SaluteSpeechPlugin: NSObject, TranscriptionEnginePlugin, PluginAuthR
         prompt: String?
     ) async throws -> PluginTranscriptionResult {
         guard !translate else {
-            throw PluginTranscriptionError.apiError("Sber SaluteSpeech does not support translation.")
+            throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech does not support translation.", bundle: saluteSpeechLocalizationBundle))
         }
 
         let snapshot = state.snapshot()
@@ -92,7 +100,7 @@ final class SaluteSpeechPlugin: NSObject, TranscriptionEnginePlugin, PluginAuthR
 
         let pcmData = Self.makePCM16LEData(samples: audio.samples)
         guard !pcmData.isEmpty else {
-            throw PluginTranscriptionError.apiError("Sber SaluteSpeech requires non-empty PCM audio samples.")
+            throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech requires non-empty PCM audio samples.", bundle: saluteSpeechLocalizationBundle))
         }
 
         let token = try await accessToken(
@@ -133,8 +141,8 @@ final class SaluteSpeechPlugin: NSObject, TranscriptionEnginePlugin, PluginAuthR
         guard role == .transcription else { return .available }
         return PluginAuthRoleStatus.legacyFallback(
             isConfigured: isConfigured,
-            unavailableReason: "Sber SaluteSpeech Authorization Key is missing.",
-            requiredCredentialLabel: "Authorization Key"
+            unavailableReason: String(localized: "Sber SaluteSpeech Authorization Key is missing.", bundle: saluteSpeechLocalizationBundle),
+            requiredCredentialLabel: String(localized: "Authorization Key", bundle: saluteSpeechLocalizationBundle)
         )
     }
 
@@ -489,9 +497,9 @@ private enum SaluteSpeechPluginConfigurationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingHost:
-            "Sber SaluteSpeech is not connected to TypeWhisper."
+            String(localized: "Sber SaluteSpeech is not connected to TypeWhisper.", bundle: saluteSpeechLocalizationBundle)
         case .emptyAuthorizationKey:
-            "Sber SaluteSpeech Authorization Key is empty."
+            String(localized: "Sber SaluteSpeech Authorization Key is empty.", bundle: saluteSpeechLocalizationBundle)
         }
     }
 }
@@ -564,7 +572,7 @@ extension SaluteSpeechPlugin {
         scope: String
     ) throws -> URLRequest {
         guard let url = URL(string: tokenEndpoint) else {
-            throw PluginTranscriptionError.apiError("Invalid Sber SaluteSpeech token URL")
+            throw PluginTranscriptionError.apiError(String(localized: "Invalid Sber SaluteSpeech token URL", bundle: saluteSpeechLocalizationBundle))
         }
 
         var components = URLComponents()
@@ -592,7 +600,7 @@ extension SaluteSpeechPlugin {
             URLQueryItem(name: "language", value: language),
         ]
         guard let url = components?.url else {
-            throw PluginTranscriptionError.apiError("Invalid Sber SaluteSpeech recognition URL")
+            throw PluginTranscriptionError.apiError(String(localized: "Invalid Sber SaluteSpeech recognition URL", bundle: saluteSpeechLocalizationBundle))
         }
 
         var request = URLRequest(url: url)
@@ -609,7 +617,7 @@ extension SaluteSpeechPlugin {
         token: String
     ) throws -> URLRequest {
         guard let url = URL(string: "\(restBaseURL)/data:upload") else {
-            throw PluginTranscriptionError.apiError("Invalid Sber SaluteSpeech upload URL")
+            throw PluginTranscriptionError.apiError(String(localized: "Invalid Sber SaluteSpeech upload URL", bundle: saluteSpeechLocalizationBundle))
         }
 
         var request = URLRequest(url: url)
@@ -628,7 +636,7 @@ extension SaluteSpeechPlugin {
         language: String
     ) throws -> URLRequest {
         guard let url = URL(string: "\(restBaseURL)/speech:async_recognize") else {
-            throw PluginTranscriptionError.apiError("Invalid Sber SaluteSpeech async recognition URL")
+            throw PluginTranscriptionError.apiError(String(localized: "Invalid Sber SaluteSpeech async recognition URL", bundle: saluteSpeechLocalizationBundle))
         }
 
         let body = AsyncRecognitionRequest(
@@ -655,7 +663,7 @@ extension SaluteSpeechPlugin {
         var components = URLComponents(string: "\(restBaseURL)/task:get")
         components?.queryItems = [URLQueryItem(name: "id", value: taskId)]
         guard let url = components?.url else {
-            throw PluginTranscriptionError.apiError("Invalid Sber SaluteSpeech task status URL")
+            throw PluginTranscriptionError.apiError(String(localized: "Invalid Sber SaluteSpeech task status URL", bundle: saluteSpeechLocalizationBundle))
         }
 
         var request = URLRequest(url: url)
@@ -669,7 +677,7 @@ extension SaluteSpeechPlugin {
         var components = URLComponents(string: "\(restBaseURL)/data:download")
         components?.queryItems = [URLQueryItem(name: "response_file_id", value: responseFileId)]
         guard let url = components?.url else {
-            throw PluginTranscriptionError.apiError("Invalid Sber SaluteSpeech result download URL")
+            throw PluginTranscriptionError.apiError(String(localized: "Invalid Sber SaluteSpeech result download URL", bundle: saluteSpeechLocalizationBundle))
         }
 
         var request = URLRequest(url: url)
@@ -686,7 +694,7 @@ extension SaluteSpeechPlugin {
         mapBadRequestToInvalidKey: Bool = false
     ) throws {
         guard let httpResponse = response as? HTTPURLResponse else {
-            throw PluginTranscriptionError.networkError("Invalid response")
+            throw PluginTranscriptionError.networkError(String(localized: "Invalid response", bundle: saluteSpeechLocalizationBundle))
         }
 
         if successStatusCodes.contains(httpResponse.statusCode),
@@ -695,7 +703,7 @@ extension SaluteSpeechPlugin {
                response: httpResponse
            ) {
             throw PluginTranscriptionError.apiError(
-                "Failed to parse Sber SaluteSpeech response: \(htmlPageSummary)"
+                String(localized: "Failed to parse Sber SaluteSpeech response: \(htmlPageSummary)", bundle: saluteSpeechLocalizationBundle)
             )
         }
 
@@ -712,7 +720,7 @@ extension SaluteSpeechPlugin {
             throw PluginTranscriptionError.rateLimited
         default:
             throw PluginTranscriptionError.apiError(
-                "Sber SaluteSpeech HTTP \(httpResponse.statusCode): \(responseBodyMessage(data: data, response: httpResponse))"
+                String(localized: "Sber SaluteSpeech HTTP \(httpResponse.statusCode): \(responseBodyMessage(data: data, response: httpResponse))", bundle: saluteSpeechLocalizationBundle)
             )
         }
     }
@@ -738,31 +746,31 @@ extension SaluteSpeechPlugin {
             return try JSONDecoder().decode(TokenResponse.self, from: data)
         } catch {
             throw PluginTranscriptionError.apiError(
-                "Failed to parse Sber SaluteSpeech token response: \(error.localizedDescription)"
+                String(localized: "Failed to parse Sber SaluteSpeech token response: \(error.localizedDescription)", bundle: saluteSpeechLocalizationBundle)
             )
         }
     }
 
     static func parseRequestFileId(_ data: Data) throws -> String {
-        let object = try jsonObject(from: data, context: "upload response")
+        let object = try jsonObject(from: data, context: String(localized: "upload response", bundle: saluteSpeechLocalizationBundle))
         guard let id = firstStringValue(in: object, keys: ["request_file_id"]) else {
-            throw PluginTranscriptionError.apiError("Sber SaluteSpeech upload response did not include request_file_id")
+            throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech upload response did not include request_file_id", bundle: saluteSpeechLocalizationBundle))
         }
         return id
     }
 
     static func parseTaskId(_ data: Data) throws -> String {
-        let object = try jsonObject(from: data, context: "async recognition response")
+        let object = try jsonObject(from: data, context: String(localized: "async recognition response", bundle: saluteSpeechLocalizationBundle))
         guard let id = firstStringValue(in: object, keys: ["id"]) else {
-            throw PluginTranscriptionError.apiError("Sber SaluteSpeech async recognition response did not include task id")
+            throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech async recognition response did not include task id", bundle: saluteSpeechLocalizationBundle))
         }
         return id
     }
 
     static func parseTaskStatus(_ data: Data) throws -> AsyncTaskStatus {
-        let object = try jsonObject(from: data, context: "task status response")
+        let object = try jsonObject(from: data, context: String(localized: "task status response", bundle: saluteSpeechLocalizationBundle))
         guard let status = firstStringValue(in: object, keys: ["status"]) else {
-            throw PluginTranscriptionError.apiError("Sber SaluteSpeech task status response did not include status")
+            throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech task status response did not include status", bundle: saluteSpeechLocalizationBundle))
         }
 
         return AsyncTaskStatus(
@@ -793,7 +801,7 @@ extension SaluteSpeechPlugin {
             return PluginTranscriptionResult(text: body)
         }
 
-        throw PluginTranscriptionError.apiError("Sber SaluteSpeech response did not include transcription text")
+        throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech response did not include transcription text", bundle: saluteSpeechLocalizationBundle))
     }
 
     static func collectTranscriptionTexts(from value: Any, allowBareString: Bool = false) -> [String] {
@@ -842,7 +850,7 @@ extension SaluteSpeechPlugin {
             return try JSONSerialization.jsonObject(with: data)
         } catch {
             throw PluginTranscriptionError.apiError(
-                "Failed to parse Sber SaluteSpeech \(context): \(error.localizedDescription)"
+                String(localized: "Failed to parse Sber SaluteSpeech \(context): \(error.localizedDescription)", bundle: saluteSpeechLocalizationBundle)
             )
         }
     }
@@ -1052,7 +1060,7 @@ private extension SaluteSpeechPlugin {
             if status.isFinished {
                 guard let responseFileId = status.responseFileId else {
                     throw PluginTranscriptionError.apiError(
-                        "Sber SaluteSpeech task finished without response_file_id."
+                        String(localized: "Sber SaluteSpeech task finished without response_file_id.", bundle: saluteSpeechLocalizationBundle)
                     )
                 }
                 return responseFileId
@@ -1060,14 +1068,14 @@ private extension SaluteSpeechPlugin {
 
             if status.isFailed {
                 throw PluginTranscriptionError.apiError(
-                    status.errorMessage ?? "Sber SaluteSpeech async recognition failed with status \(status.status)."
+                    status.errorMessage ?? String(localized: "Sber SaluteSpeech async recognition failed with status \(status.status).", bundle: saluteSpeechLocalizationBundle)
                 )
             }
 
             try await Task.sleep(nanoseconds: 1_000_000_000)
         }
 
-        throw PluginTranscriptionError.apiError("Sber SaluteSpeech async recognition timed out.")
+        throw PluginTranscriptionError.apiError(String(localized: "Sber SaluteSpeech async recognition timed out.", bundle: saluteSpeechLocalizationBundle))
     }
 }
 
@@ -1088,24 +1096,22 @@ private struct SaluteSpeechSettingsView: View {
     @State private var showBalanceDatePicker = false
     @State private var usageErrorMessage: String?
 
-    private var authorizationKeyTitle: String { String(localized: "Authorization Key") }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Authorization Key")
+                Text(String(localized: "Authorization Key", bundle: saluteSpeechLocalizationBundle))
                     .font(.headline)
 
                 HStack(spacing: 8) {
                     if showAuthorizationKey {
-                        TextField("Base64 ClientID:ClientSecret", text: $authorizationKeyInput)
+                        TextField(String(localized: "Base64 ClientID:ClientSecret", bundle: saluteSpeechLocalizationBundle), text: $authorizationKeyInput)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.body, design: .monospaced))
-                            .accessibilityLabel(Text("Authorization Key"))
+                            .accessibilityLabel(Text(String(localized: "Authorization Key", bundle: saluteSpeechLocalizationBundle)))
                     } else {
-                        SecureField("Base64 ClientID:ClientSecret", text: $authorizationKeyInput)
+                        SecureField(String(localized: "Base64 ClientID:ClientSecret", bundle: saluteSpeechLocalizationBundle), text: $authorizationKeyInput)
                             .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel(Text("Authorization Key"))
+                            .accessibilityLabel(Text(String(localized: "Authorization Key", bundle: saluteSpeechLocalizationBundle)))
                     }
 
                     Button {
@@ -1114,31 +1120,31 @@ private struct SaluteSpeechSettingsView: View {
                         Image(systemName: showAuthorizationKey ? "eye.slash" : "eye")
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(showAuthorizationKey ? Text("Hide \(authorizationKeyTitle)") : Text("Show \(authorizationKeyTitle)"))
+                    .accessibilityLabel(showAuthorizationKey ? Text(String(localized: "Hide Authorization Key", bundle: saluteSpeechLocalizationBundle)) : Text(String(localized: "Show Authorization Key", bundle: saluteSpeechLocalizationBundle)))
 
                     if plugin.isConfigured {
-                        Button("Remove") {
+                        Button(String(localized: "Remove", bundle: saluteSpeechLocalizationBundle)) {
                             removeAuthorizationKey()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .foregroundStyle(.red)
-                        .accessibilityLabel(Text("Remove \(authorizationKeyTitle)"))
+                        .accessibilityLabel(Text(String(localized: "Remove Authorization Key", bundle: saluteSpeechLocalizationBundle)))
                     } else {
-                        Button("Save") {
+                        Button(String(localized: "Save", bundle: saluteSpeechLocalizationBundle)) {
                             saveAuthorizationKey()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .disabled(authorizationKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityLabel(Text("Save \(authorizationKeyTitle)"))
+                        .accessibilityLabel(Text(String(localized: "Save Authorization Key", bundle: saluteSpeechLocalizationBundle)))
                     }
                 }
 
                 if isValidating {
                     HStack(spacing: 4) {
                         ProgressView().controlSize(.small)
-                        Text("Validating...")
+                        Text(String(localized: "Validating...", bundle: saluteSpeechLocalizationBundle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1146,7 +1152,7 @@ private struct SaluteSpeechSettingsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.red)
-                            .accessibilityLabel(Text("Error"))
+                            .accessibilityLabel(Text(String(localized: "Error", bundle: saluteSpeechLocalizationBundle)))
                         Text(settingsErrorMessage)
                             .font(.caption)
                             .foregroundStyle(.red)
@@ -1164,12 +1170,12 @@ private struct SaluteSpeechSettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("OAuth Scope")
+                Text(String(localized: "OAuth Scope", bundle: saluteSpeechLocalizationBundle))
                     .font(.headline)
 
-                Picker("OAuth Scope", selection: $selectedScope) {
-                    Text("Personal").tag(SaluteSpeechPlugin.personalScope)
-                    Text("Corporate").tag(SaluteSpeechPlugin.corporateScope)
+                Picker(String(localized: "OAuth Scope", bundle: saluteSpeechLocalizationBundle), selection: $selectedScope) {
+                    Text(String(localized: "Personal", bundle: saluteSpeechLocalizationBundle)).tag(SaluteSpeechPlugin.personalScope)
+                    Text(String(localized: "Corporate", bundle: saluteSpeechLocalizationBundle)).tag(SaluteSpeechPlugin.corporateScope)
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: selectedScope) {
@@ -1183,12 +1189,12 @@ private struct SaluteSpeechSettingsView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Model")
+                    Text(String(localized: "Model", bundle: saluteSpeechLocalizationBundle))
                         .font(.headline)
 
-                    Picker("Model", selection: $selectedModel) {
+                    Picker(String(localized: "Model", bundle: saluteSpeechLocalizationBundle), selection: $selectedModel) {
                         ForEach(plugin.transcriptionModels, id: \.id) { model in
-                            Text(String(localized: String.LocalizationValue(model.displayName))).tag(model.id)
+                            Text(model.displayName).tag(model.id)
                         }
                     }
                     .labelsHidden()
@@ -1202,7 +1208,7 @@ private struct SaluteSpeechSettingsView: View {
                 usageSection
             }
 
-            Text("Authorization Key is stored securely in the Keychain. If validation fails with a certificate error, install the SaluteSpeech certificate trusted by macOS.")
+            Text(String(localized: "Authorization Key is stored securely in the Keychain. If validation fails with a certificate error, install the SaluteSpeech certificate trusted by macOS.", bundle: saluteSpeechLocalizationBundle))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -1220,7 +1226,7 @@ private struct SaluteSpeechSettingsView: View {
     private var usageSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("Recognition Usage")
+                Text(String(localized: "Recognition Usage", bundle: saluteSpeechLocalizationBundle))
                     .font(.headline)
 
                 Spacer()
@@ -1231,7 +1237,7 @@ private struct SaluteSpeechSettingsView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
-                .help("Refresh")
+                .help(Text(String(localized: "Refresh", bundle: saluteSpeechLocalizationBundle)))
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -1276,14 +1282,14 @@ private struct SaluteSpeechSettingsView: View {
             usageCorrectionControls
 
             HStack(spacing: 8) {
-                Button("Reset tracked usage") {
+                Button(String(localized: "Reset tracked usage", bundle: saluteSpeechLocalizationBundle)) {
                     resetRecognitionUsage()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .foregroundStyle(.red)
 
-                Text("Local estimate. Update it from SaluteSpeech Studio.")
+                Text(String(localized: "Local estimate. Update it from SaluteSpeech Studio.", bundle: saluteSpeechLocalizationBundle))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1292,7 +1298,7 @@ private struct SaluteSpeechSettingsView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.red)
-                        .accessibilityLabel(Text("Error"))
+                        .accessibilityLabel(Text(String(localized: "Error", bundle: saluteSpeechLocalizationBundle)))
                     Text(usageErrorMessage)
                         .font(.caption)
                         .foregroundStyle(.red)
@@ -1304,21 +1310,21 @@ private struct SaluteSpeechSettingsView: View {
     private var usageCorrectionControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Studio remaining")
+                Text(String(localized: "Studio remaining", bundle: saluteSpeechLocalizationBundle))
                     .foregroundStyle(.secondary)
                     .frame(width: 126, alignment: .leading)
 
-                TextField("Minutes", text: $balanceRemainingInput)
+                TextField(String(localized: "Minutes", bundle: saluteSpeechLocalizationBundle), text: $balanceRemainingInput)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 120)
-                    .accessibilityLabel(Text("Studio remaining"))
+                    .accessibilityLabel(Text(String(localized: "Studio remaining", bundle: saluteSpeechLocalizationBundle)))
 
-                Text("min")
+                Text(String(localized: "min", bundle: saluteSpeechLocalizationBundle))
                     .foregroundStyle(.secondary)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Toggle("Valid until", isOn: $hasBalanceValidUntil)
+                Toggle(String(localized: "Valid until", bundle: saluteSpeechLocalizationBundle), isOn: $hasBalanceValidUntil)
                     .toggleStyle(.checkbox)
                     .frame(width: 126, alignment: .leading)
 
@@ -1341,7 +1347,7 @@ private struct SaluteSpeechSettingsView: View {
                         .datePickerStyle(.graphical)
                         .labelsHidden()
 
-                        Button("Done") {
+                        Button(String(localized: "Done", bundle: saluteSpeechLocalizationBundle)) {
                             showBalanceDatePicker = false
                         }
                         .keyboardShortcut(.defaultAction)
@@ -1351,7 +1357,7 @@ private struct SaluteSpeechSettingsView: View {
             }
 
             HStack(spacing: 8) {
-                Button("Save balance") {
+                Button(String(localized: "Save balance", bundle: saluteSpeechLocalizationBundle)) {
                     saveUsageBalanceCorrection()
                 }
                 .buttonStyle(.borderedProminent)
@@ -1359,7 +1365,7 @@ private struct SaluteSpeechSettingsView: View {
                 .disabled(balanceRemainingInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 if usageSnapshot.balanceRemainingSeconds != nil {
-                    Button("Clear balance") {
+                    Button(String(localized: "Clear balance", bundle: saluteSpeechLocalizationBundle)) {
                         clearUsageBalanceCorrection()
                     }
                     .buttonStyle(.bordered)
@@ -1369,9 +1375,9 @@ private struct SaluteSpeechSettingsView: View {
         }
     }
 
-    private func usageMetricRow(title: String, value: String) -> some View {
+    private func usageMetricRow(title: String.LocalizationValue, value: String) -> some View {
         HStack {
-            Text(String(localized: String.LocalizationValue(title)))
+            Text(String(localized: title, bundle: saluteSpeechLocalizationBundle))
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
@@ -1421,13 +1427,13 @@ private struct SaluteSpeechSettingsView: View {
     ) -> (systemName: String, message: String, color: Color) {
         switch result {
         case .valid:
-            return ("checkmark.circle.fill", "Valid Authorization Key", .green)
+            return ("checkmark.circle.fill", String(localized: "Valid Authorization Key", bundle: saluteSpeechLocalizationBundle), .green)
         case .invalidKey:
-            return ("xmark.circle.fill", "Invalid Authorization Key", .red)
+            return ("xmark.circle.fill", String(localized: "Invalid Authorization Key", bundle: saluteSpeechLocalizationBundle), .red)
         case .transientError:
             return (
                 "exclamationmark.triangle.fill",
-                "Could not validate Authorization Key. Check the key, scope, certificate, and network connection.",
+                String(localized: "Could not validate Authorization Key. Check the key, scope, certificate, and network connection.", bundle: saluteSpeechLocalizationBundle),
                 .orange
             )
         }
@@ -1452,7 +1458,7 @@ private struct SaluteSpeechSettingsView: View {
         usageErrorMessage = nil
         let remainingText = balanceRemainingInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let remainingMinutes = Self.parseMinutes(remainingText) else {
-            usageErrorMessage = "Enter remaining minutes as a number."
+            usageErrorMessage = String(localized: "Enter remaining minutes as a number.", bundle: saluteSpeechLocalizationBundle)
             return
         }
 
@@ -1517,7 +1523,7 @@ private struct SaluteSpeechSettingsView: View {
     }
 
     private static func formatMinutes(seconds: TimeInterval) -> String {
-        "\(formatEditableMinutes(seconds: seconds)) min"
+        String(localized: "\(formatEditableMinutes(seconds: seconds)) min", bundle: saluteSpeechLocalizationBundle)
     }
 }
 

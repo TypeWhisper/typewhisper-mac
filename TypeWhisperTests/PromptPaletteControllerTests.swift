@@ -29,7 +29,9 @@ final class PromptPaletteControllerTests: XCTestCase {
                 "2 recent transcriptions",
                 de: "2 letzte Transkriptionen",
                 ja: "最近の文字起こし2件",
-                zh: "2 条最近转录"
+                zh: "2 条最近转录",
+                es: "2 transcripciones recientes",
+                ru: "Недавние расшифровки: 2"
             )
         )
     }
@@ -279,7 +281,8 @@ final class PromptPaletteControllerTests: XCTestCase {
         spy.pressEscape(inShow: 1)
 
         XCTAssertEqual(spy.shows.count, 3)
-        XCTAssertEqual(spy.shows[2].items.map(\.title), ["Summarize", "Recent Transcriptions"])
+        let groupTitle = localizedAppText("Recent Transcriptions", de: "Letzte Transkriptionen")
+        XCTAssertEqual(spy.shows[2].items.map(\.title), ["Summarize", groupTitle])
     }
 
     func testEscapeOnTopLevelKeepsDefaultDismissBehavior() {

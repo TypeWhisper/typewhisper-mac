@@ -21,6 +21,12 @@
             "value": "ショートカットを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить сочетание клавиш"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hintergrunddeckkraft"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Непрозрачность фона"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "Höhe"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высота"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bei niedrigeren Werten bleibt mehr von der App hinter dem Transkript sichtbar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При меньших значениях через окно расшифровки лучше видно содержимое под ним."
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "Breite"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ширина"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fenstergröße"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер окна"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "録音時に自動で開く"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывать при начале записи"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "新しいテキスト"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый текст"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "フォントサイズ"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер шрифта"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "キーボードショートカットを押してください..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите сочетание клавиш…"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "録音"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначить сочетание клавиш"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "キーボードショートカットでテキストウィンドウを表示または非表示にします。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывает или скрывает окно расшифровки по сочетанию клавиш."
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "録音開始時にテキストウィンドウを自動で表示します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически открывает окно расшифровки при начале записи."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -385,10 +463,38 @@
             "value": "キーボードショートカット"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сочетание клавиш для показа и скрытия"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "切换快捷键"
+          }
+        }
+      }
+    },
+    "%lldpt": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld пт"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 磅"
           }
         }
       }

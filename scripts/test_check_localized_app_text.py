@@ -5,7 +5,7 @@ from pathlib import Path
 
 from check_localized_app_text import (
     SwiftParseError,
-    catalog_spanish_keys,
+    catalog_keys,
     check_calls,
     find_calls,
     parse_string_literal,
@@ -75,11 +75,11 @@ class FindCallsTests(unittest.TestCase):
 
 class CheckCallsTests(unittest.TestCase):
     def setUp(self):
-        self.spanish_keys = catalog_spanish_keys({"strings": {
+        self.spanish_keys = catalog_keys({"strings": {
             "Save": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Guardar"}}}},
             "Open": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": ""}}}},
             "%lld words": {"localizations": {"es": {"variations": {"plural": {}}}}},
-        }})
+        }}, "es")
 
     def test_reads_spanish_keys_from_the_catalog(self):
         self.assertEqual(self.spanish_keys, {"Save", "%lld words"})
@@ -89,7 +89,7 @@ class CheckCallsTests(unittest.TestCase):
             'localizedAppText("Save", de: "Sichern")\n'
             'localizedAppText("Open", de: "Öffnen")\n'
             'localizedAppText("Close", de: "Schließen", es: "Cerrar")\n'
-        ), self.spanish_keys)
+        ), self.spanish_keys, "es")
         self.assertEqual(len(problems), 1)
         self.assertIn("'Open'", problems[0])
 
@@ -98,7 +98,7 @@ class CheckCallsTests(unittest.TestCase):
             'localizedAppText("Hi \\(name)", de: "Hallo \\(name)")\n'
             'localizedAppText("Hi \\(name)", de: "Hallo \\(name)", es: "Hola \\(otherName)")\n'
             'localizedAppText("Hi \\(name)", de: "Hallo \\(name)", es: "Hola \\( name )")\n'
-        ), self.spanish_keys)
+        ), self.spanish_keys, "es")
         self.assertEqual(len(problems), 2)
         self.assertIn("Example.swift:1", problems[0])
         self.assertIn("needs an inline `es:`", problems[0])
@@ -109,8 +109,16 @@ class CheckCallsTests(unittest.TestCase):
             'localizedAppText("Save", de: "Sichern", es: spanishSave)\n'
             'localizedAppText("Save", de: "Sichern", es: "")\n'
             'localizedAppText(title, de: "Titel")\n'
-        ), self.spanish_keys)
+        ), self.spanish_keys, "es")
         self.assertEqual(len(problems), 3)
+
+    def test_russian_interpolation_requires_its_own_translation(self):
+        problems = check_calls(calls(
+            'localizedAppText("Model: \\(model)", de: "Modell: \\(model)", es: "Modelo: \\(model)")\n'
+            'localizedAppText("Model: \\(model)", de: "Modell: \\(model)", ru: "Модель: \\(model)")\n'
+        ), set(), "ru")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("needs an inline `ru:`", problems[0])
 
 
 if __name__ == "__main__":

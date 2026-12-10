@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Transkriptionen als Markdown-Notizen in deinem Obsidian-Vault speichern. Unterstützt Vorlagen, YAML-Frontmatter, Auto-Export und Live-Sync.",
         "es": "Guarda las transcripciones en tu bóveda de Obsidian como notas Markdown. Admite plantillas, frontmatter YAML, exportación automática y sincronización en vivo.",
-        "ja": "文字起こしをMarkdownノートとしてObsidian Vaultに保存します。テンプレート、YAMLフロントマター、自動エクスポート、ライブ同期に対応します。"
+        "ja": "文字起こしをMarkdownノートとしてObsidian Vaultに保存します。テンプレート、YAMLフロントマター、自動エクスポート、ライブ同期に対応します。",
+        "ru": "Сохраняйте расшифровки как заметки Markdown в хранилище Obsidian. Поддерживаются шаблоны, метаданные YAML в начале файла, автоматический экспорт и синхронизация в реальном времени."
     },
     "category": "action",
     "iconSystemName": "doc.text",

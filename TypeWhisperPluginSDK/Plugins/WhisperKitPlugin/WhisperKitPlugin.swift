@@ -1326,7 +1326,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             return nil
         case .downloading:
             return PluginSettingsActivity(
-                message: "Downloading model",
+                message: String(localized: "Downloading model", bundle: Bundle(for: Self.self)),
                 progress: downloadProgress
             )
         case .loading(let phase):
@@ -1334,13 +1334,13 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             let message: String
             switch phase {
             case "compiling", "prewarming":
-                message = "Optimizing model"
+                message = String(localized: "Optimizing model", bundle: Bundle(for: Self.self))
             case "slow":
-                message = "Model optimization is taking longer than expected"
+                message = String(localized: "Model optimization is taking longer than expected", bundle: Bundle(for: Self.self))
             case "loading":
-                message = "Loading model"
+                message = String(localized: "Loading model", bundle: Bundle(for: Self.self))
             default:
-                message = "Preparing model"
+                message = String(localized: "Preparing model", bundle: Bundle(for: Self.self))
             }
             return PluginSettingsActivity(message: message)
         case .error(let message):
@@ -1375,50 +1375,50 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         WhisperModelDef(
             id: "openai_whisper-tiny",
             displayName: "Tiny",
-            sizeDescription: "~77 MB",
-            ramRequirement: "4 GB+"
+            sizeDescription: String(localized: "~77 MB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "4 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "openai_whisper-base",
             displayName: "Base",
-            sizeDescription: "~147 MB",
-            ramRequirement: "4 GB+"
+            sizeDescription: String(localized: "~147 MB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "4 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "openai_whisper-small",
             displayName: "Small",
-            sizeDescription: "~486 MB",
-            ramRequirement: "8 GB+"
+            sizeDescription: String(localized: "~486 MB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "openai_whisper-medium",
             displayName: "Medium",
-            sizeDescription: "~1.5 GB",
-            ramRequirement: "8 GB+"
+            sizeDescription: String(localized: "~1.5 GB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "openai_whisper-large-v3",
             displayName: "Large v3",
-            sizeDescription: "~3.1 GB",
-            ramRequirement: "16 GB+"
+            sizeDescription: String(localized: "~3.1 GB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "openai_whisper-large-v3_turbo",
             displayName: "Large v3 Turbo",
-            sizeDescription: "~3.2 GB",
-            ramRequirement: "8 GB+"
+            sizeDescription: String(localized: "~3.2 GB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "distil-whisper_distil-large-v3_turbo",
             displayName: "Distil Large v3 Turbo",
-            sizeDescription: "~1.5 GB",
-            ramRequirement: "8 GB+"
+            sizeDescription: String(localized: "~1.5 GB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         WhisperModelDef(
             id: "distil-whisper_distil-large-v3",
             displayName: "Distil Large v3",
-            sizeDescription: "~1.5 GB",
-            ramRequirement: "8 GB+"
+            sizeDescription: String(localized: "~1.5 GB", bundle: Bundle(for: WhisperKitPlugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: WhisperKitPlugin.self))
         ),
         ]
         #if APPSTORE
@@ -1753,7 +1753,7 @@ private struct WhisperKitSettingsView: View {
                             .foregroundStyle(.blue)
                     }
                 }
-                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)")
+                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

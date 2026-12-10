@@ -14,7 +14,7 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
     private static let liveSyncEntryLimit = 500
     private static let recorderNoteLimit = 500
 
-    var actionName: String { "Save to Obsidian" }
+    var actionName: String { String(localized: "Save to Obsidian", bundle: pluginModuleBundle) }
     var actionId: String { "obsidian-save-note" }
     var actionIcon: String { "doc.text" }
 
@@ -477,7 +477,11 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     private func writeNote(context: NoteContext) throws -> WrittenNote {
         guard !_vaultPath.isEmpty else {
-            throw NSError(domain: "ObsidianPlugin", code: 1, userInfo: [NSLocalizedDescriptionKey: "No vault configured"])
+            throw NSError(
+                domain: "ObsidianPlugin",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "No vault configured", bundle: pluginModuleBundle)]
+            )
         }
 
         let fm = FileManager.default
@@ -704,7 +708,10 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     func execute(input: String, context: ActionContext) async throws -> ActionResult {
         guard isConfigured else {
-            return ActionResult(success: false, message: "No Obsidian vault configured")
+            return ActionResult(
+                success: false,
+                message: String(localized: "No Obsidian vault configured", bundle: pluginModuleBundle)
+            )
         }
 
         do {
@@ -977,7 +984,11 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     private func noteFolderPath() throws -> String {
         guard !_vaultPath.isEmpty else {
-            throw NSError(domain: "ObsidianPlugin", code: 1, userInfo: [NSLocalizedDescriptionKey: "No vault configured"])
+            throw NSError(
+                domain: "ObsidianPlugin",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "No vault configured", bundle: pluginModuleBundle)]
+            )
         }
         let subfolder = _subfolder.trimmingCharacters(in: .whitespacesAndNewlines)
         let folderPath = subfolder.isEmpty ? _vaultPath : (_vaultPath as NSString).appendingPathComponent(subfolder)

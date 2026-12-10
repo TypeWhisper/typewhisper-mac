@@ -225,13 +225,19 @@ struct AppStorePremiumStoreView: View {
                     store.beginOfferCodeRedemption()
                     redeemingOfferCode = true
                 } label: {
-                    Label(localizedAppText("Redeem Code", de: "Code einlösen", es: "Canjear código"), systemImage: "giftcard")
+                    Label(localizedAppText(
+                        "Redeem Code",
+                        de: "Code einlösen",
+                        es: "Canjear código",
+                        ru: "Активировать код"
+                    ), systemImage: "giftcard")
                 }
                 .disabled(store.isWorking)
                 .accessibilityHint(localizedAppText(
                     "Opens the App Store sheet for entering an offer code.",
                     de: "Öffnet das App-Store-Fenster zum Eingeben eines Angebotscodes.",
-                    es: "Abre la ventana del App Store para introducir un código de oferta."
+                    es: "Abre la ventana del App Store para introducir un código de oferta.",
+                    ru: "Открывает окно App Store для ввода промокода."
                 ))
                 .accessibilityIdentifier("premium.store.redeemCode")
             }
@@ -297,7 +303,8 @@ struct AppStorePremiumStoreView: View {
                 return localizedAppText(
                     "Your monthly subscription unlocks all Premium features. Current period until \(date).",
                     de: "Dein Monatsabo schaltet alle Premium-Funktionen frei. Aktueller Zeitraum bis \(date).",
-                    es: "Tu suscripción mensual desbloquea todas las funciones Premium. Periodo actual hasta: \(date)."
+                    es: "Tu suscripción mensual desbloquea todas las funciones Premium. Periodo actual hasta: \(date).",
+                    ru: "Ежемесячная подписка открывает все функции Premium. Текущий период действует до \(date)."
                 )
             }
             return localizedAppText(
@@ -320,13 +327,15 @@ struct AppStorePremiumStoreView: View {
             return localizedAppText(
                 "Try Free for \(trial.durationText)",
                 de: "\(trial.durationText) kostenlos testen",
-                es: "Prueba gratis durante \(trial.durationText)"
+                es: "Prueba gratis durante \(trial.durationText)",
+                ru: "Попробовать бесплатно: \(trial.durationText)"
             )
         }
         return localizedAppText(
             "Subscribe for \(product.displayPrice) per Month",
             de: "Für \(product.displayPrice) pro Monat abonnieren",
-            es: "Suscríbete por \(product.displayPrice) al mes"
+            es: "Suscríbete por \(product.displayPrice) al mes",
+            ru: "Подписаться за \(product.displayPrice) в месяц"
         )
     }
 
@@ -337,13 +346,15 @@ struct AppStorePremiumStoreView: View {
             renewal = localizedAppText(
                 "\(trial.durationText) free, then \(price) per month. Renews automatically until canceled.",
                 de: "\(trial.durationText) kostenlos, danach \(price) pro Monat. Verlängert sich automatisch, bis du kündigst.",
-                es: "\(trial.durationText) gratis y luego \(price) al mes. Se renueva automáticamente hasta que la canceles."
+                es: "\(trial.durationText) gratis y luego \(price) al mes. Se renueva automáticamente hasta que la canceles.",
+                ru: "Бесплатный период — \(trial.durationText), затем \(price) в месяц. Подписка продлевается автоматически до отмены."
             )
         } else {
             renewal = localizedAppText(
                 "One month. Renews automatically for \(price) per month until canceled.",
                 de: "Ein Monat. Verlängert sich automatisch für \(price) pro Monat, bis du kündigst.",
-                es: "Un mes. Se renueva automáticamente por \(price) al mes hasta que la canceles."
+                es: "Un mes. Se renueva automáticamente por \(price) al mes hasta que la canceles.",
+                ru: "Один месяц. Подписка продлевается автоматически за \(price) в месяц до отмены."
             )
         }
         let cancellation = localizedAppText(
@@ -357,7 +368,8 @@ struct AppStorePremiumStoreView: View {
         localizedAppText(
             "Buy Lifetime for \(product.displayPrice)",
             de: "Lifetime für \(product.displayPrice) kaufen",
-            es: "Comprar acceso vitalicio por \(product.displayPrice)"
+            es: "Comprar acceso vitalicio por \(product.displayPrice)",
+            ru: "Купить бессрочный доступ за \(product.displayPrice)"
         )
     }
 

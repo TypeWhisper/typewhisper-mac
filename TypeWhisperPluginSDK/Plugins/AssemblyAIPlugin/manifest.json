@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über die AssemblyAI-API mit Echtzeit-WebSocket-Streaming. Erfordert API-Key.",
         "es": "Transcripción en la nube con la API de AssemblyAI y streaming en tiempo real por WebSocket. Requiere una clave de API.",
-        "ja": "AssemblyAI APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。"
+        "ja": "AssemblyAI APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。",
+        "ru": "Облачное распознавание речи через API AssemblyAI с потоковой передачей по WebSocket. Требуется ключ API."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

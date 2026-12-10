@@ -139,7 +139,12 @@ enum MicrophoneGainMode: String, CaseIterable, Codable, Identifiable, Sendable {
         case .off:
             localizedAppText("Off", de: "Aus", es: "Desactivado")
         case .automatic:
-            localizedAppText("Automatic (Whisper Mode)", de: "Automatisch (Whisper-Modus)", es: "Automático (modo Whisper)")
+            localizedAppText(
+                "Automatic (Whisper Mode)",
+                de: "Automatisch (Whisper-Modus)",
+                es: "Automático (modo Whisper)",
+                ru: "Авто (режим шёпота)"
+            )
         case .manual:
             localizedAppText("Manual", de: "Manuell", es: "Manual")
         }

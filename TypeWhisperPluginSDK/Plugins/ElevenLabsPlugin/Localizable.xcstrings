@@ -21,6 +21,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを表示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "APIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動（リアルタイム、RESTフォールバック）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически (в реальном времени с переходом на REST)"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "自動モードでは音声入力中にストリーミングし、失敗時はバッチRESTに切り替えます。RESTのみではリアルタイムの同時実行制限を回避し、バッチ料金で課金されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В автоматическом режиме аудио передаётся по мере диктовки. При сбое используется пакетный REST. Режим «Только REST» позволяет избежать лимита одновременных сеансов и оплачивается по тарифу пакетной обработки."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーはキーチェーンに安全に保存されます"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API защищены и хранятся в Связке ключей"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "無効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "RESTのみ（バッチ）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только REST (пакетная обработка)"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字起こしモード"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим расшифровки"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "有効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API действителен"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "音声イベント"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звуковые события"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「音声イベント」と「クリーンな文字起こし」は同時に有効にできます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Опции «Звуковые события» и «Правка расшифровки» можно включить одновременно."
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "自動"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動、または話者の最大人数（1～32）を選択します。REST文字起こしにのみ適用されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите «Автоматически» или задайте максимальное число говорящих (от 1 до 32). Действует только для расшифровки через REST."
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "クリーンな文字起こし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правка расшифровки"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "[笑い声]や[背景音楽]などの非音声イベントを含めます。REST文字起こしにのみ適用されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет пометки о звуках, не относящихся к речи, например [смех] или [фоновая музыка]. Действует только для расшифровки через REST."
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "ElevenLabsのネイティブ非逐語モードを使用して、フィラーワード、言い直し、その他の発話の乱れを除去します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенный режим ElevenLabs удаляет слова-паразиты, оговорки и другие сбои речи."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効な辞書の用語を最大1,000件、キータームとしてElevenLabsに送信します。キータームには20%の追加料金がかかります。キータームが100件を超えると、各リクエストは最低20秒分の音声として課金されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передаёт в ElevenLabs до 1 000 активных терминов из словаря в виде ключевых слов. Это увеличивает стоимость на 20%. Если ключевых слов больше 100, каждый запрос тарифицируется минимум как 20 секунд аудио."
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "有効な辞書の用語を最大10,000件、%@に送信します。合計1,000文字以内で最大100件の用語はキータームとして、残りはキータームライブラリとして送信されます。モデルはライブラリを、一致しそうな語が聞こえたときにだけ参照します。最終テキストは%@から直接得られ、バッチへの再アップロードは行われません。バッチRESTが課金されるのは、ライブセッションが失敗した場合や開始できない場合のみです。キータームには20%の追加料金がかかります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передаёт до 10 000 активных терминов из словаря в %@. До 100 терминов общей длиной до 1 000 символов передаются как ключевые слова, остальные — в библиотеке. Модель обращается к ней, если распознаёт похожее слово. Итоговый текст поступает от %@ без повторной пакетной загрузки записи. Пакетный REST оплачивается только при сбое или если сеанс в реальном времени не удалось запустить. Ключевые слова увеличивают стоимость на 20%."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「RESTのみ（バッチ）」は最大1,000件の用語をキータームライブラリではなくキータームとして送信しますが、ElevenLabsのライブプレビューは表示されません。このモードでは、キータームが100件を超える各リクエストは最低20秒分の音声として課金されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим «Только REST (пакетная обработка)» передаёт до 1 000 терминов отдельным списком ключевых слов без библиотеки. Предпросмотр ElevenLabs в реальном времени недоступен. Если ключевых слов больше 100, ElevenLabs тарифицирует каждый запрос минимум как 20 секунд аудио."
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "キータームを使うと、%@はライブプレビューのみを表示します。停止後にバッチRESTが録音全体をもう一度文字起こしして最終テキストを作成するため、両方が課金され、テキストの表示にも時間がかかります。キータームなしでは、最終テキストは%@から直接得られます。バッチRESTが失敗した場合は、キータームなしのリアルタイムテキストが使われます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При использовании ключевых слов %@ только показывает предпросмотр. После остановки записи итоговый текст формируется повторной расшифровкой через пакетный REST. Оплачиваются оба запроса, а текст появляется позже. Без ключевых слов итоговый текст поступает напрямую от %@. Если пакетный REST недоступен, используется текст из сеанса в реальном времени без ключевых слов."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "話者数"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Число говорящих"
           }
         },
         "zh-Hans": {
@@ -805,6 +973,12 @@
             "value": "文字起こしオプション"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Параметры расшифровки"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -831,6 +1005,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "TypeWhisperの辞書用語を使用"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать термины из словаря TypeWhisper"
           }
         },
         "zh-Hans": {
@@ -861,6 +1041,12 @@
             "value": "臨床音声向けに調整されたモデルで、料金はScribe v2と同じです。バッチのみで、リアルタイムストリーミングには対応しません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизировано для медицинских записей и тарифицируется как Scribe v2. Доступна только пакетная обработка."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -887,6 +1073,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動モードでは、音声入力を%@でストリーミングします。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В автоматическом режиме потоковая диктовка использует %@."
           }
         },
         "zh-Hans": {
@@ -917,6 +1109,12 @@
             "value": "複数言語の混在"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько языков в одной записи"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -943,6 +1141,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文の途中で言語が切り替わる音声入力向けです。自動モードのScribe v3 Liveに適用され、バッチRESTには適用されません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для диктовок, в которых язык меняется внутри предложения. Действует для Scribe v3 Live в автоматическом режиме. Пакетный REST эту опцию не использует."
           }
         },
         "zh-Hans": {

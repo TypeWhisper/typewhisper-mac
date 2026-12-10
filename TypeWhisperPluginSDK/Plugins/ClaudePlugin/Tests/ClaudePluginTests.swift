@@ -1240,8 +1240,10 @@ final class ClaudePluginTests: XCTestCase {
     private static let keyWithoutWorkspaceBody = Data(#"""
     {"type":"error","error":{"type":"invalid_request_error","message":"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace."}}
     """#.utf8)
-    private static let keyWithoutWorkspaceHint =
-        "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default."
+    private static let keyWithoutWorkspaceHint = String(
+        localized: "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.",
+        bundle: .module
+    )
 
     func testKeyWithoutWorkspaceExplainsWhichKeyToCreate() async throws {
         let error = try await Self.processError(outcomes: [

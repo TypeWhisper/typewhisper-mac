@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über Google Cloud Speech-to-Text mit einem Service-Account-JSON-Schlüssel. Zerlegt längere Aufnahmen automatisch in mehrere Recognize-Requests.",
         "es": "Transcripción en la nube con Google Cloud Speech-to-Text usando la clave JSON de una cuenta de servicio. Procesa grabaciones largas dividiendo el audio en varias solicitudes de reconocimiento.",
-        "ja": "サービスアカウントJSONキーを使うGoogle Cloud Speech-to-Textのクラウド文字起こしです。長時間録音は音声を分割して複数の認識リクエストで処理します。"
+        "ja": "サービスアカウントJSONキーを使うGoogle Cloud Speech-to-Textのクラウド文字起こしです。長時間録音は音声を分割して複数の認識リクエストで処理します。",
+        "ru": "Облачное распознавание речи через Google Cloud Speech-to-Text. Требуется ключ сервисного аккаунта в формате JSON. Длинные записи разбиваются на части, которые отправляются отдельными запросами."
     },
     "category": "transcription",
     "capabilities": [
