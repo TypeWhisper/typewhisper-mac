@@ -755,7 +755,10 @@ enum RecorderSpeakerSnapshot {
         defaults: UserDefaults = .standard
     ) -> RecorderTranscriptReadyPayload {
         var payload = payload
-        guard let record, !record.isDeleted, let state = record.speakerTranscriptState else { return payload }
+        guard let record, !record.isDeleted, let state = record.speakerTranscriptState,
+              // A new transcription of a recording keeps its earlier speaker record
+              // (`addRecording`), whose speakers belong to the earlier text.
+              transcribedText(record.rawText) == transcribedText(payload.text) else { return payload }
         payload.speakerState = state.rawValue
         guard let transcript = record.speakerTranscript else { return payload }
         let names = record.speakerNames
@@ -786,5 +789,11 @@ enum RecorderSpeakerSnapshot {
             RecorderSpeakerSegment(start: $0.start, end: $0.end, speaker: $0.speakerID, text: $0.text)
         }
         return payload
+    }
+
+    /// The engine's text as the Recorder saves it and as History stores it, which
+    /// trims it and drops NUL characters respectively.
+    private static func transcribedText(_ text: String) -> String {
+        String(text.unicodeScalars.filter { $0 != "\0" }).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

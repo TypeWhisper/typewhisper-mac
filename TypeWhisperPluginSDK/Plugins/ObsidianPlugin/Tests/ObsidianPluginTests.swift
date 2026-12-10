@@ -52,7 +52,9 @@ final class ObsidianPluginTests: XCTestCase {
 
         XCTAssertEqual(manifest.id, "com.typewhisper.obsidian")
         XCTAssertEqual(manifest.version, "1.4.0")
-        XCTAssertEqual(manifest.minHostVersion, "1.8.1", "Reads RecorderTranscriptReadyPayload fields added in 1.8.1 (#1868)")
+        // Reads RecorderTranscriptReadyPayload fields added in 1.8.1 (#1868); 1.9.0 leaves out the
+        // speakers of an earlier transcription after a new one.
+        XCTAssertEqual(manifest.minHostVersion, "1.9.0")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, "v1")
     }
 
