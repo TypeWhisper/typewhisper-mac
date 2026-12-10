@@ -3,6 +3,20 @@ import Carbon.HIToolbox
 import XCTest
 @testable import TypeWhisper
 
+/// The literal A/C expectations below apply to these standard layouts.
+/// Other layouts (including non-Latin and alternative Latin layouts) can map
+/// the same physical key codes to different characters. Never change the
+/// user's input source just to run these tests.
+func requireStandardACKeyboardLayout() throws {
+    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+          let property = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else {
+        throw XCTSkip("No current keyboard layout available")
+    }
+    let sourceID = unsafeBitCast(property, to: CFString.self) as String
+    let supported = ["com.apple.keylayout.US", "com.apple.keylayout.ABC", "com.apple.keylayout.German"]
+    try XCTSkipUnless(supported.contains(sourceID), "Literal A/C assertions require a standard A/C layout; current layout: \(sourceID)")
+}
+
 /// Headless coverage for the visual shortcut keyboard view model.
 /// All composition rules must mirror the event-driven recorder exactly.
 final class VisualShortcutKeyboardTests: XCTestCase {
@@ -499,9 +513,13 @@ final class VisualShortcutKeyboardTests: XCTestCase {
         }
     }
 
-    func testRealKeyName_resolves() {
-        // Exercises the production label resolver used by default.
-        XCTAssertEqual(HotkeyService.keyName(for: 0x00).count, 1)
+    func testRealKeyName_resolves() throws {
+        // Exercises the production label resolver with an independent literal expectation.
+        try requireStandardACKeyboardLayout()
+        XCTAssertEqual(HotkeyService.keyName(for: 0x00), "A")
+    }
+
+    func testRealKeyName_resolvesSpecialKeys() {
         XCTAssertEqual(HotkeyService.keyName(for: 0x35), "⎋")
         XCTAssertEqual(HotkeyService.keyName(for: 0x3D), String(localized: "Right Option"))
     }

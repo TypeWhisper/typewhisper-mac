@@ -25346,11 +25346,11 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
-    func testMenuShortcutDescriptorSupportsPrintableKeyboardShortcut() {
-        let hotkey = commandShiftCHotkey()
-        let descriptor = HotkeyService.menuShortcutDescriptor(for: hotkey)
+    func testMenuShortcutDescriptorSupportsPrintableKeyboardShortcut() throws {
+        try requireStandardACKeyboardLayout()
+        let descriptor = HotkeyService.menuShortcutDescriptor(for: commandShiftCHotkey())
 
-        XCTAssertEqual(descriptor.map { String($0.keyEquivalent) }, HotkeyService.keyName(for: hotkey.keyCode).lowercased())
+        XCTAssertEqual(descriptor?.keyEquivalent, "c")
         XCTAssertEqual(descriptor?.modifiers, [.command, .shift])
     }
 

@@ -117,7 +117,7 @@ enum WatchFolderExportBuilder {
         case .markdown:
             let content = TranscriptMarkdown.render(
                 result: result,
-                title: String(localized: "Transcription: \(fileName)"),
+                title: "Transcription: \(fileName)",
                 engineName: engineName,
                 date: date,
                 audioPath: audioPath,

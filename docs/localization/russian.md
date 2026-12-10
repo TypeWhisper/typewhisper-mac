@@ -39,7 +39,8 @@ English literal contains interpolation (`scripts/check_localized_app_text.py`).
 - Preserve the meaning and types of format arguments (`%@`, `%lld`, `%1$@`).
   Use positional specifiers when Russian word order requires rearranging arguments;
   preserve Swift interpolation expressions and Markdown/link syntax. Do not translate
-  machine-readable identifiers or protocol values.
+  machine-readable identifiers or protocol values. Keep exported transcript and watch-folder
+  Markdown headings (`Transcription:`) in English for locale-independent output.
 - Use all four Russian plural categories (`one`, `few`, `many`, `other`) for
   pluralized catalog entries. For example: 1 слово, 2 слова, 5 слов, 11 слов,
   21 слово, 22 слова, 25 слов, 1,5 слова. Preserve the format arguments in each
@@ -91,7 +92,7 @@ context rather than applying a literal substitution.
 | live / streaming / real-time | в реальном времени / потоковый / в реальном времени |
 | local / cloud / on-device | локально / в облаке / на устройстве |
 | API key / endpoint / token | ключ API / адрес API / токен |
-| license / Supporter / Premium | лицензия / Supporter / Premium |
+| license / Supporter / Premium | лицензия / Поддержка проекта / Premium |
 | Individual / Team / Enterprise / Lifetime | Индивидуальный / Командный / Корпоративный / Бессрочно |
 | Whisper Mode | режим Whisper (режим шёпота when describing microphone gain) |
 | Keychain | Связка ключей |
