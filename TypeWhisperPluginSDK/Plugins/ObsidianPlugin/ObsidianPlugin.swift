@@ -289,6 +289,9 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         /// the transcript.
         var audioFilePath: String?
         var timestampsFilePath: String?
+        /// The speakers of a Recorder transcript and who said what, from speaker detection.
+        var speakers: [String]?
+        var speakerTranscript: String?
 
         init(input: String, actionContext: ActionContext) {
             timestamp = Date()
@@ -318,8 +321,9 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
             pipelineSteps = []
         }
 
-        init(recording payload: RecorderTranscriptReadyPayload) {
-            timestamp = payload.completedAt
+        init(recording payload: RecorderTranscriptReadyPayload, speakers: RecordingSpeakers?) {
+            // When it was recorded, so a later retranscription keeps the note's date.
+            timestamp = payload.recordedAt ?? payload.completedAt
             rawText = payload.text
             finalText = payload.text
             appName = "Recorder"
@@ -332,6 +336,8 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
             pipelineSteps = []
             audioFilePath = payload.audioFilePath
             timestampsFilePath = ObsidianPlugin.timestampsFilePath(forAudio: payload.audioFilePath)
+            self.speakers = speakers?.names
+            speakerTranscript = speakers?.transcript
         }
 
         init(_ payload: HistorySyncPayload, timestamp: Date) {
@@ -394,9 +400,10 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
             "MODEL": context.modelUsed ?? "",
             "PROCESSING": context.pipelineSteps.joined(separator: ", "),
             "RAW_TRANSCRIPT": context.rawText,
-            "TEXT": context.finalText,
+            "SPEAKERS": (context.speakers ?? []).joined(separator: ", "),
+            "TEXT": context.speakerTranscript ?? context.finalText,
             "TIME": timeFormatter.string(from: context.timestamp),
-            "TRANSCRIPT": context.finalText,
+            "TRANSCRIPT": context.speakerTranscript ?? context.finalText,
             "URL": context.url ?? "",
             "WORDS": String(context.finalText.split(whereSeparator: { $0.isWhitespace }).count),
         ]
@@ -436,6 +443,7 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
             lines.append("duration: \(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), duration))")
         }
         lines.append("words: \(context.finalText.split(whereSeparator: { $0.isWhitespace }).count)")
+        lines += speakerFrontmatterLines(context.speakers ?? [])
         if !context.pipelineSteps.isEmpty {
             lines.append("processing:")
             for step in context.pipelineSteps {
@@ -922,28 +930,99 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         }
     }
 
+    /// With finished speaker detection, the note shows who said what instead of the
+    /// plain transcript.
     private func recordingNoteContent(_ payload: RecorderTranscriptReadyPayload) -> String {
-        if let markdownPath = payload.markdownFilePath,
-           let markdown = try? String(contentsOfFile: markdownPath, encoding: .utf8),
-           !markdown.isEmpty {
-            guard _frontmatterEnabled else { return markdownBody(of: markdown) }
+        let speakers = RecordingSpeakers(payload)
+        if let markdown = calendarRecordingMarkdown(payload) {
+            let document = speakers.map { replacingTranscript(of: markdown, with: $0.transcript) } ?? markdown
+            guard _frontmatterEnabled else { return markdownBody(of: document) }
             let recordingLines = recordingFrontmatterLines(
                 audioFilePath: payload.audioFilePath,
                 timestampsFilePath: Self.timestampsFilePath(forAudio: payload.audioFilePath)
-            )
-            return addingFrontmatterLines(recordingLines, to: markdown)
+            ) + speakerFrontmatterLines(speakers?.names ?? [])
+            return addingFrontmatterLines(recordingLines, to: document)
         }
-        let context = NoteContext(recording: payload)
-        var content = ""
-        if _frontmatterEnabled {
-            content += buildFrontmatter(context: context)
-            content += "\n\n"
+        return renderNote(context: NoteContext(recording: payload, speakers: speakers))
+    }
+
+    /// The Markdown the Recorder wrote for a calendar recording, or the same from the
+    /// event's calendar data when the file cannot be read; nil for other recordings.
+    private func calendarRecordingMarkdown(_ payload: RecorderTranscriptReadyPayload) -> String? {
+        if let markdownPath = payload.markdownFilePath,
+           let markdown = try? String(contentsOfFile: markdownPath, encoding: .utf8),
+           !markdown.isEmpty {
+            return markdown
         }
-        let template = _noteTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "{{TRANSCRIPT}}"
-            : _noteTemplate
-        content += resolveTemplate(template, context: context)
-        return content
+        return payload.calendarEvent.map { calendarMarkdown($0, text: payload.text) }
+    }
+
+    /// The layout of the Recorder's Markdown for a calendar recording: the meeting in the
+    /// frontmatter, its title as the heading, the transcript below.
+    private func calendarMarkdown(
+        _ event: RecorderCalendarEvent,
+        text: String,
+        timeZone: TimeZone = .current
+    ) -> String {
+        func formatter(_ format: String) -> DateFormatter {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.timeZone = timeZone
+            formatter.dateFormat = format
+            return formatter
+        }
+        func participant(_ participant: RecorderCalendarParticipant) -> String {
+            let identity = switch (participant.name, participant.email) {
+            case let (name?, email?): "\(name) <\(email)>"
+            case let (name?, nil): name
+            case let (nil, email?): email
+            case (nil, nil): "Unnamed participant"
+            }
+            let details = [participant.status, participant.isCurrentUser ? "current-user" : nil].compactMap { $0 }
+            return details.isEmpty ? identity : "\(identity) (\(details.joined(separator: ", ")))"
+        }
+        let dateTime = formatter("yyyy-MM-dd'T'HH:mm:ss")
+        var lines = [
+            "---",
+            "type: \"meeting-transcript\"",
+            "title: \(yamlScalar(event.title))",
+            "date: \(formatter("yyyy-MM-dd").string(from: event.start))",
+            "startDate: \(dateTime.string(from: event.start))",
+            "endDate: \(dateTime.string(from: event.end))",
+            "timeZone: \(yamlScalar(timeZone.identifier))",
+            "location: \(yamlScalar(event.location ?? ""))",
+            "organizer: \(yamlScalar(event.organizer.map(participant) ?? ""))",
+        ]
+        if event.attendees.isEmpty {
+            lines.append("attendees: []")
+        } else {
+            lines.append("attendees:")
+            lines += event.attendees.map { "  - \(yamlScalar(participant($0)))" }
+        }
+        lines.append("---")
+        let title = event.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return lines.joined(separator: "\n") + "\n\n# \(title.isEmpty ? "Meeting Transcript" : title)\n\n\(text)\n"
+    }
+
+    /// The Recorder's Markdown with `transcript` below its frontmatter and title, in place
+    /// of the plain text.
+    private func replacingTranscript(of markdown: String, with transcript: String) -> String {
+        var frontmatter = ""
+        var body = Substring(markdown)
+        if markdown.hasPrefix("---\n"),
+           let end = markdown.range(of: "\n---\n", range: markdown.index(markdown.startIndex, offsetBy: 3)..<markdown.endIndex) {
+            frontmatter = String(markdown[..<end.upperBound]) + "\n"
+            body = markdown[end.upperBound...]
+        }
+        body = body.drop(while: \.isNewline)
+        let heading = body.hasPrefix("# ") ? String(body.prefix { !$0.isNewline }) + "\n\n" : ""
+        return frontmatter + heading + transcript + "\n"
+    }
+
+    /// `speakers:` of a recording's note: its speakers in order of first appearance.
+    private func speakerFrontmatterLines(_ names: [String]) -> [String] {
+        names.isEmpty ? [] : ["speakers:"] + names.map { "  - \(yamlScalar($0))" }
     }
 
     /// `<recording>.timestamps.json` next to the recording, when TypeWhisper wrote one.
@@ -1010,6 +1089,64 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     var settingsView: AnyView? {
         AnyView(ObsidianSettingsView(plugin: self))
+    }
+}
+
+// MARK: - Recorder Speakers
+
+/// Who said what in a Recorder transcript, laid out like TypeWhisper's Markdown export
+/// of a speaker transcript: a paragraph per turn under the speaker's name and start time.
+struct RecordingSpeakers {
+    /// In order of first appearance.
+    let names: [String]
+    let transcript: String
+
+    /// Nil unless speaker detection finished with at least one passage.
+    init?(_ payload: RecorderTranscriptReadyPayload) {
+        guard payload.speakerState == "ready", let segments = payload.speakerSegments else { return nil }
+        // Consecutive passages of a speaker form one turn; a passage without a speaker
+        // joins the turn before it, as in TypeWhisper's speaker view.
+        var turns: [(speaker: String, start: Double, text: String)] = []
+        for segment in segments {
+            let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            if let last = turns.last, segment.speaker == nil || segment.speaker == last.speaker {
+                turns[turns.count - 1].text += " " + text
+            } else {
+                turns.append((segment.speaker ?? "S1", segment.start, text))
+            }
+        }
+        guard !turns.isEmpty else { return nil }
+        let speakers = payload.speakers ?? []
+        var names: [String: String] = [:]
+        var order: [String] = []
+        for turn in turns where names[turn.speaker] == nil {
+            names[turn.speaker] = Self.name(of: turn.speaker, in: speakers)
+            order.append(turn.speaker)
+        }
+        self.names = order.compactMap { names[$0] }
+        transcript = turns
+            .map { "**\(names[$0.speaker] ?? $0.speaker)** (\(Self.timestamp($0.start)))\n\n\($0.text)" }
+            .joined(separator: "\n\n")
+    }
+
+    /// The speaker's name. A name a voice profile only suggested (`suggestedName`) is a
+    /// guess and never shown. TypeWhisper calls unnamed speakers `Speaker N` in English
+    /// for scripts; the note uses the app's language, as TypeWhisper does.
+    static func name(of speakerID: String, in speakers: [RecorderSpeaker]) -> String {
+        let number = speakerID.first == "S" ? Int(speakerID.dropFirst()) : nil
+        let name = speakers.first { $0.id == speakerID }?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty, name != number.map({ "Speaker \($0)" }) { return name }
+        guard let number else { return name.isEmpty ? speakerID : name }
+        return String(localized: "Speaker \(number)", bundle: pluginModuleBundle)
+    }
+
+    /// `m:ss`, or `h:mm:ss` from an hour on.
+    static func timestamp(_ seconds: Double) -> String {
+        let total = seconds.isFinite ? max(0, Int(seconds.rounded(.down))) : 0
+        return total >= 3600
+            ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+            : String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
@@ -1145,7 +1282,7 @@ private struct ObsidianSettingsView: View {
                             }
                             .accessibilityLabel(Text("Note Template", bundle: bundle))
 
-                        Text("Placeholders: {{TRANSCRIPT}}, {{RAW_TRANSCRIPT}}, {{DATE}}, {{TIME}}, {{APP}}, {{LANGUAGE}}, {{URL}}, {{ENGINE}}, {{MODEL}}, {{DURATION}}, {{WORDS}}", bundle: bundle)
+                        Text("Placeholders: {{TRANSCRIPT}}, {{RAW_TRANSCRIPT}}, {{SPEAKERS}}, {{DATE}}, {{TIME}}, {{APP}}, {{LANGUAGE}}, {{URL}}, {{ENGINE}}, {{MODEL}}, {{DURATION}}, {{WORDS}}", bundle: bundle)
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -1286,7 +1423,7 @@ private struct ObsidianSettingsView: View {
                         Toggle(isOn: $exportRecordings) {
                             VStack(alignment: .leading) {
                                 Text("Recorder transcripts", bundle: bundle)
-                                Text("Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With Live Sync, a new transcription of the recording updates its note.", bundle: bundle)
+                                Text("Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording updates its note.", bundle: bundle)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
