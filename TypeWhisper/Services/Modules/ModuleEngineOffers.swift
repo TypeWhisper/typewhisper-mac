@@ -37,7 +37,8 @@ enum ModuleEngineOffers {
             de: "Spracherkennung, die auf diesem Mac läuft.",
             ja: "このMacで動作する音声認識です。",
             zh: "在这台 Mac 上运行的语音转文字。",
-            es: "Voz a texto que funciona en este Mac."
+            es: "Voz a texto que funciona en este Mac.",
+            ru: "Распознавание речи, работающее на этом Mac."
         )
     }
 

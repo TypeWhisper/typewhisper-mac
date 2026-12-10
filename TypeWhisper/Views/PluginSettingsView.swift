@@ -2673,7 +2673,8 @@ enum ModuleEngineOfferText {
             de: "Teil von TypeWhisper Premium. Läuft auf diesem Mac, das Audio bleibt also auf dem Mac.",
             ja: "TypeWhisper Premiumに含まれます。このMacで動作するため、音声はMacの外に出ません。",
             zh: "TypeWhisper Premium 的一部分。它在这台 Mac 上运行，因此音频不会离开 Mac。",
-            es: "Forma parte de TypeWhisper Premium. Funciona en este Mac, así que el audio no sale del Mac."
+            es: "Forma parte de TypeWhisper Premium. Funciona en este Mac, así que el audio no sale del Mac.",
+            ru: "Входит в TypeWhisper Premium. Работает на этом Mac, поэтому аудио не покидает Mac."
         )
     }
 
@@ -2683,12 +2684,13 @@ enum ModuleEngineOfferText {
             de: "In TypeWhisper Premium enthalten.",
             ja: "TypeWhisper Premiumに含まれています。",
             zh: "包含在 TypeWhisper Premium 中。",
-            es: "Incluido en TypeWhisper Premium."
+            es: "Incluido en TypeWhisper Premium.",
+            ru: "Входит в TypeWhisper Premium."
         )
     }
 
     static var showPremium: String {
-        localizedAppText("Show Premium", de: "Premium anzeigen", ja: "Premiumを表示", zh: "查看 Premium", es: "Ver Premium")
+        localizedAppText("Show Premium", de: "Premium anzeigen", ja: "Premiumを表示", zh: "查看 Premium", es: "Ver Premium", ru: "Показать Premium")
     }
 
     static var openSettings: String {
@@ -2705,7 +2707,8 @@ enum ModuleEngineOfferText {
             de: "Details für \(name) öffnen",
             ja: "\(name)の詳細を開く",
             zh: "打开“\(name)”的详细信息",
-            es: "Abrir los detalles de \(name)"
+            es: "Abrir los detalles de \(name)",
+            ru: "Открыть подробности о «\(name)»"
         )
     }
 }
@@ -3005,7 +3008,8 @@ private struct AvailablePluginRow: View {
             de: "Premium für \(plugin.name) anzeigen",
             ja: "\(plugin.name)のPremiumを表示",
             zh: "查看“\(plugin.name)”的 Premium",
-            es: "Ver Premium para \(plugin.name)"
+            es: "Ver Premium para \(plugin.name)",
+            ru: "Показать Premium для «\(plugin.name)»"
         )
     }
 
