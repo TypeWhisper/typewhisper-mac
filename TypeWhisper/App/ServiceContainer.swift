@@ -173,6 +173,9 @@ final class ServiceContainer: ObservableObject {
     let watchFolderViewModel: WatchFolderViewModel
 
     private var managedPolicySubscription: AnyCancellable?
+    /// Premium access as modules read it; plugins get a copy through `PremiumAccessSnapshotStore`.
+    private let premiumAccessReading: AppPremiumAccessReading
+    private var premiumAccessSubscription: AnyCancellable?
 
     private init() {
         // Managed preferences are read before any service that may consult them.
@@ -242,7 +245,8 @@ final class ServiceContainer: ObservableObject {
         promptProcessingService = PromptProcessingService()
         pluginManager = PluginManager()
         apiKeySyncService = APIKeySyncService()
-        pluginRegistryService = PluginRegistryService()
+        pluginRegistryService = PluginRegistryService.debugRegistryBaseURL
+            .map { PluginRegistryService(registryBaseURL: $0) } ?? PluginRegistryService()
         termPackRegistryService = TermPackRegistryService()
         localTermPackStore = LocalTermPackStore(
             directory: AppConstants.appSupportDirectory
@@ -283,6 +287,23 @@ final class ServiceContainer: ObservableObject {
                 automaticallyRefresh: false
             )
             : PremiumAccountService()
+        #if !APPSTORE
+        // A commercial license is enough; an account needs to be signed in with Premium.
+        pluginRegistryService.premiumPluginDownloads = PluginRegistryService.PremiumPluginDownloads(
+            hasAccess: { [licenseService, premiumAccountService] in
+                licenseService.hasCommercialLicense
+                    || (premiumAccountService.isSignedIn && premiumAccountService.hasPremiumEntitlement)
+            },
+            authorizedRequest: { [licenseService, premiumAccountService] url in
+                if premiumAccountService.isSignedIn, premiumAccountService.hasPremiumEntitlement {
+                    return premiumAccountService.authorizedDownloadRequest(for: url)
+                }
+                // Read from the Keychain only here, when a download starts.
+                guard let proof = licenseService.commercialLicenseProofForAccountLink else { return nil }
+                return premiumAccountService.licenseDownloadRequest(for: url, proof: proof)
+            }
+        )
+        #endif
         #if APPSTORE
         appStorePremiumService = AppStorePremiumService(
             licenseService: licenseService,
@@ -658,6 +679,7 @@ final class ServiceContainer: ObservableObject {
             premiumAccountService: premiumAccountService
         )
         #endif
+        self.premiumAccessReading = premiumAccessReading
         self.moduleUserData = moduleUserData
         moduleRegistry = ModuleRegistry(host: AppModuleHost(
             historyReading: AppHistoryReading(historyService: historyService),
@@ -752,6 +774,19 @@ final class ServiceContainer: ObservableObject {
         #endif
     }
 
+    /// Copies the Premium access into the store plugins read, and tells them when it changed.
+    private func publishPremiumAccessForPlugins() {
+        let state = premiumAccessReading.current
+        let changed = PremiumAccessSnapshotStore.shared.update(PremiumAccessSnapshotStore.Snapshot(
+            hasPremiumAccess: state.hasPremiumAccess,
+            hasCommercialLicense: state.hasCommercialLicense,
+            signedAccountEntitlement: state.signedAccountEntitlement
+        ))
+        if changed {
+            NotificationCenter.default.post(name: .typeWhisperPremiumAccessDidChange, object: nil)
+        }
+    }
+
     func initialize() async {
         guard !AppConstants.isRunningTests else { return }
 
@@ -800,6 +835,13 @@ final class ServiceContainer: ObservableObject {
         // Plugins read their API key while they activate; with API key sync on it comes from
         // iCloud Keychain. Returns at once while sync is off.
         await apiKeySyncService.prepareForPluginActivation(policy: managedPolicyService.current)
+        // Before the scan, so plugins read the current access while they activate.
+        publishPremiumAccessForPlugins()
+        premiumAccessSubscription = premiumAccessReading.observeChanges { [weak self] _ in
+            self?.publishPremiumAccessForPlugins()
+            // Updates of Premium-only plugins count only while this Mac can download them.
+            self?.pluginRegistryService.updateAvailableUpdatesCount()
+        }
         // Before the scan, so a plugin bundle cannot take an engine's identifier.
         pluginManager.registerModuleTranscriptionEngines(moduleRegistry.contributions.transcriptionEngines)
         pluginManager.scanAndLoadPlugins()

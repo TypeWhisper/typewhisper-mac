@@ -33,6 +33,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
     /// The engine's state as the adapter last read it.
     struct Snapshot: Equatable, Sendable {
         var displayName: String
+        var summary: String
         var availability: ModuleTranscriptionAvailability
         var models: [ModuleTranscriptionModel]
         var selectedModelID: String?
@@ -40,6 +41,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         @MainActor
         init(_ engine: any ModuleTranscriptionEngine) {
             displayName = engine.displayName
+            summary = engine.summary.trimmingCharacters(in: .whitespacesAndNewlines)
             availability = engine.availability
             models = engine.models
             selectedModelID = engine.selectedModelID
@@ -49,7 +51,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
             selectedModelID.flatMap { id in models.first { $0.id == id } }
         }
 
-        var isAvailable: Bool { availability == .available }
+        var isAvailable: Bool { availability.isAvailable }
 
         /// The same state apart from download progress, which changes too
         /// often to notify the app about each step.
@@ -191,6 +193,12 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
         engine.makeSettingsContent()
     }
 
+    /// The engine's logo, or nil for the app's generic icon.
+    @MainActor
+    func makeIcon() -> AnyView? {
+        engine.makeIcon()
+    }
+
     // MARK: - TranscriptionEnginePlugin
 
     var providerId: String { engine.id }
@@ -261,7 +269,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
     // MARK: - Status
 
     func authStatus(for role: PluginAuthRole) -> PluginAuthRoleStatus {
-        guard role == .transcription, case .unavailable(let reason) = snapshot.availability else {
+        guard role == .transcription, let reason = snapshot.availability.unavailableReason else {
             return .available
         }
         return .unavailable(reason: reason)
@@ -356,7 +364,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
     /// model's state and `currentSettingsActivity` while it waits.
     private func startPreparation(of modelID: String) {
         let snapshot = snapshot
-        if case .unavailable(let reason) = snapshot.availability {
+        if let reason = snapshot.availability.unavailableReason {
             state.withLock { $0.preparationError = reason }
             onMain { $0.onStateChange?() }
             return
@@ -524,7 +532,7 @@ final class ModuleTranscriptionEngineAdapter: NSObject,
     ) async throws -> PluginTranscriptionResult {
         let activation = state.withLock { $0.activation }
         let snapshot = snapshot
-        if case .unavailable(let reason) = snapshot.availability {
+        if let reason = snapshot.availability.unavailableReason {
             throw TranscriptionEngineError.engineUnavailable(engineName: snapshot.displayName, reason: reason)
         }
         guard !translate else {

@@ -107,13 +107,11 @@ struct FileTranscriptionView: View {
                         Text(defaultEngineTitle).tag(nil as String?)
                         Divider()
                         ForEach(watchFolder.availableEngines, id: \.providerId) { engine in
-                            HStack {
-                                Text(engine.providerDisplayName)
-                                if !watchFolder.canPrepareForTranscription(engine) {
-                                    Text("(\(String(localized: "not ready")))")
-                                        .foregroundStyle(.secondary)
-                                }
-                            }.tag(engine.providerId as String?)
+                            EngineNameLabel(
+                                engine: engine,
+                                note: watchFolder.canPrepareForTranscription(engine) ? nil : String(localized: "not ready")
+                            )
+                            .tag(engine.providerId as String?)
                         }
                     }
 
@@ -831,16 +829,12 @@ struct FileTranscriptionView: View {
 
     @ViewBuilder
     private func enginePickerLabel(for engine: TranscriptionEnginePlugin) -> some View {
-        HStack {
-            Text(engine.providerDisplayName)
-            if !viewModel.canUseForTranscription(engine) {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            } else if !viewModel.canPrepareForTranscription(engine) {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        EngineNameLabel(
+            engine: engine,
+            note: !viewModel.canUseForTranscription(engine) || !viewModel.canPrepareForTranscription(engine)
+                ? String(localized: "not ready")
+                : nil
+        )
     }
 
     // MARK: - Drop Handling

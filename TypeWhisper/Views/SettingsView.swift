@@ -16,6 +16,8 @@ private struct SettingsDestination: Identifiable, Hashable {
     let badge: Int?
     var iconURL: URL?
     var darkIconURL: URL?
+    /// Set for a module's transcription engine, which draws its own logo.
+    var moduleEngineID: String?
     var isDimmed = false
     var hasUpdate = false
 
@@ -157,6 +159,7 @@ struct SettingsView: View {
                         ?? plugin.iconResourceURL,
                     darkIconURL: validatedHTTPSURL(registryPlugin?.iconDarkURL)
                         ?? validatedHTTPSURL(plugin.manifest.iconDarkURL),
+                    moduleEngineID: plugin.origin == .module ? plugin.id : nil,
                     isDimmed: !plugin.isEnabled,
                     hasUpdate: {
                         if case .updateAvailable = registryService.installInfo(for: plugin.id) { return true }
@@ -789,7 +792,16 @@ private struct SettingsSidebarRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if destination.iconURL != nil {
+            if let moduleEngineIcon {
+                Label {
+                    Text(destination.title)
+                } icon: {
+                    moduleEngineIcon
+                        .frame(width: 18, height: 18)
+                        // Decorative next to the engine's name.
+                        .accessibilityHidden(true)
+                }
+            } else if destination.iconURL != nil {
                 Label {
                     Text(destination.title)
                 } icon: {
@@ -830,6 +842,12 @@ private struct SettingsSidebarRow: View {
         .onAppear {
             DispatchQueue.main.async { hasAppeared = true }
         }
+    }
+
+    /// The logo a module's engine draws, or nil for the generic icon.
+    private var moduleEngineIcon: AnyView? {
+        guard let id = destination.moduleEngineID else { return nil }
+        return PluginManager.shared.loadedPlugins.first { $0.id == id }?.moduleEngineAdapter?.makeIcon()
     }
 
     private var accessibilityStatus: String {
@@ -989,16 +1007,12 @@ struct RecordingSettingsView: View {
     @ViewBuilder
     private func enginePickerLabel(for engine: TranscriptionEnginePlugin) -> some View {
         let authStatus = modelManager.transcriptionAuthStatus(for: engine)
-        HStack {
-            Text(engine.providerDisplayName)
-            if !authStatus.isAvailable {
-                Text("(\(String(localized: "unavailable")))")
-                    .foregroundStyle(.secondary)
-            } else if !engine.isConfigured {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        EngineNameLabel(
+            engine: engine,
+            note: !authStatus.isAvailable
+                ? String(localized: "unavailable")
+                : (!engine.isConfigured ? String(localized: "not ready") : nil)
+        )
     }
 
     private var inputDeviceSelectionBinding: Binding<String?> {

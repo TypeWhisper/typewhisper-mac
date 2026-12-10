@@ -2146,7 +2146,7 @@ private struct WorkflowEditorPage: View {
                     Text(localizedAppText("Use Global Engine", de: "Globale Engine verwenden"))
                         .tag(nil as String?)
                     ForEach(engines, id: \.providerId) { engine in
-                        Text(engine.providerDisplayName).tag(engine.providerId as String?)
+                        EngineNameLabel(engine: engine).tag(engine.providerId as String?)
                     }
                 }
                 .disabled(PluginManager.shared.selectionPolicy.enforcesTranscription)

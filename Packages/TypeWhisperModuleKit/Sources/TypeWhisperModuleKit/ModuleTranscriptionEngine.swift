@@ -26,6 +26,12 @@ public protocol ModuleTranscriptionEngine: AnyObject, Sendable {
     /// The engine's name in pickers and settings.
     @MainActor var displayName: String { get }
 
+    /// One or two sentences in the user's language on what the engine does.
+    /// The app shows them next to the engine's name in its settings and where
+    /// it offers the engine. Empty shows the app's generic line. Since
+    /// ModuleKit 2.6.
+    @MainActor var summary: String { get }
+
     /// Whether the engine can transcribe now. While it cannot, the app uses
     /// another engine and returns to this one once it is available again.
     @MainActor var availability: ModuleTranscriptionAvailability { get }
@@ -73,20 +79,67 @@ public protocol ModuleTranscriptionEngine: AnyObject, Sendable {
     ) async throws -> ModuleTranscriptionResult
 
     /// The engine's settings, made each time its page shows. Nil shows none.
+    ///
+    /// The app shows the engine's name, `summary` and why it is unavailable
+    /// above it, so the content does not repeat them. With content, the page
+    /// shows no list of models of its own.
     @MainActor func makeSettingsContent() -> AnyView?
+
+    /// The engine's logo, made each time the app shows it. Nil shows the
+    /// app's generic icon. Since ModuleKit 2.6.
+    ///
+    /// The app sets its size, from about 18 to 44 points, so the view has to
+    /// scale, such as a resizable image or a shape. It is decorative: the
+    /// engine's name always appears next to it.
+    @MainActor func makeIcon() -> AnyView?
 }
 
 public extension ModuleTranscriptionEngine {
     func prewarm() {}
 
+    @MainActor var summary: String { "" }
+
     @MainActor func makeSettingsContent() -> AnyView? { nil }
+
+    @MainActor func makeIcon() -> AnyView? { nil }
 }
 
 /// Whether a transcription engine can be used. Since ModuleKit 2.5.
+///
+/// Check what stands in the way in this order: anything the engine cannot do
+/// on this Mac, such as missing hardware or an older macOS, is `.unavailable`.
+/// Only when nothing else is missing and the engine would run here with
+/// Premium is it `.premiumRequired`. The app offers Premium for such an engine,
+/// so it must never say so on a Mac that cannot run it.
+///
+/// A `switch` over this type has to handle `.premiumRequired` since ModuleKit
+/// 2.6; `isAvailable` and `unavailableReason` cover every case.
 public enum ModuleTranscriptionAvailability: Equatable, Sendable {
     case available
     /// The app shows `reason` where it offers the engine.
     case unavailable(reason: String)
+    /// The engine runs on this Mac and only needs Premium, which the user does
+    /// not have. The app shows `reason` where it offers the engine and offers
+    /// Premium for it. Since ModuleKit 2.6.
+    case premiumRequired(reason: String)
+
+    public var isAvailable: Bool { self == .available }
+
+    /// Whether only Premium is missing. Since ModuleKit 2.6.
+    public var needsPremium: Bool {
+        if case .premiumRequired = self { return true }
+        return false
+    }
+
+    /// Why the engine cannot be used, or nil while it is available. Since ModuleKit 2.6.
+    public var unavailableReason: String? {
+        switch self {
+        case .available:
+            return nil
+        case .unavailable(let reason), .premiumRequired(let reason):
+            return reason
+        }
+    }
 }
 
 /// A model of a transcription engine. Since ModuleKit 2.5.

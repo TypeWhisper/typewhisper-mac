@@ -236,7 +236,7 @@ struct SpeakersView: View {
                     .tag(nil as String?)
                 Divider()
                 ForEach(viewModel.availableEngines, id: \.providerId) { engine in
-                    Text(engine.providerDisplayName)
+                    EngineNameLabel(engine: engine)
                         .tag(engine.providerId as String?)
                         .disabled(!viewModel.canUseForTranscription(engine))
                 }
