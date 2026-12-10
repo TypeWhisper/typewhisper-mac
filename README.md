@@ -209,7 +209,7 @@ Highlights from 1.8.0 to 1.8.2. Full details are in the
 - **Auto-update** - Built-in updates via Sparkle with stable, release-candidate, and daily channels
 - **Universal binary** - Runs natively on Apple Silicon and Intel Macs
 - **Widgets** - Desktop widgets for usage stats, last transcription, activity chart, and transcription history
-- **Multilingual UI** - English, German, Japanese, Simplified Chinese, and Spanish
+- **Multilingual UI** - English, German, Japanese, Simplified Chinese, Spanish, and Russian
 - **Launch at Login** - Start automatically with macOS
 
 ## Install
