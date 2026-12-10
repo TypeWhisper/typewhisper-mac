@@ -523,7 +523,7 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         let payload = RecorderTranscriptReadyPayload(
             recordingID: UUID(),
             completedAt: Date(),
-            text: "",
+            text: "Good morning everyone. Shall we start now? Yes, let us begin. Fine.",
             audioFilePath: "/tmp/a.m4a",
             transcriptFilePath: "/tmp/a.txt"
         )
@@ -532,6 +532,30 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
 
         XCTAssertEqual(result.speakers?.map(\.id), ["S1", "S2"])
         XCTAssertEqual(result.speakers?.map(\.isMe), [false, true])
+    }
+
+    /// A new transcription of a Recorder recording keeps its earlier speaker record,
+    /// so the completion of the new text gets no speakers from the earlier one.
+    func testRecorderPayloadOfANewTranscriptionLeavesOutTheEarlierSpeakers() throws {
+        _ = try makeModel()
+        func payload(_ text: String) -> RecorderTranscriptReadyPayload {
+            RecorderTranscriptReadyPayload(
+                recordingID: UUID(),
+                text: text,
+                audioFilePath: "/tmp/a.m4a",
+                transcriptFilePath: "/tmp/a.txt"
+            )
+        }
+        let record = history.record(withID: recordID)
+
+        let newText = RecorderSpeakerSnapshot.adding(record, to: payload("Good morning, everyone. Shall we begin?"))
+        XCTAssertNil(newText.speakerState)
+        XCTAssertNil(newText.speakers)
+        XCTAssertNil(newText.speakerSegments)
+
+        let sameText = RecorderSpeakerSnapshot.adding(record, to: payload("Good morning everyone. Shall we start now? Yes, let us begin. Fine."))
+        XCTAssertEqual(sameText.speakerState, "ready")
+        XCTAssertEqual(sameText.speakerSegments?.count, 3)
     }
 
     /// Renaming the microphone speaker names the user in later recordings too;
