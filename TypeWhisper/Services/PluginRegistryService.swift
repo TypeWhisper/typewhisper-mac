@@ -1476,7 +1476,8 @@ enum PremiumPluginDownloadText {
             de: "Dieses Plugin braucht Premium. Melde dich mit deinem Premium-Konto an, um es zu installieren.",
             ja: "このプラグインにはPremiumが必要です。インストールするにはPremiumアカウントにサインインしてください。",
             zh: "此插件需要 Premium。请登录你的 Premium 账户后再安装。",
-            es: "Este plugin necesita Premium. Inicia sesión con tu cuenta Premium para instalarlo."
+            es: "Este plugin necesita Premium. Inicia sesión con tu cuenta Premium para instalarlo.",
+            ru: "Для этого плагина требуется Premium. Войдите в учётную запись Premium, чтобы установить его."
         )
     }
 
@@ -1487,7 +1488,8 @@ enum PremiumPluginDownloadText {
                 de: "Die Sitzung deines Premium-Kontos ist abgelaufen. Melde dich erneut an, um dieses Plugin zu installieren.",
                 ja: "Premiumアカウントのセッションが終了しました。このプラグインをインストールするには、もう一度サインインしてください。",
                 zh: "你的 Premium 账户会话已结束。请重新登录后安装此插件。",
-                es: "La sesión de tu cuenta Premium ha terminado. Vuelve a iniciar sesión para instalar este plugin."
+                es: "La sesión de tu cuenta Premium ha terminado. Vuelve a iniciar sesión para instalar este plugin.",
+                ru: "Сеанс учётной записи Premium завершён. Войдите снова, чтобы установить этот плагин."
             )
             : needsPremium
     }
