@@ -20,6 +20,18 @@
             "state": "translated",
             "value": "节省 %@"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gespart"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@節約"
+          }
         }
       }
     },
@@ -99,6 +111,30 @@
             "state": "translated",
             "value": "%lld 个词"
           }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Wort"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Wörter"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld語"
+          }
         }
       }
     },
@@ -175,6 +211,30 @@
             "state": "translated",
             "value": "今天 %lld 个词"
           }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Heute %lld Wort"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Heute %lld Wörter"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 %lld語"
+          }
         }
       }
     },
@@ -196,6 +256,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 7 天的活动"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität der letzten 7 Tage"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去7日間のアクティビティ"
           }
         }
       }
@@ -219,6 +291,18 @@
             "state": "translated",
             "value": "最近 7 天的听写活动图表。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagramm der Diktieraktivität der letzten 7 Tage."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過去7日間の音声入力のアクティビティグラフ。"
+          }
         }
       }
     },
@@ -240,6 +324,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "活动"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクティビティ"
           }
         }
       }
@@ -263,6 +359,18 @@
             "state": "translated",
             "value": "应用"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリ"
+          }
         }
       }
     },
@@ -284,6 +392,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "词数/分钟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ø W/min"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均語/分"
           }
         }
       }
@@ -307,6 +427,18 @@
             "state": "translated",
             "value": "日期"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日"
+          }
         }
       }
     },
@@ -328,6 +460,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "听写统计"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diktierstatistik"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声入力の統計"
           }
         }
       }
@@ -351,6 +495,18 @@
             "state": "translated",
             "value": "历史记录"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴"
+          }
         }
       }
     },
@@ -372,6 +528,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近一次转写"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Transkription"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の文字起こし"
           }
         }
       }
@@ -395,6 +563,18 @@
             "state": "translated",
             "value": "无数据"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Daten"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データなし"
+          }
         }
       }
     },
@@ -416,6 +596,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无转写记录"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Transkriptionen"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字起こしはまだありません"
           }
         }
       }
@@ -439,6 +631,18 @@
             "state": "translated",
             "value": "预览最近一次听写。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau deines letzten Diktats."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新の音声入力のプレビュー。"
+          }
         }
       }
     },
@@ -461,6 +665,18 @@
             "state": "translated",
             "value": "最近的转写记录和统计数据。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Transkriptionen und Statistiken."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近の文字起こしと統計。"
+          }
         }
       }
     },
@@ -482,6 +698,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "本周"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今週"
           }
         }
       }
@@ -508,6 +736,18 @@
             "state": "translated",
             "value": "词数"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語"
+          }
         }
       }
     },
@@ -529,6 +769,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天的听写词数和节省的时间。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute diktierte Wörter und gesparte Zeit."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の音声入力の語数と節約した時間。"
           }
         }
       }
@@ -552,6 +804,18 @@
             "state": "translated",
             "value": "已节省"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gespart"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "節約"
+          }
         }
       }
     },
@@ -573,6 +837,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天的词数"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter heute"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の語数"
           }
         }
       }
