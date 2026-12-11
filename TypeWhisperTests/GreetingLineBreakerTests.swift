@@ -139,6 +139,10 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Anna, thanks for your help. Best regards,\nPaul", "Hi Anna,\n\nThanks for your help.\n\nBest regards,\nPaul"),
             ("Thanks for the help. Best regards,\nGrace Love", "Thanks for the help.\n\nBest regards,\nGrace Love"),
             ("Danke für die Hilfe. Liebe Grüße\nAnna", "Danke für die Hilfe.\n\nLiebe Grüße\nAnna"),
+            // A day after `see you` is no name.
+            ("Hi Anna, see you Monday.", "Hi Anna,\n\nSee you Monday."),
+            ("Hi Anna, the draft is ready. See you Friday.", "Hi Anna,\n\nThe draft is ready. See you Friday."),
+            ("Hallo Anna, alles klar. Bis bald Montag.", "Hallo Anna,\n\nalles klar. Bis bald Montag."),
         ]
         for (transcript, expected) in cases {
             XCTAssertEqual(breaker.rewrite(transcript), expected, transcript)

@@ -105,6 +105,14 @@ struct GreetingCommaRewriter {
         // Italian
         "grazie", "sì", "scusa", "scusi", "prego", "perfetto", "certo", "bene", "ecco", "allora",
         "io", "questo",
+        // Days and times, as in `see you Monday` (`domingo` and `domenica` are also names)
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "today", "tonight", "tomorrow", "soon", "later",
+        "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonnabend", "sonntag",
+        "heute", "morgen", "später", "nachher",
+        "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
+        "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+        "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato",
     ]
 
     /// Endings of contractions such as `It's`, `I'm` or `Don't`, which start a sentence.
