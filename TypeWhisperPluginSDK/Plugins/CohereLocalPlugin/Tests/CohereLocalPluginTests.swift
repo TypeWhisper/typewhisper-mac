@@ -875,16 +875,48 @@ final class CohereLocalPluginTests: XCTestCase {
     }
 
     func testJoiningMergesOnlyTermsSplitAtTheirOwnParts() {
-        let terms = ["TypeWhisper", "CrispASR", "Everyday", "iPhone", "GPT4o"]
+        let terms = ["TypeWhisper", "CrispASR", "Everyday", "iPhone", "GPT4o", "MIT", "eGFR", "ASP.NET", ".NET", "Brand™"]
+        // The spell checker accepts words in capitals such as "EGFR".
+        let known: Set<String> = ["mit", "egfr", "net", "brand"]
+        let join = { (text: String) in
+            CohereTermJoining.join(text, terms: terms) { known.contains($0.lowercased()) }
+        }
         XCTAssertEqual(
-            CohereTermJoining.join("Type Whisper runs Crisp ASR's server. GPT 4o too.", terms: terms),
+            join("Type Whisper runs Crisp ASR's server. GPT 4o too."),
             "TypeWhisper runs CrispASR's server. GPT4o too."
         )
+        XCTAssertEqual(join("I phone every day, type whisper."), "I phone every day, TypeWhisper.")
         XCTAssertEqual(
-            CohereTermJoining.join("I phone every day, type whisper.", terms: terms),
-            "I phone every day, TypeWhisper."
+            join("Typewhisper and Type-Whisper on Asp.net, EGFR"),
+            "TypeWhisper and TypeWhisper on ASP.NET, eGFR"
         )
-        XCTAssertEqual(CohereTermJoining.join("Type Whisper", terms: []), "Type Whisper")
+        // Known words keep their spelling, and terms with symbols at the edges are left out.
+        XCTAssertEqual(join("Ich war mit Mit am MIT."), "Ich war mit Mit am MIT.")
+        XCTAssertEqual(join("Use .NET and .NET. Brand™ net"), "Use .NET and .NET. Brand™ net")
+        XCTAssertEqual(CohereTermJoining.join("Type Whisper", terms: []) { _ in false }, "Type Whisper")
+    }
+
+    func testCorrectionsReachTheSegments() {
+        let known: Set<String> = ["send", "the", "results", "to", "marco", "then", "open", "type", "whisper", "bye"]
+        let segments = [
+            PluginTranscriptionSegment(text: "Send the results to Marco Hilger.", start: 0, end: 2),
+            PluginTranscriptionSegment(text: "Then open Type", start: 2, end: 3),
+            PluginTranscriptionSegment(text: "Whisper.", start: 3, end: 3.5),
+            PluginTranscriptionSegment(text: "Bye.", start: 3.5, end: 4),
+        ]
+        let corrected = CohereLocalPlugin.corrected(
+            "Send the results to Marco Hilger. Then open Type Whisper. Bye.",
+            rescored: "Send the results to Marco Hillger Then open Type Whisper. Bye.",
+            segments: segments,
+            terms: ["Marco Hillger", "TypeWhisper"]
+        ) { known.contains($0.lowercased()) }
+
+        XCTAssertEqual(corrected.text, "Send the results to Marco Hillger. Then open TypeWhisper. Bye.")
+        XCTAssertEqual(corrected.segments.map(\.text), [
+            "Send the results to Marco Hillger.", "Then open TypeWhisper.", "Bye.",
+        ])
+        XCTAssertEqual(corrected.segments.map(\.start), [0, 2, 3.5])
+        XCTAssertEqual(corrected.segments.map(\.end), [2, 3.5, 4])
     }
 
     func testVerboseResponseTakesWordsFromSegmentsOrTopLevel() throws {

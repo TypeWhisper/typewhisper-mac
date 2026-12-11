@@ -519,70 +519,92 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             PluginWordTimings.report(words.words)
 
             let detectedLanguage = result.detectedLanguage == "auto" ? nil : result.detectedLanguage
-            var text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let spotting {
-                text = await Self.rescored(
-                    text,
-                    words: words.words,
-                    spotting: spotting,
-                    language: detectedLanguage ?? reportedLanguage
-                )
+            let language = detectedLanguage ?? reportedLanguage
+            let original = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            var text = original
+            var segments = result.segments
+            if !terms.isEmpty {
+                var candidate: String?
+                if let spotting {
+                    candidate = await Self.rescoredCandidate(original, words: words.words, spotting: spotting)
+                }
+                let termTexts = terms.map(\.text)
+                (text, segments) = await MainActor.run { [candidate] in
+                    let languages = CohereVocabularyGuard.spellCheckLanguages(for: language)
+                    return Self.corrected(
+                        original,
+                        rescored: candidate,
+                        segments: result.segments,
+                        terms: termTexts
+                    ) {
+                        CohereVocabularyGuard.isKnownWord($0, languages: languages)
+                    }
+                }
             }
-            let termTexts = terms.map(\.text)
-            text = CohereTermJoining.join(text, terms: termTexts)
             let _ = onProgress(text)
             return PluginTranscriptionResult(
                 text: text,
-                detectedLanguage: detectedLanguage ?? reportedLanguage,
-                segments: termTexts.isEmpty ? result.segments : result.segments.map {
-                    PluginTranscriptionSegment(
-                        text: CohereTermJoining.join($0.text, terms: termTexts),
-                        start: $0.start,
-                        end: $0.end
-                    )
-                }
+                detectedLanguage: language,
+                segments: segments
             )
         }
     }
 
-    /// `text` with the terms that the CTC model hears better than Cohere's words, or `text`
-    /// when the rescoring fails or the guards refuse every change.
-    private static func rescored(
+    /// The transcript with the terms that the CTC model hears better than Cohere's words, nil
+    /// when the rescoring fails or changes nothing. `corrected` applies the guards.
+    private static func rescoredCandidate(
         _ text: String,
         words: [PluginWordTiming],
-        spotting: Task<CohereVocabularyModel.Spotting?, Error>,
-        language: String?
-    ) async -> String {
+        spotting: Task<CohereVocabularyModel.Spotting?, Error>
+    ) async -> String? {
         guard let tokenTimings = CohereVocabularyRescoring.tokenTimings(
             text: text,
             words: words.map { (text: $0.text, start: $0.start, end: $0.end) }
         ) else {
-            return text
+            return nil
         }
         let spot: CohereVocabularyModel.Spotting?
         do {
             spot = try await spotting.value
         } catch {
             logger.warning("Vocabulary rescoring failed: \(error.localizedDescription, privacy: .public)")
-            return text
+            return nil
         }
-        guard let spot,
-              let candidate = CohereVocabularyRescoring.rescoredCandidate(
-                transcript: text,
-                tokenTimings: tokenTimings,
-                logProbs: spot.logProbs,
-                frameDuration: spot.frameDuration,
-                rescorer: spot.resources.rescorer,
-                vocabulary: spot.resources.vocabulary
-              ) else {
-            return text
+        guard let spot else { return nil }
+        return CohereVocabularyRescoring.rescoredCandidate(
+            transcript: text,
+            tokenTimings: tokenTimings,
+            logProbs: spot.logProbs,
+            frameDuration: spot.frameDuration,
+            rescorer: spot.resources.rescorer,
+            vocabulary: spot.resources.vocabulary
+        )
+    }
+
+    /// The transcript and its timed segments with the rescoring changes the guards accept and
+    /// the joined terms. The segments take the same changes as the transcript, so subtitle
+    /// exports and the API's segments spell the terms the same way.
+    static func corrected(
+        _ text: String,
+        rescored candidate: String?,
+        segments: [PluginTranscriptionSegment],
+        terms: [String],
+        isKnownWord: (String) -> Bool
+    ) -> (text: String, segments: [PluginTranscriptionSegment]) {
+        var corrected = text
+        if let candidate {
+            corrected = CohereVocabularyGuard.filter(original: text, rescored: candidate, isKnownWord: isKnownWord)
         }
-        return await MainActor.run {
-            let languages = CohereVocabularyGuard.spellCheckLanguages(for: language)
-            return CohereVocabularyGuard.filter(original: text, rescored: candidate) {
-                CohereVocabularyGuard.isKnownWord($0, languages: languages)
+        corrected = CohereTermJoining.join(corrected, terms: terms, isKnownWord: isKnownWord)
+        let correctedSegments = CohereSegmentCorrections.apply(from: text, to: corrected, in: segments)
+            ?? segments.map { segment in
+                PluginTranscriptionSegment(
+                    text: CohereTermJoining.join(segment.text, terms: terms, isKnownWord: isKnownWord),
+                    start: segment.start,
+                    end: segment.end
+                )
             }
-        }
+        return (corrected, correctedSegments)
     }
 
     // MARK: - Model Management

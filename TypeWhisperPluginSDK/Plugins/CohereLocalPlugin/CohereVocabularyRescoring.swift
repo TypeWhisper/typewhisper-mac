@@ -1,6 +1,7 @@
 import AppKit
 import FluidAudio
 import Foundation
+import TypeWhisperPluginSDK
 
 /// Rescores dictionary terms in a Transcribe 2 transcript on Parakeet's CTC vocabulary model
 /// (parakeet-ctc-110m), the way the Parakeet plugin rescores its own transcripts: the same
@@ -287,5 +288,98 @@ enum CohereVocabularyGuard {
     private static func letters(_ text: String) -> String {
         String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .filter { $0.isLetter || $0.isNumber })
+    }
+}
+
+/// Carries the changes that the rescoring and the joining made to a transcript into its timed
+/// segments.
+enum CohereSegmentCorrections {
+    /// `segments` with the words that changed between `original` and `corrected`, or nil when
+    /// the segments' words do not spell `original`. A change that spans two segments goes to
+    /// the first one; a segment left without words is dropped and the one before it ends where
+    /// it ended.
+    static func apply(
+        from original: String,
+        to corrected: String,
+        in segments: [PluginTranscriptionSegment]
+    ) -> [PluginTranscriptionSegment]? {
+        guard original != corrected else { return segments }
+        let before = words(original)
+        let segmentWords = segments.map { words($0.text) }
+        guard !before.isEmpty, Array(segmentWords.joined()) == before,
+              let replacements = replacements(from: before, to: words(corrected)) else { return nil }
+
+        var result: [PluginTranscriptionSegment] = []
+        var index = 0
+        for (segment, wordsInSegment) in zip(segments, segmentWords) {
+            let range = index..<(index + wordsInSegment.count)
+            index = range.upperBound
+            let newWords = Array(replacements[range].joined())
+            if newWords == wordsInSegment {
+                result.append(segment)
+            } else if newWords.isEmpty {
+                if let previous = result.popLast() {
+                    result.append(PluginTranscriptionSegment(
+                        text: previous.text,
+                        start: previous.start,
+                        end: max(previous.end, segment.end)
+                    ))
+                }
+            } else {
+                result.append(PluginTranscriptionSegment(
+                    text: newWords.joined(separator: " "),
+                    start: segment.start,
+                    end: segment.end
+                ))
+            }
+        }
+        return result
+    }
+
+    /// For each word of `before`, the words of `after` that take its place: an unchanged word
+    /// keeps itself, the first word of a changed run takes the whole new run and the others
+    /// take nothing. Words added without replacing any follow the word before them.
+    private static func replacements(from before: [String], to after: [String]) -> [[String]]? {
+        var removed = Set<Int>()
+        var inserted = Set<Int>()
+        for change in after.difference(from: before) {
+            switch change {
+            case let .remove(offset, _, _): removed.insert(offset)
+            case let .insert(offset, _, _): inserted.insert(offset)
+            }
+        }
+        var result = Array(repeating: [String](), count: before.count)
+        var leading: [String] = []
+        var i = 0
+        var j = 0
+        while i < before.count || j < after.count {
+            if i < before.count, j < after.count, !removed.contains(i), !inserted.contains(j) {
+                result[i] = [after[j]]
+                i += 1
+                j += 1
+                continue
+            }
+            let start = i
+            var added: [String] = []
+            while (i < before.count && removed.contains(i)) || (j < after.count && inserted.contains(j)) {
+                while i < before.count, removed.contains(i) { i += 1 }
+                while j < after.count, inserted.contains(j) { added.append(after[j]); j += 1 }
+            }
+            if start < i {
+                result[start] = added
+            } else if added.isEmpty {
+                return nil
+            } else if start > 0 {
+                result[start - 1] += added
+            } else {
+                leading = added
+            }
+        }
+        result[0] = leading + result[0]
+        return result
+    }
+
+    private static func words(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).map(String.init)
     }
 }

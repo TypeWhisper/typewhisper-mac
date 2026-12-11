@@ -12,7 +12,14 @@ import Foundation
 /// letters next to digits (GPT4o). A term like "Everyday" never joins
 /// "every day". The words have to split the term where it changes case or
 /// between letters and digits, and each of several words needs at least two
-/// characters, so "I phone" does not turn into "iPhone".
+/// characters, so "I phone" does not turn into "iPhone". Terms that start
+/// or end with punctuation (".NET") are left out, and inside a word only
+/// hyphens and the term's own punctuation may stand between its parts.
+///
+/// A single word only takes the term's spelling when it is written in
+/// capitals ("EGFR" becomes "eGFR") or the spell checker does not know it
+/// ("Typewhisper" becomes "TypeWhisper"), so "mit" stays "mit" with "MIT"
+/// in the Dictionary.
 enum CohereTermJoining {
     /// Most words one term may be split into.
     static let maximumParts = 4
@@ -33,14 +40,14 @@ enum CohereTermJoining {
 
     /// The transcript with split terms joined; unchanged when no term
     /// qualifies.
-    static func join(_ text: String, terms: [String]) -> String {
+    static func join(_ text: String, terms: [String], isKnownWord: (String) -> Bool) -> String {
         let candidates = joinableTerms(terms)
         guard !candidates.isEmpty else { return text }
         var words = split(text)
         guard !words.isEmpty else { return text }
         var index = 0
         while index < words.count {
-            if let match = longestMatch(at: index, in: words, terms: candidates) {
+            if let match = longestMatch(at: index, in: words, terms: candidates, isKnownWord: isKnownWord) {
                 let last = words[index + match.count - 1]
                 words[index] = Word(
                     prefix: words[index].prefix,
@@ -63,6 +70,8 @@ enum CohereTermJoining {
         for raw in terms {
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.contains(where: \.isWhitespace),
+                  let first = text.first, isLetterOrNumber(first),
+                  let last = text.last, isLetterOrNumber(last),
                   let term = term(text) else { continue }
             let key = Self.key(text)
             guard key.count >= 3, !ambiguous.contains(key) else { continue }
@@ -97,7 +106,8 @@ enum CohereTermJoining {
     private static func longestMatch(
         at start: Int,
         in words: [Word],
-        terms: [String: Term]
+        terms: [String: Term],
+        isKnownWord: (String) -> Bool
     ) -> (term: String, count: Int, possessive: String)? {
         let first = words[start]
         guard !first.core.isEmpty else { return nil }
@@ -118,9 +128,13 @@ enum CohereTermJoining {
                     offset += key.count
                     if !term.boundaries.contains(offset) { alignsWithTerm = false }
                 }
-                guard alignsWithTerm else { continue }
+                guard alignsWithTerm,
+                      cores.allSatisfy({ marksAreAllowed(in: $0, term: term.text) })
+                else { continue }
                 let written = cores.map(String.init).joined(separator: " ")
                 guard written != term.text else { continue }
+                if count == 1, cores[0].allSatisfy(isLetterOrNumber),
+                   cores[0].contains(where: \.isLowercase), isKnownWord(written) { continue }
                 return (term.text, count, possessive)
             }
         }
@@ -138,6 +152,23 @@ enum CohereTermJoining {
             }
         }
         return true
+    }
+
+    /// Whether the characters between the letters and digits of a word are
+    /// hyphens or punctuation the term itself contains: "Type-Whisper" and
+    /// "Asp.net" may become a term, "Type,Whisper" stays.
+    private static func marksAreAllowed(in core: Substring, term: String) -> Bool {
+        core.allSatisfy { character in
+            isLetterOrNumber(character)
+                || hyphens.contains(character)
+                || term.contains(character)
+        }
+    }
+
+    private static let hyphens: Set<Character> = ["-", "\u{2010}", "\u{2011}"]
+
+    private static func isLetterOrNumber(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber
     }
 
     /// The endings a last word may carry after the term: none, or a
