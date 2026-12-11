@@ -339,6 +339,14 @@ final class GreetingLineBreakerTests: XCTestCase {
                 "<p>Hi Anna,</p>\n<p>The Q&amp;A is at 3.</p>\n<p>Best regards,</p>\n<p>Paul</p>"
             )
 
+            // A line that starts with `Bullet` after the layout stays a paragraph.
+            let bullet = try await pipeline.process(
+                text: "Hi Anna, bullet trains are fast.",
+                context: mailContext,
+                outputFormat: "html"
+            )
+            XCTAssertEqual(bullet.text, "<p>Hi Anna,</p>\n<p>Bullet trains are fast.</p>")
+
             // Spoken punctuation writes a dictated comma before the line step looks for it.
             let spoken = try await pipeline.process(
                 text: "Hi Anna comma thanks for the update",

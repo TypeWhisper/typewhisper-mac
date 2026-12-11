@@ -198,8 +198,8 @@ final class AppFormatterService {
     }
 
     /// Rewrites the text of HTML from the `html` format when it holds only paragraphs, and
-    /// formats the result again, one paragraph per line. Nil when the HTML holds anything else,
-    /// such as a list.
+    /// writes the result as one paragraph per line, without looking for list markers again. Nil
+    /// when the HTML holds anything else, such as a list.
     func rewritingHTMLParagraphs(_ html: String, _ rewrite: (String) -> String) -> String? {
         var paragraphs: [String] = []
         var rest = html[...]
@@ -213,7 +213,12 @@ final class AppFormatterService {
         guard !paragraphs.isEmpty else { return nil }
         let text = paragraphs.joined(separator: "\n")
         let rewritten = rewrite(text)
-        return rewritten == text ? html : formatAsHTML(rewritten)
+        guard rewritten != text else { return html }
+        return rewritten.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .map { "<p>\(escapeHTML($0))</p>" }
+            .joined(separator: "\n")
     }
 
     // MARK: - Private
