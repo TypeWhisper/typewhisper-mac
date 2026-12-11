@@ -251,12 +251,16 @@ enum CohereVocabularyGuard {
         return counts
     }
 
-    /// The dictation language, or the user's languages when it is detected, plus English,
-    /// which users mix into every language.
+    /// The dictation language, or the user's languages when it is detected ("auto" or "und"
+    /// name none), plus English, which users mix into every language.
     @MainActor
-    static func spellCheckLanguages(for language: String?) -> [String] {
+    static func spellCheckLanguages(
+        for language: String?,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> [String] {
         let available = NSSpellChecker.shared.availableLanguages
-        let requested = (language.map { [$0] } ?? Locale.preferredLanguages) + ["en"]
+        let named = language.flatMap { ["", "auto", "und"].contains($0.lowercased()) ? nil : $0 }
+        let requested = (named.map { [$0] } ?? preferredLanguages) + ["en"]
         var languages: [String] = []
         for code in requested {
             let primary = code.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""

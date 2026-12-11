@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import TypeWhisperPluginSDK
@@ -827,12 +828,12 @@ final class CohereLocalPluginTests: XCTestCase {
                 prompt: "ignored",
                 dictionaryTermHints: [
                     PluginDictionaryTermHint(text: "CrispASR", ctcMinSimilarity: 0.8),
-                    PluginDictionaryTermHint(text: "Hillger"),
+                    PluginDictionaryTermHint(text: "Zeuthen"),
                 ]
             ),
             [
                 CohereVocabularyRescoring.Term(text: "CrispASR", minSimilarity: 0.8),
-                CohereVocabularyRescoring.Term(text: "Hillger", minSimilarity: nil),
+                CohereVocabularyRescoring.Term(text: "Zeuthen", minSimilarity: nil),
             ]
         )
         XCTAssertEqual(
@@ -859,15 +860,15 @@ final class CohereLocalPluginTests: XCTestCase {
     }
 
     func testGuardKeepsKnownWordsAndAcceptsMisspelledTerms() {
-        let known: Set<String> = ["send", "the", "results", "to", "marco", "sent", "patch", "if"]
+        let known: Set<String> = ["send", "the", "results", "to", "anna", "sent", "patch", "if"]
         let isKnown = { (word: String) in known.contains(word.lowercased()) }
         XCTAssertEqual(
             CohereVocabularyGuard.filter(
-                original: "Send the results to Marco Hilger.",
-                rescored: "Send the results to Marco Hillger",
+                original: "Send the results to Anna Zeuten.",
+                rescored: "Send the results to Anna Zeuthen",
                 isKnownWord: isKnown
             ),
-            "Send the results to Marco Hillger."
+            "Send the results to Anna Zeuthen."
         )
         XCTAssertEqual(
             CohereVocabularyGuard.filter(original: "Tasmine sent it.", rescored: "Tasmeen it.", isKnownWord: isKnown),
@@ -876,16 +877,25 @@ final class CohereLocalPluginTests: XCTestCase {
         // Line breaks outside the change stay.
         XCTAssertEqual(
             CohereVocabularyGuard.filter(
-                original: "Send the results.\n\nTo Marco Hilger.",
-                rescored: "Send the results. To Marco Hillger",
+                original: "Send the results.\n\nTo Anna Zeuten.",
+                rescored: "Send the results. To Anna Zeuthen",
                 isKnownWord: isKnown
             ),
-            "Send the results.\n\nTo Marco Hillger."
+            "Send the results.\n\nTo Anna Zeuthen."
         )
         // A change may add symbols to a term but not drop any.
         XCTAssertTrue(CohereVocabularyGuard.accepts(replaced: ["ABC"], replacement: ["ABC+"], isKnownWord: isKnown))
         XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC+"], replacement: ["ABC"], isKnownWord: isKnown))
         XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC++"], replacement: ["ABC+"], isKnownWord: isKnown))
+    }
+
+    @MainActor
+    func testSpellCheckUsesTheUsersLanguagesWhenTheLanguageIsAuto() throws {
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("de"))
+        let auto = CohereVocabularyGuard.spellCheckLanguages(for: "auto", preferredLanguages: ["de-DE"])
+        XCTAssertEqual(auto.first, "de")
+        XCTAssertEqual(auto, CohereVocabularyGuard.spellCheckLanguages(for: nil, preferredLanguages: ["de-DE"]))
+        XCTAssertEqual(CohereVocabularyGuard.spellCheckLanguages(for: "de", preferredLanguages: ["fr"]).first, "de")
     }
 
     func testJoiningMergesOnlyTermsSplitAtTheirOwnParts() {
@@ -913,34 +923,34 @@ final class CohereLocalPluginTests: XCTestCase {
     }
 
     func testCorrectionsReachTheSegments() {
-        let known: Set<String> = ["send", "the", "results", "to", "marco", "then", "open", "type", "whisper", "bye"]
+        let known: Set<String> = ["send", "the", "results", "to", "anna", "then", "open", "type", "whisper", "bye"]
         let segments = [
-            PluginTranscriptionSegment(text: "Send the results to Marco Hilger.", start: 0, end: 2),
+            PluginTranscriptionSegment(text: "Send the results to Anna Zeuten.", start: 0, end: 2),
             PluginTranscriptionSegment(text: "Then open Type", start: 2, end: 3),
             PluginTranscriptionSegment(text: "Whisper.", start: 3, end: 3.5),
             PluginTranscriptionSegment(text: "Bye.", start: 3.5, end: 4),
         ]
         let words = [
-            PluginWordTiming(text: "Marco", start: 1.2, end: 1.5),
-            PluginWordTiming(text: "Hilger.", start: 1.5, end: 2),
+            PluginWordTiming(text: "Anna", start: 1.2, end: 1.5),
+            PluginWordTiming(text: "Zeuten.", start: 1.5, end: 2),
             PluginWordTiming(text: "Type", start: 2.6, end: 3),
             PluginWordTiming(text: "Whisper.", start: 3, end: 3.5),
         ]
         let corrected = CohereLocalPlugin.corrected(
-            "Send the results to Marco Hilger. Then open Type Whisper. Bye.",
-            rescored: "Send the results to Marco Hillger Then open Type Whisper. Bye.",
+            "Send the results to Anna Zeuten. Then open Type Whisper. Bye.",
+            rescored: "Send the results to Anna Zeuthen Then open Type Whisper. Bye.",
             segments: segments,
             words: ["Send", "the", "results", "to"].map { PluginWordTiming(text: $0, start: 0, end: 1) }
                 + words.prefix(2)
                 + ["Then", "open"].map { PluginWordTiming(text: $0, start: 2, end: 2.5) }
                 + words.suffix(2)
                 + [PluginWordTiming(text: "Bye.", start: 3.5, end: 4)],
-            terms: ["Marco Hillger", "TypeWhisper"]
+            terms: ["Anna Zeuthen", "TypeWhisper"]
         ) { known.contains($0.lowercased()) }
 
-        XCTAssertEqual(corrected.text, "Send the results to Marco Hillger. Then open TypeWhisper. Bye.")
+        XCTAssertEqual(corrected.text, "Send the results to Anna Zeuthen. Then open TypeWhisper. Bye.")
         XCTAssertEqual(corrected.segments.map(\.text), [
-            "Send the results to Marco Hillger.", "Then open TypeWhisper.", "Bye.",
+            "Send the results to Anna Zeuthen.", "Then open TypeWhisper.", "Bye.",
         ])
         XCTAssertEqual(corrected.segments.map(\.start), [0, 2, 3.5])
         XCTAssertEqual(corrected.segments.map(\.end), [2, 3.5, 4])
@@ -967,7 +977,7 @@ final class CohereLocalPluginTests: XCTestCase {
         XCTAssertEqual(adjacent?.map(\.text), ["TypeWhisper", "CrispASR."])
         XCTAssertEqual(adjacent?.map(\.end), [1, 4])
         XCTAssertEqual(Array(corrected.words.suffix(5)), [
-            PluginWordTiming(text: "Hillger.", start: 1.5, end: 2),
+            PluginWordTiming(text: "Zeuthen.", start: 1.5, end: 2),
             PluginWordTiming(text: "Then", start: 2, end: 2.5),
             PluginWordTiming(text: "open", start: 2, end: 2.5),
             PluginWordTiming(text: "TypeWhisper.", start: 2.6, end: 3.5),
