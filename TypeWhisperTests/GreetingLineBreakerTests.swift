@@ -380,6 +380,33 @@ final class GreetingLineBreakerTests: XCTestCase {
         }
     }
 
+    /// A cancel while the step waits for the browser URL stops the run before the model.
+    @MainActor
+    func testPipelineStopsBeforeTheModelWhenCancelledDuringTheURLWait() async throws {
+        try await withPipeline(lineBreaksEnabled: true) { pipeline in
+            let modelRuns = ModelRunCounter()
+            let run = Task { @MainActor in
+                try await pipeline.process(
+                    text: "Hi Anna, thanks for the update.",
+                    context: PostProcessingContext(bundleIdentifier: "com.google.Chrome", language: "en"),
+                    llmHandler: { text in
+                        modelRuns.count += 1
+                        return text
+                    },
+                    pendingBrowserURL: {
+                        withUnsafeCurrentTask { $0?.cancel() }
+                        return "https://mail.google.com/mail/u/0/"
+                    }
+                )
+            }
+            do {
+                _ = try await run.value
+                XCTFail("The cancelled run finished")
+            } catch is CancellationError {}
+            XCTAssertEqual(modelRuns.count, 0)
+        }
+    }
+
     /// In a browser whose URL is still being looked up, the step waits for it only when it
     /// would change the text, so a web chat keeps its message on one line.
     @MainActor
@@ -417,6 +444,11 @@ final class GreetingLineBreakerTests: XCTestCase {
             XCTAssertEqual(noGreeting.text, "See you tomorrow.")
             XCTAssertEqual(lookups, 3)
         }
+    }
+
+    @MainActor
+    private final class ModelRunCounter {
+        var count = 0
     }
 
     @MainActor

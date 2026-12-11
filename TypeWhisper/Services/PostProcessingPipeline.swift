@@ -98,6 +98,9 @@ final class PostProcessingPipeline {
             do {
                 switch step.id {
                 case -1:
+                    // A cancel while an earlier step waited (the browser URL for Greeting
+                    // Lines) must not start the model.
+                    if Task.isCancelled { throw CancellationError() }
                     result = try await llmHandler!(result)
                 case -11:
                     let stepContext = await greetingLinesContext(
