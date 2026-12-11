@@ -144,10 +144,17 @@ jobs:
 
       - name: Resolve Swift packages
         run: |
-          xcodebuild -resolvePackageDependencies -onlyUsePackageVersionsFromResolvedFile \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages"
+          resolve() {
+            xcodebuild -resolvePackageDependencies -onlyUsePackageVersionsFromResolvedFile \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages"
+          }
+          # A package cache restored from an older Package.resolved keeps its checkouts, and
+          # Xcode checks the traits a package enables against them before it moves to the
+          # pinned versions (FluidAudio 0.17 has no Diarizer trait). Without the workspace
+          # state, the second try checks out the pinned versions from the cached repositories.
+          resolve || { rm -f "$RUNNER_TEMP/SourcePackages/workspace-state.json"; resolve; }
 
       - name: Run App Tests
         run: |
