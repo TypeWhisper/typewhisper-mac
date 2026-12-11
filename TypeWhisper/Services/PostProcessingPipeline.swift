@@ -29,6 +29,10 @@ final class PostProcessingPipeline {
     private let appFormatterService: AppFormatterService?
     private let speechPunctuationService: SpeechPunctuationService
     private let punctuationStrategyResolver: PunctuationStrategyResolver
+    /// Terminals added in Settings, which keep greetings on one line like the built-in ones.
+    var terminalBundleIdentifiersProvider: () -> [String] = {
+        UserDefaults.standard.stringArray(forKey: UserDefaultsKeys.terminalAppBundleIdentifiers) ?? []
+    }
 
     init(
         snippetService: SnippetService,
@@ -76,6 +80,7 @@ final class PostProcessingPipeline {
             case -7: return "Time Notation"
             case -9: return "Email Addresses"
             case -10: return "Greeting Comma"
+            case -11: return "Greeting Lines"
             case -4: return "Formatting"
             case -5: return "Speech Punctuation"
             case -1: return llmStepName ?? "Prompt"
@@ -198,7 +203,8 @@ final class PostProcessingPipeline {
     /// Builds the priority-ordered step list: (priority, id).
     /// IDs: -1 = LLM, -2 = snippets, -3 = dictionary, -4 = app formatter, -5 = punctuation, -6 = normalization, -7 = time notation (late),
     /// -8 = dictionary (pre-LLM pass), -9 = email addresses from the dictionary,
-    /// -10 = comma between a greeting and a name, 0+ = plugin index
+    /// -10 = comma between a greeting and a name, -11 = greeting and sign-off on their own lines,
+    /// 0+ = plugin index
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
@@ -227,6 +233,12 @@ final class PostProcessingPipeline {
         }
 
         steps.append((200, -5))
+
+        // Greeting and sign-off lines come after spoken punctuation, which joins every line into
+        // one when it applies and writes a dictated "comma" first. The LLM sees the result.
+        if GreetingLineBreaker.isEnabled() {
+            steps.append((210, -11))
+        }
 
         if includesLLMStep {
             // Apply dictionary corrections before the LLM sees the text as well as after it.
@@ -319,6 +331,20 @@ final class PostProcessingPipeline {
             return dictionaryService.rewriteSpokenEmailAddresses(in: text)
         case -10:
             return dictionaryService.removeGreetingCommas(in: text)
+        case -11:
+            guard GreetingLineBreaker.applies(
+                bundleIdentifier: context.bundleIdentifier,
+                url: context.url,
+                terminalBundleIdentifiers: terminalBundleIdentifiersProvider()
+            ) else {
+                return text
+            }
+            return dictionaryService.breakGreetingLines(
+                in: text,
+                language: dictationContext?.detectedLanguage
+                    ?? dictationContext?.configuredLanguage
+                    ?? context.language
+            )
         case -2:
             return snippetService.applySnippets(to: text, deferUsageCountSave: deferUsageCountSave)
         case -8:

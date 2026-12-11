@@ -162,6 +162,7 @@ final class GreetingCommaRewriterTests: XCTestCase {
     ) async throws {
         let defaults = UserDefaults.standard
         let previousValue = defaults.object(forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+        let previousLineBreaksValue = defaults.object(forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
         let appSupportDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
@@ -170,11 +171,14 @@ final class GreetingCommaRewriterTests: XCTestCase {
         let profileDefaultsName = "GreetingCommaRewriterTests-\(UUID().uuidString)"
         defer {
             defaults.set(previousValue, forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+            defaults.set(previousLineBreaksValue, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
             PluginManager.shared = previousPluginManager
             UserDefaults().removePersistentDomain(forName: profileDefaultsName)
             try? FileManager.default.removeItem(at: appSupportDirectory)
         }
         defaults.set(enabled, forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+        // `GreetingLineBreakerTests` covers the line step after this one.
+        defaults.set(false, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
 
         let rulesLoader = PunctuationRulesLoader { languageCode in
             guard languageCode == "en" else { return nil }

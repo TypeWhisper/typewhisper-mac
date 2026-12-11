@@ -93240,6 +93240,74 @@
           }
         }
       }
+    },
+    "Put greeting and sign-off on their own lines" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrede und Grußformel in eigene Zeilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saludo y despedida en líneas propias"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "挨拶と結びの言葉を別の行にする"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выносить приветствие и подпись на отдельные строки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将问候语和结束语放在单独的行"
+          }
+        }
+      }
+    },
+    "Lays out a dictated message like an email: “Hi Anna,” gets its own line with a blank line after it, and “Best regards, Marco” ends the message on two lines. Works in English, German, Spanish, French and Italian. Chats, terminals and code editors keep the text as dictated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestaltet eine diktierte Nachricht wie eine E-Mail: „Hallo Anna,“ steht in einer eigenen Zeile mit einer Leerzeile danach, und „Viele Grüße, Marco“ schließt die Nachricht auf zwei Zeilen ab. Funktioniert auf Deutsch, Englisch, Spanisch, Französisch und Italienisch. In Chats, Terminals und Code-Editoren bleibt der Text, wie er diktiert wurde."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da a un mensaje dictado la forma de un correo: «Hola Ana,» va en su propia línea con una línea en blanco después, y «Saludos, Marco» cierra el mensaje en dos líneas. Funciona en inglés, alemán, español, francés e italiano. En chats, terminales y editores de código, el texto queda tal como se dictó."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "口述したメッセージをメールのように整えます。「Hi Anna,」を独立した行にしてその後に空行を入れ、「Best regards, Marco」でメッセージを2行で締めくくります。英語、ドイツ語、スペイン語、フランス語、イタリア語に対応しています。チャット、ターミナル、コードエディタでは口述したとおりのテキストのままです。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оформляет продиктованное сообщение как электронное письмо: «Hi Anna,» стоит на отдельной строке, после него идёт пустая строка, а «Best regards, Marco» завершает сообщение двумя строками. Работает на английском, немецком, испанском, французском и итальянском языках. В чатах, терминалах и редакторах кода текст остаётся таким, как его продиктовали."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将口述的消息排成电子邮件的格式：“Hi Anna,”单独占一行并在其后空一行，“Best regards, Marco”以两行结束消息。支持英语、德语、西班牙语、法语和意大利语。在聊天、终端和代码编辑器中，文本保持口述时的样子。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

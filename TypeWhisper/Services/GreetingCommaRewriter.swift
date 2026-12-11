@@ -12,6 +12,8 @@ import Foundation
 /// `zusammen`. The period of a title or an initial (`Dr.`, `J.`) does not end it. So
 /// `Hi, how are you`, `Hello, it's me`, `Hi, It's Marco`, `Hi, Dr. Smith is on leave` and
 /// `Hallo, Kaffee ist fertig` keep their comma, and so does a greeting inside a sentence.
+///
+/// `GreetingLineBreaker` reuses its addresses.
 struct GreetingCommaRewriter {
     /// Enabled dictionary terms, lowercased, with one space between their words.
     private let knownNames: Set<String>
@@ -81,7 +83,7 @@ struct GreetingCommaRewriter {
     private static let addressEndPunctuation: Set<Character> = [",", ".", "!", "?", "…"]
 
     /// Addresses for a group, which are not capitalized.
-    private static let groupAddresses: Set<String> = [
+    static let groupAddresses: Set<String> = [
         "all", "everyone", "everybody", "team", "there", "folks", "guys", "y'all", "y’all",
         "zusammen", "allerseits", "alle", "ihr lieben",
     ]
@@ -141,7 +143,7 @@ struct GreetingCommaRewriter {
 
     /// The end of the longest dictionary term with punctuation that `rest` starts with in full,
     /// such as `Dr. med. Müller`, `p!nk` or `Yahoo!`.
-    private func endOfKnownNameWithPunctuation(startingAt rest: Substring) -> Substring.Index? {
+    func endOfKnownNameWithPunctuation(startingAt rest: Substring) -> Substring.Index? {
         var longestEnd: Substring.Index?
         for words in knownNamesWithPunctuation {
             guard let end = Self.end(of: words, startingAt: rest) else { continue }
@@ -173,7 +175,7 @@ struct GreetingCommaRewriter {
     }
 
     /// A period of a title or inside a word (`Dr. Smith`, `Node.js`) does not end the address.
-    private static func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
+    static func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
         guard index < rest.endIndex else { return true }
         let character = rest[index]
         if character == "." {
@@ -203,7 +205,9 @@ struct GreetingCommaRewriter {
         return titleAbbreviations.contains(word.lowercased())
     }
 
-    private func isAddress(_ candidate: String) -> Bool {
+    /// Whether `candidate` is an address on its own: a group, a dictionary term or up to four
+    /// capitalized words that do not start a sentence.
+    func isAddress(_ candidate: String) -> Bool {
         let words = candidate.split(whereSeparator: { $0.isWhitespace })
         let lowercased = words.joined(separator: " ").lowercased()
         guard !lowercased.isEmpty else { return false }

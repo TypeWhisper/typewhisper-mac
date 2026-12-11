@@ -938,6 +938,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaultsKeys.appFormattingEnabled: true,
             UserDefaultsKeys.stripFinalPeriodFromStandaloneValuesEnabled: true,
             UserDefaultsKeys.greetingCommaRemovalEnabled: true,
+            UserDefaultsKeys.greetingLineBreaksEnabled: GreetingLineBreaker.isEnabledByDefault,
             UserDefaultsKeys.transcriptionNumberNormalizationEnabled: true,
             UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue: TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue,
             UserDefaultsKeys.targetAppCorrectionLearningEnabled: false,

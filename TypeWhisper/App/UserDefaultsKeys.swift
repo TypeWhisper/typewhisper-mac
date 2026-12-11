@@ -184,6 +184,7 @@ enum UserDefaultsKeys {
     static let appFormattingEnabled = "appFormattingEnabled"
     static let stripFinalPeriodFromStandaloneValuesEnabled = "stripFinalPeriodFromStandaloneValuesEnabled"
     static let greetingCommaRemovalEnabled = "greetingCommaRemovalEnabled"
+    static let greetingLineBreaksEnabled = "greetingLineBreaksEnabled"
     static let transcriptionNumberNormalizationEnabled = "transcriptionNumberNormalizationEnabled"
     static let transcriptionNumberNormalizationMinimumValue = "transcriptionNumberNormalizationMinimumValue"
     static let dictationPunctuationProfiles = "dictationPunctuationProfiles"

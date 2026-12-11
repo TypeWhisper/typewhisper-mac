@@ -52,6 +52,52 @@ enum WorkflowOutputFormatResolver {
         "com.apple.Terminal": "code",
     ]
 
+    /// Messaging apps and web chats, where a message is usually one paragraph.
+    private static let chatBundleIdentifiers: Set<String> = [
+        "com.apple.MobileSMS",
+        "com.tinyspeck.slackmacgap",
+        "net.whatsapp.WhatsApp",
+        "desktop.WhatsApp",
+        "ru.keepcoder.Telegram",
+        "org.telegram.desktop",
+        "com.hnc.Discord",
+        "com.microsoft.teams2",
+        "com.microsoft.teams",
+        "org.whispersystems.signal-desktop",
+        "com.facebook.archon",
+        "com.facebook.archon.developerID",
+        "im.riot.app",
+        "com.viber.osx",
+        "jp.naver.line.mac",
+        "com.tencent.xinWeChat",
+        "com.openai.chat",
+        "com.anthropic.claudefordesktop",
+    ]
+
+    private static let chatHosts: Set<String> = [
+        "app.slack.com",
+        "web.whatsapp.com",
+        "web.telegram.org",
+        "discord.com",
+        "teams.microsoft.com",
+        "teams.live.com",
+        "teams.cloud.microsoft",
+        "messages.google.com",
+        "chat.google.com",
+        "www.messenger.com",
+        "messenger.com",
+        "app.element.io",
+        "chatgpt.com",
+        "claude.ai",
+    ]
+
+    static func isChatApp(bundleIdentifier: String?, url: String?) -> Bool {
+        if let bundleIdentifier, chatBundleIdentifiers.contains(bundleIdentifier) {
+            return true
+        }
+        return host(from: url).map(chatHosts.contains) ?? false
+    }
+
     static func resolvedFormat(
         storedFormat: String?,
         bundleIdentifier: String?,

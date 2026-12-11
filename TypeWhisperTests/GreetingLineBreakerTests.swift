@@ -1,0 +1,302 @@
+import TypeWhisperPluginSDK
+import XCTest
+@testable import TypeWhisper
+
+/// The rules of `GreetingLineBreaker`, kept in sync with the iPhone app's tests.
+final class GreetingLineBreakerTests: XCTestCase {
+    private let breaker = GreetingLineBreaker(names: ["deVries", "Pratik"])
+
+    func testEmailsGetTheirGreetingAndSignOffOnLinesOfTheirOwn() {
+        let cases: [(transcript: String, language: String?, expected: String)] = [
+            (
+                "Hi Anna, thanks for the update. Best regards, Marco.",
+                "en",
+                "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nMarco"
+            ),
+            // A closing without a comma gets one in English.
+            (
+                "Hi Anna, see you tomorrow. Best regards Marco",
+                "en",
+                "Hi Anna,\n\nSee you tomorrow.\n\nBest regards,\nMarco"
+            ),
+            // German keeps the lowercase after the greeting and writes no comma after the closing.
+            (
+                "Hallo Frau Müller, vielen Dank für Ihre Nachricht. Viele Grüße, Marco",
+                "de",
+                "Hallo Frau Müller,\n\nvielen Dank für Ihre Nachricht.\n\nViele Grüße\nMarco"
+            ),
+            (
+                "Sehr geehrte Damen und Herren, ich schreibe Ihnen wegen der Rechnung. Mit freundlichen Grüßen Marco Hillger",
+                "de",
+                "Sehr geehrte Damen und Herren,\n\nich schreibe Ihnen wegen der Rechnung.\n\nMit freundlichen Grüßen\nMarco Hillger"
+            ),
+            (
+                "Liebe Anna, wie geht's? Liebe Grüße, Marco",
+                "de",
+                "Liebe Anna,\n\nwie geht's?\n\nLiebe Grüße\nMarco"
+            ),
+            (
+                "Dear Sir or Madam, I am writing about my order. Yours sincerely, Jane Doe.",
+                "en",
+                "Dear Sir or Madam,\n\nI am writing about my order.\n\nYours sincerely,\nJane Doe"
+            ),
+            ("Hola Juan, ¿qué tal? Saludos, Ana", "es", "Hola Juan,\n\n¿Qué tal?\n\nSaludos,\nAna"),
+            (
+                "Bonjour Marie, je vous écris au sujet de la facture. Cordialement, Paul",
+                "fr",
+                "Bonjour Marie,\n\nJe vous écris au sujet de la facture.\n\nCordialement,\nPaul"
+            ),
+            (
+                "Ciao Marco, ti scrivo per la fattura. Cordiali saluti, Anna",
+                "it",
+                "Ciao Marco,\n\nti scrivo per la fattura.\n\nCordiali saluti,\nAnna"
+            ),
+            // Without a language, the greeting decides about the capital.
+            ("Guten Morgen Anna, kurze Frage.", nil, "Guten Morgen Anna,\n\nkurze Frage."),
+            (
+                "Hi team, quick update: the build is green. Cheers, Tom",
+                nil,
+                "Hi team,\n\nQuick update: the build is green.\n\nCheers,\nTom"
+            ),
+        ]
+        for (transcript, language, expected) in cases {
+            XCTAssertEqual(breaker.rewrite(transcript, language: language), expected, transcript)
+        }
+    }
+
+    func testGreetingWithAnAddressGetsALineOfItsOwn() {
+        let cases: [(transcript: String, expected: String)] = [
+            ("Hi Anna, thanks for the update.", "Hi Anna,\n\nThanks for the update."),
+            // With the comma that speech engines write after the greeting.
+            ("Hi, Anna, thanks for the update.", "Hi, Anna,\n\nThanks for the update."),
+            ("Hey Pratik! Quick question about the invoice.", "Hey Pratik!\n\nQuick question about the invoice."),
+            ("Hi Anna. Thanks for the update.", "Hi Anna.\n\nThanks for the update."),
+            ("Hola Juan: gracias por tu mensaje.", "Hola Juan:\n\nGracias por tu mensaje."),
+            ("Dear Mr. Smith, I hope you are well.", "Dear Mr. Smith,\n\nI hope you are well."),
+            ("Hi everyone, the build is green.", "Hi everyone,\n\nThe build is green."),
+            ("Hallo zusammen, das Meeting fällt aus.", "Hallo zusammen,\n\ndas Meeting fällt aus."),
+            ("Ciao a tutti, la riunione è annullata.", "Ciao a tutti,\n\nla riunione è annullata."),
+            ("To whom it may concern, I recommend Anna.", "To whom it may concern,\n\nI recommend Anna."),
+            ("Madame, Monsieur, je vous écris.", "Madame, Monsieur,\n\nJe vous écris."),
+            // Dictionary terms count as names.
+            ("Hi deVries, quick question.", "Hi deVries,\n\nQuick question."),
+            // Several addresses, joined by a conjunction or each with its own greeting.
+            ("Hi Anna and Tom, the build is green.", "Hi Anna and Tom,\n\nThe build is green."),
+            ("Hi Anna, Tom and Lisa, the build is green.", "Hi Anna, Tom and Lisa,\n\nThe build is green."),
+            ("Liebe Anna, lieber Tom, danke für den Abend.", "Liebe Anna, lieber Tom,\n\ndanke für den Abend."),
+            ("Hallo Anna, hallo Tom, kurze Frage.", "Hallo Anna, hallo Tom,\n\nkurze Frage."),
+            // Names in the message are no further addresses.
+            (
+                "Hi Anna, John Smith, our new hire, starts Monday.",
+                "Hi Anna,\n\nJohn Smith, our new hire, starts Monday."
+            ),
+            ("Hallo Anna, liebe Grüße, Tom", "Hallo Anna,\n\nLiebe Grüße\nTom"),
+            // A word with a capital inside keeps its case.
+            ("Hi Anna, iPhone builds are ready.", "Hi Anna,\n\niPhone builds are ready."),
+            // Every line that starts with a greeting counts.
+            ("Notes\nHi Anna, see below.", "Notes\nHi Anna,\n\nSee below."),
+        ]
+        for (transcript, expected) in cases {
+            XCTAssertEqual(breaker.rewrite(transcript, language: "en"), expected, transcript)
+        }
+    }
+
+    func testSignOffGetsLinesOfItsOwn() {
+        let cases: [(transcript: String, expected: String)] = [
+            ("Best regards, Marco", "Best regards,\nMarco"),
+            ("Thanks for your help. Best regards.", "Thanks for your help.\n\nBest regards,"),
+            ("Hello, it's me. Kind regards, Anna", "Hello, it's me.\n\nKind regards,\nAnna"),
+            // A name with a closing word in it.
+            ("Thanks for the help. Best regards, Grace Love", "Thanks for the help.\n\nBest regards,\nGrace Love"),
+            // After an emoji that ends a sentence.
+            ("Hi Anna, see you at 8 🙂 Best, Tom", "Hi Anna,\n\nSee you at 8 🙂\n\nBest,\nTom"),
+            // A closing that starts a line already stays there.
+            ("Some notes.\nThanks, Anna", "Some notes.\nThanks,\nAnna"),
+            // The whitespace at the end stays.
+            ("See you. Kind regards, Marco\n", "See you.\n\nKind regards,\nMarco\n"),
+            ("Danke für die Hilfe. Liebe Grüße", "Danke für die Hilfe.\n\nLiebe Grüße"),
+            ("Liebe Grüße, Anna", "Liebe Grüße\nAnna"),
+            ("Hi Tom, great job on the release. Thanks, Anna", "Hi Tom,\n\nGreat job on the release.\n\nThanks,\nAnna"),
+        ]
+        for (transcript, expected) in cases {
+            XCTAssertEqual(breaker.rewrite(transcript), expected, transcript)
+        }
+    }
+
+    func testChatsAndSentencesStayAsTheyAre() {
+        let unchanged = [
+            // No address after the greeting.
+            "Hi, how are you?",
+            "Hello, it's me.",
+            "Hi, I'm Marco.",
+            "Hallo, wie geht's?",
+            // Nothing after it on the line.
+            "Hi Anna!",
+            "Hi Anna,\n\nthanks for the update.",
+            // No punctuation after the address.
+            "Hey Pratik 👋 quick question",
+            "Hi Dr. Smith is on leave.",
+            "Morning meeting is at 9, see you there.",
+            // Greetings inside a sentence.
+            "I said hi, Anna, to the team.",
+            // Closings that are no sign-off.
+            "Give Tom my best regards.",
+            "Best regards to your mother.",
+            "Grüße an Anna.",
+            "Viele Grüße aus Berlin, Marco",
+            "Best regards",
+            "See you tomorrow, Anna.",
+            // Thanks without a greeting more often thanks the person.
+            "Great job on the release. Thanks, Anna",
+            "Thanks, Anna",
+            "Can you send the report? Thanks.",
+            "Danke, Anna!",
+            // A greeting that is a closing.
+            "Liebe Grüße und bis bald, Marco",
+        ]
+        for transcript in unchanged {
+            XCTAssertEqual(breaker.rewrite(transcript), transcript, transcript)
+        }
+    }
+
+    func testThanksToTheGreetedPersonOrAGroupStays() {
+        // The message thanks the person it greets.
+        XCTAssertEqual(
+            breaker.rewrite("Hi Anna, see you at 3. Thanks, Anna.", language: "en"),
+            "Hi Anna,\n\nSee you at 3. Thanks, Anna."
+        )
+        XCTAssertEqual(
+            breaker.rewrite("Hi Anna,\nsee you at 3. Thanks, Anna.", language: "en"),
+            "Hi Anna,\nsee you at 3. Thanks, Anna."
+        )
+        // A group is no name below a closing.
+        XCTAssertEqual(
+            breaker.rewrite("Hi team, the build is green. Thanks, everyone.", language: "en"),
+            "Hi team,\n\nThe build is green. Thanks, everyone."
+        )
+    }
+
+    func testSettingIsOnByDefault() throws {
+        let suiteName = "GreetingLineBreakerTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertTrue(GreetingLineBreaker.isEnabledByDefault)
+        XCTAssertTrue(GreetingLineBreaker.isEnabled(in: defaults))
+        defaults.set(false, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
+        XCTAssertFalse(GreetingLineBreaker.isEnabled(in: defaults))
+    }
+
+    @MainActor
+    func testSkipsChatsTerminalsAndCodeEditors() {
+        func applies(_ bundleIdentifier: String?, url: String? = nil, terminals: [String] = []) -> Bool {
+            GreetingLineBreaker.applies(bundleIdentifier: bundleIdentifier, url: url, terminalBundleIdentifiers: terminals)
+        }
+
+        XCTAssertTrue(applies("com.apple.mail"))
+        XCTAssertTrue(applies("com.apple.TextEdit"))
+        XCTAssertTrue(applies(nil))
+        XCTAssertTrue(applies("com.google.Chrome", url: "https://mail.google.com/mail/u/0/"))
+        XCTAssertFalse(applies("com.tinyspeck.slackmacgap"))
+        XCTAssertFalse(applies("com.apple.MobileSMS"))
+        XCTAssertFalse(applies("net.whatsapp.WhatsApp"))
+        XCTAssertFalse(applies("com.google.Chrome", url: "https://web.whatsapp.com/"))
+        XCTAssertFalse(applies("com.apple.Terminal"))
+        XCTAssertFalse(applies("com.microsoft.VSCode"))
+        XCTAssertFalse(applies("com.example.term", terminals: ["com.example.term"]))
+    }
+
+    @MainActor
+    func testPipelineBreaksLinesAfterSpokenPunctuationExceptInChats() async throws {
+        try await withPipeline(lineBreaksEnabled: true) { pipeline in
+            let mail = try await pipeline.process(
+                text: "Hi, Anna, thanks for the update. Best regards, Marco.",
+                context: PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
+            )
+            XCTAssertEqual(mail.text, "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nMarco")
+            XCTAssertEqual(mail.appliedSteps, ["Greeting Comma", "Greeting Lines"])
+
+            // Spoken punctuation joins lines into one, so the line step comes after it and
+            // sees the dictated comma.
+            let spoken = try await pipeline.process(
+                text: "Hi Anna comma thanks for the update",
+                context: PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en"),
+                dictationContext: DictationRuntimeContext(
+                    engineId: "parakeet",
+                    modelId: "parakeet-v3",
+                    configuredLanguage: "en",
+                    detectedLanguage: nil
+                )
+            )
+            XCTAssertEqual(spoken.text, "Hi Anna,\n\nThanks for the update")
+
+            let slack = try await pipeline.process(
+                text: "Hi, Anna, thanks for the update. Best regards, Marco.",
+                context: PostProcessingContext(bundleIdentifier: "com.tinyspeck.slackmacgap", language: "en")
+            )
+            XCTAssertEqual(slack.text, "Hi Anna, thanks for the update. Best regards, Marco.")
+            XCTAssertEqual(slack.appliedSteps, ["Greeting Comma"])
+        }
+
+        try await withPipeline(lineBreaksEnabled: false) { pipeline in
+            let result = try await pipeline.process(
+                text: "Hi Anna, thanks for the update.",
+                context: PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
+            )
+            XCTAssertEqual(result.text, "Hi Anna, thanks for the update.")
+            XCTAssertEqual(result.appliedSteps, [])
+        }
+    }
+
+    @MainActor
+    private func withPipeline(
+        lineBreaksEnabled: Bool,
+        _ body: (PostProcessingPipeline) async throws -> Void
+    ) async throws {
+        let defaults = UserDefaults.standard
+        let previousValue = defaults.object(forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
+        let previousCommaValue = defaults.object(forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+        let appSupportDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
+        let previousPluginManager = PluginManager.shared
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        let profileDefaultsName = "GreetingLineBreakerTests-\(UUID().uuidString)"
+        defer {
+            defaults.set(previousValue, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
+            defaults.set(previousCommaValue, forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+            PluginManager.shared = previousPluginManager
+            UserDefaults().removePersistentDomain(forName: profileDefaultsName)
+            try? FileManager.default.removeItem(at: appSupportDirectory)
+        }
+        defaults.set(lineBreaksEnabled, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
+        defaults.set(true, forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+
+        let rulesLoader = PunctuationRulesLoader { languageCode in
+            guard languageCode == "en" else { return nil }
+            return """
+            {
+              "language": "en",
+              "rules": [
+                { "phrase": "comma", "replacement": ",", "category": "punctuation" }
+              ],
+              "verificationScenarios": []
+            }
+            """.data(using: .utf8)
+        }
+        let pipeline = PostProcessingPipeline(
+            snippetService: SnippetService(),
+            dictionaryService: DictionaryService(appSupportDirectory: appSupportDirectory),
+            appFormatterService: nil,
+            speechPunctuationService: SpeechPunctuationService(rulesLoader: rulesLoader),
+            punctuationStrategyResolver: PunctuationStrategyResolver(
+                profileStore: DictationPunctuationProfileStore(
+                    defaults: UserDefaults(suiteName: profileDefaultsName)!,
+                    storageKey: profileDefaultsName
+                )
+            )
+        )
+        pipeline.terminalBundleIdentifiersProvider = { [] }
+        try await body(pipeline)
+    }
+}

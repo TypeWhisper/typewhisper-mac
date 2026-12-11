@@ -959,6 +959,8 @@ struct RecordingSettingsView: View {
     @AppStorage(UserDefaultsKeys.microphonePrerollEnabled) private var microphonePrerollEnabled = false
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationEnabled) private var numberNormalizationEnabled = true
     @AppStorage(UserDefaultsKeys.greetingCommaRemovalEnabled) private var greetingCommaRemovalEnabled = true
+    @AppStorage(UserDefaultsKeys.greetingLineBreaksEnabled)
+    private var greetingLineBreaksEnabled = GreetingLineBreaker.isEnabledByDefault
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue)
     private var numberNormalizationMinimumValue = TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue
     private let soundService = ServiceContainer.shared.soundService
@@ -1555,6 +1557,12 @@ struct RecordingSettingsView: View {
                 Toggle(String(localized: "Remove comma between greeting and name"), isOn: $greetingCommaRemovalEnabled)
 
                 Text(String(localized: "Writes “Hi, Anna” as “Hi Anna” when a dictated line starts with an English or German greeting and a name. Sentences such as “Hi, how are you” keep their comma."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle(String(localized: "Put greeting and sign-off on their own lines"), isOn: $greetingLineBreaksEnabled)
+
+                Text(String(localized: "Lays out a dictated message like an email: “Hi Anna,” gets its own line with a blank line after it, and “Best regards, Marco” ends the message on two lines. Works in English, German, Spanish, French and Italian. Chats, terminals and code editors keep the text as dictated."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
