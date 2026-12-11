@@ -5,13 +5,13 @@
     <language>en</language>
     <description>Stable, release candidate, and daily updates for TypeWhisper.</description>
     <item>
-      <title>Version 1.9.0-daily.20261210</title>
-      <pubDate>Thu, 10 Dec 2026 04:56:08 +0000</pubDate>
-      <sparkle:version>1801</sparkle:version>
-      <sparkle:shortVersionString>1.9.0-daily.20261210</sparkle:shortVersionString>
+      <title>Version 1.9.0-daily.20261211</title>
+      <pubDate>Fri, 11 Dec 2026 15:21:25 +0000</pubDate>
+      <sparkle:version>1806</sparkle:version>
+      <sparkle:shortVersionString>1.9.0-daily.20261211</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:channel>daily</sparkle:channel>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-daily.20261210/TypeWhisper-v1.9.0-daily.20261210.zip" sparkle:edSignature="tN9HBTqGMisxQXGERa2pK56L5BPQ9fmgDPV4ps148o54L1Un+yh6Xs6tdHRlXJrnDIUR9CNnWjLSyEpKXrMmAg==" length="27464577" type="application/octet-stream" />
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-daily.20261211/TypeWhisper-v1.9.0-daily.20261211.zip" sparkle:edSignature="0lshB4ryzcqBmZjtcahJ+bgMADRR7/X9UMyQTotaH35kJHFrG1HBgszQiOVbpJZzh6DKLRbibaAlYLU2N0MaAQ==" length="28303083" type="application/octet-stream" />
     </item>
     <item>
       <title>Version 1.8.3-rc1</title>
