@@ -197,6 +197,25 @@ final class AppFormatterService {
         }
     }
 
+    /// Rewrites the text of HTML from the `html` format when it holds only paragraphs, and
+    /// formats the result again, one paragraph per line. Nil when the HTML holds anything else,
+    /// such as a list.
+    func rewritingHTMLParagraphs(_ html: String, _ rewrite: (String) -> String) -> String? {
+        var paragraphs: [String] = []
+        var rest = html[...]
+        while true {
+            rest = rest.drop(while: \.isWhitespace)
+            guard !rest.isEmpty else { break }
+            guard rest.hasPrefix("<p>"), let end = rest.range(of: "</p>") else { return nil }
+            paragraphs.append(unescapeHTML(String(rest[rest.index(rest.startIndex, offsetBy: 3)..<end.lowerBound])))
+            rest = rest[end.upperBound...]
+        }
+        guard !paragraphs.isEmpty else { return nil }
+        let text = paragraphs.joined(separator: "\n")
+        let rewritten = rewrite(text)
+        return rewritten == text ? html : formatAsHTML(rewritten)
+    }
+
     // MARK: - Private
 
     private func formatAsMarkdown(_ text: String) -> String {
@@ -271,6 +290,13 @@ final class AppFormatterService {
             return String(line.dropFirst(7))
         }
         return nil
+    }
+
+    private func unescapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&amp;", with: "&")
     }
 
     private func escapeHTML(_ text: String) -> String {

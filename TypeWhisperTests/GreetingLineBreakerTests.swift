@@ -303,35 +303,56 @@ final class GreetingLineBreakerTests: XCTestCase {
         }
     }
 
-    /// HTML output wraps every line in `<p>`, so the formatter runs after spoken punctuation and
-    /// the line step and makes each line a paragraph. Markdown keeps its lines and its place.
+    /// With HTML output the formatter has made `<p>` paragraphs before the step runs. The step
+    /// lays out their text and makes each line a paragraph. Other HTML, such as a list, stays.
     @MainActor
-    func testPipelineSetsTheLinesBeforeHTMLFormatting() async throws {
+    func testPipelineLaysOutHTMLParagraphs() async throws {
         try await withPipeline(lineBreaksEnabled: true, appFormatting: true) { pipeline in
             let mailContext = PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
+            let parakeet = DictationRuntimeContext(
+                engineId: "parakeet",
+                modelId: "parakeet-v3",
+                configuredLanguage: "en",
+                detectedLanguage: nil
+            )
             let message = "Hi Anna, thanks for the update. Best regards, Paul."
             let html = "<p>Hi Anna,</p>\n<p>Thanks for the update.</p>\n<p>Best regards,</p>\n<p>Paul</p>"
 
             let automatic = try await pipeline.process(text: message, context: mailContext, outputFormat: "auto")
             XCTAssertEqual(automatic.text, html)
-            XCTAssertEqual(automatic.appliedSteps, ["Greeting Lines", "Formatting"])
+            XCTAssertEqual(automatic.appliedSteps, ["Formatting", "Greeting Lines"])
 
             let explicit = try await pipeline.process(text: message, context: mailContext, outputFormat: "html")
             XCTAssertEqual(explicit.text, html)
 
-            // A comma dictated as a word is written before the line step looks for the greeting.
+            let escaped = try await pipeline.process(
+                text: "Hi Anna, the Q&A is at 3. Best regards, Paul.",
+                context: mailContext,
+                outputFormat: "html"
+            )
+            XCTAssertEqual(
+                escaped.text,
+                "<p>Hi Anna,</p>\n<p>The Q&amp;A is at 3.</p>\n<p>Best regards,</p>\n<p>Paul</p>"
+            )
+
+            // Spoken punctuation writes a dictated comma before the line step looks for it.
             let spoken = try await pipeline.process(
                 text: "Hi Anna comma thanks for the update",
                 context: mailContext,
-                dictationContext: DictationRuntimeContext(
-                    engineId: "parakeet",
-                    modelId: "parakeet-v3",
-                    configuredLanguage: "en",
-                    detectedLanguage: nil
-                ),
+                dictationContext: parakeet,
                 outputFormat: "html"
             )
             XCTAssertEqual(spoken.text, "<p>Hi Anna,</p>\n<p>Thanks for the update</p>")
+
+            // A list keeps its items, also when spoken punctuation applies.
+            let list = try await pipeline.process(
+                text: "Hi Anna comma please bring\n- milk\n- eggs",
+                context: mailContext,
+                dictationContext: parakeet,
+                outputFormat: "html"
+            )
+            XCTAssertTrue(list.text.contains("<li>milk</li>"), list.text)
+            XCTAssertTrue(list.text.contains("<li>eggs</li>"), list.text)
 
             let markdown = try await pipeline.process(
                 text: message,

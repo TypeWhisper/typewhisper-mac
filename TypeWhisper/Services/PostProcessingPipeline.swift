@@ -65,7 +65,6 @@ final class PostProcessingPipeline {
         let steps = orderedSteps(
             includesLLMStep: llmHandler != nil,
             outputFormat: outputFormat,
-            context: context,
             plugins: plugins
         )
 
@@ -105,6 +104,7 @@ final class PostProcessingPipeline {
                         for: result,
                         context: context,
                         dictationContext: dictationContext,
+                        outputFormat: outputFormat,
                         pendingBrowserURL: pendingBrowserURL
                     )
                     result = applyBuiltInStep(
@@ -187,14 +187,17 @@ final class PostProcessingPipeline {
         for text: String,
         context: PostProcessingContext,
         dictationContext: DictationRuntimeContext?,
+        outputFormat: String?,
         pendingBrowserURL: (() async -> String?)?
     ) async -> PostProcessingContext {
         guard context.url == nil,
               let pendingBrowserURL,
               GreetingLineBreaker.needsBrowserURL(bundleIdentifier: context.bundleIdentifier),
-              dictionaryService.breakGreetingLines(
+              greetingLines(
                   in: text,
-                  language: greetingLinesLanguage(context: context, dictationContext: dictationContext)
+                  context: context,
+                  dictationContext: dictationContext,
+                  outputFormat: outputFormat
               ) != text,
               let url = await pendingBrowserURL() else {
             return context
@@ -216,6 +219,34 @@ final class PostProcessingPipeline {
         dictationContext?.detectedLanguage ?? dictationContext?.configuredLanguage ?? context.language
     }
 
+    /// Greeting Lines on `text`. With HTML output the formatter ran before this step, so the
+    /// text of its `<p>` paragraphs is laid out and formatted again. Other HTML, such as a list,
+    /// stays as it is.
+    private func greetingLines(
+        in text: String,
+        context: PostProcessingContext,
+        dictationContext: DictationRuntimeContext?,
+        outputFormat: String?
+    ) -> String {
+        let language = greetingLinesLanguage(context: context, dictationContext: dictationContext)
+        let breakLines = { (text: String) in
+            self.dictionaryService.breakGreetingLines(in: text, language: language)
+        }
+        if let appFormatterService,
+           UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled),
+           WorkflowOutputFormatResolver.normalized(
+               WorkflowOutputFormatResolver.resolvedFormat(
+                   storedFormat: outputFormat,
+                   bundleIdentifier: context.bundleIdentifier,
+                   url: context.url
+               )
+           ) == "html",
+           let html = appFormatterService.rewritingHTMLParagraphs(text, breakLines) {
+            return html
+        }
+        return breakLines(text)
+    }
+
     /// Whether an installed post-processor plugin can run before the LLM step. Its
     /// output for a partial transcript can't be reproduced ahead of the final pass.
     var hasPluginStepsBeforeLLMStep: Bool {
@@ -234,7 +265,7 @@ final class PostProcessingPipeline {
     ) -> String {
         // Ordered as for an LLM run so the pre-LLM correction pass is included; the LLM
         // step itself is excluded by the priority filter.
-        let steps = orderedSteps(includesLLMStep: true, outputFormat: outputFormat, context: context, plugins: [])
+        let steps = orderedSteps(includesLLMStep: true, outputFormat: outputFormat, plugins: [])
         var result = text
         // Preparation never commits usage; the final `process` run counts the corrections.
         var correctionUsage = CorrectionUsageLedger()
@@ -262,7 +293,6 @@ final class PostProcessingPipeline {
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
-        context: PostProcessingContext,
         plugins: [PostProcessorPlugin]
     ) -> [(priority: Int, id: Int)] {
         var steps: [(priority: Int, id: Int)] = []
@@ -283,27 +313,15 @@ final class PostProcessingPipeline {
 
         // App formatter at priority 150 (before LLM at 300)
         let formattingEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled)
-        let formatterRuns = formattingEnabled && outputFormat != nil && appFormatterService != nil
-        // HTML output wraps every line in `<p>`, so no line starts with a greeting afterwards.
-        // With Greeting Lines on, the formatter then runs after spoken punctuation and the line
-        // step, and turns each line of the layout into a paragraph.
-        let greetingLinesBeforeHTML = formatterRuns
-            && GreetingLineBreaker.isEnabled()
-            && WorkflowOutputFormatResolver.normalized(
-                WorkflowOutputFormatResolver.resolvedFormat(
-                    storedFormat: outputFormat,
-                    bundleIdentifier: context.bundleIdentifier,
-                    url: context.url
-                )
-            ) == "html"
-        if formatterRuns {
-            steps.append((greetingLinesBeforeHTML ? 215 : 150, -4))
+        if formattingEnabled, outputFormat != nil, appFormatterService != nil {
+            steps.append((150, -4))
         }
 
         steps.append((200, -5))
 
         // Greeting and sign-off lines come after spoken punctuation, which joins every line into
-        // one when it applies and writes a dictated "comma" first. The LLM sees the result.
+        // one when it applies and writes a dictated "comma" first. The LLM sees the result. With
+        // HTML output the formatter has already made paragraphs; the step lays out their text.
         if GreetingLineBreaker.isEnabled() {
             steps.append((210, -11))
         }
@@ -407,9 +425,11 @@ final class PostProcessingPipeline {
             ) else {
                 return text
             }
-            return dictionaryService.breakGreetingLines(
+            return greetingLines(
                 in: text,
-                language: greetingLinesLanguage(context: context, dictationContext: dictationContext)
+                context: context,
+                dictationContext: dictationContext,
+                outputFormat: outputFormat
             )
         case -2:
             return snippetService.applySnippets(to: text, deferUsageCountSave: deferUsageCountSave)

@@ -12297,23 +12297,27 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
         }
 
+        let waitStarted = expectation(description: "Greeting Lines waits for the URL")
+        context.dictationViewModel.testingBrowserURLWaitStarted = { waitStarted.fulfill() }
+
         _ = context.dictationViewModel.apiStartRecording()
         await context.dictationViewModel.testingWaitForRecordingStart()
         await fulfillment(of: [urlRequested], timeout: 1)
         _ = context.dictationViewModel.apiStopRecording()
-        for _ in 0..<80 where MockTranscriptionPlugin.transcribeCallCount == 0 {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        XCTAssertEqual(MockTranscriptionPlugin.transcribeCallCount, 1)
-        // The step now waits for the blocked lookup.
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(context.dictationViewModel.state, .processing)
+        await fulfillment(of: [waitStarted], timeout: 5)
+        let processing = try XCTUnwrap(context.dictationViewModel.testingTranscriptionTask)
 
         context.dictationViewModel.handleCancelHotkey()
         XCTAssertEqual(context.dictationViewModel.state, .idle)
         urlGate.signal()
+        let finished = expectation(description: "Cancelled processing finished")
+        Task {
+            await processing.value
+            finished.fulfill()
+        }
+        await fulfillment(of: [finished], timeout: 5)
 
-        await fulfillment(of: [pasted], timeout: 0.5)
+        await fulfillment(of: [pasted], timeout: 0.1)
         XCTAssertNil(pasteboard.string(forType: .string))
         XCTAssertNil(context.recentTranscriptionStore.latestEntry(historyRecords: []))
         XCTAssertEqual(context.historyService.totalRecords, 0)

@@ -1394,6 +1394,13 @@ final class DictationViewModel: ObservableObject {
         await postInsertionPersistenceTask?.value
     }
 
+    /// Called when post-processing starts to wait for the browser URL.
+    var testingBrowserURLWaitStarted: (() -> Void)?
+
+    var testingTranscriptionTask: Task<Void, Never>? {
+        transcriptionTask
+    }
+
     func prepareScreenshotIndicatorFixture(partialText: String = "") {
         guard AppConstants.isScreenshotAutomation else { return }
 
@@ -3530,7 +3537,14 @@ final class DictationViewModel: ObservableObject {
                         llmFailureFallbackText: actionPluginId == nil ? text : nil,
                         // Snippet and correction usage counters are saved after insertion.
                         deferUsageCountSaves: true,
-                        pendingBrowserURL: browserURLLookup.map { lookup in { await lookup.value } }
+                        pendingBrowserURL: browserURLLookup.map { lookup in
+                            { [weak self] in
+                                #if DEBUG
+                                self?.testingBrowserURLWaitStarted?()
+                                #endif
+                                return await lookup.value
+                            }
+                        }
                     )
                 }
                 // A cancel during a step that waits (the browser URL for Greeting Lines) ends the
