@@ -6,6 +6,7 @@ import OSLog
 import os
 import SwiftUI
 import FluidAudio
+import TypeWhisperFluidAudio
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
 actor AsyncTranscriptionGate {
@@ -97,7 +98,7 @@ final class ParakeetModelPrewarm: @unchecked Sendable {
 // a host reads a declared policy for a model override by selecting that model, which reloads
 // Parakeet models.
 @objc(ParakeetPlugin)
-final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, LiveTranscriptionCapablePlugin, LiveTranscriptionModelSupportProviding, LiveTranscriptionProgressModeProviding, PluginSettingsActivityReporting, PassiveModelRestoreProviding, TransientModelSelectionProviding, PluginCustomModelImportInspecting, @unchecked Sendable {
+final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, DictionaryTermsBudgetProviding, LiveTranscriptionCapablePlugin, LiveTranscriptionModelSupportProviding, LiveTranscriptionProgressModeProviding, PluginSettingsActivityReporting, PassiveModelRestoreProviding, TransientModelSelectionProviding, PluginCustomModelImportInspecting, @unchecked Sendable {
     static let pluginId = "com.typewhisper.parakeet"
     static let pluginName = "Parakeet"
     static let vocabularyAssetFileName = "parakeet_vocab.json"
@@ -378,6 +379,15 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
     var dictionaryTermsSupport: DictionaryTermsSupport {
         guard selectedVersion.supportsVocabularyBoosting else { return .unsupported }
         return vocabularyBoostingEnabled ? .supported : .requiresPluginSetting
+    }
+
+    /// The most terms Vocabulary Boosting checks; each term adds work to every dictation.
+    static let maximumVocabularyTermCount = 256
+
+    /// As many terms as Vocabulary Boosting checks; without a budget the host would cut the
+    /// dictionary at 600 characters, about 40 to 60 terms.
+    var dictionaryTermsBudget: DictionaryTermsBudget {
+        DictionaryTermsBudget(maxTerms: Self.maximumVocabularyTermCount)
     }
 
     var dictionaryTermsSettingSummary: String {
@@ -711,7 +721,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
     }
 
     /// Spots the vocabulary's terms in the audio. FluidAudio 0.17.5's spotter spends most of its
-    /// time converting the CTC output (see `ParakeetCtcLogProbabilities`), so the plugin computes
+    /// time converting the CTC output (see `CtcLogProbabilities`), so the plugin computes
     /// the log-probabilities itself when it can read `models`, and FluidAudio scores the terms.
     static func spotKeywords(
         in audioSamples: [Float],
@@ -719,14 +729,14 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         models: CtcModels?,
         vocabulary: CustomVocabularyContext
     ) async throws -> CtcKeywordSpotter.SpotKeywordsResult {
-        guard let models, ParakeetCtcLogProbabilities.supports(models) else {
+        guard let models, CtcLogProbabilities.supports(models) else {
             return try await spotter.spotKeywordsWithLogProbs(
                 audioSamples: audioSamples,
                 customVocabulary: vocabulary,
                 minScore: nil
             )
         }
-        let result = try await ParakeetCtcLogProbabilities.compute(
+        let result = try await CtcLogProbabilities.compute(
             for: audioSamples,
             models: models,
             blankId: spotter.blankId
@@ -983,10 +993,12 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             defer { spaceReservation?.release() }
             if loadIntoMemory {
                 // FluidAudio's loader may repair the cache by downloading; while downloads
-                // are refused, load the installed files directly.
-                let models = downloadRefusal == nil
+                // are refused, load the installed files directly. Its MelSpectrogram on the
+                // Neural Engine makes the CTC output blank on some Macs, so it runs on the CPU.
+                let models = try (downloadRefusal == nil
                     ? try await CtcModels.downloadAndLoad(variant: .ctc110m)
-                    : try await CtcModels.loadDirect(from: cacheDir, variant: .ctc110m)
+                    : try await CtcModels.loadDirect(from: cacheDir, variant: .ctc110m))
+                    .withMelSpectrogramOnCPU(from: cacheDir)
                 let tokenizer = try await CtcTokenizer.load(from: cacheDir)
                 ctcModels = models
                 ctcTokenizer = tokenizer
@@ -1062,7 +1074,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             return
         }
 
-        let cappedTerms = Array(terms.prefix(256))
+        let cappedTerms = Array(terms.prefix(Self.maximumVocabularyTermCount))
         let vocab = CustomVocabularyContext(terms: cappedTerms)
         let blankId = ctcModels.vocabulary.count
         let spotter = CtcKeywordSpotter(models: ctcModels, blankId: blankId)
@@ -2736,12 +2748,16 @@ enum ParakeetVocabularyGuard {
         return Set(leading).union(trailing)
     }
 
-    /// The dictation language, or the user's languages when it is detected, plus English,
-    /// which users mix into every language.
+    /// The dictation language, or the user's languages when it is detected ("auto" or "und"
+    /// name none, as an API request may send), plus English, which users mix into every language.
     @MainActor
-    static func spellCheckLanguages(for language: String?) -> [String] {
+    static func spellCheckLanguages(
+        for language: String?,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> [String] {
         let available = NSSpellChecker.shared.availableLanguages
-        let requested = (language.map { [$0] } ?? Locale.preferredLanguages) + ["en"]
+        let named = language.flatMap { ["", "auto", "und"].contains($0.lowercased()) ? nil : $0 }
+        let requested = (named.map { [$0] } ?? preferredLanguages) + ["en"]
         var languages: [String] = []
         for code in requested {
             let primary = code.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""

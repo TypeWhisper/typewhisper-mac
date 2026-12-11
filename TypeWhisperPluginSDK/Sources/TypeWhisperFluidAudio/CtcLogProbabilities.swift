@@ -2,23 +2,37 @@ import CoreML
 import FluidAudio
 import Foundation
 
-/// The CTC log-probabilities that the vocabulary rescoring needs, computed without FluidAudio
-/// 0.17.5's slow conversion. A copy of `ParakeetCtcLogProbabilities` in the Parakeet plugin,
-/// because plugins share no code beyond the SDK; see there for the details.
+/// The CTC log-probabilities that vocabulary boosting spots terms in and rescores with, computed
+/// without FluidAudio 0.17.5's slow conversion. Parakeet's Vocabulary Boosting and the rescoring
+/// in Cohere Transcribe (Local) use it.
 ///
 /// `CtcKeywordSpotter.spotKeywordsWithLogProbs` pads every recording to the CTC model's 15 s
-/// window, reads the whole output through boxed `NSNumber` subscripts and then spots every term,
-/// which the rescoring does not use. For a five-second dictation that took about 200 ms in the
-/// Dev app, twice as long as Transcribe 2 itself.
+/// window and then reads all 188 frames × 1,025 tokens of the output through boxed `NSNumber`
+/// subscripts, and copies the audio in one `NSNumber` per sample. Only the frames that cover
+/// the audio are kept afterwards, so a two-second dictation pays for the whole window. On a
+/// Mac mini M5 Pro the two models take about 10 ms and the conversion about 65 ms more
+/// (160 ms more in a Debug build), which the dictation waits for after the key release.
+///
+/// This runs the same two models on the same input, but copies the audio in bulk, reads the
+/// logits through a buffer and normalizes only the frames that cover the audio. The window
+/// layout, frame trimming, log-softmax, frame duration and overlap merge follow FluidAudio
+/// 0.17.5, so the spotter and the rescorer get the same values as before. One difference:
+/// the padding is set to zero; FluidAudio 0.17.5 assumed a zero-filled `MLMultiArray`
+/// (fixed upstream in FluidAudio#1003).
 ///
 /// FluidAudio 0.18.2 (#1039) and 0.18.5 (#1173) make its own conversion fast. Remove this type
-/// when the plugin moves to one of those versions.
-enum CohereCtcLogProbabilities {
-    struct Result: Sendable, Equatable {
+/// when the plugins move to one of those versions.
+public enum CtcLogProbabilities {
+    public struct Result: Sendable, Equatable {
         /// Log-probabilities per frame, `[frames][tokens]`.
-        let logProbs: [[Float]]
+        public let logProbs: [[Float]]
         /// Seconds of audio per frame.
-        let frameDuration: Double
+        public let frameDuration: Double
+
+        public init(logProbs: [[Float]], frameDuration: Double) {
+            self.logProbs = logProbs
+            self.frameDuration = frameDuration
+        }
     }
 
     /// FluidAudio's CTC window and the overlap between windows of longer audio.
@@ -38,7 +52,7 @@ enum CohereCtcLogProbabilities {
     /// Whether the CTC models take one window of audio, as FluidAudio's
     /// `parakeet-ctc-110m-coreml` does (a float16 input that Core ML fills from float32).
     /// Otherwise the caller keeps FluidAudio's own spotter.
-    static func supports(_ models: CtcModels) -> Bool {
+    public static func supports(_ models: CtcModels) -> Bool {
         guard let audio = models.melSpectrogram.modelDescription.inputDescriptionsByName[Feature.audio]?
             .multiArrayConstraint else { return false }
         let shape = audio.shape.map(\.intValue)
@@ -47,7 +61,7 @@ enum CohereCtcLogProbabilities {
             && shape.dropLast().allSatisfy { $0 == 1 }
     }
 
-    static func compute(
+    public static func compute(
         for audioSamples: [Float],
         models: CtcModels,
         blankId: Int
@@ -147,6 +161,8 @@ enum CohereCtcLogProbabilities {
         let audio = try MLMultiArray(shape: audioShape, dataType: .float32)
         audio.withUnsafeMutableBytes { bytes, _ in
             let destination = bytes.bindMemory(to: Float.self)
+            // A new MLMultiArray is not zero-filled. Without this, the padding after short audio
+            // can turn the mel into NaN, and every frame then comes out blank (FluidAudio #1003).
             destination.update(repeating: 0)
             samples.prefix(sampleCount).withUnsafeBufferPointer { source in
                 guard let base = source.baseAddress, let target = destination.baseAddress else { return }

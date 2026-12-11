@@ -1,6 +1,6 @@
-import CoreML
 import FluidAudio
 import Foundation
+import TypeWhisperFluidAudio
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 import os
 
@@ -162,8 +162,8 @@ final class CohereVocabularyModel: @unchecked Sendable {
             let generation = state.generation
             let task = Task {
                 let started = ContinuousClock.now
-                let defaultModels = try await CtcModels.loadDirect(from: directory, variant: Self.variant)
-                let models = try Self.withMelSpectrogramOnCPU(defaultModels, directory: directory)
+                let models = try await CtcModels.loadDirect(from: directory, variant: Self.variant)
+                    .withMelSpectrogramOnCPU(from: directory)
                 let tokenizer = try await CtcTokenizer.load(from: directory)
                 Self.logger.info("Vocabulary model loaded in \(String(describing: ContinuousClock.now - started), privacy: .public)")
                 return Loaded(
@@ -201,31 +201,12 @@ final class CohereVocabularyModel: @unchecked Sendable {
         }
     }
 
-    /// FluidAudio 0.17.5 loads the MelSpectrogram with the encoder's `.cpuAndNeuralEngine`. On
-    /// macOS 27.0.1 Core ML then puts part of it on the Neural Engine of M1 Pro and M4 Max Macs,
-    /// and the encoder writes blank on every frame (FluidAudio #1074, fixed in 0.18.1 by running
-    /// it on the CPU). This loads it on the CPU the same way.
-    private static func withMelSpectrogramOnCPU(_ models: CtcModels, directory: URL) throws -> CtcModels {
-        let configuration = MLModelConfigurationUtils.defaultConfiguration(computeUnits: .cpuOnly)
-        let melSpectrogram = try MLModel(
-            contentsOf: directory.appendingPathComponent(ModelNames.CTC.melSpectrogramPath),
-            configuration: configuration
-        )
-        return CtcModels(
-            melSpectrogram: melSpectrogram,
-            encoder: models.encoder,
-            configuration: models.configuration,
-            vocabulary: models.vocabulary,
-            variant: models.variant
-        )
-    }
-
     /// The CTC log-probabilities of `samples` and the vocabulary to rescore with; nil without
     /// downloaded files, without a term the model can spell or after an unload since `generation`.
     func spot(_ samples: [Float], terms: [CohereVocabularyRescoring.Term], generation: Int) async throws -> Spotting? {
         guard let resources = try await resources(for: terms, generation: generation) else { return nil }
         try Task.checkCancellation()
-        guard CohereCtcLogProbabilities.supports(resources.models) else {
+        guard CtcLogProbabilities.supports(resources.models) else {
             let result = try await resources.spotter.spotKeywordsWithLogProbs(
                 audioSamples: samples,
                 customVocabulary: resources.vocabulary,
@@ -233,7 +214,7 @@ final class CohereVocabularyModel: @unchecked Sendable {
             )
             return Spotting(resources: resources, logProbs: result.logProbs, frameDuration: result.frameDuration)
         }
-        let result = try await CohereCtcLogProbabilities.compute(
+        let result = try await CtcLogProbabilities.compute(
             for: samples,
             models: resources.models,
             blankId: resources.spotter.blankId

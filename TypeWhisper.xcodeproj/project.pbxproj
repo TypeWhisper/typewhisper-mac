@@ -189,7 +189,6 @@
 		C2300000000000000000000E /* WhisperKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000154 /* WhisperKitPlugin.swift */; };
 		C23000000000000000000011 /* ParakeetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000157 /* ParakeetPlugin.swift */; };
 		PKIM00000000000000000003 /* ParakeetModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = PKIM00000000000000000001 /* ParakeetModelImport.swift */; };
-		PKCT00000000000000000003 /* ParakeetCtcLogProbabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = PKCT00000000000000000001 /* ParakeetCtcLogProbabilities.swift */; };
 		C23000000000000000000012 /* TypeWhisperFluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000017 /* TypeWhisperFluidAudio */; };
 		C2300000000000000000000F /* SpeechAnalyzerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000160 /* SpeechAnalyzerPlugin.swift */; };
 		C23000000000000000000010 /* DeepgramPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000200 /* DeepgramPlugin.swift */; };
@@ -489,7 +488,6 @@
 		AA00000000000000000164 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000015 /* WhisperKit */; };
 		AA00000000000000000165 /* ParakeetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000157 /* ParakeetPlugin.swift */; };
 		PKIM00000000000000000002 /* ParakeetModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = PKIM00000000000000000001 /* ParakeetModelImport.swift */; };
-		PKCT00000000000000000002 /* ParakeetCtcLogProbabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = PKCT00000000000000000001 /* ParakeetCtcLogProbabilities.swift */; };
 		AA00000000000000000166 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000158 /* manifest.json */; };
 		AA00000000000000000167 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000016 /* TypeWhisperPluginSDK */; };
 		AA00000000000000000168 /* TypeWhisperFluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000017 /* TypeWhisperFluidAudio */; };
@@ -504,7 +502,6 @@
 		C0E300000000000000000009 /* CohereTermJoining.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000016 /* CohereTermJoining.swift */; };
 		C0E30000000000000000000A /* CohereVocabularyRescoring.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000017 /* CohereVocabularyRescoring.swift */; };
 		C0E30000000000000000000B /* CohereVocabularyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000018 /* CohereVocabularyModel.swift */; };
-		C0E30000000000000000000D /* CohereCtcLogProbabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000019 /* CohereCtcLogProbabilities.swift */; };
 		C0E30000000000000000000C /* TypeWhisperFluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = C0E300000000000000000062 /* TypeWhisperFluidAudio */; };
 		LCPP00000000000000000031 /* LlamaCppPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = LCPP00000000000000000011 /* LlamaCppPlugin.swift */; };
 		LCPP00000000000000000032 /* LlamaCppModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = LCPP00000000000000000012 /* LlamaCppModels.swift */; };
@@ -1328,7 +1325,6 @@
 		BB00000000000000000156 /* ParakeetPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ParakeetPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB00000000000000000157 /* ParakeetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetPlugin.swift; sourceTree = "<group>"; };
 		PKIM00000000000000000001 /* ParakeetModelImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetModelImport.swift; sourceTree = "<group>"; };
-		PKCT00000000000000000001 /* ParakeetCtcLogProbabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetCtcLogProbabilities.swift; sourceTree = "<group>"; };
 		BB00000000000000000158 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		C0E300000000000000000010 /* CohereLocalPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CohereLocalPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0E300000000000000000011 /* CohereLocalPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereLocalPlugin.swift; sourceTree = "<group>"; };
@@ -1338,7 +1334,6 @@
 		C0E300000000000000000015 /* CrispAsrServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrispAsrServer.swift; sourceTree = "<group>"; };
 		C0E300000000000000000016 /* CohereTermJoining.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereTermJoining.swift; sourceTree = "<group>"; };
 		C0E300000000000000000017 /* CohereVocabularyRescoring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyRescoring.swift; sourceTree = "<group>"; };
-		C0E300000000000000000019 /* CohereCtcLogProbabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereCtcLogProbabilities.swift; sourceTree = "<group>"; };
 		C0E300000000000000000018 /* CohereVocabularyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyModel.swift; sourceTree = "<group>"; };
 		LCPP00000000000000000010 /* LlamaCppPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LlamaCppPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		LCPP00000000000000000011 /* LlamaCppPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamaCppPlugin.swift; sourceTree = "<group>"; };
@@ -2974,7 +2969,6 @@
 			children = (
 				BB00000000000000000157 /* ParakeetPlugin.swift */,
 				PKIM00000000000000000001 /* ParakeetModelImport.swift */,
-				PKCT00000000000000000001 /* ParakeetCtcLogProbabilities.swift */,
 				BB00000000000000000158 /* manifest.json */,
 				BB00000000000000000169 /* Localizable.xcstrings */,
 			);
@@ -3008,7 +3002,6 @@
 				C0E300000000000000000016 /* CohereTermJoining.swift */,
 				C0E300000000000000000017 /* CohereVocabularyRescoring.swift */,
 				C0E300000000000000000018 /* CohereVocabularyModel.swift */,
-				C0E300000000000000000019 /* CohereCtcLogProbabilities.swift */,
 				C0E300000000000000000012 /* manifest.json */,
 				C0E300000000000000000013 /* Localizable.xcstrings */,
 			);
@@ -6068,7 +6061,6 @@
 				C2300000000000000000000E /* WhisperKitPlugin.swift in Sources */,
 				C23000000000000000000011 /* ParakeetPlugin.swift in Sources */,
 				PKIM00000000000000000003 /* ParakeetModelImport.swift in Sources */,
-				PKCT00000000000000000003 /* ParakeetCtcLogProbabilities.swift in Sources */,
 				C2300000000000000000000F /* SpeechAnalyzerPlugin.swift in Sources */,
 				C23000000000000000000010 /* DeepgramPlugin.swift in Sources */,
 				C23000000000000000000003 /* LocalLLMPlugin.swift in Sources */,
@@ -6532,7 +6524,6 @@
 			files = (
 				AA00000000000000000165 /* ParakeetPlugin.swift in Sources */,
 				PKIM00000000000000000002 /* ParakeetModelImport.swift in Sources */,
-				PKCT00000000000000000002 /* ParakeetCtcLogProbabilities.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6560,7 +6551,6 @@
 				C0E300000000000000000009 /* CohereTermJoining.swift in Sources */,
 				C0E30000000000000000000A /* CohereVocabularyRescoring.swift in Sources */,
 				C0E30000000000000000000B /* CohereVocabularyModel.swift in Sources */,
-				C0E30000000000000000000D /* CohereCtcLogProbabilities.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,7 +1,9 @@
+import AppKit
 import XCTest
 @preconcurrency import AVFoundation
 import CryptoKit
 import FluidAudio
+import TypeWhisperFluidAudio
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 @_spi(Testing) import TypeWhisperPluginSDKTesting
 @testable import ParakeetPlugin
@@ -405,7 +407,7 @@ final class ParakeetPluginTests: XCTestCase {
                               wavData: Data(), duration: fixture.duration * 3)
         let ctcDirectory = CtcModels.defaultCacheDirectory(for: .ctc110m)
         // Direct loading never repairs/downloads files in the linked model root.
-        let ctcModels = try await CtcModels.loadDirect(from: ctcDirectory)
+        let ctcModels = try await CtcModels.loadDirect(from: ctcDirectory).withMelSpectrogramOnCPU(from: ctcDirectory)
         let ctcTokenizer = try await CtcTokenizer.load(from: ctcDirectory)
         for version in ["parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3"] {
             let host = try PluginTestHostServices(defaults: ["loadedModel": version, "vocabularyBoostingEnabled": true])
@@ -549,6 +551,35 @@ final class ParakeetPluginTests: XCTestCase {
                 + words.map { "W\t\($0.start)\t\($0.end)\t\($0.text)" }
             try lines.joined(separator: "\n").write(toFile: dump, atomically: true, encoding: .utf8)
         }
+    }
+
+    /// FluidAudio 0.17.5 loads the CTC MelSpectrogram on the Neural Engine. On macOS 27, Macs such
+    /// as those with an M1 Pro or M4 Max then get blank in every CTC frame, and Vocabulary Boosting
+    /// decides by spelling alone (FluidAudio #1074). The plugin loads it on the CPU, where the
+    /// frames follow the speech.
+    func testInstalledCtcModelHearsSpeech() async throws {
+        let audio = try regressionAudio()
+        guard CtcModels.modelsExist(at: CtcModels.defaultCacheDirectory(for: .ctc110m)) else {
+            throw XCTSkip("Install the Vocabulary Boosting model to run Core ML inference")
+        }
+        let host = try PluginTestHostServices(
+            defaults: ["vocabularyBoostingEnabled": true],
+            modelDownloadRefusal: "Tests use the installed model"
+        )
+        let plugin = makePlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        await plugin.downloadCtcModel()
+        let models = try XCTUnwrap(plugin.ctcModels, "\(plugin.ctcModelState)")
+        XCTAssertEqual(models.melSpectrogram.configuration.computeUnits, .cpuOnly)
+
+        let blankId = models.vocabulary.count
+        let result = try await CtcLogProbabilities.compute(for: audio.samples, models: models, blankId: blankId)
+        let spokenFrames = result.logProbs.filter { frame in
+            frame.indices.max { frame[$0] < frame[$1] } != blankId
+        }
+        XCTAssertGreaterThan(spokenFrames.count, result.logProbs.count / 10, "Every CTC frame was blank")
     }
 
     func testInstalledV3ModelPreservesTextWithUnrelatedDictionaryTerms() async throws {
@@ -743,6 +774,15 @@ final class ParakeetPluginTests: XCTestCase {
         XCTAssertTrue(languages.contains("en"))
         XCTAssertTrue(ParakeetVocabularyGuard.isKnownWord("house", languages: ["en"]))
         XCTAssertFalse(ParakeetVocabularyGuard.isKnownWord("superbase", languages: ["en"]))
+    }
+
+    @MainActor
+    func testVocabularyGuardUsesTheUsersLanguagesWhenTheLanguageIsAuto() throws {
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("de"))
+        let auto = ParakeetVocabularyGuard.spellCheckLanguages(for: "auto", preferredLanguages: ["de-DE"])
+        XCTAssertEqual(auto.first, "de")
+        XCTAssertEqual(auto, ParakeetVocabularyGuard.spellCheckLanguages(for: "und", preferredLanguages: ["de-DE"]))
+        XCTAssertEqual(auto, ParakeetVocabularyGuard.spellCheckLanguages(for: nil, preferredLanguages: ["de-DE"]))
     }
 
     private func regressionAudio() throws -> AudioData {
