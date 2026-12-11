@@ -19,6 +19,7 @@ final class TextProcessingAPITests: XCTestCase {
         processResult: Result<String, Error> = .success("Processed"),
         processDelay: Duration? = nil,
         workflowResult: Result<TextProcessingAPI.WorkflowResult, Error>? = nil,
+        deleteWorkflowResult: Bool = true,
         writingAllowed: Bool = true,
         captured: RemoteLinkLockedValue<Captured> = RemoteLinkLockedValue(Captured()),
         cancelled: RemoteLinkLockedValue<Bool> = RemoteLinkLockedValue(false)
@@ -45,6 +46,7 @@ final class TextProcessingAPITests: XCTestCase {
             listWorkflows: {
                 [.init(id: UUID(uuidString: "6F1C2B8E-0000-4000-8000-000000000010")!, name: "Clean up", template: "cleanedText")]
             },
+            deleteWorkflow: { _ in deleteWorkflowResult },
             runWorkflow: { id, text, _ in
                 if let workflowResult {
                     return try workflowResult.get()
@@ -211,6 +213,7 @@ final class TextProcessingAPITests: XCTestCase {
                 return "late"
             },
             listWorkflows: { [] },
+            deleteWorkflow: { _ in true },
             runWorkflow: { id, text, _ in .init(text: text, workflowID: id, workflowName: "x") },
             isRemoteWritingAllowed: { true }
         )
@@ -307,6 +310,24 @@ final class TextProcessingAPITests: XCTestCase {
         XCTAssertFalse(plainDictation.processesTextHeadlessly)
         XCTAssertTrue(appleTranslate.usesAppleTranslate)
         XCTAssertFalse(appleTranslate.processesTextHeadlessly)
+    }
+
+    func testDeleteWorkflowValidatesIDReportsMissingAndUsesTheDynamicRoute() async throws {
+        let invalid = await makeAPI().handleDeleteWorkflow(request("DELETE", "/v1/workflows/not-a-uuid"))
+        XCTAssertEqual(invalid.status, 400)
+
+        let missing = await makeAPI(deleteWorkflowResult: false)
+            .handleDeleteWorkflow(request("DELETE", "/v1/workflows/\(workflowID.uuidString)"))
+        XCTAssertEqual(missing.status, 404)
+        XCTAssertEqual(errorCode(missing), "workflow_not_found")
+
+        let router = APIRouter()
+        makeAPI().register(on: router)
+        let deleted = await router.route(request("DELETE", "/v1/workflows/\(workflowID.uuidString)"))
+        XCTAssertEqual(deleted.status, 200)
+        XCTAssertEqual(try json(deleted)["deleted"] as? String, workflowID.uuidString)
+
+        XCTAssertFalse(APIRouter.pathMatches("/v1/workflows/{id}", "/v1/workflows/\(workflowID)/extra"))
     }
 
     func testPairedDevicesReachTheTextProcessingRoutesTaggedWithTheirDevice() async throws {
