@@ -1022,6 +1022,39 @@ final class ParakeetPluginTests: XCTestCase {
         }
     }
 
+    /// The rename rebuilds `AsrModels`, so everything but the unknown token's name has to come
+    /// through unchanged. A field a newer FluidAudio adds would be lost and fails the last check.
+    func testInstalledV3ModelsKeepEverythingButTheUnknownTokenName() async throws {
+        let directory = AsrModels.defaultCacheDirectory(for: .v3)
+        guard AsrModels.modelsExist(at: directory, version: .v3) else {
+            throw XCTSkip("Install Parakeet v3 to load its models")
+        }
+        let models = try await AsrModels.load(from: directory, version: .v3)
+        let kept = ParakeetPlugin.keepingUnknownTokens(models)
+
+        let unknownIds = Set(models.vocabulary.filter { $0.value == ASRConstants.sentencePieceUnknownToken }.keys)
+        XCTAssertFalse(unknownIds.isEmpty)
+        for (id, token) in models.vocabulary {
+            XCTAssertEqual(kept.vocabulary[id], unknownIds.contains(id) ? ParakeetPlugin.keptUnknownToken : token)
+        }
+        XCTAssertEqual(kept.vocabulary.count, models.vocabulary.count)
+        XCTAssertTrue(kept.encoder === models.encoder)
+        XCTAssertTrue(kept.preprocessor === models.preprocessor)
+        XCTAssertTrue(kept.decoder === models.decoder)
+        XCTAssertTrue(kept.joint === models.joint)
+        XCTAssertTrue(kept.ctcHead === models.ctcHead)
+        XCTAssertEqual(
+            kept.encoderLadder.map { ObjectIdentifier($0.model) },
+            models.encoderLadder.map { ObjectIdentifier($0.model) }
+        )
+        XCTAssertTrue(kept.configuration === models.configuration)
+        XCTAssertEqual(kept.version, models.version)
+        XCTAssertEqual(
+            Mirror(reflecting: kept).children.compactMap(\.label),
+            ["encoder", "preprocessor", "decoder", "joint", "ctcHead", "encoderLadder", "configuration", "vocabulary", "version"]
+        )
+    }
+
     /// FluidAudio 0.18 drops "<unk>" from its results, so the plugin renames the token in the
     /// vocabulary it hands FluidAudio and cleans the renamed token like the marker.
     func testUnknownTokenKeptUnderAnotherNameIsCleanedLikeTheMarker() {

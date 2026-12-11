@@ -860,14 +860,42 @@ final class CohereLocalPluginTests: XCTestCase {
     }
 
     /// Cohere's word timings carry confidence 1, which FluidAudio's confident-word gate reads as
-    /// "heard for sure" and would never replace; the gate is off so terms still win on the audio.
-    func testRescorerIgnoresTheMissingTokenConfidences() throws {
+    /// "heard for sure", so the rescorer's settings turn the gate off.
+    func testRescorerSettingsTurnOffTheConfidentWordGate() throws {
         let timings = try XCTUnwrap(CohereVocabularyRescoring.tokenTimings(
             text: "Zuthan Marina", words: [("Zuthan", 0, 0.4), ("Marina", 0.4, 0.9)]
         ))
         XCTAssertEqual(timings.map(\.confidence), [1, 1])
         XCTAssertFalse(CohereVocabularyRescoring.rescorerConfig.confidentWordBiasGate)
         XCTAssertFalse(CohereVocabularyRescoring.rescorerConfig.spotterRescueEnabled)
+    }
+
+    /// With the same CTC evidence for every token, only the term's bonus can turn "Zuthan" into
+    /// "Zeuthen". The confident-word gate would take that bonus away from Cohere's words.
+    func testInstalledVocabularyModelGivesTermsTheirBonus() async throws {
+        guard CohereVocabularyModel.isDownloaded else {
+            throw XCTSkip("Install the vocabulary model to run Core ML inference")
+        }
+        let model = CohereVocabularyModel()
+        defer { model.unload() }
+        let loaded = try await model.resources(for: [CohereVocabularyRescoring.Term(text: "Zeuthen", minSimilarity: nil)])
+        let resources = try XCTUnwrap(loaded)
+        let text = "Book a table at the Zuthan Marina."
+        let timings = try XCTUnwrap(CohereVocabularyRescoring.tokenTimings(text: text, words: [
+            ("Book", 0, 0.3), ("a", 0.3, 0.4), ("table", 0.4, 0.8), ("at", 0.8, 0.9),
+            ("the", 0.9, 1.0), ("Zuthan", 1.0, 1.6), ("Marina.", 1.6, 2.2),
+        ]))
+        let classes = resources.spotter.blankId + 1
+        let frame = [Float](repeating: -log(Float(classes)), count: classes)
+        let candidate = CohereVocabularyRescoring.rescoredCandidate(
+            transcript: text,
+            tokenTimings: timings,
+            logProbs: Array(repeating: frame, count: 30),
+            frameDuration: 0.08,
+            rescorer: resources.rescorer,
+            vocabulary: resources.vocabulary
+        )
+        XCTAssertEqual(candidate, "Book a table at the Zeuthen Marina.")
     }
 
     func testGuardKeepsKnownWordsAndAcceptsMisspelledTerms() {
