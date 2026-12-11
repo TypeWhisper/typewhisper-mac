@@ -104,10 +104,17 @@ struct GreetingCommaRewriter {
         "’s", "’re", "’ve", "’ll", "’d", "’m", "n’t",
     ]
 
-    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`, `Dr. med. Müller`).
+    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`, `Dr. med. Müller`,
+    /// `Sra. García`, `Sig. Rossi`).
     private static let titleAbbreviations: Set<String> = [
         "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "hr", "fr",
         "med", "rer", "nat", "phil", "jur", "dent", "vet", "dipl", "ing", "mag",
+        // Spanish
+        "sra", "srta", "sres", "sras", "srs", "dra", "lic", "dña", "excmo", "excma",
+        // French
+        "mme", "mlle",
+        // Italian
+        "sig", "sigg", "dott", "avv", "arch", "geom", "rag", "egr", "gent", "spett",
     ]
 
     /// Whether `rest`, the line after the comma, starts with an address that ends there.

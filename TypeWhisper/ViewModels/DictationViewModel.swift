@@ -2723,8 +2723,11 @@ final class DictationViewModel: ObservableObject {
 
         // Resolve browser URL asynchronously after recording has already started.
         // If a more specific URL workflow matches, update the active rule on the fly.
-        // Skip URL resolution when a forced workflow is set (manual shortcut overrides app matching).
-        guard resolveURL, forcedWorkflowId == nil, let bundleId = activeApp.bundleId else { return }
+        // A forced workflow skips URL resolution (manual shortcut overrides app matching), unless
+        // Greeting Lines needs the URL to leave web chats alone. Then the URL is only recorded.
+        let recordsURLOnly = forcedWorkflowId != nil
+        guard resolveURL, let bundleId = activeApp.bundleId,
+              !recordsURLOnly || GreetingLineBreaker.needsBrowserURL(bundleIdentifier: bundleId) else { return }
         urlResolutionTask = Task { [weak self] in
             guard let self else { return nil }
             logger.info("URL resolution: starting for bundleId=\(bundleId)")
@@ -2746,6 +2749,7 @@ final class DictationViewModel: ObservableObject {
             }
 
             capturedActiveApp = (name: currentApp.name, bundleId: currentApp.bundleId, url: resolvedURL)
+            if recordsURLOnly { return resolvedURL }
             let hiddenLiveSessionWasDeferred = hiddenLiveSessionAwaitsWebsiteWorkflow
             hiddenLiveSessionAwaitsWebsiteWorkflow = false
 
@@ -3513,6 +3517,8 @@ final class DictationViewModel: ObservableObject {
                     configuredLanguageCandidates: languageCandidates,
                     detectedLanguage: result.detectedLanguage
                 )
+                // Greeting Lines can wait for a browser URL that is still being looked up.
+                let browserURLLookup = activeApp.url == nil ? urlResolutionTask : nil
                 // Every LLM request of this dictation, including fallbacks, retries and segments.
                 let llmUsage = LLMUsageLedger()
                 let ppResult = try await LLMUsageLedger.$current.withValue(llmUsage) {
@@ -3523,7 +3529,8 @@ final class DictationViewModel: ObservableObject {
                         normalizeNumbers: self.effectiveNumberNormalizationOverride,
                         llmFailureFallbackText: actionPluginId == nil ? text : nil,
                         // Snippet and correction usage counters are saved after insertion.
-                        deferUsageCountSaves: true
+                        deferUsageCountSaves: true,
+                        pendingBrowserURL: browserURLLookup.map { lookup in { await lookup.value } }
                     )
                 }
                 llmUsage.merge(incrementalLLMUsage)

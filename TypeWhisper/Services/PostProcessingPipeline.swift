@@ -57,7 +57,8 @@ final class PostProcessingPipeline {
         llmStepName: String? = nil,
         normalizeNumbers: Bool? = nil,
         llmFailureFallbackText: String? = nil,
-        deferUsageCountSaves: Bool = false
+        deferUsageCountSaves: Bool = false,
+        pendingBrowserURL: (() async -> String?)? = nil
     ) async throws -> PostProcessingResult {
         // Collect plugin processors with their priorities
         let plugins = PluginManager.shared.postProcessors
@@ -98,6 +99,23 @@ final class PostProcessingPipeline {
                 switch step.id {
                 case -1:
                     result = try await llmHandler!(result)
+                case -11:
+                    let stepContext = await greetingLinesContext(
+                        for: result,
+                        context: context,
+                        dictationContext: dictationContext,
+                        pendingBrowserURL: pendingBrowserURL
+                    )
+                    result = applyBuiltInStep(
+                        -11,
+                        to: result,
+                        context: stepContext,
+                        dictationContext: dictationContext,
+                        outputFormat: outputFormat,
+                        normalizeNumbers: normalizeNumbers,
+                        deferUsageCountSave: deferUsageCountSaves,
+                        correctionUsage: &correctionUsage
+                    )
                 case let id where id < 0:
                     result = applyBuiltInStep(
                         id,
@@ -160,6 +178,41 @@ final class PostProcessingPipeline {
             deferUsageCountSave: deferUsageCountSaves
         )
         return PostProcessingResult(text: result, appliedSteps: appliedSteps, fallback: nil)
+    }
+
+    /// In a browser only the URL tells a web chat from webmail. While the URL lookup is still
+    /// running, Greeting Lines waits for it, but only when the step would change the text.
+    private func greetingLinesContext(
+        for text: String,
+        context: PostProcessingContext,
+        dictationContext: DictationRuntimeContext?,
+        pendingBrowserURL: (() async -> String?)?
+    ) async -> PostProcessingContext {
+        guard context.url == nil,
+              let pendingBrowserURL,
+              GreetingLineBreaker.needsBrowserURL(bundleIdentifier: context.bundleIdentifier),
+              dictionaryService.breakGreetingLines(
+                  in: text,
+                  language: greetingLinesLanguage(context: context, dictationContext: dictationContext)
+              ) != text,
+              let url = await pendingBrowserURL() else {
+            return context
+        }
+        return PostProcessingContext(
+            appName: context.appName,
+            bundleIdentifier: context.bundleIdentifier,
+            url: url,
+            language: context.language,
+            ruleName: context.ruleName,
+            selectedText: context.selectedText
+        )
+    }
+
+    private func greetingLinesLanguage(
+        context: PostProcessingContext,
+        dictationContext: DictationRuntimeContext?
+    ) -> String? {
+        dictationContext?.detectedLanguage ?? dictationContext?.configuredLanguage ?? context.language
     }
 
     /// Whether an installed post-processor plugin can run before the LLM step. Its
@@ -341,9 +394,7 @@ final class PostProcessingPipeline {
             }
             return dictionaryService.breakGreetingLines(
                 in: text,
-                language: dictationContext?.detectedLanguage
-                    ?? dictationContext?.configuredLanguage
-                    ?? context.language
+                language: greetingLinesLanguage(context: context, dictationContext: dictationContext)
             )
         case -2:
             return snippetService.applySnippets(to: text, deferUsageCountSave: deferUsageCountSave)

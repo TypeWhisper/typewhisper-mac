@@ -73,6 +73,10 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Anna. Thanks for the update.", "Hi Anna.\n\nThanks for the update."),
             ("Hola Juan: gracias por tu mensaje.", "Hola Juan:\n\nGracias por tu mensaje."),
             ("Dear Mr. Smith, I hope you are well.", "Dear Mr. Smith,\n\nI hope you are well."),
+            // Spanish and Italian titles keep their name.
+            ("Estimada Sra. García, le escribo sobre la factura.", "Estimada Sra. García,\n\nLe escribo sobre la factura."),
+            ("Gentile Sig. Rossi, le scrivo per la fattura.", "Gentile Sig. Rossi,\n\nle scrivo per la fattura."),
+            ("Egregio Dott. Bianchi, la ringrazio.", "Egregio Dott. Bianchi,\n\nla ringrazio."),
             ("Hi everyone, the build is green.", "Hi everyone,\n\nThe build is green."),
             ("Hallo zusammen, das Meeting fällt aus.", "Hallo zusammen,\n\ndas Meeting fällt aus."),
             ("Ciao a tutti, la riunione è annullata.", "Ciao a tutti,\n\nla riunione è annullata."),
@@ -94,6 +98,9 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hallo Anna, liebe Grüße, Tom", "Hallo Anna,\n\nLiebe Grüße\nTom"),
             // A word with a capital inside keeps its case.
             ("Hi Anna, iPhone builds are ready.", "Hi Anna,\n\niPhone builds are ready."),
+            // An emoji comes before the first word; a mention keeps its case.
+            ("Hi Anna, 👋 thanks for the update.", "Hi Anna,\n\n👋 Thanks for the update."),
+            ("Hi Anna, @tom can you check?", "Hi Anna,\n\n@tom can you check?"),
             // Every line that starts with a greeting counts.
             ("Notes\nHi Anna, see below.", "Notes\nHi Anna,\n\nSee below."),
         ]
@@ -128,6 +135,10 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Anna, I'll send it tomorrow, best regards, Marco", "Hi Anna,\n\nI'll send it tomorrow.\n\nBest regards,\nMarco"),
             // Thanks after a comma stays in the sentence.
             ("Hello Tom, see you tomorrow, thanks, Anna.", "Hello Tom,\n\nSee you tomorrow, thanks, Anna."),
+            // A name already on the next line, as after a spoken new line.
+            ("Hi Anna, thanks for your help. Best regards,\nMarco", "Hi Anna,\n\nThanks for your help.\n\nBest regards,\nMarco"),
+            ("Thanks for the help. Best regards,\nGrace Love", "Thanks for the help.\n\nBest regards,\nGrace Love"),
+            ("Danke für die Hilfe. Liebe Grüße\nAnna", "Danke für die Hilfe.\n\nLiebe Grüße\nAnna"),
         ]
         for (transcript, expected) in cases {
             XCTAssertEqual(breaker.rewrite(transcript), expected, transcript)
@@ -158,6 +169,8 @@ final class GreetingLineBreakerTests: XCTestCase {
             "Richte Tom aus, viele Grüße von mir.",
             "Please pass on, best regards to your team.",
             "Sag Anna, liebe Grüße",
+            // A closing in a sentence before a line of its own.
+            "Best regards to your mother.\nAnna",
             "Best regards",
             "See you tomorrow, Anna.",
             // Thanks without a greeting more often thanks the person.
@@ -206,6 +219,20 @@ final class GreetingLineBreakerTests: XCTestCase {
         XCTAssertFalse(GreetingLineBreaker.isEnabled(in: defaults))
     }
 
+    /// In a browser only the URL tells a web chat from webmail, so dictation waits for it.
+    func testNeedsTheURLOfABrowser() throws {
+        let suiteName = "GreetingLineBreakerTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertTrue(GreetingLineBreaker.needsBrowserURL(bundleIdentifier: "com.google.Chrome", defaults: defaults))
+        XCTAssertTrue(GreetingLineBreaker.needsBrowserURL(bundleIdentifier: "com.apple.Safari", defaults: defaults))
+        XCTAssertFalse(GreetingLineBreaker.needsBrowserURL(bundleIdentifier: "com.apple.mail", defaults: defaults))
+        XCTAssertFalse(GreetingLineBreaker.needsBrowserURL(bundleIdentifier: nil, defaults: defaults))
+        defaults.set(false, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
+        XCTAssertFalse(GreetingLineBreaker.needsBrowserURL(bundleIdentifier: "com.google.Chrome", defaults: defaults))
+    }
+
     @MainActor
     func testSkipsChatsTerminalsAndCodeEditors() {
         func applies(_ bundleIdentifier: String?, url: String? = nil, terminals: [String] = []) -> Bool {
@@ -222,6 +249,11 @@ final class GreetingLineBreakerTests: XCTestCase {
         XCTAssertFalse(applies("com.google.Chrome", url: "https://web.whatsapp.com/"))
         XCTAssertFalse(applies("com.apple.Terminal"))
         XCTAssertFalse(applies("com.microsoft.VSCode"))
+        XCTAssertFalse(applies("com.panic.Nova"))
+        XCTAssertFalse(applies("com.jetbrains.pycharm"))
+        // In a browser only the URL tells a web chat from webmail.
+        XCTAssertFalse(applies("com.google.Chrome"))
+        XCTAssertFalse(applies("org.mozilla.firefox"))
         XCTAssertFalse(applies("com.example.term", terminals: ["com.example.term"]))
     }
 
@@ -267,10 +299,49 @@ final class GreetingLineBreakerTests: XCTestCase {
         }
     }
 
+    /// In a browser whose URL is still being looked up, the step waits for it only when it
+    /// would change the text, so a web chat keeps its message on one line.
+    @MainActor
+    func testPipelineWaitsForTheBrowserURLOnlyWhenItWouldBreakLines() async throws {
+        try await withPipeline(lineBreaksEnabled: true) { pipeline in
+            let chrome = PostProcessingContext(bundleIdentifier: "com.google.Chrome", language: "en")
+            let message = "Hi Anna, thanks for the update."
+            var lookups = 0
+
+            let webChat = try await pipeline.process(text: message, context: chrome, pendingBrowserURL: {
+                lookups += 1
+                return "https://app.slack.com/client/T1/C1"
+            })
+            XCTAssertEqual(webChat.text, message)
+
+            let webmail = try await pipeline.process(text: message, context: chrome, pendingBrowserURL: {
+                lookups += 1
+                return "https://mail.google.com/mail/u/0/"
+            })
+            XCTAssertEqual(webmail.text, "Hi Anna,\n\nThanks for the update.")
+            XCTAssertEqual(lookups, 2)
+
+            // Without a URL the step can't tell a web chat apart, so the text stays.
+            let unknown = try await pipeline.process(text: message, context: chrome, pendingBrowserURL: {
+                lookups += 1
+                return nil
+            })
+            XCTAssertEqual(unknown.text, message)
+            XCTAssertEqual(lookups, 3)
+
+            let noGreeting = try await pipeline.process(text: "See you tomorrow.", context: chrome, pendingBrowserURL: {
+                lookups += 1
+                return "https://app.slack.com/client/T1/C1"
+            })
+            XCTAssertEqual(noGreeting.text, "See you tomorrow.")
+            XCTAssertEqual(lookups, 3)
+        }
+    }
+
     @MainActor
     private func withPipeline(
         lineBreaksEnabled: Bool,
-        _ body: (PostProcessingPipeline) async throws -> Void
+        _ body: @MainActor (PostProcessingPipeline) async throws -> Void
     ) async throws {
         let defaults = UserDefaults.standard
         let previousValue = defaults.object(forKey: UserDefaultsKeys.greetingLineBreaksEnabled)

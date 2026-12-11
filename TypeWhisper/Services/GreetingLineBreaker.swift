@@ -65,10 +65,32 @@ struct GreetingLineBreaker {
         }
         guard let bundleIdentifier else { return true }
         if TextInsertionService.builtInTerminalBundleIdentifiers.contains(bundleIdentifier)
-            || terminalBundleIdentifiers.contains(bundleIdentifier) {
+            || terminalBundleIdentifiers.contains(bundleIdentifier)
+            || codeAppBundleIdentifiers.contains(bundleIdentifier)
+            || bundleIdentifier.hasPrefix("com.jetbrains.") {
+            return false
+        }
+        // In a browser only the URL tells a web chat from webmail. Without it, the text stays.
+        if SupportedMeetingBrowser.isKnownBrowser(bundleIdentifier), url?.isEmpty ?? true {
             return false
         }
         return WorkflowOutputFormatResolver.resolvedAutomaticFormat(bundleIdentifier: bundleIdentifier) != "code"
+    }
+
+    /// Code editors and terminals that app formatting has no format for. JetBrains IDEs count
+    /// by their bundle identifier prefix.
+    private static let codeAppBundleIdentifiers: Set<String> = [
+        "com.panic.Nova", "com.barebones.bbedit", "com.coteditor.CotEditor", "com.macromates.TextMate",
+        "com.microsoft.VSCodeInsiders", "com.vscodium", "com.exafunction.windsurf", "com.sublimetext.3",
+        "dev.zed.Zed-Preview", "com.google.android.studio", "org.vim.MacVim", "org.gnu.Emacs",
+        "org.alacritty", "net.kovidgoyal.kitty", "co.zeit.hyper",
+    ]
+
+    /// Whether a dictation into this app needs the browser's URL before this step runs: in a
+    /// browser, only the URL tells a web chat from a webmail page.
+    static func needsBrowserURL(bundleIdentifier: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let bundleIdentifier, isEnabled(in: defaults) else { return false }
+        return SupportedMeetingBrowser.supportsAutomaticURLResolution(bundleIdentifier)
     }
 
     enum Parts: Sendable {
@@ -272,36 +294,47 @@ struct GreetingLineBreaker {
         // The closing is the last sentence. A name can hold a closing word too
         // (`Best regards, Grace Love`), so earlier matches on the last line count as well.
         for match in matches.reversed() {
-            guard let range = Range(match.range, in: body) else { continue }
-            if body[range.upperBound...].contains(where: \.isNewline) { break }
-            if let signedOff = signingOff(body, closing: range, openingAddress: openingAddress) {
+            guard let range = Range(match.range, in: body),
+                  let name = Self.signature(after: range.upperBound, in: body) else { break }
+            if let signedOff = signingOff(body, closing: range, name: name, openingAddress: openingAddress) {
                 return signedOff + text[bodyEnd...]
             }
         }
         return text
     }
 
-    /// `body` with the closing at `range` and the name after it on lines of their own, or nil
-    /// when that is no sign-off. `openingAddress` holds the words of the address the message
-    /// starts with, if it starts with a greeting.
-    private func signingOff(
-        _ body: String,
-        closing range: Range<String.Index>,
-        openingAddress: Set<String>?
-    ) -> String? {
-        let closing = String(body[range])
-        let kind = Self.closingKind(of: closing)
-
-        // What follows: punctuation, then an optional name, up to the end.
-        var tail = body[range.upperBound...].drop(while: Self.isSpace)
-        if let first = tail.first, Self.closingPunctuation.contains(first) {
-            tail = tail.dropFirst()
+    /// The name after a closing that ends at `end`: the rest of its line, or the next line when
+    /// the closing ends its line (`Best regards,` and a spoken new line, then `Marco`). Empty
+    /// without a name, nil when more lines follow.
+    private static func signature(after end: String.Index, in body: String) -> String? {
+        var tail = body[end...].drop(while: isSpace)
+        if let first = tail.first, closingPunctuation.contains(first) {
+            tail = tail.dropFirst().drop(while: isSpace)
         }
+        if let first = tail.first, first.isNewline {
+            tail = tail.dropFirst().drop(while: isSpace)
+        }
+        guard !tail.contains(where: \.isNewline) else { return nil }
         var name = String(tail).trimmingCharacters(in: .whitespaces)
         if name.hasSuffix("."), let lastWord = name.dropLast().split(whereSeparator: \.isWhitespace).last,
            lastWord.count > 1 {
             name.removeLast()
         }
+        return name
+    }
+
+    /// `body` with the closing at `range` and `name` after it on lines of their own, or nil
+    /// when that is no sign-off. `openingAddress` holds the words of the address the message
+    /// starts with, if it starts with a greeting.
+    private func signingOff(
+        _ body: String,
+        closing range: Range<String.Index>,
+        name: String,
+        openingAddress: Set<String>?
+    ) -> String? {
+        let closing = String(body[range])
+        let kind = Self.closingKind(of: closing)
+
         // `Thanks, everyone` thanks a group rather than signing.
         if !name.isEmpty, !addresses.isAddress(name) || Self.isGroup(name) { return nil }
 
@@ -550,11 +583,18 @@ struct GreetingLineBreaker {
     /// `thanks for …` → `Thanks for …`, `¿qué tal?` → `¿Qué tal?`. A word with a capital
     /// inside (`iPhone`) stays.
     private static func capitalizingFirstWord(of text: String) -> String {
-        guard let letterIndex = text.firstIndex(where: { !"¿¡\"“„«'‘(".contains($0) }),
+        // Opening punctuation, spaces and emoji come before the word (`👋 thanks`).
+        guard let letterIndex = text.firstIndex(where: { character in
+            !"¿¡\"“„«'‘(".contains(character) && !character.isWhitespace && !isEmoji(character)
+        }),
               text[letterIndex].isLowercase else { return text }
         let word = text[letterIndex...].prefix(while: { $0.isLetter || $0 == "'" || $0 == "’" })
         guard !word.contains(where: \.isUppercase) else { return text }
         return text[..<letterIndex] + text[letterIndex].uppercased() + text[text.index(after: letterIndex)...]
+    }
+
+    private static func isEmoji(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }
     }
 
     private static func capitalizingFirstLetter(of text: String) -> String {
