@@ -86,6 +86,10 @@ final class SpeakerDiarizationPlugin: NSObject, SpeakerDiarizationMinimumCountPr
             segmentationStepRatio: segmentationStepRatio
         )
         config.clustering.numSpeakers = speakerCount
+        // One speaker per stretch, as before FluidAudio 0.18.2: the app gives
+        // each word to the turn it overlaps most, and two overlapping turns
+        // would leave that to chance.
+        config.exclusiveSegments = true
         return config
     }
 

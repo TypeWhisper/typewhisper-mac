@@ -1,6 +1,5 @@
 import FluidAudio
 import Foundation
-import TypeWhisperFluidAudio
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 import os
 
@@ -13,7 +12,6 @@ import os
 final class CohereVocabularyModel: @unchecked Sendable {
     /// The loaded model and the vocabulary of the latest terms.
     struct Resources: Sendable {
-        let models: CtcModels
         let spotter: CtcKeywordSpotter
         let vocabulary: CustomVocabularyContext
         let rescorer: VocabularyRescorer
@@ -30,7 +28,6 @@ final class CohereVocabularyModel: @unchecked Sendable {
     private struct Loaded: Sendable {
         /// The `generation` the model was loaded in.
         let generation: Int
-        let models: CtcModels
         let tokenizer: CtcTokenizer
         let spotter: CtcKeywordSpotter
     }
@@ -128,7 +125,6 @@ final class CohereVocabularyModel: @unchecked Sendable {
                 ctcModelDirectory: Self.cacheDirectory
             )
             resources = Resources(
-                models: loaded.models,
                 spotter: loaded.spotter,
                 vocabulary: vocabulary,
                 rescorer: rescorer
@@ -163,12 +159,10 @@ final class CohereVocabularyModel: @unchecked Sendable {
             let task = Task {
                 let started = ContinuousClock.now
                 let models = try await CtcModels.loadDirect(from: directory, variant: Self.variant)
-                    .withMelSpectrogramOnCPU(from: directory)
                 let tokenizer = try await CtcTokenizer.load(from: directory)
                 Self.logger.info("Vocabulary model loaded in \(String(describing: ContinuousClock.now - started), privacy: .public)")
                 return Loaded(
                     generation: generation,
-                    models: models,
                     tokenizer: tokenizer,
                     spotter: CtcKeywordSpotter(models: models, blankId: models.vocabulary.count)
                 )
@@ -206,18 +200,10 @@ final class CohereVocabularyModel: @unchecked Sendable {
     func spot(_ samples: [Float], terms: [CohereVocabularyRescoring.Term], generation: Int) async throws -> Spotting? {
         guard let resources = try await resources(for: terms, generation: generation) else { return nil }
         try Task.checkCancellation()
-        guard CtcLogProbabilities.supports(resources.models) else {
-            let result = try await resources.spotter.spotKeywordsWithLogProbs(
-                audioSamples: samples,
-                customVocabulary: resources.vocabulary,
-                minScore: nil
-            )
-            return Spotting(resources: resources, logProbs: result.logProbs, frameDuration: result.frameDuration)
-        }
-        let result = try await CtcLogProbabilities.compute(
-            for: samples,
-            models: resources.models,
-            blankId: resources.spotter.blankId
+        let result = try await resources.spotter.spotKeywordsWithLogProbs(
+            audioSamples: samples,
+            customVocabulary: resources.vocabulary,
+            minScore: nil
         )
         return Spotting(resources: resources, logProbs: result.logProbs, frameDuration: result.frameDuration)
     }

@@ -118,11 +118,13 @@ final class SpeakerDiarizationPluginTests: XCTestCase {
         XCTAssertEqual(automatic.clustering.warmStartFa, 0.07)
         XCTAssertEqual(automatic.clustering.warmStartFb, 0.6)
         XCTAssertNil(automatic.clustering.numSpeakers)
+        XCTAssertTrue(automatic.exclusiveSegments)
 
         let fixed = SpeakerDiarizationPlugin.diarizerConfig(speakerCount: 2)
         XCTAssertEqual(fixed.segmentation.stepRatio, 0.1)
         XCTAssertEqual(fixed.clustering.warmStartFb, 0.3)
         XCTAssertEqual(fixed.clustering.numSpeakers, 2)
+        XCTAssertTrue(fixed.exclusiveSegments)
         XCTAssertNoThrow(try automatic.validate())
         XCTAssertNoThrow(try fixed.validate())
     }

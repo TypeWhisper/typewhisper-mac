@@ -3,7 +3,6 @@ import XCTest
 @preconcurrency import AVFoundation
 import CryptoKit
 import FluidAudio
-import TypeWhisperFluidAudio
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 @_spi(Testing) import TypeWhisperPluginSDKTesting
 @testable import ParakeetPlugin
@@ -407,7 +406,7 @@ final class ParakeetPluginTests: XCTestCase {
                               wavData: Data(), duration: fixture.duration * 3)
         let ctcDirectory = CtcModels.defaultCacheDirectory(for: .ctc110m)
         // Direct loading never repairs/downloads files in the linked model root.
-        let ctcModels = try await CtcModels.loadDirect(from: ctcDirectory).withMelSpectrogramOnCPU(from: ctcDirectory)
+        let ctcModels = try await CtcModels.loadDirect(from: ctcDirectory)
         let ctcTokenizer = try await CtcTokenizer.load(from: ctcDirectory)
         for version in ["parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3"] {
             let host = try PluginTestHostServices(defaults: ["loadedModel": version, "vocabularyBoostingEnabled": true])
@@ -553,10 +552,10 @@ final class ParakeetPluginTests: XCTestCase {
         }
     }
 
-    /// FluidAudio 0.17.5 loads the CTC MelSpectrogram on the Neural Engine. On macOS 27, Macs such
-    /// as those with an M1 Pro or M4 Max then get blank in every CTC frame, and Vocabulary Boosting
-    /// decides by spelling alone (FluidAudio #1074). The plugin loads it on the CPU, where the
-    /// frames follow the speech.
+    /// On the Neural Engine, the CTC MelSpectrogram makes every CTC frame blank on macOS 27 on Macs
+    /// such as those with an M1 Pro or M4 Max, and Vocabulary Boosting decides by spelling alone
+    /// (FluidAudio #1074). FluidAudio 0.18.1 and later load it on the CPU, where the frames follow
+    /// the speech.
     func testInstalledCtcModelHearsSpeech() async throws {
         let audio = try regressionAudio()
         guard CtcModels.modelsExist(at: CtcModels.defaultCacheDirectory(for: .ctc110m)) else {
@@ -575,7 +574,11 @@ final class ParakeetPluginTests: XCTestCase {
         XCTAssertEqual(models.melSpectrogram.configuration.computeUnits, .cpuOnly)
 
         let blankId = models.vocabulary.count
-        let result = try await CtcLogProbabilities.compute(for: audio.samples, models: models, blankId: blankId)
+        let result = try await CtcKeywordSpotter(models: models, blankId: blankId).spotKeywordsWithLogProbs(
+            audioSamples: audio.samples,
+            customVocabulary: CustomVocabularyContext(terms: []),
+            minScore: nil
+        )
         let spokenFrames = result.logProbs.filter { frame in
             frame.indices.max { frame[$0] < frame[$1] } != blankId
         }
@@ -1017,6 +1020,53 @@ final class ParakeetPluginTests: XCTestCase {
         for (input, expected) in cases {
             XCTAssertEqual(ParakeetPlugin.removingUnknownTokens(from: input), expected, input)
         }
+    }
+
+    /// The rename rebuilds `AsrModels`, so everything but the unknown token's name has to come
+    /// through unchanged. A field a newer FluidAudio adds would be lost and fails the last check.
+    func testInstalledV3ModelsKeepEverythingButTheUnknownTokenName() async throws {
+        let directory = AsrModels.defaultCacheDirectory(for: .v3)
+        guard AsrModels.modelsExist(at: directory, version: .v3) else {
+            throw XCTSkip("Install Parakeet v3 to load its models")
+        }
+        let models = try await AsrModels.load(from: directory, version: .v3)
+        let kept = ParakeetPlugin.keepingUnknownTokens(models)
+
+        let unknownIds = Set(models.vocabulary.filter { $0.value == ASRConstants.sentencePieceUnknownToken }.keys)
+        XCTAssertFalse(unknownIds.isEmpty)
+        for (id, token) in models.vocabulary {
+            XCTAssertEqual(kept.vocabulary[id], unknownIds.contains(id) ? ParakeetPlugin.keptUnknownToken : token)
+        }
+        XCTAssertEqual(kept.vocabulary.count, models.vocabulary.count)
+        XCTAssertTrue(kept.encoder === models.encoder)
+        XCTAssertTrue(kept.preprocessor === models.preprocessor)
+        XCTAssertTrue(kept.decoder === models.decoder)
+        XCTAssertTrue(kept.joint === models.joint)
+        XCTAssertTrue(kept.ctcHead === models.ctcHead)
+        XCTAssertEqual(
+            kept.encoderLadder.map { ObjectIdentifier($0.model) },
+            models.encoderLadder.map { ObjectIdentifier($0.model) }
+        )
+        XCTAssertTrue(kept.configuration === models.configuration)
+        XCTAssertEqual(kept.version, models.version)
+        XCTAssertEqual(
+            Mirror(reflecting: kept).children.compactMap(\.label),
+            ["encoder", "preprocessor", "decoder", "joint", "ctcHead", "encoderLadder", "configuration", "vocabulary", "version"]
+        )
+    }
+
+    /// FluidAudio 0.18 drops "<unk>" from its results, so the plugin renames the token in the
+    /// vocabulary it hands FluidAudio and cleans the renamed token like the marker.
+    func testUnknownTokenKeptUnderAnotherNameIsCleanedLikeTheMarker() {
+        let kept = ParakeetPlugin.keptUnknownToken
+        XCTAssertEqual(ParakeetPlugin.keepingUnknownTokens([0: "<unk>", 1: "▁M", 2: "A"]), [0: kept, 1: "▁M", 2: "A"])
+        XCTAssertEqual(ParakeetPlugin.removingUnknownTokens(from: "an M\(kept)A deal"), "an M&A deal")
+        XCTAssertEqual(ParakeetPlugin.removingUnknownTokens(from: "nach \(kept) 280 BGB"), "nach 280 BGB")
+
+        let timings = ["▁an", "▁M", kept, "A", "▁film", kept, "Il"].enumerated().map { index, token in
+            TokenTiming(token: token, tokenId: index, startTime: Double(index) * 0.1, endTime: Double(index) * 0.1 + 0.1, confidence: 1)
+        }
+        XCTAssertEqual(ParakeetPlugin.groupTokensIntoWords(timings).map(\.text), ["an", "M&A", "film", "Il"])
     }
 
     func testTranscriptIsTrimmedWithAndWithoutUnknownTokens() async throws {
