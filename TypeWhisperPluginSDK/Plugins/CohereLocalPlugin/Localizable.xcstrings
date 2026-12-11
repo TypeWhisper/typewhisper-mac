@@ -981,36 +981,36 @@
         }
       }
     },
-    "Transcribe 2 returns word timestamps. No streaming, diarization, translation, or dictionary boosting.": {
+    "Transcribe 2 and Nano return word timestamps and recognize your dictionary terms once you enable them in Settings > Dictionary. 03-2026 ignores terms. No streaming, diarization, or translation.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe 2 liefert Wortzeitstempel. Kein Streaming, keine Diarisierung, Übersetzung oder Wörterbuchverstärkung."
+            "value": "Transcribe 2 und Nano liefern Wortzeitstempel und erkennen deine Begriffe, sobald du sie unter Einstellungen > Wörterbuch aktivierst. 03-2026 ignoriert Begriffe. Kein Streaming, keine Diarisierung oder Übersetzung."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe 2 devuelve marcas de tiempo por palabra. Sin transcripción en tiempo real, identificación de hablantes, traducción ni refuerzo del diccionario."
+            "value": "Transcribe 2 y Nano devuelven marcas de tiempo por palabra y reconocen tus términos una vez que los activas en Ajustes > Diccionario. 03-2026 ignora los términos. Sin transcripción en tiempo real, identificación de hablantes ni traducción."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe 2は単語ごとのタイムスタンプを返します。ストリーミング、話者分離、翻訳、辞書による認識精度の向上には対応していません。"
+            "value": "Transcribe 2とNanoは単語ごとのタイムスタンプを返し、設定 > 辞書で有効にすると用語を認識します。03-2026は用語を無視します。ストリーミング、話者分離、翻訳には対応していません。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe 2 возвращает временные метки слов. Потоковый режим, разделение по говорящим, перевод и приоритет терминов из словаря не поддерживаются."
+            "value": "Transcribe 2 и Nano возвращают временные метки слов и распознают слова из вашего словаря, если включить это в разделе Настройки > Словарь. 03-2026 не учитывает словарь. Потоковый режим, разделение по говорящим и перевод не поддерживаются."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe 2 提供单词级时间戳。不支持流式传输、说话人分离、翻译或词典增强。"
+            "value": "Transcribe 2 和 Nano 提供单词级时间戳，在“设置 > 词典”中启用后可识别你的词条。03-2026 会忽略词条。不支持流式传输、说话人分离或翻译。"
           }
         }
       }

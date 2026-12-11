@@ -1589,7 +1589,7 @@ private struct CohereLocalSettingsView: View {
             capabilityRow(
                 icon: "exclamationmark.circle",
                 text: String(
-                    localized: "Transcribe 2 returns word timestamps. No streaming, diarization, translation, or dictionary boosting.",
+                    localized: "Transcribe 2 and Nano return word timestamps and recognize your dictionary terms once you enable them in Settings > Dictionary. 03-2026 ignores terms. No streaming, diarization, or translation.",
                     bundle: bundle
                 )
             )
