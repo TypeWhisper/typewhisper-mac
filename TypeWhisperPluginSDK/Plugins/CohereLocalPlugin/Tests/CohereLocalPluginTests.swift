@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import TypeWhisperPluginSDK
@@ -797,6 +798,236 @@ final class CohereLocalPluginTests: XCTestCase {
         XCTAssertTrue(legacyAssets.isInstalled)
         XCTAssertFalse(FileManager.default.fileExists(atPath: newAssets.runtimeDirectory.path))
         XCTAssertEqual(plugin.downloadedModels.map(\.id), [CohereLocalPlugin.fastModel.id])
+    }
+
+    func testTranscribe2TakesTermsOnceTheVocabularyModelIsDownloaded() {
+        for model in [CohereLocalPlugin.transcribe2Model, CohereLocalPlugin.transcribe2NanoModel] {
+            XCTAssertEqual(
+                CohereLocalPlugin.dictionaryTermsSupport(for: model, vocabularyModelIsDownloaded: true),
+                .supported
+            )
+            XCTAssertEqual(
+                CohereLocalPlugin.dictionaryTermsSupport(for: model, vocabularyModelIsDownloaded: false),
+                .requiresPluginSetting
+            )
+        }
+        XCTAssertEqual(CohereLocalPlugin().dictionaryTermsBudget.maxTerms, 256)
+        // 03-2026 writes no word times to rescore with.
+        XCTAssertEqual(
+            CohereLocalPlugin.dictionaryTermsSupport(for: CohereLocalPlugin.fastModel, vocabularyModelIsDownloaded: true),
+            .unsupported
+        )
+        XCTAssertEqual(
+            CohereLocalPlugin.dictionaryTermsSupport(for: nil, vocabularyModelIsDownloaded: true),
+            .unsupported
+        )
+
+        // Each term keeps the threshold of its mode.
+        XCTAssertEqual(
+            CohereLocalPlugin.vocabularyTerms(
+                prompt: "ignored",
+                dictionaryTermHints: [
+                    PluginDictionaryTermHint(text: "CrispASR", ctcMinSimilarity: 0.8),
+                    PluginDictionaryTermHint(text: "Zeuthen"),
+                ]
+            ),
+            [
+                CohereVocabularyRescoring.Term(text: "CrispASR", minSimilarity: 0.8),
+                CohereVocabularyRescoring.Term(text: "Zeuthen", minSimilarity: nil),
+            ]
+        )
+        XCTAssertEqual(
+            CohereLocalPlugin.vocabularyTerms(prompt: "TypeWhisper, Cohere", dictionaryTermHints: []).map(\.text),
+            ["TypeWhisper", "Cohere"]
+        )
+    }
+
+    func testTokenTimingsFollowCohereWordsOrRefuse() throws {
+        let timings = try XCTUnwrap(CohereVocabularyRescoring.tokenTimings(
+            text: "Ask Pratic – today.",
+            words: [("Ask", 0.1, 0.3), ("Pratic", 0.3, 0.8), ("today.", 0.9, 1.2)]
+        ))
+        XCTAssertEqual(timings.map(\.token), ["\u{2581}Ask", "\u{2581}Pratic", "\u{2581}–", "\u{2581}today."])
+        XCTAssertEqual(timings.map(\.startTime), [0.1, 0.3, 0.8, 0.9])
+        XCTAssertEqual(timings.map(\.endTime), [0.3, 0.8, 0.8, 1.2])
+
+        // Words that do not spell the text, as for Japanese without spaces, skip the rescoring.
+        XCTAssertNil(CohereVocabularyRescoring.tokenTimings(
+            text: "今日は晴れです。",
+            words: [("今日", 0, 0.4), ("は", 0.4, 0.5), ("晴れ", 0.5, 0.9), ("です。", 0.9, 1.2)]
+        ))
+        XCTAssertNil(CohereVocabularyRescoring.tokenTimings(text: "Ask Pratic", words: [("Ask", 0, 0.3)]))
+    }
+
+    func testGuardKeepsKnownWordsAndAcceptsMisspelledTerms() {
+        let known: Set<String> = ["send", "the", "results", "to", "anna", "sent", "patch", "if"]
+        let isKnown = { (word: String) in known.contains(word.lowercased()) }
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(
+                original: "Send the results to Anna Zeuten.",
+                rescored: "Send the results to Anna Zeuthen",
+                isKnownWord: isKnown
+            ),
+            "Send the results to Anna Zeuthen."
+        )
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(original: "Tasmine sent it.", rescored: "Tasmeen it.", isKnownWord: isKnown),
+            "Tasmine sent it."
+        )
+        // Line breaks outside the change stay.
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(
+                original: "Send the results.\n\nTo Anna Zeuten.",
+                rescored: "Send the results. To Anna Zeuthen",
+                isKnownWord: isKnown
+            ),
+            "Send the results.\n\nTo Anna Zeuthen."
+        )
+        // Neighbouring words replaced one by one keep their own punctuation.
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(original: "Zeuten! Pratic.", rescored: "Zeuthen Praatik", isKnownWord: isKnown),
+            "Zeuthen! Praatik."
+        )
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(original: "Zeuten!\n\nPratic.", rescored: "Zeuthen Praatik", isKnownWord: isKnown),
+            "Zeuthen!\n\nPraatik."
+        )
+        // A change may add symbols to a term but not drop any.
+        XCTAssertTrue(CohereVocabularyGuard.accepts(replaced: ["ABC"], replacement: ["ABC+"], isKnownWord: isKnown))
+        XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC+"], replacement: ["ABC"], isKnownWord: isKnown))
+        XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC++"], replacement: ["ABC+"], isKnownWord: isKnown))
+    }
+
+    @MainActor
+    func testSpellCheckUsesTheUsersLanguagesWhenTheLanguageIsAuto() throws {
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("de"))
+        let auto = CohereVocabularyGuard.spellCheckLanguages(for: "auto", preferredLanguages: ["de-DE"])
+        XCTAssertEqual(auto.first, "de")
+        XCTAssertEqual(auto, CohereVocabularyGuard.spellCheckLanguages(for: nil, preferredLanguages: ["de-DE"]))
+        XCTAssertEqual(CohereVocabularyGuard.spellCheckLanguages(for: "de", preferredLanguages: ["fr"]).first, "de")
+    }
+
+    func testJoiningMergesOnlyTermsSplitAtTheirOwnParts() {
+        let terms = ["TypeWhisper", "CrispASR", "Everyday", "iPhone", "GPT4o", "MIT", "eGFR", "MaßStab", "ASP.NET", ".NET", "Brand™"]
+        // The spell checker accepts words in capitals such as "EGFR".
+        let known: Set<String> = ["mit", "egfr", "net", "brand"]
+        let join = { (text: String) in
+            CohereTermJoining.join(text, terms: terms) { known.contains($0.lowercased()) }
+        }
+        XCTAssertEqual(
+            join("Type Whisper runs Crisp ASR's server. GPT 4o too."),
+            "TypeWhisper runs CrispASR's server. GPT4o too."
+        )
+        XCTAssertEqual(join("I phone every day, type whisper."), "I phone every day, TypeWhisper.")
+        XCTAssertEqual(join("Der Maß Stab"), "Der MaßStab")
+        XCTAssertEqual(
+            join("Typewhisper and Type-Whisper on Asp.net, EGFR"),
+            "TypeWhisper and TypeWhisper on ASP.NET, eGFR"
+        )
+        // Known words keep their spelling, and terms with symbols at the edges are left out.
+        XCTAssertEqual(CohereTermJoining.join("on Asp.net", terms: ["ASP.NET"]) { $0 == "Asp.net" }, "on Asp.net")
+        XCTAssertEqual(join("Ich war mit Mit am MIT."), "Ich war mit Mit am MIT.")
+        XCTAssertEqual(join("Use .NET and .NET. Brand™ net"), "Use .NET and .NET. Brand™ net")
+        XCTAssertEqual(CohereTermJoining.join("Type Whisper", terms: []) { _ in false }, "Type Whisper")
+    }
+
+    func testCorrectionsReachTheSegments() {
+        let known: Set<String> = ["send", "the", "results", "to", "anna", "then", "open", "type", "whisper", "bye"]
+        let segments = [
+            PluginTranscriptionSegment(text: "Send the results to Anna Zeuten.", start: 0, end: 2),
+            PluginTranscriptionSegment(text: "Then open Type", start: 2, end: 3),
+            PluginTranscriptionSegment(text: "Whisper.", start: 3, end: 3.5),
+            PluginTranscriptionSegment(text: "Bye.", start: 3.5, end: 4),
+        ]
+        let words = [
+            PluginWordTiming(text: "Anna", start: 1.2, end: 1.5),
+            PluginWordTiming(text: "Zeuten.", start: 1.5, end: 2),
+            PluginWordTiming(text: "Type", start: 2.6, end: 3),
+            PluginWordTiming(text: "Whisper.", start: 3, end: 3.5),
+        ]
+        let corrected = CohereLocalPlugin.corrected(
+            "Send the results to Anna Zeuten. Then open Type Whisper. Bye.",
+            rescored: "Send the results to Anna Zeuthen Then open Type Whisper. Bye.",
+            segments: segments,
+            words: ["Send", "the", "results", "to"].map { PluginWordTiming(text: $0, start: 0, end: 1) }
+                + words.prefix(2)
+                + ["Then", "open"].map { PluginWordTiming(text: $0, start: 2, end: 2.5) }
+                + words.suffix(2)
+                + [PluginWordTiming(text: "Bye.", start: 3.5, end: 4)],
+            terms: ["Anna Zeuthen", "TypeWhisper"]
+        ) { known.contains($0.lowercased()) }
+
+        XCTAssertEqual(corrected.text, "Send the results to Anna Zeuthen. Then open TypeWhisper. Bye.")
+        XCTAssertEqual(corrected.segments.map(\.text), [
+            "Send the results to Anna Zeuthen.", "Then open TypeWhisper.", "Bye.",
+        ])
+        XCTAssertEqual(corrected.segments.map(\.start), [0, 2, 3.5])
+        XCTAssertEqual(corrected.segments.map(\.end), [2, 3.5, 4])
+        // A term joined across two segments merges them; two terms joined next to each other
+        // stay in their own segments.
+        let across = CohereSegmentCorrections.apply(
+            from: "Open Type Whisper now.",
+            to: "Open TypeWhisper now.",
+            in: [
+                PluginTranscriptionSegment(text: "Open Type", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Whisper now.", start: 1, end: 3),
+            ]
+        )
+        XCTAssertEqual(across?.map(\.text), ["Open TypeWhisper now."])
+        XCTAssertEqual(across?.map(\.end), [3])
+        let adjacent = CohereSegmentCorrections.apply(
+            from: "Type Whisper Crisp ASR.",
+            to: "TypeWhisper CrispASR.",
+            in: [
+                PluginTranscriptionSegment(text: "Type Whisper", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Crisp ASR.", start: 3, end: 4),
+            ]
+        )
+        XCTAssertEqual(adjacent?.map(\.text), ["TypeWhisper", "CrispASR."])
+        XCTAssertEqual(adjacent?.map(\.end), [1, 4])
+        // Neighbouring words replaced one by one keep their own times.
+        let respelled = CohereSegmentCorrections.apply(
+            from: "Zeuten Pratic.",
+            to: "Zeuthen Praatik.",
+            in: [
+                PluginTranscriptionSegment(text: "Zeuten", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Pratic.", start: 3, end: 4),
+            ]
+        )
+        XCTAssertEqual(respelled?.map(\.text), ["Zeuthen", "Praatik."])
+        XCTAssertEqual(respelled?.map(\.start), [0, 3])
+        // So does a respelled word next to a joined term.
+        let mixed = CohereSegmentCorrections.apply(
+            from: "Zeuten Type Whisper.",
+            to: "Zeuthen TypeWhisper.",
+            in: [
+                PluginTranscriptionSegment(text: "Zeuten", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Type Whisper.", start: 3, end: 4),
+            ]
+        )
+        XCTAssertEqual(mixed?.map(\.text), ["Zeuthen", "TypeWhisper."])
+        XCTAssertEqual(mixed?.map(\.start), [0, 3])
+        // Cohere times no dash, and the words still take the change.
+        let dashed = CohereLocalPlugin.corrected(
+            "Ask Pratic – today.",
+            rescored: "Ask Praatik – today.",
+            segments: [],
+            words: [
+                PluginWordTiming(text: "Ask", start: 0.1, end: 0.3),
+                PluginWordTiming(text: "Pratic", start: 0.3, end: 0.8),
+                PluginWordTiming(text: "today.", start: 0.9, end: 1.2),
+            ],
+            terms: ["Praatik"]
+        ) { known.contains($0.lowercased()) }
+        XCTAssertEqual(dashed.text, "Ask Praatik – today.")
+        XCTAssertEqual(dashed.words.map(\.text), ["Ask", "Praatik", "today."])
+        XCTAssertEqual(Array(corrected.words.suffix(5)), [
+            PluginWordTiming(text: "Zeuthen.", start: 1.5, end: 2),
+            PluginWordTiming(text: "Then", start: 2, end: 2.5),
+            PluginWordTiming(text: "open", start: 2, end: 2.5),
+            PluginWordTiming(text: "TypeWhisper.", start: 2.6, end: 3.5),
+            PluginWordTiming(text: "Bye.", start: 3.5, end: 4),
+        ])
     }
 
     func testVerboseResponseTakesWordsFromSegmentsOrTopLevel() throws {

@@ -18,7 +18,7 @@ enum CohereLocalNetworkAccessPolicy {
 // MARK: - Plugin Entry Point
 
 @objc(CohereLocalPlugin)
-final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermsCapabilityProviding, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PluginSettingsWindowLayoutProviding, PassiveModelRestoreProviding, @unchecked Sendable {
+final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermHintTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, DictionaryTermsBudgetProviding, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PluginSettingsWindowLayoutProviding, PassiveModelRestoreProviding, @unchecked Sendable {
     static let pluginId = "com.typewhisper.cohere-transcribe"
     static let pluginName = "Cohere Transcribe (Local)"
     static let providerIdentifier = "cohere-transcribe"
@@ -168,8 +168,12 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
 
     private let state = OSAllocatedUnfairLock(initialState: State())
 
+    private static let logger = Logger(subsystem: pluginId, category: "Transcription")
+
     private let passiveRestoreController = PluginPassiveModelRestoreController()
     private let modelLoadGate = PluginLocalInferenceGate()
+    /// Rescores dictionary terms in Transcribe 2's transcripts.
+    let vocabularyModel = CohereVocabularyModel()
 
     func requestPassiveModelRestore() {
         passiveRestoreController.request { [weak self] in
@@ -224,6 +228,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         }
         servers.0?.server.stop()
         servers.1?.stop()
+        vocabularyModel.unload()
     }
 
     // MARK: - TranscriptionEnginePlugin
@@ -309,6 +314,11 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
 
         context.runtime?.server.stop()
         context.startingServer?.stop()
+        // Transcribe 2 and Nano share the vocabulary model, and the HTTP API may switch between
+        // them for every request.
+        if !model.family.returnsWordTimes {
+            vocabularyModel.unload()
+        }
         let isInstalled = context.host.map {
             CohereLocalModelAssets(
                 pluginDataDirectory: $0.pluginDataDirectory,
@@ -335,19 +345,91 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
     var supportsTranslation: Bool { false }
     var supportsStreaming: Bool { false }
     var supportedLanguages: [String] { Self.supportedLanguageCodes }
-    var dictionaryTermsSupport: DictionaryTermsSupport { .unsupported }
+
+    // MARK: - Dictionary Terms
+
+    var dictionaryTermsSupport: DictionaryTermsSupport {
+        Self.dictionaryTermsSupport(
+            for: Self.model(for: selectedModelId),
+            vocabularyModelIsDownloaded: CohereVocabularyModel.isDownloaded
+        )
+    }
+
+    @objc(supportsDictionaryTermsForModelId:)
+    func supportsDictionaryTerms(forModelId modelId: String?) -> NSNumber {
+        let support = Self.dictionaryTermsSupport(
+            for: Self.model(for: modelId ?? selectedModelId),
+            vocabularyModelIsDownloaded: CohereVocabularyModel.isDownloaded
+        )
+        return NSNumber(value: support == .supported)
+    }
+
+    /// Transcribe 2 and Nano take terms once Parakeet's CTC vocabulary model is downloaded.
+    /// 03-2026 writes no word times, which the rescoring needs.
+    static func dictionaryTermsSupport(
+        for model: CohereLocalModelDefinition?,
+        vocabularyModelIsDownloaded: Bool
+    ) -> DictionaryTermsSupport {
+        guard model?.family.returnsWordTimes == true else { return .unsupported }
+        return vocabularyModelIsDownloaded ? .supported : .requiresPluginSetting
+    }
+
+    /// As many terms as the rescoring checks; without a budget the host would cut the
+    /// dictionary at 600 characters.
+    var dictionaryTermsBudget: DictionaryTermsBudget {
+        DictionaryTermsBudget(maxTerms: CohereVocabularyRescoring.maximumTermCount)
+    }
+
+    var dictionaryTermsSettingSummary: String {
+        Self.localizedString(
+            "Transcribe 2 and Nano recognize your terms with Parakeet's vocabulary model (about 100 MB download)."
+        )
+    }
+
+    /// Downloads the vocabulary model, which the Parakeet plugin may have downloaded already,
+    /// and loads it when Transcribe 2 is loaded, so the next dictation does not wait for it.
+    func enableDictionaryTermsSetting() async throws {
+        let host = state.withLock { $0.host }
+        guard let host else { return }
+        if !CohereVocabularyModel.isDownloaded {
+            try host.requireModelDownloadAllowed()
+            try await vocabularyModel.download(huggingFaceToken: state.withLock { $0.huggingFaceToken })
+        }
+        host.notifyCapabilitiesChanged()
+        // Read before the loaded model, as in `transcribe`: an unload in between keeps the
+        // vocabulary model unloaded.
+        let vocabularyGeneration = vocabularyModel.generation
+        if Self.model(for: state.withLock({ $0.loadedModelId }))?.family.returnsWordTimes == true {
+            try? await vocabularyModel.prepare(generation: vocabularyGeneration)
+        }
+    }
+
+    /// The host's hints or, for callers that send only a prompt, the terms of its comma list,
+    /// as for Parakeet.
+    static func vocabularyTerms(
+        prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint]
+    ) -> [CohereVocabularyRescoring.Term] {
+        let hints = dictionaryTermHints.isEmpty
+            ? PluginDictionaryTerms.termHints(fromPrompt: prompt)
+            : PluginDictionaryTerms.normalizedTermHints(from: dictionaryTermHints)
+        return hints.map { CohereVocabularyRescoring.Term(text: $0.text, minSimilarity: $0.ctcMinSimilarity) }
+    }
+
+    // MARK: - Transcription
 
     func transcribe(
         audio: AudioData,
         language: String?,
         translate: Bool,
-        prompt _: String?
+        prompt: String?
     ) async throws -> PluginTranscriptionResult {
         try await transcribe(
             audio: audio,
             language: language,
             translate: translate,
-            prompt: nil,
+            prompt: prompt,
+            dictionaryTermHints: [],
             onProgress: { _ in true }
         )
     }
@@ -356,12 +438,51 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         audio: AudioData,
         language: String?,
         translate: Bool,
-        prompt _: String?,
+        prompt: String?,
+        onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> PluginTranscriptionResult {
+        try await transcribe(
+            audio: audio,
+            language: language,
+            translate: translate,
+            prompt: prompt,
+            dictionaryTermHints: [],
+            onProgress: onProgress
+        )
+    }
+
+    func transcribe(
+        audio: AudioData,
+        language: String?,
+        translate: Bool,
+        prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint]
+    ) async throws -> PluginTranscriptionResult {
+        try await transcribe(
+            audio: audio,
+            language: language,
+            translate: translate,
+            prompt: prompt,
+            dictionaryTermHints: dictionaryTermHints,
+            onProgress: { _ in true }
+        )
+    }
+
+    func transcribe(
+        audio: AudioData,
+        language: String?,
+        translate: Bool,
+        prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint],
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> PluginTranscriptionResult {
         if translate {
             throw CohereLocalPluginError.translationUnsupported
         }
+        // Read before the runtime: an unload clears the runtime and then raises the generation,
+        // so a request that still holds the runtime after an unload cannot load the vocabulary
+        // model again.
+        let vocabularyGeneration = vocabularyModel.generation
         let loaded = state.withLock { state in
             (runtime: state.runtime, model: Self.model(for: state.loadedModelId))
         }
@@ -383,22 +504,150 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             )
         }
 
+        // The host sends terms to every engine that takes hints. 03-2026 ignores them, and
+        // Transcribe 2 and Nano take them once the vocabulary model is downloaded, as Settings says.
+        let terms = loadedModel.family.returnsWordTimes && CohereVocabularyModel.isDownloaded
+            ? Self.vocabularyTerms(prompt: prompt, dictionaryTermHints: dictionaryTermHints)
+            : []
+
         return try await PluginLocalInferenceGate.shared.withLock {
             try Task.checkCancellation()
             let _ = onProgress(Self.localizedString("Running Cohere locally with Metal…"))
-            let result = try await runtime.server.transcribe(
-                audio: audio,
-                language: cohereLanguage
-            )
-            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let _ = onProgress(text)
+            // The CTC model needs only the audio, so it runs on the Neural Engine and the CPU
+            // while CrispASR transcribes on the GPU.
+            let vocabularyModel = self.vocabularyModel
+            let spotting = terms.isEmpty ? nil : Task {
+                try await vocabularyModel.spot(audio.samples, terms: terms, generation: vocabularyGeneration)
+            }
+            defer { spotting?.cancel() }
+
+            // The rescoring maps the terms onto Cohere's word times. The host may ask for
+            // them too, so they are passed on with the corrections.
+            let collector = PluginWordTimingCollector()
+            let result = try await PluginWordTimings.$collector.withValue(collector) {
+                try await runtime.server.transcribe(
+                    audio: audio,
+                    language: cohereLanguage
+                )
+            }
+            let words = collector.words
+
             let detectedLanguage = result.detectedLanguage == "auto" ? nil : result.detectedLanguage
+            let language = detectedLanguage ?? reportedLanguage
+            let original = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            var transcript = CorrectedTranscript(text: original, segments: result.segments, words: words)
+            if !terms.isEmpty {
+                var candidate: String?
+                if let spotting {
+                    candidate = await Self.rescoredCandidate(original, words: words, spotting: spotting)
+                }
+                let termTexts = terms.map(\.text)
+                transcript = await MainActor.run { [candidate] in
+                    let languages = CohereVocabularyGuard.spellCheckLanguages(for: language)
+                    return Self.corrected(
+                        original,
+                        rescored: candidate,
+                        segments: result.segments,
+                        words: words,
+                        terms: termTexts
+                    ) {
+                        CohereVocabularyGuard.isKnownWord($0, languages: languages)
+                    }
+                }
+            }
+            PluginWordTimings.report(transcript.words)
+            let _ = onProgress(transcript.text)
             return PluginTranscriptionResult(
-                text: text,
-                detectedLanguage: detectedLanguage ?? reportedLanguage,
-                segments: result.segments
+                text: transcript.text,
+                detectedLanguage: language,
+                segments: transcript.segments
             )
         }
+    }
+
+    struct CorrectedTranscript: Sendable {
+        let text: String
+        let segments: [PluginTranscriptionSegment]
+        let words: [PluginWordTiming]
+    }
+
+    /// The transcript with the terms that the CTC model hears better than Cohere's words, nil
+    /// when the rescoring fails or changes nothing. `corrected` applies the guards.
+    private static func rescoredCandidate(
+        _ text: String,
+        words: [PluginWordTiming],
+        spotting: Task<CohereVocabularyModel.Spotting?, Error>
+    ) async -> String? {
+        guard let tokenTimings = CohereVocabularyRescoring.tokenTimings(
+            text: text,
+            words: words.map { (text: $0.text, start: $0.start, end: $0.end) }
+        ) else {
+            return nil
+        }
+        let spot: CohereVocabularyModel.Spotting?
+        do {
+            spot = try await withTaskCancellationHandler {
+                try await spotting.value
+            } onCancel: {
+                spotting.cancel()
+            }
+        } catch {
+            logger.warning("Vocabulary rescoring failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        guard let spot else { return nil }
+        return CohereVocabularyRescoring.rescoredCandidate(
+            transcript: text,
+            tokenTimings: tokenTimings,
+            logProbs: spot.logProbs,
+            frameDuration: spot.frameDuration,
+            rescorer: spot.resources.rescorer,
+            vocabulary: spot.resources.vocabulary
+        )
+    }
+
+    /// The transcript, its timed segments and its words with the rescoring changes the guards
+    /// accept and the joined terms. Segments and words take the same changes as the transcript,
+    /// so subtitle exports, timestamps and the API spell the terms the same way.
+    static func corrected(
+        _ text: String,
+        rescored candidate: String?,
+        segments: [PluginTranscriptionSegment],
+        words: [PluginWordTiming],
+        terms: [String],
+        isKnownWord: (String) -> Bool
+    ) -> CorrectedTranscript {
+        var corrected = text
+        if let candidate {
+            corrected = CohereVocabularyGuard.filter(original: text, rescored: candidate, isKnownWord: isKnownWord)
+        }
+        corrected = CohereTermJoining.join(corrected, terms: terms, isKnownWord: isKnownWord)
+        let correctedSegments = CohereSegmentCorrections.apply(from: text, to: corrected, in: segments)
+            ?? segments.map { segment in
+                PluginTranscriptionSegment(
+                    text: CohereTermJoining.join(segment.text, terms: terms, isKnownWord: isKnownWord),
+                    start: segment.start,
+                    end: segment.end
+                )
+            }
+        // Cohere times no word of punctuation alone, such as a dash, so the words take the changes
+        // without them. Words that do not spell the transcript keep Cohere's spelling.
+        let timedWords = words.map { PluginTranscriptionSegment(text: $0.text, start: $0.start, end: $0.end) }
+        let correctedWords = (
+            CohereSegmentCorrections.apply(from: text, to: corrected, in: timedWords)
+                ?? CohereSegmentCorrections.apply(
+                    from: withoutPunctuationWords(text),
+                    to: withoutPunctuationWords(corrected),
+                    in: timedWords
+                )
+        )?.map { PluginWordTiming(text: $0.text, start: $0.start, end: $0.end) } ?? words
+        return CorrectedTranscript(text: corrected, segments: correctedSegments, words: correctedWords)
+    }
+
+    private static func withoutPunctuationWords(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace)
+            .filter { $0.contains { $0.isLetter || $0.isNumber } }
+            .joined(separator: " ")
     }
 
     // MARK: - Model Management
@@ -536,6 +785,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         }
         context.runtime?.server.stop()
         context.startingServer?.stop()
+        vocabularyModel.unload()
         if clearPersistence {
             context.host?.setUserDefault(nil, forKey: "loadedModel")
         }
@@ -677,6 +927,8 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             return true
         }
         if didFinish {
+            // A switch between Transcribe 2 and Nano kept the vocabulary model for the new one.
+            vocabularyModel.unload()
             host.notifyCapabilitiesChanged()
         }
     }
@@ -1355,7 +1607,7 @@ private struct CohereLocalSettingsView: View {
             capabilityRow(
                 icon: "exclamationmark.circle",
                 text: String(
-                    localized: "Transcribe 2 returns word timestamps. No streaming, diarization, translation, or dictionary boosting.",
+                    localized: "Transcribe 2 and Nano return word timestamps and recognize your dictionary terms once you enable them in Settings > Dictionary. 03-2026 ignores terms. No streaming, diarization, or translation.",
                     bundle: bundle
                 )
             )
