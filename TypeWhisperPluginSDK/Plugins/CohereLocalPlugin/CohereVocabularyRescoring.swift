@@ -151,10 +151,11 @@ enum CohereVocabularyRescoring {
 /// copy because plugins share no code beyond the SDK.
 enum CohereVocabularyGuard {
     /// Keeps each change between `original` and `rescored` that `accepts` allows, and the
-    /// original words everywhere else.
+    /// original text, line breaks included, everywhere else.
     static func filter(original: String, rescored: String, isKnownWord: (String) -> Bool) -> String {
         guard original != rescored else { return original }
-        let before = original.split(whereSeparator: \.isWhitespace).map(String.init)
+        let originalWords = original.split(whereSeparator: \.isWhitespace)
+        let before = originalWords.map(String.init)
         let after = rescored.split(whereSeparator: \.isWhitespace).map(String.init)
         var removed = Set<Int>()
         var inserted = Set<Int>()
@@ -165,31 +166,32 @@ enum CohereVocabularyGuard {
             }
         }
 
-        var output: [String] = []
-        var acceptedAny = false
+        var output = ""
+        var copiedUpTo = original.startIndex
         var i = 0
         var j = 0
         while i < before.count || j < after.count {
             if i < before.count, j < after.count, !removed.contains(i), !inserted.contains(j) {
-                output.append(before[i])
                 i += 1
                 j += 1
                 continue
             }
+            let start = i
             var replaced: [String] = []
             var replacement: [String] = []
             while (i < before.count && removed.contains(i)) || (j < after.count && inserted.contains(j)) {
                 while i < before.count, removed.contains(i) { replaced.append(before[i]); i += 1 }
                 while j < after.count, inserted.contains(j) { replacement.append(after[j]); j += 1 }
             }
+            // `accepts` refuses a change that removes no word, so `start < i`.
             if accepts(replaced: replaced, replacement: replacement, isKnownWord: isKnownWord) {
-                acceptedAny = true
-                output += carryingDelimiters(from: replaced, to: replacement)
-            } else {
-                output += replaced
+                output += original[copiedUpTo..<originalWords[start].startIndex]
+                output += carryingDelimiters(from: replaced, to: replacement).joined(separator: " ")
+                copiedUpTo = originalWords[i - 1].endIndex
             }
         }
-        return acceptedAny ? output.joined(separator: " ") : original
+        guard copiedUpTo > original.startIndex else { return original }
+        return output + original[copiedUpTo...]
     }
 
     /// A change is kept when it only joins, recases or adds symbols to words ("type whisper" ->
@@ -199,7 +201,8 @@ enum CohereVocabularyGuard {
     static func accepts(replaced: [String], replacement: [String], isKnownWord: (String) -> Bool) -> Bool {
         guard !replaced.isEmpty, !replacement.isEmpty else { return false }
         if joiningKey(replaced) == joiningKey(replacement) {
-            return edgeSymbols(replaced).isSubset(of: edgeSymbols(replacement))
+            let kept = edgeSymbols(replacement)
+            return edgeSymbols(replaced).allSatisfy { kept[$0.key, default: 0] >= $0.value }
         }
         let term = letters(replacement.joined())
         let known = replaced.map { word in
@@ -236,13 +239,16 @@ enum CohereVocabularyGuard {
         return words
     }
 
-    /// Symbols at the outer edges that belong to the word, not the sentence, such as "++" in C++.
-    private static func edgeSymbols(_ words: [String]) -> Set<Character> {
+    /// Symbols at the outer edges that belong to the word, not the sentence, such as "++" in C++,
+    /// with how often each occurs.
+    private static func edgeSymbols(_ words: [String]) -> [Character: Int] {
         let text = words.joined()
         let isEdge: (Character) -> Bool = { $0.isPunctuation || $0.isSymbol }
         let leading = text.prefix(while: isEdge).filter { !openingDelimiters.contains($0) }
         let trailing = text.reversed().prefix(while: isEdge).filter { !trailingDelimiters.contains($0) }
-        return Set(leading).union(trailing)
+        var counts: [Character: Int] = [:]
+        for symbol in Array(leading) + trailing { counts[symbol, default: 0] += 1 }
+        return counts
     }
 
     /// The dictation language, or the user's languages when it is detected, plus English,

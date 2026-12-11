@@ -88,13 +88,16 @@ enum CohereTermJoining {
     private static func term(_ text: String) -> Term? {
         let characters = Array(text).filter { $0.isLetter || $0.isNumber }
         guard characters.count >= 2 else { return nil }
+        // Offsets count the folded key, where "ß" takes two characters ("ss").
         var boundaries = Set<Int>()
-        for offset in 1..<characters.count {
-            let previous = characters[offset - 1]
-            let current = characters[offset]
+        var offset = key(String(characters[0])).count
+        for index in 1..<characters.count {
+            let previous = characters[index - 1]
+            let current = characters[index]
             if current.isUppercase || current.isNumber != previous.isNumber {
                 boundaries.insert(offset)
             }
+            offset += key(String(current)).count
         }
         let hasInnerCapital = characters.dropFirst().contains(where: \.isUppercase)
         let mixesDigits = characters.contains(where: \.isNumber)
