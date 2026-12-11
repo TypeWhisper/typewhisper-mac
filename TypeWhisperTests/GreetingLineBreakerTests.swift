@@ -143,6 +143,11 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Anna, see you Monday.", "Hi Anna,\n\nSee you Monday."),
             ("Hi Anna, the draft is ready. See you Friday.", "Hi Anna,\n\nThe draft is ready. See you Friday."),
             ("Hallo Anna, alles klar. Bis bald Montag.", "Hallo Anna,\n\nalles klar. Bis bald Montag."),
+            // The period of initials or `Jr.` after the name stays.
+            ("Update ready. Best regards,\nJ.-P.", "Update ready.\n\nBest regards,\nJ.-P."),
+            ("Update ready. Best regards, A.B.", "Update ready.\n\nBest regards,\nA.B."),
+            ("Update ready. Best regards, Paul Jr.", "Update ready.\n\nBest regards,\nPaul Jr."),
+            ("Update ready. Best regards, Paul B.", "Update ready.\n\nBest regards,\nPaul B."),
         ]
         for (transcript, expected) in cases {
             XCTAssertEqual(breaker.rewrite(transcript), expected, transcript)

@@ -316,8 +316,10 @@ struct GreetingLineBreaker {
         }
         guard !tail.contains(where: \.isNewline) else { return nil }
         var name = String(tail).trimmingCharacters(in: .whitespaces)
+        // A final period ends the sentence, unless the last word is an abbreviation
+        // (`Paul B.`, `J.-P.`, `A.B.`, `Paul Jr.`).
         if name.hasSuffix("."), let lastWord = name.dropLast().split(whereSeparator: \.isWhitespace).last,
-           lastWord.count > 1 {
+           lastWord.count > 1, !lastWord.contains("."), !["jr", "sr"].contains(lastWord.lowercased()) {
             name.removeLast()
         }
         return name
