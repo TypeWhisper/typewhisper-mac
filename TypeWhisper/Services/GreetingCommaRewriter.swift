@@ -12,6 +12,8 @@ import Foundation
 /// `zusammen`. The period of a title or an initial (`Dr.`, `J.`) does not end it. So
 /// `Hi, how are you`, `Hello, it's me`, `Hi, It's Marco`, `Hi, Dr. Smith is on leave` and
 /// `Hallo, Kaffee ist fertig` keep their comma, and so does a greeting inside a sentence.
+///
+/// `GreetingLineBreaker` reuses its addresses.
 struct GreetingCommaRewriter {
     /// Enabled dictionary terms, lowercased, with one space between their words.
     private let knownNames: Set<String>
@@ -81,19 +83,36 @@ struct GreetingCommaRewriter {
     private static let addressEndPunctuation: Set<Character> = [",", ".", "!", "?", "…"]
 
     /// Addresses for a group, which are not capitalized.
-    private static let groupAddresses: Set<String> = [
+    static let groupAddresses: Set<String> = [
         "all", "everyone", "everybody", "team", "there", "folks", "guys", "y'all", "y’all",
         "zusammen", "allerseits", "alle", "ihr lieben",
     ]
 
     /// Capitalized words that answer, exclaim or start a sentence rather than address
-    /// someone, as in `Hallo, Danke!`, `Hi, Sorry.` or `Hi, It is me.`
+    /// someone, as in `Hallo, Danke!`, `Hi, Sorry.`, `Hi, It is me.` or `Bonjour, Merci !`
     private static let nonAddressWords: Set<String> = [
         "i", "it", "this", "that", "here", "we", "you", "they", "he", "she",
         "thanks", "thank", "sorry", "yes", "yeah", "yep", "no", "nope", "ok", "okay", "please",
         "sure", "great", "cool", "wow", "oh", "well", "so",
         "ich", "es", "das", "hier", "wir", "danke", "bitte", "ja", "nein", "genau", "gut",
         "super", "achtung", "moment", "entschuldigung", "also",
+        // Spanish
+        "gracias", "sí", "si", "vale", "bueno", "claro", "perfecto", "genial", "perdón", "perdon",
+        "disculpa", "disculpe", "yo", "esto", "eso",
+        // French
+        "merci", "oui", "non", "pardon", "désolé", "désolée", "parfait", "génial", "bien", "voilà",
+        "voila", "je", "moi", "c'est", "c’est",
+        // Italian
+        "grazie", "sì", "scusa", "scusi", "prego", "perfetto", "certo", "bene", "ecco", "allora",
+        "io", "questo",
+        // Days and times, as in `see you Monday` (`domingo` and `domenica` are also names)
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "today", "tonight", "tomorrow", "soon", "later",
+        "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonnabend", "sonntag",
+        "heute", "morgen", "später", "nachher",
+        "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
+        "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+        "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato",
     ]
 
     /// Endings of contractions such as `It's`, `I'm` or `Don't`, which start a sentence.
@@ -102,10 +121,17 @@ struct GreetingCommaRewriter {
         "’s", "’re", "’ve", "’ll", "’d", "’m", "n’t",
     ]
 
-    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`, `Dr. med. Müller`).
+    /// Titles whose period is part of the name (`Dr. Smith`, `Hr. Becker`, `Dr. med. Müller`,
+    /// `Sra. García`, `Sig. Rossi`).
     private static let titleAbbreviations: Set<String> = [
         "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "hr", "fr",
         "med", "rer", "nat", "phil", "jur", "dent", "vet", "dipl", "ing", "mag",
+        // Spanish
+        "sra", "srta", "sres", "sras", "srs", "dra", "lic", "dña", "excmo", "excma",
+        // French
+        "mme", "mlle",
+        // Italian
+        "sig", "sigg", "dott", "avv", "arch", "geom", "rag", "egr", "gent", "spett",
     ]
 
     /// Whether `rest`, the line after the comma, starts with an address that ends there.
@@ -141,7 +167,7 @@ struct GreetingCommaRewriter {
 
     /// The end of the longest dictionary term with punctuation that `rest` starts with in full,
     /// such as `Dr. med. Müller`, `p!nk` or `Yahoo!`.
-    private func endOfKnownNameWithPunctuation(startingAt rest: Substring) -> Substring.Index? {
+    func endOfKnownNameWithPunctuation(startingAt rest: Substring) -> Substring.Index? {
         var longestEnd: Substring.Index?
         for words in knownNamesWithPunctuation {
             guard let end = Self.end(of: words, startingAt: rest) else { continue }
@@ -173,7 +199,7 @@ struct GreetingCommaRewriter {
     }
 
     /// A period of a title or inside a word (`Dr. Smith`, `Node.js`) does not end the address.
-    private static func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
+    static func isAddressEnd(_ rest: Substring, at index: Substring.Index) -> Bool {
         guard index < rest.endIndex else { return true }
         let character = rest[index]
         if character == "." {
@@ -203,7 +229,9 @@ struct GreetingCommaRewriter {
         return titleAbbreviations.contains(word.lowercased())
     }
 
-    private func isAddress(_ candidate: String) -> Bool {
+    /// Whether `candidate` is an address on its own: a group, a dictionary term or up to four
+    /// capitalized words that do not start a sentence.
+    func isAddress(_ candidate: String) -> Bool {
         let words = candidate.split(whereSeparator: { $0.isWhitespace })
         let lowercased = words.joined(separator: " ").lowercased()
         guard !lowercased.isEmpty else { return false }

@@ -12250,6 +12250,79 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.historyService.recentRecords.first?.appURL, "https://example.com/page")
     }
 
+    /// Greeting Lines waits for the browser URL when it would change the text. A cancel during
+    /// that wait ends the dictation: nothing is recorded or inserted once the URL arrives.
+    @MainActor
+    func testCancelWhileGreetingLinesWaitForTheBrowserURLInsertsNothing() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let lineBreaksKey = UserDefaultsKeys.greetingLineBreaksEnabled
+        let originalLineBreaks = UserDefaults.standard.object(forKey: lineBreaksKey)
+        var dictationContext: DictationContext?
+        defer {
+            MockTranscriptionPlugin.reset()
+            dictationContext = nil
+            Self.restoreUserDefault(originalLineBreaks, forKey: lineBreaksKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        UserDefaults.standard.set(true, forKey: lineBreaksKey)
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText("Hi Anna, thanks for the update. Best regards, Paul.")
+        let urlRequested = expectation(description: "Browser lookup started")
+        let urlGate = DispatchSemaphore(value: 0)
+        defer { urlGate.signal() }
+        let resolver = BrowserURLResolver { _, _ in
+            urlRequested.fulfill()
+            urlGate.wait()
+            return BrowserResolution(url: URL(string: "https://mail.google.com/mail/u/0/"), title: nil)
+        }
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory, browserURLResolver: resolver)
+        let context = try XCTUnwrap(dictationContext)
+        context.dictationViewModel.preserveClipboard = false
+        context.dictationViewModel.cancellationBehavior = .instant
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        let pasted = expectation(description: "Text pasted")
+        pasted.isInverted = true
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Chrome", "com.google.Chrome", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.pasteSimulatorOverride = { pasted.fulfill() }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+
+        let waitStarted = expectation(description: "Greeting Lines waits for the URL")
+        context.dictationViewModel.testingBrowserURLWaitStarted = { waitStarted.fulfill() }
+
+        _ = context.dictationViewModel.apiStartRecording()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        await fulfillment(of: [urlRequested], timeout: 1)
+        _ = context.dictationViewModel.apiStopRecording()
+        await fulfillment(of: [waitStarted], timeout: 5)
+        let processing = try XCTUnwrap(context.dictationViewModel.testingTranscriptionTask)
+
+        context.dictationViewModel.handleCancelHotkey()
+        XCTAssertEqual(context.dictationViewModel.state, .idle)
+        urlGate.signal()
+        let finished = expectation(description: "Cancelled processing finished")
+        Task {
+            await processing.value
+            finished.fulfill()
+        }
+        await fulfillment(of: [finished], timeout: 5)
+
+        await fulfillment(of: [pasted], timeout: 0.1)
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertNil(context.recentTranscriptionStore.latestEntry(historyRecords: []))
+        XCTAssertEqual(context.historyService.totalRecords, 0)
+    }
+
     @MainActor
     func testPendingCompletionIsEmittedOnceBeforeTheNextRecordingStarts() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -12609,6 +12682,75 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(session.status, .completed)
         XCTAssertEqual(session.transcription?.appURL, "https://example.com/chat")
         XCTAssertEqual(pasteboard.string(forType: .string), "transcribed")
+    }
+
+    /// A forced workflow skips website matching. Its URL lookup only serves Greeting Lines, so
+    /// text that needs no layout is inserted while the lookup is still running.
+    @MainActor
+    func testForcedWorkflowInsertsBeforeTheBrowserURLWhenNoLayoutIsNeeded() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let lineBreaksKey = UserDefaultsKeys.greetingLineBreaksEnabled
+        let originalLineBreaks = UserDefaults.standard.object(forKey: lineBreaksKey)
+        var dictationContext: DictationContext?
+        defer {
+            MockTranscriptionPlugin.reset()
+            dictationContext = nil
+            Self.restoreUserDefault(originalLineBreaks, forKey: lineBreaksKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        UserDefaults.standard.set(true, forKey: lineBreaksKey)
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText("The build is green.")
+        let urlRequested = expectation(description: "Browser lookup started")
+        let urlGate = DispatchSemaphore(value: 0)
+        defer { urlGate.signal() }
+        let resolver = BrowserURLResolver { _, _ in
+            urlRequested.fulfill()
+            urlGate.wait()
+            return BrowserResolution(url: URL(string: "https://example.com/chat"), title: nil)
+        }
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory, browserURLResolver: resolver)
+        let context = try XCTUnwrap(dictationContext)
+        context.dictationViewModel.preserveClipboard = false
+        _ = context.workflowService.addWorkflow(
+            name: "Website Workflow",
+            template: .dictation,
+            trigger: .website("example.com"),
+            output: WorkflowOutput(autoEnterMode: .never)
+        )
+        let forced = try XCTUnwrap(context.workflowService.addWorkflow(
+            name: "Forced Workflow",
+            template: .dictation,
+            trigger: .app("com.apple.Notes"),
+            output: WorkflowOutput(autoEnterMode: .never)
+        ))
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        let pasted = expectation(description: "Text pasted")
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Chrome", "com.google.Chrome", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.pasteSimulatorOverride = { pasted.fulfill() }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+
+        _ = context.dictationViewModel.apiStartRecording(forcedWorkflowId: forced.id)
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        // Greeting Lines may need the URL in a browser, so the lookup still starts.
+        await fulfillment(of: [urlRequested], timeout: 1)
+        _ = context.dictationViewModel.apiStopRecording()
+
+        await fulfillment(of: [pasted], timeout: 2)
+        XCTAssertEqual(pasteboard.string(forType: .string), "The build is green.")
+        urlGate.signal()
+        await context.dictationViewModel.testingWaitForPostInsertionPersistence()
     }
 
     @MainActor

@@ -29,6 +29,10 @@ final class PostProcessingPipeline {
     private let appFormatterService: AppFormatterService?
     private let speechPunctuationService: SpeechPunctuationService
     private let punctuationStrategyResolver: PunctuationStrategyResolver
+    /// Terminals added in Settings, which keep greetings on one line like the built-in ones.
+    var terminalBundleIdentifiersProvider: () -> [String] = {
+        UserDefaults.standard.stringArray(forKey: UserDefaultsKeys.terminalAppBundleIdentifiers) ?? []
+    }
 
     init(
         snippetService: SnippetService,
@@ -53,7 +57,8 @@ final class PostProcessingPipeline {
         llmStepName: String? = nil,
         normalizeNumbers: Bool? = nil,
         llmFailureFallbackText: String? = nil,
-        deferUsageCountSaves: Bool = false
+        deferUsageCountSaves: Bool = false,
+        pendingBrowserURL: (() async -> String?)? = nil
     ) async throws -> PostProcessingResult {
         // Collect plugin processors with their priorities
         let plugins = PluginManager.shared.postProcessors
@@ -76,6 +81,7 @@ final class PostProcessingPipeline {
             case -7: return "Time Notation"
             case -9: return "Email Addresses"
             case -10: return "Greeting Comma"
+            case -11: return "Greeting Lines"
             case -4: return "Formatting"
             case -5: return "Speech Punctuation"
             case -1: return llmStepName ?? "Prompt"
@@ -92,7 +98,28 @@ final class PostProcessingPipeline {
             do {
                 switch step.id {
                 case -1:
+                    // A cancel while an earlier step waited (the browser URL for Greeting
+                    // Lines) must not start the model.
+                    if Task.isCancelled { throw CancellationError() }
                     result = try await llmHandler!(result)
+                case -11:
+                    let stepContext = await greetingLinesContext(
+                        for: result,
+                        context: context,
+                        dictationContext: dictationContext,
+                        outputFormat: outputFormat,
+                        pendingBrowserURL: pendingBrowserURL
+                    )
+                    result = applyBuiltInStep(
+                        -11,
+                        to: result,
+                        context: stepContext,
+                        dictationContext: dictationContext,
+                        outputFormat: outputFormat,
+                        normalizeNumbers: normalizeNumbers,
+                        deferUsageCountSave: deferUsageCountSaves,
+                        correctionUsage: &correctionUsage
+                    )
                 case let id where id < 0:
                     result = applyBuiltInStep(
                         id,
@@ -157,6 +184,72 @@ final class PostProcessingPipeline {
         return PostProcessingResult(text: result, appliedSteps: appliedSteps, fallback: nil)
     }
 
+    /// In a browser only the URL tells a web chat from webmail. While the URL lookup is still
+    /// running, Greeting Lines waits for it, but only when the step would change the text.
+    private func greetingLinesContext(
+        for text: String,
+        context: PostProcessingContext,
+        dictationContext: DictationRuntimeContext?,
+        outputFormat: String?,
+        pendingBrowserURL: (() async -> String?)?
+    ) async -> PostProcessingContext {
+        guard context.url == nil,
+              let pendingBrowserURL,
+              GreetingLineBreaker.needsBrowserURL(bundleIdentifier: context.bundleIdentifier),
+              greetingLines(
+                  in: text,
+                  context: context,
+                  dictationContext: dictationContext,
+                  outputFormat: outputFormat
+              ) != text,
+              let url = await pendingBrowserURL() else {
+            return context
+        }
+        return PostProcessingContext(
+            appName: context.appName,
+            bundleIdentifier: context.bundleIdentifier,
+            url: url,
+            language: context.language,
+            ruleName: context.ruleName,
+            selectedText: context.selectedText
+        )
+    }
+
+    private func greetingLinesLanguage(
+        context: PostProcessingContext,
+        dictationContext: DictationRuntimeContext?
+    ) -> String? {
+        dictationContext?.detectedLanguage ?? dictationContext?.configuredLanguage ?? context.language
+    }
+
+    /// Greeting Lines on `text`. With HTML output the formatter ran before this step, so the
+    /// text of its `<p>` paragraphs is laid out and formatted again. Other HTML, such as a list,
+    /// stays as it is.
+    private func greetingLines(
+        in text: String,
+        context: PostProcessingContext,
+        dictationContext: DictationRuntimeContext?,
+        outputFormat: String?
+    ) -> String {
+        let language = greetingLinesLanguage(context: context, dictationContext: dictationContext)
+        let breakLines = { (text: String) in
+            self.dictionaryService.breakGreetingLines(in: text, language: language)
+        }
+        if let appFormatterService,
+           UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled),
+           WorkflowOutputFormatResolver.normalized(
+               WorkflowOutputFormatResolver.resolvedFormat(
+                   storedFormat: outputFormat,
+                   bundleIdentifier: context.bundleIdentifier,
+                   url: context.url
+               )
+           ) == "html",
+           let html = appFormatterService.rewritingHTMLParagraphs(text, breakLines) {
+            return html
+        }
+        return breakLines(text)
+    }
+
     /// Whether an installed post-processor plugin can run before the LLM step. Its
     /// output for a partial transcript can't be reproduced ahead of the final pass.
     var hasPluginStepsBeforeLLMStep: Bool {
@@ -198,7 +291,8 @@ final class PostProcessingPipeline {
     /// Builds the priority-ordered step list: (priority, id).
     /// IDs: -1 = LLM, -2 = snippets, -3 = dictionary, -4 = app formatter, -5 = punctuation, -6 = normalization, -7 = time notation (late),
     /// -8 = dictionary (pre-LLM pass), -9 = email addresses from the dictionary,
-    /// -10 = comma between a greeting and a name, 0+ = plugin index
+    /// -10 = comma between a greeting and a name, -11 = greeting and sign-off on their own lines,
+    /// 0+ = plugin index
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
@@ -227,6 +321,13 @@ final class PostProcessingPipeline {
         }
 
         steps.append((200, -5))
+
+        // Greeting and sign-off lines come after spoken punctuation, which joins every line into
+        // one when it applies and writes a dictated "comma" first. The LLM sees the result. With
+        // HTML output the formatter has already made paragraphs; the step lays out their text.
+        if GreetingLineBreaker.isEnabled() {
+            steps.append((210, -11))
+        }
 
         if includesLLMStep {
             // Apply dictionary corrections before the LLM sees the text as well as after it.
@@ -319,6 +420,20 @@ final class PostProcessingPipeline {
             return dictionaryService.rewriteSpokenEmailAddresses(in: text)
         case -10:
             return dictionaryService.removeGreetingCommas(in: text)
+        case -11:
+            guard GreetingLineBreaker.applies(
+                bundleIdentifier: context.bundleIdentifier,
+                url: context.url,
+                terminalBundleIdentifiers: terminalBundleIdentifiersProvider()
+            ) else {
+                return text
+            }
+            return greetingLines(
+                in: text,
+                context: context,
+                dictationContext: dictationContext,
+                outputFormat: outputFormat
+            )
         case -2:
             return snippetService.applySnippets(to: text, deferUsageCountSave: deferUsageCountSave)
         case -8:

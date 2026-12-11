@@ -75,6 +75,7 @@ final class DictionaryService: ObservableObject {
     private var termsCache = TermsCache(generation: -1, localeIdentifier: "")
     private var spokenEmailAddressRewriterCache: (generation: Int, rewriter: SpokenEmailAddressRewriter)?
     private var greetingCommaRewriterCache: (generation: Int, rewriter: GreetingCommaRewriter)?
+    private var greetingLineBreakerCache: (generation: Int, breaker: GreetingLineBreaker)?
 
     @Published private(set) var entries: [DictionaryEntry] = [] {
         didSet { entriesByIdentity = nil }
@@ -1028,6 +1029,17 @@ final class DictionaryService: ObservableObject {
         let rewriter = GreetingCommaRewriter(names: terms.map(\.original))
         greetingCommaRewriterCache = (entriesGeneration, rewriter)
         return rewriter.rewrite(text)
+    }
+
+    /// Puts a greeting and the sign-off at the end of a dictated message on lines of their own.
+    /// Enabled terms, names from Contacts included, count as names.
+    func breakGreetingLines(in text: String, language: String?) -> String {
+        if let cache = greetingLineBreakerCache, cache.generation == entriesGeneration {
+            return cache.breaker.rewrite(text, language: language)
+        }
+        let breaker = GreetingLineBreaker(names: terms.map(\.original))
+        greetingLineBreakerCache = (entriesGeneration, breaker)
+        return breaker.rewrite(text, language: language)
     }
 
     /// Apply all enabled corrections to related text fields while counting each correction once.
