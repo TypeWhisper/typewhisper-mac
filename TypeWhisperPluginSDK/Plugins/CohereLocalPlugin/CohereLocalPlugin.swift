@@ -396,8 +396,11 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             try await vocabularyModel.download(huggingFaceToken: state.withLock { $0.huggingFaceToken })
         }
         host.notifyCapabilitiesChanged()
+        // Read before the loaded model, as in `transcribe`: an unload in between keeps the
+        // vocabulary model unloaded.
+        let vocabularyGeneration = vocabularyModel.generation
         if Self.model(for: state.withLock({ $0.loadedModelId }))?.family.returnsWordTimes == true {
-            try? await vocabularyModel.prepare()
+            try? await vocabularyModel.prepare(generation: vocabularyGeneration)
         }
     }
 

@@ -184,7 +184,17 @@ enum CohereVocabularyGuard {
                 while j < after.count, inserted.contains(j) { replacement.append(after[j]); j += 1 }
             }
             // `accepts` refuses a change that removes no word, so `start < i`.
-            if accepts(replaced: replaced, replacement: replacement, isKnownWord: isKnownWord) {
+            guard accepts(replaced: replaced, replacement: replacement, isKnownWord: isKnownWord) else { continue }
+            if replaced.count > 1, replaced.count == replacement.count {
+                // Neighbouring words replaced one by one keep their own punctuation and the text
+                // between them: "Zeuten!\n\nPratic." becomes "Zeuthen!\n\nPraatik.".
+                for (offset, word) in replacement.enumerated() {
+                    let source = originalWords[start + offset]
+                    output += original[copiedUpTo..<source.startIndex]
+                    output += carryingDelimiters(from: [String(source)], to: [word])[0]
+                    copiedUpTo = source.endIndex
+                }
+            } else {
                 output += original[copiedUpTo..<originalWords[start].startIndex]
                 output += carryingDelimiters(from: replaced, to: replacement).joined(separator: " ")
                 copiedUpTo = originalWords[i - 1].endIndex
@@ -223,12 +233,8 @@ enum CohereVocabularyGuard {
     private static let openingDelimiters: Set<Character> = ["\"", "'", "“", "‘", "„", "«", "(", "[", "{"]
 
     /// The rescorer drops the punctuation around a word it replaces: "to Tasmine." becomes
-    /// "to Tasmeen", and "(C.)" becomes "C++". Neighbouring words replaced one by one keep their
-    /// own punctuation: "Zeuten! Pratic." becomes "Zeuthen! Praatik.".
+    /// "to Tasmeen", and "(C.)" becomes "C++".
     static func carryingDelimiters(from replaced: [String], to replacement: [String]) -> [String] {
-        if replaced.count > 1, replaced.count == replacement.count {
-            return zip(replaced, replacement).flatMap { carryingDelimiters(from: [$0], to: [$1]) }
-        }
         guard let first = replaced.first, let last = replaced.last, !replacement.isEmpty else { return replacement }
         var words = replacement
         let leading = String(first.prefix { openingDelimiters.contains($0) })
@@ -411,26 +417,27 @@ enum CohereSegmentCorrections {
         return changes
     }
 
-    /// One change per new word when each new word spells the next original words, or when as
-    /// many words replace as many ("Zeuten Pratic." -> "Zeuthen Praatik."), so each keeps its own
-    /// time; the change itself otherwise.
+    /// One change per new word, so each keeps its own time: a new word that spells the next
+    /// original words joins them ("Type Whisper" -> "TypeWhisper"), and any other new word replaces
+    /// one original word ("Zeuten" -> "Zeuthen"). The change itself when the words do not line up.
     private static func split(_ change: Change, before: [String]) -> [Change] {
         guard change.words.count > 1 else { return [change] }
-        if change.words.count == change.range.count {
-            return zip(change.range, change.words).map { Change(range: $0..<($0 + 1), words: [$1]) }
-        }
         var parts: [Change] = []
         var index = change.range.lowerBound
         for word in change.words {
+            guard index < change.range.upperBound else { return [change] }
             let target = CohereTermJoining.key(word)
             var spelled = ""
-            let start = index
-            while index < change.range.upperBound, spelled.count < target.count {
-                spelled += CohereTermJoining.key(before[index])
-                index += 1
+            var end = index
+            while end < change.range.upperBound, spelled.count < target.count {
+                spelled += CohereTermJoining.key(before[end])
+                end += 1
             }
-            guard !target.isEmpty, spelled == target else { return [change] }
-            parts.append(Change(range: start..<index, words: [word]))
+            if target.isEmpty || spelled != target {
+                end = index + 1
+            }
+            parts.append(Change(range: index..<end, words: [word]))
+            index = end
         }
         return index == change.range.upperBound ? parts : [change]
     }

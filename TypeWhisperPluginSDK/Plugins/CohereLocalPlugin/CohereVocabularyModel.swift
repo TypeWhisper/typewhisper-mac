@@ -241,9 +241,10 @@ final class CohereVocabularyModel: @unchecked Sendable {
         return Spotting(resources: resources, logProbs: result.logProbs, frameDuration: result.frameDuration)
     }
 
-    /// Loads the downloaded model ahead of the next transcription.
-    func prepare() async throws {
-        _ = try await load()
+    /// Loads the downloaded model ahead of the next transcription, unless it was unloaded since
+    /// `generation`.
+    func prepare(generation: Int) async throws {
+        _ = try await load(generation: generation)
     }
 
     /// Frees the model; the next transcription with terms loads it again.

@@ -888,6 +888,10 @@ final class CohereLocalPluginTests: XCTestCase {
             CohereVocabularyGuard.filter(original: "Zeuten! Pratic.", rescored: "Zeuthen Praatik", isKnownWord: isKnown),
             "Zeuthen! Praatik."
         )
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(original: "Zeuten!\n\nPratic.", rescored: "Zeuthen Praatik", isKnownWord: isKnown),
+            "Zeuthen!\n\nPraatik."
+        )
         // A change may add symbols to a term but not drop any.
         XCTAssertTrue(CohereVocabularyGuard.accepts(replaced: ["ABC"], replacement: ["ABC+"], isKnownWord: isKnown))
         XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC+"], replacement: ["ABC"], isKnownWord: isKnown))
@@ -992,6 +996,17 @@ final class CohereLocalPluginTests: XCTestCase {
         )
         XCTAssertEqual(respelled?.map(\.text), ["Zeuthen", "Praatik."])
         XCTAssertEqual(respelled?.map(\.start), [0, 3])
+        // So does a respelled word next to a joined term.
+        let mixed = CohereSegmentCorrections.apply(
+            from: "Zeuten Type Whisper.",
+            to: "Zeuthen TypeWhisper.",
+            in: [
+                PluginTranscriptionSegment(text: "Zeuten", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Type Whisper.", start: 3, end: 4),
+            ]
+        )
+        XCTAssertEqual(mixed?.map(\.text), ["Zeuthen", "TypeWhisper."])
+        XCTAssertEqual(mixed?.map(\.start), [0, 3])
         // Cohere times no dash, and the words still take the change.
         let dashed = CohereLocalPlugin.corrected(
             "Ask Pratic – today.",
