@@ -2,8 +2,9 @@ import CoreML
 import FluidAudio
 import Foundation
 
-/// The CTC log-probabilities that Parakeet's vocabulary boosting spots terms in and rescores
-/// with, computed without FluidAudio 0.17.5's slow conversion.
+/// The CTC log-probabilities that vocabulary boosting spots terms in and rescores with, computed
+/// without FluidAudio 0.17.5's slow conversion. Parakeet's Vocabulary Boosting and the rescoring
+/// in Cohere Transcribe (Local) use it.
 ///
 /// `CtcKeywordSpotter.spotKeywordsWithLogProbs` pads every recording to the CTC model's 15 s
 /// window and then reads all 188 frames × 1,025 tokens of the output through boxed `NSNumber`
@@ -20,13 +21,18 @@ import Foundation
 /// (fixed upstream in FluidAudio#1003).
 ///
 /// FluidAudio 0.18.2 (#1039) and 0.18.5 (#1173) make its own conversion fast. Remove this type
-/// when the plugin moves to one of those versions.
-enum ParakeetCtcLogProbabilities {
-    struct Result: Sendable, Equatable {
+/// when the plugins move to one of those versions.
+public enum CtcLogProbabilities {
+    public struct Result: Sendable, Equatable {
         /// Log-probabilities per frame, `[frames][tokens]`.
-        let logProbs: [[Float]]
+        public let logProbs: [[Float]]
         /// Seconds of audio per frame.
-        let frameDuration: Double
+        public let frameDuration: Double
+
+        public init(logProbs: [[Float]], frameDuration: Double) {
+            self.logProbs = logProbs
+            self.frameDuration = frameDuration
+        }
     }
 
     /// FluidAudio's CTC window and the overlap between windows of longer audio.
@@ -46,7 +52,7 @@ enum ParakeetCtcLogProbabilities {
     /// Whether the CTC models take one window of audio, as FluidAudio's
     /// `parakeet-ctc-110m-coreml` does (a float16 input that Core ML fills from float32).
     /// Otherwise the caller keeps FluidAudio's own spotter.
-    static func supports(_ models: CtcModels) -> Bool {
+    public static func supports(_ models: CtcModels) -> Bool {
         guard let audio = models.melSpectrogram.modelDescription.inputDescriptionsByName[Feature.audio]?
             .multiArrayConstraint else { return false }
         let shape = audio.shape.map(\.intValue)
@@ -55,7 +61,7 @@ enum ParakeetCtcLogProbabilities {
             && shape.dropLast().allSatisfy { $0 == 1 }
     }
 
-    static func compute(
+    public static func compute(
         for audioSamples: [Float],
         models: CtcModels,
         blankId: Int

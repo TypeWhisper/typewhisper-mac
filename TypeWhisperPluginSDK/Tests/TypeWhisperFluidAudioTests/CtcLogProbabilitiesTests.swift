@@ -1,9 +1,9 @@
 import CoreML
 import FluidAudio
 import XCTest
-@testable import ParakeetPlugin
+@testable import TypeWhisperFluidAudio
 
-final class ParakeetCtcLogProbabilitiesTests: XCTestCase {
+final class CtcLogProbabilitiesTests: XCTestCase {
     /// The values FluidAudio 0.17.5 computes from the same output: every frame read through
     /// `NSNumber` subscripts, then only the frames that cover the audio kept.
     func testLogProbabilitiesMatchFluidAudioForTheFramesThatCoverTheAudio() throws {
@@ -26,7 +26,7 @@ final class ParakeetCtcLogProbabilitiesTests: XCTestCase {
                 }
             }
 
-            let result = try ParakeetCtcLogProbabilities.logProbabilities(
+            let result = try CtcLogProbabilities.logProbabilities(
                 fromLogits: logits,
                 sampleCount: sampleCount,
                 blankId: tokens - 1
@@ -47,18 +47,18 @@ final class ParakeetCtcLogProbabilitiesTests: XCTestCase {
     /// Audio longer than one window is split into windows that overlap by 2 s, and the
     /// overlapping frames are averaged in probability space, as FluidAudio 0.17.5 does.
     func testLongAudioUsesOverlappingWindows() {
-        XCTAssertEqual(ParakeetCtcLogProbabilities.windowRanges(sampleCount: 240_000), [0..<240_000])
+        XCTAssertEqual(CtcLogProbabilities.windowRanges(sampleCount: 240_000), [0..<240_000])
         XCTAssertEqual(
-            ParakeetCtcLogProbabilities.windowRanges(sampleCount: 573_063),
+            CtcLogProbabilities.windowRanges(sampleCount: 573_063),
             [0..<240_000, 208_000..<448_000, 416_000..<573_063]
         )
 
         // 1/16 s per frame: the 2 s overlap is 32 frames.
-        let first = ParakeetCtcLogProbabilities.Result(
+        let first = CtcLogProbabilities.Result(
             logProbs: Array(repeating: [logf(0.2), logf(0.8)], count: 40), frameDuration: 0.0625)
-        let second = ParakeetCtcLogProbabilities.Result(
+        let second = CtcLogProbabilities.Result(
             logProbs: Array(repeating: [logf(0.6), logf(0.4)], count: 40), frameDuration: 0.0625)
-        let merged = ParakeetCtcLogProbabilities.merge([first, second])
+        let merged = CtcLogProbabilities.merge([first, second])
 
         XCTAssertEqual(merged.logProbs.count, 48)
         XCTAssertEqual(merged.frameDuration, 0.0625)

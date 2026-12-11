@@ -206,6 +206,7 @@ let package = Package(
             name: "ParakeetPlugin",
             dependencies: [
                 "TypeWhisperPluginSDK",
+                "TypeWhisperFluidAudio",
                 .product(name: "FluidAudio", package: "FluidAudio"),
             ],
             path: "Plugins/ParakeetPlugin",
@@ -688,10 +689,15 @@ let package = Package(
             path: "Plugins/CanaryPlugin/Tests"
         ),
         .testTarget(
+            name: "TypeWhisperFluidAudioTests",
+            dependencies: ["TypeWhisperFluidAudio"]
+        ),
+        .testTarget(
             name: "ParakeetPluginTests",
             dependencies: [
                 "TypeWhisperPluginSDK",
                 "TypeWhisperPluginSDKTesting",
+                "TypeWhisperFluidAudio",
                 "ParakeetPlugin",
             ],
             path: "Plugins/ParakeetPlugin/Tests"

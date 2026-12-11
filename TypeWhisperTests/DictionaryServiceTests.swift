@@ -1405,6 +1405,22 @@ final class DictionaryServiceTests: XCTestCase {
         ])
     }
 
+    /// Without a budget the host cuts the dictionary at 600 characters, about 40 terms here, while
+    /// Parakeet's Vocabulary Boosting checks up to 256.
+    @MainActor
+    func testParakeetGetsAsManyTermsAsVocabularyBoostingChecks() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.setTerms((1...300).map { "Fachbegriff\($0)" }, replaceExisting: true)
+        let plugin = ParakeetPlugin()
+        plugin.restoresModelOnActivate = false
+        installPlugins([plugin], appSupportDirectory: appSupportDirectory)
+
+        XCTAssertEqual(service.getTermHints(providerId: plugin.providerId).count, 256)
+    }
+
     @MainActor
     func testTermPromptAndHintsFollowDictionaryAndBudgetChanges() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
