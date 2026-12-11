@@ -161,6 +161,8 @@ public enum CtcLogProbabilities {
         let audio = try MLMultiArray(shape: audioShape, dataType: .float32)
         audio.withUnsafeMutableBytes { bytes, _ in
             let destination = bytes.bindMemory(to: Float.self)
+            // A new MLMultiArray is not zero-filled. Without this, the padding after short audio
+            // can turn the mel into NaN, and every frame then comes out blank (FluidAudio #1003).
             destination.update(repeating: 0)
             samples.prefix(sampleCount).withUnsafeBufferPointer { source in
                 guard let base = source.baseAddress, let target = destination.baseAddress else { return }
