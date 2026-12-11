@@ -2950,7 +2950,9 @@ final class DictationViewModel: ObservableObject {
     }
 
     private func browserURLRequiredBeforeInsertion(bundleIdentifier: String?) -> Bool {
-        hasApplicableWebsiteWorkflow(bundleIdentifier: bundleIdentifier)
+        // A forced workflow skips website matching; its URL lookup serves Greeting Lines, which
+        // waits for it only when it would change the text.
+        (forcedWorkflowId == nil && hasApplicableWebsiteWorkflow(bundleIdentifier: bundleIdentifier))
             || WorkflowOutputFormatResolver.isAutomaticFormat(effectiveOutputFormat)
             || effectiveActionPluginId != nil
             || PluginManager.shared?.postProcessors.isEmpty == false

@@ -12684,6 +12684,75 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "transcribed")
     }
 
+    /// A forced workflow skips website matching. Its URL lookup only serves Greeting Lines, so
+    /// text that needs no layout is inserted while the lookup is still running.
+    @MainActor
+    func testForcedWorkflowInsertsBeforeTheBrowserURLWhenNoLayoutIsNeeded() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let lineBreaksKey = UserDefaultsKeys.greetingLineBreaksEnabled
+        let originalLineBreaks = UserDefaults.standard.object(forKey: lineBreaksKey)
+        var dictationContext: DictationContext?
+        defer {
+            MockTranscriptionPlugin.reset()
+            dictationContext = nil
+            Self.restoreUserDefault(originalLineBreaks, forKey: lineBreaksKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        UserDefaults.standard.set(true, forKey: lineBreaksKey)
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText("The build is green.")
+        let urlRequested = expectation(description: "Browser lookup started")
+        let urlGate = DispatchSemaphore(value: 0)
+        defer { urlGate.signal() }
+        let resolver = BrowserURLResolver { _, _ in
+            urlRequested.fulfill()
+            urlGate.wait()
+            return BrowserResolution(url: URL(string: "https://example.com/chat"), title: nil)
+        }
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory, browserURLResolver: resolver)
+        let context = try XCTUnwrap(dictationContext)
+        context.dictationViewModel.preserveClipboard = false
+        _ = context.workflowService.addWorkflow(
+            name: "Website Workflow",
+            template: .dictation,
+            trigger: .website("example.com"),
+            output: WorkflowOutput(autoEnterMode: .never)
+        )
+        let forced = try XCTUnwrap(context.workflowService.addWorkflow(
+            name: "Forced Workflow",
+            template: .dictation,
+            trigger: .app("com.apple.Notes"),
+            output: WorkflowOutput(autoEnterMode: .never)
+        ))
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        let pasted = expectation(description: "Text pasted")
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Chrome", "com.google.Chrome", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.pasteSimulatorOverride = { pasted.fulfill() }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+
+        _ = context.dictationViewModel.apiStartRecording(forcedWorkflowId: forced.id)
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        // Greeting Lines may need the URL in a browser, so the lookup still starts.
+        await fulfillment(of: [urlRequested], timeout: 1)
+        _ = context.dictationViewModel.apiStopRecording()
+
+        await fulfillment(of: [pasted], timeout: 2)
+        XCTAssertEqual(pasteboard.string(forType: .string), "The build is green.")
+        urlGate.signal()
+        await context.dictationViewModel.testingWaitForPostInsertionPersistence()
+    }
+
     @MainActor
     func testWebsiteWorkflowMatchedAfterStopStillReadsScreenContext() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
