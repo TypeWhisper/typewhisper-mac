@@ -120,6 +120,14 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Tom, great job on the release. Thanks, Anna", "Hi Tom,\n\nGreat job on the release.\n\nThanks,\nAnna"),
             // A time is no sentence end.
             ("Hi Anna, see you at 3:30. Cheers, Tom", "Hi Anna,\n\nSee you at 3:30.\n\nCheers,\nTom"),
+            // A comma before a closing with a name becomes a period.
+            (
+                "Anbei die Unterlagen, mit freundlichen Grüßen Marco Hillger.",
+                "Anbei die Unterlagen.\n\nMit freundlichen Grüßen\nMarco Hillger"
+            ),
+            ("Hi Anna, I'll send it tomorrow, best regards, Marco", "Hi Anna,\n\nI'll send it tomorrow.\n\nBest regards,\nMarco"),
+            // Thanks after a comma stays in the sentence.
+            ("Hello Tom, see you tomorrow, thanks, Anna.", "Hello Tom,\n\nSee you tomorrow, thanks, Anna."),
         ]
         for (transcript, expected) in cases {
             XCTAssertEqual(breaker.rewrite(transcript), expected, transcript)
@@ -147,6 +155,9 @@ final class GreetingLineBreakerTests: XCTestCase {
             "Best regards to your mother.",
             "Grüße an Anna.",
             "Viele Grüße aus Berlin, Marco",
+            "Richte Tom aus, viele Grüße von mir.",
+            "Please pass on, best regards to your team.",
+            "Sag Anna, liebe Grüße",
             "Best regards",
             "See you tomorrow, Anna.",
             // Thanks without a greeting more often thanks the person.

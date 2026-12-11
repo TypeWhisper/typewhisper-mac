@@ -305,12 +305,15 @@ struct GreetingLineBreaker {
         // `Thanks, everyone` thanks a group rather than signing.
         if !name.isEmpty, !addresses.isAddress(name) || Self.isGroup(name) { return nil }
 
-        // A sentence of its own: at a line start or after a sentence end.
+        // A sentence of its own: at a line start or after a sentence end. Engines often write a
+        // comma before a closing (`…, mit freundlichen Grüßen Marco`), so a strong closing with a
+        // name ends the message after a comma too, and the comma becomes a period.
         let before = body[..<range.lowerBound]
         let beforeTrimmed = before[..<(before.lastIndex(where: { !Self.isSpace($0) })
             .map { before.index(after: $0) } ?? before.startIndex)]
         let startsLine = beforeTrimmed.isEmpty || beforeTrimmed.last?.isNewline == true
-        guard startsLine || Self.endsSentence(beforeTrimmed) else { return nil }
+        let followsComma = beforeTrimmed.last == "," && kind.strength == .strong && !name.isEmpty
+        guard startsLine || followsComma || Self.endsSentence(beforeTrimmed) else { return nil }
 
         switch kind.strength {
         case .strong:
@@ -327,6 +330,10 @@ struct GreetingLineBreaker {
         }
 
         var result = String(beforeTrimmed)
+        if followsComma {
+            result.removeLast()
+            result += "."
+        }
         if !beforeTrimmed.isEmpty, !startsLine {
             result += "\n\n"
         }
