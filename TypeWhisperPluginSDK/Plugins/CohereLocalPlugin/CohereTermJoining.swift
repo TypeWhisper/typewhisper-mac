@@ -136,7 +136,7 @@ enum CohereTermJoining {
                 else { continue }
                 let written = cores.map(String.init).joined(separator: " ")
                 guard written != term.text else { continue }
-                if count == 1, cores[0].allSatisfy(isLetterOrNumber),
+                if count == 1, !cores[0].contains(where: hyphens.contains),
                    cores[0].contains(where: \.isLowercase), isKnownWord(written) { continue }
                 return (term.text, count, possessive)
             }

@@ -18,7 +18,7 @@ enum CohereLocalNetworkAccessPolicy {
 // MARK: - Plugin Entry Point
 
 @objc(CohereLocalPlugin)
-final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermHintTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PluginSettingsWindowLayoutProviding, PassiveModelRestoreProviding, @unchecked Sendable {
+final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermHintTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, DictionaryTermsBudgetProviding, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PluginSettingsWindowLayoutProviding, PassiveModelRestoreProviding, @unchecked Sendable {
     static let pluginId = "com.typewhisper.cohere-transcribe"
     static let pluginName = "Cohere Transcribe (Local)"
     static let providerIdentifier = "cohere-transcribe"
@@ -372,6 +372,12 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
     ) -> DictionaryTermsSupport {
         guard model?.family.returnsWordTimes == true else { return .unsupported }
         return vocabularyModelIsDownloaded ? .supported : .requiresPluginSetting
+    }
+
+    /// As many terms as the rescoring checks; without a budget the host would cut the
+    /// dictionary at 600 characters.
+    var dictionaryTermsBudget: DictionaryTermsBudget {
+        DictionaryTermsBudget(maxTerms: CohereVocabularyRescoring.maximumTermCount)
     }
 
     var dictionaryTermsSettingSummary: String {

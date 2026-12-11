@@ -810,6 +810,7 @@ final class CohereLocalPluginTests: XCTestCase {
                 .requiresPluginSetting
             )
         }
+        XCTAssertEqual(CohereLocalPlugin().dictionaryTermsBudget.maxTerms, 256)
         // 03-2026 writes no word times to rescore with.
         XCTAssertEqual(
             CohereLocalPlugin.dictionaryTermsSupport(for: CohereLocalPlugin.fastModel, vocabularyModelIsDownloaded: true),
@@ -905,6 +906,7 @@ final class CohereLocalPluginTests: XCTestCase {
             "TypeWhisper and TypeWhisper on ASP.NET, eGFR"
         )
         // Known words keep their spelling, and terms with symbols at the edges are left out.
+        XCTAssertEqual(CohereTermJoining.join("on Asp.net", terms: ["ASP.NET"]) { $0 == "Asp.net" }, "on Asp.net")
         XCTAssertEqual(join("Ich war mit Mit am MIT."), "Ich war mit Mit am MIT.")
         XCTAssertEqual(join("Use .NET and .NET. Brand™ net"), "Use .NET and .NET. Brand™ net")
         XCTAssertEqual(CohereTermJoining.join("Type Whisper", terms: []) { _ in false }, "Type Whisper")
@@ -942,6 +944,28 @@ final class CohereLocalPluginTests: XCTestCase {
         ])
         XCTAssertEqual(corrected.segments.map(\.start), [0, 2, 3.5])
         XCTAssertEqual(corrected.segments.map(\.end), [2, 3.5, 4])
+        // A term joined across two segments merges them; two terms joined next to each other
+        // stay in their own segments.
+        let across = CohereSegmentCorrections.apply(
+            from: "Open Type Whisper now.",
+            to: "Open TypeWhisper now.",
+            in: [
+                PluginTranscriptionSegment(text: "Open Type", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Whisper now.", start: 1, end: 3),
+            ]
+        )
+        XCTAssertEqual(across?.map(\.text), ["Open TypeWhisper now."])
+        XCTAssertEqual(across?.map(\.end), [3])
+        let adjacent = CohereSegmentCorrections.apply(
+            from: "Type Whisper Crisp ASR.",
+            to: "TypeWhisper CrispASR.",
+            in: [
+                PluginTranscriptionSegment(text: "Type Whisper", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Crisp ASR.", start: 3, end: 4),
+            ]
+        )
+        XCTAssertEqual(adjacent?.map(\.text), ["TypeWhisper", "CrispASR."])
+        XCTAssertEqual(adjacent?.map(\.end), [1, 4])
         XCTAssertEqual(Array(corrected.words.suffix(5)), [
             PluginWordTiming(text: "Hillger.", start: 1.5, end: 2),
             PluginWordTiming(text: "Then", start: 2, end: 2.5),

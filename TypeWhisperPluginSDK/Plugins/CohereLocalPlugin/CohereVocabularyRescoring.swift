@@ -298,12 +298,18 @@ enum CohereVocabularyGuard {
 }
 
 /// Carries the changes that the rescoring and the joining made to a transcript into its timed
-/// segments.
+/// segments or words.
 enum CohereSegmentCorrections {
+    /// One change: the original words in `range` became `words`.
+    private struct Change {
+        let range: Range<Int>
+        let words: [String]
+    }
+
     /// `segments` with the words that changed between `original` and `corrected`, or nil when
-    /// the segments' words do not spell `original`. A change that spans two segments goes to
-    /// the first one; a segment left without words is dropped and the one before it ends where
-    /// it ended.
+    /// the segments' words do not spell `original`. A change stays in the segment of its first
+    /// word; one that reaches into later segments merges them, so a joined term is shown for as
+    /// long as it is spoken.
     static func apply(
         from original: String,
         to corrected: String,
@@ -313,39 +319,49 @@ enum CohereSegmentCorrections {
         let before = words(original)
         let segmentWords = segments.map { words($0.text) }
         guard !before.isEmpty, Array(segmentWords.joined()) == before,
-              let replacements = replacements(from: before, to: words(corrected)) else { return nil }
+              let changes = changes(from: before, to: words(corrected)) else { return nil }
+
+        var segmentOfWord: [Int] = []
+        for (index, wordsInSegment) in segmentWords.enumerated() {
+            segmentOfWord += Array(repeating: index, count: wordsInSegment.count)
+        }
+        var changesBySegment = Array(repeating: [Change](), count: segments.count)
+        for change in changes {
+            changesBySegment[segmentOfWord[change.range.lowerBound]].append(change)
+        }
 
         var result: [PluginTranscriptionSegment] = []
-        var index = 0
-        for (segment, wordsInSegment) in zip(segments, segmentWords) {
-            let range = index..<(index + wordsInSegment.count)
-            index = range.upperBound
-            let newWords = Array(replacements[range].joined())
-            if newWords == wordsInSegment {
-                result.append(segment)
-            } else if newWords.isEmpty {
-                if let previous = result.popLast() {
-                    result.append(PluginTranscriptionSegment(
-                        text: previous.text,
-                        start: previous.start,
-                        end: max(previous.end, segment.end)
-                    ))
+        var first = 0
+        while first < segments.count {
+            var last = first
+            var newWords: [String] = []
+            var index = first
+            while index <= last {
+                for change in changesBySegment[index] {
+                    newWords += change.words
+                    last = max(last, segmentOfWord[change.range.upperBound - 1])
                 }
+                index += 1
+            }
+            if last == first, newWords == segmentWords[first] {
+                result.append(segments[first])
             } else {
                 result.append(PluginTranscriptionSegment(
                     text: newWords.joined(separator: " "),
-                    start: segment.start,
-                    end: segment.end
+                    start: segments[first].start,
+                    end: segments[last].end
                 ))
             }
+            first = last + 1
         }
         return result
     }
 
-    /// For each word of `before`, the words of `after` that take its place: an unchanged word
-    /// keeps itself, the first word of a changed run takes the whole new run and the others
-    /// take nothing. Words added without replacing any follow the word before them.
-    private static func replacements(from before: [String], to after: [String]) -> [[String]]? {
+    /// The changes from `before` to `after`, one per original word that stays and one per
+    /// changed run. Words added without replacing any join the change before them. A run with
+    /// several joined terms ("Type Whisper Crisp ASR" -> "TypeWhisper CrispASR") splits into one
+    /// change per term where the letters line up.
+    private static func changes(from before: [String], to after: [String]) -> [Change]? {
         var removed = Set<Int>()
         var inserted = Set<Int>()
         for change in after.difference(from: before) {
@@ -354,13 +370,13 @@ enum CohereSegmentCorrections {
             case let .insert(offset, _, _): inserted.insert(offset)
             }
         }
-        var result = Array(repeating: [String](), count: before.count)
+        var changes: [Change] = []
         var leading: [String] = []
         var i = 0
         var j = 0
         while i < before.count || j < after.count {
             if i < before.count, j < after.count, !removed.contains(i), !inserted.contains(j) {
-                result[i] = [after[j]]
+                changes.append(Change(range: i..<(i + 1), words: [after[j]]))
                 i += 1
                 j += 1
                 continue
@@ -372,17 +388,39 @@ enum CohereSegmentCorrections {
                 while j < after.count, inserted.contains(j) { added.append(after[j]); j += 1 }
             }
             if start < i {
-                result[start] = added
+                changes += split(Change(range: start..<i, words: added), before: before)
             } else if added.isEmpty {
                 return nil
-            } else if start > 0 {
-                result[start - 1] += added
+            } else if let previous = changes.popLast() {
+                changes.append(Change(range: previous.range, words: previous.words + added))
             } else {
                 leading = added
             }
         }
-        result[0] = leading + result[0]
-        return result
+        if !leading.isEmpty, let first = changes.first {
+            changes[0] = Change(range: first.range, words: leading + first.words)
+        }
+        return changes
+    }
+
+    /// One change per new word when each new word spells the next original words; the change
+    /// itself otherwise.
+    private static func split(_ change: Change, before: [String]) -> [Change] {
+        guard change.words.count > 1 else { return [change] }
+        var parts: [Change] = []
+        var index = change.range.lowerBound
+        for word in change.words {
+            let target = CohereTermJoining.key(word)
+            var spelled = ""
+            let start = index
+            while index < change.range.upperBound, spelled.count < target.count {
+                spelled += CohereTermJoining.key(before[index])
+                index += 1
+            }
+            guard !target.isEmpty, spelled == target else { return [change] }
+            parts.append(Change(range: start..<index, words: [word]))
+        }
+        return index == change.range.upperBound ? parts : [change]
     }
 
     private static func words(_ text: String) -> [String] {
