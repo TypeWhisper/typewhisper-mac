@@ -303,8 +303,8 @@ final class GreetingLineBreakerTests: XCTestCase {
         }
     }
 
-    /// HTML output wraps every line in `<p>`, so the lines are set before the formatter, which
-    /// makes each of them a paragraph. Markdown keeps its lines, so there the step stays late.
+    /// HTML output wraps every line in `<p>`, so the formatter runs after spoken punctuation and
+    /// the line step and makes each line a paragraph. Markdown keeps its lines and its place.
     @MainActor
     func testPipelineSetsTheLinesBeforeHTMLFormatting() async throws {
         try await withPipeline(lineBreaksEnabled: true, appFormatting: true) { pipeline in
@@ -318,6 +318,20 @@ final class GreetingLineBreakerTests: XCTestCase {
 
             let explicit = try await pipeline.process(text: message, context: mailContext, outputFormat: "html")
             XCTAssertEqual(explicit.text, html)
+
+            // A comma dictated as a word is written before the line step looks for the greeting.
+            let spoken = try await pipeline.process(
+                text: "Hi Anna comma thanks for the update",
+                context: mailContext,
+                dictationContext: DictationRuntimeContext(
+                    engineId: "parakeet",
+                    modelId: "parakeet-v3",
+                    configuredLanguage: "en",
+                    detectedLanguage: nil
+                ),
+                outputFormat: "html"
+            )
+            XCTAssertEqual(spoken.text, "<p>Hi Anna,</p>\n<p>Thanks for the update</p>")
 
             let markdown = try await pipeline.process(
                 text: message,

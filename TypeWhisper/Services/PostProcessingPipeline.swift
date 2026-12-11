@@ -284,26 +284,28 @@ final class PostProcessingPipeline {
         // App formatter at priority 150 (before LLM at 300)
         let formattingEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled)
         let formatterRuns = formattingEnabled && outputFormat != nil && appFormatterService != nil
-        if formatterRuns {
-            steps.append((150, -4))
-        }
-
-        steps.append((200, -5))
-
-        // Greeting and sign-off lines come after spoken punctuation, which joins every line into
-        // one when it applies and writes a dictated "comma" first. The LLM sees the result.
-        // HTML output is the exception: the formatter wraps every line in `<p>`, so no line
-        // starts with a greeting afterwards. There the lines are set before it, and it turns
-        // each of them into a paragraph.
-        if GreetingLineBreaker.isEnabled() {
-            let formatsAsHTML = formatterRuns && WorkflowOutputFormatResolver.normalized(
+        // HTML output wraps every line in `<p>`, so no line starts with a greeting afterwards.
+        // With Greeting Lines on, the formatter then runs after spoken punctuation and the line
+        // step, and turns each line of the layout into a paragraph.
+        let greetingLinesBeforeHTML = formatterRuns
+            && GreetingLineBreaker.isEnabled()
+            && WorkflowOutputFormatResolver.normalized(
                 WorkflowOutputFormatResolver.resolvedFormat(
                     storedFormat: outputFormat,
                     bundleIdentifier: context.bundleIdentifier,
                     url: context.url
                 )
             ) == "html"
-            steps.append((formatsAsHTML ? 145 : 210, -11))
+        if formatterRuns {
+            steps.append((greetingLinesBeforeHTML ? 215 : 150, -4))
+        }
+
+        steps.append((200, -5))
+
+        // Greeting and sign-off lines come after spoken punctuation, which joins every line into
+        // one when it applies and writes a dictated "comma" first. The LLM sees the result.
+        if GreetingLineBreaker.isEnabled() {
+            steps.append((210, -11))
         }
 
         if includesLLMStep {
