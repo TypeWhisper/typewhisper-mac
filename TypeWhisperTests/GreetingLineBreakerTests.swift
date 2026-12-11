@@ -303,6 +303,31 @@ final class GreetingLineBreakerTests: XCTestCase {
         }
     }
 
+    /// HTML output wraps every line in `<p>`, so the lines are set before the formatter, which
+    /// makes each of them a paragraph. Markdown keeps its lines, so there the step stays late.
+    @MainActor
+    func testPipelineSetsTheLinesBeforeHTMLFormatting() async throws {
+        try await withPipeline(lineBreaksEnabled: true, appFormatting: true) { pipeline in
+            let mailContext = PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
+            let message = "Hi Anna, thanks for the update. Best regards, Paul."
+            let html = "<p>Hi Anna,</p>\n<p>Thanks for the update.</p>\n<p>Best regards,</p>\n<p>Paul</p>"
+
+            let automatic = try await pipeline.process(text: message, context: mailContext, outputFormat: "auto")
+            XCTAssertEqual(automatic.text, html)
+            XCTAssertEqual(automatic.appliedSteps, ["Greeting Lines", "Formatting"])
+
+            let explicit = try await pipeline.process(text: message, context: mailContext, outputFormat: "html")
+            XCTAssertEqual(explicit.text, html)
+
+            let markdown = try await pipeline.process(
+                text: message,
+                context: PostProcessingContext(bundleIdentifier: "md.obsidian", language: "en"),
+                outputFormat: "auto"
+            )
+            XCTAssertEqual(markdown.text, "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nPaul")
+        }
+    }
+
     /// In a browser whose URL is still being looked up, the step waits for it only when it
     /// would change the text, so a web chat keeps its message on one line.
     @MainActor
@@ -345,11 +370,13 @@ final class GreetingLineBreakerTests: XCTestCase {
     @MainActor
     private func withPipeline(
         lineBreaksEnabled: Bool,
+        appFormatting: Bool = false,
         _ body: @MainActor (PostProcessingPipeline) async throws -> Void
     ) async throws {
         let defaults = UserDefaults.standard
         let previousValue = defaults.object(forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
         let previousCommaValue = defaults.object(forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+        let previousFormattingValue = defaults.object(forKey: UserDefaultsKeys.appFormattingEnabled)
         let appSupportDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
@@ -359,12 +386,14 @@ final class GreetingLineBreakerTests: XCTestCase {
         defer {
             defaults.set(previousValue, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
             defaults.set(previousCommaValue, forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+            defaults.set(previousFormattingValue, forKey: UserDefaultsKeys.appFormattingEnabled)
             PluginManager.shared = previousPluginManager
             UserDefaults().removePersistentDomain(forName: profileDefaultsName)
             try? FileManager.default.removeItem(at: appSupportDirectory)
         }
         defaults.set(lineBreaksEnabled, forKey: UserDefaultsKeys.greetingLineBreaksEnabled)
         defaults.set(true, forKey: UserDefaultsKeys.greetingCommaRemovalEnabled)
+        defaults.set(appFormatting, forKey: UserDefaultsKeys.appFormattingEnabled)
 
         let rulesLoader = PunctuationRulesLoader { languageCode in
             guard languageCode == "en" else { return nil }
@@ -381,7 +410,7 @@ final class GreetingLineBreakerTests: XCTestCase {
         let pipeline = PostProcessingPipeline(
             snippetService: SnippetService(),
             dictionaryService: DictionaryService(appSupportDirectory: appSupportDirectory),
-            appFormatterService: nil,
+            appFormatterService: appFormatting ? AppFormatterService() : nil,
             speechPunctuationService: SpeechPunctuationService(rulesLoader: rulesLoader),
             punctuationStrategyResolver: PunctuationStrategyResolver(
                 profileStore: DictationPunctuationProfileStore(

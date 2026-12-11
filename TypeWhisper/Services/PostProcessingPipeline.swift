@@ -65,6 +65,7 @@ final class PostProcessingPipeline {
         let steps = orderedSteps(
             includesLLMStep: llmHandler != nil,
             outputFormat: outputFormat,
+            context: context,
             plugins: plugins
         )
 
@@ -233,7 +234,7 @@ final class PostProcessingPipeline {
     ) -> String {
         // Ordered as for an LLM run so the pre-LLM correction pass is included; the LLM
         // step itself is excluded by the priority filter.
-        let steps = orderedSteps(includesLLMStep: true, outputFormat: outputFormat, plugins: [])
+        let steps = orderedSteps(includesLLMStep: true, outputFormat: outputFormat, context: context, plugins: [])
         var result = text
         // Preparation never commits usage; the final `process` run counts the corrections.
         var correctionUsage = CorrectionUsageLedger()
@@ -261,6 +262,7 @@ final class PostProcessingPipeline {
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
+        context: PostProcessingContext,
         plugins: [PostProcessorPlugin]
     ) -> [(priority: Int, id: Int)] {
         var steps: [(priority: Int, id: Int)] = []
@@ -281,7 +283,8 @@ final class PostProcessingPipeline {
 
         // App formatter at priority 150 (before LLM at 300)
         let formattingEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled)
-        if formattingEnabled, outputFormat != nil, appFormatterService != nil {
+        let formatterRuns = formattingEnabled && outputFormat != nil && appFormatterService != nil
+        if formatterRuns {
             steps.append((150, -4))
         }
 
@@ -289,8 +292,18 @@ final class PostProcessingPipeline {
 
         // Greeting and sign-off lines come after spoken punctuation, which joins every line into
         // one when it applies and writes a dictated "comma" first. The LLM sees the result.
+        // HTML output is the exception: the formatter wraps every line in `<p>`, so no line
+        // starts with a greeting afterwards. There the lines are set before it, and it turns
+        // each of them into a paragraph.
         if GreetingLineBreaker.isEnabled() {
-            steps.append((210, -11))
+            let formatsAsHTML = formatterRuns && WorkflowOutputFormatResolver.normalized(
+                WorkflowOutputFormatResolver.resolvedFormat(
+                    storedFormat: outputFormat,
+                    bundleIdentifier: context.bundleIdentifier,
+                    url: context.url
+                )
+            ) == "html"
+            steps.append((formatsAsHTML ? 145 : 210, -11))
         }
 
         if includesLLMStep {

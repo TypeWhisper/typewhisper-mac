@@ -12250,6 +12250,75 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.historyService.recentRecords.first?.appURL, "https://example.com/page")
     }
 
+    /// Greeting Lines waits for the browser URL when it would change the text. A cancel during
+    /// that wait ends the dictation: nothing is recorded or inserted once the URL arrives.
+    @MainActor
+    func testCancelWhileGreetingLinesWaitForTheBrowserURLInsertsNothing() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let lineBreaksKey = UserDefaultsKeys.greetingLineBreaksEnabled
+        let originalLineBreaks = UserDefaults.standard.object(forKey: lineBreaksKey)
+        var dictationContext: DictationContext?
+        defer {
+            MockTranscriptionPlugin.reset()
+            dictationContext = nil
+            Self.restoreUserDefault(originalLineBreaks, forKey: lineBreaksKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        UserDefaults.standard.set(true, forKey: lineBreaksKey)
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText("Hi Anna, thanks for the update. Best regards, Paul.")
+        let urlRequested = expectation(description: "Browser lookup started")
+        let urlGate = DispatchSemaphore(value: 0)
+        defer { urlGate.signal() }
+        let resolver = BrowserURLResolver { _, _ in
+            urlRequested.fulfill()
+            urlGate.wait()
+            return BrowserResolution(url: URL(string: "https://mail.google.com/mail/u/0/"), title: nil)
+        }
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory, browserURLResolver: resolver)
+        let context = try XCTUnwrap(dictationContext)
+        context.dictationViewModel.preserveClipboard = false
+        context.dictationViewModel.cancellationBehavior = .instant
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        let pasted = expectation(description: "Text pasted")
+        pasted.isInverted = true
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Chrome", "com.google.Chrome", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.pasteSimulatorOverride = { pasted.fulfill() }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+
+        _ = context.dictationViewModel.apiStartRecording()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        await fulfillment(of: [urlRequested], timeout: 1)
+        _ = context.dictationViewModel.apiStopRecording()
+        for _ in 0..<80 where MockTranscriptionPlugin.transcribeCallCount == 0 {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(MockTranscriptionPlugin.transcribeCallCount, 1)
+        // The step now waits for the blocked lookup.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(context.dictationViewModel.state, .processing)
+
+        context.dictationViewModel.handleCancelHotkey()
+        XCTAssertEqual(context.dictationViewModel.state, .idle)
+        urlGate.signal()
+
+        await fulfillment(of: [pasted], timeout: 0.5)
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertNil(context.recentTranscriptionStore.latestEntry(historyRecords: []))
+        XCTAssertEqual(context.historyService.totalRecords, 0)
+    }
+
     @MainActor
     func testPendingCompletionIsEmittedOnceBeforeTheNextRecordingStarts() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()

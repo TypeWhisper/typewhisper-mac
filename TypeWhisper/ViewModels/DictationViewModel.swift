@@ -3533,6 +3533,12 @@ final class DictationViewModel: ObservableObject {
                         pendingBrowserURL: browserURLLookup.map { lookup in { await lookup.value } }
                     )
                 }
+                // A cancel during a step that waits (the browser URL for Greeting Lines) ends the
+                // dictation here, before its text is recorded or inserted.
+                guard !Task.isCancelled else {
+                    saveDeferredPostProcessingUsageCounts()
+                    return
+                }
                 llmUsage.merge(incrementalLLMUsage)
                 text = ppResult.text
                 let postProcessingFallback = ppResult.fallback
