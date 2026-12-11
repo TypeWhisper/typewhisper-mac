@@ -1,7 +1,7 @@
 import Foundation
 
 /// Puts the greeting and the sign-off of a dictated message on lines of their own, the way
-/// emails and letters lay them out. `Hi Anna, thanks for the update. Best regards, Marco`
+/// emails and letters lay them out. `Hi Anna, thanks for the update. Best regards, Paul`
 /// becomes
 ///
 ///     Hi Anna,
@@ -9,7 +9,7 @@ import Foundation
 ///     Thanks for the update.
 ///
 ///     Best regards,
-///     Marco
+///     Paul
 ///
 /// **Greeting.** A line that starts with a greeting (Hi, Hello, Dear, Good morning, Hallo,
 /// Liebe, Sehr geehrte, Hola, Estimado, Bonjour, Cher, Ciao, Caro and a few more), an address,
@@ -304,7 +304,7 @@ struct GreetingLineBreaker {
     }
 
     /// The name after a closing that ends at `end`: the rest of its line, or the next line when
-    /// the closing ends its line (`Best regards,` and a spoken new line, then `Marco`). Empty
+    /// the closing ends its line (`Best regards,` and a spoken new line, then `Paul`). Empty
     /// without a name, nil when more lines follow.
     private static func signature(after end: String.Index, in body: String) -> String? {
         var tail = body[end...].drop(while: isSpace)
@@ -339,7 +339,7 @@ struct GreetingLineBreaker {
         if !name.isEmpty, !addresses.isAddress(name) || Self.isGroup(name) { return nil }
 
         // A sentence of its own: at a line start or after a sentence end. Engines often write a
-        // comma before a closing (`…, mit freundlichen Grüßen Marco`), so a strong closing with a
+        // comma before a closing (`…, mit freundlichen Grüßen Paul`), so a strong closing with a
         // name ends the message after a comma too, and the comma becomes a period.
         let before = body[..<range.lowerBound]
         let beforeTrimmed = before[..<(before.lastIndex(where: { !Self.isSpace($0) })

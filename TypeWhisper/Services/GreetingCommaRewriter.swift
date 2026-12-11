@@ -89,13 +89,22 @@ struct GreetingCommaRewriter {
     ]
 
     /// Capitalized words that answer, exclaim or start a sentence rather than address
-    /// someone, as in `Hallo, Danke!`, `Hi, Sorry.` or `Hi, It is me.`
+    /// someone, as in `Hallo, Danke!`, `Hi, Sorry.`, `Hi, It is me.` or `Bonjour, Merci !`
     private static let nonAddressWords: Set<String> = [
         "i", "it", "this", "that", "here", "we", "you", "they", "he", "she",
         "thanks", "thank", "sorry", "yes", "yeah", "yep", "no", "nope", "ok", "okay", "please",
         "sure", "great", "cool", "wow", "oh", "well", "so",
         "ich", "es", "das", "hier", "wir", "danke", "bitte", "ja", "nein", "genau", "gut",
         "super", "achtung", "moment", "entschuldigung", "also",
+        // Spanish
+        "gracias", "sí", "si", "vale", "bueno", "claro", "perfecto", "genial", "perdón", "perdon",
+        "disculpa", "disculpe", "yo", "esto", "eso",
+        // French
+        "merci", "oui", "non", "pardon", "désolé", "désolée", "parfait", "génial", "bien", "voilà",
+        "voila", "je", "moi", "c'est", "c’est",
+        // Italian
+        "grazie", "sì", "scusa", "scusi", "prego", "perfetto", "certo", "bene", "ecco", "allora",
+        "io", "questo",
     ]
 
     /// Endings of contractions such as `It's`, `I'm` or `Don't`, which start a sentence.

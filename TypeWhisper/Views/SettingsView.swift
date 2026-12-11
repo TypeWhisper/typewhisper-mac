@@ -1562,7 +1562,7 @@ struct RecordingSettingsView: View {
 
                 Toggle(String(localized: "Put greeting and sign-off on their own lines"), isOn: $greetingLineBreaksEnabled)
 
-                Text(String(localized: "Lays out a dictated message like an email: “Hi Anna,” gets its own line with a blank line after it, and “Best regards, Marco” ends the message on two lines. Works in English, German, Spanish, French and Italian. Chats, terminals and code editors keep the text as dictated."))
+                Text(String(localized: "Lays out a dictated message like an email: “Hi Anna,” gets its own line with a blank line after it, and “Best regards, Paul” ends the message on two lines. Works in English, German, Spanish, French and Italian. Chats, terminals and code editors keep the text as dictated."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

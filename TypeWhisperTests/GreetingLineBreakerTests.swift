@@ -9,31 +9,31 @@ final class GreetingLineBreakerTests: XCTestCase {
     func testEmailsGetTheirGreetingAndSignOffOnLinesOfTheirOwn() {
         let cases: [(transcript: String, language: String?, expected: String)] = [
             (
-                "Hi Anna, thanks for the update. Best regards, Marco.",
+                "Hi Anna, thanks for the update. Best regards, Paul.",
                 "en",
-                "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nMarco"
+                "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nPaul"
             ),
             // A closing without a comma gets one in English.
             (
-                "Hi Anna, see you tomorrow. Best regards Marco",
+                "Hi Anna, see you tomorrow. Best regards Paul",
                 "en",
-                "Hi Anna,\n\nSee you tomorrow.\n\nBest regards,\nMarco"
+                "Hi Anna,\n\nSee you tomorrow.\n\nBest regards,\nPaul"
             ),
             // German keeps the lowercase after the greeting and writes no comma after the closing.
             (
-                "Hallo Frau Müller, vielen Dank für Ihre Nachricht. Viele Grüße, Marco",
+                "Hallo Frau Müller, vielen Dank für Ihre Nachricht. Viele Grüße, Paul",
                 "de",
-                "Hallo Frau Müller,\n\nvielen Dank für Ihre Nachricht.\n\nViele Grüße\nMarco"
+                "Hallo Frau Müller,\n\nvielen Dank für Ihre Nachricht.\n\nViele Grüße\nPaul"
             ),
             (
-                "Sehr geehrte Damen und Herren, ich schreibe Ihnen wegen der Rechnung. Mit freundlichen Grüßen Marco Hillger",
+                "Sehr geehrte Damen und Herren, ich schreibe Ihnen wegen der Rechnung. Mit freundlichen Grüßen Paul Becker",
                 "de",
-                "Sehr geehrte Damen und Herren,\n\nich schreibe Ihnen wegen der Rechnung.\n\nMit freundlichen Grüßen\nMarco Hillger"
+                "Sehr geehrte Damen und Herren,\n\nich schreibe Ihnen wegen der Rechnung.\n\nMit freundlichen Grüßen\nPaul Becker"
             ),
             (
-                "Liebe Anna, wie geht's? Liebe Grüße, Marco",
+                "Liebe Anna, wie geht's? Liebe Grüße, Paul",
                 "de",
-                "Liebe Anna,\n\nwie geht's?\n\nLiebe Grüße\nMarco"
+                "Liebe Anna,\n\nwie geht's?\n\nLiebe Grüße\nPaul"
             ),
             (
                 "Dear Sir or Madam, I am writing about my order. Yours sincerely, Jane Doe.",
@@ -47,9 +47,9 @@ final class GreetingLineBreakerTests: XCTestCase {
                 "Bonjour Marie,\n\nJe vous écris au sujet de la facture.\n\nCordialement,\nPaul"
             ),
             (
-                "Ciao Marco, ti scrivo per la fattura. Cordiali saluti, Anna",
+                "Ciao Paolo, ti scrivo per la fattura. Cordiali saluti, Anna",
                 "it",
-                "Ciao Marco,\n\nti scrivo per la fattura.\n\nCordiali saluti,\nAnna"
+                "Ciao Paolo,\n\nti scrivo per la fattura.\n\nCordiali saluti,\nAnna"
             ),
             // Without a language, the greeting decides about the capital.
             ("Guten Morgen Anna, kurze Frage.", nil, "Guten Morgen Anna,\n\nkurze Frage."),
@@ -111,7 +111,7 @@ final class GreetingLineBreakerTests: XCTestCase {
 
     func testSignOffGetsLinesOfItsOwn() {
         let cases: [(transcript: String, expected: String)] = [
-            ("Best regards, Marco", "Best regards,\nMarco"),
+            ("Best regards, Paul", "Best regards,\nPaul"),
             ("Thanks for your help. Best regards.", "Thanks for your help.\n\nBest regards,"),
             ("Hello, it's me. Kind regards, Anna", "Hello, it's me.\n\nKind regards,\nAnna"),
             // A name with a closing word in it.
@@ -121,7 +121,7 @@ final class GreetingLineBreakerTests: XCTestCase {
             // A closing that starts a line already stays there.
             ("Some notes.\nThanks, Anna", "Some notes.\nThanks,\nAnna"),
             // The whitespace at the end stays.
-            ("See you. Kind regards, Marco\n", "See you.\n\nKind regards,\nMarco\n"),
+            ("See you. Kind regards, Paul\n", "See you.\n\nKind regards,\nPaul\n"),
             ("Danke für die Hilfe. Liebe Grüße", "Danke für die Hilfe.\n\nLiebe Grüße"),
             ("Liebe Grüße, Anna", "Liebe Grüße\nAnna"),
             ("Hi Tom, great job on the release. Thanks, Anna", "Hi Tom,\n\nGreat job on the release.\n\nThanks,\nAnna"),
@@ -129,14 +129,14 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Anna, see you at 3:30. Cheers, Tom", "Hi Anna,\n\nSee you at 3:30.\n\nCheers,\nTom"),
             // A comma before a closing with a name becomes a period.
             (
-                "Anbei die Unterlagen, mit freundlichen Grüßen Marco Hillger.",
-                "Anbei die Unterlagen.\n\nMit freundlichen Grüßen\nMarco Hillger"
+                "Anbei die Unterlagen, mit freundlichen Grüßen Paul Becker.",
+                "Anbei die Unterlagen.\n\nMit freundlichen Grüßen\nPaul Becker"
             ),
-            ("Hi Anna, I'll send it tomorrow, best regards, Marco", "Hi Anna,\n\nI'll send it tomorrow.\n\nBest regards,\nMarco"),
+            ("Hi Anna, I'll send it tomorrow, best regards, Paul", "Hi Anna,\n\nI'll send it tomorrow.\n\nBest regards,\nPaul"),
             // Thanks after a comma stays in the sentence.
             ("Hello Tom, see you tomorrow, thanks, Anna.", "Hello Tom,\n\nSee you tomorrow, thanks, Anna."),
             // A name already on the next line, as after a spoken new line.
-            ("Hi Anna, thanks for your help. Best regards,\nMarco", "Hi Anna,\n\nThanks for your help.\n\nBest regards,\nMarco"),
+            ("Hi Anna, thanks for your help. Best regards,\nPaul", "Hi Anna,\n\nThanks for your help.\n\nBest regards,\nPaul"),
             ("Thanks for the help. Best regards,\nGrace Love", "Thanks for the help.\n\nBest regards,\nGrace Love"),
             ("Danke für die Hilfe. Liebe Grüße\nAnna", "Danke für die Hilfe.\n\nLiebe Grüße\nAnna"),
         ]
@@ -150,8 +150,12 @@ final class GreetingLineBreakerTests: XCTestCase {
             // No address after the greeting.
             "Hi, how are you?",
             "Hello, it's me.",
-            "Hi, I'm Marco.",
+            "Hi, I'm Paul.",
             "Hallo, wie geht's?",
+            // Answers in the other languages are no names either.
+            "Bonjour, Merci! À demain.",
+            "Hola, Gracias. Hasta luego.",
+            "Ciao, Grazie! A domani.",
             // Nothing after it on the line.
             "Hi Anna!",
             "Hi Anna,\n\nthanks for the update.",
@@ -165,7 +169,7 @@ final class GreetingLineBreakerTests: XCTestCase {
             "Give Tom my best regards.",
             "Best regards to your mother.",
             "Grüße an Anna.",
-            "Viele Grüße aus Berlin, Marco",
+            "Viele Grüße aus Berlin, Paul",
             "Richte Tom aus, viele Grüße von mir.",
             "Please pass on, best regards to your team.",
             "Sag Anna, liebe Grüße",
@@ -179,7 +183,7 @@ final class GreetingLineBreakerTests: XCTestCase {
             "Can you send the report? Thanks.",
             "Danke, Anna!",
             // A greeting that is a closing.
-            "Liebe Grüße und bis bald, Marco",
+            "Liebe Grüße und bis bald, Paul",
         ]
         for transcript in unchanged {
             XCTAssertEqual(breaker.rewrite(transcript), transcript, transcript)
@@ -261,10 +265,10 @@ final class GreetingLineBreakerTests: XCTestCase {
     func testPipelineBreaksLinesAfterSpokenPunctuationExceptInChats() async throws {
         try await withPipeline(lineBreaksEnabled: true) { pipeline in
             let mail = try await pipeline.process(
-                text: "Hi, Anna, thanks for the update. Best regards, Marco.",
+                text: "Hi, Anna, thanks for the update. Best regards, Paul.",
                 context: PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
             )
-            XCTAssertEqual(mail.text, "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nMarco")
+            XCTAssertEqual(mail.text, "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nPaul")
             XCTAssertEqual(mail.appliedSteps, ["Greeting Comma", "Greeting Lines"])
 
             // Spoken punctuation joins lines into one, so the line step comes after it and
@@ -282,10 +286,10 @@ final class GreetingLineBreakerTests: XCTestCase {
             XCTAssertEqual(spoken.text, "Hi Anna,\n\nThanks for the update")
 
             let slack = try await pipeline.process(
-                text: "Hi, Anna, thanks for the update. Best regards, Marco.",
+                text: "Hi, Anna, thanks for the update. Best regards, Paul.",
                 context: PostProcessingContext(bundleIdentifier: "com.tinyspeck.slackmacgap", language: "en")
             )
-            XCTAssertEqual(slack.text, "Hi Anna, thanks for the update. Best regards, Marco.")
+            XCTAssertEqual(slack.text, "Hi Anna, thanks for the update. Best regards, Paul.")
             XCTAssertEqual(slack.appliedSteps, ["Greeting Comma"])
         }
 
