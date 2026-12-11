@@ -15,21 +15,20 @@ import Foundation
 /// Liebe, Sehr geehrte, Hola, Estimado, Bonjour, Cher, Ciao, Caro and a few more), an address,
 /// then `,`, `!`, `.` or `:` and more text on the same line. A blank line goes after the
 /// punctuation. The address is what `GreetingCommaRewriter` takes for one, with or without the
-/// comma after the greeting, or several joined by a conjunction (`Anna and Tom`,
-/// `Anna, Tom und Lisa`, `Damen und Herren`, `Sir or Madam`) or each with its own greeting
-/// (`Liebe Anna, lieber Tom,`). After an English, Spanish or French greeting the text below
-/// starts with a capital; German and Italian greetings keep the lowercase their letters use
-/// there, and so does `Hi` in a German or Italian dictation. `Hi, how are you?`, `Hi Anna!`
-/// on its own and a greeting inside a sentence stay as they are.
+/// comma after the greeting, or several joined by a conjunction or a greeting of their own
+/// (`Anna and Tom`, `Anna, Tom und Lisa`, `Damen und Herren`, `Sir or Madam`,
+/// `Liebe Anna, lieber Tom`). The text below starts with a capital, except after a German or
+/// Italian greeting or in a German or Italian dictation, whose letters go on in lowercase.
+/// `Hi, how are you?`, `Hi Anna!` on its own and a greeting inside a sentence stay as they are.
 ///
 /// **Sign-off.** The dictation ends with a closing such as Best regards, Viele Grüße, Saludos,
 /// Cordialement or Cordiali saluti as a sentence of its own, alone or followed by a name. It
 /// goes to a line of its own after a blank line, and the name to the line below. English,
 /// Spanish, French and Italian put a comma after the closing, German none (DIN 5008); a period
-/// after the name goes away. Thanks, Cheers, Danke and similar closings count only with a name
-/// and only in a message that starts with a greeting or where they start a line, because
-/// `Great work. Thanks, Anna` usually thanks Anna, and not when the name is the greeted person
-/// (`Hi Anna, … Thanks, Anna`). A group (`Thanks, everyone`) is never the name below a closing.
+/// after the name goes away. A group (`everyone`, `zusammen`) is no name. Thanks, Cheers, Danke
+/// and similar closings count only with a name and only in a message that starts with a
+/// greeting or where they start a line, because `Great work. Thanks, Anna` usually thanks
+/// Anna, and not with the name the message greets (`Hi Anna, … Thanks, Anna.`).
 /// `Give Tom my best regards.` and `Best regards to your mother.` stay as they are.
 ///
 /// Runs after spoken punctuation, so a spoken "comma" counts, and after
@@ -80,31 +79,34 @@ struct GreetingLineBreaker {
         case greetingAndSignOff
     }
 
-    /// `language` is the dictation's language code, if known. After a greeting such as `Hi` it
-    /// decides whether the text below starts with a capital.
+    /// `language` is the dictation's language code, if known. With the greeting, it decides
+    /// whether the text after a greeting starts with a capital.
     func rewrite(_ text: String, language: String? = nil, parts: Parts = .greetingAndSignOff) -> String {
         let greeting = breakingAfterGreetings(in: text, language: language)
         guard parts == .greetingAndSignOff else { return greeting.text }
-        return breakingBeforeSignOff(in: greeting.text, greetedNames: greeting.greetedNames)
+        return breakingBeforeSignOff(in: greeting.text, openingAddress: greeting.openingAddress)
     }
 
     // MARK: - Greeting
 
+    /// The text with a blank line after each greeting, and the words of the address the first
+    /// line greets, lowercased, if the message starts with a greeting (empty for a salutation
+    /// such as `To whom it may concern`).
     private func breakingAfterGreetings(
         in text: String,
         language: String?
-    ) -> (text: String, greetedNames: Set<String>?) {
-        let firstLineStart = text.firstIndex(where: { !$0.isWhitespace }) ?? text.endIndex
-        // The words of the addresses when the message starts with a greeting.
-        var greetedNames: Set<String>?
+    ) -> (text: String, openingAddress: Set<String>?) {
+        let firstLineStart = text.firstIndex(where: { !$0.isWhitespace })
+            .flatMap { first in text[..<first].lastIndex(where: \.isNewline).map { text.index(after: $0) } }
+            ?? text.startIndex
+        var openingAddress: Set<String>?
         var result = ""
         var copiedUpTo = text.startIndex
         for greeting in greetings(in: text) {
             let line = text[greeting.addressStart...].prefix(while: { !$0.isNewline })
             guard let end = addressEnd(after: greeting, in: line) else { continue }
-            if greeting.lineStart == text[..<firstLineStart].lastIndex(where: \.isNewline)
-                .map({ text.index(after: $0) }) ?? text.startIndex {
-                greetedNames = Self.nameWords(of: line[..<end])
+            if greeting.lineStart == firstLineStart {
+                openingAddress = Set(Self.lowercasedWords(in: line[..<end]))
             }
             // A blank line after the punctuation, when the message goes on in the same line.
             guard end < line.endIndex else { continue }
@@ -120,9 +122,9 @@ struct GreetingLineBreaker {
             result += next
             copiedUpTo = line.endIndex
         }
-        guard copiedUpTo != text.startIndex else { return (text, greetedNames) }
+        guard copiedUpTo != text.startIndex else { return (text, openingAddress) }
         result += text[copiedUpTo...]
-        return (result, greetedNames)
+        return (result, openingAddress)
     }
 
     private struct Greeting {
@@ -162,8 +164,8 @@ struct GreetingLineBreaker {
 
     /// Where the address after a greeting ends: at the `,`, `!`, `.` or `:` after it, or at the
     /// end of `line` when nothing follows. Only a comma continues a list of addresses, and a
-    /// longer list wins only when a conjunction joins its last address (`Anna, Tom and Lisa`)
-    /// or a greeting starts it (`Anna, lieber Tom`), so
+    /// longer list wins only when a conjunction or another greeting joins its last address
+    /// (`Anna, Tom and Lisa`, `Liebe Anna, lieber Tom`), so
     /// `Hi Anna, John Smith, our new hire, starts Monday` breaks after `Anna,`.
     private func addressEnd(after greeting: Greeting, in line: Substring) -> Substring.Index? {
         if greeting.isComplete {
@@ -177,11 +179,13 @@ struct GreetingLineBreaker {
         while true {
             let atLineEnd = index == line.endIndex
             let insideKnownName = knownNameEnd.map { index < $0 } ?? false
+            // `GreetingCommaRewriter` takes no colon for an address end; letters do
+            // (`Hola Juan:`).
             if !insideKnownName,
-               atLineEnd || (Self.greetingPunctuation.contains(line[index])
-                   && (line[index] == ":" || GreetingCommaRewriter.isAddressEnd(line, at: index))) {
+               atLineEnd || line[index] == ":" || (Self.greetingPunctuation.contains(line[index])
+                   && GreetingCommaRewriter.isAddressEnd(line, at: index)) {
                 guard let list = addressList(line[line.startIndex..<index]) else { return found }
-                if found == nil || list.endsWithConjunction || list.endsWithGreeting {
+                if found == nil || list.extendsGreeting {
                     found = index
                 }
                 if atLineEnd || line[index] != "," { return found }
@@ -196,63 +200,71 @@ struct GreetingLineBreaker {
         }
     }
 
-    /// The addresses in `candidate`, split at commas and conjunctions, if every part is one. A
-    /// part after a comma may start with a greeting of its own (`Anna, lieber Tom`).
-    private func addressList(
-        _ candidate: Substring
-    ) -> (count: Int, endsWithConjunction: Bool, endsWithGreeting: Bool)? {
+    /// The addresses in `candidate`, split at commas and conjunctions, if every part is one.
+    /// `extendsGreeting` when a conjunction or a greeting of its own joins the last address
+    /// (`Anna and Tom`, `Anna, hallo Tom`).
+    private func addressList(_ candidate: Substring) -> (count: Int, extendsGreeting: Bool)? {
         var parts: [String] = []
-        var endsWithConjunction = false
-        var endsWithGreeting = false
+        var extendsGreeting = false
         var current: [Substring] = []
         func closePart() -> Bool {
             guard !current.isEmpty else { return true }
-            let part = current.joined(separator: " ")
+            var part = current.joined(separator: " ")
             current = []
+            // `liebe Grüße` after a comma is a closing, no second greeting.
+            if !parts.isEmpty, !startsWithClosing(Substring(part)),
+               let address = Self.strippingGreeting(from: part) {
+                part = address
+                extendsGreeting = true
+            }
             guard addresses.isAddress(part) else { return false }
             parts.append(part)
             return true
         }
-        for (offset, piece) in candidate.split(separator: ",", omittingEmptySubsequences: false).enumerated() {
+        for piece in candidate.split(separator: ",", omittingEmptySubsequences: false) {
             guard closePart() else { return nil }
-            endsWithConjunction = false
-            var piece = piece
-            // `Anna, liebe Grüße, Tom` has a closing after the comma, no greeting.
-            endsWithGreeting = offset > 0 && !startsWithClosing(piece.drop(while: \.isWhitespace))
-                && Self.dropGreeting(from: &piece)
+            extendsGreeting = false
             for word in piece.split(whereSeparator: \.isWhitespace) {
                 if Self.conjunctions.contains(String(word)) {
                     guard !parts.isEmpty || !current.isEmpty, closePart() else { return nil }
-                    endsWithConjunction = true
+                    extendsGreeting = true
                 } else {
                     current.append(word)
                 }
             }
         }
-        guard closePart(), !parts.isEmpty, current.isEmpty else { return nil }
+        guard closePart(), !parts.isEmpty else { return nil }
         // A trailing conjunction has no address after it.
-        if endsWithConjunction, candidate.split(whereSeparator: \.isWhitespace).last
+        if candidate.split(whereSeparator: \.isWhitespace).last
             .map({ Self.conjunctions.contains(String($0)) }) == true {
             return nil
         }
-        return (parts.count, endsWithConjunction, endsWithGreeting)
+        return (parts.count, extendsGreeting)
     }
 
-    /// Drops the greeting that `piece` starts with (`lieber Tom` → `Tom`), if any.
-    private static func dropGreeting(from piece: inout Substring) -> Bool {
-        let text = String(piece)
-        guard let expression = greetingExpression,
-              let match = expression.firstMatch(in: text, options: [.anchored], range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range, in: text),
-              range.upperBound < text.endIndex
-        else { return false }
-        piece = piece[piece.index(piece.startIndex, offsetBy: text.distance(from: text.startIndex, to: range.upperBound))...]
-        return true
+    /// `Tom` for `lieber Tom` or `hallo Tom`, nil when `part` starts with no greeting.
+    private static func strippingGreeting(from part: String) -> String? {
+        guard let expression = partGreetingExpression,
+              let match = expression.firstMatch(in: part, range: NSRange(part.startIndex..., in: part)),
+              let range = Range(match.range, in: part) else { return nil }
+        return String(part[range.upperBound...])
+    }
+
+    private static func isGroup(_ name: String) -> Bool {
+        let lowercased = name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        return GreetingCommaRewriter.groupAddresses.contains(lowercased)
+            || extraGroupAddresses.contains(lowercased)
+    }
+
+    private static func lowercasedWords(in text: Substring) -> [String] {
+        text.lowercased()
+            .split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'" || $0 == "’" || $0 == "-") })
+            .map(String.init)
     }
 
     // MARK: - Sign-off
 
-    private func breakingBeforeSignOff(in text: String, greetedNames: Set<String>?) -> String {
+    private func breakingBeforeSignOff(in text: String, openingAddress: Set<String>?) -> String {
         guard let expression = Self.closingExpression else { return text }
         let bodyEnd = text.lastIndex(where: { !$0.isWhitespace }).map { text.index(after: $0) } ?? text.startIndex
         let body = String(text[..<bodyEnd])
@@ -262,7 +274,7 @@ struct GreetingLineBreaker {
         for match in matches.reversed() {
             guard let range = Range(match.range, in: body) else { continue }
             if body[range.upperBound...].contains(where: \.isNewline) { break }
-            if let signedOff = signingOff(body, closing: range, greetedNames: greetedNames) {
+            if let signedOff = signingOff(body, closing: range, openingAddress: openingAddress) {
                 return signedOff + text[bodyEnd...]
             }
         }
@@ -270,11 +282,12 @@ struct GreetingLineBreaker {
     }
 
     /// `body` with the closing at `range` and the name after it on lines of their own, or nil
-    /// when that is no sign-off.
+    /// when that is no sign-off. `openingAddress` holds the words of the address the message
+    /// starts with, if it starts with a greeting.
     private func signingOff(
         _ body: String,
         closing range: Range<String.Index>,
-        greetedNames: Set<String>?
+        openingAddress: Set<String>?
     ) -> String? {
         let closing = String(body[range])
         let kind = Self.closingKind(of: closing)
@@ -289,6 +302,7 @@ struct GreetingLineBreaker {
            lastWord.count > 1 {
             name.removeLast()
         }
+        // `Thanks, everyone` thanks a group rather than signing.
         if !name.isEmpty, !addresses.isAddress(name) || Self.isGroup(name) { return nil }
 
         // A sentence of its own: at a line start or after a sentence end.
@@ -304,9 +318,10 @@ struct GreetingLineBreaker {
             if name.isEmpty, beforeTrimmed.isEmpty { return nil }
         case .thanks:
             let isFirstLine = !beforeTrimmed.contains(where: \.isNewline)
-            guard !name.isEmpty, greetedNames != nil || (startsLine && !isFirstLine) else { return nil }
-            // `Hi Anna, … Thanks, Anna` thanks the person the message greets.
-            if let greetedNames, Self.nameWords(of: Substring(name)).isSubset(of: greetedNames) {
+            guard !name.isEmpty, openingAddress != nil || (startsLine && !isFirstLine) else { return nil }
+            // `Hi Anna, … Thanks, Anna.` thanks the person the message greets.
+            if let openingAddress, !openingAddress.isEmpty,
+               Set(Self.lowercasedWords(in: Substring(name))).isSubset(of: openingAddress) {
                 return nil
             }
         }
@@ -321,21 +336,6 @@ struct GreetingLineBreaker {
             result += "\n" + name
         }
         return result
-    }
-
-    /// The lowercased words of a name or a list of addresses, without conjunctions.
-    private static func nameWords(of names: Substring) -> Set<String> {
-        Set(names.lowercased()
-            .split(whereSeparator: { $0.isWhitespace || $0 == "," })
-            .map(String.init)
-            .filter { !conjunctions.contains($0) })
-    }
-
-    /// Whether `name` addresses a group (`everyone`, `zusammen`, `a todos`).
-    private static func isGroup(_ name: String) -> Bool {
-        let normalized = name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return GreetingCommaRewriter.groupAddresses.contains(normalized)
-            || extraGroupAddresses.contains(normalized)
     }
 
     private static func isSpace(_ character: Character) -> Bool {
@@ -389,6 +389,12 @@ struct GreetingLineBreaker {
         pattern: #"^[\t\x{00A0} ]*("# + greetingPatterns.joined(separator: "|")
             + #")(?=[\t\x{00A0} ,])[\t\x{00A0} ]*(?:,[\t\x{00A0} ]*)?"#,
         options: [.caseInsensitive, .anchorsMatchLines]
+    )
+
+    /// A greeting at the start of another address after the first one (`lieber Tom`).
+    private static let partGreetingExpression = try? NSRegularExpression(
+        pattern: #"^(?:"# + greetingPatterns.joined(separator: "|") + #")[\t\x{00A0} ]+"#,
+        options: [.caseInsensitive]
     )
 
     private static let completeSalutationExpression = try? NSRegularExpression(
@@ -525,13 +531,12 @@ struct GreetingLineBreaker {
             .strength == .strong
     }
 
-    /// A German or Italian greeting keeps the lowercase, whatever the dictation language. After
-    /// a greeting such as `Hi`, which German uses too, the language decides.
+    /// A German or Italian greeting keeps the lowercase after it. After the others (Hi, Hey,
+    /// Hello …) a German or Italian dictation keeps it too; everything else starts with a
+    /// capital.
     private static func capitalizesAfterGreeting(language: String?, greeting: String) -> Bool {
-        if lowercaseGreetingPrefixes.contains(where: { greeting.hasPrefix($0) }) {
-            return false
-        }
-        guard let language = language?.lowercased() else { return true }
+        if lowercaseGreetingPrefixes.contains(where: { greeting.hasPrefix($0) }) { return false }
+        let language = language?.lowercased() ?? ""
         return !(language.hasPrefix("de") || language.hasPrefix("it"))
     }
 

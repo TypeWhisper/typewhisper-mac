@@ -85,6 +85,7 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Hi Anna, Tom and Lisa, the build is green.", "Hi Anna, Tom and Lisa,\n\nThe build is green."),
             ("Liebe Anna, lieber Tom, danke für den Abend.", "Liebe Anna, lieber Tom,\n\ndanke für den Abend."),
             ("Hallo Anna, hallo Tom, kurze Frage.", "Hallo Anna, hallo Tom,\n\nkurze Frage."),
+            ("Liebe Anna und lieber Tom, danke für den Abend.", "Liebe Anna und lieber Tom,\n\ndanke für den Abend."),
             // Names in the message are no further addresses.
             (
                 "Hi Anna, John Smith, our new hire, starts Monday.",
@@ -117,6 +118,8 @@ final class GreetingLineBreakerTests: XCTestCase {
             ("Danke für die Hilfe. Liebe Grüße", "Danke für die Hilfe.\n\nLiebe Grüße"),
             ("Liebe Grüße, Anna", "Liebe Grüße\nAnna"),
             ("Hi Tom, great job on the release. Thanks, Anna", "Hi Tom,\n\nGreat job on the release.\n\nThanks,\nAnna"),
+            // A time is no sentence end.
+            ("Hi Anna, see you at 3:30. Cheers, Tom", "Hi Anna,\n\nSee you at 3:30.\n\nCheers,\nTom"),
         ]
         for (transcript, expected) in cases {
             XCTAssertEqual(breaker.rewrite(transcript), expected, transcript)
@@ -169,10 +172,15 @@ final class GreetingLineBreakerTests: XCTestCase {
             breaker.rewrite("Hi Anna,\nsee you at 3. Thanks, Anna.", language: "en"),
             "Hi Anna,\nsee you at 3. Thanks, Anna."
         )
+        XCTAssertEqual(breaker.rewrite("Hi Anna and Tom,\nsee you. Thanks, Tom"), "Hi Anna and Tom,\nsee you. Thanks, Tom")
         // A group is no name below a closing.
         XCTAssertEqual(
             breaker.rewrite("Hi team, the build is green. Thanks, everyone.", language: "en"),
             "Hi team,\n\nThe build is green. Thanks, everyone."
+        )
+        XCTAssertEqual(
+            breaker.rewrite("Hola a todos,\nnos vemos. Gracias, a todos."),
+            "Hola a todos,\nnos vemos. Gracias, a todos."
         )
     }
 
