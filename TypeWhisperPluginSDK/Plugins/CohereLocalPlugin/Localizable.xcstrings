@@ -3046,6 +3046,40 @@
           }
         }
       }
+    },
+    "Transcribe 2 and Nano recognize your terms with Parakeet's vocabulary model (about 100 MB download).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 und Nano erkennen deine Begriffe mit dem Vokabelmodell von Parakeet (ca. 100 MB Download)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 y Nano reconocen tus términos con el modelo de vocabulario de Parakeet (descarga de unos 100 MB)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parakeetの語彙モデルを使うと、Transcribe 2とNanoが用語を認識します（約100 MBのダウンロード）。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 и Nano распознают слова из вашего словаря с помощью словарной модели Parakeet (нужно скачать около 100 МБ)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借助 Parakeet 的词汇模型，Transcribe 2 和 Nano 能识别你的词条（需下载约 100 MB）。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

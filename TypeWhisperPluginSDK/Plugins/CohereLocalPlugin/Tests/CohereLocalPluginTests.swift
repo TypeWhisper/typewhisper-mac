@@ -799,6 +799,94 @@ final class CohereLocalPluginTests: XCTestCase {
         XCTAssertEqual(plugin.downloadedModels.map(\.id), [CohereLocalPlugin.fastModel.id])
     }
 
+    func testTranscribe2TakesTermsOnceTheVocabularyModelIsDownloaded() {
+        for model in [CohereLocalPlugin.transcribe2Model, CohereLocalPlugin.transcribe2NanoModel] {
+            XCTAssertEqual(
+                CohereLocalPlugin.dictionaryTermsSupport(for: model, vocabularyModelIsDownloaded: true),
+                .supported
+            )
+            XCTAssertEqual(
+                CohereLocalPlugin.dictionaryTermsSupport(for: model, vocabularyModelIsDownloaded: false),
+                .requiresPluginSetting
+            )
+        }
+        // 03-2026 writes no word times to rescore with.
+        XCTAssertEqual(
+            CohereLocalPlugin.dictionaryTermsSupport(for: CohereLocalPlugin.fastModel, vocabularyModelIsDownloaded: true),
+            .unsupported
+        )
+        XCTAssertEqual(
+            CohereLocalPlugin.dictionaryTermsSupport(for: nil, vocabularyModelIsDownloaded: true),
+            .unsupported
+        )
+
+        // Each term keeps the threshold of its mode.
+        XCTAssertEqual(
+            CohereLocalPlugin.vocabularyTerms(
+                prompt: "ignored",
+                dictionaryTermHints: [
+                    PluginDictionaryTermHint(text: "CrispASR", ctcMinSimilarity: 0.8),
+                    PluginDictionaryTermHint(text: "Hillger"),
+                ]
+            ),
+            [
+                CohereVocabularyRescoring.Term(text: "CrispASR", minSimilarity: 0.8),
+                CohereVocabularyRescoring.Term(text: "Hillger", minSimilarity: nil),
+            ]
+        )
+        XCTAssertEqual(
+            CohereLocalPlugin.vocabularyTerms(prompt: "TypeWhisper, Cohere", dictionaryTermHints: []).map(\.text),
+            ["TypeWhisper", "Cohere"]
+        )
+    }
+
+    func testTokenTimingsFollowCohereWordsOrRefuse() throws {
+        let timings = try XCTUnwrap(CohereVocabularyRescoring.tokenTimings(
+            text: "Ask Pratic – today.",
+            words: [("Ask", 0.1, 0.3), ("Pratic", 0.3, 0.8), ("today.", 0.9, 1.2)]
+        ))
+        XCTAssertEqual(timings.map(\.token), ["\u{2581}Ask", "\u{2581}Pratic", "\u{2581}–", "\u{2581}today."])
+        XCTAssertEqual(timings.map(\.startTime), [0.1, 0.3, 0.8, 0.9])
+        XCTAssertEqual(timings.map(\.endTime), [0.3, 0.8, 0.8, 1.2])
+
+        // Words that do not spell the text, as for Japanese without spaces, skip the rescoring.
+        XCTAssertNil(CohereVocabularyRescoring.tokenTimings(
+            text: "今日は晴れです。",
+            words: [("今日", 0, 0.4), ("は", 0.4, 0.5), ("晴れ", 0.5, 0.9), ("です。", 0.9, 1.2)]
+        ))
+        XCTAssertNil(CohereVocabularyRescoring.tokenTimings(text: "Ask Pratic", words: [("Ask", 0, 0.3)]))
+    }
+
+    func testGuardKeepsKnownWordsAndAcceptsMisspelledTerms() {
+        let known: Set<String> = ["send", "the", "results", "to", "marco", "sent", "patch", "if"]
+        let isKnown = { (word: String) in known.contains(word.lowercased()) }
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(
+                original: "Send the results to Marco Hilger.",
+                rescored: "Send the results to Marco Hillger",
+                isKnownWord: isKnown
+            ),
+            "Send the results to Marco Hillger."
+        )
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(original: "Tasmine sent it.", rescored: "Tasmeen it.", isKnownWord: isKnown),
+            "Tasmine sent it."
+        )
+    }
+
+    func testJoiningMergesOnlyTermsSplitAtTheirOwnParts() {
+        let terms = ["TypeWhisper", "CrispASR", "Everyday", "iPhone", "GPT4o"]
+        XCTAssertEqual(
+            CohereTermJoining.join("Type Whisper runs Crisp ASR's server. GPT 4o too.", terms: terms),
+            "TypeWhisper runs CrispASR's server. GPT4o too."
+        )
+        XCTAssertEqual(
+            CohereTermJoining.join("I phone every day, type whisper.", terms: terms),
+            "I phone every day, TypeWhisper."
+        )
+        XCTAssertEqual(CohereTermJoining.join("Type Whisper", terms: []), "Type Whisper")
+    }
+
     func testVerboseResponseTakesWordsFromSegmentsOrTopLevel() throws {
         let crispAsr = Data(#"""
             {"task":"transcribe","language":"auto","duration":3.78,"text":"Hallo Welt.","segments":[
