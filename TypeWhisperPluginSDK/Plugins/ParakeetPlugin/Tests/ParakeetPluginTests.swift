@@ -552,9 +552,10 @@ final class ParakeetPluginTests: XCTestCase {
         }
     }
 
-    /// FluidAudio 0.17.5 loads the CTC MelSpectrogram on the Neural Engine. On macOS 27, M1 Pro and
-    /// M4 Max Macs then get blank in every CTC frame, and Vocabulary Boosting finds no term
-    /// (FluidAudio #1074). The plugin loads it on the CPU, where the frames follow the speech.
+    /// FluidAudio 0.17.5 loads the CTC MelSpectrogram on the Neural Engine. On macOS 27, Macs such
+    /// as those with an M1 Pro or M4 Max then get blank in every CTC frame, and Vocabulary Boosting
+    /// decides by spelling alone (FluidAudio #1074). The plugin loads it on the CPU, where the
+    /// frames follow the speech.
     func testInstalledCtcModelHearsSpeech() async throws {
         let audio = try regressionAudio()
         guard CtcModels.modelsExist(at: CtcModels.defaultCacheDirectory(for: .ctc110m)) else {
