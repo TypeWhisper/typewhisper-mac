@@ -883,6 +883,11 @@ final class CohereLocalPluginTests: XCTestCase {
             ),
             "Send the results.\n\nTo Anna Zeuthen."
         )
+        // Neighbouring words replaced one by one keep their own punctuation.
+        XCTAssertEqual(
+            CohereVocabularyGuard.filter(original: "Zeuten! Pratic.", rescored: "Zeuthen Praatik", isKnownWord: isKnown),
+            "Zeuthen! Praatik."
+        )
         // A change may add symbols to a term but not drop any.
         XCTAssertTrue(CohereVocabularyGuard.accepts(replaced: ["ABC"], replacement: ["ABC+"], isKnownWord: isKnown))
         XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC+"], replacement: ["ABC"], isKnownWord: isKnown))
@@ -976,6 +981,31 @@ final class CohereLocalPluginTests: XCTestCase {
         )
         XCTAssertEqual(adjacent?.map(\.text), ["TypeWhisper", "CrispASR."])
         XCTAssertEqual(adjacent?.map(\.end), [1, 4])
+        // Neighbouring words replaced one by one keep their own times.
+        let respelled = CohereSegmentCorrections.apply(
+            from: "Zeuten Pratic.",
+            to: "Zeuthen Praatik.",
+            in: [
+                PluginTranscriptionSegment(text: "Zeuten", start: 0, end: 1),
+                PluginTranscriptionSegment(text: "Pratic.", start: 3, end: 4),
+            ]
+        )
+        XCTAssertEqual(respelled?.map(\.text), ["Zeuthen", "Praatik."])
+        XCTAssertEqual(respelled?.map(\.start), [0, 3])
+        // Cohere times no dash, and the words still take the change.
+        let dashed = CohereLocalPlugin.corrected(
+            "Ask Pratic – today.",
+            rescored: "Ask Praatik – today.",
+            segments: [],
+            words: [
+                PluginWordTiming(text: "Ask", start: 0.1, end: 0.3),
+                PluginWordTiming(text: "Pratic", start: 0.3, end: 0.8),
+                PluginWordTiming(text: "today.", start: 0.9, end: 1.2),
+            ],
+            terms: ["Praatik"]
+        ) { known.contains($0.lowercased()) }
+        XCTAssertEqual(dashed.text, "Ask Praatik – today.")
+        XCTAssertEqual(dashed.words.map(\.text), ["Ask", "Praatik", "today."])
         XCTAssertEqual(Array(corrected.words.suffix(5)), [
             PluginWordTiming(text: "Zeuthen.", start: 1.5, end: 2),
             PluginWordTiming(text: "Then", start: 2, end: 2.5),

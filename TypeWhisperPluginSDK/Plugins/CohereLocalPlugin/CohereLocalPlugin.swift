@@ -476,6 +476,10 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         if translate {
             throw CohereLocalPluginError.translationUnsupported
         }
+        // Read before the runtime: an unload clears the runtime and then raises the generation,
+        // so a request that still holds the runtime after an unload cannot load the vocabulary
+        // model again.
+        let vocabularyGeneration = vocabularyModel.generation
         let loaded = state.withLock { state in
             (runtime: state.runtime, model: Self.model(for: state.loadedModelId))
         }
@@ -510,7 +514,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             // while CrispASR transcribes on the GPU.
             let vocabularyModel = self.vocabularyModel
             let spotting = terms.isEmpty ? nil : Task {
-                try await vocabularyModel.spot(audio.samples, terms: terms)
+                try await vocabularyModel.spot(audio.samples, terms: terms, generation: vocabularyGeneration)
             }
             defer { spotting?.cancel() }
 
@@ -623,13 +627,24 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
                     end: segment.end
                 )
             }
-        // Words that do not spell the transcript keep Cohere's spelling.
-        let correctedWords = CohereSegmentCorrections.apply(
-            from: text,
-            to: corrected,
-            in: words.map { PluginTranscriptionSegment(text: $0.text, start: $0.start, end: $0.end) }
+        // Cohere times no word of punctuation alone, such as a dash, so the words take the changes
+        // without them. Words that do not spell the transcript keep Cohere's spelling.
+        let timedWords = words.map { PluginTranscriptionSegment(text: $0.text, start: $0.start, end: $0.end) }
+        let correctedWords = (
+            CohereSegmentCorrections.apply(from: text, to: corrected, in: timedWords)
+                ?? CohereSegmentCorrections.apply(
+                    from: withoutPunctuationWords(text),
+                    to: withoutPunctuationWords(corrected),
+                    in: timedWords
+                )
         )?.map { PluginWordTiming(text: $0.text, start: $0.start, end: $0.end) } ?? words
         return CorrectedTranscript(text: corrected, segments: correctedSegments, words: correctedWords)
+    }
+
+    private static func withoutPunctuationWords(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace)
+            .filter { $0.contains { $0.isLetter || $0.isNumber } }
+            .joined(separator: " ")
     }
 
     // MARK: - Model Management

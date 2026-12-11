@@ -67,12 +67,17 @@ final class CohereVocabularyModel: @unchecked Sendable {
             && FileManager.default.fileExists(atPath: cacheDirectory.appendingPathComponent(tokenizerFile).path)
     }
 
-    /// Downloads the files unless they are there; a download in progress finishes first. A cache
-    /// without `tokenizer.json` is downloaded again, as FluidAudio would keep it.
+    /// Downloads the files unless they are there; a download in progress finishes first. FluidAudio
+    /// skips `tokenizer.json` when the models are there, so a cache without it gets only that file.
     func download(huggingFaceToken: String?) async throws {
         try await downloadGate.withLock {
             guard !Self.isDownloaded else { return }
             PluginHuggingFaceTokenHelper.applyTokenToEnvironment(huggingFaceToken)
+            // A forced download would delete the models that Parakeet's Vocabulary Boosting uses.
+            if CtcModels.modelsExist(at: Self.cacheDirectory) {
+                try await Self.downloadTokenizer()
+                return
+            }
             let reservation = try await PluginDownloadDiskSpace.reserveHuggingFaceDownload(
                 repositoryID: Self.variant.repo.remotePath,
                 matching: ModelNames.CTC.requiredModels.sorted().map { "\($0)/*" }
@@ -84,17 +89,34 @@ final class CohereVocabularyModel: @unchecked Sendable {
                 modelName: "Parakeet CTC 110M"
             )
             defer { reservation?.release() }
-            try await CtcModels.download(
-                variant: Self.variant,
-                force: CtcModels.modelsExist(at: Self.cacheDirectory)
-            )
+            try await CtcModels.download(variant: Self.variant)
+            if !Self.isDownloaded {
+                try await Self.downloadTokenizer()
+            }
         }
     }
 
+    /// Fetches `tokenizer.json` and writes it only when it parses, so a failed fetch leaves the
+    /// cache as it was.
+    private static func downloadTokenizer() async throws {
+        let url = try ModelRegistry.resolveModel(variant.repo.remotePath, tokenizerFile, revision: variant.repo.revision)
+        let data = try await ModelHub.fetchFile(from: url, description: tokenizerFile)
+        guard (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try data.write(to: cacheDirectory.appendingPathComponent(tokenizerFile), options: .atomic)
+    }
+
+    /// Raised by every unload. A transcription reads it before it takes the Cohere model, so a
+    /// request that outlives an unload does not load the vocabulary model again.
+    var generation: Int {
+        state.withLock { $0.generation }
+    }
+
     /// The model and a vocabulary for `terms`, loading the downloaded model first. Nil without
-    /// downloaded files or without a term the model can spell.
-    func resources(for terms: [CohereVocabularyRescoring.Term]) async throws -> Resources? {
-        guard !terms.isEmpty, let loaded = try await load() else { return nil }
+    /// downloaded files, without a term the model can spell or after an unload since `generation`.
+    func resources(for terms: [CohereVocabularyRescoring.Term], generation: Int? = nil) async throws -> Resources? {
+        guard !terms.isEmpty, let loaded = try await load(generation: generation) else { return nil }
         if let configured = state.withLock({ $0.configured }), configured.terms == terms {
             return configured.resources
         }
@@ -123,14 +145,17 @@ final class CohereVocabularyModel: @unchecked Sendable {
         return resources
     }
 
-    /// Loads the downloaded model once; concurrent callers share the load. Nil without files.
-    private func load() async throws -> Loaded? {
+    /// Loads the downloaded model once; concurrent callers share the load. Nil without files, or
+    /// when the model was unloaded since `generation`.
+    private func load(generation requested: Int? = nil) async throws -> Loaded? {
         enum Next {
             case ready(Loaded)
             case wait(Task<Loaded, Error>)
+            case stale
         }
         guard Self.isDownloaded else { return nil }
         let next = state.withLock { state -> Next in
+            if let requested, requested != state.generation { return .stale }
             if let loaded = state.loaded { return .ready(loaded) }
             if let loading = state.loading { return .wait(loading) }
             let directory = Self.cacheDirectory
@@ -152,6 +177,8 @@ final class CohereVocabularyModel: @unchecked Sendable {
             return .wait(task)
         }
         switch next {
+        case .stale:
+            return nil
         case .ready(let loaded):
             return loaded
         case .wait(let task):
@@ -194,9 +221,9 @@ final class CohereVocabularyModel: @unchecked Sendable {
     }
 
     /// The CTC log-probabilities of `samples` and the vocabulary to rescore with; nil without
-    /// downloaded files or without a term the model can spell.
-    func spot(_ samples: [Float], terms: [CohereVocabularyRescoring.Term]) async throws -> Spotting? {
-        guard let resources = try await resources(for: terms) else { return nil }
+    /// downloaded files, without a term the model can spell or after an unload since `generation`.
+    func spot(_ samples: [Float], terms: [CohereVocabularyRescoring.Term], generation: Int) async throws -> Spotting? {
+        guard let resources = try await resources(for: terms, generation: generation) else { return nil }
         try Task.checkCancellation()
         guard CohereCtcLogProbabilities.supports(resources.models) else {
             let result = try await resources.spotter.spotKeywordsWithLogProbs(

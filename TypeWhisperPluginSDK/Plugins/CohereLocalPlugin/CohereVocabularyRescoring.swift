@@ -223,8 +223,12 @@ enum CohereVocabularyGuard {
     private static let openingDelimiters: Set<Character> = ["\"", "'", "“", "‘", "„", "«", "(", "[", "{"]
 
     /// The rescorer drops the punctuation around a word it replaces: "to Tasmine." becomes
-    /// "to Tasmeen", and "(C.)" becomes "C++".
+    /// "to Tasmeen", and "(C.)" becomes "C++". Neighbouring words replaced one by one keep their
+    /// own punctuation: "Zeuten! Pratic." becomes "Zeuthen! Praatik.".
     static func carryingDelimiters(from replaced: [String], to replacement: [String]) -> [String] {
+        if replaced.count > 1, replaced.count == replacement.count {
+            return zip(replaced, replacement).flatMap { carryingDelimiters(from: [$0], to: [$1]) }
+        }
         guard let first = replaced.first, let last = replaced.last, !replacement.isEmpty else { return replacement }
         var words = replacement
         let leading = String(first.prefix { openingDelimiters.contains($0) })
@@ -407,10 +411,14 @@ enum CohereSegmentCorrections {
         return changes
     }
 
-    /// One change per new word when each new word spells the next original words; the change
-    /// itself otherwise.
+    /// One change per new word when each new word spells the next original words, or when as
+    /// many words replace as many ("Zeuten Pratic." -> "Zeuthen Praatik."), so each keeps its own
+    /// time; the change itself otherwise.
     private static func split(_ change: Change, before: [String]) -> [Change] {
         guard change.words.count > 1 else { return [change] }
+        if change.words.count == change.range.count {
+            return zip(change.range, change.words).map { Change(range: $0..<($0 + 1), words: [$1]) }
+        }
         var parts: [Change] = []
         var index = change.range.lowerBound
         for word in change.words {
