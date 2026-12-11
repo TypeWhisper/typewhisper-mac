@@ -3538,9 +3538,9 @@ final class DictationViewModel: ObservableObject {
                         // Snippet and correction usage counters are saved after insertion.
                         deferUsageCountSaves: true,
                         pendingBrowserURL: browserURLLookup.map { lookup in
-                            { [weak self] in
+                            {
                                 #if DEBUG
-                                self?.testingBrowserURLWaitStarted?()
+                                self.testingBrowserURLWaitStarted?()
                                 #endif
                                 return await lookup.value
                             }
