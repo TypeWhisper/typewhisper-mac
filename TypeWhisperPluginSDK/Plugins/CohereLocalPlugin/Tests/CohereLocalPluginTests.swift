@@ -859,6 +859,17 @@ final class CohereLocalPluginTests: XCTestCase {
         XCTAssertNil(CohereVocabularyRescoring.tokenTimings(text: "Ask Pratic", words: [("Ask", 0, 0.3)]))
     }
 
+    /// Cohere's word timings carry confidence 1, which FluidAudio's confident-word gate reads as
+    /// "heard for sure" and would never replace; the gate is off so terms still win on the audio.
+    func testRescorerIgnoresTheMissingTokenConfidences() throws {
+        let timings = try XCTUnwrap(CohereVocabularyRescoring.tokenTimings(
+            text: "Zuthan Marina", words: [("Zuthan", 0, 0.4), ("Marina", 0.4, 0.9)]
+        ))
+        XCTAssertEqual(timings.map(\.confidence), [1, 1])
+        XCTAssertFalse(CohereVocabularyRescoring.rescorerConfig.confidentWordBiasGate)
+        XCTAssertFalse(CohereVocabularyRescoring.rescorerConfig.spotterRescueEnabled)
+    }
+
     func testGuardKeepsKnownWordsAndAcceptsMisspelledTerms() {
         let known: Set<String> = ["send", "the", "results", "to", "anna", "sent", "patch", "if"]
         let isKnown = { (word: String) in known.contains(word.lowercased()) }

@@ -41,6 +41,14 @@ enum CohereVocabularyRescoring {
         return vocabularyTerms.isEmpty ? nil : CustomVocabularyContext(terms: vocabularyTerms)
     }
 
+    /// The rescorer's settings. Acoustic-only rescue can inject unrelated short dictionary words.
+    /// The confident-word gate is off because Cohere gives no token confidences: every word of
+    /// `tokenTimings` carries 1, and since FluidAudio 0.18 a span heard that confidently loses the
+    /// term's bonus, so "Zuthan Marina" stayed instead of becoming "Zeuthen Marina".
+    static var rescorerConfig: VocabularyRescorer.Config {
+        VocabularyRescorer.Config(spotterRescueEnabled: false, confidentWordBiasGate: false)
+    }
+
     static func makeRescorer(
         spotter: CtcKeywordSpotter,
         vocabulary: CustomVocabularyContext,
@@ -49,8 +57,7 @@ enum CohereVocabularyRescoring {
         try await VocabularyRescorer.create(
             spotter: spotter,
             vocabulary: vocabulary,
-            // Acoustic-only rescue can inject unrelated short dictionary words.
-            config: VocabularyRescorer.Config(spotterRescueEnabled: false),
+            config: rescorerConfig,
             ctcModelDirectory: ctcModelDirectory
         )
     }

@@ -13,9 +13,10 @@ let package = Package(
         .library(name: "TypeWhisperFluidAudio", targets: ["TypeWhisperFluidAudio"]),
     ],
     dependencies: [
-        // No NemoTextProcessing trait: its text normalization is only used by FluidAudio's TTS
-        // and adds about 8 MB per architecture to every plugin that links FluidAudio.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.5", traits: []),
+        // Only the Diarizer trait, for Speaker Diarization. NemoTextProcessing (text normalization
+        // for TTS, about 8 MB per architecture) and TTS are left out of every plugin that links
+        // FluidAudio.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.6", traits: ["Diarizer"]),
         // TypeWhisper's fork (branch seofood/sov-transcribe-on-0.31): upstream 01dec7c9 plus the
         // Granite Speech 5.0 and SOV-Transcribe-1 backports, kept on mlx-swift 0.31 (see the
         // mlx-swift pin below).
@@ -206,7 +207,6 @@ let package = Package(
             name: "ParakeetPlugin",
             dependencies: [
                 "TypeWhisperPluginSDK",
-                "TypeWhisperFluidAudio",
                 .product(name: "FluidAudio", package: "FluidAudio"),
             ],
             path: "Plugins/ParakeetPlugin",
@@ -233,7 +233,6 @@ let package = Package(
             name: "CohereLocalPlugin",
             dependencies: [
                 "TypeWhisperPluginSDK",
-                "TypeWhisperFluidAudio",
                 .product(name: "HuggingFace", package: "swift-huggingface"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
             ],
@@ -690,15 +689,10 @@ let package = Package(
             path: "Plugins/CanaryPlugin/Tests"
         ),
         .testTarget(
-            name: "TypeWhisperFluidAudioTests",
-            dependencies: ["TypeWhisperFluidAudio"]
-        ),
-        .testTarget(
             name: "ParakeetPluginTests",
             dependencies: [
                 "TypeWhisperPluginSDK",
                 "TypeWhisperPluginSDKTesting",
-                "TypeWhisperFluidAudio",
                 "ParakeetPlugin",
             ],
             path: "Plugins/ParakeetPlugin/Tests"

@@ -6,7 +6,6 @@ import OSLog
 import os
 import SwiftUI
 import FluidAudio
-import TypeWhisperFluidAudio
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
 actor AsyncTranscriptionGate {
@@ -649,6 +648,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
     /// sherpa-onnx plugin applies the same rules in `UnknownTokens.cs`.
     static func removingUnknownTokens(from text: String) -> String {
         let marker = "<unk>"
+        let text = text.replacingOccurrences(of: keptUnknownToken, with: marker)
         guard text.contains(marker) else { return text }
         var cleaned = text
             .replacingOccurrences(of: "(?<=\\p{Lu})<unk>(?=\\p{Lu})", with: "&", options: .regularExpression)
@@ -662,6 +662,36 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             .replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
             .replacingOccurrences(of: " +([,.;:!?)\\]}…])", with: "$1", options: .regularExpression)
         return cleaned.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// What the TDT models' unknown token reads as in the vocabulary the plugin hands FluidAudio.
+    /// Since 0.18 FluidAudio drops every "<unk>" from the text and the word timings before
+    /// returning them, which left the rules of `removingUnknownTokens(from:)` nothing to work on:
+    /// Ultra's "M<unk>A" came back as "MA" and v3's "nach <unk> 280 BGB" with two spaces.
+    /// FluidAudio keeps a token under any other name, and the cleanup reads this one as "<unk>".
+    /// The name keeps the characters of "<unk>", because the decoder also judges tokens by them:
+    /// with a language set it only picks tokens in that language's script, and a name such as
+    /// "\u{FFFD}" was never picked, so v3 wrote "nach . 280" instead.
+    static let keptUnknownToken = "<UNK>"
+
+    /// `models` with the unknown token renamed to `keptUnknownToken`, everything else unchanged.
+    static func keepingUnknownTokens(_ models: AsrModels) -> AsrModels {
+        guard models.vocabulary.values.contains(ASRConstants.sentencePieceUnknownToken) else { return models }
+        return AsrModels(
+            encoder: models.encoder,
+            preprocessor: models.preprocessor,
+            decoder: models.decoder,
+            joint: models.joint,
+            ctcHead: models.ctcHead,
+            encoderLadder: models.encoderLadder,
+            configuration: models.configuration,
+            vocabulary: keepingUnknownTokens(models.vocabulary),
+            version: models.version
+        )
+    }
+
+    static func keepingUnknownTokens(_ vocabulary: [Int: String]) -> [Int: String] {
+        vocabulary.mapValues { $0 == ASRConstants.sentencePieceUnknownToken ? keptUnknownToken : $0 }
     }
 
     private func runInference(_ samples: [Float], manager: AsrManager, language: Language?) async throws -> ASRResult {
@@ -711,42 +741,12 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         return { samples in
             // Empty terms still run mel + encoder inference, without configuring
             // vocabulary, rescoring synthetic text, or downloading any assets.
-            _ = try await spotKeywords(
-                in: samples,
-                spotter: spotter,
-                models: models,
-                vocabulary: CustomVocabularyContext(terms: [])
-            )
-        }
-    }
-
-    /// Spots the vocabulary's terms in the audio. FluidAudio 0.17.5's spotter spends most of its
-    /// time converting the CTC output (see `CtcLogProbabilities`), so the plugin computes
-    /// the log-probabilities itself when it can read `models`, and FluidAudio scores the terms.
-    static func spotKeywords(
-        in audioSamples: [Float],
-        spotter: CtcKeywordSpotter,
-        models: CtcModels?,
-        vocabulary: CustomVocabularyContext
-    ) async throws -> CtcKeywordSpotter.SpotKeywordsResult {
-        guard let models, CtcLogProbabilities.supports(models) else {
-            return try await spotter.spotKeywordsWithLogProbs(
-                audioSamples: audioSamples,
-                customVocabulary: vocabulary,
+            _ = try await spotter.spotKeywordsWithLogProbs(
+                audioSamples: samples,
+                customVocabulary: CustomVocabularyContext(terms: []),
                 minScore: nil
             )
         }
-        let result = try await CtcLogProbabilities.compute(
-            for: audioSamples,
-            models: models,
-            blankId: spotter.blankId
-        )
-        return spotter.spotKeywordsFromLogProbs(
-            logProbs: result.logProbs,
-            frameDuration: result.frameDuration,
-            customVocabulary: vocabulary,
-            minScore: nil
-        )
     }
 
     static func sourceProgress(
@@ -823,7 +823,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         var wordEnd: Double = 0
 
         for timing in tokenTimings {
-            let token = timing.token
+            let token = timing.token.replacingOccurrences(of: keptUnknownToken, with: unknownTokenMarker)
             if token.isEmpty || token == "<blank>" || token == "<pad>" { continue }
 
             let markerSplit = markerSeparatesWords(currentWord, nextToken: token)
@@ -993,12 +993,10 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             defer { spaceReservation?.release() }
             if loadIntoMemory {
                 // FluidAudio's loader may repair the cache by downloading; while downloads
-                // are refused, load the installed files directly. Its MelSpectrogram on the
-                // Neural Engine makes the CTC output blank on some Macs, so it runs on the CPU.
-                let models = try (downloadRefusal == nil
-                    ? try await CtcModels.downloadAndLoad(variant: .ctc110m)
-                    : try await CtcModels.loadDirect(from: cacheDir, variant: .ctc110m))
-                    .withMelSpectrogramOnCPU(from: cacheDir)
+                // are refused, load the installed files directly.
+                let models = try await (downloadRefusal == nil
+                    ? CtcModels.downloadAndLoad(variant: .ctc110m)
+                    : CtcModels.loadDirect(from: cacheDir, variant: .ctc110m))
                 let tokenizer = try await CtcTokenizer.load(from: cacheDir)
                 ctcModels = models
                 ctcTokenizer = tokenizer
@@ -1131,11 +1129,9 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         else {
             return nil
         }
-        // The spotter was made from these models; they are only replaced after it is cleared.
-        let models = ctcModels
         return KeywordSpotting(
             task: Task {
-                try await Self.spotKeywords(in: audioSamples, spotter: spotter, models: models, vocabulary: vocab)
+                try await spotter.spotKeywordsWithLogProbs(audioSamples: audioSamples, customVocabulary: vocab, minScore: nil)
             },
             rescorer: rescorer,
             vocabulary: vocab,
@@ -1391,7 +1387,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             // Nemotron decodes with its own streams instead.
             let manager: AsrManager? = version == .nemotronStreaming ? nil : AsrManager(config: Self.asrConfiguration)
             if let manager, let models {
-                try await manager.loadModels(models)
+                try await manager.loadModels(Self.keepingUnknownTokens(models))
             }
             downloadProgress = 1.0
 
