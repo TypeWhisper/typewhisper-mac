@@ -2674,7 +2674,7 @@ enum ModuleEngineOfferText {
             ja: "TypeWhisper Premiumに含まれます。このMacで動作するため、音声はMacの外に出ません。",
             zh: "TypeWhisper Premium 的一部分。它在这台 Mac 上运行，因此音频不会离开 Mac。",
             es: "Forma parte de TypeWhisper Premium. Funciona en este Mac, así que el audio no sale del Mac.",
-            ru: "Входит в TypeWhisper Premium. Работает на этом Mac, поэтому аудио не покидает Mac."
+            ru: "Входит в TypeWhisper Premium. Аудио обрабатывается на этом Mac и не отправляется за его пределы."
         )
     }
 
