@@ -233,6 +233,7 @@ let package = Package(
             name: "CohereLocalPlugin",
             dependencies: [
                 "TypeWhisperPluginSDK",
+                "TypeWhisperFluidAudio",
                 .product(name: "HuggingFace", package: "swift-huggingface"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
             ],

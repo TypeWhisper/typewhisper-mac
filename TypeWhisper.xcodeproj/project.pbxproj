@@ -502,7 +502,6 @@
 		C0E300000000000000000009 /* CohereTermJoining.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000016 /* CohereTermJoining.swift */; };
 		C0E30000000000000000000A /* CohereVocabularyRescoring.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000017 /* CohereVocabularyRescoring.swift */; };
 		C0E30000000000000000000B /* CohereVocabularyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000018 /* CohereVocabularyModel.swift */; };
-		C0E30000000000000000000D /* CohereCtcLogProbabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000019 /* CohereCtcLogProbabilities.swift */; };
 		C0E30000000000000000000C /* TypeWhisperFluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = C0E300000000000000000062 /* TypeWhisperFluidAudio */; };
 		LCPP00000000000000000031 /* LlamaCppPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = LCPP00000000000000000011 /* LlamaCppPlugin.swift */; };
 		LCPP00000000000000000032 /* LlamaCppModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = LCPP00000000000000000012 /* LlamaCppModels.swift */; };
@@ -1335,7 +1334,6 @@
 		C0E300000000000000000015 /* CrispAsrServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrispAsrServer.swift; sourceTree = "<group>"; };
 		C0E300000000000000000016 /* CohereTermJoining.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereTermJoining.swift; sourceTree = "<group>"; };
 		C0E300000000000000000017 /* CohereVocabularyRescoring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyRescoring.swift; sourceTree = "<group>"; };
-		C0E300000000000000000019 /* CohereCtcLogProbabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereCtcLogProbabilities.swift; sourceTree = "<group>"; };
 		C0E300000000000000000018 /* CohereVocabularyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyModel.swift; sourceTree = "<group>"; };
 		LCPP00000000000000000010 /* LlamaCppPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LlamaCppPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		LCPP00000000000000000011 /* LlamaCppPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamaCppPlugin.swift; sourceTree = "<group>"; };
@@ -3004,7 +3002,6 @@
 				C0E300000000000000000016 /* CohereTermJoining.swift */,
 				C0E300000000000000000017 /* CohereVocabularyRescoring.swift */,
 				C0E300000000000000000018 /* CohereVocabularyModel.swift */,
-				C0E300000000000000000019 /* CohereCtcLogProbabilities.swift */,
 				C0E300000000000000000012 /* manifest.json */,
 				C0E300000000000000000013 /* Localizable.xcstrings */,
 			);
@@ -6554,7 +6551,6 @@
 				C0E300000000000000000009 /* CohereTermJoining.swift in Sources */,
 				C0E30000000000000000000A /* CohereVocabularyRescoring.swift in Sources */,
 				C0E30000000000000000000B /* CohereVocabularyModel.swift in Sources */,
-				C0E30000000000000000000D /* CohereCtcLogProbabilities.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

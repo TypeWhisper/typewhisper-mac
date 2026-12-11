@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @preconcurrency import AVFoundation
 import CryptoKit
@@ -773,6 +774,15 @@ final class ParakeetPluginTests: XCTestCase {
         XCTAssertTrue(languages.contains("en"))
         XCTAssertTrue(ParakeetVocabularyGuard.isKnownWord("house", languages: ["en"]))
         XCTAssertFalse(ParakeetVocabularyGuard.isKnownWord("superbase", languages: ["en"]))
+    }
+
+    @MainActor
+    func testVocabularyGuardUsesTheUsersLanguagesWhenTheLanguageIsAuto() throws {
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("de"))
+        let auto = ParakeetVocabularyGuard.spellCheckLanguages(for: "auto", preferredLanguages: ["de-DE"])
+        XCTAssertEqual(auto.first, "de")
+        XCTAssertEqual(auto, ParakeetVocabularyGuard.spellCheckLanguages(for: "und", preferredLanguages: ["de-DE"]))
+        XCTAssertEqual(auto, ParakeetVocabularyGuard.spellCheckLanguages(for: nil, preferredLanguages: ["de-DE"]))
     }
 
     private func regressionAudio() throws -> AudioData {
