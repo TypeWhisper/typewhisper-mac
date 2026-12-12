@@ -93,6 +93,21 @@ enum DictationQuickSelection {
         return recorderState != .idle || isTranscribingElsewhere
     }
 
+    /// Whether an observed change rebuilds the model menu's entries too. Each entry asks its
+    /// engine whether it is configured, which for cloud engines reads the API key from the
+    /// Keychain on the main thread. While a dictation records, transcribes or inserts, that
+    /// work held up the stop after the shortcut was released and the insertion of the text,
+    /// so the entries wait for the change back to idle, which is observed as well. The model
+    /// name, summaries and lock still follow at once; menus rebuild in full before they open.
+    static func observedChangeRebuildsModelMenu(dictationState: DictationViewModel.State) -> Bool {
+        switch dictationState {
+        case .recording, .processing, .inserting:
+            return false
+        case .idle, .promptSelection, .promptProcessing, .error:
+            return true
+        }
+    }
+
     // MARK: Microphone
 
     static func microphoneOptions(
@@ -705,7 +720,9 @@ final class DictationQuickSelectionModel: ObservableObject {
         Publishers.MergeMany(signals)
             .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.rebuild()
+                self?.rebuild(includingModelMenu: DictationQuickSelection.observedChangeRebuildsModelMenu(
+                    dictationState: DictationViewModel.shared.state
+                ))
             }
             .store(in: &cancellables)
 
@@ -761,6 +778,11 @@ final class DictationQuickSelectionModel: ObservableObject {
     /// Reads the current selections. Menus call it before they open, because the
     /// observed changes reach the snapshot with a short delay.
     func rebuild() {
+        rebuild(includingModelMenu: true)
+    }
+
+    /// Without `includingModelMenu` the model menu keeps its entries from the last rebuild.
+    private func rebuild(includingModelMenu: Bool) {
         let container = ServiceContainer.shared
         let audioDeviceService = container.audioDeviceService
         let modelManager = container.modelManagerService
@@ -802,10 +824,12 @@ final class DictationQuickSelectionModel: ObservableObject {
         let globalEngine = modelManager.selectedProviderId.flatMap { providerId in
             engines.first { $0.providerId == providerId }
         }
-        next.modelGroups = DictationQuickSelection.modelGroups(
-            engines: engines.map { quickSelectionEngine(for: $0, modelManager: modelManager) },
-            selectedProviderId: modelManager.selectedProviderId
-        )
+        next.modelGroups = includingModelMenu
+            ? DictationQuickSelection.modelGroups(
+                engines: engines.map { quickSelectionEngine(for: $0, modelManager: modelManager) },
+                selectedProviderId: modelManager.selectedProviderId
+            )
+            : snapshot.modelGroups
         let noModelSelected = localizedAppText("No model selected", de: "Kein Modell ausgewählt")
         let globalModelSummary = modelManager.activeModelName.map {
             DictationQuickSelection.modelLabel(engine: modelManager.activeEngineName, model: $0)

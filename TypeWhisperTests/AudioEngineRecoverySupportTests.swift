@@ -5412,6 +5412,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         let disposed = expectation(description: "HAL session finalizes after quiescence")
         operations.disposeHook = { disposed.fulfill() }
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(operations.stopCalls, 1)
         XCTAssertEqual(operations.uninitializeCalls, 0)
@@ -5448,6 +5449,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         operations.disposeHook = { disposed.fulfill() }
 
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(try XCTUnwrap(lateCallbackStatus), noErr)
         XCTAssertEqual(operations.invokeStoredCallback(), noErr)
@@ -5459,6 +5461,56 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [disposed], timeout: 1.0)
         XCTAssertEqual(operations.uninitializeCalls, 1)
         XCTAssertEqual(operations.disposeCalls, 1)
+    }
+
+    func testStopDeliversCapturedSlicesWithoutWaitingForTheHALStop() throws {
+        let operations = FakeCoreAudioHALInputOperations()
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let delivered = DeliveredInputSlices()
+        let captured = [Float](repeating: 0.25, count: 64)
+        operations.renderDataHook = { buffers, _ in
+            fillRenderedChannels(buffers, with: [captured])
+        }
+        let session = try CoreAudioHALInputCaptureSession(
+            deviceID: AudioDeviceID(917),
+            format: format,
+            bufferSize: 128,
+            label: "test-hal-background-stop",
+            operations: operations,
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
+        ) { buffer in
+            delivered.record(buffer)
+        }
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+
+        // The HAL stop blocks until the test releases it; stop() must not wait for it.
+        let releaseHALStop = DispatchSemaphore(value: 0)
+        let halStopFinished = OSAllocatedUnfairLock(initialState: false)
+        let unitStopped = expectation(description: "HAL unit stopped")
+        operations.stopHook = {
+            _ = releaseHALStop.wait(timeout: .now() + 2.0)
+            halStopFinished.withLock { $0 = true }
+            unitStopped.fulfill()
+        }
+        let disposed = expectation(description: "background-stopped session finalizes")
+        operations.disposeHook = { disposed.fulfill() }
+
+        session.stop()
+
+        XCTAssertFalse(halStopFinished.withLock { $0 })
+        XCTAssertEqual(delivered.slices, [[captured]])
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+        XCTAssertEqual(operations.renderCalls.count, 1)
+        releaseHALStop.signal()
+        wait(for: [unitStopped, disposed], timeout: 2.0)
+        XCTAssertEqual(operations.stopCalls, 1)
+        XCTAssertEqual(delivered.slices.count, 1)
     }
 
     func testCallbackContextSealWaitsForDrainAndRejectsFutureEntries() {
@@ -5564,6 +5616,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
 
         session.stop()
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(operations.stopCalls, 1)
         XCTAssertEqual(operations.uninitializeCalls, 0)
@@ -5607,6 +5660,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [renderStarted], timeout: 1.0)
 
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
         XCTAssertEqual(operations.stopCalls, 1)
 
         Thread.sleep(
@@ -5666,6 +5720,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [renderStarted], timeout: 1.0)
 
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(operations.stopCalls, 1)
         XCTAssertEqual(delivered.slices, [[tail]])
