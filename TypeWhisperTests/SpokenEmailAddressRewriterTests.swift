@@ -187,6 +187,8 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         for segments in [
             ["Send it to annalisevandenberg@example.com", "dot au"],
             ["Send it to annalisevandenberg@example.com", "\ndot au"],
+            ["Send it to annalisevandenberg@example.com", "dot\nau"],
+            ["Schick es an annalisevandenberg@example.com Punkt", "de"],
             ["Send it to bob dot", "annalisevandenberg@example.com"],
         ] {
             XCTAssertEqual(rewriter.rewrite(segments: segments), segments)

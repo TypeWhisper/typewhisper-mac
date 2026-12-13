@@ -416,12 +416,13 @@ struct SpokenEmailAddressRewriter {
     /// count as a continuation, and neither does a dictated `Punkt` that ends the sentence: after
     /// `Punkt`, only a top-level domain at the end of the text, before punctuation or before
     /// another dot continues the address. A top-level domain is spelled in lowercase or all
-    /// capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`). A spoken
-    /// `dot` may also follow on the next line; a written `-` or `.` there starts a list item.
+    /// capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`). Spoken
+    /// words may also be split across lines (`dot` / `au`); a written `-` or `.` at the start of a
+    /// line starts a list item.
     private static let domainContinuationPattern =
         #"[\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
-        + #"|\s+(?:dot|dash|hyphen|bindestrich)\h+[\p{L}\p{N}]"#
-        + #"|\s+punkt\h+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h)"#
+        + #"|\s+(?:dot|dash|hyphen|bindestrich)\s+[\p{L}\p{N}]"#
+        + #"|\s+punkt\s+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|(?m:$))|\s+(?:dot|punkt)\s)"#
 
     private static let domainContinuationExpression = try? NSRegularExpression(
         pattern: domainContinuationPattern, options: [.caseInsensitive]
