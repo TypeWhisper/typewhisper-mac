@@ -9942,6 +9942,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.dictationViewModel.state, .recording)
         XCTAssertEqual(startCount, 1)
 
+        // Space follows right away; restart the hybrid threshold so a slow test run can't push it past one second.
+        hotkeyService.resetKeyDownTime()
         let spaceDown = try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn])
         XCTAssertTrue(hotkeyService.processEventForTesting(spaceDown, source: .monitor))
         await context.dictationViewModel.testingWaitForRecordingCleanup()
@@ -25837,6 +25839,120 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             source: .monitor
         ))
         XCTAssertEqual(events, ["start", "stop"])
+        XCTAssertNil(service.activeWorkflowId)
+    }
+
+    @MainActor
+    func testWorkflowShortcutAfterALongHybridHoldStillStopsIt() throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        service.setHotkeyForTesting(fnHotkey(), for: .hybrid)
+        let fnSpace = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
+        service.registerWorkflowHotkeys([
+            (id: UUID(), hotkey: fnSpace, behavior: .startDictation, recordingMode: .pushToTalk),
+        ])
+
+        var events: [String] = []
+        service.onDictationStart = { _ in events.append("start") }
+        service.onDictationStop = { events.append("stop") }
+        service.onDictationHandOver = { events.append("handOver") }
+        service.onWorkflowDictationStart = { _, _ in events.append("workflow") }
+
+        // Past the hybrid threshold the held dictation is a push-to-talk dictation worth keeping.
+        XCTAssertTrue(service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor))
+        service.backdateKeyDownTimeForTesting(by: 1.5)
+        XCTAssertTrue(service.processEventForTesting(
+            try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn]),
+            source: .monitor
+        ))
+        XCTAssertEqual(events, ["start", "stop"])
+        XCTAssertNil(service.activeWorkflowId)
+    }
+
+    @MainActor
+    func testWorkflowPushToTalkFnShortcutStopsOnReleaseAfterAnotherKey() throws {
+        for mode in [WorkflowHotkeyRecordingMode.pushToTalk, .toggle] {
+            let service = HotkeyService()
+            service.suspendMonitoring()
+            service.registerWorkflowHotkeys([
+                (id: UUID(), hotkey: fnHotkey(), behavior: .startDictation, recordingMode: mode),
+            ])
+
+            var startCount = 0
+            var stopCount = 0
+            service.onWorkflowDictationStart = { _, _ in startCount += 1 }
+            service.onDictationStop = { stopCount += 1 }
+
+            service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor)
+            service.processEventForTesting(
+                try makeKeyboardEvent(keyCode: 0x7E, keyDown: true, flags: [.maskSecondaryFn]),
+                source: .monitor
+            )
+            service.processEventForTesting(try makeFnEvent(isDown: false), source: .monitor)
+
+            switch mode {
+            case .pushToTalk:
+                XCTAssertEqual(startCount, 1)
+                XCTAssertEqual(stopCount, 1)
+                XCTAssertNil(service.activeWorkflowId)
+            default:
+                // A toggle Fn shortcut still ignores Fn combinations with other keys.
+                XCTAssertEqual(startCount, 0, "\(mode)")
+                XCTAssertEqual(stopCount, 0, "\(mode)")
+            }
+        }
+    }
+
+    @MainActor
+    func testWorkflowPushToTalkBareKeyStopsWhenReleasedWithCommandHeld() throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        service.registerWorkflowHotkeys([
+            (id: UUID(), hotkey: bareSpaceHotkey(), behavior: .startDictation, recordingMode: .pushToTalk),
+        ])
+
+        var stopCount = 0
+        service.onDictationStop = { stopCount += 1 }
+
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: []), source: .monitor))
+        XCTAssertNotNil(service.activeWorkflowId)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: false, flags: [.maskCommand]), source: .monitor)
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertNil(service.activeWorkflowId)
+    }
+
+    @MainActor
+    func testWorkflowPushToTalkReleaseOfAnotherShortcutOfTheSameWorkflowKeepsRecording() async throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        let workflowId = UUID()
+        let shortcutA = bareSpaceHotkey()
+        let shortcutB = UnifiedHotkey(keyCode: 0x65, modifierFlags: 0, isFn: false)
+        service.registerWorkflowHotkeys([
+            (id: workflowId, hotkey: shortcutA, behavior: .startDictation, recordingMode: .pushToTalk),
+            (id: workflowId, hotkey: shortcutB, behavior: .startDictation, recordingMode: .pushToTalk),
+        ])
+
+        var startCount = 0
+        var stopCount = 0
+        service.onWorkflowDictationStart = { _, _ in startCount += 1 }
+        service.onDictationStop = { stopCount += 1 }
+
+        // A starts, B stops, B starts again while A is still held.
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: []), source: .monitor)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: true, flags: []), source: .monitor)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: false, flags: []), source: .monitor)
+        XCTAssertEqual(stopCount, 1)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: true, flags: []), source: .monitor)
+        XCTAssertEqual(startCount, 2)
+
+        // Releasing A doesn't end the recording B started; releasing B does.
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: false, flags: []), source: .monitor)
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertEqual(service.activeWorkflowId, workflowId)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: false, flags: []), source: .monitor)
+        XCTAssertEqual(stopCount, 2)
         XCTAssertNil(service.activeWorkflowId)
     }
 

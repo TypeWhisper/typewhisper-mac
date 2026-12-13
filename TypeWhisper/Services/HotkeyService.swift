@@ -1786,7 +1786,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 recordingMode: recordingMode
             )
         case .up:
-            handleWorkflowKeyUp(workflowId: workflowId, behavior: behavior)
+            handleWorkflowKeyUp(workflowId: workflowId, hotkey: hotkey, behavior: behavior)
         }
     }
 
@@ -2428,7 +2428,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 // combinations with other keys don't start a dictation.
                 let fnTriggerMode: FnTriggerMode = wState.behavior == .startDictation
                     && wState.recordingMode == .toggle ? .releaseOnly : .pressThenRelease
-                let (keyDown, keyUp, isMatch) = processKeyEvent(
+                let releasesFnAfterOtherKey = wState.hotkey.kind == .fn
+                    && !wState.hotkey.isDoubleTap
+                    && wState.fnWasDown
+                    && wState.fnComboKeyPressed
+                    && event.type == .flagsChanged
+                    && !event.modifierFlags.contains(.function)
+                let (keyDown, eventKeyUp, isMatch) = processKeyEvent(
                     event,
                     hotkey: wState.hotkey,
                     state: &state,
@@ -2443,6 +2449,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 wState.lastTapUpTime = state.lastTapUpTime
                 wState.tapCount = state.tapCount
                 states[index] = wState
+                // A Fn release after another key is otherwise ignored, but a held recording
+                // that this Fn press started still ends when Fn is released.
+                let keyUp = eventKeyUp || (releasesFnAfterOtherKey
+                    && isActive
+                    && currentMode == .pushToTalk
+                    && activeWorkflowId == workflowId
+                    && activeWorkflowHotkey == wState.hotkey)
                 if isMatch { shouldSuppress = true }
                 dispatchWorkflowMatch(
                     workflowId: workflowId,
@@ -2706,7 +2719,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             source: source
         ) {
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleWorkflowKeyUp(workflowId: workflowId, behavior: behavior)
+                self?.handleWorkflowKeyUp(workflowId: workflowId, hotkey: hotkey, behavior: behavior)
             }
         }
     }
@@ -2910,6 +2923,11 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     func loadHotkeysForTesting() {
         loadHotkeys()
+    }
+
+    /// Moves the active press back in time, as if the key had been held that long.
+    func backdateKeyDownTimeForTesting(by interval: TimeInterval) {
+        keyDownTime = keyDownTime?.addingTimeInterval(-interval)
     }
 
     @discardableResult
@@ -3333,6 +3351,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
         case .bareKey:
             guard event.keyCode == hotkey.keyCode else { return .none }
+            // A release ends a press that was already accepted, even if a modifier is held now.
+            if event.type == .keyUp, keyWasDown { return .up }
             let ignoredModifiers: NSEvent.ModifierFlags = [.command, .option, .control]
             if !event.modifierFlags.intersection(ignoredModifiers).isEmpty { return .none }
 
@@ -3591,14 +3611,20 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         onWorkflowDictationStart?(workflowId, requestTimestamp)
     }
 
-    private func handleWorkflowKeyUp(workflowId: UUID, behavior: WorkflowHotkeyBehavior) {
+    private func handleWorkflowKeyUp(
+        workflowId: UUID,
+        hotkey: UnifiedHotkey? = nil,
+        behavior: WorkflowHotkeyBehavior
+    ) {
         guard behavior == .startDictation else {
             guard activeWorkflowId == workflowId else { return }
             activeWorkflowId = nil
             dispatchWorkflowTextProcessingWhenInputSettles(workflowId: workflowId)
             return
         }
+        // Only the shortcut that started the recording ends it; a workflow can have several.
         guard isActive, activeWorkflowId == workflowId else { return }
+        if let hotkey, hotkey != activeWorkflowHotkey { return }
 
         switch activeSlotType {
         case .toggle:
