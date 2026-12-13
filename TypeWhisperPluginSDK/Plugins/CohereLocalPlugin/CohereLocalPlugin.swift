@@ -404,6 +404,22 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         }
     }
 
+    static let termsInUseKey = "vocabularyTermsInUse"
+
+    /// Whether loading `model` loads the vocabulary model too. Transcribe 2 and Nano load it
+    /// once their last transcription had terms. Otherwise the first dictation after a load,
+    /// such as after the host unloaded an unused model, waited about 0.15 seconds for it at the
+    /// end. Without terms the model is not held in memory for nothing.
+    static func loadsVocabularyModel(with model: CohereLocalModelDefinition, host: any HostServices) -> Bool {
+        model.family.returnsWordTimes && host.userDefault(forKey: termsInUseKey) as? Bool == true
+    }
+
+    /// Records whether a transcription by Transcribe 2 or Nano had terms, for the next load.
+    static func rememberTermsInUse(_ inUse: Bool, host: any HostServices) {
+        guard (host.userDefault(forKey: termsInUseKey) as? Bool ?? false) != inUse else { return }
+        host.setUserDefault(inUse, forKey: termsInUseKey)
+    }
+
     /// The host's hints or, for callers that send only a prompt, the terms of its comma list,
     /// as for Parakeet.
     static func vocabularyTerms(
@@ -484,7 +500,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         // model again.
         let vocabularyGeneration = vocabularyModel.generation
         let loaded = state.withLock { state in
-            (runtime: state.runtime, model: Self.model(for: state.loadedModelId))
+            (runtime: state.runtime, model: Self.model(for: state.loadedModelId), host: state.host)
         }
         guard let runtime = loaded.runtime, let loadedModel = loaded.model else {
             throw CohereLocalPluginError.modelNotLoaded
@@ -506,9 +522,13 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
 
         // The host sends terms to every engine that takes hints. 03-2026 ignores them, and
         // Transcribe 2 and Nano take them once the vocabulary model is downloaded, as Settings says.
-        let terms = loadedModel.family.returnsWordTimes && CohereVocabularyModel.isDownloaded
+        let takesTerms = loadedModel.family.returnsWordTimes && CohereVocabularyModel.isDownloaded
+        let terms = takesTerms
             ? Self.vocabularyTerms(prompt: prompt, dictionaryTermHints: dictionaryTermHints)
             : []
+        if takesTerms, let host = loaded.host {
+            Self.rememberTermsInUse(!terms.isEmpty, host: host)
+        }
 
         return try await PluginLocalInferenceGate.shared.withLock {
             try Task.checkCancellation()
@@ -707,6 +727,9 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             }
             guard didRegisterServer else { return }
 
+            // Read before the install, as in `transcribe`: an unload after it keeps the
+            // vocabulary model unloaded.
+            let vocabularyGeneration = vocabularyModel.generation
             let runtime = try await PluginLocalInferenceGate.shared.withLock {
                 try Task.checkCancellation()
                 let isCurrent = state.withLock {
@@ -739,6 +762,12 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             context.host.setUserDefault(context.model.id, forKey: "selectedModel")
             context.host.setUserDefault(context.model.id, forKey: "loadedModel")
             context.host.notifyCapabilitiesChanged()
+            if Self.loadsVocabularyModel(with: context.model, host: context.host) {
+                let vocabularyModel = vocabularyModel
+                Task {
+                    try? await vocabularyModel.prepare(generation: vocabularyGeneration)
+                }
+            }
         } catch is CancellationError {
             pendingServer?.stop()
             finishModelLoad(

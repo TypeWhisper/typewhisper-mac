@@ -842,6 +842,21 @@ final class CohereLocalPluginTests: XCTestCase {
         )
     }
 
+    func testModelLoadTakesTheVocabularyModelAlongOnceTranscriptionsHadTerms() throws {
+        let host = try PluginTestHostServices(shouldRestoreLoadedModelsPassively: false)
+        let nano = CohereLocalPlugin.transcribe2NanoModel
+        XCTAssertFalse(CohereLocalPlugin.loadsVocabularyModel(with: nano, host: host))
+
+        CohereLocalPlugin.rememberTermsInUse(true, host: host)
+        XCTAssertTrue(CohereLocalPlugin.loadsVocabularyModel(with: nano, host: host))
+        XCTAssertTrue(CohereLocalPlugin.loadsVocabularyModel(with: CohereLocalPlugin.transcribe2Model, host: host))
+        // 03-2026 ignores terms.
+        XCTAssertFalse(CohereLocalPlugin.loadsVocabularyModel(with: CohereLocalPlugin.fastModel, host: host))
+
+        CohereLocalPlugin.rememberTermsInUse(false, host: host)
+        XCTAssertFalse(CohereLocalPlugin.loadsVocabularyModel(with: nano, host: host))
+    }
+
     func testTokenTimingsFollowCohereWordsOrRefuse() throws {
         let timings = try XCTUnwrap(CohereVocabularyRescoring.tokenTimings(
             text: "Ask Pratic – today.",
