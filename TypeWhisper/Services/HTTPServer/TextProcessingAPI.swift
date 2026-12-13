@@ -41,6 +41,7 @@ struct TextProcessingAPI: Sendable {
     let listModels: @MainActor @Sendable () -> [LLMModel]
     let processPrompt: @MainActor @Sendable (_ systemPrompt: String, _ text: String, _ providerID: String?, _ modelID: String?) async throws -> String
     let listWorkflows: @MainActor @Sendable () -> [WorkflowSummary]
+    let deleteWorkflow: @MainActor @Sendable (_ id: UUID) -> Bool
     let runWorkflow: @MainActor @Sendable (_ id: UUID, _ text: String, _ language: String?) async throws -> WorkflowResult
     /// Whether paired devices may use these routes. Local tools are not affected.
     let isRemoteWritingAllowed: @Sendable () -> Bool
@@ -53,6 +54,7 @@ struct TextProcessingAPI: Sendable {
         router.register("GET", "/v1/llm/models") { request in await handleModels(request) }
         router.register("POST", "/v1/llm/process") { request in await handleProcess(request) }
         router.register("GET", "/v1/workflows") { request in await handleWorkflows(request) }
+        router.register("DELETE", "/v1/workflows/{id}") { request in await handleDeleteWorkflow(request) }
         router.register("POST", "/v1/workflows/run") { request in await handleRunWorkflow(request) }
     }
 
@@ -115,6 +117,23 @@ struct TextProcessingAPI: Sendable {
         return .json(Response(workflows: workflows.map {
             Entry(id: $0.id.uuidString, name: $0.name, template: $0.template)
         }))
+    }
+
+    func handleDeleteWorkflow(_ request: HTTPRequest) async -> HTTPResponse {
+        if let rejection = permissionRejection(for: request) { return rejection }
+
+        let components = request.path.split(separator: "/", omittingEmptySubsequences: true)
+        guard components.count == 3,
+              components[0] == "v1",
+              components[1] == "workflows",
+              let workflowID = UUID(uuidString: String(components[2])) else {
+            return .error(status: 400, message: "Invalid workflow ID")
+        }
+
+        guard await deleteWorkflow(workflowID) else {
+            return .error(status: 404, message: "Workflow not found", code: "workflow_not_found")
+        }
+        return .json(["deleted": workflowID.uuidString])
     }
 
     func handleRunWorkflow(_ request: HTTPRequest) async -> HTTPResponse {
@@ -414,6 +433,11 @@ extension TextProcessingAPI {
                 workflowService.workflows
                     .filter { $0.isEnabled && $0.processesTextHeadlessly }
                     .map { WorkflowSummary(id: $0.id, name: $0.name, template: $0.template.rawValue) }
+            },
+            deleteWorkflow: { id in
+                guard let workflow = workflowService.workflow(id: id) else { return false }
+                workflowService.deleteWorkflow(workflow)
+                return true
             },
             runWorkflow: { id, text, language in
                 guard let workflow = workflowService.workflow(id: id) else { throw WorkflowRunError.notFound }

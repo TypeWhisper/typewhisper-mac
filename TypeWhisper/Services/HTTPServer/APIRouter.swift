@@ -48,7 +48,7 @@ final class APIRouter: Sendable {
         let registeredRoutes = routes.withLock { $0 }
 
         for route in registeredRoutes {
-            if route.method == request.method && route.path == request.path {
+            if route.method == request.method && Self.pathMatches(route.path, request.path) {
                 guard isAuthorized(request, requiresToken: route.requiresToken) else {
                     return .error(
                         status: 401,
@@ -81,13 +81,26 @@ final class APIRouter: Sendable {
 
     func routeTrusted(_ request: HTTPRequest) async -> HTTPResponse {
         let registeredRoutes = routes.withLock { $0 }
-        guard let route = registeredRoutes.first(where: { $0.method == request.method && $0.path == request.path }) else {
+        guard let route = registeredRoutes.first(where: {
+            $0.method == request.method && Self.pathMatches($0.path, request.path)
+        }) else {
             return .error(status: 404, message: "Not found: \(request.method) \(request.path)")
         }
         guard !route.requiresToken else {
             return .error(status: 403, message: "This operation requires the local API token")
         }
         return await route.handler(request)
+    }
+
+    /// Matches exact paths and single-segment `{parameter}` placeholders.
+    static func pathMatches(_ routePath: String, _ requestPath: String) -> Bool {
+        if routePath == requestPath { return true }
+        let routeParts = routePath.split(separator: "/")
+        let requestParts = requestPath.split(separator: "/")
+        guard routeParts.count == requestParts.count else { return false }
+        return zip(routeParts, requestParts).allSatisfy { routePart, requestPart in
+            (routePart.hasPrefix("{") && routePart.hasSuffix("}")) || routePart == requestPart
+        }
     }
 
     private func isAuthorized(_ request: HTTPRequest, requiresToken: Bool) -> Bool {
