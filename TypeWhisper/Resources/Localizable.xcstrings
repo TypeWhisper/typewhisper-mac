@@ -55676,6 +55676,34 @@
         }
       }
     },
+    "Recording Mode" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим записи"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo de grabación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音モード"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音模式"
+          }
+        }
+      }
+    },
     "Recording shortcut - press a key or Escape to cancel" : {
       "localizations" : {
         "ru" : {

@@ -197,7 +197,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             case meetingCountdown(UUID)
             case slot(HotkeySlotType)
             case profile(UUID)
-            case workflow(UUID, WorkflowHotkeyBehavior)
+            case workflow(UUID, WorkflowHotkeyBehavior, WorkflowHotkeyRecordingMode)
         }
 
         let id: UInt32
@@ -219,8 +219,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     @Published private(set) var currentMode: HotkeyMode?
 
     /// Whether the active dictation is or can still become a toggle dictation: a toggle
-    /// shortcut, or a hybrid shortcut (profile and workflow shortcuts behave like one) that a
-    /// short press turns into a toggle after it started as push-to-talk.
+    /// shortcut, or a hybrid shortcut (profile shortcuts behave like one) that a short press
+    /// turns into a toggle after it started as push-to-talk. Workflow shortcuts count by
+    /// their recording mode.
     var activeDictationCanBecomeToggle: Bool {
         isActive && activeSlotType != .pushToTalk
     }
@@ -397,6 +398,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         let workflowId: UUID
         var hotkey: UnifiedHotkey
         var behavior: WorkflowHotkeyBehavior
+        var recordingMode: WorkflowHotkeyRecordingMode
         var fnWasDown = false
         var fnComboKeyPressed = false
         var modifierWasDown = false
@@ -1141,11 +1143,24 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         setupMonitor()
     }
 
+    /// Registers shortcuts with the Hybrid recording mode.
+    @_disfavoredOverload
     func registerWorkflowHotkeys(_ entries: [(id: UUID, hotkey: UnifiedHotkey, behavior: WorkflowHotkeyBehavior)]) {
+        registerWorkflowHotkeys(entries.map { (id: $0.id, hotkey: $0.hotkey, behavior: $0.behavior, recordingMode: .hybrid) })
+    }
+
+    func registerWorkflowHotkeys(
+        _ entries: [(id: UUID, hotkey: UnifiedHotkey, behavior: WorkflowHotkeyBehavior, recordingMode: WorkflowHotkeyRecordingMode)]
+    ) {
         workflowSlots.removeAll()
         for entry in entries {
             workflowSlots[entry.id, default: []].append(
-                WorkflowHotkeyState(workflowId: entry.id, hotkey: entry.hotkey, behavior: entry.behavior)
+                WorkflowHotkeyState(
+                    workflowId: entry.id,
+                    hotkey: entry.hotkey,
+                    behavior: entry.behavior,
+                    recordingMode: entry.recordingMode
+                )
             )
         }
         loadModuleActionHotkeys()
@@ -1529,7 +1544,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             for state in states {
                 registerCarbonHotkeyIfSupported(
                     id: nextId,
-                    target: .workflow(state.workflowId, state.behavior),
+                    target: .workflow(state.workflowId, state.behavior, state.recordingMode),
                     hotkey: state.hotkey
                 )
                 nextId &+= 1
@@ -1674,12 +1689,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 phase: phase
             )
 
-        case let .workflow(workflowId, behavior):
+        case let .workflow(workflowId, behavior, recordingMode):
             guard !(dictationHotkeysPaused && behavior == .startDictation) else { return }
             dispatchCarbonWorkflowMatch(
                 workflowId: workflowId,
                 hotkey: registration.hotkey,
                 behavior: behavior,
+                recordingMode: recordingMode,
                 phase: phase
             )
         }
@@ -1736,6 +1752,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         workflowId: UUID,
         hotkey: UnifiedHotkey,
         behavior: WorkflowHotkeyBehavior,
+        recordingMode: WorkflowHotkeyRecordingMode,
         phase: HotkeyDispatchPhase
     ) {
         if behavior == .processSelectedText,
@@ -1759,7 +1776,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             if behavior == .processSelectedText, hotkey.kind == .keyWithModifiers {
                 setWorkflowKeyWasDown(workflowId: workflowId, hotkey: hotkey, keyWasDown: true)
             }
-            handleWorkflowKeyDown(workflowId: workflowId, hotkey: hotkey, behavior: behavior)
+            handleWorkflowKeyDown(
+                workflowId: workflowId,
+                hotkey: hotkey,
+                behavior: behavior,
+                recordingMode: recordingMode
+            )
         case .up:
             handleWorkflowKeyUp(workflowId: workflowId, behavior: behavior)
         }
@@ -2399,11 +2421,15 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     lastTapUpTime: wState.lastTapUpTime,
                     tapCount: wState.tapCount
                 )
+                // Like the global Toggle slot, a toggle Fn shortcut fires on release so Fn
+                // combinations with other keys don't start a dictation.
+                let fnTriggerMode: FnTriggerMode = wState.behavior == .startDictation
+                    && wState.recordingMode == .toggle ? .releaseOnly : .pressThenRelease
                 let (keyDown, keyUp, isMatch) = processKeyEvent(
                     event,
                     hotkey: wState.hotkey,
                     state: &state,
-                    fnTriggerMode: .pressThenRelease
+                    fnTriggerMode: fnTriggerMode
                 )
                 wState.fnWasDown = state.fnWasDown
                 wState.fnComboKeyPressed = state.fnComboKeyPressed
@@ -2419,6 +2445,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     workflowId: workflowId,
                     hotkey: wState.hotkey,
                     behavior: wState.behavior,
+                    recordingMode: wState.recordingMode,
                     event: event,
                     keyDown: keyDown,
                     keyUp: keyUp,
@@ -2642,6 +2669,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         workflowId: UUID,
         hotkey: UnifiedHotkey,
         behavior: WorkflowHotkeyBehavior,
+        recordingMode: WorkflowHotkeyRecordingMode,
         event: NSEvent,
         keyDown: Bool,
         keyUp: Bool,
@@ -2661,7 +2689,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 logFallbackMatchIfNeeded(hotkey: hotkey, source: source)
             }
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleWorkflowKeyDown(workflowId: workflowId, hotkey: hotkey, behavior: behavior)
+                self?.handleWorkflowKeyDown(
+                    workflowId: workflowId,
+                    hotkey: hotkey,
+                    behavior: behavior,
+                    recordingMode: recordingMode
+                )
             }
         } else if keyUp, !isTextProcessingModifierRelease, shouldDispatch(
             target: .workflow(workflowId),
@@ -2716,9 +2749,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
               isActive,
               activeSlotType == .pushToTalk,
               activeProfileId == nil,
-              activeWorkflowId == nil,
               event.type == .keyDown,
-              let hotkey = activeGlobalHotkey,
+              let hotkey = activeWorkflowId == nil ? activeGlobalHotkey : activeWorkflowHotkey,
               isExtraKeyDuringActivePushToTalk(event, hotkey: hotkey) else {
             return
         }
@@ -2777,9 +2809,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         guard isActive, currentMode == .pushToTalk else { return }
         if let workflowId = activeWorkflowId {
             guard let hotkey = activeWorkflowHotkey, !isHotkeyPhysicallyHeld(hotkey) else { return }
-            // A lost release has no timestamp. Before the hybrid threshold, retain
-            // toggle behavior; after it, stop conservatively rather than risk a
-            // runaway recording based on an unknowable physical release time.
+            // A lost release has no timestamp. For a hybrid shortcut before the
+            // threshold, retain toggle behavior; after it, stop conservatively rather
+            // than risk a runaway recording based on an unknowable physical release time.
             handleWorkflowKeyUp(workflowId: workflowId, behavior: .startDictation)
             return
         }
@@ -2991,11 +3023,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         workflowId: UUID,
         hotkey: UnifiedHotkey,
         behavior: WorkflowHotkeyBehavior,
+        recordingMode: WorkflowHotkeyRecordingMode = .hybrid,
         isPressed: Bool
     ) {
         let registration = CarbonHotkeyRegistration(
             id: 1,
-            target: .workflow(workflowId, behavior),
+            target: .workflow(workflowId, behavior, recordingMode),
             hotkey: hotkey,
             ref: nil
         )
@@ -3512,20 +3545,16 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Key Down / Up (Workflow Slots)
 
-    private func handleWorkflowKeyDown(workflowId: UUID, hotkey: UnifiedHotkey, behavior: WorkflowHotkeyBehavior) {
+    private func handleWorkflowKeyDown(
+        workflowId: UUID,
+        hotkey: UnifiedHotkey,
+        behavior: WorkflowHotkeyBehavior,
+        recordingMode: WorkflowHotkeyRecordingMode = .hybrid
+    ) {
         onHotkeyAction?()
         guard behavior == .startDictation else {
             guard !isActive else {
-                isActive = false
-                activeSlotType = nil
-                activeGlobalHotkey = nil
-                activeProfileId = nil
-                activeWorkflowId = nil
-                currentMode = nil
-                keyDownTime = nil
-                pushToTalkInterruptionSignaled = false
-                activeDelayedHybridModifierHold = false
-                onDictationStop?()
+                stopActiveDictation()
                 return
             }
             activeWorkflowId = workflowId
@@ -3533,28 +3562,21 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
 
         if isActive {
-            isActive = false
-            activeSlotType = nil
-            activeGlobalHotkey = nil
-            activeProfileId = nil
-            activeWorkflowId = nil
-            currentMode = nil
-            keyDownTime = nil
-            pushToTalkInterruptionSignaled = false
-            activeDelayedHybridModifierHold = false
-            onDictationStop?()
+            // Any hotkey stops active recording
+            stopActiveDictation()
         } else {
             let requestTimestamp = Self.requestTimestamp()
             activeProfileId = nil
             activeWorkflowId = workflowId
             activeWorkflowHotkey = hotkey
-            activeSlotType = nil
+            // The workflow's mode decides what the release does, as for the global slot.
+            activeSlotType = recordingMode.slotType
             activeGlobalHotkey = nil
             keyDownTime = Date()
             isActive = true
             pushToTalkInterruptionSignaled = false
             activeDelayedHybridModifierHold = false
-            currentMode = .pushToTalk
+            currentMode = recordingMode == .toggle ? .toggle : .pushToTalk
             onWorkflowDictationStart?(workflowId, requestTimestamp)
         }
     }
@@ -3568,21 +3590,33 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         guard isActive, activeWorkflowId == workflowId else { return }
 
-        guard let downTime = keyDownTime else { return }
-        if Date().timeIntervalSince(downTime) < Self.toggleThreshold {
-            currentMode = .toggle
-        } else {
-            isActive = false
-            activeSlotType = nil
-            activeGlobalHotkey = nil
-            activeProfileId = nil
-            activeWorkflowId = nil
-            currentMode = nil
-            keyDownTime = nil
-            pushToTalkInterruptionSignaled = false
-            activeDelayedHybridModifierHold = false
-            onDictationStop?()
+        switch activeSlotType {
+        case .toggle:
+            break
+        case .pushToTalk:
+            stopActiveDictation()
+        default:
+            // Hybrid: a short press keeps recording as a toggle, a long press is push-to-talk.
+            guard let downTime = keyDownTime else { return }
+            if Date().timeIntervalSince(downTime) < Self.toggleThreshold {
+                currentMode = .toggle
+            } else {
+                stopActiveDictation()
+            }
         }
+    }
+
+    private func stopActiveDictation() {
+        isActive = false
+        activeSlotType = nil
+        activeGlobalHotkey = nil
+        activeProfileId = nil
+        activeWorkflowId = nil
+        currentMode = nil
+        keyDownTime = nil
+        pushToTalkInterruptionSignaled = false
+        activeDelayedHybridModifierHold = false
+        onDictationStop?()
     }
 
     private func dispatchWorkflowTextProcessingWhenInputSettles(

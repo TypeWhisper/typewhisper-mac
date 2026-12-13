@@ -25600,6 +25600,123 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testWorkflowPushToTalkHotkeyStopsWhenReleased() throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+
+        let workflowId = UUID()
+        service.registerWorkflowHotkeys([
+            (id: workflowId, hotkey: spaceHotkey(), behavior: .startDictation, recordingMode: .pushToTalk),
+        ])
+
+        var startedWorkflowId: UUID?
+        var stopCount = 0
+        service.onWorkflowDictationStart = { workflowId, _ in startedWorkflowId = workflowId }
+        service.onDictationStop = { stopCount += 1 }
+
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: true), source: .monitor))
+        XCTAssertEqual(startedWorkflowId, workflowId)
+        XCTAssertEqual(service.currentMode, .pushToTalk)
+        XCTAssertFalse(service.activeDictationCanBecomeToggle)
+
+        // A release right away, well before the hybrid threshold, still stops.
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: false), source: .monitor))
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertNil(service.currentMode)
+        XCTAssertNil(service.activeWorkflowId)
+    }
+
+    @MainActor
+    func testWorkflowToggleHotkeyKeepsRecordingAfterReleaseUntilPressedAgain() async throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+
+        let workflowId = UUID()
+        service.registerWorkflowHotkeys([
+            (id: workflowId, hotkey: spaceHotkey(), behavior: .startDictation, recordingMode: .toggle),
+        ])
+
+        var startCount = 0
+        var stopCount = 0
+        service.onWorkflowDictationStart = { _, _ in startCount += 1 }
+        service.onDictationStop = { stopCount += 1 }
+
+        let keyDown = try makeKeyboardEvent(keyCode: 0x31, keyDown: true)
+        let keyUp = try makeKeyboardEvent(keyCode: 0x31, keyDown: false)
+
+        XCTAssertTrue(service.processEventForTesting(keyDown, source: .monitor))
+        XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(service.currentMode, .toggle)
+        XCTAssertTrue(service.processEventForTesting(keyUp, source: .monitor))
+        XCTAssertEqual(stopCount, 0)
+        XCTAssertEqual(service.currentMode, .toggle)
+        XCTAssertEqual(service.activeWorkflowId, workflowId)
+
+        // Past the duplicate-delivery window, the second press stops.
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: true), source: .monitor))
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertNil(service.currentMode)
+        XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: false), source: .monitor))
+        XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(stopCount, 1)
+    }
+
+    @MainActor
+    func testCarbonWorkflowPushToTalkHotkeyStopsWhenReleased() {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+
+        let workflowId = UUID()
+        let hotkey = commandOptionAHotkey()
+        var stopCount = 0
+        service.onDictationStop = { stopCount += 1 }
+
+        service.processCarbonWorkflowHotkeyForTesting(
+            workflowId: workflowId,
+            hotkey: hotkey,
+            behavior: .startDictation,
+            recordingMode: .pushToTalk,
+            isPressed: true
+        )
+        XCTAssertEqual(service.currentMode, .pushToTalk)
+        XCTAssertEqual(service.activeWorkflowId, workflowId)
+
+        service.processCarbonWorkflowHotkeyForTesting(
+            workflowId: workflowId,
+            hotkey: hotkey,
+            behavior: .startDictation,
+            recordingMode: .pushToTalk,
+            isPressed: false
+        )
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertNil(service.currentMode)
+        XCTAssertNil(service.activeWorkflowId)
+    }
+
+    @MainActor
+    func testWorkflowPushToTalkExtraKeySignalsDiscardLikeGlobalPushToTalk() throws {
+        for (mode, expectedInterruptions) in [(WorkflowHotkeyRecordingMode.pushToTalk, 1), (.hybrid, 0)] {
+            let service = HotkeyService()
+            service.suspendMonitoring()
+            service.discardPushToTalkRecordingOnExtraKeyPress = true
+            service.registerWorkflowHotkeys([
+                (id: UUID(), hotkey: spaceHotkey(), behavior: .startDictation, recordingMode: mode),
+            ])
+
+            var interruptionCount = 0
+            var stopCount = 0
+            service.onPushToTalkInterruption = { interruptionCount += 1 }
+            service.onDictationStop = { stopCount += 1 }
+
+            XCTAssertTrue(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: true), source: .monitor))
+            XCTAssertFalse(service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x25, keyDown: true), source: .monitor))
+            XCTAssertEqual(interruptionCount, expectedInterruptions, "\(mode)")
+            XCTAssertEqual(stopCount, 0, "\(mode)")
+        }
+    }
+
+    @MainActor
     func testPausedDictationHotkeysIgnoreWorkflowDictationHotkey() throws {
         try withCleanDictationHotkeysPausedDefault {
             let service = HotkeyService()

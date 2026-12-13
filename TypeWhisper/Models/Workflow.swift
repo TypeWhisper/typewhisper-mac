@@ -278,12 +278,48 @@ enum WorkflowHotkeyBehavior: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
+/// How a workflow's dictation shortcut records, with the same modes as the global
+/// dictation shortcuts. Workflow shortcuts always behaved like Hybrid, so it is the default.
+enum WorkflowHotkeyRecordingMode: String, CaseIterable, Codable, Hashable, Sendable {
+    case hybrid
+    case pushToTalk
+    case toggle
+
+    /// The global shortcut slot whose press and release handling this mode shares.
+    var slotType: HotkeySlotType {
+        switch self {
+        case .hybrid: .hybrid
+        case .pushToTalk: .pushToTalk
+        case .toggle: .toggle
+        }
+    }
+
+    /// The labels and descriptions of the global Hotkeys settings.
+    var editorLabel: String {
+        switch self {
+        case .hybrid: String(localized: "Hybrid")
+        case .pushToTalk: String(localized: "Push-to-Talk")
+        case .toggle: String(localized: "Toggle")
+        }
+    }
+
+    var editorDescription: String {
+        switch self {
+        case .hybrid: String(localized: "Short press to toggle, hold to push-to-talk.")
+        case .pushToTalk: String(localized: "Hold to record, release to stop.")
+        case .toggle: String(localized: "Press to start, press again to stop.")
+        }
+    }
+}
+
 struct WorkflowTrigger: Codable, Equatable, Sendable {
     let kind: WorkflowTriggerKind
     var appBundleIdentifiers: [String]
     var websitePatterns: [String]
     var hotkeys: [UnifiedHotkey]
     var hotkeyBehavior: WorkflowHotkeyBehavior
+    /// How a Start Dictation shortcut records. Text processing shortcuts ignore it.
+    var hotkeyRecordingMode: WorkflowHotkeyRecordingMode
     /// Apps and websites where an Always trigger does not run. Other kinds ignore them.
     var excludedAppBundleIdentifiers: [String]
     var excludedWebsitePatterns: [String]
@@ -294,6 +330,7 @@ struct WorkflowTrigger: Codable, Equatable, Sendable {
         websitePatterns: [String] = [],
         hotkeys: [UnifiedHotkey] = [],
         hotkeyBehavior: WorkflowHotkeyBehavior = .startDictation,
+        hotkeyRecordingMode: WorkflowHotkeyRecordingMode = .hybrid,
         excludedAppBundleIdentifiers: [String] = [],
         excludedWebsitePatterns: [String] = []
     ) {
@@ -302,6 +339,7 @@ struct WorkflowTrigger: Codable, Equatable, Sendable {
         self.websitePatterns = websitePatterns
         self.hotkeys = hotkeys
         self.hotkeyBehavior = hotkeyBehavior
+        self.hotkeyRecordingMode = hotkeyRecordingMode
         self.excludedAppBundleIdentifiers = excludedAppBundleIdentifiers
         self.excludedWebsitePatterns = excludedWebsitePatterns
     }
@@ -312,6 +350,7 @@ struct WorkflowTrigger: Codable, Equatable, Sendable {
         case websitePatterns
         case hotkeys
         case hotkeyBehavior
+        case hotkeyRecordingMode
         case excludedAppBundleIdentifiers
         case excludedWebsitePatterns
     }
@@ -323,12 +362,17 @@ struct WorkflowTrigger: Codable, Equatable, Sendable {
         self.websitePatterns = try container.decodeIfPresent([String].self, forKey: .websitePatterns) ?? []
         self.hotkeys = try container.decodeIfPresent([UnifiedHotkey].self, forKey: .hotkeys) ?? []
         self.hotkeyBehavior = try container.decodeIfPresent(WorkflowHotkeyBehavior.self, forKey: .hotkeyBehavior) ?? .startDictation
+        self.hotkeyRecordingMode = try container.decodeIfPresent(
+            WorkflowHotkeyRecordingMode.self,
+            forKey: .hotkeyRecordingMode
+        ) ?? .hybrid
         self.excludedAppBundleIdentifiers = try container.decodeIfPresent([String].self, forKey: .excludedAppBundleIdentifiers) ?? []
         self.excludedWebsitePatterns = try container.decodeIfPresent([String].self, forKey: .excludedWebsitePatterns) ?? []
     }
 
-    /// Writes the exclusion lists only when they have entries, so a trigger without
-    /// exclusions is stored and exported exactly as before they existed.
+    /// Writes the exclusion lists only when they have entries and the recording mode only
+    /// when it is not Hybrid, so such a trigger is stored and exported exactly as before
+    /// they existed.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(kind, forKey: .kind)
@@ -336,6 +380,9 @@ struct WorkflowTrigger: Codable, Equatable, Sendable {
         try container.encode(websitePatterns, forKey: .websitePatterns)
         try container.encode(hotkeys, forKey: .hotkeys)
         try container.encode(hotkeyBehavior, forKey: .hotkeyBehavior)
+        if hotkeyRecordingMode != .hybrid {
+            try container.encode(hotkeyRecordingMode, forKey: .hotkeyRecordingMode)
+        }
         if !excludedAppBundleIdentifiers.isEmpty {
             try container.encode(excludedAppBundleIdentifiers, forKey: .excludedAppBundleIdentifiers)
         }
@@ -362,16 +409,18 @@ struct WorkflowTrigger: Codable, Equatable, Sendable {
 
     static func hotkey(
         _ hotkey: UnifiedHotkey,
-        behavior: WorkflowHotkeyBehavior = .startDictation
+        behavior: WorkflowHotkeyBehavior = .startDictation,
+        recordingMode: WorkflowHotkeyRecordingMode = .hybrid
     ) -> WorkflowTrigger {
-        hotkeys([hotkey], behavior: behavior)
+        hotkeys([hotkey], behavior: behavior, recordingMode: recordingMode)
     }
 
     static func hotkeys(
         _ hotkeys: [UnifiedHotkey],
-        behavior: WorkflowHotkeyBehavior = .startDictation
+        behavior: WorkflowHotkeyBehavior = .startDictation,
+        recordingMode: WorkflowHotkeyRecordingMode = .hybrid
     ) -> WorkflowTrigger {
-        WorkflowTrigger(kind: .hotkey, hotkeys: hotkeys, hotkeyBehavior: behavior)
+        WorkflowTrigger(kind: .hotkey, hotkeys: hotkeys, hotkeyBehavior: behavior, hotkeyRecordingMode: recordingMode)
     }
 
     static func global(

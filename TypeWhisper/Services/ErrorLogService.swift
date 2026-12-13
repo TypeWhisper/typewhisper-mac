@@ -67,6 +67,7 @@ struct DiagnosticWorkflowInfo: Encodable, Equatable {
     let triggerExcludedAppBundleIdentifierCount: Int
     let triggerExcludedWebsitePatternCount: Int
     let hotkeyBehavior: String?
+    let hotkeyRecordingMode: String?
     let outputFormat: String?
     let outputAutoEnter: Bool
     let outputAutoEnterMode: String
@@ -749,6 +750,7 @@ final class ErrorLogService: ObservableObject {
                     triggerExcludedAppBundleIdentifierCount: trigger?.excludedAppBundleIdentifiers.count ?? 0,
                     triggerExcludedWebsitePatternCount: trigger?.excludedWebsitePatterns.count ?? 0,
                     hotkeyBehavior: trigger?.hotkeyBehavior.rawValue,
+                    hotkeyRecordingMode: trigger?.hotkeyRecordingMode.rawValue,
                     outputFormat: trimmedOrNil(output.format),
                     outputAutoEnter: output.autoEnter,
                     outputAutoEnterMode: output.autoEnterMode.rawValue,
