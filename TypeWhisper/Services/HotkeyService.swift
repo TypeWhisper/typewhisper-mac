@@ -303,6 +303,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     var workflowTextProcessingPostReleaseDelay: TimeInterval = 0.15
     var hybridModifierHoldActivationDelay: TimeInterval = 0.35
 
+    /// The clock behind the hybrid threshold; tests replace it to control elapsed time.
+    var now: () -> Date = Date.init
     private var keyDownTime: Date?
     private var isActive = false
     private var activeSlotType: HotkeySlotType?
@@ -1098,7 +1100,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// Resets keyDownTime to now, so hybrid toggle/PTT threshold counts from
     /// when recording actually started (not from key press). Call after slow device init.
     func resetKeyDownTime() {
-        keyDownTime = Date()
+        keyDownTime = now()
     }
 
     func cancelDictation() {
@@ -2537,7 +2539,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         activeGlobalHotkey = hotkey
         activeProfileId = nil
         activeWorkflowId = nil
-        keyDownTime = Date()
+        keyDownTime = now()
         isActive = true
         pushToTalkInterruptionSignaled = false
         activeDelayedHybridModifierHold = true
@@ -2923,11 +2925,6 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     func loadHotkeysForTesting() {
         loadHotkeys()
-    }
-
-    /// Moves the active press back in time, as if the key had been held that long.
-    func backdateKeyDownTimeForTesting(by interval: TimeInterval) {
-        keyDownTime = keyDownTime?.addingTimeInterval(-interval)
     }
 
     @discardableResult
@@ -3447,7 +3444,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             activeGlobalHotkey = hotkey
             activeProfileId = nil
             activeWorkflowId = nil
-            keyDownTime = Date()
+            keyDownTime = now()
             isActive = true
             pushToTalkInterruptionSignaled = false
             activeDelayedHybridModifierHold = false
@@ -3469,7 +3466,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         switch slotType {
         case .hybrid:
             guard let downTime = keyDownTime else { return }
-            if Date().timeIntervalSince(downTime) < Self.toggleThreshold {
+            if now().timeIntervalSince(downTime) < Self.toggleThreshold {
                 currentMode = .toggle
                 activeDelayedHybridModifierHold = false
             } else {
@@ -3538,7 +3535,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             activeWorkflowId = nil
             activeSlotType = nil
             activeGlobalHotkey = nil
-            keyDownTime = Date()
+            keyDownTime = now()
             isActive = true
             pushToTalkInterruptionSignaled = false
             activeDelayedHybridModifierHold = false
@@ -3552,7 +3549,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
         // Hybrid behavior: short press = toggle, long press = PTT
         guard let downTime = keyDownTime else { return }
-        if Date().timeIntervalSince(downTime) < Self.toggleThreshold {
+        if now().timeIntervalSince(downTime) < Self.toggleThreshold {
             currentMode = .toggle
         } else {
             isActive = false
@@ -3605,7 +3602,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         // The workflow's mode decides what the release does, as for the global slot.
         activeSlotType = recordingMode.slotType
         activeGlobalHotkey = nil
-        keyDownTime = Date()
+        keyDownTime = now()
         isActive = true
         pushToTalkInterruptionSignaled = false
         activeDelayedHybridModifierHold = false
@@ -3636,7 +3633,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         default:
             // Hybrid: a short press keeps recording as a toggle, a long press is push-to-talk.
             guard let downTime = keyDownTime else { return }
-            if Date().timeIntervalSince(downTime) < Self.toggleThreshold {
+            if now().timeIntervalSince(downTime) < Self.toggleThreshold {
                 currentMode = .toggle
             } else {
                 stopActiveDictation()
@@ -3661,7 +3658,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             return false
         }
         if activeSlotType != .pushToTalk {
-            guard let keyDownTime, Date().timeIntervalSince(keyDownTime) < Self.toggleThreshold else { return false }
+            guard let keyDownTime, now().timeIntervalSince(keyDownTime) < Self.toggleThreshold else { return false }
         }
 
         let flags = NSEvent.ModifierFlags(rawValue: hotkey.modifierFlags)

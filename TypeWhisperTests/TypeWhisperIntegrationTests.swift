@@ -9923,6 +9923,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         let hotkeyService = context.hotkeyService
         hotkeyService.suspendMonitoring()
+        // A stopped clock keeps the Space press within the hybrid threshold however slow the run is.
+        let pressTime = Date()
+        hotkeyService.now = { pressTime }
         hotkeyService.setHotkeyForTesting(fnHotkey(), for: .hybrid)
         let fnSpace = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
         let workflow = try XCTUnwrap(context.workflowService.addWorkflow(
@@ -9942,8 +9945,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(context.dictationViewModel.state, .recording)
         XCTAssertEqual(startCount, 1)
 
-        // Space follows right away; restart the hybrid threshold so a slow test run can't push it past one second.
-        hotkeyService.resetKeyDownTime()
         let spaceDown = try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn])
         XCTAssertTrue(hotkeyService.processEventForTesting(spaceDown, source: .monitor))
         await context.dictationViewModel.testingWaitForRecordingCleanup()
@@ -25781,6 +25782,8 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testWorkflowShortcutCompletingTheHeldGlobalShortcutHandsOverInsteadOfStopping() throws {
         let service = HotkeyService()
         service.suspendMonitoring()
+        let pressTime = Date()
+        service.now = { pressTime }
         service.setHotkeyForTesting(fnHotkey(), for: .hybrid)
         let workflowId = UUID()
         let fnSpace = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
@@ -25859,8 +25862,10 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         service.onWorkflowDictationStart = { _, _ in events.append("workflow") }
 
         // Past the hybrid threshold the held dictation is a push-to-talk dictation worth keeping.
+        var clock = Date()
+        service.now = { clock }
         XCTAssertTrue(service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor))
-        service.backdateKeyDownTimeForTesting(by: 1.5)
+        clock.addTimeInterval(1.5)
         XCTAssertTrue(service.processEventForTesting(
             try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn]),
             source: .monitor
