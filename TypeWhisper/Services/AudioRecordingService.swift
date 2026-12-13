@@ -508,9 +508,30 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         /// away by the quiet before it.
         static let quietFrameSampleCount = Int(AudioRecordingService.targetSampleRate) / 20
 
+        /// How far above the quietest buffer of the recording the unboosted input still counts
+        /// as speech while a microphone gain is on.
+        static let noiseFloorFactor: Float = 2
+
+        /// The floor the unboosted input is judged against while a microphone gain is on.
+        /// Judged after the gain, the speech floor meant `speechRMSFloor / gain` for the input,
+        /// and the boosted room noise crossed it: with +12 dB almost every tail ran its full
+        /// length. The floor now sits `noiseFloorFactor` above the room noise of the recording,
+        /// but never above the floor without a gain, so the tail never ends sooner than for the
+        /// same input without the gain, and never below the floor after the gain, so it never
+        /// ends later than before.
+        static func unboostedSpeechFloor(gain: Float, noiseFloorRMS: Float?) -> Float {
+            let floor = DictationSpeechActivity.speechRMSFloor
+            let floorAfterGain = floor / max(gain, 1)
+            guard let noiseFloorRMS else { return floorAfterGain }
+            return min(floor, max(floorAfterGain, noiseFloorFactor * noiseFloorRMS))
+        }
+
         /// True once every 50 ms frame in the last `quietDuration` of the recording stays below
-        /// the speech floor the live preview and the silence stop use.
-        func isSettled(trailingSamples: ArraySlice<Float>) -> Bool {
+        /// `speechFloor`, by default the floor the live preview and the silence stop use.
+        func isSettled(
+            trailingSamples: ArraySlice<Float>,
+            speechFloor: Float = DictationSpeechActivity.speechRMSFloor
+        ) -> Bool {
             guard trailingSamples.count >= quietSampleCount else { return false }
             let window = trailingSamples.suffix(quietSampleCount)
             var frameStart = window.startIndex
@@ -518,10 +539,47 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 let frameEnd = min(frameStart + Self.quietFrameSampleCount, window.endIndex)
                 let frame = window[frameStart..<frameEnd]
                 let rms = sqrt(frame.reduce(Float(0)) { $0 + $1 * $1 } / Float(frame.count))
-                if rms >= DictationSpeechActivity.speechRMSFloor { return false }
+                if rms >= speechFloor { return false }
                 frameStart = frameEnd
             }
             return true
+        }
+    }
+
+    /// The input of the recording before the microphone gain, kept while a gain is on so the
+    /// release tail can judge it against `ReleaseTail.unboostedSpeechFloor`.
+    struct UnboostedInput {
+        /// More than the quiet window of the release tail.
+        static let trailingCapacity = Int(AudioRecordingService.targetSampleRate) / 4
+        /// Buffers this quiet are digital silence, such as from an input that is still starting,
+        /// and say nothing about the room.
+        static let digitalSilenceRMS: Float = 0.00001
+
+        private(set) var trailingSamples: [Float] = []
+        /// The quietest buffer of the recording so far.
+        private(set) var noiseFloorRMS: Float?
+        /// The gain applied to the latest buffer.
+        private(set) var gain: Float = 1
+
+        mutating func append(_ samples: [Float], inputRMS: Float, gain: Float) {
+            trailingSamples.append(contentsOf: samples)
+            if trailingSamples.count > 2 * Self.trailingCapacity {
+                trailingSamples.removeFirst(trailingSamples.count - Self.trailingCapacity)
+            }
+            if inputRMS > Self.digitalSilenceRMS {
+                noiseFloorRMS = min(noiseFloorRMS ?? inputRMS, inputRMS)
+            }
+            self.gain = gain
+        }
+
+        /// The newest `count` samples and the floor to judge them against; nil when fewer were
+        /// kept, as without a gain.
+        func releaseTailInput(count: Int) -> (samples: ArraySlice<Float>, speechFloor: Float)? {
+            guard trailingSamples.count >= count else { return nil }
+            return (
+                trailingSamples.suffix(count),
+                ReleaseTail.unboostedSpeechFloor(gain: gain, noiseFloorRMS: noiseFloorRMS)
+            )
         }
     }
 
@@ -817,6 +875,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private var activeInputOnlyDeviceID: AudioDeviceID?
     private var prerollWatchdog: DispatchSourceTimer?
     private var sampleBuffer: [Float] = []
+    /// Guarded by `bufferLock`, like `sampleBuffer`.
+    private var unboostedInput = UnboostedInput()
     private var _peakRawAudioLevel: Float = 0
     private let bufferLock = NSLock()
     private let microphoneGainLock = OSAllocatedUnfairLock(initialState: MicrophoneGainSetting.off)
@@ -2049,9 +2109,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             var samples = prerollRing.drain()
             heldSampleCount = samples.count
             guard !samples.isEmpty else { return }
-            let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: microphoneGain)
+            let gain = microphoneGain
+            let unboostedSamples: [Float]? = gain.mode == .off ? nil : samples
+            let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: gain)
             bufferLock.withLock {
                 sampleBuffer.append(contentsOf: samples)
+                if let unboostedSamples {
+                    unboostedInput.append(unboostedSamples, inputRMS: boostResult.inputRMS, gain: boostResult.gain)
+                } else {
+                    unboostedInput = UnboostedInput()
+                }
                 if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
             }
             recoveryAudioStore.append(samples)
@@ -2451,6 +2518,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         if let startRecordingOverride {
             bufferLock.lock()
             sampleBuffer.removeAll()
+            unboostedInput = UnboostedInput()
             prerollHeadSampleCount = 0
             _peakRawAudioLevel = 0
             bufferLock.unlock()
@@ -3601,6 +3669,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
         bufferLock.lock()
         sampleBuffer.removeAll()
+        unboostedInput = UnboostedInput()
         prerollHeadSampleCount = 0
         _peakRawAudioLevel = 0
         recordingRequestUptimeNanoseconds = requestUptimeNanoseconds
@@ -3864,7 +3933,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             return
         }
 
-        let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: microphoneGain)
+        let gain = microphoneGain
+        // With a gain on, the release tail judges the input before it.
+        let unboostedSamples: [Float]? = gain.mode == .off ? nil : samples
+        let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: gain)
         let processedSamples = samples
         let rms = boostResult.outputRMS
         let normalizedLevel = AudioLevelMeter.normalizedLevel(rms: rms)
@@ -3894,6 +3966,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         bufferLock.lock()
         sampleBuffer.append(contentsOf: processedSamples)
+        if let unboostedSamples {
+            unboostedInput.append(unboostedSamples, inputRMS: boostResult.inputRMS, gain: boostResult.gain)
+        } else {
+            // The gain went off during the recording: judge the newest recorded samples again.
+            unboostedInput = UnboostedInput()
+        }
         if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
         if !hasLoggedFirstConvertedSample {
             hasLoggedFirstConvertedSample = true
@@ -4089,12 +4167,15 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             return
         }
         let outcome: ReleaseTailOutcome
+        var speechFloor = DictationSpeechActivity.speechRMSFloor
         while true {
             if Task.isCancelled {
                 outcome = .cancelled(duration: elapsed())
                 break
             }
-            if releaseTail.isSettled(trailingSamples: trailingRecordedSamples(count: releaseTail.quietSampleCount)) {
+            let input = releaseTailInput(count: releaseTail.quietSampleCount)
+            speechFloor = input.speechFloor
+            if releaseTail.isSettled(trailingSamples: input.samples, speechFloor: speechFloor) {
                 outcome = .settled(duration: elapsed())
                 break
             }
@@ -4107,14 +4188,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
         setLastStopReleaseTail(outcome)
         logger.info(
-            "Stop release tail: outcome=\(outcome.logDescription, privacy: .public), postRequestDuration=\(String(format: "%.3f", self.postRequestBufferDuration), privacy: .public)s"
+            "Stop release tail: outcome=\(outcome.logDescription, privacy: .public), postRequestDuration=\(String(format: "%.3f", self.postRequestBufferDuration), privacy: .public)s, speechFloor=\(String(format: "%.4f", speechFloor), privacy: .public)"
         )
     }
 
-    /// The newest `count` samples of the recording, for the release-tail quiet check.
-    private func trailingRecordedSamples(count: Int) -> ArraySlice<Float> {
+    /// The newest `count` samples for the release-tail quiet check and the floor to judge them
+    /// against: the input before the gain while a microphone gain is on, otherwise the recording.
+    private func releaseTailInput(count: Int) -> (samples: ArraySlice<Float>, speechFloor: Float) {
         bufferLock.withLock {
-            ArraySlice(sampleBuffer.suffix(count))
+            unboostedInput.releaseTailInput(count: count)
+                ?? (ArraySlice(sampleBuffer.suffix(count)), DictationSpeechActivity.speechRMSFloor)
         }
     }
 
@@ -4123,6 +4206,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         defer { bufferLock.unlock() }
         let samples = sampleBuffer
         sampleBuffer.removeAll()
+        unboostedInput = UnboostedInput()
         prerollHeadSampleCount = 0
         return samples
     }
