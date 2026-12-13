@@ -150,6 +150,10 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             rewriter.rewrite(segments: ["Hi", "Send it to annalisevandenberg@example.com", "Bye"]),
             ["Hi", "Send it to anneliese.vandenberg@example.com", "Bye"]
         )
+        XCTAssertEqual(
+            rewriter.rewrite("Mail (annalisevandenberg@example.com) or mailto:annalisevandenberg@example.com"),
+            "Mail (anneliese.vandenberg@example.com) or mailto:anneliese.vandenberg@example.com"
+        )
     }
 
     func testKeepsTextWhenNoStoredLocalPartSoundsAlike() {
@@ -164,6 +168,8 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             "Annalise Vandenberg at example dot com dot au",
             "Send it to annalisevandenberg@example.org",
             "Send it to annalisevandenberg@example.com dot au",
+            "Send it to bob dot annalisevandenberg@example.com",
+            "Send it to o'annalisevandenberg@example.com",
             "Send it to Anneliese.Vandenberg@Example.com",
             "bob dot annalise vandenberg at example dot com",
             "bob _annalise vandenberg at example dot com",
@@ -173,8 +179,12 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         ] {
             XCTAssertEqual(rewriter.rewrite(text), text, text)
         }
-        let continued = ["Send it to annalisevandenberg@example.com", "dot au"]
-        XCTAssertEqual(rewriter.rewrite(segments: continued), continued)
+        for segments in [
+            ["Send it to annalisevandenberg@example.com", "dot au"],
+            ["Send it to bob dot", "annalisevandenberg@example.com"],
+        ] {
+            XCTAssertEqual(rewriter.rewrite(segments: segments), segments)
+        }
     }
 
     func testKeepsTextWhenTwoStoredAddressesSoundAlike() {

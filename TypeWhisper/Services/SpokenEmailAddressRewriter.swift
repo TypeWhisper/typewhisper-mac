@@ -121,8 +121,10 @@ struct SpokenEmailAddressRewriter {
                   let matcher = soundAlikeMatchers.first(where: {
                       $0.domain == written[written.index(after: atIndex)...].lowercased()
                   }),
-                  // Only part of a longer domain (`example.com dot au`), also across segments.
+                  // Only part of a longer address (`example.com dot au`, `bob dot annalee@`,
+                  // `o'annalee@`), also across segments.
                   !Self.continuesDomain(in: context, at: NSMaxRange(match.range)),
+                  Self.startsLocalPart(before: match.range.location, in: nsContext),
                   let index = bounds.firstIndex(where: { NSLocationInRange(match.range.location, $0) })
             else { continue }
             let key = Self.soundKey(for: written[..<atIndex])
@@ -245,10 +247,26 @@ struct SpokenEmailAddressRewriter {
     /// A word with other punctuation (`address.`, `Anna,`, `Anna,Lee`) or with a separator in front
     /// (`_anna`, the tail of a longer local part) ends the search.
     private static func isLocalPartWord(_ word: String) -> Bool {
-        let body = word.drop(while: { "([{\"'“‘«".contains($0) })
+        let body = word.drop(while: openingMarks.contains)
         guard let first = body.first, let last = body.last,
               first.isLetter || first.isNumber, last.isLetter || last.isNumber else { return false }
         return body.allSatisfy { $0.isLetter || $0.isNumber || "._%+-'’".contains($0) }
+    }
+
+    private static let openingMarks: Set<Character> = ["(", "[", "{", "<", "\"", "'", "“", "‘", "«"]
+
+    /// Whether a written address at `location` holds the whole local part: nothing but opening
+    /// brackets or quotes, or a label ending in `:` (`mailto:`), is attached in front of it
+    /// (`o'annalee@…` is a different address), and the word before is no separator
+    /// (`bob dot annalee@…`, `bob_ annalee@…`).
+    private static func startsLocalPart(before location: Int, in text: NSString) -> Bool {
+        let before = text.substring(to: location)
+        let attached = before.reversed().prefix(while: { !$0.isWhitespace })
+        let label = attached.drop(while: openingMarks.contains)
+        guard label.isEmpty || label.first == ":" else { return false }
+        let rest = before.dropLast(attached.count).reversed().drop(while: \.isWhitespace)
+        let previous = String(rest.prefix(while: { !$0.isWhitespace }).reversed())
+        return previous.isEmpty || !continuesLocalPart(previous)
     }
 
     private static func continuesLocalPart(_ word: String) -> Bool {
