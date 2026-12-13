@@ -65,11 +65,9 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         let once = rewriter.rewrite("Anna at Example Labs dot com")
         XCTAssertEqual(rewriter.rewrite(once), once)
 
-        // A written address that only resembles the stored one may be a different recipient.
+        // A written address with another domain may be a different recipient.
         let separated = SpokenEmailAddressRewriter(addresses: ["anna.lee@example.com", "anna@example-labs.com"])
-        for text in ["Send to annalee@example.com", "Send to anna@examplelabs.com", "Send to anna_lee@example.com"] {
-            XCTAssertEqual(separated.rewrite(text), text)
-        }
+        XCTAssertEqual(separated.rewrite("Send to anna@examplelabs.com"), "Send to anna@examplelabs.com")
         // So is one that a word before it would complete to the stored address.
         let prefixed = SpokenEmailAddressRewriter(addresses: ["emailanna@example.com"])
         for text in ["Email anna@example.com", "Email anna@example.com and emailanna at example dot com"] {
@@ -142,6 +140,12 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
         // The local part has to lie in the segment of the domain.
         let split = ["Mail Annalise", "Vandenberg at example dot com"]
         XCTAssertEqual(rewriter.rewrite(segments: split), split)
+
+        // An address the engine wrote follows the same rule.
+        XCTAssertEqual(
+            rewriter.rewrite("Send it to annalisevandenberg@example.com and anna_lise.vanden-berg@example.com."),
+            "Send it to anneliese.vandenberg@example.com and anneliese.vandenberg@example.com."
+        )
     }
 
     func testKeepsTextWhenNoStoredLocalPartSoundsAlike() {
@@ -154,7 +158,8 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             "Anneliese at example dot com sent the slides.",
             "Annalise Vandenberg at example dot org",
             "Annalise Vandenberg at example dot com dot au",
-            "Send it to annalisevandenberg@example.com",
+            "Send it to annalisevandenberg@example.org",
+            "Send it to Anneliese.Vandenberg@Example.com",
             "bob dot annalise vandenberg at example dot com",
             "bob _annalise vandenberg at example dot com",
             "Annalise,Vandenberg at example dot com",
@@ -168,12 +173,15 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
     func testKeepsTextWhenTwoStoredAddressesSoundAlike() {
         let rewriter = SpokenEmailAddressRewriter(addresses: ["mario.ferretti@example.com", "maria.ferretti@example.com"])
 
-        XCTAssertEqual(rewriter.rewrite("Marie Feretti at example dot com"), "Marie Feretti at example dot com")
+        for text in ["Marie Feretti at example dot com", "marie.feretti@example.com"] {
+            XCTAssertEqual(rewriter.rewrite(text), text)
+        }
         XCTAssertEqual(rewriter.rewrite("Maria Ferretti at example dot com"), "maria.ferretti@example.com")
 
         // A stored address too short to go by sound still counts as a second match.
         let short = SpokenEmailAddressRewriter(addresses: ["steeve@example.com", "steve@example.com"])
         XCTAssertEqual(short.rewrite("Stieve at example dot com"), "Stieve at example dot com")
+        XCTAssertEqual(short.rewrite("Send it to stieve@example.com"), "Send it to stieve@example.com")
     }
 
     func testIgnoresTermsThatAreNotAddresses() {

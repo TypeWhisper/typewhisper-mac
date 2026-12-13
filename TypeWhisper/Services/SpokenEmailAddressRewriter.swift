@@ -18,10 +18,12 @@ import Foundation
 /// to give the same `soundKey(for:)` as the stored local part. If another stored address of that
 /// domain sounds alike, however short, the text stays as it is.
 ///
-/// Text the engine already wrote as an address stays as it is, even when it differs from the
-/// stored address (`annalee@example.com` with `anna.lee@example.com` stored) or a word before
-/// it would complete one (`Email anna@example.com` with `emailanna@example.com` stored): it
-/// may be a different recipient.
+/// An address the engine already wrote becomes the stored address by the same rule: same domain,
+/// a local part that sounds the same, and no other stored address of that domain that does
+/// (`annalisevandenberg@example.com` becomes `anneliese.vandenberg@example.com`). Any other
+/// written address stays as it is, even when a word before it would complete a stored one
+/// (`Email anna@example.com` with `emailanna@example.com` stored): it may be a different
+/// recipient.
 struct SpokenEmailAddressRewriter {
     private struct Matcher {
         let address: String
@@ -32,6 +34,7 @@ struct SpokenEmailAddressRewriter {
     /// like a stored one. `expression` finds the spoken `at` and domain. An address whose local
     /// part is too short to go by sound is not written, but it still makes a match ambiguous.
     private struct SoundAlikeMatcher {
+        let domain: String
         let addresses: [(address: String, key: String, isEligible: Bool)]
         let expression: NSRegularExpression
     }
@@ -61,7 +64,7 @@ struct SpokenEmailAddressRewriter {
         self.soundAlikeMatchers = soundAlikes.keys.sorted().compactMap { domain in
             guard let addresses = soundAlikes[domain], addresses.contains(where: \.isEligible),
                   let expression = Self.domainExpression(for: Substring(domain)) else { return nil }
-            return SoundAlikeMatcher(addresses: addresses, expression: expression)
+            return SoundAlikeMatcher(domain: domain, addresses: addresses, expression: expression)
         }
     }
 
@@ -96,6 +99,31 @@ struct SpokenEmailAddressRewriter {
         }
         for matcher in soundAlikeMatchers {
             rewriteSoundAlikes(of: matcher, in: &result)
+        }
+        if !soundAlikeMatchers.isEmpty {
+            result = result.map(rewriteWrittenSoundAlikes)
+        }
+        return result
+    }
+
+    /// Replaces an address the engine wrote with the stored address of the same domain whose local
+    /// part sounds the same, if no other stored address of that domain does.
+    private func rewriteWrittenSoundAlikes(in text: String) -> String {
+        guard text.contains("@"), let writtenAddressExpression = Self.writtenAddressExpression else { return text }
+        var result = text
+        // Matches in reverse order, so replacing one keeps the ranges of the earlier ones valid.
+        for match in writtenAddressExpression.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            let written = String(result[range])
+            guard let atIndex = written.firstIndex(of: "@"),
+                  !matchers.contains(where: { $0.address.caseInsensitiveCompare(written) == .orderedSame }),
+                  let matcher = soundAlikeMatchers.first(where: {
+                      $0.domain == written[written.index(after: atIndex)...].lowercased()
+                  }) else { continue }
+            let key = Self.soundKey(for: written[..<atIndex])
+            let alike = matcher.addresses.filter { $0.key == key }
+            guard alike.count == 1, alike[0].isEligible else { continue }
+            result.replaceSubrange(range, with: alike[0].address)
         }
         return result
     }
