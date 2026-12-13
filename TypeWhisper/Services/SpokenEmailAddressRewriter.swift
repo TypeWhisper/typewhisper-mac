@@ -15,8 +15,8 @@ import Foundation
 /// names by ear: with `anneliese.vandenberg@example.com` stored, `Annalise Vandenberg at example
 /// dot com` becomes the stored address. The domain still has to be spoken in full, the local
 /// part of the stored address needs at least six letters or digits, and the dictated words have
-/// to give the same `soundKey(for:)` as the stored local part. If two stored addresses of that
-/// domain sound alike, the text stays as it is.
+/// to give the same `soundKey(for:)` as the stored local part. If another stored address of that
+/// domain sounds alike, however short, the text stays as it is.
 ///
 /// Text the engine already wrote as an address stays as it is, even when it differs from the
 /// stored address (`annalee@example.com` with `anna.lee@example.com` stored) or a word before
@@ -29,9 +29,10 @@ struct SpokenEmailAddressRewriter {
     }
 
     /// The stored addresses of one domain, for dictated addresses whose local part only sounds
-    /// like a stored one. `expression` finds the spoken `at` and domain.
+    /// like a stored one. `expression` finds the spoken `at` and domain. An address whose local
+    /// part is too short to go by sound is not written, but it still makes a match ambiguous.
     private struct SoundAlikeMatcher {
-        let addresses: [(address: String, key: String)]
+        let addresses: [(address: String, key: String, isEligible: Bool)]
         let expression: NSRegularExpression
     }
 
@@ -41,7 +42,7 @@ struct SpokenEmailAddressRewriter {
     init(addresses: some Sequence<String>) {
         var seen = Set<String>()
         var matchers: [Matcher] = []
-        var soundAlikes: [String: [(address: String, key: String)]] = [:]
+        var soundAlikes: [String: [(address: String, key: String, isEligible: Bool)]] = [:]
         for candidate in addresses {
             let address = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
             guard Self.isEmailAddress(address),
@@ -51,15 +52,14 @@ struct SpokenEmailAddressRewriter {
             matchers.append(Matcher(address: address, expression: expression))
 
             let localPart = address[..<atIndex]
-            if Self.foldedLettersAndDigits(of: localPart).count >= Self.minimumSoundAlikeLength {
-                let domain = address[address.index(after: atIndex)...].lowercased()
-                soundAlikes[domain, default: []].append((address, Self.soundKey(for: localPart)))
-            }
+            let domain = address[address.index(after: atIndex)...].lowercased()
+            let isEligible = Self.foldedLettersAndDigits(of: localPart).count >= Self.minimumSoundAlikeLength
+            soundAlikes[domain, default: []].append((address, Self.soundKey(for: localPart), isEligible))
         }
         // The longer address first, so `anna.lee@example.com` is not cut to `lee@example.com`.
         self.matchers = matchers.sorted { $0.address.count > $1.address.count }
         self.soundAlikeMatchers = soundAlikes.keys.sorted().compactMap { domain in
-            guard let addresses = soundAlikes[domain],
+            guard let addresses = soundAlikes[domain], addresses.contains(where: \.isEligible),
                   let expression = Self.domainExpression(for: Substring(domain)) else { return nil }
             return SoundAlikeMatcher(addresses: addresses, expression: expression)
         }
@@ -160,8 +160,7 @@ struct SpokenEmailAddressRewriter {
             guard last - index < Self.maximumLocalPartWords, words[index].location >= floor else { break }
             let word = context.substring(with: words[index])
             let isSeparator = Self.isSeparatorWord(word)
-            // A word that ends a sentence or clause (`address.`, `Anna,`) is no part of the address.
-            guard isSeparator || word.unicodeScalars.last.map(CharacterSet.alphanumerics.contains) == true else { break }
+            guard isSeparator || Self.isLocalPartWord(word) else { break }
             spoken.insert(word, at: 0)
             guard !isSeparator else { continue }
             // Not the tail of a longer spoken or written local part (`bob dot anna`, `bob_ anna`).
@@ -173,7 +172,8 @@ struct SpokenEmailAddressRewriter {
                 starts[entry.address] = words[index].location + leading
             }
         }
-        guard starts.count == 1, let match = starts.first else { return nil }
+        guard starts.count == 1, let match = starts.first,
+              matcher.addresses.contains(where: { $0.address == match.key && $0.isEligible }) else { return nil }
         return (match.value, match.key)
     }
 
@@ -204,6 +204,17 @@ struct SpokenEmailAddressRewriter {
     /// A spoken separator (`dot`) or one written on its own (`.`, `_`).
     private static func isSeparatorWord(_ word: String) -> Bool {
         spokenSeparators.contains(word.lowercased()) || word.allSatisfy { "._%+-".contains($0) }
+    }
+
+    /// A word that can be part of a spoken local part: letters and digits, with `.`, `_`, `%`,
+    /// `+`, `-` or an apostrophe between them, and at most an opening bracket or quote before it.
+    /// A word with other punctuation (`address.`, `Anna,`, `Anna,Lee`) or with a separator in front
+    /// (`_anna`, the tail of a longer local part) ends the search.
+    private static func isLocalPartWord(_ word: String) -> Bool {
+        let body = word.drop(while: { "([{\"'“‘«".contains($0) })
+        guard let first = body.first, let last = body.last,
+              first.isLetter || first.isNumber, last.isLetter || last.isNumber else { return false }
+        return body.allSatisfy { $0.isLetter || $0.isNumber || "._%+-'’".contains($0) }
     }
 
     private static func continuesLocalPart(_ word: String) -> Bool {

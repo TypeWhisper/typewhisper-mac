@@ -156,6 +156,8 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             "Annalise Vandenberg at example dot com dot au",
             "Send it to annalisevandenberg@example.com",
             "bob dot annalise vandenberg at example dot com",
+            "bob _annalise vandenberg at example dot com",
+            "Annalise,Vandenberg at example dot com",
             // Too short to go by sound.
             "Anne at example dot com",
         ] {
@@ -168,6 +170,10 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
 
         XCTAssertEqual(rewriter.rewrite("Marie Feretti at example dot com"), "Marie Feretti at example dot com")
         XCTAssertEqual(rewriter.rewrite("Maria Ferretti at example dot com"), "maria.ferretti@example.com")
+
+        // A stored address too short to go by sound still counts as a second match.
+        let short = SpokenEmailAddressRewriter(addresses: ["steeve@example.com", "steve@example.com"])
+        XCTAssertEqual(short.rewrite("Stieve at example dot com"), "Stieve at example dot com")
     }
 
     func testIgnoresTermsThatAreNotAddresses() {
