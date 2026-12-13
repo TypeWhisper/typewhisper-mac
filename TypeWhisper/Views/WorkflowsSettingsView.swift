@@ -2998,6 +2998,30 @@ private struct WorkflowEditorPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if draft.hotkeyBehavior == .startDictation {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(localizedAppText("Recording Mode", de: "Aufnahmemodus"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    Picker(
+                        localizedAppText("Recording Mode", de: "Aufnahmemodus"),
+                        selection: $draft.hotkeyRecordingMode
+                    ) {
+                        ForEach(WorkflowHotkeyRecordingMode.allCases, id: \.self) { mode in
+                            Text(mode.editorLabel).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+
+                    Text(draft.hotkeyRecordingMode.editorDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             if draft.hotkeys.isEmpty {
                 Text(localizedAppText("No shortcuts recorded yet.", de: "Noch keine Shortcuts aufgenommen."))
                     .font(.subheadline)
@@ -3873,6 +3897,7 @@ struct WorkflowDraft {
     var websitePatterns: [String]
     var hotkeys: [UnifiedHotkey]
     var hotkeyBehavior: WorkflowHotkeyBehavior
+    var hotkeyRecordingMode: WorkflowHotkeyRecordingMode
     /// Exclusions of the Always trigger. Like the automatic trigger components, a list
     /// is only saved while its checkbox is on.
     var isAppExclusionEnabled: Bool
@@ -3915,6 +3940,7 @@ struct WorkflowDraft {
         self.websitePatterns = []
         self.hotkeys = []
         self.hotkeyBehavior = .startDictation
+        self.hotkeyRecordingMode = .hybrid
         self.isAppExclusionEnabled = false
         self.isWebsiteExclusionEnabled = false
         self.excludedAppBundleIdentifiers = []
@@ -3974,6 +4000,7 @@ struct WorkflowDraft {
         self.segmentedPostProcessingEnabled = behavior.segmentedPostProcessingEnabled
         self.screenContextEnabled = behavior.screenContextEnabled
         self.hotkeyBehavior = .startDictation
+        self.hotkeyRecordingMode = .hybrid
         self.preservedBehaviorSettings = behavior.settings
         self.providerId = behavior.providerId
         self.cloudModel = behavior.cloudModel
@@ -3987,6 +4014,7 @@ struct WorkflowDraft {
             self.websitePatterns = trigger.websitePatterns
             self.hotkeys = trigger.hotkeys
             self.hotkeyBehavior = trigger.hotkeyBehavior
+            self.hotkeyRecordingMode = trigger.hotkeyRecordingMode
             self.excludedAppBundleIdentifiers = trigger.excludedAppBundleIdentifiers
             self.excludedWebsitePatterns = trigger.excludedWebsitePatterns
             // Only Always uses exclusions, so other kinds open with them off and drop them on save.
@@ -4326,7 +4354,8 @@ struct WorkflowDraft {
                 appBundleIdentifiers: resolvedApps,
                 websitePatterns: resolvedWebsites,
                 hotkeys: resolvedHotkeys,
-                hotkeyBehavior: hotkeyBehavior
+                hotkeyBehavior: hotkeyBehavior,
+                hotkeyRecordingMode: hotkeyRecordingMode
             )
         case .global:
             return .global(

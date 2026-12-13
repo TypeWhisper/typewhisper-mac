@@ -1324,6 +1324,7 @@ extension SettingsBackupExporter.WorkflowDTO {
     private static func hasSameSelectors(_ lhs: WorkflowTrigger, _ rhs: WorkflowTrigger) -> Bool {
         lhs.kind == rhs.kind
             && lhs.hotkeyBehavior == rhs.hotkeyBehavior
+            && lhs.hotkeyRecordingMode == rhs.hotkeyRecordingMode
             && Set(lhs.appBundleIdentifiers) == Set(rhs.appBundleIdentifiers)
             && Set(lhs.websitePatterns) == Set(rhs.websitePatterns)
             && Set(lhs.hotkeys) == Set(rhs.hotkeys)

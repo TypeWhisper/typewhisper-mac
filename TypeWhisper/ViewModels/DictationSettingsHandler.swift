@@ -136,12 +136,22 @@ final class DictationSettingsHandler {
     func syncWorkflowHotkeys(_ workflows: [Workflow]) {
         let entries = workflows
             .filter(\.isEnabled)
-            .flatMap { workflow -> [(id: UUID, hotkey: UnifiedHotkey, behavior: WorkflowHotkeyBehavior)] in
+            .flatMap { workflow -> [(
+                id: UUID,
+                hotkey: UnifiedHotkey,
+                behavior: WorkflowHotkeyBehavior,
+                recordingMode: WorkflowHotkeyRecordingMode
+            )] in
                 guard let trigger = workflow.trigger, !trigger.hotkeys.isEmpty else {
                     return []
                 }
                 return trigger.hotkeys.map { hotkey in
-                    (id: workflow.id, hotkey: hotkey, behavior: trigger.hotkeyBehavior)
+                    (
+                        id: workflow.id,
+                        hotkey: hotkey,
+                        behavior: trigger.hotkeyBehavior,
+                        recordingMode: trigger.hotkeyRecordingMode
+                    )
                 }
             }
         hotkeyService.registerWorkflowHotkeys(entries)

@@ -3177,6 +3177,28 @@ final class WorkflowServiceTests: XCTestCase {
         XCTAssertEqual(decoded, trigger)
     }
 
+    func testHotkeyRecordingModeDefaultsToHybridAndIsStoredOnlyWhenChanged() throws {
+        // Triggers saved before the recording mode existed keep the hybrid behavior.
+        let payload: [String: Any] = [
+            "kind": "hotkey",
+            "appBundleIdentifiers": [],
+            "websitePatterns": [],
+            "hotkeys": [],
+            "hotkeyBehavior": "startDictation",
+        ]
+        let stored = try JSONDecoder().decode(
+            WorkflowTrigger.self,
+            from: JSONSerialization.data(withJSONObject: payload)
+        )
+        XCTAssertEqual(stored.hotkeyRecordingMode, .hybrid)
+        XCTAssertFalse(try Self.encodedKeys(of: stored).contains("hotkeyRecordingMode"))
+
+        let pushToTalk = WorkflowTrigger.hotkeys([], recordingMode: .pushToTalk)
+        XCTAssertTrue(try Self.encodedKeys(of: pushToTalk).contains("hotkeyRecordingMode"))
+        let decoded = try JSONDecoder().decode(WorkflowTrigger.self, from: JSONEncoder().encode(pushToTalk))
+        XCTAssertEqual(decoded.hotkeyRecordingMode, .pushToTalk)
+    }
+
     func testTriggerReportsWhenTheWebsiteCanChangeItsMatch() {
         XCTAssertFalse(WorkflowTrigger.global().dependsOnWebsite)
         XCTAssertFalse(WorkflowTrigger.global(excludingApps: ["com.apple.Terminal"]).dependsOnWebsite)
