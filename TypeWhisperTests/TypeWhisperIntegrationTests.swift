@@ -9897,6 +9897,65 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(startCount, 0)
     }
 
+    /// Holding a global Fn shortcut and adding Space for a workflow's Fn+Space shortcut drops
+    /// the global recording and records for the workflow.
+    @MainActor
+    func testWorkflowShortcutThatCompletesTheHeldGlobalShortcutTakesOverTheRecording() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        var startCount = 0
+        var stopPolicies: [String] = []
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = { startCount += 1 }
+        context.audioRecordingService.stopRecordingOverride = { policy in
+            stopPolicies.append(policy.logDescription)
+            return []
+        }
+
+        let hotkeyService = context.hotkeyService
+        hotkeyService.suspendMonitoring()
+        hotkeyService.setHotkeyForTesting(fnHotkey(), for: .hybrid)
+        let fnSpace = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
+        let workflow = try XCTUnwrap(context.workflowService.addWorkflow(
+            name: "Email reply",
+            template: .cleanedText,
+            trigger: .hotkey(fnSpace, recordingMode: .pushToTalk)
+        ))
+        // The view model registers the workflow's shortcut when the workflow list changes.
+
+        let fnDown = try XCTUnwrap(NSEvent.keyEvent(
+            with: .flagsChanged, location: .zero, modifierFlags: [.function],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 0x3F
+        ))
+        XCTAssertTrue(hotkeyService.processEventForTesting(fnDown, source: .monitor))
+        await context.dictationViewModel.testingWaitForRecordingStart()
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+        XCTAssertEqual(startCount, 1)
+
+        let spaceDown = try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn])
+        XCTAssertTrue(hotkeyService.processEventForTesting(spaceDown, source: .monitor))
+        await context.dictationViewModel.testingWaitForRecordingCleanup()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+        XCTAssertEqual(startCount, 2)
+        // The global recording stopped without a release tail and was not transcribed.
+        XCTAssertEqual(stopPolicies, [AudioRecordingService.StopPolicy.immediate.logDescription])
+        XCTAssertEqual(context.dictationViewModel.activeRuleName, workflow.name)
+        XCTAssertEqual(hotkeyService.activeWorkflowId, workflow.id)
+        XCTAssertEqual(hotkeyService.currentMode, .pushToTalk)
+    }
+
     @MainActor
     func testApiStopRecordingMovesToProcessingAndRejectsRestartWhileRecorderDrains() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -25714,6 +25773,71 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             XCTAssertEqual(interruptionCount, expectedInterruptions, "\(mode)")
             XCTAssertEqual(stopCount, 0, "\(mode)")
         }
+    }
+
+    @MainActor
+    func testWorkflowShortcutCompletingTheHeldGlobalShortcutHandsOverInsteadOfStopping() throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        service.setHotkeyForTesting(fnHotkey(), for: .hybrid)
+        let workflowId = UUID()
+        let fnSpace = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
+        service.registerWorkflowHotkeys([
+            (id: workflowId, hotkey: fnSpace, behavior: .startDictation, recordingMode: .pushToTalk),
+        ])
+
+        var events: [String] = []
+        service.onDictationStart = { _ in events.append("start") }
+        service.onDictationStop = { events.append("stop") }
+        service.onDictationHandOver = { events.append("handOver") }
+        service.onWorkflowDictationStart = { _, _ in events.append("workflow") }
+
+        XCTAssertTrue(service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor))
+        XCTAssertTrue(service.processEventForTesting(
+            try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn]),
+            source: .monitor
+        ))
+        XCTAssertEqual(events, ["start", "handOver", "workflow"])
+        XCTAssertEqual(service.activeWorkflowId, workflowId)
+        XCTAssertEqual(service.currentMode, .pushToTalk)
+
+        // Releasing Space ends the workflow's push-to-talk; the later Fn release does nothing.
+        XCTAssertTrue(service.processEventForTesting(
+            try makeKeyboardEvent(keyCode: 0x31, keyDown: false, flags: [.maskSecondaryFn]),
+            source: .monitor
+        ))
+        service.processEventForTesting(try makeFnEvent(isDown: false), source: .monitor)
+        XCTAssertEqual(events, ["start", "handOver", "workflow", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testWorkflowShortcutDuringAToggleDictationStillStopsIt() throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        service.setHotkeyForTesting(fnHotkey(), for: .hybrid)
+        let fnSpace = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
+        service.registerWorkflowHotkeys([
+            (id: UUID(), hotkey: fnSpace, behavior: .startDictation, recordingMode: .pushToTalk),
+        ])
+
+        var events: [String] = []
+        service.onDictationStart = { _ in events.append("start") }
+        service.onDictationStop = { events.append("stop") }
+        service.onDictationHandOver = { events.append("handOver") }
+        service.onWorkflowDictationStart = { _, _ in events.append("workflow") }
+
+        // A short Fn press turns the hybrid dictation into a toggle dictation, which a
+        // workflow shortcut must not drop.
+        XCTAssertTrue(service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor))
+        XCTAssertTrue(service.processEventForTesting(try makeFnEvent(isDown: false), source: .monitor))
+        XCTAssertEqual(service.currentMode, .toggle)
+        XCTAssertTrue(service.processEventForTesting(
+            try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: [.maskSecondaryFn]),
+            source: .monitor
+        ))
+        XCTAssertEqual(events, ["start", "stop"])
+        XCTAssertNil(service.activeWorkflowId)
     }
 
     @MainActor

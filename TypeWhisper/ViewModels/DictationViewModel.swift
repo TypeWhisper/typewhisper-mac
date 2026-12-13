@@ -1961,6 +1961,10 @@ final class DictationViewModel: ObservableObject {
             self.stopDictation(capturesReleaseTail: true)
         }
 
+        hotkeyService.onDictationHandOver = { [weak self] in
+            self?.dropDictationForWorkflowShortcut()
+        }
+
         hotkeyService.onWorkflowDictationStart = { [weak self] workflowId, requestTimestamp in
             self?.handleHotkeyDictationStart(
                 forcedWorkflowId: workflowId,
@@ -2461,6 +2465,22 @@ final class DictationViewModel: ObservableObject {
                 )
             }
         }
+    }
+
+    /// A workflow shortcut completed the chord whose first key started this dictation. The
+    /// recording is dropped without transcription, and the workflow shortcut starts its own.
+    private func dropDictationForWorkflowShortcut() {
+        if pendingHotkeyDictationStart != nil {
+            pendingHotkeyDictationStart = nil
+            pendingHotkeyStartTask?.cancel()
+            pendingHotkeyStartTask = nil
+            return
+        }
+        let isStarting = state == .processing && recordingStartTask != nil
+        guard state == .recording || isStarting, !isStopInFlight else { return }
+        logger.info("Dropping the dictation for the workflow shortcut that completes its chord")
+        abortActiveRecordingImmediately(sessionMessage: String(localized: "Cancelled"))
+        resetDictationState()
     }
 
     private func handleHotkeyDictationStart(

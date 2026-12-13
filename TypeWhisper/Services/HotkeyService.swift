@@ -242,6 +242,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// Startup UI must not appear during this interval, but existing UI stays open.
     var isDictationStartPending: Bool { pendingHybridModifierHoldHotkey != nil }
     var onDictationStop: (() -> Void)?
+    /// Drops the active dictation without transcribing it, right before a workflow shortcut
+    /// that completes the held global shortcut's chord starts its own dictation.
+    var onDictationHandOver: (() -> Void)?
     var onPromptPaletteToggle: (() -> Void)?
     var onRecentTranscriptionsToggle: (() -> Void)?
     var onCopyLastTranscription: (() -> Void)?
@@ -3562,23 +3565,30 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
 
         if isActive {
-            // Any hotkey stops active recording
-            stopActiveDictation()
-        } else {
-            let requestTimestamp = Self.requestTimestamp()
-            activeProfileId = nil
-            activeWorkflowId = workflowId
-            activeWorkflowHotkey = hotkey
-            // The workflow's mode decides what the release does, as for the global slot.
-            activeSlotType = recordingMode.slotType
-            activeGlobalHotkey = nil
-            keyDownTime = Date()
-            isActive = true
-            pushToTalkInterruptionSignaled = false
-            activeDelayedHybridModifierHold = false
-            currentMode = recordingMode == .toggle ? .toggle : .pushToTalk
-            onWorkflowDictationStart?(workflowId, requestTimestamp)
+            guard activeGlobalHoldStartsChord(of: hotkey) else {
+                // Any hotkey stops active recording
+                stopActiveDictation()
+                return
+            }
+            // The global shortcut was the first part of this workflow shortcut, so its
+            // recording gives way to the workflow's.
+            onDictationHandOver?()
+            cancelDictation()
         }
+
+        let requestTimestamp = Self.requestTimestamp()
+        activeProfileId = nil
+        activeWorkflowId = workflowId
+        activeWorkflowHotkey = hotkey
+        // The workflow's mode decides what the release does, as for the global slot.
+        activeSlotType = recordingMode.slotType
+        activeGlobalHotkey = nil
+        keyDownTime = Date()
+        isActive = true
+        pushToTalkInterruptionSignaled = false
+        activeDelayedHybridModifierHold = false
+        currentMode = recordingMode == .toggle ? .toggle : .pushToTalk
+        onWorkflowDictationStart?(workflowId, requestTimestamp)
     }
 
     private func handleWorkflowKeyUp(workflowId: UUID, behavior: WorkflowHotkeyBehavior) {
@@ -3603,6 +3613,46 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             } else {
                 stopActiveDictation()
             }
+        }
+    }
+
+    /// Whether the active global dictation comes from a held modifier shortcut (Fn, a
+    /// modifier key or a modifier combination) whose keys are part of `hotkey`, pressed just
+    /// before it. A global push-to-talk recording would be discarded by the extra key anyway;
+    /// a hybrid hold only counts before its threshold, so a longer dictation is never dropped.
+    private func activeGlobalHoldStartsChord(of hotkey: UnifiedHotkey) -> Bool {
+        guard isActive,
+              activeWorkflowId == nil,
+              activeProfileId == nil,
+              currentMode == .pushToTalk,
+              let globalHotkey = activeGlobalHotkey,
+              !globalHotkey.isDoubleTap,
+              !hotkey.isDoubleTap,
+              hotkey.mouseButton == nil,
+              !hotkey.isFn else {
+            return false
+        }
+        if activeSlotType != .pushToTalk {
+            guard let keyDownTime, Date().timeIntervalSince(keyDownTime) < Self.toggleThreshold else { return false }
+        }
+
+        let flags = NSEvent.ModifierFlags(rawValue: hotkey.modifierFlags)
+        switch globalHotkey.kind {
+        case .fn:
+            return flags.contains(.function)
+        case .modifierOnly:
+            guard let flag = Self.modifierFlagForKeyCode(globalHotkey.keyCode), flags.contains(flag) else { return false }
+            return hotkey.modifierKeyCodes.isEmpty || hotkey.modifierKeyCodes.contains(globalHotkey.keyCode)
+        case .modifierCombo:
+            let globalFlags = NSEvent.ModifierFlags(rawValue: globalHotkey.modifierFlags)
+            guard flags.isSuperset(of: globalFlags), hotkey.kind != .modifierCombo || flags != globalFlags else {
+                return false
+            }
+            return globalHotkey.modifierKeyCodes.isEmpty
+                || hotkey.modifierKeyCodes.isEmpty
+                || hotkey.modifierKeyCodes.isSuperset(of: globalHotkey.modifierKeyCodes)
+        case .keyWithModifiers, .bareKey, .mouseButton:
+            return false
         }
     }
 
