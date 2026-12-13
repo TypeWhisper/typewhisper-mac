@@ -255,13 +255,13 @@ struct SpokenEmailAddressRewriter {
 
     private static let openingMarks: Set<Character> = ["(", "[", "{", "<", "\"", "'", "“", "‘", "«"]
 
-    /// Whether a written address at `location` holds the whole local part: nothing but opening
-    /// brackets or quotes, or a label ending in `:` (`mailto:`), is attached in front of it
-    /// (`o'annalee@…` is a different address), and the word before is no separator
-    /// (`bob dot annalee@…`, `bob_ annalee@…`).
+    /// Whether a written address at `location` holds the whole local part: after the last space,
+    /// comma or semicolon, nothing but opening brackets or quotes, or a label ending in `:`
+    /// (`mailto:`), is attached in front of it (`o'annalee@…` is a different address), and the
+    /// word before is no separator (`bob dot annalee@…`, `bob_ annalee@…`).
     private static func startsLocalPart(before location: Int, in text: NSString) -> Bool {
         let before = text.substring(to: location)
-        let attached = before.reversed().prefix(while: { !$0.isWhitespace })
+        let attached = before.reversed().prefix(while: { !$0.isWhitespace && $0 != "," && $0 != ";" })
         let label = attached.drop(while: openingMarks.contains)
         guard label.isEmpty || label.first == ":" else { return false }
         let rest = before.dropLast(attached.count).reversed().drop(while: \.isWhitespace)

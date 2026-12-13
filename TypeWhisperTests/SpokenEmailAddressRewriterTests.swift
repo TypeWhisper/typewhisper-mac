@@ -154,6 +154,10 @@ final class SpokenEmailAddressRewriterTests: XCTestCase {
             rewriter.rewrite("Mail (annalisevandenberg@example.com) or mailto:annalisevandenberg@example.com"),
             "Mail (anneliese.vandenberg@example.com) or mailto:anneliese.vandenberg@example.com"
         )
+        XCTAssertEqual(
+            rewriter.rewrite("annalisevandenberg@example.com,annalisevandenberg@example.com"),
+            "anneliese.vandenberg@example.com,anneliese.vandenberg@example.com"
+        )
     }
 
     func testKeepsTextWhenNoStoredLocalPartSoundsAlike() {
