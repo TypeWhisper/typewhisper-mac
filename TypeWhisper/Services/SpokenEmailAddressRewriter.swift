@@ -101,31 +101,37 @@ struct SpokenEmailAddressRewriter {
             rewriteSoundAlikes(of: matcher, in: &result)
         }
         if !soundAlikeMatchers.isEmpty {
-            result = result.map(rewriteWrittenSoundAlikes)
+            rewriteWrittenSoundAlikes(in: &result)
         }
         return result
     }
 
     /// Replaces an address the engine wrote with the stored address of the same domain whose local
     /// part sounds the same, if no other stored address of that domain does.
-    private func rewriteWrittenSoundAlikes(in text: String) -> String {
-        guard text.contains("@"), let writtenAddressExpression = Self.writtenAddressExpression else { return text }
-        var result = text
+    private func rewriteWrittenSoundAlikes(in segments: inout [String]) {
+        let context = segments.joined(separator: " ")
+        guard context.contains("@"), let writtenAddressExpression = Self.writtenAddressExpression else { return }
+        let nsContext = context as NSString
+        let bounds = Self.segmentBounds(of: segments)
         // Matches in reverse order, so replacing one keeps the ranges of the earlier ones valid.
-        for match in writtenAddressExpression.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
-            guard let range = Range(match.range, in: result) else { continue }
-            let written = String(result[range])
+        for match in writtenAddressExpression.matches(in: context, range: NSRange(location: 0, length: nsContext.length)).reversed() {
+            let written = nsContext.substring(with: match.range)
             guard let atIndex = written.firstIndex(of: "@"),
                   !matchers.contains(where: { $0.address.caseInsensitiveCompare(written) == .orderedSame }),
                   let matcher = soundAlikeMatchers.first(where: {
                       $0.domain == written[written.index(after: atIndex)...].lowercased()
-                  }) else { continue }
+                  }),
+                  // Only part of a longer domain (`example.com dot au`), also across segments.
+                  !Self.continuesDomain(in: context, at: NSMaxRange(match.range)),
+                  let index = bounds.firstIndex(where: { NSLocationInRange(match.range.location, $0) })
+            else { continue }
             let key = Self.soundKey(for: written[..<atIndex])
             let alike = matcher.addresses.filter { $0.key == key }
-            guard alike.count == 1, alike[0].isEligible else { continue }
-            result.replaceSubrange(range, with: alike[0].address)
+            let localRange = NSRange(location: match.range.location - bounds[index].location, length: match.range.length)
+            guard alike.count == 1, alike[0].isEligible,
+                  let range = Range(localRange, in: segments[index]) else { continue }
+            segments[index].replaceSubrange(range, with: alike[0].address)
         }
-        return result
     }
 
     /// Writes the stored address for a spoken `at` and domain whose preceding words sound like
@@ -383,16 +389,29 @@ struct SpokenEmailAddressRewriter {
     private static func spokenDomainPattern(for domain: Substring) -> String {
         var pattern = #"(?:\h*@\h*|\h+(?:at|ät)\h+)"#
         pattern += spokenPattern(for: domain, isDomain: true)
-        // Not the start of a longer address, written (`.com.au`, ` . au`, `-labs`) or spoken
-        // (`dot com dot au`, `dash labs`, `Punkt com Punkt au`). A sentence period does not
-        // count as a continuation, and neither does a dictated `Punkt` that ends the sentence:
-        // after `Punkt`, only a top-level domain at the end of the text, before punctuation or
-        // before another dot continues the address. A top-level domain is spelled in lowercase
-        // or all capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`).
-        pattern += #"(?![\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
-        pattern += #"|\h+(?:dot|dash|hyphen|bindestrich)\h+[\p{L}\p{N}]"#
-        pattern += #"|\h+punkt\h+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h))"#
+        pattern += "(?!" + domainContinuationPattern + ")"
         return pattern
+    }
+
+    /// The start of a longer address after a domain, written (`.com.au`, ` . au`, `-labs`) or
+    /// spoken (`dot com dot au`, `dash labs`, `Punkt com Punkt au`). A sentence period does not
+    /// count as a continuation, and neither does a dictated `Punkt` that ends the sentence: after
+    /// `Punkt`, only a top-level domain at the end of the text, before punctuation or before
+    /// another dot continues the address. A top-level domain is spelled in lowercase or all
+    /// capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`).
+    private static let domainContinuationPattern =
+        #"[\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
+        + #"|\h+(?:dot|dash|hyphen|bindestrich)\h+[\p{L}\p{N}]"#
+        + #"|\h+punkt\h+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h)"#
+
+    private static let domainContinuationExpression = try? NSRegularExpression(
+        pattern: domainContinuationPattern, options: [.caseInsensitive]
+    )
+
+    private static func continuesDomain(in text: String, at location: Int) -> Bool {
+        guard let domainContinuationExpression else { return false }
+        let range = NSRange(location: location, length: (text as NSString).length - location)
+        return domainContinuationExpression.firstMatch(in: text, options: [.anchored], range: range) != nil
     }
 
     private static func spokenPattern(for part: Substring, isDomain: Bool) -> String {
