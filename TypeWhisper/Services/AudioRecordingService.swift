@@ -2116,6 +2116,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 sampleBuffer.append(contentsOf: samples)
                 if let unboostedSamples {
                     unboostedInput.append(unboostedSamples, inputRMS: boostResult.inputRMS, gain: boostResult.gain)
+                } else {
+                    unboostedInput = UnboostedInput()
                 }
                 if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
             }
@@ -3966,6 +3968,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         sampleBuffer.append(contentsOf: processedSamples)
         if let unboostedSamples {
             unboostedInput.append(unboostedSamples, inputRMS: boostResult.inputRMS, gain: boostResult.gain)
+        } else {
+            // The gain went off during the recording: judge the newest recorded samples again.
+            unboostedInput = UnboostedInput()
         }
         if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
         if !hasLoggedFirstConvertedSample {

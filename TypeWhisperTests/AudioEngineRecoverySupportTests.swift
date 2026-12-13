@@ -1265,6 +1265,32 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         XCTAssertLessThan(service.lastStopReleaseTail.duration, 0.05)
     }
 
+    func testReleaseTailJudgesTheRecordingAgainWhenTheGainGoesOffDuringIt() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        service.startRecordingOverride = {}
+        try service.startRecording()
+        service.startRecordingOverride = nil
+        service.engineTeardownOverride = { _ in }
+        service.testingSetAudioEngine(RunningAudioEngine())
+        service.microphoneGain = .manual(gainDB: 12)
+        service.testingProcessConvertedSamples(Array(repeating: 0.0015 as Float, count: 4_000))
+        // Speech still runs when the key is released, after the gain went off.
+        service.microphoneGain = .off
+        service.testingProcessConvertedSamples(Array(repeating: 0.05 as Float, count: 16_000))
+
+        let tail = AudioRecordingService.ReleaseTail(
+            maxDuration: 0.2,
+            quietDuration: 0.15,
+            minimumRecordingDuration: 0.3
+        )
+        _ = await service.stopRecording(policy: .finalizeShortSpeech(releaseTail: tail))
+
+        guard case .reachedMaxDuration = service.lastStopReleaseTail else {
+            return XCTFail("The quiet before the gain change ended the tail: \(service.lastStopReleaseTail)")
+        }
+    }
+
     func testReleaseTailEndsWhenTheStopIsCancelled() async throws {
         let service = AudioRecordingService()
         service.hasMicrophonePermissionOverride = true
