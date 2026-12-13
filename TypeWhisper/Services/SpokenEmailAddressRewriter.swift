@@ -18,10 +18,12 @@ import Foundation
 /// to give the same `soundKey(for:)` as the stored local part. If another stored address of that
 /// domain sounds alike, however short, the text stays as it is.
 ///
-/// Text the engine already wrote as an address stays as it is, even when it differs from the
-/// stored address (`annalee@example.com` with `anna.lee@example.com` stored) or a word before
-/// it would complete one (`Email anna@example.com` with `emailanna@example.com` stored): it
-/// may be a different recipient.
+/// An address the engine already wrote becomes the stored address by the same rule: same domain,
+/// a local part that sounds the same, and no other stored address of that domain that does
+/// (`annalisevandenberg@example.com` becomes `anneliese.vandenberg@example.com`). Any other
+/// written address stays as it is, even when a word before it would complete a stored one
+/// (`Email anna@example.com` with `emailanna@example.com` stored): it may be a different
+/// recipient.
 struct SpokenEmailAddressRewriter {
     private struct Matcher {
         let address: String
@@ -32,6 +34,7 @@ struct SpokenEmailAddressRewriter {
     /// like a stored one. `expression` finds the spoken `at` and domain. An address whose local
     /// part is too short to go by sound is not written, but it still makes a match ambiguous.
     private struct SoundAlikeMatcher {
+        let domain: String
         let addresses: [(address: String, key: String, isEligible: Bool)]
         let expression: NSRegularExpression
     }
@@ -61,7 +64,7 @@ struct SpokenEmailAddressRewriter {
         self.soundAlikeMatchers = soundAlikes.keys.sorted().compactMap { domain in
             guard let addresses = soundAlikes[domain], addresses.contains(where: \.isEligible),
                   let expression = Self.domainExpression(for: Substring(domain)) else { return nil }
-            return SoundAlikeMatcher(addresses: addresses, expression: expression)
+            return SoundAlikeMatcher(domain: domain, addresses: addresses, expression: expression)
         }
     }
 
@@ -97,7 +100,40 @@ struct SpokenEmailAddressRewriter {
         for matcher in soundAlikeMatchers {
             rewriteSoundAlikes(of: matcher, in: &result)
         }
+        if !soundAlikeMatchers.isEmpty {
+            rewriteWrittenSoundAlikes(in: &result)
+        }
         return result
+    }
+
+    /// Replaces an address the engine wrote with the stored address of the same domain whose local
+    /// part sounds the same, if no other stored address of that domain does.
+    private func rewriteWrittenSoundAlikes(in segments: inout [String]) {
+        let context = segments.joined(separator: " ")
+        guard context.contains("@"), let writtenAddressExpression = Self.writtenAddressExpression else { return }
+        let nsContext = context as NSString
+        let bounds = Self.segmentBounds(of: segments)
+        // Matches in reverse order, so replacing one keeps the ranges of the earlier ones valid.
+        for match in writtenAddressExpression.matches(in: context, range: NSRange(location: 0, length: nsContext.length)).reversed() {
+            let written = nsContext.substring(with: match.range)
+            guard let atIndex = written.firstIndex(of: "@"),
+                  !matchers.contains(where: { $0.address.caseInsensitiveCompare(written) == .orderedSame }),
+                  let matcher = soundAlikeMatchers.first(where: {
+                      $0.domain == written[written.index(after: atIndex)...].lowercased()
+                  }),
+                  // Only part of a longer address (`example.com dot au`, `bob dot annalee@`,
+                  // `o'annalee@`), also across segments.
+                  !Self.continuesDomain(in: context, at: NSMaxRange(match.range)),
+                  Self.startsLocalPart(before: match.range.location, in: nsContext),
+                  let index = bounds.firstIndex(where: { NSLocationInRange(match.range.location, $0) })
+            else { continue }
+            let key = Self.soundKey(for: written[..<atIndex])
+            let alike = matcher.addresses.filter { $0.key == key }
+            let localRange = NSRange(location: match.range.location - bounds[index].location, length: match.range.length)
+            guard alike.count == 1, alike[0].isEligible,
+                  let range = Range(localRange, in: segments[index]) else { continue }
+            segments[index].replaceSubrange(range, with: alike[0].address)
+        }
     }
 
     /// Writes the stored address for a spoken `at` and domain whose preceding words sound like
@@ -211,10 +247,26 @@ struct SpokenEmailAddressRewriter {
     /// A word with other punctuation (`address.`, `Anna,`, `Anna,Lee`) or with a separator in front
     /// (`_anna`, the tail of a longer local part) ends the search.
     private static func isLocalPartWord(_ word: String) -> Bool {
-        let body = word.drop(while: { "([{\"'“‘«".contains($0) })
+        let body = word.drop(while: openingMarks.contains)
         guard let first = body.first, let last = body.last,
               first.isLetter || first.isNumber, last.isLetter || last.isNumber else { return false }
         return body.allSatisfy { $0.isLetter || $0.isNumber || "._%+-'’".contains($0) }
+    }
+
+    private static let openingMarks: Set<Character> = ["(", "[", "{", "<", "\"", "'", "“", "‘", "«"]
+
+    /// Whether a written address at `location` holds the whole local part: after the last space,
+    /// comma or semicolon, nothing but opening brackets or quotes, or a label ending in `:`
+    /// (`mailto:`), is attached in front of it (`o'annalee@…` is a different address), and the
+    /// word before is no separator (`bob dot annalee@…`, `bob_ annalee@…`).
+    private static func startsLocalPart(before location: Int, in text: NSString) -> Bool {
+        let before = text.substring(to: location)
+        let attached = before.reversed().prefix(while: { !$0.isWhitespace && $0 != "," && $0 != ";" })
+        let label = attached.drop(while: openingMarks.contains)
+        guard label.isEmpty || label.first == ":" else { return false }
+        let rest = before.dropLast(attached.count).reversed().drop(while: \.isWhitespace)
+        let previous = String(rest.prefix(while: { !$0.isWhitespace && $0 != "," && $0 != ";" }).reversed())
+        return previous.isEmpty || !continuesLocalPart(previous)
     }
 
     private static func continuesLocalPart(_ word: String) -> Bool {
@@ -355,16 +407,31 @@ struct SpokenEmailAddressRewriter {
     private static func spokenDomainPattern(for domain: Substring) -> String {
         var pattern = #"(?:\h*@\h*|\h+(?:at|ät)\h+)"#
         pattern += spokenPattern(for: domain, isDomain: true)
-        // Not the start of a longer address, written (`.com.au`, ` . au`, `-labs`) or spoken
-        // (`dot com dot au`, `dash labs`, `Punkt com Punkt au`). A sentence period does not
-        // count as a continuation, and neither does a dictated `Punkt` that ends the sentence:
-        // after `Punkt`, only a top-level domain at the end of the text, before punctuation or
-        // before another dot continues the address. A top-level domain is spelled in lowercase
-        // or all capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`).
-        pattern += #"(?![\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
-        pattern += #"|\h+(?:dot|dash|hyphen|bindestrich)\h+[\p{L}\p{N}]"#
-        pattern += #"|\h+punkt\h+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|$)|\h+(?:dot|punkt)\h))"#
+        pattern += "(?!" + domainContinuationPattern + ")"
         return pattern
+    }
+
+    /// The start of a longer address after a domain, written (`.com.au`, ` . au`, `-labs`) or
+    /// spoken (`dot com dot au`, `dash labs`, `Punkt com Punkt au`). A sentence period does not
+    /// count as a continuation, and neither does a dictated `Punkt` that ends the sentence: after
+    /// `Punkt`, only a top-level domain at the end of the text, before punctuation or before
+    /// another dot continues the address. A top-level domain is spelled in lowercase or all
+    /// capitals, unlike the capitalized word that starts a new sentence (`Punkt Danke`). Spoken
+    /// words may also be split across lines (`dot` / `au`); a written `-` or `.` at the start of a
+    /// line starts a list item.
+    private static let domainContinuationPattern =
+        #"[\p{L}\p{N}_@]|\h*-\h*[\p{L}\p{N}]|\.[\p{L}\p{N}]|\h+\.\h*[\p{L}\p{N}]"#
+        + #"|\s+(?:dot|dash|hyphen|bindestrich)\s+[\p{L}\p{N}]"#
+        + #"|\s+punkt\s+(?-i:[a-z]{2,}|[A-Z]{2,})(?:\h*(?:[.,;:!?)]|(?m:$))|\s+(?:dot|punkt)\s)"#
+
+    private static let domainContinuationExpression = try? NSRegularExpression(
+        pattern: domainContinuationPattern, options: [.caseInsensitive]
+    )
+
+    private static func continuesDomain(in text: String, at location: Int) -> Bool {
+        guard let domainContinuationExpression else { return false }
+        let range = NSRange(location: location, length: (text as NSString).length - location)
+        return domainContinuationExpression.firstMatch(in: text, options: [.anchored], range: range) != nil
     }
 
     private static func spokenPattern(for part: Substring, isDomain: Bool) -> String {
