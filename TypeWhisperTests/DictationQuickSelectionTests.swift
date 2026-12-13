@@ -40,6 +40,15 @@ final class DictationQuickSelectionTests: XCTestCase {
         ))
     }
 
+    func testModelMenuEntriesWaitWhileDictationRecordsTranscribesOrInserts() {
+        for state: DictationViewModel.State in [.recording, .processing, .inserting] {
+            XCTAssertFalse(DictationQuickSelection.observedChangeRebuildsModelMenu(dictationState: state), "\(state)")
+        }
+        for state: DictationViewModel.State in [.idle, .promptSelection("text"), .promptProcessing("Fix"), .error("failed")] {
+            XCTAssertTrue(DictationQuickSelection.observedChangeRebuildsModelMenu(dictationState: state), "\(state)")
+        }
+    }
+
     // MARK: Microphone
 
     func testMicrophoneOptionsMarkSelectionAndListDisconnectedPriorityDevices() {

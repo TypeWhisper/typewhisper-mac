@@ -3254,7 +3254,10 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
             return CoreAudioHALCallbackContextOpen(callbackContext)
         }
 
-        func stop() {
+        /// Closes the callback gate and stops the unit. With `stopsUnitInBackground` the
+        /// unit stops on the teardown queue instead: the closed gate already ends the
+        /// capture, and the HAL stop can take 30 ms that the caller need not wait for.
+        func stop(stopsUnitInBackground: Bool = false) {
             let shouldStartTeardown = lifecycleLock.withLock { () -> Bool in
                 guard !teardownStarted else { return false }
                 teardownStarted = true
@@ -3266,9 +3269,23 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
             // this closes. From this point on, late callbacks return without allocating
             // a buffer or rendering from the AudioUnit.
             guard CoreAudioHALCallbackContextBeginTeardown(callbackContext) else { return }
-            operations.stop(audioUnit)
-            scheduleFinalization()
+            guard stopsUnitInBackground else {
+                operations.stop(audioUnit)
+                scheduleFinalization()
+                return
+            }
+            Self.teardownQueue.async { [self] in
+                operations.stop(audioUnit)
+                scheduleFinalization()
+            }
         }
+
+#if DEBUG
+        /// Waits until a unit stop queued by `stop(stopsUnitInBackground: true)` has run.
+        static func testingWaitForQueuedUnitStops() {
+            teardownQueue.sync {}
+        }
+#endif
 
         /// Blocks until every callback admitted before the gate closed has left, so the
         /// final ring drain sees its slice. Returns false if `timeout` elapsed first.
@@ -3549,16 +3566,17 @@ final class CoreAudioHALInputCaptureSession: AudioInputCaptureSession, @unchecke
         min(hardwareChannelCount, 2)
     }
 
-    /// Closes the callback gate, stops the unit, and delivers every slice captured before
-    /// the stop. After `stop()` returns no further `onBuffer` call happens.
+    /// Closes the callback gate and delivers every slice captured before the stop. After
+    /// `stop()` returns no further `onBuffer` call happens. The unit itself stops right
+    /// after on the teardown queue, so a recording's stop does not wait for the HAL stop.
     func stop() {
-        teardown(waitForDelivery: true)
+        teardown(waitForDelivery: true, stopsUnitInBackground: true)
     }
 
-    private func teardown(waitForDelivery: Bool) {
-        callbackLifetime.stop()
+    private func teardown(waitForDelivery: Bool, stopsUnitInBackground: Bool = false) {
+        callbackLifetime.stop(stopsUnitInBackground: stopsUnitInBackground)
         // A callback admitted before the gate closed can still be inside the render and
-        // publish its slice after the HAL stop returns. Drain the ring only once it left.
+        // publish its slice afterwards. Drain the ring only once it left.
         if !callbackLifetime.waitForAdmittedCallbacks(timeout: Self.admittedCallbackWaitTimeout) {
             deviceHelperLogger.warning(
                 "[\(self.label)] HAL input callback still in flight after stop; its slice may be lost"
@@ -4372,6 +4390,11 @@ extension CoreAudioHALInputCaptureSession {
     /// Runs on the stopping thread when `stop()` first finds an admitted callback in flight.
     func testingSetWillWaitForAdmittedCallbacksHook(_ hook: (() -> Void)?) {
         callbackLifetime.testingWillWaitForAdmittedCallbacks = hook
+    }
+
+    /// Waits until the unit stops that `stop()` queued have run.
+    static func testingWaitForQueuedUnitStops() {
+        CallbackLifetime.testingWaitForQueuedUnitStops()
     }
 
     /// Synchronously hands every slice currently in the ring to `onBuffer`.
