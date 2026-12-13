@@ -214,6 +214,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private enum FnTriggerMode {
         case pressThenRelease
         case releaseOnly
+        /// A double-tap Fn shortcut that is held: the second press starts and its release stops.
+        case secondPressThenRelease
     }
 
     @Published private(set) var currentMode: HotkeyMode?
@@ -2427,9 +2429,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     tapCount: wState.tapCount
                 )
                 // Like the global Toggle slot, a toggle Fn shortcut fires on release so Fn
-                // combinations with other keys don't start a dictation.
-                let fnTriggerMode: FnTriggerMode = wState.behavior == .startDictation
-                    && wState.recordingMode == .toggle ? .releaseOnly : .pressThenRelease
+                // combinations with other keys don't start a dictation. A held double-tap Fn
+                // shortcut starts on its second press and stops when that press is released.
+                let fnTriggerMode: FnTriggerMode
+                if wState.behavior != .startDictation {
+                    fnTriggerMode = .pressThenRelease
+                } else if wState.recordingMode == .toggle {
+                    fnTriggerMode = .releaseOnly
+                } else if wState.hotkey.isDoubleTap {
+                    fnTriggerMode = .secondPressThenRelease
+                } else {
+                    fnTriggerMode = .pressThenRelease
+                }
                 let releasesFnAfterOtherKey = wState.hotkey.kind == .fn
                     && !wState.hotkey.isDoubleTap
                     && wState.fnWasDown
@@ -3134,11 +3145,51 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             return (false, false, shouldSuppress)
         }
 
-        // Fn hotkeys can run in two modes:
+        // Fn hotkeys can run in three modes:
         // - releaseOnly: keep current toggle behavior (start on release)
         // - pressThenRelease: Hybrid/PTT/profiles should start on press and stop on release
+        // - secondPressThenRelease: a held double tap starts on the second press, stops on its release
         if hotkey.kind == .fn {
             switch fnTriggerMode {
+            case .secondPressThenRelease:
+                if state.fnWasDown && event.type == .keyDown {
+                    state.fnComboKeyPressed = true
+                    return (false, false, false)
+                }
+                guard event.type == .flagsChanged else { return (false, false, false) }
+                let fnDown = event.modifierFlags.contains(.function)
+                if fnDown, !state.fnWasDown {
+                    state.fnWasDown = true
+                    state.lastDownTimestamp = event.timestamp
+                    state.fnComboKeyPressed = false
+                    if state.tapCount == 1,
+                       let lastUp = state.lastTapUpTime,
+                       Date().timeIntervalSince(lastUp) < Self.doubleTapThreshold {
+                        state.tapCount = 2
+                        state.lastTapUpTime = nil
+                        return (true, false, true)
+                    }
+                    state.tapCount = 0
+                    state.lastTapUpTime = nil
+                    return (false, false, true)
+                }
+                guard !fnDown, state.fnWasDown else { return (false, false, false) }
+                state.fnWasDown = false
+                let wasComboed = state.fnComboKeyPressed
+                state.fnComboKeyPressed = false
+                // The second tap's release ends the hold, even after another key was pressed with Fn.
+                if state.tapCount == 2 {
+                    state.tapCount = 0
+                    return (false, true, true)
+                }
+                if wasComboed {
+                    state.tapCount = 0
+                    return (false, false, false)
+                }
+                state.tapCount = 1
+                state.lastTapUpTime = Date()
+                return (false, false, true)
+
             case .pressThenRelease:
                 if state.fnWasDown && event.type == .keyDown {
                     state.fnComboKeyPressed = true

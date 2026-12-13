@@ -25994,6 +25994,37 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testWorkflowPushToTalkDoubleTapFnShortcutRecordsWhileTheSecondTapIsHeld() throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        let workflowId = UUID()
+        service.registerWorkflowHotkeys([
+            (
+                id: workflowId,
+                hotkey: UnifiedHotkey(keyCode: 0x00, modifierFlags: 0, isFn: true, isDoubleTap: true),
+                behavior: .startDictation,
+                recordingMode: .pushToTalk
+            ),
+        ])
+
+        var startCount = 0
+        var stopCount = 0
+        service.onWorkflowDictationStart = { _, _ in startCount += 1 }
+        service.onDictationStop = { stopCount += 1 }
+
+        service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor)
+        service.processEventForTesting(try makeFnEvent(isDown: false), source: .monitor)
+        XCTAssertEqual(startCount, 0)
+
+        service.processEventForTesting(try makeFnEvent(isDown: true), source: .monitor)
+        XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(service.activeWorkflowId, workflowId)
+        service.processEventForTesting(try makeFnEvent(isDown: false), source: .monitor)
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertNil(service.activeWorkflowId)
+    }
+
+    @MainActor
     func testPausedDictationHotkeysIgnoreWorkflowDictationHotkey() throws {
         try withCleanDictationHotkeysPausedDefault {
             let service = HotkeyService()
