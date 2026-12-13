@@ -25957,6 +25957,38 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testGlobalPushToTalkReleaseOfAnotherShortcutOfTheSameSlotKeepsRecording() async throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        service.setHotkeysForTesting(
+            [bareSpaceHotkey(), UnifiedHotkey(keyCode: 0x65, modifierFlags: 0, isFn: false)],
+            for: .pushToTalk
+        )
+
+        var startCount = 0
+        var stopCount = 0
+        service.onDictationStart = { _ in startCount += 1 }
+        service.onDictationStop = { stopCount += 1 }
+
+        // A starts, B stops, B starts again while A is still held.
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: true, flags: []), source: .monitor)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: true, flags: []), source: .monitor)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: false, flags: []), source: .monitor)
+        XCTAssertEqual(stopCount, 1)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: true, flags: []), source: .monitor)
+        XCTAssertEqual(startCount, 2)
+
+        // Releasing A, here with Command held, doesn't end the recording B started; releasing B does.
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x31, keyDown: false, flags: [.maskCommand]), source: .monitor)
+        XCTAssertEqual(stopCount, 1)
+        XCTAssertEqual(service.currentMode, .pushToTalk)
+        service.processEventForTesting(try makeKeyboardEvent(keyCode: 0x65, keyDown: false, flags: []), source: .monitor)
+        XCTAssertEqual(stopCount, 2)
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
     func testPausedDictationHotkeysIgnoreWorkflowDictationHotkey() throws {
         try withCleanDictationHotkeysPausedDefault {
             let service = HotkeyService()

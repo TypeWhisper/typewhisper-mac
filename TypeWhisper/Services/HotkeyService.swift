@@ -1730,7 +1730,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         case .down:
             handleKeyDown(slotType: slotType, hotkey: hotkey)
         case .up:
-            handleKeyUp(slotType: slotType)
+            handleKeyUp(slotType: slotType, hotkey: hotkey)
         }
     }
 
@@ -2645,7 +2645,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             source: source
         ) {
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleKeyUp(slotType: slotType)
+                self?.handleKeyUp(slotType: slotType, hotkey: hotkey)
             }
         }
     }
@@ -3456,13 +3456,15 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func handleKeyUp(slotType: HotkeySlotType) {
+    private func handleKeyUp(slotType: HotkeySlotType, hotkey: UnifiedHotkey? = nil) {
         if slotType == .hybrid, pendingHybridModifierHoldWorkItem != nil {
             cancelPendingHybridModifierHold()
             return
         }
 
         guard isActive, slotType == activeSlotType, activeProfileId == nil, activeWorkflowId == nil else { return }
+        // A slot can hold several shortcuts; only the one that started the recording ends it.
+        if let hotkey, let activeGlobalHotkey, hotkey != activeGlobalHotkey { return }
 
         switch slotType {
         case .hybrid:
