@@ -211,14 +211,14 @@ final class PluginManifestValidationTests: XCTestCase {
         }
     }
 
-    func testCohereLocalPlugin132RequiresHost181ForHostLanguageDetection() throws {
+    func testCohereLocalPlugin133RequiresHost181ForHostLanguageDetection() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/CohereLocalPlugin/manifest.json"
         )
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.3.2")
+        XCTAssertEqual(manifest.version, "1.3.3")
         XCTAssertEqual(manifest.minHostVersion, "1.8.1")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
         XCTAssertEqual(manifest.supportedArchitectures, ["arm64"])

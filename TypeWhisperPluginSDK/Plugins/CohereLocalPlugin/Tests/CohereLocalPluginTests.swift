@@ -952,6 +952,90 @@ final class CohereLocalPluginTests: XCTestCase {
         XCTAssertFalse(CohereVocabularyGuard.accepts(replaced: ["ABC++"], replacement: ["ABC+"], isKnownWord: isKnown))
     }
 
+    private static let guardKnownWords: Set<String> = [
+        "thanks", "i", "will", "send", "it", "tonight", "sent", "guten", "morgen", "wie", "geht", "es",
+        "mit", "maximalen", "verbindungen", "hi", "my", "name", "is", "annalise", "kristof", "talked", "to",
+        "soon", "about", "ask", "a", "friend", "rendite", "stieg", "um", "postgres", "and", "redis",
+    ]
+
+    private func guarded(_ original: String, _ rescored: String, names: Set<String> = []) -> String {
+        CohereVocabularyGuard.filter(original: original, rescored: rescored, personalNames: names) {
+            Self.guardKnownWords.contains($0.lowercased())
+        }
+    }
+
+    /// With "Evander Media" in the dictionary, the rescoring wrote "Thanks Evander Media will":
+    /// the name only lost its comma, so it may not vouch for the word after it.
+    func testGuardKeepsTheWordAfterANameThatOnlyLostItsComma() {
+        XCTAssertEqual(
+            guarded("Thanks Evander, I will send it tonight.", "Thanks Evander Media will send it tonight"),
+            "Thanks Evander, I will send it tonight."
+        )
+        XCTAssertEqual(
+            guarded("Thanks, Nayam. I will send it tonight.", "Thanks, Niamh I will send it tonight"),
+            "Thanks, Niamh. I will send it tonight."
+        )
+    }
+
+    /// "Tasmeen" spells the "a" that follows the name, but so would almost any term.
+    func testGuardDoesNotLetAShortWordVouchForAChange() {
+        XCTAssertEqual(guarded("Ask Tasmine, a friend.", "Ask Tasmeen friend."), "Ask Tasmine, a friend.")
+        XCTAssertEqual(guarded("Ask Tasmine, a friend.", "Ask Tasmeen, a friend."), "Ask Tasmeen, a friend.")
+    }
+
+    func testGuardKeepsFrequentAndLowerCaseWords() {
+        XCTAssertTrue(CohereCommonWords.contains("Morgen."))
+        XCTAssertEqual(
+            guarded("Guten Morgen. Wie geht es?", "Guten Jürgen Wie geht es?", names: ["Morgen"]),
+            "Guten Morgen. Wie geht es?"
+        )
+        XCTAssertEqual(guarded("mit maximalen Verbindungen", "mit Maximilian Verbindungen"), "mit maximalen Verbindungen")
+    }
+
+    /// The model often hears a rare name as another name the spell checker knows, so a rare known
+    /// word stays open when it names a person in its sentence.
+    func testGuardLetsARareKnownNameBecomeTheTerm() {
+        XCTAssertFalse(CohereCommonWords.isEmpty)
+        XCTAssertFalse(CohereCommonWords.contains("Annalise"))
+        XCTAssertEqual(
+            guarded("Hi, my name is Annalise.", "Hi, my name is Anneliese", names: ["Annalise"]),
+            "Hi, my name is Anneliese."
+        )
+        XCTAssertEqual(
+            guarded("Thanks, Kristof. I will", "Thanks, Krzysztof I will", names: ["Kristof"]),
+            "Thanks, Krzysztof. I will"
+        )
+        XCTAssertEqual(guarded("Thanks, Kristof. I will", "Thanks, Krzysztof I will"), "Thanks, Kristof. I will")
+    }
+
+    /// Rare known words that name no person, such as German nouns or product names, stay.
+    func testGuardKeepsRareKnownWordsThatNameNoPerson() {
+        XCTAssertFalse(CohereCommonWords.contains("Rendite"))
+        XCTAssertEqual(guarded("Die Rendite stieg um 3,5%.", "Die Henrike stieg um 3,5%."), "Die Rendite stieg um 3,5%.")
+        XCTAssertEqual(
+            guarded("Postgres and Redis.", "PostgreSQL and Redis.", names: ["Redis"]),
+            "Postgres and Redis."
+        )
+    }
+
+    func testPersonalNamesComeFromTheSentence() {
+        XCTAssertTrue(CohereVocabularyGuard.personalNames(in: "Thanks, Kristof. I will call you.", language: "en").contains("Kristof"))
+        XCTAssertEqual(CohereVocabularyGuard.personalNames(in: "Die Miete kostet 850 Euro pro Monat.", language: "de"), [])
+    }
+
+    func testGuardJoinsANameHeardInPiecesOnlyWithoutPunctuationBetween() {
+        XCTAssertTrue(CohereCommonWords.contains("soon"))
+        XCTAssertEqual(
+            guarded("I talked to Aluwa soon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Oluwaseun about it."
+        )
+        XCTAssertEqual(
+            guarded("I talked to Aluwa, soon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Aluwa, soon about it."
+        )
+        XCTAssertEqual(guarded("Tasmine sent it.", "Tasmeen it."), "Tasmine sent it.")
+    }
+
     @MainActor
     func testSpellCheckUsesTheUsersLanguagesWhenTheLanguageIsAuto() throws {
         try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("de"))

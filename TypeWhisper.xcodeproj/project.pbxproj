@@ -497,6 +497,10 @@
 		C0E300000000000000000001 /* CohereLocalPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000011 /* CohereLocalPlugin.swift */; };
 		C0E300000000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000012 /* manifest.json */; };
 		C0E300000000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000013 /* Localizable.xcstrings */; };
+		CWDS00000000000000000011 /* common-words.txt in Resources */ = {isa = PBXBuildFile; fileRef = CWDS00000000000000000001 /* common-words.txt */; };
+		CWDS00000000000000000012 /* THIRD_PARTY_LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CWDS00000000000000000002 /* THIRD_PARTY_LICENSE.txt */; };
+		CWDS00000000000000000013 /* common-words.txt in Resources */ = {isa = PBXBuildFile; fileRef = CWDS00000000000000000003 /* common-words.txt */; };
+		CWDS00000000000000000014 /* THIRD_PARTY_LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CWDS00000000000000000004 /* THIRD_PARTY_LICENSE.txt */; };
 		C0E300000000000000000004 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = C0E300000000000000000060 /* TypeWhisperPluginSDK */; };
 		C0E300000000000000000006 /* HuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = C0E300000000000000000061 /* HuggingFace */; };
 		C0E300000000000000000007 /* CohereGGUFAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0E300000000000000000014 /* CohereGGUFAssets.swift */; };
@@ -1332,6 +1336,10 @@
 		C0E300000000000000000011 /* CohereLocalPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereLocalPlugin.swift; sourceTree = "<group>"; };
 		C0E300000000000000000012 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		C0E300000000000000000013 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		CWDS00000000000000000001 /* common-words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "common-words.txt"; sourceTree = "<group>"; };
+		CWDS00000000000000000002 /* THIRD_PARTY_LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_LICENSE.txt; sourceTree = "<group>"; };
+		CWDS00000000000000000003 /* common-words.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "common-words.txt"; sourceTree = "<group>"; };
+		CWDS00000000000000000004 /* THIRD_PARTY_LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_LICENSE.txt; sourceTree = "<group>"; };
 		C0E300000000000000000014 /* CohereGGUFAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereGGUFAssets.swift; sourceTree = "<group>"; };
 		C0E300000000000000000015 /* CrispAsrServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrispAsrServer.swift; sourceTree = "<group>"; };
 		C0E300000000000000000016 /* CohereTermJoining.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereTermJoining.swift; sourceTree = "<group>"; };
@@ -2976,6 +2984,8 @@
 				PKIM00000000000000000001 /* ParakeetModelImport.swift */,
 				BB00000000000000000158 /* manifest.json */,
 				BB00000000000000000169 /* Localizable.xcstrings */,
+				CWDS00000000000000000003 /* common-words.txt */,
+				CWDS00000000000000000004 /* THIRD_PARTY_LICENSE.txt */,
 			);
 			name = ParakeetPlugin;
 			path = TypeWhisperPluginSDK/Plugins/ParakeetPlugin;
@@ -3009,6 +3019,8 @@
 				C0E300000000000000000018 /* CohereVocabularyModel.swift */,
 				C0E300000000000000000012 /* manifest.json */,
 				C0E300000000000000000013 /* Localizable.xcstrings */,
+				CWDS00000000000000000001 /* common-words.txt */,
+				CWDS00000000000000000002 /* THIRD_PARTY_LICENSE.txt */,
 			);
 			name = CohereLocalPlugin;
 			path = TypeWhisperPluginSDK/Plugins/CohereLocalPlugin;
@@ -5459,6 +5471,8 @@
 			files = (
 				AA00000000000000000166 /* manifest.json in Resources */,
 				AA00000000000000000179 /* Localizable.xcstrings in Resources */,
+				CWDS00000000000000000013 /* common-words.txt in Resources */,
+				CWDS00000000000000000014 /* THIRD_PARTY_LICENSE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5477,6 +5491,8 @@
 			files = (
 				C0E300000000000000000002 /* manifest.json in Resources */,
 				C0E300000000000000000003 /* Localizable.xcstrings in Resources */,
+				CWDS00000000000000000011 /* common-words.txt in Resources */,
+				CWDS00000000000000000012 /* THIRD_PARTY_LICENSE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

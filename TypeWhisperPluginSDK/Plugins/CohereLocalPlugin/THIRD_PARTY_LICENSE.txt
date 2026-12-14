@@ -1,0 +1,26 @@
+common-words.txt holds the 5,000 most frequent words of German, English, Spanish, French,
+Italian and Dutch, lowercased and merged into one list. The plugin's vocabulary guard uses it to
+keep ordinary words from being rewritten into dictionary terms.
+
+The word counts are derived from corpora of the Leipzig Corpora Collection, Wortschatz Leipzig,
+Leipzig University (https://wortschatz.uni-leipzig.de/en/download):
+
+   deu_news_2024_1M, deu_wikipedia_2021_1M
+   eng_news_2024_1M, eng_news_2023_1M
+   fra_news_2024_1M, fra_wikipedia_2021_1M
+   ita_news_2024_1M, ita_wikipedia_2021_1M
+   nld_news_2024_1M, nld_wikipedia_2021_1M
+   spa_news_2024_1M, spa_wikipedia_2021_1M
+
+The corpora are licensed under the Creative Commons Attribution 4.0 International licence
+(CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).
+
+   D. Goldhahn, T. Eckart and U. Quasthoff: Building Large Monolingual Dictionaries at the
+   Leipzig Corpora Collection: From 100 to 200 Languages. In: Proceedings of the 8th
+   International Language Resources and Evaluation (LREC'12), 2012.
+
+Changes by TypeWhisper: the word counts of each language's corpora were merged and limited to
+words a keyboard layout of the language can type. For German, French, Italian, Spanish and
+Dutch, spoken words that news and Wikipedia rarely use (du, tu and jij forms, imperatives, chat
+words) were raised to at least the count of a given rank. Of each language the 5,000 most frequent
+words were kept, lowercased, without punctuation at either end, and merged into one sorted list.
