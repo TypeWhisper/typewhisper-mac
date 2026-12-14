@@ -426,6 +426,17 @@
       "locality": "local",
       "releases": [
         {
+          "version": "1.8.2",
+          "minHostVersion": "1.8.2",
+          "sdkCompatibilityVersion": "v1-model-import",
+          "size": 5886861,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-parakeet-v1.8.2/ParakeetPlugin.zip",
+          "minOSVersion": "14.0",
+          "supportedArchitectures": [
+            "arm64"
+          ]
+        },
+        {
           "version": "1.8.1",
           "minHostVersion": "1.8.2",
           "sdkCompatibilityVersion": "v1-model-import",
