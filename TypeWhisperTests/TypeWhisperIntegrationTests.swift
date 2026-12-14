@@ -14369,7 +14369,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         context.textInsertionService.accessibilityRoleOverride = { _ in "AXWindow" }
         context.textInsertionService.accessibilityParentOverride = { $0 == element ? window : nil }
         context.textInsertionService.focusedTextStateOverride = { _ in
-            (value: "Draft", selectedText: nil, selectedRange: NSRange(location: 5, length: 0))
+            // The field stays unchanged until Insert pastes into it.
+            let value = pastedTexts.count > 1 ? "Draft" + (pastedTexts.last ?? "") : "Draft"
+            return (value: value, selectedText: nil, selectedRange: NSRange(location: value.count, length: 0))
         }
         context.textInsertionService.pasteSimulatorOverride = {
             pastedTexts.append(pasteboard.string(forType: .string) ?? "")
@@ -14381,6 +14383,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
         }
         let insertTitle = try TestSupport.localizedCatalogValueForCurrentLocale(for: "Insert")
+        let insertedMessage = try TestSupport.localizedCatalogValueForCurrentLocale(for: "Text inserted")
 
         let sessionID = viewModel.apiStartRecording()
         await viewModel.testingWaitForRecordingStart()
@@ -14405,10 +14408,13 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         await viewModel.testingWaitForDeferredInsertionFinish()
         XCTAssertEqual(viewModel.actionFeedbackActionTitle, insertTitle)
 
+        // Insert verifies its own paste, which lands, and ends with its result feedback.
+        context.textInsertionService.pasteVerificationAttempts = 10
         viewModel.performActionFeedbackAction()
-        for _ in 0..<200 where pastedTexts.count < 2 {
+        for _ in 0..<200 where viewModel.actionFeedbackMessage != insertedMessage {
             try? await Task.sleep(for: .milliseconds(10))
         }
+        XCTAssertEqual(viewModel.actionFeedbackMessage, insertedMessage)
         XCTAssertEqual(pastedTexts.count, 2)
         XCTAssertTrue(pastedTexts.last?.hasSuffix("transcribed and corrected") == true, "\(pastedTexts)")
     }
