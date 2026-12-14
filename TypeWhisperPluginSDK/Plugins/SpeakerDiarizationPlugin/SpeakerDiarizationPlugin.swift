@@ -34,19 +34,21 @@ final class SpeakerDiarizationPlugin: NSObject, SpeakerDiarizationMinimumCountPr
     /// speaker of their own. Detection takes twice as long: 52 s instead of
     /// 26 s for a 35-minute meeting on an M5 Pro.
     static let segmentationStepRatio = 0.1
-    /// VBx's speaker prior weight (Fb). pyannote's 0.8 merged the two people
-    /// of 14 of 73 two-person table-microphone excerpts (AMI, 1 to 3 minutes)
-    /// into one speaker even with one embedding per second, 0.6 merged 9, and
-    /// 0.4 split some of them into three or four speakers instead. On 16 AMI
-    /// meetings 0.6 also scores best (DER 26.3 %, 27.6 % before with
-    /// two-second windows).
-    static let speakerPriorWeight = 0.6
+    /// VBx's speaker prior weight (Fb); a lower weight keeps more voices
+    /// apart. Up to FluidAudio 0.18.6, VBx scaled the PLDA features by
+    /// sqrt(phi) twice, and 0.6 was tuned on that scale. With the single
+    /// scale of 0.18.7, 0.6 merged the two people of 20 of 73 two-person
+    /// table-microphone excerpts (AMI, 1 to 3 minutes) into one speaker, 10
+    /// before. 0.4 merges 9 and splits none; 0.3 merges 6 but splits one into
+    /// three speakers. On 16 AMI meetings 0.4 scores as 0.6 did before (DER
+    /// 26.9 % with the table microphone, 24.3 % with headsets).
+    static let speakerPriorWeight = 0.4
     /// With a fixed number of speakers K-Means re-clusters a surplus, so the
     /// prior only needs to keep voices apart. Asked for two speakers, 0.3
     /// found both people in 64 of the 66 excerpts of one and one and a half
-    /// minutes, 0.6 in 59. VBx can still put two people in one cluster and a
-    /// few stray seconds in another, which already counts as two speakers and
-    /// skips K-Means.
+    /// minutes, 0.6 in 59; with FluidAudio 0.18.7, 0.3 and 0.2 both find 64.
+    /// VBx can still put two people in one cluster and a few stray seconds in
+    /// another, which already counts as two speakers and skips K-Means.
     static let fixedCountSpeakerPriorWeight = 0.3
 
     /// Share of the speech a speaker needs to count towards a minimum number
