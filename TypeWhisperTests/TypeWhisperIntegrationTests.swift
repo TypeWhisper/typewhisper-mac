@@ -13772,8 +13772,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
         context.textInsertionService.accessibilityGrantedOverride = true
         context.textInsertionService.selectedTextOverride = { nil }
-        // The verification keeps polling the unchanged field until the test cancels it.
-        context.textInsertionService.pasteVerificationAttempts = 1_000
+        // The verification polls the unchanged field until the test cancels it.
+        context.textInsertionService.pasteVerificationAttempts = .max
         context.textInsertionService.pasteVerificationPollingDelay = .milliseconds(10)
         context.textInsertionService.pendingPasteSettleWindow = .milliseconds(1)
         context.textInsertionService.focusedTextElementOverride = { element }
@@ -13856,8 +13856,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
         context.textInsertionService.accessibilityGrantedOverride = true
         context.textInsertionService.selectedTextOverride = { nil }
-        // The verification keeps polling the unchanged field until the test cancels it.
-        context.textInsertionService.pasteVerificationAttempts = 1_000
+        // The verification polls the unchanged field until the test cancels it.
+        context.textInsertionService.pasteVerificationAttempts = .max
         context.textInsertionService.pasteVerificationPollingDelay = .milliseconds(10)
         context.textInsertionService.pendingPasteSettleWindow = .milliseconds(1)
         context.textInsertionService.focusedTextElementOverride = { element }
@@ -13910,7 +13910,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         verificationTask.cancel()
         let verification = await verificationTask.value
         XCTAssertEqual(verification, .unverified(.focusedTextUnchanged))
-        try? await Task.sleep(for: .milliseconds(100))
+        await viewModel.testingWaitForDeferredInsertionFinish()
 
         XCTAssertFalse(viewModel.actionFeedbackMessage?.hasPrefix(noTextFieldMessage) == true)
         XCTAssertNotEqual(viewModel.actionFeedbackActionTitle, insertTitle)

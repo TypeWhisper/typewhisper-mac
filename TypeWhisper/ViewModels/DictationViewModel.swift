@@ -502,6 +502,8 @@ final class DictationViewModel: ObservableObject {
     /// Counts recording starts, so a paste that turns out to have missed does not offer its
     /// transcript again once another dictation started, even one that was cancelled.
     private var dictationRecordingGeneration = 0
+    /// The latest `finishDictationInsertion` run, for tests.
+    private var deferredInsertionFinish: Task<Void, Never>?
 
     @Published var indicatorStyle: IndicatorStyle {
         didSet { Self.persistIndicatorStyle(indicatorStyle) }
@@ -1379,6 +1381,11 @@ final class DictationViewModel: ObservableObject {
 #if DEBUG
     func testingWaitForRecordingCleanup() async {
         await recordingCleanupTask?.value
+    }
+
+    func testingWaitForDeferredInsertionFinish() async {
+        let finishTask = deferredInsertionFinish
+        await finishTask?.value
     }
 
     func testingWaitForRecordingStart() async {
@@ -3676,9 +3683,6 @@ final class DictationViewModel: ObservableObject {
                 var actionResultAnnouncement: String?
                 // A paste whose verification still runs when the insertion returns (#2181).
                 var deferredPasteVerification: Task<TextInsertionService.PasteVerification, Never>?
-                // Every path below, the live field included, takes over from earlier insertions.
-                dictationInsertionGeneration += 1
-                let insertionGeneration = dictationInsertionGeneration
                 if let actionPluginId,
                    let actionPlugin = PluginManager.shared.actionPlugin(for: actionPluginId) {
                     cancelLiveFieldTranscriptSession()
@@ -3841,8 +3845,11 @@ final class DictationViewModel: ObservableObject {
                         // finalize path produces no insertionResult and applies the text
                         // directly, which is verifiable.
                         let recordsUndoSnapshot = actionPluginId == nil && resolvedOutputFormat == nil
+                        // Text that reached the field, the live field included, takes over from
+                        // earlier insertions. A run that inserted nothing leaves them alone.
+                        dictationInsertionGeneration += 1
                         let insertion = CompletedDictationInsertion(
-                            generation: insertionGeneration,
+                            generation: dictationInsertionGeneration,
                             recordingGeneration: dictationRecordingGeneration,
                             completion: DictationInsertionCompletion(
                                 id: transcriptionID,
@@ -4948,7 +4955,7 @@ final class DictationViewModel: ObservableObject {
         recordsUndoSnapshot: Bool,
         undeliveredTranscript: UndeliveredTranscript
     ) {
-        Task { @MainActor [weak self] in
+        deferredInsertionFinish = Task { @MainActor [weak self] in
             let verification = await verificationTask.value
             guard let self else { return }
             // A later insertion owns the undo snapshot, the latest completion and the indicator.
@@ -4958,7 +4965,7 @@ final class DictationViewModel: ObservableObject {
                 // in History and on the paste-last-transcription shortcut.
                 guard isLatestInsertion, insertion.recordingGeneration == dictationRecordingGeneration,
                       pendingHotkeyDictationStart == nil,
-                      !isInsertingUndeliveredTranscript,
+                      !isInsertingUndeliveredTranscript, !isProcessingStandaloneWorkflow,
                       state == .idle || state == .inserting else {
                     logger.info("The paste missed the text field after a new dictation started; not offering it again")
                     return
