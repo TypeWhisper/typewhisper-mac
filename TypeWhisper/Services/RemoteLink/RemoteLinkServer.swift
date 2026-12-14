@@ -296,6 +296,7 @@ final class RemoteLinkServer: @unchecked Sendable {
     /// Hosts whose code request the user declined, with the end of their
     /// lockout from further code requests. The QR code still pairs them.
     private var declinedPairingHosts: [String: Date] = [:]
+    private var pairingDenialEpoch = 0
     /// Devices whose pairing is being stored and answered. A second pairing
     /// of the same device in that time could roll back to the first one's
     /// key instead of the original, so it is answered with pairing-busy.
@@ -432,7 +433,7 @@ final class RemoteLinkServer: @unchecked Sendable {
             pairingGeneration += 1
             pairingSession += 1
             lockedOutPairingHosts.removeAll()
-            declinedPairingHosts.removeAll()
+            liftPairingDenialsLocked()
             renewPairingSecretLocked()
             return self.listener
         }
@@ -566,8 +567,8 @@ final class RemoteLinkServer: @unchecked Sendable {
         let host = Self.hostKey(for: nwConnection.endpoint)
         let connection = RemoteLinkConnection(connection: nwConnection)
         let evicted: ActiveConnection? = lock.withLock {
-            let waiting = activeConnections.values.filter { $0.stage == .unauthenticated }
-            guard waiting.filter({ $0.host == host }).count < Self.maxUnauthenticatedConnectionsPerHost else {
+            let waiting = activeConnections.filter { $0.value.stage == .unauthenticated }
+            guard waiting.filter({ $0.value.host == host }).count < Self.maxUnauthenticatedConnectionsPerHost else {
                 nwConnection.cancel()
                 return nil
             }
@@ -583,8 +584,12 @@ final class RemoteLinkServer: @unchecked Sendable {
                 task: task,
                 sequence: acceptedConnections
             )
-            guard waiting.count >= Self.maxUnauthenticatedConnections else { return nil }
-            return waiting.min { $0.sequence < $1.sequence }
+            guard waiting.count >= Self.maxUnauthenticatedConnections,
+                  let oldest = waiting.min(by: { $0.value.sequence < $1.value.sequence }) else { return nil }
+            // Removed here, so the next admission does not pick it again and
+            // it cannot become a session while it is being closed.
+            activeConnections[oldest.key] = nil
+            return oldest.value
         }
         evicted?.task.cancel()
         evicted?.connection.close()
@@ -796,7 +801,7 @@ final class RemoteLinkServer: @unchecked Sendable {
             }
         }
 
-        let claimed: (approver: PairingApprover, generation: Int, host: String)? = lock.withLock {
+        let claimed: (approver: PairingApprover, generation: Int, host: String, denialEpoch: Int)? = lock.withLock {
             guard let pairingApprover,
                   !isPairingInProgress,
                   let host = activeConnections[id]?.host,
@@ -810,14 +815,14 @@ final class RemoteLinkServer: @unchecked Sendable {
             // The pairing sheet waits for the user, so this connection must
             // not be closed to make room for a new one.
             activeConnections[id]?.stage = .pairing
-            return (pairingApprover, pairingGeneration, host)
+            return (pairingApprover, pairingGeneration, host, pairingDenialEpoch)
         }
         guard let claimed else {
             let isOpen = lock.withLock { pairingApprover != nil }
             try await connection.send(.error(isOpen ? .pairingBusy : .pairingClosed))
             return
         }
-        let (approver, generation, host) = claimed
+        let (approver, generation, host, denialEpoch) = claimed
 
         var pairedDevice: RemoteLinkDevice?
         defer {
@@ -891,7 +896,7 @@ final class RemoteLinkServer: @unchecked Sendable {
                 switch step {
                 case .approval(let decision):
                     guard decision else {
-                        self.lockOutPairing(from: host)
+                        self.lockOutPairing(from: host, claimedIn: denialEpoch)
                         try? await connection.send(RemoteLinkHandshake(type: .pairDenied))
                         connection.close()
                         group.cancelAll()
@@ -1146,8 +1151,11 @@ final class RemoteLinkServer: @unchecked Sendable {
         }
     }
 
-    private func lockOutPairing(from host: String) {
+    /// A decline that arrives after the denials were lifted belongs to a
+    /// request from before, so it locks nobody out.
+    private func lockOutPairing(from host: String, claimedIn epoch: Int) {
         lock.withLock {
+            guard epoch == pairingDenialEpoch else { return }
             declinedPairingHosts[host] = Date().addingTimeInterval(pairingDenialLockout)
         }
     }
@@ -1155,7 +1163,12 @@ final class RemoteLinkServer: @unchecked Sendable {
     /// Lets declined hosts send a code request again, for a user who wants
     /// to retry in the sheet that is still open. The QR code stays as it is.
     func liftPairingDenials() {
-        lock.withLock { declinedPairingHosts.removeAll() }
+        lock.withLock { liftPairingDenialsLocked() }
+    }
+
+    private func liftPairingDenialsLocked() {
+        declinedPairingHosts.removeAll()
+        pairingDenialEpoch += 1
     }
 
     static func sanitizedDeviceName(_ name: String?) -> String {

@@ -1,6 +1,7 @@
 import Combine
 import CryptoKit
 import Network
+import os
 import XCTest
 @testable import TypeWhisper
 
@@ -312,6 +313,37 @@ final class RemoteLinkTests: XCTestCase {
         XCTAssertNotNil(pairedResult.key)
         XCTAssertEqual(store.devices().map(\.id), [deviceID])
         viewModel.endPairing()
+    }
+
+    func testADeclineFromBeforeTheDenialsWereLiftedLocksNobodyOut() async throws {
+        let (store, _) = Self.makeStore()
+        let server = RemoteLinkServer(router: APIRouter(), store: store, serverName: { "Test Mac" }, advertises: false)
+        try server.start()
+        defer { server.stop() }
+        let endpoint = try await Self.endpoint(of: server)
+        // The user retries in the open sheet before the server has applied
+        // the decline of the first request.
+        let requests = OSAllocatedUnfairLock(initialState: 0)
+        server.openPairing { [unowned server] _ in
+            let isFirst = requests.withLock { count in
+                count += 1
+                return count == 1
+            }
+            guard isFirst else { return true }
+            server.liftPairingDenials()
+            return false
+        }
+
+        let declined = try await Self.pair(endpoint: endpoint, deviceID: UUID().uuidString)
+        XCTAssertNil(declined.key)
+        // Let the server release the pairing slot of the declined request.
+        try await Task.sleep(for: .milliseconds(200))
+
+        let deviceID = UUID().uuidString
+        let paired = try await Self.pair(endpoint: endpoint, deviceID: deviceID)
+        XCTAssertNil(paired.error)
+        XCTAssertNotNil(paired.key)
+        XCTAssertEqual(store.devices().map(\.id), [deviceID])
     }
 
     func testOneHostCannotOccupyEveryConnectionSlot() async throws {
