@@ -375,7 +375,7 @@ final class HTTPServer: @unchecked Sendable {
         state.deadline?.cancel()
         state.deadline = nil
         state.buffer = Data()
-        state.connection.send(content: response.serialized(), completion: .contentProcessed { error in
+        state.connection.send(content: response.serialized(), completion: .contentProcessed { [state] error in
             guard error == nil, unreadBodyBytes > 0 else {
                 self.close(state)
                 return
