@@ -1715,18 +1715,7 @@ final class TextInsertionService {
               let currentState = await readFocusedTextState(for: initialState.element) else {
             return false
         }
-        return Self.focusedTextDidChange(
-            from: (
-                value: initialState.value,
-                selectedText: initialState.selectedText,
-                selectedRange: initialState.selectedRange
-            ),
-            to: (
-                value: currentState.value,
-                selectedText: currentState.selectedText,
-                selectedRange: currentState.selectedRange
-            )
-        )
+        return Self.focusedTextDidChange(from: initialState, to: currentState)
     }
 
     /// Inserts text into the focused application.
@@ -1970,22 +1959,29 @@ final class TextInsertionService {
             try? await Task.sleep(for: pasteVerificationPollingDelay)
         }
 
-        if await canRestoreClipboard(afterPasteUsing: state) {
+        guard let initialState = state.focusedTextState else {
+            return .unverified(.focusedTextStateUnavailable)
+        }
+        // Classify a field that may prove a missed paste before the final sample: the reads wait
+        // on the read queue, and a paste that lands meanwhile must still count as verified.
+        // Web input proxies can consume the paste without exposing a text or selection change.
+        let fieldKind = initialState.hasReadableText && !state.forwardsPasteToShell
+            ? await pastedFieldKind(of: initialState.element)
+            : nil
+        guard let currentState = await readFocusedTextState(for: initialState.element) else {
+            return .unverified(.focusedTextStateUnavailable)
+        }
+        if Self.focusedTextDidChange(from: initialState, to: currentState) {
             return .verified
         }
         // Only a field readable before and after the paste proves that the paste missed it.
-        guard let initialState = state.focusedTextState, initialState.hasReadableText,
-              let currentState = await readFocusedTextState(for: initialState.element),
-              currentState.keepsReadableText(of: initialState) else {
+        guard initialState.hasReadableText, currentState.keepsReadableText(of: initialState) else {
             return .unverified(.focusedTextStateUnavailable)
         }
         // A terminal field that stayed unchanged does not show that the paste missed (#1974).
-        if state.forwardsPasteToShell {
+        guard let fieldKind else {
             return .unverified(.inputProxyUnchanged)
         }
-        // Classify only unchanged fields, after the paste and positive verification attempts.
-        // Web input proxies can consume the paste without exposing a text or selection change.
-        let fieldKind = await pastedFieldKind(of: initialState.element)
         switch fieldKind.ancestry {
         case .web:
             return .unverified(.webContentUnchanged)
@@ -2307,6 +2303,16 @@ final class TextInsertionService {
             }
             return item
         }
+    }
+
+    private static func focusedTextDidChange(
+        from initialState: FocusedTextState,
+        to currentState: FocusedTextState
+    ) -> Bool {
+        focusedTextDidChange(
+            from: (initialState.value, initialState.selectedText, initialState.selectedRange),
+            to: (currentState.value, currentState.selectedText, currentState.selectedRange)
+        )
     }
 
     static func focusedTextDidChange(
