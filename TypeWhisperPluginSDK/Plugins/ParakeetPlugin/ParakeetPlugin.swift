@@ -2751,6 +2751,14 @@ enum ParakeetVocabularyGuard {
         if joiningKey(replaced) == joiningKey(replacement) {
             return edgeSymbols(replaced).isSubset(of: edgeSymbols(replacement))
         }
+        // Only the punctuation around the whole run is carried over, so a change in the number of
+        // words may not cross punctuation inside it: "Kay, Mana" stays even when neither word is
+        // settled.
+        if replaced.count > 1, replaced.count != replacement.count {
+            let inner = replaced.dropLast().contains { word in word.last.map { trailingDelimiters.contains($0) } ?? false }
+                || replaced.dropFirst().contains { word in word.first.map { openingDelimiters.contains($0) } ?? false }
+            guard !inner else { return false }
+        }
         let term = letters(replacement.joined())
         let settled = replaced.map { isSettled(bare($0), personalNames: personalNames, isKnownWord: isKnownWord) }
         let joinsPieces = replaced.count > replacement.count

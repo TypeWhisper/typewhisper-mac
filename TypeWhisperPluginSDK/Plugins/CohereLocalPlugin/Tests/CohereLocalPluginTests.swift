@@ -1033,6 +1033,14 @@ final class CohereLocalPluginTests: XCTestCase {
             guarded("I talked to Aluwa, soon about it.", "I talked to Oluwaseun about it"),
             "I talked to Aluwa, soon about it."
         )
+        XCTAssertEqual(
+            guarded("I talked to Aluwa\nsoon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Aluwa\nsoon about it."
+        )
+        // Only the punctuation around the replaced words is carried over, so the comma between
+        // two unknown words would be lost.
+        XCTAssertEqual(guarded("I talked to Kay, Mana about it.", "I talked to Kaimana about it"), "I talked to Kay, Mana about it.")
+        XCTAssertEqual(guarded("I talked to Kay Mana about it.", "I talked to Kaimana about it"), "I talked to Kaimana about it.")
         XCTAssertEqual(guarded("Tasmine sent it.", "Tasmeen it."), "Tasmine sent it.")
     }
 

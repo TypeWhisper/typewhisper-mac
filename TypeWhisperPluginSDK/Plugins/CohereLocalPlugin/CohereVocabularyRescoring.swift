@@ -214,6 +214,10 @@ enum CohereVocabularyGuard {
                     copiedUpTo = source.endIndex
                 }
             } else {
+                // Words drawn into one term lose the text between them, so a line break between
+                // them ends the name.
+                guard !original[originalWords[start].startIndex..<originalWords[i - 1].endIndex]
+                    .contains(where: \.isNewline) else { continue }
                 output += original[copiedUpTo..<originalWords[start].startIndex]
                 output += carryingDelimiters(from: replaced, to: replacement).joined(separator: " ")
                 copiedUpTo = originalWords[i - 1].endIndex
@@ -242,6 +246,14 @@ enum CohereVocabularyGuard {
         if joiningKey(replaced) == joiningKey(replacement) {
             let kept = edgeSymbols(replacement)
             return edgeSymbols(replaced).allSatisfy { kept[$0.key, default: 0] >= $0.value }
+        }
+        // Only the punctuation around the whole run is carried over, so a change in the number of
+        // words may not cross punctuation inside it: "Kay, Mana" stays even when neither word is
+        // settled.
+        if replaced.count > 1, replaced.count != replacement.count {
+            let inner = replaced.dropLast().contains { word in word.last.map { trailingDelimiters.contains($0) } ?? false }
+                || replaced.dropFirst().contains { word in word.first.map { openingDelimiters.contains($0) } ?? false }
+            guard !inner else { return false }
         }
         let term = letters(replacement.joined())
         let settled = replaced.map { isSettled(bare($0), personalNames: personalNames, isKnownWord: isKnownWord) }

@@ -854,6 +854,16 @@ final class ParakeetPluginTests: XCTestCase {
             guardedIgnoringCase("I talked to Aluwa, soon about it.", "I talked to Oluwaseun about it"),
             "I talked to Aluwa, soon about it."
         )
+        // Only the punctuation around the replaced words is carried over, so the comma between
+        // two unknown words would be lost.
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay, Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay, Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kaimana about it."
+        )
     }
 
     @MainActor
