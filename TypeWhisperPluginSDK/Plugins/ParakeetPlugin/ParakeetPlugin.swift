@@ -6,6 +6,7 @@ import OSLog
 import os
 import SwiftUI
 import FluidAudio
+import NaturalLanguage
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
 actor AsyncTranscriptionGate {
@@ -1181,7 +1182,11 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
 
             let guardedText = await MainActor.run {
                 let languages = ParakeetVocabularyGuard.spellCheckLanguages(for: language)
-                return ParakeetVocabularyGuard.filter(original: result.text, rescored: rescoreOutput.text) {
+                return ParakeetVocabularyGuard.filter(
+                    original: result.text,
+                    rescored: rescoreOutput.text,
+                    personalNames: ParakeetVocabularyGuard.personalNames(in: result.text, language: language)
+                ) {
                     ParakeetVocabularyGuard.isKnownWord($0, languages: languages)
                 }
             }
@@ -2645,19 +2650,55 @@ struct ParakeetNemotronStreamFactory: Sendable {
     }
 }
 
-/// Vocabulary Boosting may only rewrite words the spell checker does not know.
+/// The 5,000 most frequent words of German, English, Spanish, French, Italian and Dutch
+/// (`common-words.txt`, from the Leipzig Corpora Collection, see THIRD_PARTY_LICENSE.txt). Past
+/// this rank a word appears only a few times even in an hour of speech.
+enum ParakeetCommonWords {
+    private static let words: Set<String> = {
+        guard let url = parakeetPluginBundle.url(forResource: "common-words", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return Set(text.split(separator: "\n").map(String.init))
+    }()
+
+    static var isEmpty: Bool { words.isEmpty }
+
+    /// Ignores case and the punctuation at either end: "Und," and "und" are the same word.
+    static func contains(_ word: String) -> Bool {
+        words.contains(word.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased())
+    }
+}
+
+private let parakeetPluginBundle: Bundle = {
+#if SWIFT_PACKAGE
+    Bundle.module
+#else
+    Bundle(for: ParakeetPlugin.self)
+#endif
+}()
+
+/// Vocabulary Boosting may only rewrite words the spell checker does not know or that are rare.
 /// Without this, Automatic terms turned 15 of 352 English and 20 of 261 German benchmark clips
 /// without any term into worse text ("Sie hat" -> "Siobhan", "my grandpa" -> "my Grafana").
 enum ParakeetVocabularyGuard {
     /// Keeps each change between `original` and `rescored` that `accepts` allows, and the
     /// original words everywhere else.
-    static func filter(original: String, rescored: String, isKnownWord: (String) -> Bool) -> String {
+    ///
+    /// `personalNames` are the words of `original` that `personalNames(in:language:)` takes for
+    /// names of people; without them every known word outside the rules of `isSettled` is settled.
+    static func filter(
+        original: String,
+        rescored: String,
+        personalNames: Set<String> = [],
+        isKnownWord: (String) -> Bool
+    ) -> String {
         guard original != rescored else { return original }
         let before = original.split(whereSeparator: \.isWhitespace).map(String.init)
         let after = rescored.split(whereSeparator: \.isWhitespace).map(String.init)
         var removed = Set<Int>()
         var inserted = Set<Int>()
-        for change in after.difference(from: before) {
+        // Compared without sentence punctuation: a word that only lost its comma is no change, so
+        // it cannot vouch for the word after it ("Zorvanek, I" -> "Zorvanek Media").
+        for change in after.map(withoutDelimiters).difference(from: before.map(withoutDelimiters)) {
             switch change {
             case let .remove(offset, _, _): removed.insert(offset)
             case let .insert(offset, _, _): inserted.insert(offset)
@@ -2681,7 +2722,7 @@ enum ParakeetVocabularyGuard {
                 while i < before.count, removed.contains(i) { replaced.append(before[i]); i += 1 }
                 while j < after.count, inserted.contains(j) { replacement.append(after[j]); j += 1 }
             }
-            if accepts(replaced: replaced, replacement: replacement, isKnownWord: isKnownWord) {
+            if accepts(replaced: replaced, replacement: replacement, personalNames: personalNames, isKnownWord: isKnownWord) {
                 acceptedAny = true
                 output += carryingDelimiters(from: replaced, to: replacement)
             } else {
@@ -2692,22 +2733,91 @@ enum ParakeetVocabularyGuard {
     }
 
     /// A change is kept when it only joins, recases or adds symbols to words ("type whisper" ->
-    /// "TypeWhisper", "C" -> "C++"), or when it rewrites at least one unknown word and every known
-    /// word it removes is spelled inside the term ("PostGur SQL" -> "PostgreSQL", but not
-    /// "Tasmine sent" -> "Tasmeen").
-    static func accepts(replaced: [String], replacement: [String], isKnownWord: (String) -> Bool) -> Bool {
+    /// "TypeWhisper", "C" -> "C++"), or when it rewrites at least one word that is not
+    /// `isSettled` and every settled word it removes is spelled inside the term ("PostGur SQL" ->
+    /// "PostgreSQL", but not "Tasmine sent" -> "Tasmeen"). A word of one or two letters is spelled
+    /// inside almost any term, so it does not count there: "Ask Tasmine, a friend" stays. A
+    /// settled word may also go when the change draws it into fewer words with no punctuation
+    /// between them and the term is about as long as those words, as with a name heard in pieces
+    /// ("Corbin Jan" -> "Korbinian"). With a comma between them ("Corbin, Jan") or a term much
+    /// shorter than the words ("Tasmine sent"), the term would swallow a word of the sentence.
+    static func accepts(
+        replaced: [String],
+        replacement: [String],
+        personalNames: Set<String> = [],
+        isKnownWord: (String) -> Bool
+    ) -> Bool {
         guard !replaced.isEmpty, !replacement.isEmpty else { return false }
         if joiningKey(replaced) == joiningKey(replacement) {
             return edgeSymbols(replaced).isSubset(of: edgeSymbols(replacement))
         }
+        // Only the punctuation around the whole run is carried over, so a change in the number of
+        // words may not cross punctuation inside it: "Kay, Mana" and "Kay— Mana" stay even when
+        // neither word is settled.
+        if replaced.count > 1, replaced.count != replacement.count {
+            let inner = replaced.dropLast().contains { $0.last?.isPunctuation == true }
+                || replaced.dropFirst().contains { $0.first?.isPunctuation == true }
+            guard !inner else { return false }
+        }
         let term = letters(replacement.joined())
-        let known = replaced.map { word in
-            let word = bare(word)
-            return !word.contains(where: \.isLetter) || isKnownWord(word)
+        let settled = replaced.map { isSettled(bare($0), personalNames: personalNames, isKnownWord: isKnownWord) }
+        let joinsPieces = replaced.count > replacement.count
+            && term.count * 5 >= letters(replaced.joined()).count * 4
+            && replaced.dropLast().allSatisfy { $0.last.map { $0.isLetter || $0.isNumber } ?? false }
+        return settled.contains(false) && zip(replaced, settled).allSatisfy { word, isSettled in
+            let spelled = letters(word)
+            return !isSettled || joinsPieces || (spelled.count > 2 && term.contains(spelled))
         }
-        return known.contains(false) && zip(replaced, known).allSatisfy { word, isKnown in
-            !isKnown || term.contains(letters(word))
+    }
+
+    /// A word the rescoring may not take on its own: one without letters, or one the spell
+    /// checker knows that is short ("I"), among the most frequent words (`ParakeetCommonWords`:
+    /// "morgen", "keine", "soon"), starts in lower case ("maximalen") or is no name of a person
+    /// in the sentence (`personalNames`: "Die Rendite", "Postgres"). A rare known name stays
+    /// open, because the model often hears a rare name as another name ("Kristof" for
+    /// "Krzysztof", "Annalise" for "Anneliese"), and the CTC model has already compared both on
+    /// the audio. Without the word list every known word is settled.
+    ///
+    /// The iOS app leaves every rare known word open for Cohere. Here that rule turned 10 instead
+    /// of 2 of 3,140 benchmark clips of ordinary speech into worse text with a dictionary of
+    /// names ("Parameter" -> "Parakeet", "in die Knie, Die Mutter" -> "in Dietlinde Mutter").
+    static func isSettled(_ word: String, personalNames: Set<String> = [], isKnownWord: (String) -> Bool) -> Bool {
+        guard word.contains(where: \.isLetter) else { return true }
+        guard isKnownWord(word) else { return false }
+        return word.count <= 2
+            || word.first?.isLowercase == true
+            || ParakeetCommonWords.isEmpty
+            || ParakeetCommonWords.contains(word)
+            || !personalNames.contains(word)
+    }
+
+    /// The words of `text` that the system's name tagger takes for names of people in their
+    /// sentence ("Thanks, Kristof." but not "Die Rendite stieg."), in the dictation `language`
+    /// or, when it is detected, in the language the tagger recognizes.
+    static func personalNames(in text: String, language: String?) -> Set<String> {
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = text
+        let code = language?.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init)
+        if let code, !["", "auto", "und"].contains(code) {
+            tagger.setLanguage(NLLanguage(rawValue: code), range: text.startIndex..<text.endIndex)
         }
+        var names = Set<String>()
+        tagger.enumerateTags(
+            in: text.startIndex..<text.endIndex,
+            unit: .word,
+            scheme: .nameType,
+            options: [.omitPunctuation, .omitWhitespace]
+        ) { tag, range in
+            if tag == .personalName { names.insert(String(text[range])) }
+            return true
+        }
+        return names
+    }
+
+    /// The word without the sentence punctuation around it.
+    private static func withoutDelimiters(_ word: String) -> String {
+        String(word.drop { openingDelimiters.contains($0) }
+            .reversed().drop { trailingDelimiters.contains($0) }.reversed())
     }
 
     /// Symbols such as "+" and "#" belong to terms ("C++", "C#"), so only sentence punctuation

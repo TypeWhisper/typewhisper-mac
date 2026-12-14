@@ -569,7 +569,10 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
                         rescored: candidate,
                         segments: result.segments,
                         words: words,
-                        terms: termTexts
+                        terms: termTexts,
+                        personalNames: candidate == nil
+                            ? []
+                            : CohereVocabularyGuard.personalNames(in: original, language: language)
                     ) {
                         CohereVocabularyGuard.isKnownWord($0, languages: languages)
                     }
@@ -635,11 +638,17 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         segments: [PluginTranscriptionSegment],
         words: [PluginWordTiming],
         terms: [String],
+        personalNames: Set<String> = [],
         isKnownWord: (String) -> Bool
     ) -> CorrectedTranscript {
         var corrected = text
         if let candidate {
-            corrected = CohereVocabularyGuard.filter(original: text, rescored: candidate, isKnownWord: isKnownWord)
+            corrected = CohereVocabularyGuard.filter(
+                original: text,
+                rescored: candidate,
+                personalNames: personalNames,
+                isKnownWord: isKnownWord
+            )
         }
         corrected = CohereTermJoining.join(corrected, terms: terms, isKnownWord: isKnownWord)
         let correctedSegments = CohereSegmentCorrections.apply(from: text, to: corrected, in: segments)

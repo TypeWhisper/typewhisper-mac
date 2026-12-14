@@ -770,6 +770,106 @@ final class ParakeetPluginTests: XCTestCase {
         XCTAssertEqual(guarded("Please forward the invoice.", "Please forward Tasmeen the invoice."), "Please forward the invoice.")
     }
 
+    private static let settledCaseKnownWords: Set<String> = [
+        "thanks", "i", "will", "send", "it", "tonight", "sent", "guten", "morgen", "wie", "geht", "es",
+        "mit", "maximalen", "verbindungen", "hi", "my", "name", "is", "annalise", "kristof", "talked", "to",
+        "soon", "about", "ask", "a", "friend",
+    ]
+
+    private func guardedIgnoringCase(_ original: String, _ rescored: String, names: Set<String> = []) -> String {
+        ParakeetVocabularyGuard.filter(original: original, rescored: rescored, personalNames: names) {
+            Self.settledCaseKnownWords.contains($0.lowercased())
+        }
+    }
+
+    /// With "Evander Media" in the dictionary, the rescoring wrote "Thanks Evander Media will":
+    /// the name only lost its comma, so it may not vouch for the word after it.
+    func testVocabularyGuardKeepsTheWordAfterANameThatOnlyLostItsComma() {
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks Evander, I will send it tonight.", "Thanks Evander Media will send it tonight"),
+            "Thanks Evander, I will send it tonight."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks, Nayam. I will send it tonight.", "Thanks, Niamh I will send it tonight"),
+            "Thanks, Niamh. I will send it tonight."
+        )
+    }
+
+    /// "Tasmeen" spells the "a" that follows the name, but so would almost any term.
+    func testVocabularyGuardDoesNotLetAShortWordVouchForAChange() {
+        XCTAssertEqual(guardedIgnoringCase("Ask Tasmine, a friend.", "Ask Tasmeen friend."), "Ask Tasmine, a friend.")
+        XCTAssertEqual(guardedIgnoringCase("Ask Tasmine, a friend.", "Ask Tasmeen, a friend."), "Ask Tasmeen, a friend.")
+    }
+
+    func testVocabularyGuardKeepsFrequentAndLowerCaseWords() {
+        XCTAssertTrue(ParakeetCommonWords.contains("Morgen."))
+        XCTAssertEqual(
+            guardedIgnoringCase("Guten Morgen. Wie geht es?", "Guten Jürgen Wie geht es?", names: ["Morgen"]),
+            "Guten Morgen. Wie geht es?"
+        )
+        // A rare known word that names no person in its sentence stays too.
+        XCTAssertEqual(
+            ParakeetVocabularyGuard.filter(original: "Die Rendite stieg.", rescored: "Die Henrike stieg.") { _ in true },
+            "Die Rendite stieg."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("mit maximalen Verbindungen", "mit Maximilian Verbindungen"),
+            "mit maximalen Verbindungen"
+        )
+    }
+
+    /// The model often hears a rare name as another name the spell checker knows, so a rare known
+    /// word stays open when it names a person in its sentence.
+    func testVocabularyGuardLetsARareKnownNameBecomeTheTerm() {
+        XCTAssertFalse(ParakeetCommonWords.isEmpty)
+        XCTAssertFalse(ParakeetCommonWords.contains("Annalise"))
+        XCTAssertEqual(
+            guardedIgnoringCase("Hi, my name is Annalise.", "Hi, my name is Anneliese", names: ["Annalise"]),
+            "Hi, my name is Anneliese."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks, Kristof. I will", "Thanks, Krzysztof I will", names: ["Kristof"]),
+            "Thanks, Krzysztof. I will"
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks, Kristof. I will", "Thanks, Krzysztof I will"),
+            "Thanks, Kristof. I will"
+        )
+    }
+
+    func testVocabularyGuardTakesPersonalNamesFromTheSentence() {
+        XCTAssertTrue(
+            ParakeetVocabularyGuard.personalNames(in: "Thanks, Kristof. I will call you.", language: "en").contains("Kristof")
+        )
+        XCTAssertEqual(ParakeetVocabularyGuard.personalNames(in: "Die Miete kostet 850 Euro pro Monat.", language: "de"), [])
+    }
+
+    func testVocabularyGuardJoinsANameHeardInPiecesOnlyWithoutPunctuationBetween() {
+        XCTAssertTrue(ParakeetCommonWords.contains("soon"))
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Aluwa soon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Oluwaseun about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Aluwa, soon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Aluwa, soon about it."
+        )
+        // Only the punctuation around the replaced words is carried over, so the comma between
+        // two unknown words would be lost.
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay, Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay, Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay— Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay— Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kaimana about it."
+        )
+    }
+
     @MainActor
     func testVocabularyGuardUsesTheSystemSpellChecker() {
         let languages = ParakeetVocabularyGuard.spellCheckLanguages(for: "de-DE")

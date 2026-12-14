@@ -212,6 +212,8 @@ let package = Package(
             path: "Plugins/ParakeetPlugin",
             exclude: ["Tests"],
             resources: [
+                .copy("common-words.txt"),
+                .copy("THIRD_PARTY_LICENSE.txt"),
                 .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
@@ -239,6 +241,8 @@ let package = Package(
             path: "Plugins/CohereLocalPlugin",
             exclude: ["Tests"],
             resources: [
+                .copy("common-words.txt"),
+                .copy("THIRD_PARTY_LICENSE.txt"),
                 .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
