@@ -84,7 +84,9 @@ final class APIServerViewModel: ObservableObject {
                 do {
                     try writeDiscoveryFiles(apiToken: apiToken, port: selectedPort)
                 } catch {
+                    // Part of the files may be written, the token included.
                     httpServer.stop()
+                    removeDiscoveryFiles()
                     throw error
                 }
                 runningPort = selectedPort

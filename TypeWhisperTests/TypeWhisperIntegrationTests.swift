@@ -2383,6 +2383,17 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         viewModel.stopServer()
         XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: portFile.path))
+
+        // The port file cannot be written after the discovery file was:
+        // the server does not run, and the file with the token is gone.
+        try FileManager.default.createDirectory(at: portFile, withIntermediateDirectories: true)
+        try Data().write(to: portFile.appendingPathComponent("blocked"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: portFile.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: portFile.path) }
+        viewModel.startServer()
+        try await waitUntil { viewModel.errorMessage != nil }
+        XCTAssertFalse(viewModel.isRunning)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
     }
 
     private static func apiRequest(
