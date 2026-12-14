@@ -4005,6 +4005,17 @@
       "detailsURL": "https://github.com/TypeWhisper/typewhisper-mac/issues/1031",
       "releases": [
         {
+          "version": "1.3.3",
+          "minHostVersion": "1.8.1",
+          "sdkCompatibilityVersion": "v1",
+          "size": 3858779,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-cohere-transcribe-v1.3.3/CohereLocalPlugin.zip",
+          "minOSVersion": "14.0",
+          "supportedArchitectures": [
+            "arm64"
+          ]
+        },
+        {
           "version": "1.3.2",
           "minHostVersion": "1.8.1",
           "sdkCompatibilityVersion": "v1",
