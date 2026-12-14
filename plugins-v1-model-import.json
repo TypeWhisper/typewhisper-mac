@@ -210,7 +210,7 @@
       "author": "TypeWhisper",
       "description": "Local Qwen3-ASR speech-to-text powered by MLX on Apple Silicon. 30 languages plus Chinese dialect coverage, no API key required.",
       "category": "transcription",
-      "downloadCount": 6327,
+      "downloadCount": 6343,
       "descriptions": {
         "de": "Lokale Qwen3-ASR-Spracherkennung mit MLX auf Apple Silicon. 30 Sprachen plus chinesische Dialektabdeckung, kein API-Key n\u00f6tig.",
         "es": "Voz a texto local con Qwen3-ASR y MLX en Apple Silicon. 30 idiomas m\u00e1s dialectos del chino, no necesita clave de API.",
@@ -229,7 +229,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 134
+          "downloadCount": 150
         },
         {
           "version": "1.3.0",
@@ -336,7 +336,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text powered by Voxtral MLX on Apple Silicon. Fast and accurate.",
       "category": "transcription",
-      "downloadCount": 2339,
+      "downloadCount": 2342,
       "descriptions": {
         "de": "Lokale Spracherkennung mit Voxtral MLX auf Apple Silicon. Schnell und pr\u00e4zise.",
         "es": "Voz a texto local con Voxtral MLX en Apple Silicon. R\u00e1pido y preciso.",
@@ -355,7 +355,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 84
+          "downloadCount": 86
         },
         {
           "version": "1.0.20",
@@ -414,7 +414,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text powered by NVIDIA Parakeet TDT. Fast and accurate, 25 languages.",
       "category": "transcription",
-      "downloadCount": 44949,
+      "downloadCount": 45050,
       "descriptions": {
         "de": "Lokale Spracherkennung mit NVIDIA Parakeet TDT. Schnell und pr\u00e4zise, 25 Sprachen.",
         "es": "Voz a texto local con NVIDIA Parakeet TDT. R\u00e1pido y preciso, 25 idiomas.",
@@ -446,7 +446,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 158
+          "downloadCount": 255
         },
         {
           "version": "1.8.0",
@@ -458,7 +458,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 2197
+          "downloadCount": 2198
         },
         {
           "version": "1.7.0",
