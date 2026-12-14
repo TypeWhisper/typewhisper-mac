@@ -208,9 +208,9 @@ to the Trash before retrying.
 - `swift test --package-path TypeWhisperPluginSDK --filter GigaAM` covers the
   cut/shape selection, cancellation, fallback and obsolete preparation. For
   real-model tests set `GIGAAM_COREML_MODEL_DIR`, `GIGAAM_MODEL_DIR` (the ONNX v4
-  snapshot) and `GIGAAM_AUDIO` (a short mono 16 kHz PCM command). Set
+  snapshot) and `GIGAAM_AUDIO` (a short command in a mono 16 kHz 16-bit PCM WAV file). Set
   `GIGAAM_MODEL=v4_rnnt`. For the transcript parity test also set
-  `GIGAAM_COREML_CORPUS` to JSON with entries
+  `GIGAAM_COREML_CORPUS` to the path of a JSON file containing an array of entries like
   `{"path": "/absolute/clip.wav", "text": "reference transcript"}`.
 - After building the host, time hotkey release to confirmed TextEdit insertion:
   first use, warm use, after unload, and with a parallel Recorder transcription.
