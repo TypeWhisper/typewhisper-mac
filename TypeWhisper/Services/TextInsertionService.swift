@@ -338,6 +338,9 @@ final class TextInsertionService {
     /// fields, and each dictation then waited for the full verification before pasting.
     private var processesIgnoringAccessibilityInsertion: [pid_t: String?] = [:]
     private(set) var lastInsertionTiming: InsertionTiming?
+    /// The verification the latest `insertText` call left running with
+    /// `deferMissedTextFieldDetection`. Nil when that call awaited it or checked nothing.
+    private(set) var lastDeferredPasteVerification: Task<PasteVerification, Never>?
 
     /// The latest synthetic paste. The target may not have consumed it until it is verified or
     /// `pendingPasteSettleWindow` has passed, see `settlePendingPaste()`. A pending clipboard
@@ -1723,7 +1726,10 @@ final class TextInsertionService {
     /// A synthetic paste only waits for paste verification when the caller needs the paste to
     /// land before this returns (`autoEnter`, `awaitPasteVerification`), or when
     /// `detectMissedTextField` asks for it and the field is readable or known to be absent (see
-    /// `InsertionResult.missedTextField`). With `preserveClipboard`, the clipboard restore runs
+    /// `InsertionResult.missedTextField`). With `deferMissedTextFieldDetection`, a readable field
+    /// does not hold up the return: the paste returns `.notAwaited` and the verification goes on
+    /// in `lastDeferredPasteVerification` (#2181). A missing field is still reported at once,
+    /// since that needs no polling. With `preserveClipboard`, the clipboard restore runs
     /// afterwards and only while the clipboard still holds the generated payload.
     func insertText(
         _ text: String,
@@ -1732,9 +1738,11 @@ final class TextInsertionService {
         outputFormat: String? = nil,
         deferredClipboardRestore: DeferredClipboardRestore? = nil,
         awaitPasteVerification: Bool = false,
-        detectMissedTextField: Bool = false
+        detectMissedTextField: Bool = false,
+        deferMissedTextFieldDetection: Bool = false
     ) async throws -> InsertionResult {
         lastInsertionTiming = nil
+        lastDeferredPasteVerification = nil
         Self.lastUncontrollableApplicationName = nil
         // Covers direct AX insertion too, so it cannot land before an earlier queued paste.
         try await settlePendingPaste()
@@ -1827,8 +1835,12 @@ final class TextInsertionService {
             || detectMissedTextField
             ? capturePasteVerificationState(isTerminalApp: isTerminalApp)
             : nil
+        // Only polling a readable field takes time; a missing field is known before the paste.
+        let defersVerification = detectMissedTextField && deferMissedTextFieldDetection
+            && !autoEnter && !awaitPasteVerification
+            && pasteVerificationState?.focusedTextState?.hasReadableText == true
         let verifiesBeforeReturning = autoEnter || awaitPasteVerification
-            || (detectMissedTextField && pasteVerificationState?.canVerifyPaste == true)
+            || (detectMissedTextField && pasteVerificationState?.canVerifyPaste == true && !defersVerification)
         let initialChangeCount = pasteboard.changeCount
 
         // Set transcribed text on clipboard and simulate Cmd+V.
@@ -1859,7 +1871,7 @@ final class TextInsertionService {
 
         // One verification serves both this call and the clipboard restore.
         var verificationTask: Task<PasteVerification, Never>?
-        if verifiesBeforeReturning, let pasteVerificationState {
+        if verifiesBeforeReturning || defersVerification, let pasteVerificationState {
             verificationTask = Task { @MainActor [weak self] () -> PasteVerification in
                 guard let self else { return .unverified(.focusedTextStateUnavailable) }
                 let verification = await waitForPasteVerification(using: pasteVerificationState)
@@ -1893,7 +1905,10 @@ final class TextInsertionService {
         // waits for the paste to land (bounded by the polling attempts) before restoring.
         let verification: PasteVerification
         var verifiedUptime: UInt64?
-        if let verificationTask {
+        if defersVerification {
+            lastDeferredPasteVerification = verificationTask
+            verification = .notAwaited
+        } else if let verificationTask {
             verification = await verificationTask.value
             if verification == .verified {
                 verifiedUptime = DispatchTime.now().uptimeNanoseconds
