@@ -75,14 +75,14 @@ final class APIServerViewModel: ObservableObject {
         startTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let apiToken = try await apiAuthenticator.loadOrCreateToken()
+                _ = try await apiAuthenticator.loadOrCreateToken()
                 try Task.checkCancellation()
                 try await httpServer.start(port: selectedPort)
                 // A cancelled start leaves the server alone: whoever
                 // cancelled it has stopped or restarted it already.
                 try Task.checkCancellation()
                 do {
-                    try writeDiscoveryFiles(apiToken: apiToken, port: selectedPort)
+                    try publishDiscoveryFiles(port: selectedPort)
                 } catch {
                     // Part of the files may be written, the token included.
                     httpServer.stop()
@@ -115,12 +115,19 @@ final class APIServerViewModel: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let apiToken = try await apiAuthenticator.replaceToken()
-                if isRunning, let runningPort {
-                    try writeDiscoveryFiles(apiToken: apiToken, port: runningPort)
-                }
-                objectWillChange.send()
+                _ = try await apiAuthenticator.replaceToken()
             } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+            objectWillChange.send()
+            // A server that is still starting writes the files itself.
+            guard isRunning, let runningPort else { return }
+            do {
+                try publishDiscoveryFiles(port: runningPort)
+            } catch {
+                // The files would keep the token that no longer works.
+                stopServer()
                 errorMessage = error.localizedDescription
             }
         }
@@ -158,6 +165,16 @@ final class APIServerViewModel: ObservableObject {
 
     private var discoveryFileURL: URL {
         discoveryDirectory.appendingPathComponent("api-discovery.json")
+    }
+
+    /// Writes the files with the token the server accepts at this moment.
+    /// It is read here, with nothing awaited before the write, so a start
+    /// and a renewal that overlap cannot leave an older token behind.
+    private func publishDiscoveryFiles(port: UInt16) throws {
+        guard let apiToken = apiAuthenticator.currentToken() else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try writeDiscoveryFiles(apiToken: apiToken, port: port)
     }
 
     private func writeDiscoveryFiles(apiToken: String, port: UInt16) throws {

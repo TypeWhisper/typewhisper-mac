@@ -2384,12 +2384,27 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: portFile.path))
 
-        // The port file cannot be written after the discovery file was:
-        // the server does not run, and the file with the token is gone.
+        // A token renewed while the server starts is the one in the file.
+        let renewed = viewModel.currentAPIToken
+        viewModel.startServer()
+        viewModel.renewToken()
+        try await waitUntil { viewModel.isRunning && viewModel.currentAPIToken != renewed }
+        try await waitUntil { (try? discoveredToken()) == viewModel.currentAPIToken }
+
+        // The port file cannot be written after the discovery file was.
+        // A renewal then stops the server and removes the file, which
+        // would otherwise keep the token that no longer works.
+        try FileManager.default.removeItem(at: portFile)
         try FileManager.default.createDirectory(at: portFile, withIntermediateDirectories: true)
         try Data().write(to: portFile.appendingPathComponent("blocked"))
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: portFile.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: portFile.path) }
+        viewModel.renewToken()
+        try await waitUntil { !viewModel.isRunning }
+        XCTAssertNotNil(viewModel.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
+
+        // A start fails the same way and leaves no file with the token either.
         viewModel.startServer()
         try await waitUntil { viewModel.errorMessage != nil }
         XCTAssertFalse(viewModel.isRunning)
