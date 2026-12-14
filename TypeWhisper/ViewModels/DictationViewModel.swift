@@ -504,6 +504,9 @@ final class DictationViewModel: ObservableObject {
     private var dictationRecordingGeneration = 0
     /// The latest `finishDictationInsertion` run, for tests.
     private var deferredInsertionFinish: Task<Void, Never>?
+    /// The Insert offer the latest deferred paste verification shows if the paste missed. A
+    /// correction made while the verification runs updates it.
+    private var deferredUndeliveredTranscript: UndeliveredTranscript?
 
     @Published var indicatorStyle: IndicatorStyle {
         didSet { Self.persistIndicatorStyle(indicatorStyle) }
@@ -4955,9 +4958,16 @@ final class DictationViewModel: ObservableObject {
         recordsUndoSnapshot: Bool,
         undeliveredTranscript: UndeliveredTranscript
     ) {
+        deferredUndeliveredTranscript = undeliveredTranscript
         deferredInsertionFinish = Task { @MainActor [weak self] in
             let verification = await verificationTask.value
             guard let self else { return }
+            var undeliveredTranscript = undeliveredTranscript
+            if let corrected = deferredUndeliveredTranscript,
+               corrected.completion.id == undeliveredTranscript.completion.id {
+                undeliveredTranscript = corrected
+                deferredUndeliveredTranscript = nil
+            }
             // A later insertion owns the undo snapshot, the latest completion and the indicator.
             let isLatestInsertion = insertion.generation == dictationInsertionGeneration
             if TextInsertionService.InsertionResult.pasted(verification: verification).missedTextField {
@@ -5791,6 +5801,9 @@ final class DictationViewModel: ObservableObject {
         if case .insertUndeliveredTranscript(let transcript)? = actionFeedbackAction,
            transcript.completion.id == id {
             actionFeedbackAction = .insertUndeliveredTranscript(transcript.with(text: correctedText))
+        }
+        if let transcript = deferredUndeliveredTranscript, transcript.completion.id == id {
+            deferredUndeliveredTranscript = transcript.with(text: correctedText)
         }
         // Read Back follows the corrected text, unless a newer dictation has finished since.
         if recentTranscriptionStore.sessionEntries.first?.id == id {
