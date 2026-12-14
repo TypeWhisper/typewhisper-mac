@@ -275,6 +275,8 @@ final class DictationViewModel: ObservableObject {
     private struct CompletedDictationInsertion {
         /// `dictationInsertionGeneration` when the text was inserted.
         let generation: Int
+        /// `dictationRecordingGeneration` when the text was inserted.
+        let recordingGeneration: Int
         let completion: DictationInsertionCompletion
         let rawTranscript: String
         let insertedText: String
@@ -497,6 +499,9 @@ final class DictationViewModel: ObservableObject {
     /// Counts dictation insertions, so a paste verification that finishes after a later
     /// insertion leaves that insertion's undo snapshot and feedback alone.
     private var dictationInsertionGeneration = 0
+    /// Counts recording starts, so a paste that turns out to have missed does not offer its
+    /// transcript again once another dictation started, even one that was cancelled.
+    private var dictationRecordingGeneration = 0
 
     @Published var indicatorStyle: IndicatorStyle {
         didSet { Self.persistIndicatorStyle(indicatorStyle) }
@@ -2270,6 +2275,7 @@ final class DictationViewModel: ObservableObject {
         }
 
         let startTimestamp = CFAbsoluteTimeGetCurrent()
+        dictationRecordingGeneration += 1
         clearRecordingStartCueState()
         // The previous dictation's completion must reach subscribers before this recording's
         // `.recordingStarted`, even while its persistence still waits for the browser URL.
@@ -3670,6 +3676,9 @@ final class DictationViewModel: ObservableObject {
                 var actionResultAnnouncement: String?
                 // A paste whose verification still runs when the insertion returns (#2181).
                 var deferredPasteVerification: Task<TextInsertionService.PasteVerification, Never>?
+                // Every path below, the live field included, takes over from earlier insertions.
+                dictationInsertionGeneration += 1
+                let insertionGeneration = dictationInsertionGeneration
                 if let actionPluginId,
                    let actionPlugin = PluginManager.shared.actionPlugin(for: actionPluginId) {
                     cancelLiveFieldTranscriptSession()
@@ -3781,7 +3790,6 @@ final class DictationViewModel: ObservableObject {
                         // needs the paste to have landed before insertText returns. Otherwise
                         // the dictation finishes right after the paste, and the verification
                         // reports a missed field later (#2181).
-                        dictationInsertionGeneration += 1
                         insertionResult = try await textInsertionService.insertText(
                             insertionText,
                             preserveClipboard: preserveClipboard,
@@ -3834,7 +3842,8 @@ final class DictationViewModel: ObservableObject {
                         // directly, which is verifiable.
                         let recordsUndoSnapshot = actionPluginId == nil && resolvedOutputFormat == nil
                         let insertion = CompletedDictationInsertion(
-                            generation: dictationInsertionGeneration,
+                            generation: insertionGeneration,
+                            recordingGeneration: dictationRecordingGeneration,
                             completion: DictationInsertionCompletion(
                                 id: transcriptionID,
                                 providerId: result.engineUsed,
@@ -4947,7 +4956,8 @@ final class DictationViewModel: ObservableObject {
             if TextInsertionService.InsertionResult.pasted(verification: verification).missedTextField {
                 // A dictation started in the meantime owns the indicator; the transcript stays
                 // in History and on the paste-last-transcription shortcut.
-                guard isLatestInsertion, pendingHotkeyDictationStart == nil,
+                guard isLatestInsertion, insertion.recordingGeneration == dictationRecordingGeneration,
+                      pendingHotkeyDictationStart == nil,
                       !isInsertingUndeliveredTranscript,
                       state == .idle || state == .inserting else {
                     logger.info("The paste missed the text field after a new dictation started; not offering it again")
