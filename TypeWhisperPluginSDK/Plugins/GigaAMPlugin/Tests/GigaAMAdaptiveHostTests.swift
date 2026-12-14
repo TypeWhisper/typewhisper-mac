@@ -6,37 +6,7 @@ import TypeWhisperPluginSDKTesting
 import XCTest
 @testable import GigaAMPlugin
 
-// The host provides this optional selector without adding a v1 SDK dependency.
-extension PluginTestHostServices {
-    @objc var keepsModelLoaded: Bool { userDefault(forKey: "typeWhisper.keepModelLoaded") as? Bool ?? false }
-}
-
 final class GigaAMAdaptiveHostTests: XCTestCase {
-    func testRetentionIsOptInPersistsAcrossActivationsAndNotifiesOnlyOnChange() throws {
-        let host = try PluginTestHostServices(shouldRestoreLoadedModelsPassively: false,
-                                             modelDownloadRefusal: "No network during test")
-        let plugin = GigaAMPlugin()
-        plugin.activate(host: host)
-        XCTAssertTrue(plugin.supportsModelRetention)
-        XCTAssertFalse(plugin.keepModelLoaded)
-        plugin.keepModelLoaded = true
-        plugin.keepModelLoaded = true
-        XCTAssertEqual(host.capabilitiesChangedCount, 1)
-        XCTAssertTrue(host.keepsModelLoaded)
-        XCTAssertFalse(plugin.shouldRestoreLoadedModelsPassively, "The host still gates engine selection")
-        plugin.deactivate()
-        XCTAssertFalse(plugin.supportsModelRetention)
-
-        let next = GigaAMPlugin()
-        next.activate(host: host)
-        defer { next.deactivate() }
-        XCTAssertTrue(next.keepModelLoaded)
-        next.keepModelLoaded = false
-        XCTAssertNil(host.userDefault(forKey: "typeWhisper.keepModelLoaded"))
-        XCTAssertEqual(host.capabilitiesChangedCount, 2)
-        XCTAssertNil(host.userDefault(forKey: "loadedModel"))
-    }
-
     func testProcessingPreferenceIsPluginScopedAndDoesNotLoadAnUnselectedModel() async throws {
         let host = try PluginTestHostServices(
             defaults: ["selectedModel": "gigaam-v4-rnnt", "processingMode": "unknown"],
@@ -190,22 +160,17 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         XCTAssertFalse(afterUnload)
         XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, modelID)
 
-        // Simulate the selected engine becoming eligible while the global timer is still enabled.
+        // A selected engine with the host's Never policy can restore from local files.
         host.shouldRestoreLoadedModelsPassively = true
-        plugin.keepModelLoaded = true
-        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-        while !plugin.isConfigured, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        await plugin.restoreLoadedModel(allowDownloads: false, passively: true)
         XCTAssertTrue(plugin.isConfigured)
         let warmedAgain = await plugin.waitForAdaptivePreparation()
         XCTAssertTrue(warmedAgain)
         XCTAssertEqual(plugin.processingStatus, .ready)
-        plugin.triggerAutoUnload() // Also used for explicit unload requests, even when retained.
+        plugin.triggerAutoUnload()
         XCTAssertFalse(plugin.isConfigured)
         let reset = await plugin.waitForAdaptivePreparation()
         XCTAssertFalse(reset)
-        XCTAssertTrue(host.keepsModelLoaded)
         XCTAssertEqual(plugin.selectedModelId, modelID)
         XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, modelID)
         XCTAssertTrue(plugin.downloadedModels.contains { $0.id == modelID })
@@ -228,7 +193,9 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         XCTAssertFalse(plugin.isConfigured)
         XCTAssertFalse(plugin.downloadedModels.contains { $0.id == modelID })
         XCTAssertFalse(manager.fileExists(atPath: snapshot.path))
-        XCTAssertTrue(manager.fileExists(atPath: package.path), "Removing ONNX must not delete a manual installation")
+        XCTAssertFalse(manager.fileExists(atPath: package.path))
+        XCTAssertFalse(manager.fileExists(atPath: blockedCache.path))
+        XCTAssertTrue(manager.fileExists(atPath: accelerated), "A manual installation outside the plugin must survive")
         XCTAssertEqual(plugin.accelerationState, .hidden)
         XCTAssertNil(host.userDefault(forKey: "loadedModel"))
         XCTAssertNil(host.userDefault(forKey: "selectedModel"))

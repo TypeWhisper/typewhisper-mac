@@ -69,8 +69,7 @@ final class PassiveRestoreSelectedEngineTests: XCTestCase {
             eventBus: EventBus.shared,
             ruleNamesProvider: { [] },
             workflowProvider: { [] },
-            backsSelectedTranscriptionEngine: { backsSelected },
-            providesTranscription: true
+            backsSelectedTranscriptionEngine: { backsSelected }
         )
     }
 
@@ -124,35 +123,6 @@ final class PassiveRestoreSelectedEngineTests: XCTestCase {
         let plugin = RestoreRecordingPlugin(engineId: "qwen3")
         plugin.activate(host: host(backsSelected: true))
         XCTAssertFalse(plugin.didSpawnRestore)
-    }
-
-    func testPluginRetentionRestoresOnlyTheSelectedEngineAndDisablesOnDemandStatus() {
-        let selected = host(backsSelected: true)
-        let unselected = host(backsSelected: false)
-        let key = "typeWhisper.keepModelLoaded"
-        let saved = selected.userDefault(forKey: key)
-        defer { selected.setUserDefault(saved, forKey: key) }
-        UserDefaults.standard.set(-1, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
-        selected.setUserDefault(true, forKey: key)
-        let first = RestoreRecordingPlugin()
-        first.activate(host: selected)
-        XCTAssertTrue(first.didSpawnRestore)
-        XCTAssertFalse(selected.unloadsModelsImmediatelyAfterUse)
-
-        // The same stored override must have no effect on a non-transcription host.
-        let nonTranscription = HostServicesImpl(
-            pluginId: selected.pluginId, eventBus: EventBus.shared, ruleNamesProvider: { [] }
-        )
-        XCTAssertFalse(nonTranscription.shouldRestoreLoadedModelsPassively)
-        XCTAssertTrue(nonTranscription.unloadsModelsImmediatelyAfterUse)
-
-        let other = RestoreRecordingPlugin()
-        other.activate(host: unselected)
-        XCTAssertFalse(other.didSpawnRestore)
-        XCTAssertTrue(ModelAutoUnloadPolicy.unloadsModelsImmediatelyAfterUse(), "Do not change the global setting")
-        selected.setUserDefault(nil, forKey: key)
-        XCTAssertFalse(selected.shouldRestoreLoadedModelsPassively)
-        XCTAssertTrue(selected.unloadsModelsImmediatelyAfterUse)
     }
 
     /// The gate itself, at the host level.

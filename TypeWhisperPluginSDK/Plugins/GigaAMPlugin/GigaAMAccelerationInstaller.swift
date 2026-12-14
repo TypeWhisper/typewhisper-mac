@@ -14,6 +14,7 @@ import HuggingFace
 struct GigaAMAccelerationInstaller: Sendable {
     private static let revision = "3b72964e23eeddb149db128a3b7c90d08d307ffd"
     private static let total = GigaAMAdaptiveAssets.files.reduce(Int64.zero) { $0 + $1.bytes }
+    private static let stagingName = ".\(GigaAMAdaptiveAssets.directoryName).download"
 
     var reserve: @Sendable (URL, URL) throws -> PluginDownloadSpaceReservation? = { directory, stage in
         try PluginDownloadDiskSpace.reserve(
@@ -52,7 +53,7 @@ struct GigaAMAccelerationInstaller: Sendable {
 
         let name = GigaAMAdaptiveAssets.directoryName
         let destination = directory.appendingPathComponent(name, isDirectory: true)
-        let stage = directory.appendingPathComponent(".\(name).download", isDirectory: true)
+        let stage = directory.appendingPathComponent(Self.stagingName, isDirectory: true)
         if try Self.entryExists(at: stage) { try manager.removeItem(at: stage) }
         // A manual installation may have appeared since the settings window was opened.
         if (try? GigaAMAdaptiveAssets(root: destination).validate()) != nil {
@@ -81,6 +82,35 @@ struct GigaAMAccelerationInstaller: Sendable {
         }
         try Task.checkCancellation()
         try commit(stage, destination)
+    }
+
+    /// Delete only v4's entries, even if v4 is no longer selected. Never traverse a
+    /// symlink to a manual install, including a link in place of the parent directory.
+    static func removeFiles(in pluginDirectory: URL) throws {
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let root = open(pluginDirectory.path, flags)
+        guard root >= 0 else {
+            if errno == ENOENT || errno == ELOOP || errno == ENOTDIR { return }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { close(root) }
+        let directory = openat(root, "accelerators", flags)
+        guard directory >= 0 else {
+            if errno == ENOENT || errno == ELOOP || errno == ENOTDIR { return }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { close(directory) }
+
+        var names = [GigaAMAdaptiveAssets.directoryName, GigaAMAdaptiveAssets.cacheDirectoryName]
+        // An in-flight download owns its staging area until its defer runs.
+        if flock(directory, LOCK_EX | LOCK_NB) == 0 { names.append(stagingName) }
+        try GigaAMAdaptiveAssets.cachePublication.withLock {
+            for name in names {
+                if removefileat(directory, name, nil, UInt32(REMOVEFILE_RECURSIVE)) != 0, errno != ENOENT {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
+        }
     }
 
     /// Removal and atomic exchange operate on the entry itself, even when a symlink's target is gone.

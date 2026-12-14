@@ -1343,15 +1343,15 @@ final class PluginManager: ObservableObject {
         )
         defer { signposter.endInterval("Plugin.activate", activationState) }
 
-        let engines = transcriptionProviderIds(exposedBy: plugin.instance)
         let host = HostServicesImpl(
             pluginId: plugin.manifest.id,
             locality: plugin.manifest.resolvedLocality,
             eventBus: EventBus.shared,
             ruleNamesProvider: ruleNamesProvider,
             workflowProvider: workflowProvider,
-            backsSelectedTranscriptionEngine: Self.selectionMatcher(forEnginesExposedBy: engines),
-            providesTranscription: !engines.isEmpty,
+            backsSelectedTranscriptionEngine: Self.selectionMatcher(
+                forEnginesExposedBy: transcriptionProviderIds(exposedBy: plugin.instance)
+            ),
             pluginName: plugin.manifest.name
         )
         host.performPluginActivation(suppressPassiveLoadedModelRestore: shouldSuppressPassiveLoadedModelRestore(for: plugin)) {

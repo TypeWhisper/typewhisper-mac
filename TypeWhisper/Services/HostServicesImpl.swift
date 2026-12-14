@@ -77,7 +77,6 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
     /// Defaults to `{ true }`, the pre-existing behaviour, so any host built without
     /// this knowledge behaves exactly as before.
     private let backsSelectedEngine: @Sendable () -> Bool
-    private let providesTranscription: Bool
 
     var backsSelectedTranscriptionEngine: Bool { backsSelectedEngine() }
     let eventBus: EventBusProtocol
@@ -104,7 +103,6 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
         ruleNamesProvider: @escaping @MainActor () -> [String],
         workflowProvider: @escaping @MainActor () -> [PluginWorkflowInfo] = { [] },
         backsSelectedTranscriptionEngine: @escaping @Sendable () -> Bool = { true },
-        providesTranscription: Bool = false,
         pluginName: String? = nil,
         apiKeyVault: SharedAPIKeyVault = .shared,
         confirmSharedKeyDeletion: @escaping @Sendable (_ providerName: String) -> Bool = SharedAPIKeyDeletionPrompt.confirm,
@@ -116,7 +114,6 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
         self.confirmSharedKeyDeletion = confirmSharedKeyDeletion
         self.sharedKeyDeletionCancelled = sharedKeyDeletionCancelled
         self.backsSelectedEngine = backsSelectedTranscriptionEngine
-        self.providesTranscription = providesTranscription
         self.policyStore = policyStore
         self.premiumAccessStore = premiumAccessStore
         self.locality = locality
@@ -291,12 +288,6 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
 
     // MARK: - Model Lifecycle Policy
 
-    /// Exposed by selector so a plugin built against the v1 SDK can hide its
-    /// override on older hosts without linking to a new SDK symbol.
-    @objc var keepsModelLoaded: Bool {
-        providesTranscription && ModelAutoUnloadPolicy.keepsModelLoaded(pluginId: pluginId)
-    }
-
     /// Passive restore is permitted only when the auto-unload policy allows it AND
     /// this plugin backs the selected engine.
     ///
@@ -310,12 +301,12 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
     /// IS. Mutually exclusive, and therefore inert. Its tests passed because they
     /// asserted a predicate's return value rather than that a model fails to load.
     var shouldRestoreLoadedModelsPassively: Bool {
-        (ModelAutoUnloadPolicy.shouldRestoreLoadedModelsPassively() || keepsModelLoaded)
+        ModelAutoUnloadPolicy.shouldRestoreLoadedModelsPassively()
             && backsSelectedTranscriptionEngine
     }
 
     var unloadsModelsImmediatelyAfterUse: Bool {
-        ModelAutoUnloadPolicy.unloadsModelsImmediatelyAfterUse() && !keepsModelLoaded
+        ModelAutoUnloadPolicy.unloadsModelsImmediatelyAfterUse()
     }
 
     func performPluginActivation(

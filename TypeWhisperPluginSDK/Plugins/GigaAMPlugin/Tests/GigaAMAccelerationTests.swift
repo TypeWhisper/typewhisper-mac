@@ -22,6 +22,93 @@ final class GigaAMAccelerationTests: XCTestCase {
         return host
     }
 
+    func testRemoveV4CleansOnlyItsFilesEvenWhenAnotherModelIsSelected() async throws {
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let manager = FileManager.default
+        let owned = [GigaAMAdaptiveAssets.directoryName, "compiled-v1", ".gigaam-v4-coreml-v1.download"]
+        let unrelated = directory.appendingPathComponent("compiled-v2")
+        try manager.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        for name in owned {
+            let folder = directory.appendingPathComponent(name)
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data([1]).write(to: folder.appendingPathComponent("data"))
+            try manager.createSymbolicLink(at: folder.appendingPathComponent("link"), withDestinationURL: unrelated)
+        }
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        plugin.triggerAutoUnload()
+        plugin.selectModel("gigaam-v3-e2e-rnnt")
+        try await plugin.deleteDownloadedModel("gigaam-multilingual-v2-rnnt")
+        XCTAssertTrue(owned.allSatisfy { manager.fileExists(atPath: directory.appendingPathComponent($0).path) })
+        try await plugin.deleteDownloadedModel(v4)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: directory.path), ["compiled-v2"])
+        XCTAssertEqual(plugin.selectedModelId, "gigaam-v3-e2e-rnnt")
+        XCTAssertFalse(plugin.downloadedModels.contains { $0.id == v4 })
+        try await plugin.deleteDownloadedModel(v4)
+    }
+
+    func testRemoveV4DoesNotFollowLinksToExternalModelsOrCaches() async throws {
+        for linkedParent in [true, false] {
+            let host = try localHost()
+            let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+            let outside = host.pluginDataDirectory.appendingPathComponent("outside")
+            let manager = FileManager.default
+            let names = [GigaAMAdaptiveAssets.directoryName, "compiled-v1"]
+            for name in names {
+                let folder = outside.appendingPathComponent(name)
+                try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data([1]).write(to: folder.appendingPathComponent("data"))
+            }
+            if linkedParent {
+                try manager.createSymbolicLink(at: directory, withDestinationURL: outside)
+            } else {
+                try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+                for name in names {
+                    try manager.createSymbolicLink(at: directory.appendingPathComponent(name),
+                                                   withDestinationURL: outside.appendingPathComponent(name))
+                }
+            }
+            let plugin = GigaAMPlugin()
+            plugin.activate(host: host)
+            defer { plugin.deactivate() }
+            try await plugin.deleteDownloadedModel(v4)
+            for name in names {
+                XCTAssertEqual(try Data(contentsOf: outside.appendingPathComponent("\(name)/data")), Data([1]))
+            }
+            if !linkedParent {
+                XCTAssertTrue(try manager.contentsOfDirectory(atPath: directory.path).isEmpty)
+            }
+        }
+    }
+
+    func testRemoveV4WhileDownloadingDoesNotReinstallOrLeaveStagingBehind() async throws {
+        let host = try localHost()
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let cache = directory.appendingPathComponent("compiled-v1")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        let started = expectation(description: "Fetch holds the staging lease")
+        let (paused, resume) = AsyncStream<Void>.makeStream()
+        defer { resume.finish() }
+        let installer = GigaAMAccelerationInstaller(fetch: { _, _, _ in
+            started.fulfill()
+            await Task.detached { for await _ in paused { break } }.value
+            throw URLError(.cancelled)
+        })
+        let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await fulfillment(of: [started], timeout: 5)
+        try await plugin.deleteDownloadedModel(v4)
+        resume.finish()
+        await task.value
+        XCTAssertEqual(plugin.accelerationState, .hidden)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
     func testOfferRequiresSelectedInstalledV4AndChecksPolicyBeforeNetworking() async throws {
         let plugin = GigaAMPlugin()
         let empty = try PluginTestHostServices(defaults: ["selectedModel": v4])

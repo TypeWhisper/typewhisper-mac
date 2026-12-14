@@ -4,6 +4,8 @@ import Foundation
 /// Independent conversion pinned to the audited files used by the v4 runtime.
 struct GigaAMAdaptiveAssets: Sendable {
     static let directoryName = "gigaam-v4-coreml-v1"
+    static let cacheDirectoryName = "compiled-v1"
+    static let cachePublication = NSLock()
     static let encoder = "encoder-shared/stage-00.mlpackage"
 
     struct File: Sendable {

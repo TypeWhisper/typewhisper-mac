@@ -66,30 +66,40 @@ enum GigaAMAdaptivePolicy {
         return ranges
     }
 
-    /// Return false only if the caller can retry the audio without replaying observed progress.
+    /// Before progress is visible the caller can retry the entire recording on ONNX.
+    /// Afterwards keep the prefix and run the failed and remaining ranges on ONNX.
     static func transcribe(
         _ samples: [Float],
         progressIsObservable: Bool = true,
         recognize: (ArraySlice<Float>) throws -> String,
+        continueOnCPU: (ArraySlice<Float>) throws -> String,
         publish: (String) throws -> Void,
         failed: () -> Void
     ) throws -> Bool {
         var published = false
+        var usingCPU = false
         let chunks = try ranges(in: samples)
         for chunk in chunks {
             try Task.checkCancellation()
             let text: String
-            do {
-                text = try recognize(samples[chunk])
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                try Task.checkCancellation()
-                failed()
-                if published { throw error }
-                return false
+            if usingCPU {
+                text = try continueOnCPU(samples[chunk])
+            } else {
+                do {
+                    text = try recognize(samples[chunk])
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    try Task.checkCancellation()
+                    failed()
+                    guard published else { return false }
+                    usingCPU = true
+                    text = try continueOnCPU(samples[chunk])
+                }
             }
             try Task.checkCancellation()
+            // Progress is cumulative. Silence must not re-emit the previous transcript.
+            if text.isEmpty && published { continue }
             try publish(text)
             published = published || (progressIsObservable && !text.isEmpty)
         }

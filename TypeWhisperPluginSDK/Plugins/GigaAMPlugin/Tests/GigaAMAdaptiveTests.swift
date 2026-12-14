@@ -26,14 +26,11 @@ final class GigaAMAdaptiveTests: XCTestCase {
                 "Retry",
                 "Could not install Core ML acceleration. Check your connection and available disk space.",
                 "Core ML files failed verification. Download them again.",
-                "Model auto-unload", "Follow TypeWhisper", "Never unload GigaAM",
                 "Speech recognition", "Uses only the CPU (ONNX). No Core ML warm-up is needed.",
                 "Core ML prepares when GigaAM v4 loads. Until then, recognition uses the CPU.",
                 "Preparing Core ML. Recognition uses the CPU until it is ready.",
                 "Core ML is ready. It can use the Neural Engine for the encoder. Other steps use the CPU.",
                 "Core ML failed. Using the CPU. Switch to CPU and back to retry.",
-                "“Follow TypeWhisper” uses the app’s auto-unload setting (10 minutes of inactivity by default). “Never unload GigaAM” keeps the selected model in memory between recordings.",
-                "For Neural Engine, we recommend “Never unload GigaAM”. This avoids preparing Core ML again after a pause but uses more memory while idle.",
                 "Preview and live insertion",
                 "GigaAM does not support streaming recognition. When selected as the preview engine in TypeWhisper, it reprocesses up to the last 10 seconds of audio about every 3 seconds. The preview may change. The selected dictation engine produces the final transcript after recording.",
                 "Hide the draft in Appearance → Indicator → Show live transcript preview. If you do not see the preview setting, choose an indicator style that shows text.",
@@ -200,26 +197,102 @@ extension GigaAMAdaptiveTests {
 extension GigaAMAdaptiveTests {
     private enum Failure: Error { case encoder }
 
-    func testOptionalEngineCanFallBackOnlyBeforePublishingProgress() throws {
+    func testCoreMLFailureBeforeProgressAllowsAFullRetry() throws {
         let samples = [Float](repeating: 0, count: GigaAMAdaptivePolicy.maximumSamples + 100)
         var published: [String] = []
         var failures = 0
         XCTAssertFalse(try GigaAMAdaptivePolicy.transcribe(
             samples, recognize: { _ in throw Failure.encoder },
+            continueOnCPU: { _ in XCTFail("Expected a full retry"); return "" },
             publish: { published.append($0) }, failed: { failures += 1 }
         ))
         XCTAssertEqual(published, [])
         XCTAssertEqual(failures, 1)
-        var chunks = 0
-        XCTAssertThrowsError(try GigaAMAdaptivePolicy.transcribe(
+    }
+
+    func testCoreMLFailureAfterProgressFinishesWithoutReplayingThePrefix() throws {
+        let samples = [Float](repeating: 0, count: 16_000 * 17)
+        let ranges = try GigaAMAdaptivePolicy.ranges(in: samples)
+        XCTAssertEqual(ranges.count, 3)
+        var calls = 0
+        var failures = 0
+        var published: [String] = []
+        var cpuRanges: [Range<Int>] = []
+        let progress = GigaAMTranscriptProgress()
+        let finished = try GigaAMAdaptivePolicy.transcribe(
             samples, recognize: { _ in
-                chunks += 1
-                if chunks == 2 { throw Failure.encoder }
+                calls += 1
+                if calls > 1 { throw Failure.encoder }
                 return "First"
-            }, publish: { published.append($0) }, failed: { failures += 1 }
-        )) { XCTAssertTrue($0 is Failure) }
+            }, continueOnCPU: { chunk in
+                cpuRanges.append(chunk.indices)
+                return cpuRanges.count == 1 ? "second" : "third"
+            }, publish: { published.append(progress.append($0)) }, failed: { failures += 1 }
+        )
+        XCTAssertTrue(finished)
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(failures, 1)
+        XCTAssertEqual(cpuRanges, Array(ranges.dropFirst()))
+        XCTAssertEqual(published, ["First", "First second", "First second third"])
+    }
+
+    func testSilentCPUContinuationDoesNotRepublishThePrefix() throws {
+        let progress = GigaAMTranscriptProgress()
+        var published: [String] = []
+        let finished = try GigaAMAdaptivePolicy.transcribe(
+            [Float](repeating: 0, count: 16_000 * 17),
+            recognize: { chunk in
+                guard chunk.startIndex == 0 else { throw Failure.encoder }
+                return "First"
+            }, continueOnCPU: { _ in "" },
+            publish: { published.append(progress.append($0)) }, failed: {}
+        )
+        XCTAssertTrue(finished)
         XCTAssertEqual(published, ["First"])
-        XCTAssertEqual(failures, 2)
+    }
+
+    func testProgressCancellationDuringCPUContinuationStopsTheRemainingAudio() {
+        var failures = 0
+        var cpuCalls = 0
+        var published: [String] = []
+        XCTAssertThrowsError(try GigaAMAdaptivePolicy.transcribe(
+            [Float](repeating: 0, count: 16_000 * 17),
+            recognize: { chunk in
+                guard chunk.startIndex == 0 else { throw Failure.encoder }
+                return "First"
+            }, continueOnCPU: { _ in
+                cpuCalls += 1
+                return "second"
+            }, publish: { text in
+                published.append(text)
+                if published.count == 2 { throw CancellationError() }
+            }, failed: { failures += 1 }
+        )) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(published, ["First", "second"])
+        XCTAssertEqual(cpuCalls, 1)
+        XCTAssertEqual(failures, 1)
+    }
+
+    @MainActor
+    func testCancellingTaskDuringCPUContinuationDiscardsTheInflightResult() async {
+        let task = Task {
+            try GigaAMAdaptivePolicy.transcribe(
+                [Float](repeating: 0, count: 16_000 * 17),
+                recognize: { chunk in
+                    guard chunk.startIndex == 0 else { throw Failure.encoder }
+                    return "First"
+                }, continueOnCPU: { _ in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    return "Cancelled"
+                }, publish: { XCTAssertEqual($0, "First") }, failed: {}
+            )
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Cancelled CPU work must not complete the transcription")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
     }
 
     func testBatchRequestCanRetryAfterRecognizingPartOfTheAudio() throws {
@@ -232,7 +305,8 @@ extension GigaAMAdaptiveTests {
                 chunks += 1
                 if chunks == 2 { throw Failure.encoder }
                 return "First segment"
-            }, publish: { draft.append($0) }, failed: { failures += 1 }
+            }, continueOnCPU: { _ in XCTFail("Expected a full retry"); return "" },
+            publish: { draft.append($0) }, failed: { failures += 1 }
         )
         XCTAssertFalse(finished, "The caller can retry the full audio because no progress was observed")
         XCTAssertEqual(draft, ["First segment"])
@@ -249,7 +323,8 @@ extension GigaAMAdaptiveTests {
                 chunks += 1
                 if chunks == 2 { throw Failure.encoder }
                 return ""
-            }, publish: { output.append($0) }, failed: {}
+            }, continueOnCPU: { _ in XCTFail("Expected a full retry"); return "" },
+            publish: { output.append($0) }, failed: {}
         )
         XCTAssertFalse(finished)
         XCTAssertTrue(output.allSatisfy(\.isEmpty))
@@ -277,7 +352,9 @@ extension GigaAMAdaptiveTests {
     func testProgressCancellationDoesNotDisableAccelerator() {
         var failures = 0
         XCTAssertThrowsError(try GigaAMAdaptivePolicy.transcribe(
-            [0], recognize: { _ in "Phrase" }, publish: { _ in throw CancellationError() },
+            [0], recognize: { _ in "Phrase" },
+            continueOnCPU: { _ in XCTFail("Do not retry cancellation"); return "" },
+            publish: { _ in throw CancellationError() },
             failed: { failures += 1 }
         )) { XCTAssertTrue($0 is CancellationError) }
         XCTAssertEqual(failures, 0)

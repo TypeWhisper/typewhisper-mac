@@ -28,7 +28,6 @@ final class GigaAMAdaptiveRuntime: @unchecked Sendable {
         let file: UInt64
         let modifiedAt: Date?
     }
-    private static let cachePublication = NSLock()
 
     private static func identity(of url: URL) throws -> CacheIdentity? {
         let manager = FileManager.default
@@ -48,8 +47,12 @@ final class GigaAMAdaptiveRuntime: @unchecked Sendable {
     private static func preparedModels(source: URL, cache: URL) async throws -> [GigaAMAdaptiveProfile: MLModel] {
         let manager = FileManager.default
         let destination = cache.appendingPathComponent("encoder-v1.mlmodelc", isDirectory: true)
-        try manager.createDirectory(at: cache, withIntermediateDirectories: true)
-        let previous = try identity(of: destination)
+        // A cancelled preparation must not recreate the cache after model removal.
+        let previous = try GigaAMAdaptiveAssets.cachePublication.withLock {
+            try Task.checkCancellation()
+            try manager.createDirectory(at: cache, withIntermediateDirectories: true)
+            return try identity(of: destination)
+        }
         if previous != nil {
             do {
                 return try await loadProfiles(from: destination)
@@ -64,7 +67,7 @@ final class GigaAMAdaptiveRuntime: @unchecked Sendable {
         try Task.checkCancellation()
         let compiled = try await MLModel.compileModel(at: source)
         defer { try? manager.removeItem(at: compiled) }
-        try cachePublication.withLock {
+        try GigaAMAdaptiveAssets.cachePublication.withLock {
             try Task.checkCancellation()
             let current = try identity(of: destination)
             guard current == previous || current == nil else { return }

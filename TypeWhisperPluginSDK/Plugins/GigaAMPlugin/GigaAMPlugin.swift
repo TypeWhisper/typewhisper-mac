@@ -106,31 +106,6 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         activationLock.withLock { runtime != nil && loadedModelId != nil }
     }
 
-    /// Older hosts use the same unload selector for timers and explicit commands.
-    /// Only expose the override when the host can distinguish them.
-    var supportsModelRetention: Bool {
-        activationLock.withLock {
-            (host as? NSObjectProtocol)?.responds(to: NSSelectorFromString("keepsModelLoaded")) == true
-        }
-    }
-
-    private static let retentionKey = "typeWhisper.keepModelLoaded"
-
-    var keepModelLoaded: Bool {
-        get { activationLock.withLock { host?.userDefault(forKey: Self.retentionKey) as? Bool ?? false } }
-        set {
-            activationLock.withLock {
-                guard let host, supportsModelRetention, newValue != keepModelLoaded else { return }
-                host.setUserDefault(newValue ? true : nil, forKey: Self.retentionKey)
-                if newValue, host.shouldRestoreLoadedModelsPassively, !isConfigured {
-                    requestPassiveModelRestore()
-                }
-                // Cancel or re-arm the host's idle timer even for a loaded model.
-                host.notifyCapabilitiesChanged()
-            }
-        }
-    }
-
     var shouldRestoreLoadedModelsPassively: Bool {
         host?.shouldRestoreLoadedModelsPassively ?? true
     }
@@ -239,7 +214,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         onProgress: (@Sendable (String) -> Bool)?
     ) async throws -> PluginTranscriptionResult {
         try await PluginLocalInferenceGate.shared.withLock { [self] in
-            // Keep this request on the same backend across chunks, even if the user switches.
+            // A settings change does not switch an in-flight request. An encoder failure can.
             let (runtime, accelerated) = activationLock.withLock {
                 (runtime, _processingMode == .neuralEngine && runtime?.files == .v4 ? adaptivePreparation.ready : nil)
             }
@@ -256,6 +231,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
                         audio.samples,
                         progressIsObservable: onProgress != nil,
                         recognize: accelerated.value,
+                        continueOnCPU: { try runtime.transcribe(Array($0), language: language) },
                         publish: { raw in
                             let text = GigaAMVocabulary.normalizeSpacing(raw)
                             transcript = progress.append(progress.continuing(text))
@@ -595,7 +571,7 @@ extension GigaAMPlugin {
             let started = adaptivePreparation.start {
                 let accelerated = try await GigaAMAdaptiveRuntime.prepare(
                     assets: assets,
-                    cache: directory.appendingPathComponent("compiled-v1", isDirectory: true)
+                    cache: directory.appendingPathComponent(GigaAMAdaptiveAssets.cacheDirectoryName, isDirectory: true)
                 )
                 return { try accelerated.transcribe($0) }
             }
@@ -740,8 +716,28 @@ extension GigaAMPlugin {
         try? store.deleteModelFiles(for: modelDef.repoId, legacyDirectories: [])
     }
 
+    /// The plugin's manual Unload button has always deleted the selected model's
+    /// files. The host's idle timer only unloads it from memory.
+    fileprivate func unloadAndDeleteModel(_ modelDef: GigaAMModelDef) {
+        activationLock.withLock {
+            guard loadedModelId == modelDef.id, modelState != .loading else { return }
+            unloadModel(clearPersistence: true)
+            do {
+                try deleteModelFiles(modelDef)
+            } catch {
+                modelState = .error(error.localizedDescription)
+            }
+        }
+    }
+
     private func deleteModelFiles(_ modelDef: GigaAMModelDef) throws {
         guard let modelsDirectory else { return }
+        #if !APPSTORE && arch(arm64)
+        if #available(macOS 15, *), modelDef.files == .v4, let host {
+            // Keep the base model removable in settings if deleting the accelerator fails.
+            try GigaAMAccelerationInstaller.removeFiles(in: host.pluginDataDirectory)
+        }
+        #endif
         try PluginHuggingFaceModelStore(modelsDirectory: modelsDirectory)
             .deleteModelFiles(for: modelDef.repoId, legacyDirectories: [])
     }
@@ -899,7 +895,6 @@ private struct GigaAMSettingsView: View {
     @State private var modelState: GigaAMModelState = .notLoaded
     @State private var isPolling = false
     @State private var onDemandModelId: String?
-    @State private var keepModelLoaded = false
     @State private var processingStatus: GigaAMProcessingStatus
     @State private var accelerationState = GigaAMAccelerationState.hidden
     @State private var hfTokenInput = ""
@@ -952,10 +947,6 @@ private struct GigaAMSettingsView: View {
 
             processingSection
 
-            if plugin.supportsModelRetention {
-                retentionSection
-            }
-
             previewHelp
 
             if case .error(let message) = modelState {
@@ -972,7 +963,6 @@ private struct GigaAMSettingsView: View {
         .padding()
         .onAppear {
             modelState = plugin.modelState
-            keepModelLoaded = plugin.keepModelLoaded
             processingStatus = plugin.processingStatus
             accelerationState = plugin.accelerationState
             onDemandModelId = plugin.modelIdLoadedOnDemand
@@ -1006,36 +996,6 @@ private struct GigaAMSettingsView: View {
         .onChange(of: hfTokenInput) { _, newValue in
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines) != storedHfToken {
                 tokenValidationResult = nil
-            }
-        }
-    }
-
-    private var retentionSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Picker(selection: Binding(
-                get: { keepModelLoaded },
-                set: { value in
-                    plugin.keepModelLoaded = value
-                    keepModelLoaded = plugin.keepModelLoaded
-                    onDemandModelId = plugin.modelIdLoadedOnDemand
-                }
-            )) {
-                Text("Follow TypeWhisper", bundle: bundle).tag(false)
-                Text("Never unload GigaAM", bundle: bundle).tag(true)
-            } label: {
-                Text("Model auto-unload", bundle: bundle)
-            }
-
-            Text("“Follow TypeWhisper” uses the app’s auto-unload setting (10 minutes of inactivity by default). “Never unload GigaAM” keeps the selected model in memory between recordings.", bundle: bundle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if accelerationState == .installed, processingStatus.mode == .neuralEngine {
-                Text("For Neural Engine, we recommend “Never unload GigaAM”. This avoids preparing Core ML again after a pause but uses more memory while idle.", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1250,8 +1210,7 @@ private struct GigaAMSettingsView: View {
                         .foregroundStyle(.green)
                         .accessibilityLabel(Text("Loaded", bundle: bundle))
                     Button(String(localized: "Unload", bundle: bundle)) {
-                        // Keep the offline model restorable. File removal has its own confirmation in the host.
-                        plugin.triggerAutoUnload()
+                        plugin.unloadAndDeleteModel(modelDef)
                         modelState = plugin.modelState
                     }
                     .buttonStyle(.bordered)
