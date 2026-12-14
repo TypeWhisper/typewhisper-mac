@@ -18933,6 +18933,49 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testPluginRetentionOverridesOnlyIdleUnloadAndRechecksPendingTimers() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let defaults = UserDefaults.standard
+        let key = "plugin.\(AutoUnloadProtectedTranscriptionPlugin.pluginId).typeWhisper.keepModelLoaded"
+        let savedOverride = defaults.object(forKey: key)
+        let savedPolicy = defaults.object(forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        let savedSelection = defaults.object(forKey: UserDefaultsKeys.selectedEngine)
+        defer {
+            Self.restoreUserDefault(savedSelection, forKey: UserDefaultsKeys.selectedEngine)
+            Self.restoreUserDefault(savedOverride, forKey: key)
+            Self.restoreUserDefault(savedPolicy, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        }
+        defaults.removeObject(forKey: key)
+        defaults.set(-1, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        let plugin = AutoUnloadProtectedTranscriptionPlugin()
+        let manager = makeAutoUnloadModelManager(plugin: plugin, appSupportDirectory: directory)
+        defer { manager.cancelAutoUnloadTimer() }
+
+        manager.scheduleAutoUnloadIfNeeded(for: plugin)
+        XCTAssertEqual(manager.autoUnloadDiagnosticsSnapshot().entries.count, 1)
+        defaults.set(true, forKey: key)
+        await assertAutoUnloadCount(plugin, remains: 0)
+        XCTAssertTrue(manager.autoUnloadDiagnosticsSnapshot().entries.isEmpty)
+        manager.scheduleAutoUnloadIfNeeded(for: plugin)
+        XCTAssertTrue(manager.autoUnloadDiagnosticsSnapshot().entries.isEmpty)
+        XCTAssertEqual(try manager.unloadModel(plugin.providerId), "tiny")
+        XCTAssertEqual(plugin.autoUnloadCount, 1)
+
+        // The picker only notifies the host. Observer delivery must re-arm the timer.
+        plugin.configured = true
+        manager.selectProvider(plugin.providerId)
+        manager.observePluginManager()
+        let host = HostServicesImpl(
+            pluginId: AutoUnloadProtectedTranscriptionPlugin.pluginId,
+            eventBus: EventBus.shared, ruleNamesProvider: { [] }, providesTranscription: true
+        )
+        host.setUserDefault(nil, forKey: "typeWhisper.keepModelLoaded")
+        host.notifyCapabilitiesChanged()
+        await waitForAutoUnloadCount(plugin, toBecome: 2)
+    }
+
+    @MainActor
     func testOverlappingTranscriptionsDelayImmediateAutoUnloadUntilLastUseCompletes() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }

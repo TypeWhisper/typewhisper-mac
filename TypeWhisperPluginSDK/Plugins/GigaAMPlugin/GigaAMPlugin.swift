@@ -27,6 +27,10 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
 
     fileprivate var modelState: GigaAMModelState = .notLoaded
 
+    // Type erasure at the property keeps the plugin loadable on macOS 14.
+    private let adaptivePreparation = GigaAMAdaptivePreparation<@Sendable (ArraySlice<Float>) throws -> String>()
+    private var _processingMode = GigaAMProcessingMode.neuralEngine
+
     private let passiveRestoreController = PluginPassiveModelRestoreController()
     let modelLoadGate = PluginLocalInferenceGate()
     private var _explicitModelLoadTask: Task<Void, Never>?
@@ -54,7 +58,11 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
     func activate(host: HostServices) {
         activationLock.withLock {
             activationID = UUID()
+            adaptivePreparation.reset()
             self.host = host
+            // Preserve automatic acceleration for existing installations with the optional asset.
+            _processingMode = (host.userDefault(forKey: "processingMode") as? String)
+                .flatMap(GigaAMProcessingMode.init(rawValue:)) ?? .neuralEngine
             _selectedModelId = host.userDefault(forKey: "selectedModel") as? String
                 ?? Self.availableModels.first?.id
             _hfToken = PluginHuggingFaceTokenHelper.loadToken(from: host)
@@ -72,6 +80,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
             explicitModelLoadTask?.cancel()
             explicitModelLoadTask = nil
             passiveRestoreController.cancel()
+            adaptivePreparation.reset()
             activationID = UUID()
             runtime = nil
             loadedModelId = nil
@@ -86,7 +95,32 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
     var providerDisplayName: String { "GigaAM" }
 
     var isConfigured: Bool {
-        runtime != nil && loadedModelId != nil
+        activationLock.withLock { runtime != nil && loadedModelId != nil }
+    }
+
+    /// Older hosts use the same unload selector for timers and explicit commands.
+    /// Only expose the override when the host can distinguish them.
+    var supportsModelRetention: Bool {
+        activationLock.withLock {
+            (host as? NSObjectProtocol)?.responds(to: NSSelectorFromString("keepsModelLoaded")) == true
+        }
+    }
+
+    private static let retentionKey = "typeWhisper.keepModelLoaded"
+
+    var keepModelLoaded: Bool {
+        get { activationLock.withLock { host?.userDefault(forKey: Self.retentionKey) as? Bool ?? false } }
+        set {
+            activationLock.withLock {
+                guard let host, supportsModelRetention, newValue != keepModelLoaded else { return }
+                host.setUserDefault(newValue ? true : nil, forKey: Self.retentionKey)
+                if newValue, host.shouldRestoreLoadedModelsPassively, !isConfigured {
+                    requestPassiveModelRestore()
+                }
+                // Cancel or re-arm the host's idle timer even for a loaded model.
+                host.notifyCapabilitiesChanged()
+            }
+        }
     }
 
     var shouldRestoreLoadedModelsPassively: Bool {
@@ -181,29 +215,59 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
     func transcribe(
         audio: AudioData, language: String?, translate: Bool, prompt: String?
     ) async throws -> PluginTranscriptionResult {
-        try await transcribe(audio: audio, language: language, translate: translate, prompt: prompt,
-                             onProgress: { _ in true })
+        try await transcribeAudio(audio, language: language, translate: translate, onProgress: nil)
     }
 
     func transcribe(
         audio: AudioData, language: String?, translate: Bool, prompt: String?,
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> PluginTranscriptionResult {
+        try await transcribeAudio(audio, language: language, translate: translate, onProgress: onProgress)
+    }
+
+    private func transcribeAudio(
+        _ audio: AudioData, language: String?, translate: Bool,
+        onProgress: (@Sendable (String) -> Bool)?
+    ) async throws -> PluginTranscriptionResult {
         try await PluginLocalInferenceGate.shared.withLock { [self] in
+            // Keep this request on the same backend across chunks, even if the user switches.
+            let (runtime, accelerated) = activationLock.withLock {
+                (runtime, _processingMode == .neuralEngine && runtime?.files == .v4 ? adaptivePreparation.ready : nil)
+            }
             guard let runtime else { throw PluginTranscriptionError.notConfigured }
             guard !translate else {
                 throw PluginTranscriptionError.apiError(String(localized: "GigaAM cannot translate.", bundle: gigaAMPluginBundle))
             }
             let detected = runtime.files.transcriptLanguage(for: language)
-            let progress = GigaAMTranscriptProgress()
             do {
+                if let accelerated, !audio.samples.isEmpty {
+                    let progress = GigaAMTranscriptProgress()
+                    var transcript = ""
+                    let finished = try GigaAMAdaptivePolicy.transcribe(
+                        audio.samples,
+                        progressIsObservable: onProgress != nil,
+                        recognize: accelerated.value,
+                        publish: { raw in
+                            let text = GigaAMVocabulary.normalizeSpacing(raw)
+                            transcript = progress.append(progress.continuing(text))
+                            if onProgress?(transcript) == false { throw CancellationError() }
+                        },
+                        failed: { adaptivePreparation.reject(accelerated) }
+                    )
+                    if finished {
+                        return PluginTranscriptionResult(text: transcript, detectedLanguage: detected)
+                    }
+                }
+                // Retry from the start without carrying over the accelerated draft.
+                let progress = GigaAMTranscriptProgress()
                 return try await PluginAudioChunking.transcribe(
                     audio, maximumChunkDuration: GigaAMRuntime.maximumChunkDuration
                 ) { chunk in
                     try Task.checkCancellation()
                     let text = progress.continuing(try runtime.transcribe(chunk.samples, language: language))
                     try Task.checkCancellation()
-                    guard onProgress(progress.append(text)) else { throw CancellationError() }
+                    let transcript = progress.append(text)
+                    if onProgress?(transcript) == false { throw CancellationError() }
                     return PluginTranscriptionResult(text: text, detectedLanguage: detected)
                 }
             } catch let error as CancellationError {
@@ -264,6 +328,8 @@ extension GigaAMPlugin {
             try activationLock.withLock {
                 try Task.checkCancellation()
                 guard generation == activationID, host != nil else { throw CancellationError() }
+                // Settings can replace the model without first calling selectModel.
+                adaptivePreparation.reset()
                 runtime = nil
                 loadedModelId = nil
             }
@@ -280,6 +346,7 @@ extension GigaAMPlugin {
                 host?.setUserDefault(modelDef.id, forKey: "selectedModel")
                 host?.setUserDefault(modelDef.id, forKey: "loadedModel")
                 modelState = .ready(modelDef.id)
+                triggerPrewarmModel()
                 host?.notifyCapabilitiesChanged()
             }
         } catch is CancellationError {
@@ -338,6 +405,67 @@ extension GigaAMPlugin {
         gigaAMPluginBundle.url(forResource: "gigaam_v3_preprocessor", withExtension: "onnx")
     }
 
+    var processingMode: GigaAMProcessingMode {
+        get { activationLock.withLock { _processingMode } }
+        set {
+            activationLock.withLock {
+                guard let host, processingStatus.mode != nil, _processingMode != newValue else { return }
+                _processingMode = newValue
+                host.setUserDefault(newValue.rawValue, forKey: "processingMode")
+                // Invalidate only the optional graph. ONNX stays loaded for recognition and fallback.
+                adaptivePreparation.reset()
+                if newValue == .neuralEngine { triggerPrewarmModel() }
+            }
+        }
+    }
+
+    /// Readiness for the next request, not hardware telemetry for the last one.
+    var processingStatus: GigaAMProcessingStatus {
+        #if !APPSTORE && arch(arm64)
+        guard #available(macOS 15, *) else { return .unsupported }
+        return activationLock.withLock {
+            let files = runtime?.files ?? Self.availableModels.first { $0.id == _selectedModelId }?.files
+            guard files == .v4 else { return .otherModel }
+            guard _processingMode == .neuralEngine else { return .cpu }
+            guard runtime != nil else { return .unloaded }
+            switch adaptivePreparation.state {
+            case .idle: return .missingAssets
+            case .preparing: return .preparing
+            case .ready: return .ready
+            case .failed: return .fallback
+            }
+        }
+        #else
+        return .unsupported
+        #endif
+    }
+
+    /// Optional host selector. Only an explicitly installed asset can enable this path.
+    @objc func triggerPrewarmModel() {
+        #if !APPSTORE && arch(arm64)
+        guard #available(macOS 15, *) else { return }
+        activationLock.withLock {
+            guard _processingMode == .neuralEngine, runtime?.files == .v4,
+                  let directory = host?.pluginDataDirectory.appendingPathComponent("accelerators", isDirectory: true) else { return }
+            let root = directory.appendingPathComponent(GigaAMAdaptiveAssets.directoryName, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: root.appendingPathComponent("runtime.json").path) else { return }
+            adaptivePreparation.start {
+                let accelerated = try await GigaAMAdaptiveRuntime.prepare(
+                    assets: .init(root: root),
+                    cache: directory.appendingPathComponent("compiled-v1", isDirectory: true)
+                )
+                return { try accelerated.transcribe($0) }
+            }
+        }
+        #endif
+    }
+
+    #if SWIFT_PACKAGE
+    func waitForAdaptivePreparation() async -> Bool {
+        await adaptivePreparation.wait()
+    }
+    #endif
+
     @objc func triggerAutoUnload() { unloadModel(clearPersistence: false) }
     @objc func triggerRestoreModel() {
         activationLock.withLock {
@@ -388,7 +516,7 @@ extension GigaAMPlugin {
         }
     }
 
-    func unloadModel(clearPersistence: Bool = true) {
+    private func unloadModel(clearPersistence: Bool) {
         activationLock.withLock {
             // Reject pending loads before they can repopulate an unloaded engine.
             activationID = UUID()
@@ -397,6 +525,7 @@ extension GigaAMPlugin {
             explicitModelLoadTask?.cancel()
             explicitModelLoadTask = nil
             passiveRestoreController.cancel()
+            adaptivePreparation.reset()
             runtime = nil
             loadedModelId = nil
             modelState = .notLoaded
@@ -460,7 +589,7 @@ extension GigaAMPlugin {
         try? store.deleteModelFiles(for: modelDef.repoId, legacyDirectories: [])
     }
 
-    fileprivate func deleteModelFiles(_ modelDef: GigaAMModelDef) throws {
+    private func deleteModelFiles(_ modelDef: GigaAMModelDef) throws {
         guard let modelsDirectory else { return }
         try PluginHuggingFaceModelStore(modelsDirectory: modelsDirectory)
             .deleteModelFiles(for: modelDef.repoId, legacyDirectories: [])
@@ -479,6 +608,7 @@ extension GigaAMPlugin {
         }
     }
 
+    @MainActor
     var settingsView: AnyView? {
         AnyView(GigaAMSettingsView(plugin: self))
     }
@@ -587,6 +717,22 @@ struct GigaAMModelDef: Identifiable {
     }
 }
 
+enum GigaAMProcessingMode: String, Sendable {
+    case cpu, neuralEngine
+}
+
+enum GigaAMProcessingStatus: Sendable {
+    case unsupported, otherModel, cpu, unloaded, missingAssets, preparing, ready, fallback
+
+    var mode: GigaAMProcessingMode? {
+        switch self {
+        case .unsupported, .otherModel: nil
+        case .cpu: .cpu
+        case .unloaded, .missingAssets, .preparing, .ready, .fallback: .neuralEngine
+        }
+    }
+}
+
 enum GigaAMModelState: Equatable {
     case notLoaded
     case loading
@@ -602,12 +748,19 @@ private struct GigaAMSettingsView: View {
     @State private var modelState: GigaAMModelState = .notLoaded
     @State private var isPolling = false
     @State private var onDemandModelId: String?
+    @State private var keepModelLoaded = false
+    @State private var processingStatus: GigaAMProcessingStatus
     @State private var hfTokenInput = ""
     @State private var showHfToken = false
     @State private var isValidatingToken = false
     @State private var tokenValidationResult: Bool?
 
     private let pollTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
+    init(plugin: GigaAMPlugin) {
+        self.plugin = plugin
+        _processingStatus = State(initialValue: plugin.processingStatus)
+    }
 
     private var trimmedHfTokenInput: String {
         hfTokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -623,7 +776,7 @@ private struct GigaAMSettingsView: View {
                 .font(.headline)
 
             Text(
-                "GigaAM by Sber transcribes locally on the CPU with punctuation and capitalization. Choose v3 for Russian, v4 for Russian and English, or Multilingual v2 for 21 languages.",
+                "GigaAM by Sber transcribes locally with punctuation and capitalization. Choose v3 for Russian, v4 for Russian and English, or Multilingual v2 for 21 languages.",
                 bundle: bundle
             )
             .font(.callout)
@@ -645,6 +798,14 @@ private struct GigaAMSettingsView: View {
                 }
             }
 
+            processingSection
+
+            if plugin.supportsModelRetention {
+                retentionSection
+            }
+
+            previewHelp
+
             if case .error(let message) = modelState {
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -659,6 +820,7 @@ private struct GigaAMSettingsView: View {
         .padding()
         .onAppear {
             modelState = plugin.modelState
+            keepModelLoaded = plugin.keepModelLoaded
             onDemandModelId = plugin.modelIdLoadedOnDemand
             if let token = plugin._hfToken, !token.isEmpty {
                 hfTokenInput = token
@@ -673,6 +835,7 @@ private struct GigaAMSettingsView: View {
             }
         }
         .onReceive(pollTimer) { _ in
+            processingStatus = plugin.processingStatus
             onDemandModelId = plugin.modelIdLoadedOnDemand
             guard isPolling else {
                 modelState = plugin.modelState
@@ -689,6 +852,100 @@ private struct GigaAMSettingsView: View {
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines) != storedHfToken {
                 tokenValidationResult = nil
             }
+        }
+    }
+
+    private var retentionSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(selection: Binding(
+                get: { keepModelLoaded },
+                set: { value in
+                    plugin.keepModelLoaded = value
+                    keepModelLoaded = plugin.keepModelLoaded
+                    onDemandModelId = plugin.modelIdLoadedOnDemand
+                }
+            )) {
+                Text("Follow TypeWhisper", bundle: bundle).tag(false)
+                Text("Never unload GigaAM", bundle: bundle).tag(true)
+            } label: {
+                Text("Model auto-unload", bundle: bundle)
+            }
+
+            Text("“Follow TypeWhisper” uses the app’s auto-unload setting (10 minutes of inactivity by default). “Never unload GigaAM” keeps the selected model in memory between recordings.", bundle: bundle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if processingStatus.mode == .neuralEngine {
+                Text("For Neural Engine, we recommend “Never unload GigaAM”. This avoids preparing Core ML again after a pause but uses more memory while idle.", bundle: bundle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var previewHelp: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Preview and live insertion", bundle: bundle)
+                .font(.subheadline)
+                .fontWeight(.medium)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("GigaAM does not support streaming recognition. When selected as the preview engine in TypeWhisper, it reprocesses up to the last 10 seconds of audio about every 3 seconds. The preview may change. The selected dictation engine produces the final transcript after recording.", bundle: bundle)
+                Text("Hide the draft in Appearance → Indicator → Show live transcript preview. If you do not see the preview setting, choose an indicator style that shows text.", bundle: bundle)
+#if !APPSTORE
+                Text("To insert only the final transcript, turn off Advanced → Recording → Show live transcript in the active text field in TypeWhisper. The indicator preview is independent and can stay enabled.", bundle: bundle)
+#endif
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var processingSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let mode = processingStatus.mode {
+                Picker(selection: Binding(
+                    get: { mode },
+                    set: { value in
+                        plugin.processingMode = value
+                        processingStatus = plugin.processingStatus
+                    }
+                )) {
+                    Text(verbatim: "CPU").tag(GigaAMProcessingMode.cpu)
+                    Text(verbatim: "Neural Engine").tag(GigaAMProcessingMode.neuralEngine)
+                } label: {
+                    Text("Speech recognition", bundle: bundle)
+                }
+                .pickerStyle(.segmented)
+            }
+            processingExplanation
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var processingExplanation: some View {
+        switch processingStatus {
+        case .unsupported:
+            Text("This version of GigaAM supports CPU recognition only.", bundle: bundle)
+        case .otherModel:
+            Text("This model uses the CPU. Neural Engine acceleration is available for GigaAM v4 only.", bundle: bundle)
+        case .cpu:
+            Text("Uses only the CPU (ONNX). No Core ML warm-up is needed.", bundle: bundle)
+        case .unloaded:
+            Text("Core ML prepares when GigaAM v4 loads. Until then, recognition uses the CPU.", bundle: bundle)
+        case .missingAssets:
+            Text("The optional Core ML model is not installed. Using the CPU.", bundle: bundle)
+        case .preparing:
+            Text("Preparing Core ML. Recognition uses the CPU until it is ready.", bundle: bundle)
+        case .ready:
+            Text("Core ML is ready. It can use the Neural Engine for the encoder. Other steps use the CPU.", bundle: bundle)
+        case .fallback:
+            Text("Core ML failed. Using the CPU. Switch to CPU and back to retry.", bundle: bundle)
         }
     }
 
@@ -789,8 +1046,8 @@ private struct GigaAMSettingsView: View {
                         .foregroundStyle(.green)
                         .accessibilityLabel(Text("Loaded", bundle: bundle))
                     Button(String(localized: "Unload", bundle: bundle)) {
-                        plugin.unloadModel()
-                        try? plugin.deleteModelFiles(modelDef)
+                        // Keep the offline model restorable. File removal has its own confirmation in the host.
+                        plugin.triggerAutoUnload()
                         modelState = plugin.modelState
                     }
                     .buttonStyle(.bordered)
