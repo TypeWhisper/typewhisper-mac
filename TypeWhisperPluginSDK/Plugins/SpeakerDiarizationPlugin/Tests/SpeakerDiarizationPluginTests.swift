@@ -116,7 +116,7 @@ final class SpeakerDiarizationPluginTests: XCTestCase {
         XCTAssertEqual(automatic.samplesPerStep, 16_000)
         XCTAssertEqual(automatic.clustering.threshold, 0.7)
         XCTAssertEqual(automatic.clustering.warmStartFa, 0.07)
-        XCTAssertEqual(automatic.clustering.warmStartFb, 0.6)
+        XCTAssertEqual(automatic.clustering.warmStartFb, 0.4)
         XCTAssertNil(automatic.clustering.numSpeakers)
         XCTAssertTrue(automatic.exclusiveSegments)
 
