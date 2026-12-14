@@ -240,7 +240,8 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
             KeychainService.load(service: LocalAPIAuthenticator.keychainService)
         },
         tokenSaver: @escaping @Sendable (String) throws -> Void = {
-            try KeychainService.save(key: $0, service: LocalAPIAuthenticator.keychainService)
+            // In place: a renewal that cannot be stored keeps the token in use.
+            try KeychainService.saveInPlace(key: $0, service: LocalAPIAuthenticator.keychainService)
         }
     ) {
         token = OSAllocatedUnfairLock<String?>(initialState: initialToken)

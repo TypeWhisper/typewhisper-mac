@@ -1663,6 +1663,17 @@ final class CLISupportTests: XCTestCase {
         XCTAssertNil(KeychainService.load(service: prefix + "-plugin"))
     }
 
+    func testSavingInPlaceCreatesAndReplacesTheStoredValue() throws {
+        let service = "in-place-test-\(UUID().uuidString)"
+        defer { try? KeychainService.delete(service: service) }
+
+        try KeychainService.saveInPlace(key: "first", service: service)
+        XCTAssertEqual(KeychainService.load(service: service), "first")
+
+        try KeychainService.saveInPlace(key: "second", service: service)
+        XCTAssertEqual(KeychainService.load(service: service), "second")
+    }
+
     @MainActor
     func testManagedKeyChangeDuringManagedActivationIsProvisionedAfterwards() async throws {
         let fixture = try ManagedLicenseFixture(key: "managed-key")
