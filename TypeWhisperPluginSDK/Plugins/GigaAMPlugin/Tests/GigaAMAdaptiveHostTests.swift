@@ -131,6 +131,7 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         let invalidPrepared = await plugin.waitForAdaptivePreparation()
         XCTAssertFalse(invalidPrepared)
         XCTAssertEqual(plugin.processingStatus, .fallback)
+        XCTAssertEqual(plugin.accelerationState, .available, "Invalid files must offer repair, not a mode picker")
         let fallback = try await plugin.transcribe(audio: clip, language: "ru", translate: false, prompt: nil)
         XCTAssertEqual(fallback.text, cpuText.text)
         plugin.processingMode = .cpu
@@ -150,6 +151,7 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         XCTAssertEqual(plugin.processingStatus, .ready)
         plugin.processingMode = .neuralEngine
         XCTAssertEqual(plugin.processingStatus, .ready, "Repeated selection must not discard a warmed model")
+        XCTAssertEqual(plugin.accelerationState, .installed)
         let acceleratedText = try await plugin.transcribe(audio: clip, language: "ru", translate: false, prompt: nil)
         XCTAssertFalse(acceleratedText.text.isEmpty)
         XCTAssertEqual(acceleratedText.detectedLanguage, cpuText.detectedLanguage)
@@ -161,9 +163,26 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         // The small controlled command must produce the same result through both backends.
         XCTAssertEqual(acceleratedText.text, cpuText.text)
         try await Self.checkSwitchDuringRecognition(clip, plugin: plugin)
+        XCTAssertEqual(plugin.accelerationState, .installed, "Switching to CPU should reuse the verified package")
         plugin.triggerPrewarmModel()
         let preparedOnCPU = await plugin.waitForAdaptivePreparation()
         XCTAssertFalse(preparedOnCPU)
+        // A valid package with an unusable compiled cache needs a mode retry, not a download.
+        let blockedCache = directory.appendingPathComponent("compiled-v1")
+        let savedCache = directory.appendingPathComponent("saved-cache")
+        try manager.moveItem(at: blockedCache, to: savedCache)
+        try Data().write(to: blockedCache)
+        plugin.processingMode = .neuralEngine
+        let blocked = await plugin.waitForAdaptivePreparation()
+        XCTAssertFalse(blocked)
+        XCTAssertEqual(plugin.processingStatus, .fallback)
+        _ = plugin.accelerationState
+        await plugin.waitForAccelerationCheck()
+        XCTAssertEqual(plugin.accelerationState, .installed)
+        XCTAssertEqual(plugin.processingStatus, .fallback)
+        plugin.processingMode = .cpu
+        try manager.removeItem(at: blockedCache)
+        try manager.moveItem(at: savedCache, to: blockedCache)
         plugin.processingMode = .neuralEngine
         plugin.triggerAutoUnload()
         let afterUnload = await plugin.waitForAdaptivePreparation()
@@ -197,10 +216,20 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         await plugin.genericModelLoadTask?.value
         let restored = try await plugin.transcribe(audio: clip, language: "ru", translate: false, prompt: nil)
         XCTAssertEqual(restored.text, cpuText.text)
+        plugin.processingMode = .neuralEngine
+        let finalWarm = await plugin.waitForAdaptivePreparation()
+        XCTAssertTrue(finalWarm)
+        XCTAssertEqual(plugin.accelerationState, .installed)
+        try manager.removeItem(at: package) // Remove the test symlink, not the source.
+        XCTAssertEqual(plugin.accelerationState, .available)
+        XCTAssertEqual(plugin.processingStatus, .missingAssets)
+        try manager.createSymbolicLink(at: package, withDestinationURL: URL(fileURLWithPath: accelerated))
         try await plugin.deleteDownloadedModel(modelID)
         XCTAssertFalse(plugin.isConfigured)
         XCTAssertFalse(plugin.downloadedModels.contains { $0.id == modelID })
         XCTAssertFalse(manager.fileExists(atPath: snapshot.path))
+        XCTAssertTrue(manager.fileExists(atPath: package.path), "Removing ONNX must not delete a manual installation")
+        XCTAssertEqual(plugin.accelerationState, .hidden)
         XCTAssertNil(host.userDefault(forKey: "loadedModel"))
         XCTAssertNil(host.userDefault(forKey: "selectedModel"))
         #else

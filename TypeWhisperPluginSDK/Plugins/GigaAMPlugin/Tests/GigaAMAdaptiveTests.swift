@@ -18,12 +18,17 @@ final class GigaAMAdaptiveTests: XCTestCase {
             let descriptionText = localized.localizedString(forKey: description, value: nil, table: nil)
             let errorText = localized.localizedString(forKey: error, value: nil, table: nil)
             for key in [
+                "Download Core ML acceleration",
+                "Optional download from Hugging Face (484 MB). GigaAM v4 can use the CPU without it.",
+                "Checking Core ML files…",
+                "Downloading Core ML acceleration…",
+                "Cancel",
+                "Retry",
+                "Could not install Core ML acceleration. Check your connection and available disk space.",
+                "Core ML files failed verification. Download them again.",
                 "Model auto-unload", "Follow TypeWhisper", "Never unload GigaAM",
                 "Speech recognition", "Uses only the CPU (ONNX). No Core ML warm-up is needed.",
-                "This version of GigaAM supports CPU recognition only.",
-                "This model uses the CPU. Neural Engine acceleration is available for GigaAM v4 only.",
                 "Core ML prepares when GigaAM v4 loads. Until then, recognition uses the CPU.",
-                "The optional Core ML model is not installed. Using the CPU.",
                 "Preparing Core ML. Recognition uses the CPU until it is ready.",
                 "Core ML is ready. It can use the Neural Engine for the encoder. Other steps use the CPU.",
                 "Core ML failed. Using the CPU. Switch to CPU and back to retry.",

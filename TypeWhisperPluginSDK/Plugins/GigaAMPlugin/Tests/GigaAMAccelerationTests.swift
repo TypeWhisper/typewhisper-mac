@@ -1,0 +1,228 @@
+import Foundation
+@_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
+import TypeWhisperPluginSDKTesting
+import XCTest
+@testable import GigaAMPlugin
+
+#if !APPSTORE && arch(arm64)
+@available(macOS 15, *)
+final class GigaAMAccelerationTests: XCTestCase {
+    private let v4 = "gigaam-v4-rnnt"
+
+    private func localHost() throws -> PluginTestHostServices {
+        let host = try PluginTestHostServices(
+            defaults: ["selectedModel": v4], shouldRestoreLoadedModelsPassively: false
+        )
+        let def = try XCTUnwrap(GigaAMPlugin.availableModels.first { $0.id == v4 })
+        let snapshot = host.pluginDataDirectory
+            .appendingPathComponent("models/models--TypeWhisper--gigaam-v4-onnx/snapshots")
+            .appendingPathComponent(try XCTUnwrap(def.revision))
+        try FileManager.default.createDirectory(at: snapshot, withIntermediateDirectories: true)
+        for file in def.files.all { try Data([1]).write(to: snapshot.appendingPathComponent(file)) }
+        return host
+    }
+
+    func testOfferRequiresSelectedInstalledV4AndChecksPolicyBeforeNetworking() async throws {
+        let plugin = GigaAMPlugin()
+        let empty = try PluginTestHostServices(defaults: ["selectedModel": v4])
+        plugin.activate(host: empty)
+        XCTAssertEqual(plugin.accelerationState, .hidden)
+        plugin.deactivate()
+
+        let host = try localHost()
+        host.modelDownloadRefusal = "Blocked by the host"
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        XCTAssertEqual(plugin.accelerationState, .available)
+        XCTAssertFalse(plugin.isConfigured, "An on-demand model should not be loaded by opening settings")
+        let installer = GigaAMAccelerationInstaller(fetch: { _, _, _ in XCTFail("No network") })
+        let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await task.value
+        XCTAssertEqual(plugin.accelerationState, .failed("Blocked by the host"))
+        for model in ["gigaam-v3-e2e-rnnt", "gigaam-multilingual-v2-rnnt"] {
+            plugin.selectModel(model)
+            XCTAssertEqual(plugin.accelerationState, .hidden)
+            XCTAssertNil(plugin.downloadAcceleration(using: installer))
+        }
+    }
+
+    func testCorruptDownloadPreservesPreviousFilesAndCleansStaging() async throws {
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let destination = directory.appendingPathComponent(GigaAMAdaptiveAssets.directoryName)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let previous = destination.appendingPathComponent("runtime.json")
+        try Data("previous".utf8).write(to: previous)
+        let installer = GigaAMAccelerationInstaller(fetch: { _, url, _ in
+            try Data("bad".utf8).write(to: url)
+        })
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await task.value
+        guard case .failed = plugin.accelerationState else { return XCTFail("Unverified payload accepted") }
+        XCTAssertEqual(try Data(contentsOf: previous), Data("previous".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [destination.lastPathComponent])
+    }
+
+    @MainActor
+    func testDuplicateRequestsCancelAndLateModelSwitchCannotPublish() async throws {
+        let plugin = GigaAMPlugin()
+        let host = try localHost()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        for switchModel in [false, true] {
+            let started = expectation(description: "Fetch holds the staging lease")
+            let (paused, resume) = AsyncStream<Void>.makeStream()
+            let installer = GigaAMAccelerationInstaller(fetch: { _, _, _ in
+                started.fulfill()
+                // Simulate a transfer whose cleanup cannot be interrupted by cancellation.
+                await Task.detached { for await _ in paused { break } }.value
+                throw URLError(.cancelled)
+            })
+            let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+            await fulfillment(of: [started], timeout: 5)
+            XCTAssertNil(plugin.downloadAcceleration(using: installer))
+            if switchModel {
+                plugin.selectModel("gigaam-v3-e2e-rnnt")
+                resume.finish()
+                await task.value
+                XCTAssertEqual(plugin.accelerationState, .hidden)
+            } else {
+                plugin.cancelAccelerationDownload()
+                XCTAssertEqual(plugin.accelerationState, .available)
+                let refusal = PluginInsufficientDiskSpaceError(
+                    modelName: "GigaAM v4", requiredBytes: 484_045_932, availableBytes: 0
+                )
+                let retry = plugin.downloadAcceleration(using: GigaAMAccelerationInstaller(
+                    reserve: { _, _ in throw refusal }, fetch: { _, _, _ in XCTFail("No network") }
+                ))
+                resume.finish()
+                await task.value
+                await retry?.value
+                XCTAssertEqual(plugin.accelerationState, .failed(refusal.localizedDescription))
+            }
+        }
+    }
+
+    func testSpaceRefusalCanBeRetriedWithoutTouchingTheNetwork() async throws {
+        let host = try localHost()
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let refusal = PluginInsufficientDiskSpaceError(
+            modelName: "GigaAM v4", requiredBytes: 484_045_932, availableBytes: 0
+        )
+        let installer = GigaAMAccelerationInstaller(
+            reserve: { _, _ in throw refusal }, fetch: { _, _, _ in XCTFail("No network") }
+        )
+        for _ in 0..<2 {
+            let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+            await task.value
+            XCTAssertEqual(plugin.accelerationState, .failed(refusal.localizedDescription))
+        }
+    }
+
+    func testOnlyInterruptedStagingIsRemoved() async throws {
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let stage = directory.appendingPathComponent(".\(GigaAMAdaptiveAssets.directoryName).download")
+        let manager = FileManager.default
+        try manager.createDirectory(at: stage, withIntermediateDirectories: true)
+        let lease = open(directory.path, O_RDONLY | O_DIRECTORY)
+        XCTAssertGreaterThanOrEqual(lease, 0)
+        defer { close(lease) }
+        XCTAssertEqual(flock(lease, LOCK_NB | LOCK_EX), 0)
+        let installer = GigaAMAccelerationInstaller(fetch: { _, _, _ in XCTFail("No network") })
+        host.modelDownloadRefusal = "Offline"
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let busy = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await busy.value
+        XCTAssertTrue(manager.fileExists(atPath: stage.path))
+        XCTAssertEqual(flock(lease, LOCK_UN), 0)
+        let retry = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await retry.value
+        XCTAssertEqual(plugin.accelerationState, .failed("Offline"))
+        XCTAssertFalse(manager.fileExists(atPath: stage.path))
+    }
+
+    func testVerifiedManualInstallIsReusedWithoutDownloading() async throws {
+        guard let source = ProcessInfo.processInfo.environment["GIGAAM_COREML_MODEL_DIR"] else {
+            throw XCTSkip("Set GIGAAM_COREML_MODEL_DIR to the verified model package")
+        }
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: directory.appendingPathComponent(GigaAMAdaptiveAssets.directoryName),
+            withDestinationURL: URL(fileURLWithPath: source)
+        )
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        plugin.processingMode = .cpu
+        let installer = GigaAMAccelerationInstaller(
+            reserve: { _, _ in XCTFail("No reservation"); return nil }, fetch: { _, _, _ in XCTFail("No network") }
+        )
+        let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await task.value
+        XCTAssertEqual(plugin.accelerationState, .installed)
+        XCTAssertEqual(plugin.processingMode, .cpu)
+        XCTAssertFalse(plugin.isConfigured)
+    }
+
+    @MainActor
+    func testRepairOfManualInstallAndLiveRemoval() async throws {
+        guard let source = ProcessInfo.processInfo.environment["GIGAAM_COREML_MODEL_DIR"] else {
+            throw XCTSkip("Set GIGAAM_COREML_MODEL_DIR to the verified model package")
+        }
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let manual = directory.appendingPathComponent(GigaAMAdaptiveAssets.directoryName)
+        let manifest = manual.appendingPathComponent("runtime.json")
+        let manager = FileManager.default
+        try manager.createDirectory(at: manual, withIntermediateDirectories: true)
+        try Data("incomplete".utf8).write(to: manifest)
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        plugin.processingMode = .cpu
+        let installer = GigaAMAccelerationInstaller(fetch: { path, target, _ in
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: source).appendingPathComponent(path), to: target)
+        })
+        let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await task.value
+        XCTAssertEqual(plugin.accelerationState, .installed)
+        XCTAssertTrue(manager.fileExists(atPath: manual.appendingPathComponent("LICENSE").path))
+        XCTAssertEqual(plugin.processingMode, .cpu)
+        // Same size, different bytes. The cached UI verdict must not hide repair forever.
+        let original = try Data(contentsOf: manifest)
+        try Data(repeating: 0, count: original.count).write(to: manifest, options: .atomic)
+        XCTAssertEqual(plugin.accelerationState, .checking)
+        await plugin.waitForAccelerationCheck()
+        XCTAssertEqual(plugin.accelerationState, .available)
+        try original.write(to: manifest, options: .atomic)
+        XCTAssertEqual(plugin.accelerationState, .checking)
+        await plugin.waitForAccelerationCheck()
+        XCTAssertEqual(plugin.accelerationState, .installed)
+        try manager.removeItem(at: manual)
+        XCTAssertEqual(plugin.accelerationState, .available)
+    }
+
+    func testPinnedPackageHasOnlyRequiredFilesAndLicense() {
+        let files = GigaAMAdaptiveAssets.files
+        XCTAssertEqual(files.count, 8)
+        XCTAssertEqual(files.reduce(0) { $0 + $1.bytes }, 484_045_932)
+        XCTAssertTrue(files.allSatisfy { $0.sha256.count == 64 })
+        XCTAssertEqual(Set(files.map(\.path)), [
+            "LICENSE", "e2e.f32", "runtime.json", "mel.f32", "window.f32",
+            GigaAMAdaptiveAssets.encoder + "/Manifest.json",
+            GigaAMAdaptiveAssets.encoder + "/Data/com.apple.CoreML/model.mlmodel",
+            GigaAMAdaptiveAssets.encoder + "/Data/com.apple.CoreML/weights/weight.bin",
+        ])
+    }
+}
+#endif

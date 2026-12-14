@@ -1,6 +1,278 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Cancel": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Checking Core ML files…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML-Dateien werden überprüft …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando archivos de Core ML…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ファイルを確認中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка файлов Core ML…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 Core ML 文件…"
+          }
+        }
+      }
+    },
+    "Core ML files failed verification. Download them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Core ML-Dateien konnten nicht verifiziert werden. Lade sie erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron verificar los archivos de Core ML. Vuelve a descargarlos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ファイルの検証に失敗しました。もう一度ダウンロードしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы Core ML не прошли проверку. Скачайте их ещё раз."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML 文件未通过验证。请重新下载。"
+          }
+        }
+      }
+    },
+    "Could not install Core ML acceleration. Check your connection and available disk space.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Core ML-Beschleunigung konnte nicht installiert werden. Prüfe deine Verbindung und den verfügbaren Speicherplatz."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo instalar la aceleración Core ML. Comprueba la conexión y el espacio disponible en disco."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML アクセラレーションをインストールできませんでした。接続とディスクの空き容量を確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось установить ускорение Core ML. Проверьте подключение к интернету и свободное место на диске."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装 Core ML 加速包。请检查网络连接和可用磁盘空间。"
+          }
+        }
+      }
+    },
+    "Download Core ML acceleration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML-Beschleunigung laden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargar aceleración Core ML"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML アクセラレーションをダウンロード"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать ускорение Core ML"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 Core ML 加速包"
+          }
+        }
+      }
+    },
+    "Downloading Core ML acceleration…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML-Beschleunigung wird geladen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando la aceleración Core ML…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML アクセラレーションをダウンロード中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка ускорения Core ML…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 Core ML 加速包…"
+          }
+        }
+      }
+    },
+    "Optional download from Hugging Face (484 MB). GigaAM v4 can use the CPU without it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionaler Download von Hugging Face (484 MB). GigaAM v4 kann auch ohne ihn die CPU verwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descarga opcional de Hugging Face (484 MB). GigaAM v4 puede usar la CPU sin ella."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face からのダウンロードは任意です（484 MB）。ダウンロードしなくても GigaAM v4 は CPU で動作します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дополнительный пакет с Hugging Face (484 МБ). Без него GigaAM v4 работает на CPU."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可从 Hugging Face 选择下载（484 MB）。无需下载即可在 CPU 上运行 GigaAM v4。"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
     "“Follow TypeWhisper” uses the app’s auto-unload setting (10 minutes of inactivity by default). “Never unload GigaAM” keeps the selected model in memory between recordings.": {
       "localizations": {
         "de": {
@@ -239,74 +511,6 @@
         }
       }
     },
-    "This version of GigaAM supports CPU recognition only.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Version von GigaAM unterstützt die Spracherkennung nur auf der CPU."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta versión de GigaAM solo admite el reconocimiento con la CPU."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このバージョンのGigaAMでは、音声認識にCPUのみを使用します。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В этой версии GigaAM распознавание работает только на CPU."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此版本的 GigaAM 仅支持使用 CPU 识别语音。"
-          }
-        }
-      }
-    },
-    "This model uses the CPU. Neural Engine acceleration is available for GigaAM v4 only.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieses Modell nutzt die CPU. Nur GigaAM v4 unterstützt die Beschleunigung mit der Neural Engine."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este modelo usa la CPU. La aceleración con Neural Engine solo está disponible para GigaAM v4."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このモデルはCPUを使用します。Neural Engineによる高速化に対応しているのはGigaAM v4のみです。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Эта модель работает на CPU. Ускорение через Neural Engine доступно только для GigaAM v4."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此模型使用 CPU。只有 GigaAM v4 支持神经网络引擎加速。"
-          }
-        }
-      }
-    },
     "Uses only the CPU (ONNX). No Core ML warm-up is needed.": {
       "localizations": {
         "de": {
@@ -371,40 +575,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "加载 GigaAM v4 时会预热 Core ML。预热完成前使用 CPU 识别语音。"
-          }
-        }
-      }
-    },
-    "The optional Core ML model is not installed. Using the CPU.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das optionale Core ML-Modell ist nicht installiert. Die CPU wird verwendet."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El modelo opcional de Core ML no está instalado. Se usa la CPU."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オプションのCore MLモデルがインストールされていないため、CPUを使用します。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Дополнительная модель Core ML не установлена. Распознавание идёт на CPU."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未安装可选的 Core ML 模型，正在使用 CPU。"
           }
         }
       }
