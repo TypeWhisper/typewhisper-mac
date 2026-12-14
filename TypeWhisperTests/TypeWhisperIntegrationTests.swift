@@ -7784,6 +7784,55 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertTrue(result.missedTextField)
     }
 
+    /// #2181: a dictation no longer waits for the verification of a readable field. A missing
+    /// field needs no polling and is still reported at once.
+    @MainActor
+    func testDeferredMissedTextFieldDetectionReturnsBeforeVerifyingReadableField() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        let element = AXUIElementCreateSystemWide()
+        let window = AXUIElementCreateApplication(1)
+        var focusedElement: AXUIElement? = element
+        var stateReadsAfterPaste = 0
+        var pasted = false
+        service.accessibilityGrantedOverride = true
+        service.pasteboardProvider = { pasteboard }
+        service.captureActiveAppOverride = { ("Native host", "com.example.nativehost", nil) }
+        service.pasteVerificationAttempts = 2
+        service.pasteVerificationPollingDelay = .milliseconds(1)
+        service.focusedTextElementOverride = { focusedElement }
+        service.accessibilityRoleOverride = { _ in "AXWindow" }
+        service.accessibilityParentOverride = { $0 == element ? window : nil }
+        service.focusedTextStateOverride = { _ in
+            if pasted { stateReadsAfterPaste += 1 }
+            return (value: "Before", selectedText: nil, selectedRange: NSRange(location: 6, length: 0))
+        }
+        service.pasteSimulatorOverride = { pasted = true }
+
+        let result = try await service.insertText(
+            "Hello",
+            detectMissedTextField: true,
+            deferMissedTextFieldDetection: true
+        )
+
+        XCTAssertEqual(result, .pasted(verification: .notAwaited))
+        XCTAssertEqual(stateReadsAfterPaste, 0)
+        let verificationTask = try XCTUnwrap(service.lastDeferredPasteVerification)
+        let verification = await verificationTask.value
+        XCTAssertEqual(verification, .unverified(.focusedTextUnchanged))
+        XCTAssertGreaterThan(stateReadsAfterPaste, 0)
+
+        focusedElement = nil
+        let missingFieldResult = try await service.insertText(
+            "Hello",
+            detectMissedTextField: true,
+            deferMissedTextFieldDetection: true
+        )
+
+        XCTAssertEqual(missingFieldResult, .pasted(verification: .unverified(.noFocusedTextElement)))
+        XCTAssertNil(service.lastDeferredPasteVerification)
+    }
+
     @MainActor
     func testDetectMissedTextFieldVerifiesPasteIntoReadableField() async throws {
         let service = TextInsertionService()
@@ -12448,6 +12497,10 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         // Simulate the indicator timeout while URL/history persistence is still blocked.
         context.dictationViewModel.state = .idle
         let undo = context.dictationViewModel.dictationUndoService
+        // A paste records its snapshot once its verification ends, after the dictation (#2181).
+        for _ in 0..<100 where undo.snapshot == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         let snapshot = try XCTUnwrap(undo.snapshot)
         let processed = value
         XCTAssertNotEqual(processed, raw)
@@ -13908,6 +13961,181 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         )
     }
 
+    /// #2181: the dictation finishes without waiting for the verification of a readable field,
+    /// and a paste that missed that field still offers the transcript once the check ends.
+    @MainActor
+    func testDictationOffersTranscriptAfterDeferredVerificationOfUnchangedField() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let preserveClipboardKey = UserDefaultsKeys.preserveClipboard
+        let liveFieldKey = UserDefaultsKeys.liveFieldTranscriptEnabled
+        let originalPreserveClipboard = UserDefaults.standard.object(forKey: preserveClipboardKey)
+        let originalLiveFieldSetting = UserDefaults.standard.object(forKey: liveFieldKey)
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            Self.restoreUserDefault(originalPreserveClipboard, forKey: preserveClipboardKey)
+            Self.restoreUserDefault(originalLiveFieldSetting, forKey: liveFieldKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        UserDefaults.standard.set(false, forKey: preserveClipboardKey)
+        UserDefaults.standard.set(false, forKey: liveFieldKey)
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        context.dictationViewModel.preserveClipboard = false
+        context.dictationViewModel.soundFeedbackEnabled = false
+        context.dictationViewModel.spokenFeedbackEnabled = false
+        let pasteboard = NSPasteboard.withUniqueName()
+        let element = AXUIElementCreateSystemWide()
+        let window = AXUIElementCreateApplication(1)
+        var pastedTexts: [String] = []
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        // The verification polls the unchanged field until the test cancels it.
+        context.textInsertionService.pasteVerificationAttempts = .max
+        context.textInsertionService.pasteVerificationPollingDelay = .milliseconds(10)
+        context.textInsertionService.pendingPasteSettleWindow = .milliseconds(1)
+        context.textInsertionService.focusedTextElementOverride = { element }
+        context.textInsertionService.accessibilityRoleOverride = { _ in "AXWindow" }
+        context.textInsertionService.accessibilityParentOverride = { $0 == element ? window : nil }
+        context.textInsertionService.focusedTextStateOverride = { _ in
+            (value: "Draft", selectedText: nil, selectedRange: NSRange(location: 5, length: 0))
+        }
+        context.textInsertionService.pasteSimulatorOverride = {
+            pastedTexts.append(pasteboard.string(forType: .string) ?? "")
+        }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+        let noTextFieldMessage = try TestSupport.localizedCatalogValueForCurrentLocale(for: "No text field detected")
+        let insertTitle = try TestSupport.localizedCatalogValueForCurrentLocale(for: "Insert")
+        let viewModel = context.dictationViewModel
+
+        let sessionID = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        _ = viewModel.apiStopRecording()
+
+        for _ in 0..<200 {
+            if viewModel.apiDictationSession(id: sessionID)?.status == .completed, viewModel.state == .inserting {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(viewModel.apiDictationSession(id: sessionID)?.status, .completed)
+        XCTAssertEqual(pastedTexts, [" transcribed"])
+        // The dictation finished while the verification still polls the unchanged field.
+        XCTAssertNil(viewModel.actionFeedbackMessage)
+        let verificationTask = try XCTUnwrap(context.textInsertionService.lastDeferredPasteVerification)
+        verificationTask.cancel()
+        let verification = await verificationTask.value
+        XCTAssertEqual(verification, .unverified(.focusedTextUnchanged))
+        await viewModel.testingWaitForDeferredInsertionFinish()
+
+        XCTAssertTrue(viewModel.actionFeedbackMessage?.hasPrefix(noTextFieldMessage) == true)
+        XCTAssertEqual(viewModel.actionFeedbackActionTitle, insertTitle)
+        XCTAssertNil(viewModel.lastSuccessfulDictationInsertion)
+    }
+
+    /// A dictation started after a paste whose verification still runs owns the indicator, even
+    /// when it is cancelled: the earlier paste does not offer its transcript again (#2181).
+    @MainActor
+    func testDeferredMissedPasteDoesNotOfferTranscriptAfterACancelledDictation() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let preserveClipboardKey = UserDefaultsKeys.preserveClipboard
+        let liveFieldKey = UserDefaultsKeys.liveFieldTranscriptEnabled
+        let originalPreserveClipboard = UserDefaults.standard.object(forKey: preserveClipboardKey)
+        let originalLiveFieldSetting = UserDefaults.standard.object(forKey: liveFieldKey)
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            Self.restoreUserDefault(originalPreserveClipboard, forKey: preserveClipboardKey)
+            Self.restoreUserDefault(originalLiveFieldSetting, forKey: liveFieldKey)
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        UserDefaults.standard.set(false, forKey: preserveClipboardKey)
+        UserDefaults.standard.set(false, forKey: liveFieldKey)
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        context.dictationViewModel.preserveClipboard = false
+        context.dictationViewModel.soundFeedbackEnabled = false
+        context.dictationViewModel.spokenFeedbackEnabled = false
+        let pasteboard = NSPasteboard.withUniqueName()
+        let element = AXUIElementCreateSystemWide()
+        let window = AXUIElementCreateApplication(1)
+        var pastedTexts: [String] = []
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        // The verification polls the unchanged field until the test cancels it.
+        context.textInsertionService.pasteVerificationAttempts = .max
+        context.textInsertionService.pasteVerificationPollingDelay = .milliseconds(10)
+        context.textInsertionService.pendingPasteSettleWindow = .milliseconds(1)
+        context.textInsertionService.focusedTextElementOverride = { element }
+        context.textInsertionService.accessibilityRoleOverride = { _ in "AXWindow" }
+        context.textInsertionService.accessibilityParentOverride = { $0 == element ? window : nil }
+        context.textInsertionService.focusedTextStateOverride = { _ in
+            (value: "Draft", selectedText: nil, selectedRange: NSRange(location: 5, length: 0))
+        }
+        context.textInsertionService.pasteSimulatorOverride = {
+            pastedTexts.append(pasteboard.string(forType: .string) ?? "")
+        }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+        let noTextFieldMessage = try TestSupport.localizedCatalogValueForCurrentLocale(for: "No text field detected")
+        let insertTitle = try TestSupport.localizedCatalogValueForCurrentLocale(for: "Insert")
+        let viewModel = context.dictationViewModel
+
+        let sessionID = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        _ = viewModel.apiStopRecording()
+
+        for _ in 0..<200 {
+            if viewModel.apiDictationSession(id: sessionID)?.status == .completed, viewModel.state == .inserting {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(viewModel.apiDictationSession(id: sessionID)?.status, .completed)
+        let verificationTask = try XCTUnwrap(context.textInsertionService.lastDeferredPasteVerification)
+
+        // A second dictation starts and is cancelled while the first paste is still verified.
+        for _ in 0..<300 where viewModel.state != .idle {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(viewModel.state, .idle)
+        viewModel.cancellationBehavior = .instant
+        _ = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        viewModel.handleCancelHotkey()
+        for _ in 0..<100 where viewModel.state != .idle {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(viewModel.state, .idle)
+
+        verificationTask.cancel()
+        let verification = await verificationTask.value
+        XCTAssertEqual(verification, .unverified(.focusedTextUnchanged))
+        await viewModel.testingWaitForDeferredInsertionFinish()
+
+        XCTAssertFalse(viewModel.actionFeedbackMessage?.hasPrefix(noTextFieldMessage) == true)
+        XCTAssertNotEqual(viewModel.actionFeedbackActionTitle, insertTitle)
+    }
+
     @MainActor
     func testDictationWithoutFocusedTextFieldOffersToInsertTranscript() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -14097,6 +14325,98 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
         XCTAssertEqual(viewModel.actionFeedbackMessage, insertedMessage)
         XCTAssertEqual(pastedTexts, ["transcribed", "transcribed and corrected"])
+    }
+
+    /// A correction made while a deferred paste verification still runs reaches the Insert offer
+    /// that verification shows once the paste turns out to have missed (#2181).
+    @MainActor
+    func testCorrectionDuringDeferredVerificationUpdatesTheInsertOffer() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let keys = [UserDefaultsKeys.preserveClipboard, UserDefaultsKeys.liveFieldTranscriptEnabled]
+        let savedDefaults = keys.map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            for (key, value) in savedDefaults { Self.restoreUserDefault(value, forKey: key) }
+            TestSupport.remove(appSupportDirectory)
+        }
+        UserDefaults.standard.set(false, forKey: UserDefaultsKeys.preserveClipboard)
+        UserDefaults.standard.set(false, forKey: UserDefaultsKeys.liveFieldTranscriptEnabled)
+
+        let presenter = LastDictationCorrectionPresenterSpy()
+        dictationContext = Self.makeDictationContext(
+            appSupportDirectory: appSupportDirectory,
+            lastDictationCorrectionPresenter: presenter
+        )
+        let context = try XCTUnwrap(dictationContext)
+        let viewModel = context.dictationViewModel
+        viewModel.preserveClipboard = false
+        viewModel.soundFeedbackEnabled = false
+        viewModel.spokenFeedbackEnabled = false
+        let pasteboard = NSPasteboard.withUniqueName()
+        let element = AXUIElementCreateSystemWide()
+        let window = AXUIElementCreateApplication(1)
+        var pastedTexts: [String] = []
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.selectedTextOverride = { nil }
+        // The verification polls the unchanged field until the test cancels it.
+        context.textInsertionService.pasteVerificationAttempts = .max
+        context.textInsertionService.pasteVerificationPollingDelay = .milliseconds(10)
+        context.textInsertionService.pendingPasteSettleWindow = .milliseconds(1)
+        context.textInsertionService.focusedTextElementOverride = { element }
+        context.textInsertionService.accessibilityRoleOverride = { _ in "AXWindow" }
+        context.textInsertionService.accessibilityParentOverride = { $0 == element ? window : nil }
+        context.textInsertionService.focusedTextStateOverride = { _ in
+            // The field stays unchanged until Insert pastes into it.
+            let value = pastedTexts.count > 1 ? "Draft" + (pastedTexts.last ?? "") : "Draft"
+            return (value: value, selectedText: nil, selectedRange: NSRange(location: value.count, length: 0))
+        }
+        context.textInsertionService.pasteSimulatorOverride = {
+            pastedTexts.append(pasteboard.string(forType: .string) ?? "")
+        }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+        let insertTitle = try TestSupport.localizedCatalogValueForCurrentLocale(for: "Insert")
+        let insertedMessage = try TestSupport.localizedCatalogValueForCurrentLocale(for: "Text inserted")
+
+        let sessionID = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        _ = viewModel.apiStopRecording()
+        for _ in 0..<200 {
+            if viewModel.apiDictationSession(id: sessionID)?.status == .completed, viewModel.state == .inserting {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        await viewModel.testingWaitForPostInsertionPersistence()
+        XCTAssertEqual(pastedTexts.count, 1)
+        XCTAssertNil(viewModel.actionFeedbackActionTitle)
+
+        viewModel.triggerCorrectLastDictation()
+        XCTAssertEqual(presenter.shownTargets.first?.id, sessionID)
+        presenter.confirm("transcribed and corrected")
+
+        let verificationTask = try XCTUnwrap(context.textInsertionService.lastDeferredPasteVerification)
+        verificationTask.cancel()
+        _ = await verificationTask.value
+        await viewModel.testingWaitForDeferredInsertionFinish()
+        XCTAssertEqual(viewModel.actionFeedbackActionTitle, insertTitle)
+
+        // Insert verifies its own paste, which lands, and ends with its result feedback.
+        context.textInsertionService.pasteVerificationAttempts = 10
+        viewModel.performActionFeedbackAction()
+        for _ in 0..<200 where viewModel.actionFeedbackMessage != insertedMessage {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(viewModel.actionFeedbackMessage, insertedMessage)
+        XCTAssertEqual(pastedTexts.count, 2)
+        XCTAssertTrue(pastedTexts.last?.hasSuffix("transcribed and corrected") == true, "\(pastedTexts)")
     }
 
     @MainActor

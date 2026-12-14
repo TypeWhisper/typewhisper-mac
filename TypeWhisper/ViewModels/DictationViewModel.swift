@@ -271,6 +271,21 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    /// A dictation whose text was inserted, for the bookkeeping that follows the insertion.
+    private struct CompletedDictationInsertion {
+        /// `dictationInsertionGeneration` when the text was inserted.
+        let generation: Int
+        /// `dictationRecordingGeneration` when the text was inserted.
+        let recordingGeneration: Int
+        let completion: DictationInsertionCompletion
+        let rawTranscript: String
+        let insertedText: String
+        let appName: String?
+        let bundleIdentifier: String?
+        /// False for text left on the clipboard: it is not inserted until the user pastes it.
+        let emitsTextInserted: Bool
+    }
+
     /// A finished transcript that did not reach a text field. The indicator offers to insert it
     /// into the field the user focuses next.
     private struct UndeliveredTranscript {
@@ -481,6 +496,17 @@ final class DictationViewModel: ObservableObject {
     private let indicatorFeedbackLifetime = IndicatorFeedbackLifetime()
     private var actionFeedbackAction: ActionFeedbackAction?
     private var isInsertingUndeliveredTranscript = false
+    /// Counts dictation insertions, so a paste verification that finishes after a later
+    /// insertion leaves that insertion's undo snapshot and feedback alone.
+    private var dictationInsertionGeneration = 0
+    /// Counts recording starts, so a paste that turns out to have missed does not offer its
+    /// transcript again once another dictation started, even one that was cancelled.
+    private var dictationRecordingGeneration = 0
+    /// The latest `finishDictationInsertion` run, for tests.
+    private var deferredInsertionFinish: Task<Void, Never>?
+    /// The Insert offer the latest deferred paste verification shows if the paste missed. A
+    /// correction made while the verification runs updates it.
+    private var deferredUndeliveredTranscript: UndeliveredTranscript?
 
     @Published var indicatorStyle: IndicatorStyle {
         didSet { Self.persistIndicatorStyle(indicatorStyle) }
@@ -1360,6 +1386,11 @@ final class DictationViewModel: ObservableObject {
         await recordingCleanupTask?.value
     }
 
+    func testingWaitForDeferredInsertionFinish() async {
+        let finishTask = deferredInsertionFinish
+        await finishTask?.value
+    }
+
     func testingWaitForRecordingStart() async {
         let startTask = recordingStartTask
         await startTask?.value
@@ -1877,21 +1908,27 @@ final class DictationViewModel: ObservableObject {
     /// Completes the latency trace once a paste's verification and clipboard restore, which
     /// run after `insertText` returned, have resolved. Must run right after the insertion so
     /// the pending restore still belongs to it.
-    private func finishLatencyTraceAfterInsertion(sessionID: UUID?) {
+    /// `deferredPasteVerification` is the verification of a paste that `insertText` did not
+    /// wait for, needed when no clipboard restore waits for it either.
+    private func finishLatencyTraceAfterInsertion(
+        sessionID: UUID?,
+        deferredPasteVerification: Task<TextInsertionService.PasteVerification, Never>? = nil
+    ) {
         guard let sessionID, let trace = dictationLatencyTraces[sessionID] else { return }
+        let pending = trace.insertion == .paste ? textInsertionService.pendingClipboardRestoreTasks() : nil
         guard trace.insertion == .paste,
-              let pending = textInsertionService.pendingClipboardRestoreTasks() else {
+              let verificationTask = pending?.verification ?? deferredPasteVerification else {
             finishLatencyTrace(sessionID: sessionID)
             return
         }
         Task { @MainActor [weak self] in
-            let verification = await pending.verification.value
+            let verification = await verificationTask.value
             self?.updateLatencyTrace(sessionID: sessionID) { trace in
                 if trace.pasteVerification == .notChecked {
                     trace.recordPasteVerification(verification, at: DispatchTime.now().uptimeNanoseconds)
                 }
             }
-            if await pending.restore.value.restored {
+            if let pending, await pending.restore.value.restored {
                 self?.updateLatencyTrace(sessionID: sessionID) { trace in
                     trace.clipboardRestoredUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
                 }
@@ -2248,6 +2285,7 @@ final class DictationViewModel: ObservableObject {
         }
 
         let startTimestamp = CFAbsoluteTimeGetCurrent()
+        dictationRecordingGeneration += 1
         clearRecordingStartCueState()
         // The previous dictation's completion must reach subscribers before this recording's
         // `.recordingStarted`, even while its persistence still waits for the browser URL.
@@ -3646,6 +3684,8 @@ final class DictationViewModel: ObservableObject {
                 // The action's result appears in the banner; VoiceOver hears it after the
                 // transcription announcement below.
                 var actionResultAnnouncement: String?
+                // A paste whose verification still runs when the insertion returns (#2181).
+                var deferredPasteVerification: Task<TextInsertionService.PasteVerification, Never>?
                 if let actionPluginId,
                    let actionPlugin = PluginManager.shared.actionPlugin(for: actionPluginId) {
                     cancelLiveFieldTranscriptSession()
@@ -3754,15 +3794,19 @@ final class DictationViewModel: ObservableObject {
                             ? textInsertionService.captureFocusedTextObservation()
                             : nil
                         // Correction learning recaptures the field after insertion, so it
-                        // needs the paste to have landed before insertText returns.
+                        // needs the paste to have landed before insertText returns. Otherwise
+                        // the dictation finishes right after the paste, and the verification
+                        // reports a missed field later (#2181).
                         insertionResult = try await textInsertionService.insertText(
                             insertionText,
                             preserveClipboard: preserveClipboard,
                             autoEnter: shouldAutoEnterAfterInsertion,
                             outputFormat: resolvedOutputFormat,
                             awaitPasteVerification: learningPreInsertionObservation != nil,
-                            detectMissedTextField: true
+                            detectMissedTextField: true,
+                            deferMissedTextFieldDetection: true
                         )
+                        deferredPasteVerification = textInsertionService.lastDeferredPasteVerification
                         if let insertionResult {
                             let timing = textInsertionService.lastInsertionTiming
                                 ?? TextInsertionService.InsertionTiming(
@@ -3795,20 +3839,7 @@ final class DictationViewModel: ObservableObject {
                     }
 
                     if didInsertText {
-                        lastSuccessfulDictationInsertion = DictationInsertionCompletion(
-                            id: transcriptionID,
-                            providerId: result.engineUsed,
-                            modelId: transcription.modelId
-                        )
                         logger.info("Stop timing: text inserted elapsedMs=\(stopElapsedMs(), privacy: .public)")
-                        // Text left on the clipboard is not inserted until the user pastes it.
-                        if !copiedForManualPaste {
-                            EventBus.shared.emit(.textInserted(TextInsertedPayload(
-                                text: insertionText,
-                                appName: activeApp.name,
-                                bundleIdentifier: activeApp.bundleId
-                            )))
-                        }
                         // Action-plugin runs never insert text and are out of scope for
                         // undo/restore (issue #999). A snapshot is only recorded when the
                         // insertion is verifiable: formatted output may transform the
@@ -3816,30 +3847,54 @@ final class DictationViewModel: ObservableObject {
                         // yet, so neither can back a safe snapshot. The live-field
                         // finalize path produces no insertionResult and applies the text
                         // directly, which is verifiable.
-                        let insertionIsVerifiable: Bool
-                        if actionPluginId != nil || resolvedOutputFormat != nil {
-                            insertionIsVerifiable = false
-                        } else if let insertionResult {
-                            switch insertionResult {
-                            case .insertedViaAccessibility, .pasted(.verified):
-                                insertionIsVerifiable = true
-                            case .pasted(.unverified), .pasted(.notAwaited), .copiedToClipboard:
-                                insertionIsVerifiable = false
-                            }
-                        } else {
-                            insertionIsVerifiable = true
-                        }
-                        if insertionIsVerifiable {
-                            dictationUndoService.recordSnapshot(
-                                rawTranscript: result.text,
-                                insertedText: insertionText,
-                                transcriptionID: transcriptionID
+                        let recordsUndoSnapshot = actionPluginId == nil && resolvedOutputFormat == nil
+                        // Text that reached the field, the live field included, takes over from
+                        // earlier insertions. A run that inserted nothing leaves them alone.
+                        dictationInsertionGeneration += 1
+                        let insertion = CompletedDictationInsertion(
+                            generation: dictationInsertionGeneration,
+                            recordingGeneration: dictationRecordingGeneration,
+                            completion: DictationInsertionCompletion(
+                                id: transcriptionID,
+                                providerId: result.engineUsed,
+                                modelId: transcription.modelId
+                            ),
+                            rawTranscript: result.text,
+                            insertedText: insertionText,
+                            appName: activeApp.name,
+                            bundleIdentifier: activeApp.bundleId,
+                            emitsTextInserted: !copiedForManualPaste
+                        )
+                        if let deferredPasteVerification {
+                            finishDictationInsertion(
+                                insertion,
+                                after: deferredPasteVerification,
+                                recordsUndoSnapshot: recordsUndoSnapshot,
+                                undeliveredTranscript: makeUndeliveredTranscript(.noTextField, resolvedOutputFormat)
                             )
+                        } else {
+                            let insertionIsVerifiable: Bool
+                            if !recordsUndoSnapshot {
+                                insertionIsVerifiable = false
+                            } else if let insertionResult {
+                                switch insertionResult {
+                                case .insertedViaAccessibility, .pasted(.verified):
+                                    insertionIsVerifiable = true
+                                case .pasted(.unverified), .pasted(.notAwaited), .copiedToClipboard:
+                                    insertionIsVerifiable = false
+                                }
+                            } else {
+                                insertionIsVerifiable = true
+                            }
+                            recordDictationInsertion(insertion, recordsUndoSnapshot: insertionIsVerifiable)
                         }
                     }
                 }
 
-                finishLatencyTraceAfterInsertion(sessionID: sessionID)
+                finishLatencyTraceAfterInsertion(
+                    sessionID: sessionID,
+                    deferredPasteVerification: deferredPasteVerification
+                )
 
                 if let insertedTextForCorrectionTracking {
                     let contributionContext: CorrectionContributionContext? = improveTypeWhisperCaptureEnabled
@@ -4877,6 +4932,73 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    private func recordDictationInsertion(_ insertion: CompletedDictationInsertion, recordsUndoSnapshot: Bool) {
+        lastSuccessfulDictationInsertion = insertion.completion
+        if insertion.emitsTextInserted {
+            EventBus.shared.emit(.textInserted(TextInsertedPayload(
+                text: insertion.insertedText,
+                appName: insertion.appName,
+                bundleIdentifier: insertion.bundleIdentifier
+            )))
+        }
+        if recordsUndoSnapshot {
+            dictationUndoService.recordSnapshot(
+                rawTranscript: insertion.rawTranscript,
+                insertedText: insertion.insertedText,
+                transcriptionID: insertion.completion.id
+            )
+        }
+    }
+
+    /// Finishes a dictation whose paste was still being verified when the dictation ended
+    /// (#2181): a missed field offers the transcript again, any other result counts as inserted.
+    private func finishDictationInsertion(
+        _ insertion: CompletedDictationInsertion,
+        after verificationTask: Task<TextInsertionService.PasteVerification, Never>,
+        recordsUndoSnapshot: Bool,
+        undeliveredTranscript: UndeliveredTranscript
+    ) {
+        deferredUndeliveredTranscript = undeliveredTranscript
+        deferredInsertionFinish = Task { @MainActor [weak self] in
+            let verification = await verificationTask.value
+            guard let self else { return }
+            var undeliveredTranscript = undeliveredTranscript
+            if let corrected = deferredUndeliveredTranscript,
+               corrected.completion.id == undeliveredTranscript.completion.id {
+                undeliveredTranscript = corrected
+                deferredUndeliveredTranscript = nil
+            }
+            // A later insertion owns the undo snapshot, the latest completion and the indicator.
+            let isLatestInsertion = insertion.generation == dictationInsertionGeneration
+            if TextInsertionService.InsertionResult.pasted(verification: verification).missedTextField {
+                // A dictation started in the meantime owns the indicator; the transcript stays
+                // in History and on the paste-last-transcription shortcut.
+                guard isLatestInsertion, insertion.recordingGeneration == dictationRecordingGeneration,
+                      pendingHotkeyDictationStart == nil,
+                      !isInsertingUndeliveredTranscript, !isProcessingStandaloneWorkflow,
+                      state == .idle || state == .inserting else {
+                    logger.info("The paste missed the text field after a new dictation started; not offering it again")
+                    return
+                }
+                insertingResetTask?.cancel()
+                insertingResetTask = nil
+                showUndeliveredTranscriptFeedback(undeliveredTranscript)
+                return
+            }
+            guard isLatestInsertion else {
+                if insertion.emitsTextInserted {
+                    EventBus.shared.emit(.textInserted(TextInsertedPayload(
+                        text: insertion.insertedText,
+                        appName: insertion.appName,
+                        bundleIdentifier: insertion.bundleIdentifier
+                    )))
+                }
+                return
+            }
+            recordDictationInsertion(insertion, recordsUndoSnapshot: recordsUndoSnapshot && verification == .verified)
+        }
+    }
+
     private func showUndeliveredTranscriptFeedback(_ transcript: UndeliveredTranscript) {
         var message = switch transcript.reason {
         case .noTextField:
@@ -4909,6 +5031,7 @@ final class DictationViewModel: ObservableObject {
         insertingResetTask?.cancel()
         insertingResetTask = nil
 
+        dictationInsertionGeneration += 1
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.isInsertingUndeliveredTranscript = false }
@@ -5678,6 +5801,9 @@ final class DictationViewModel: ObservableObject {
         if case .insertUndeliveredTranscript(let transcript)? = actionFeedbackAction,
            transcript.completion.id == id {
             actionFeedbackAction = .insertUndeliveredTranscript(transcript.with(text: correctedText))
+        }
+        if let transcript = deferredUndeliveredTranscript, transcript.completion.id == id {
+            deferredUndeliveredTranscript = transcript.with(text: correctedText)
         }
         // Read Back follows the corrected text, unless a newer dictation has finished since.
         if recentTranscriptionStore.sessionEntries.first?.id == id {
