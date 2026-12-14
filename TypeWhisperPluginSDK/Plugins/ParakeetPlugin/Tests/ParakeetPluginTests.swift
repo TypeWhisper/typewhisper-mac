@@ -861,6 +861,10 @@ final class ParakeetPluginTests: XCTestCase {
             "I talked to Kay, Mana about it."
         )
         XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay— Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay— Mana about it."
+        )
+        XCTAssertEqual(
             guardedIgnoringCase("I talked to Kay Mana about it.", "I talked to Kaimana about it"),
             "I talked to Kaimana about it."
         )

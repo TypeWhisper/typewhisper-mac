@@ -248,11 +248,11 @@ enum CohereVocabularyGuard {
             return edgeSymbols(replaced).allSatisfy { kept[$0.key, default: 0] >= $0.value }
         }
         // Only the punctuation around the whole run is carried over, so a change in the number of
-        // words may not cross punctuation inside it: "Kay, Mana" stays even when neither word is
-        // settled.
+        // words may not cross punctuation inside it: "Kay, Mana" and "Kay— Mana" stay even when
+        // neither word is settled.
         if replaced.count > 1, replaced.count != replacement.count {
-            let inner = replaced.dropLast().contains { word in word.last.map { trailingDelimiters.contains($0) } ?? false }
-                || replaced.dropFirst().contains { word in word.first.map { openingDelimiters.contains($0) } ?? false }
+            let inner = replaced.dropLast().contains { $0.last?.isPunctuation == true }
+                || replaced.dropFirst().contains { $0.first?.isPunctuation == true }
             guard !inner else { return false }
         }
         let term = letters(replacement.joined())
