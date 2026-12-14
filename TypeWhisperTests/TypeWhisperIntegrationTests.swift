@@ -7655,6 +7655,39 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testPasteThatLandsWhileTheFieldIsClassifiedCountsAsVerified() async throws {
+        let service = TextInsertionService()
+        let field = AXUIElementCreateApplication(1)
+        let window = AXUIElementCreateApplication(2)
+        let pasteboard = NSPasteboard.withUniqueName()
+        var pasted = false
+        var classifiedAfterPaste = false
+        service.accessibilityGrantedOverride = true
+        service.pasteboardProvider = { pasteboard }
+        service.captureActiveAppOverride = { ("Native host", "com.example.nativehost", nil) }
+        service.focusedTextElementOverride = { field }
+        service.accessibilityRoleOverride = { element in
+            if pasted { classifiedAfterPaste = true }
+            return element == field ? "AXTextField" : "AXWindow"
+        }
+        service.accessibilityParentOverride = { $0 == field ? window : nil }
+        // The paste lands only once the field is classified, after every polling read.
+        service.focusedTextStateOverride = { _ in
+            classifiedAfterPaste
+                ? (value: "Hello world", selectedText: "", selectedRange: NSRange(location: 11, length: 0))
+                : (value: "", selectedText: "", selectedRange: NSRange(location: 0, length: 0))
+        }
+        service.pasteVerificationAttempts = 0
+        service.pasteSimulatorOverride = { pasted = true }
+
+        let result = try await service.insertText("Hello world", detectMissedTextField: true)
+
+        XCTAssertTrue(classifiedAfterPaste)
+        XCTAssertEqual(result, .pasted(verification: .verified))
+        XCTAssertFalse(result.missedTextField)
+    }
+
+    @MainActor
     func testFocusedEditableWebDocumentDoesNotReportMissedTextField() async throws {
         // Mail's message body is a focused AXWebArea with a settable value that stays "" while
         // the pasted text lands in its children.
