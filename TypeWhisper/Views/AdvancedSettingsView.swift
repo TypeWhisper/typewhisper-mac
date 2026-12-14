@@ -18,6 +18,7 @@ struct AdvancedSettingsView: View {
     @AppStorage(UserDefaultsKeys.browserExtensionConnected) private var browserExtensionConnected = false
     @State private var showClearMemoryConfirmation = false
     @State private var showClearUsageStatisticsConfirmation = false
+    @State private var showRenewAPITokenConfirmation = false
     @State private var showDiagnosticsExportError = false
     @State private var diagnosticsExportErrorMessage = ""
     @StateObject private var copyConfirmation = ActionConfirmation(duration: .seconds(2))
@@ -469,40 +470,99 @@ struct AdvancedSettingsView: View {
                         }
                     }
 
-                Toggle(isOn: $viewModel.requiresAuthentication) {
-                    SettingsInfoLabel(
-                        title: String(localized: "Require API Token"),
-                        info: localizedAppText(
-                            "Clients must send the API token as a bearer token. The command line tool, the Raycast extension and other local tools read it from api-discovery.json in TypeWhisper's Application Support folder.",
-                            de: "Clients müssen den API-Token als Bearer-Token mitschicken. Das Kommandozeilen-Tool, die Raycast-Erweiterung und andere lokale Tools lesen ihn aus api-discovery.json im Application-Support-Ordner von TypeWhisper.",
-                            ja: "クライアントは API トークンを Bearer トークンとして送信する必要があります。コマンドラインツール、Raycast 拡張機能、その他のローカルツールは、TypeWhisper の Application Support フォルダにある api-discovery.json からトークンを読み取ります。",
-                            zh: "客户端必须以 Bearer 令牌的形式发送 API 令牌。命令行工具、Raycast 扩展和其他本地工具会从 TypeWhisper 的 Application Support 文件夹中的 api-discovery.json 读取令牌。"
+                if viewModel.isEnabled && viewModel.showsTokenRequirementNotice {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(
+                            localizedAppText(
+                                "The API no longer runs without a token. Your scripts and the browser extension now have to send it.",
+                                de: "Die API läuft nicht mehr ohne Token. Deine Skripte und die Browser-Erweiterung müssen ihn jetzt mitschicken.",
+                                ja: "API はトークンなしでは動作しなくなりました。スクリプトとブラウザ拡張機能はトークンを送信する必要があります。",
+                                zh: "API 不再支持无令牌运行。你的脚本和浏览器扩展现在必须发送令牌。",
+                                es: "La API ya no funciona sin token. Tus scripts y la extensión del navegador ahora tienen que enviarlo.",
+                                ru: "API больше не работает без токена. Теперь ваши скрипты и расширение браузера должны его передавать."
+                            ),
+                            systemImage: "key.fill"
                         )
-                    )
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                        Spacer()
+                        Button(localizedAppText("Got It", de: "Verstanden", ja: "了解", zh: "知道了", es: "Entendido", ru: "Понятно")) {
+                            viewModel.dismissTokenRequirementNotice()
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
 
-                if viewModel.isEnabled && !viewModel.requiresAuthentication {
-                    Label(
-                        localizedAppText(
-                            "Without a token, any app on this Mac can start dictation and read your history and settings through the API.",
-                            de: "Ohne Token kann jede App auf diesem Mac über die API Diktate starten und deinen Verlauf und deine Einstellungen lesen.",
-                            ja: "トークンがない場合、この Mac 上のどのアプリでも API を通じて音声入力を開始し、履歴や設定を読み取れます。",
-                            zh: "没有令牌时，这台 Mac 上的任何应用都可以通过 API 开始听写并读取你的历史记录和设置。"
-                        ),
-                        systemImage: "exclamationmark.shield.fill"
-                    )
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-                }
-
-                if viewModel.isRunning && viewModel.requiresAuthentication, let apiToken = viewModel.currentAPIToken {
+                if viewModel.isRunning, let apiToken = viewModel.currentAPIToken {
                     HStack {
+                        SettingsInfoLabel(
+                            title: localizedAppText(
+                                "API Token",
+                                de: "API-Token",
+                                ja: "API トークン",
+                                zh: "API 令牌",
+                                es: "Token de API",
+                                ru: "Токен API"
+                            ),
+                            info: localizedAppText(
+                                "Clients must send the API token as a bearer token. The command line tool, the Raycast extension and other local tools read it from api-discovery.json in TypeWhisper's Application Support folder.",
+                                de: "Clients müssen den API-Token als Bearer-Token mitschicken. Das Kommandozeilen-Tool, die Raycast-Erweiterung und andere lokale Tools lesen ihn aus api-discovery.json im Application-Support-Ordner von TypeWhisper.",
+                                ja: "クライアントは API トークンを Bearer トークンとして送信する必要があります。コマンドラインツール、Raycast 拡張機能、その他のローカルツールは、TypeWhisper の Application Support フォルダにある api-discovery.json からトークンを読み取ります。",
+                                zh: "客户端必须以 Bearer 令牌的形式发送 API 令牌。命令行工具、Raycast 扩展和其他本地工具会从 TypeWhisper 的 Application Support 文件夹中的 api-discovery.json 读取令牌。"
+                            )
+                        )
+
+                        Spacer()
+
+                        if let message = copyConfirmation.message(for: Self.apiTokenCopySource) {
+                            ActionConfirmationLabel(message: message)
+                        }
+
                         Button(localizedAppText("Copy API Token", de: "API-Token kopieren", ja: "API トークンをコピー", zh: "复制 API 令牌")) {
                             copyToPasteboard(apiToken, source: Self.apiTokenCopySource)
                         }
 
-                        if let message = copyConfirmation.message(for: Self.apiTokenCopySource) {
-                            ActionConfirmationLabel(message: message)
+                        Button(localizedAppText("Renew…", de: "Erneuern …", ja: "更新…", zh: "更新…", es: "Renovar…", ru: "Обновить…")) {
+                            showRenewAPITokenConfirmation = true
+                        }
+                        .accessibilityLabel(localizedAppText(
+                            "Renew API Token",
+                            de: "API-Token erneuern",
+                            ja: "API トークンを更新",
+                            zh: "更新 API 令牌",
+                            es: "Renovar token de API",
+                            ru: "Обновить токен API"
+                        ))
+                        .confirmationDialog(
+                            localizedAppText(
+                                "Renew API Token?",
+                                de: "API-Token erneuern?",
+                                ja: "API トークンを更新しますか？",
+                                zh: "要更新 API 令牌吗？",
+                                es: "¿Renovar el token de API?",
+                                ru: "Обновить токен API?"
+                            ),
+                            isPresented: $showRenewAPITokenConfirmation
+                        ) {
+                            Button(localizedAppText(
+                                "Renew Token",
+                                de: "Token erneuern",
+                                ja: "トークンを更新",
+                                zh: "更新令牌",
+                                es: "Renovar token",
+                                ru: "Обновить токен"
+                            )) {
+                                viewModel.renewToken()
+                            }
+                        } message: {
+                            Text(localizedAppText(
+                                "The current token stops working. Tools that read it from api-discovery.json continue to work; scripts with a copied token need the new one.",
+                                de: "Der bisherige Token wird ungültig. Tools, die ihn aus api-discovery.json lesen, funktionieren weiter; Skripte mit einem kopierten Token brauchen den neuen.",
+                                ja: "現在のトークンは使えなくなります。api-discovery.json からトークンを読み取るツールは引き続き動作しますが、コピーしたトークンを使うスクリプトには新しいトークンが必要です。",
+                                zh: "当前令牌将失效。从 api-discovery.json 读取令牌的工具可继续使用；使用已复制令牌的脚本需要换成新令牌。",
+                                es: "El token actual dejará de funcionar. Las herramientas que lo leen de api-discovery.json siguen funcionando; los scripts con un token copiado necesitan el nuevo.",
+                                ru: "Текущий токен перестанет работать. Инструменты, которые считывают его из api-discovery.json, продолжат работать; скриптам со скопированным токеном понадобится новый."
+                            ))
                         }
                     }
                 }
@@ -778,13 +838,11 @@ struct AdvancedSettingsView: View {
 
     private var curlExamples: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if viewModel.requiresAuthentication {
-                exampleRow(
-                    localizedAppText("Read the API token:", de: "API-Token auslesen:", ja: "API トークンを読み取る:", zh: "读取 API 令牌："),
-                    "export TYPEWHISPER_API_TOKEN=\"$(jq -r .token \"\(apiDiscoveryFilePath)\")\""
-                )
-                Divider()
-            }
+            exampleRow(
+                localizedAppText("Read the API token:", de: "API-Token auslesen:", ja: "API トークンを読み取る:", zh: "读取 API 令牌："),
+                "export TYPEWHISPER_API_TOKEN=\"$(jq -r .token \"\(apiDiscoveryFilePath)\")\""
+            )
+            Divider()
             exampleRow(String(localized: "Check status:"), "curl http://127.0.0.1:\(viewModel.port)/v1/status")
             Divider()
             exampleRow(String(localized: "Transcribe audio:"), "curl -X POST http://127.0.0.1:\(viewModel.port)/v1/transcribe \(curlAuthorizationArgument)\\\n  -F \"file=@audio.wav\"")
@@ -798,7 +856,7 @@ struct AdvancedSettingsView: View {
     }
 
     private var curlAuthorizationArgument: String {
-        viewModel.requiresAuthentication ? "-H \"Authorization: Bearer $TYPEWHISPER_API_TOKEN\" " : ""
+        "-H \"Authorization: Bearer $TYPEWHISPER_API_TOKEN\" "
     }
 
     private func exampleRow(_ label: String, _ command: String) -> some View {

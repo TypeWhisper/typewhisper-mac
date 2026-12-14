@@ -31,6 +31,11 @@ final class RemoteLinkViewModel: ObservableObject {
     @Published private(set) var pairingState: PairingState = .closed
     /// The QR code the pairing sheet shows. Its secret stays in memory.
     @Published private(set) var pairingInvitation: RemoteLinkPairingInvitation?
+    /// Wrong codes entered for the current code request.
+    @Published private(set) var pairingCodeMismatches = 0
+
+    /// A typo is forgiven; after this many wrong codes the request is declined.
+    static let maxPairingCodeMismatches = 3
 
     let computerName = RemoteLinkServer.computerName()
 
@@ -131,16 +136,30 @@ final class RemoteLinkViewModel: ObservableObject {
         pairingInvitation = nil
     }
 
-    func approvePairing() {
+    /// Approves the request if `enteredCode` is the code the device shows.
+    /// The Mac does not display the code, so approving takes a look at the
+    /// device that is being paired; a device that only claims its name
+    /// cannot be approved by mistake.
+    func approvePairing(enteredCode: String) {
         guard case .confirming(let request) = pairingState else { return }
+        guard enteredCode.filter(\.isNumber) == request.code else {
+            pairingCodeMismatches += 1
+            if pairingCodeMismatches >= Self.maxPairingCodeMismatches {
+                resolveApproval(false)
+                pairingState = .failed
+            }
+            return
+        }
         pairingState = .finishing(request)
         resolveApproval(true)
     }
 
     /// After a failed code request the QR code is still valid, so the sheet
     /// waits again without replacing it. Without one it opens pairing anew.
+    /// Either way a device whose code request was declined may send another.
     func retryPairing() {
         if pairingInvitation != nil, server.pairingInvitation == pairingInvitation {
+            server.liftPairingDenials()
             pairingState = .waiting
         } else {
             beginPairing()
@@ -219,6 +238,7 @@ final class RemoteLinkViewModel: ObservableObject {
                     return
                 }
                 approval = (request, continuation)
+                pairingCodeMismatches = 0
                 pairingState = .confirming(request)
             }
         } onCancel: {

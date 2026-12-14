@@ -17,64 +17,80 @@ final class APIServerViewModel: ObservableObject {
 
     @Published var isRunning = false
     @Published var isEnabled: Bool {
-        didSet { UserDefaults.standard.set(isEnabled, forKey: UserDefaultsKeys.apiServerEnabled) }
+        didSet { defaults.set(isEnabled, forKey: UserDefaultsKeys.apiServerEnabled) }
     }
     @Published var port: UInt16 {
-        didSet { UserDefaults.standard.set(Int(port), forKey: UserDefaultsKeys.apiServerPort) }
+        didSet { defaults.set(Int(port), forKey: UserDefaultsKeys.apiServerPort) }
     }
-    @Published var requiresAuthentication: Bool {
-        didSet {
-            UserDefaults.standard.set(requiresAuthentication, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
-            apiAuthenticator.setRequiresAuthentication(requiresAuthentication)
-        }
-    }
+    /// True until the user dismisses the note that the server no longer
+    /// runs without a token. Only set for people who ran it without one.
+    @Published private(set) var showsTokenRequirementNotice: Bool
     @Published var errorMessage: String?
 
     private let httpServer: HTTPServer
     private let apiAuthenticator: LocalAPIAuthenticator
+    private let defaults: UserDefaults
+    private let discoveryDirectory: URL
     private var startTask: Task<Void, Never>?
+    /// The port the discovery files name while the server runs.
+    private var runningPort: UInt16?
 
-    init(httpServer: HTTPServer, apiAuthenticator: LocalAPIAuthenticator) {
+    init(
+        httpServer: HTTPServer,
+        apiAuthenticator: LocalAPIAuthenticator,
+        defaults: UserDefaults = .standard,
+        discoveryDirectory: URL = AppConstants.appSupportDirectory
+    ) {
         self.httpServer = httpServer
         self.apiAuthenticator = apiAuthenticator
-        self.isEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.apiServerEnabled)
-        let savedPort = UserDefaults.standard.integer(forKey: UserDefaultsKeys.apiServerPort)
+        self.defaults = defaults
+        self.discoveryDirectory = discoveryDirectory
+        self.isEnabled = defaults.bool(forKey: UserDefaultsKeys.apiServerEnabled)
+        let savedPort = defaults.integer(forKey: UserDefaultsKeys.apiServerPort)
         self.port = savedPort > 0 ? UInt16(savedPort) : 8978
-        self.requiresAuthentication = LocalAPIAuthenticator.storedRequiresAuthentication()
-        apiAuthenticator.setRequiresAuthentication(requiresAuthentication)
+        LocalAPIAuthenticator.retireTokenlessMode(defaults)
+        self.showsTokenRequirementNotice = defaults.bool(forKey: UserDefaultsKeys.apiServerTokenRequirementNoticePending)
 
-        httpServer.onStateChange = { [weak self] running in
+        httpServer.onUnexpectedStop = { [weak self] in
             DispatchQueue.main.async {
-                self?.isRunning = running
-                if !running {
-                    if self?.errorMessage == nil {
-                        self?.errorMessage = "Server stopped unexpectedly"
-                    }
-                    self?.removeDiscoveryFiles()
-                }
+                // Not if the server was started again in the meantime.
+                guard let self, !httpServer.isListening else { return }
+                self.isRunning = false
+                self.runningPort = nil
+                self.errorMessage = "Server stopped unexpectedly"
+                self.removeDiscoveryFiles()
             }
         }
     }
 
+    /// The discovery files tell local tools where to send the token, so they
+    /// only exist while this server holds the port: files from an earlier
+    /// run are removed first, and new ones are written once the server
+    /// listens. If it cannot start, there are none.
     func startServer() {
         startTask?.cancel()
         errorMessage = nil
+        removeDiscoveryFiles()
         let selectedPort = port
         startTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let apiToken = try await apiAuthenticator.loadOrCreateToken()
+                _ = try await apiAuthenticator.loadOrCreateToken()
                 try Task.checkCancellation()
-                try httpServer.start(port: selectedPort)
+                try await httpServer.start(port: selectedPort)
+                // A cancelled start leaves the server alone: whoever
+                // cancelled it has stopped or restarted it already.
+                try Task.checkCancellation()
                 do {
-                    try writeDiscoveryFiles(apiToken: apiToken, port: selectedPort)
+                    try publishDiscoveryFiles(port: selectedPort)
                 } catch {
-                    // The stopped listener no longer reports, so nothing else removes
-                    // a discovery file that was written before the failure.
+                    // Part of the files may be written, the token included.
                     httpServer.stop()
                     removeDiscoveryFiles()
                     throw error
                 }
+                runningPort = selectedPort
+                isRunning = true
             } catch is CancellationError {
                 return
             } catch {
@@ -88,11 +104,41 @@ final class APIServerViewModel: ObservableObject {
         apiAuthenticator.currentToken()
     }
 
+    func dismissTokenRequirementNotice() {
+        showsTokenRequirementNotice = false
+        defaults.removeObject(forKey: UserDefaultsKeys.apiServerTokenRequirementNoticePending)
+    }
+
+    /// Replaces the token. Tools that read the discovery file pick up the
+    /// new one; a token copied elsewhere stops working.
+    func renewToken() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await apiAuthenticator.replaceToken()
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+            objectWillChange.send()
+            // A server that is still starting writes the files itself.
+            guard isRunning, let runningPort else { return }
+            do {
+                try publishDiscoveryFiles(port: runningPort)
+            } catch {
+                // The files would keep the token that no longer works.
+                stopServer()
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     func stopServer() {
         startTask?.cancel()
         startTask = nil
         httpServer.stop()
         isRunning = false
+        runningPort = nil
         errorMessage = nil
         removeDiscoveryFiles()
     }
@@ -113,29 +159,35 @@ final class APIServerViewModel: ObservableObject {
 
     // MARK: - Discovery Files
 
-    private static var portFileURL: URL {
-        AppConstants.appSupportDirectory
-            .appendingPathComponent("api-port")
+    private var portFileURL: URL {
+        discoveryDirectory.appendingPathComponent("api-port")
     }
 
-    private static var discoveryFileURL: URL {
-        AppConstants.appSupportDirectory
-            .appendingPathComponent("api-discovery.json")
+    private var discoveryFileURL: URL {
+        discoveryDirectory.appendingPathComponent("api-discovery.json")
+    }
+
+    /// Writes the files with the token the server accepts at this moment.
+    /// It is read here, with nothing awaited before the write, so a start
+    /// and a renewal that overlap cannot leave an older token behind.
+    private func publishDiscoveryFiles(port: UInt16) throws {
+        guard let apiToken = apiAuthenticator.currentToken() else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try writeDiscoveryFiles(apiToken: apiToken, port: port)
     }
 
     private func writeDiscoveryFiles(apiToken: String, port: UInt16) throws {
-        let url = Self.portFileURL
-        let directory = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: discoveryDirectory, withIntermediateDirectories: true)
 
         let document = APIDiscoveryDocument(port: port, token: apiToken)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(document)
-        try data.write(to: Self.discoveryFileURL, options: [.atomic])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.discoveryFileURL.path)
+        try data.write(to: discoveryFileURL, options: [.atomic])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: discoveryFileURL.path)
 
-        try String(port).write(to: url, atomically: true, encoding: .utf8)
+        try String(port).write(to: portFileURL, atomically: true, encoding: .utf8)
 
         // The Safari extension works without it, after the user pastes the token.
         do {
@@ -148,8 +200,8 @@ final class APIServerViewModel: ObservableObject {
     }
 
     private func removeDiscoveryFiles() {
-        try? FileManager.default.removeItem(at: Self.portFileURL)
-        try? FileManager.default.removeItem(at: Self.discoveryFileURL)
+        try? FileManager.default.removeItem(at: portFileURL)
+        try? FileManager.default.removeItem(at: discoveryFileURL)
         if let connectionURL = Self.safariExtensionConnectionURL {
             try? FileManager.default.removeItem(at: connectionURL)
         }
@@ -179,36 +231,39 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
     private static let tokenByteCount = 32
 
     private let token: OSAllocatedUnfairLock<String?>
-    private let requiresAuthentication: OSAllocatedUnfairLock<Bool>
     private let tokenLoader: @Sendable () -> String?
     private let tokenSaver: @Sendable (String) throws -> Void
 
     init(
         initialToken: String? = nil,
-        requiresAuthentication: Bool = LocalAPIAuthenticator.storedRequiresAuthentication(),
         tokenLoader: @escaping @Sendable () -> String? = {
             KeychainService.load(service: LocalAPIAuthenticator.keychainService)
         },
         tokenSaver: @escaping @Sendable (String) throws -> Void = {
-            try KeychainService.save(key: $0, service: LocalAPIAuthenticator.keychainService)
+            // In place: a renewal that cannot be stored keeps the token in use.
+            try KeychainService.saveInPlace(key: $0, service: LocalAPIAuthenticator.keychainService)
         }
     ) {
         token = OSAllocatedUnfairLock<String?>(initialState: initialToken)
-        self.requiresAuthentication = OSAllocatedUnfairLock<Bool>(initialState: requiresAuthentication)
         self.tokenLoader = tokenLoader
         self.tokenSaver = tokenSaver
     }
 
-    /// The token is required unless the user turned it off. People who ran
-    /// the API server before the token became the default keep running
-    /// without one, so their scripts keep working; settings warn them.
-    static func storedRequiresAuthentication(_ defaults: UserDefaults = .standard) -> Bool {
-        if let stored = defaults.object(forKey: UserDefaultsKeys.apiServerRequiresAuthentication) as? Bool {
-            return stored
+    /// Earlier versions could run the server without a token: when it was
+    /// already on before the token existed, or when the user turned the
+    /// requirement off. The token is now always required. Whoever ran
+    /// without one gets a note in settings, once, because their own scripts
+    /// have to send it from now on.
+    static func retireTokenlessMode(_ defaults: UserDefaults = .standard) {
+        let stored = defaults.object(forKey: UserDefaultsKeys.apiServerRequiresAuthentication) as? Bool
+        guard stored != true else { return }
+        // Without a stored choice, the old default was "no token" for a
+        // server that was already on.
+        if stored == false || defaults.bool(forKey: UserDefaultsKeys.apiServerEnabled) {
+            defaults.set(true, forKey: UserDefaultsKeys.apiServerTokenRequirementNoticePending)
         }
-        let requiresAuthentication = !defaults.bool(forKey: UserDefaultsKeys.apiServerEnabled)
-        defaults.set(requiresAuthentication, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
-        return requiresAuthentication
+        // Kept at true, so an older version started later requires the token too.
+        defaults.set(true, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
     }
 
     func currentToken() -> String? {
@@ -216,12 +271,7 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
     }
 
     func authenticationRequirement() -> APIAuthenticationRequirement {
-        guard requiresAuthentication.withLock({ $0 }) else { return .disabled }
-        return .required(token: currentToken())
-    }
-
-    func setRequiresAuthentication(_ enabled: Bool) {
-        requiresAuthentication.withLock { $0 = enabled }
+        .required(token: currentToken())
     }
 
     func loadOrCreateToken() async throws -> String {
@@ -236,6 +286,18 @@ final class LocalAPIAuthenticator: @unchecked Sendable {
                     return storedToken
                 }
 
+                let newToken = try Self.makeToken()
+                try tokenSaver(newToken)
+                cachedToken = newToken
+                return newToken
+            }
+        }.value
+    }
+
+    /// Creates and stores a new token; the previous one stops working.
+    func replaceToken() async throws -> String {
+        try await Task.detached { [token, tokenSaver] in
+            try token.withLock { cachedToken in
                 let newToken = try Self.makeToken()
                 try tokenSaver(newToken)
                 cachedToken = newToken

@@ -342,6 +342,10 @@ enum SettingsBackupExporter {
         var historySkippedUnreadableDestination = 0
         var updateChannelApplied = false
         var preferencesApplied = 0
+        /// Sections of the backup that an import over the API leaves out:
+        /// `hotkeys`, `plugins`, `updateChannel`. Importing the same file
+        /// in the settings window applies them.
+        var requiresImportInApp: [String] = []
     }
 
     /// How an import treats workflows, profiles, prompt actions, and hotkeys
@@ -1541,13 +1545,50 @@ final class SettingsBackupAutomationService {
         return try SettingsBackupExporter.encodedJSON(backup)
     }
 
+    /// Imports everything except global hotkeys, plugins and the update
+    /// channel. Those change which keys the app reacts to, which code it
+    /// loads and which builds it installs, so they are only imported in the
+    /// settings window, where the user sees and selects them.
     func importData(
         _ data: Data,
         mode: SettingsBackupExporter.ImportMode = .merge
     ) async throws -> SettingsBackupExporter.ImportResult {
         let backup = try SettingsBackupExporter.parse(data)
-        return await SettingsBackupExporter.importBackup(
-            backup,
+        var result = await importAutomatable(backup, mode: mode)
+        if !backup.hotkeys.isEmpty {
+            result.hotkeysSkipped += backup.hotkeys.count
+            result.requiresImportInApp.append("hotkeys")
+        }
+        if !backup.plugins.isEmpty {
+            result.pluginsSkipped += backup.plugins.count
+            result.requiresImportInApp.append("plugins")
+        }
+        if backup.updateChannel != nil {
+            result.requiresImportInApp.append("updateChannel")
+        }
+        return result
+    }
+
+    private func importAutomatable(
+        _ backup: SettingsBackupExporter.SettingsBackup,
+        mode: SettingsBackupExporter.ImportMode
+    ) async -> SettingsBackupExporter.ImportResult {
+        await SettingsBackupExporter.importBackup(
+            SettingsBackupExporter.SettingsBackup(
+                schemaVersion: backup.schemaVersion,
+                exportedAt: backup.exportedAt,
+                appVersion: backup.appVersion,
+                workflows: backup.workflows,
+                dictionaryEntries: backup.dictionaryEntries,
+                snippets: backup.snippets,
+                promptActions: backup.promptActions,
+                profiles: backup.profiles,
+                hotkeys: [:],
+                plugins: [],
+                history: backup.history,
+                updateChannel: nil,
+                preferences: backup.preferences
+            ),
             mode: mode,
             workflowService: workflowService,
             dictionaryService: dictionaryService,
