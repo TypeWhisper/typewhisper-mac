@@ -12274,6 +12274,10 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         // Simulate the indicator timeout while URL/history persistence is still blocked.
         context.dictationViewModel.state = .idle
         let undo = context.dictationViewModel.dictationUndoService
+        // A paste records its snapshot once its verification ends, after the dictation (#2181).
+        for _ in 0..<100 where undo.snapshot == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         let snapshot = try XCTUnwrap(undo.snapshot)
         let processed = value
         XCTAssertNotEqual(processed, raw)
