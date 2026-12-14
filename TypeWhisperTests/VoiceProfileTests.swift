@@ -833,12 +833,9 @@ final class SpeakerProfileAPITests: XCTestCase {
     func testRealHTTPConnectionCanNameEnrollAndRetry() async throws {
         let record = try recording()
         let server = HTTPServer(router: router)
-        let ready = expectation(description: "Loopback API listening")
-        server.onStateChange = { if $0 { ready.fulfill() } }
-        let port = UInt16.random(in: 49_152...65_535)
-        try server.start(port: port)
+        try await server.start(port: 0)
         defer { server.stopAndCancelActiveRequests() }
-        await fulfillment(of: [ready], timeout: 5)
+        let port = try XCTUnwrap(server.port)
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         for action in ["name", "enroll", "enroll"] {

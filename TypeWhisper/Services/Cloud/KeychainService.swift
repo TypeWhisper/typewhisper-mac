@@ -39,6 +39,24 @@ struct KeychainService: Sendable {
         }
     }
 
+    /// Like ``save(key:service:)``, but an existing item is changed in place,
+    /// so a failed write leaves the stored value as it was.
+    static func saveInPlace(key: String, service: String) throws {
+        guard let data = key.data(using: .utf8) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: servicePrefix + service,
+        ]
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            try save(key: key, service: service)
+            return
+        }
+        guard status == errSecSuccess else {
+            throw KeychainError.saveFailed(status)
+        }
+    }
+
     /// Retrieves the secret string previously saved under `service`.
     ///
     /// - Parameter service: The logical service identifier used when the item

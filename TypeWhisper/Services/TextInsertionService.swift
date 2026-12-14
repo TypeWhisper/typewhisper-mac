@@ -203,7 +203,18 @@ final class ChromiumAccessibilityObservationController {
 /// Inserts transcribed text into the active application via clipboard + simulated Cmd+V.
 @MainActor
 final class TextInsertionService {
-    private static let liveFieldMessagingTimeout: Float = 0.05
+    private nonisolated static let liveFieldMessagingTimeout: Float = 0.05
+    /// The paste verification reads the pasted-into field on this queue (#2181). Chrome and
+    /// Discord can take a few hundred milliseconds to answer, and on the main actor those reads
+    /// stalled the hotkey event tap.
+    private nonisolated static let pasteVerificationReadQueue = DispatchQueue(
+        label: "com.typewhisper.paste-verification-reads",
+        qos: .userInitiated
+    )
+    /// Bounds each read of the verified field. Off the main actor a slow answer no longer costs
+    /// responsiveness, so this only keeps an app that stopped answering from holding the
+    /// verification and the clipboard restore for the system default of six seconds a read.
+    private nonisolated static let pasteVerificationMessagingTimeout: Float = 0.5
 
     private let browserURLResolver: BrowserURLResolver
     private let chromiumAccessibilityObservationController: ChromiumAccessibilityObservationController
@@ -1702,23 +1713,12 @@ final class TextInsertionService {
         return focusedElement == observation.element ? .same : .different
     }
 
-    func canRestoreClipboard(afterPasteUsing state: PasteVerificationState) -> Bool {
+    func canRestoreClipboard(afterPasteUsing state: PasteVerificationState) async -> Bool {
         guard let initialState = state.focusedTextState,
-              let currentState = captureFocusedTextState(for: initialState.element) else {
+              let currentState = await readFocusedTextState(for: initialState.element) else {
             return false
         }
-        return Self.focusedTextDidChange(
-            from: (
-                value: initialState.value,
-                selectedText: initialState.selectedText,
-                selectedRange: initialState.selectedRange
-            ),
-            to: (
-                value: currentState.value,
-                selectedText: currentState.selectedText,
-                selectedRange: currentState.selectedRange
-            )
-        )
+        return Self.focusedTextDidChange(from: initialState, to: currentState)
     }
 
     /// Inserts text into the focused application.
@@ -1967,35 +1967,43 @@ final class TextInsertionService {
 
         let attempts = max(0, pasteVerificationAttempts)
         for attempt in 0...attempts {
-            if canRestoreClipboard(afterPasteUsing: state) {
+            if await canRestoreClipboard(afterPasteUsing: state) {
                 return .verified
             }
             guard attempt < attempts, !Task.isCancelled else { break }
             try? await Task.sleep(for: pasteVerificationPollingDelay)
         }
 
-        if canRestoreClipboard(afterPasteUsing: state) {
+        guard let initialState = state.focusedTextState else {
+            return .unverified(.focusedTextStateUnavailable)
+        }
+        // Classify a field that may prove a missed paste before the final sample: the reads wait
+        // on the read queue, and a paste that lands meanwhile must still count as verified.
+        // Web input proxies can consume the paste without exposing a text or selection change.
+        let fieldKind = initialState.hasReadableText && !state.forwardsPasteToShell
+            ? await pastedFieldKind(of: initialState.element)
+            : nil
+        guard let currentState = await readFocusedTextState(for: initialState.element) else {
+            return .unverified(.focusedTextStateUnavailable)
+        }
+        if Self.focusedTextDidChange(from: initialState, to: currentState) {
             return .verified
         }
         // Only a field readable before and after the paste proves that the paste missed it.
-        guard let initialState = state.focusedTextState, initialState.hasReadableText,
-              let currentState = captureFocusedTextState(for: initialState.element),
-              currentState.keepsReadableText(of: initialState) else {
+        guard initialState.hasReadableText, currentState.keepsReadableText(of: initialState) else {
             return .unverified(.focusedTextStateUnavailable)
         }
         // A terminal field that stayed unchanged does not show that the paste missed (#1974).
-        if state.forwardsPasteToShell {
+        guard let fieldKind else {
             return .unverified(.inputProxyUnchanged)
         }
-        // Classify only unchanged fields, after the paste and positive verification attempts.
-        // Web input proxies can consume the paste without exposing a text or selection change.
-        switch textFieldAncestry(of: initialState.element) {
+        switch fieldKind.ancestry {
         case .web:
             return .unverified(.webContentUnchanged)
         case .unknown:
             return .unverified(.focusedTextAncestryUnavailable)
         case .native:
-            if isTextInputProxy(initialState.element) {
+            if fieldKind.isInputProxy {
                 return .unverified(.inputProxyUnchanged)
             }
             // The paste missed a native field, so the next insertion into this app tries
@@ -2312,6 +2320,16 @@ final class TextInsertionService {
         }
     }
 
+    private static func focusedTextDidChange(
+        from initialState: FocusedTextState,
+        to currentState: FocusedTextState
+    ) -> Bool {
+        focusedTextDidChange(
+            from: (initialState.value, initialState.selectedText, initialState.selectedRange),
+            to: (currentState.value, currentState.selectedText, currentState.selectedRange)
+        )
+    }
+
     static func focusedTextDidChange(
         from initialState: (value: String?, selectedText: String?, selectedRange: NSRange?),
         to currentState: (value: String?, selectedText: String?, selectedRange: NSRange?)
@@ -2429,7 +2447,7 @@ final class TextInsertionService {
         return children
     }
 
-    private func axElement(from value: AnyObject?) -> AXUIElement? {
+    private nonisolated func axElement(from value: AnyObject?) -> AXUIElement? {
         guard let value,
               CFGetTypeID(value) == AXUIElementGetTypeID() else {
             return nil
@@ -2437,7 +2455,7 @@ final class TextInsertionService {
         return (value as! AXUIElement)
     }
 
-    private func axElementAttribute(
+    private nonisolated func axElementAttribute(
         _ attribute: CFString,
         from element: AXUIElement
     ) -> AXUIElement? {
@@ -2532,6 +2550,57 @@ final class TextInsertionService {
 
         let text = String(value[stringRange])
         return text.isEmpty ? nil : text
+    }
+
+    private struct AccessibilityElementReference: @unchecked Sendable {
+        let element: AXUIElement
+    }
+
+    private struct FocusedTextReading: Sendable {
+        let value: String?
+        let placeholder: String?
+        let selectedText: String?
+        let selectedRange: NSRange?
+    }
+
+    /// Runs `read` on `pasteVerificationReadQueue`, off the main actor.
+    private func readOffMainActor<Value: Sendable>(
+        _ element: AXUIElement,
+        _ read: @escaping @Sendable (TextInsertionService, AXUIElement) -> Value
+    ) async -> Value {
+        let reference = AccessibilityElementReference(element: element)
+        return await withCheckedContinuation { continuation in
+            Self.pasteVerificationReadQueue.async { [self] in
+                continuation.resume(returning: read(self, reference.element))
+            }
+        }
+    }
+
+    /// `captureFocusedTextState(for:)` for the paste verification, read off the main actor
+    /// (#2181). Test overrides answer on the main actor as before.
+    private func readFocusedTextState(for element: AXUIElement) async -> FocusedTextState? {
+        if focusedTextStateOverride != nil || setMessagingTimeoutOverride != nil {
+            return captureFocusedTextState(for: element)
+        }
+        let reading = await readOffMainActor(element) { service, element in
+            _ = AXUIElementSetMessagingTimeout(element, Self.pasteVerificationMessagingTimeout)
+            return FocusedTextReading(
+                value: service.stringAttribute(kAXValueAttribute as CFString, from: element),
+                placeholder: service.stringAttribute(kAXPlaceholderValueAttribute as CFString, from: element),
+                selectedText: service.stringAttribute(kAXSelectedTextAttribute as CFString, from: element),
+                selectedRange: service.selectedRangeAttribute(from: element)
+            )
+        }
+        return FocusedTextState(
+            element: element,
+            value: normalizedTextValue(
+                reading.value,
+                placeholder: reading.placeholder,
+                selectedRange: reading.selectedRange
+            ),
+            selectedText: reading.selectedText,
+            selectedRange: reading.selectedRange
+        )
     }
 
     private func captureFocusedTextState(messagingTimeout: Float? = nil) -> FocusedTextState? {
@@ -2949,25 +3018,92 @@ final class TextInsertionService {
         case unknown
     }
 
+    /// The Accessibility answers that `textFieldAncestry` and `isTextInputProxy` read. Test
+    /// overrides replace single answers, see `fieldReadsWithOverrides`.
+    private struct FieldReads {
+        let role: (AXUIElement) -> String?
+        let parent: (AXUIElement) -> AXUIElement?
+        let valueSettable: (AXUIElement) -> Bool?
+        let selectedTextSettable: (AXUIElement) -> Bool?
+        let limitMessagingTimeout: (AXUIElement) -> Void
+    }
+
+    private nonisolated var fieldReadsFromAccessibility: FieldReads {
+        FieldReads(
+            role: { self.stringAttribute(kAXRoleAttribute as CFString, from: $0) },
+            parent: { self.axElementAttribute(kAXParentAttribute as CFString, from: $0) },
+            valueSettable: { self.isAttributeSettable(kAXValueAttribute as CFString, on: $0) },
+            selectedTextSettable: { self.isAttributeSettable(kAXSelectedTextAttribute as CFString, on: $0) },
+            limitMessagingTimeout: { _ = AXUIElementSetMessagingTimeout($0, Self.liveFieldMessagingTimeout) }
+        )
+    }
+
+    /// Each override replaces its answer only, the others still come from Accessibility.
+    private var fieldReadsWithOverrides: FieldReads {
+        let accessibility = fieldReadsFromAccessibility
+        return FieldReads(
+            role: { [self] element in
+                accessibilityRoleOverride.map { $0(element) } ?? accessibility.role(element)
+            },
+            parent: { [self] element in
+                accessibilityParentOverride.map { $0(element) } ?? accessibility.parent(element)
+            },
+            valueSettable: { [self] element in
+                accessibilityValueSettableOverride.map { $0(element) } ?? accessibility.valueSettable(element)
+            },
+            selectedTextSettable: { [self] element in
+                selectedTextSettableOverride.map { $0(element) } ?? accessibility.selectedTextSettable(element)
+            },
+            limitMessagingTimeout: { [self] element in
+                applyMessagingTimeout(Self.liveFieldMessagingTimeout, to: element)
+            }
+        )
+    }
+
+    private var hasFieldReadOverrides: Bool {
+        accessibilityRoleOverride != nil || accessibilityParentOverride != nil
+            || accessibilityValueSettableOverride != nil || selectedTextSettableOverride != nil
+            || setMessagingTimeoutOverride != nil
+    }
+
+    /// The ancestry of a field the paste left unchanged, and for a native field whether it
+    /// forwards input. Reads it off the main actor (#2181), see `pasteVerificationReadQueue`.
+    private func pastedFieldKind(of element: AXUIElement) async -> (ancestry: TextFieldAncestry, isInputProxy: Bool) {
+        if hasFieldReadOverrides {
+            return Self.pastedFieldKind(of: element, using: fieldReadsWithOverrides)
+        }
+        return await readOffMainActor(element) { service, element in
+            Self.pastedFieldKind(of: element, using: service.fieldReadsFromAccessibility)
+        }
+    }
+
+    private nonisolated static func pastedFieldKind(
+        of element: AXUIElement,
+        using reads: FieldReads
+    ) -> (ancestry: TextFieldAncestry, isInputProxy: Bool) {
+        let ancestry = textFieldAncestry(of: element, using: reads)
+        return (ancestry, ancestry == .native && isTextInputProxy(element, using: reads))
+    }
+
     /// Web terminals can consume a paste without exposing a text change. A failed or incomplete
     /// walk cannot rule out such an input. A focused web area alone does not establish one,
     /// unless the web area is an editable document itself.
-    private func textFieldAncestry(of element: AXUIElement) -> TextFieldAncestry {
-        if isEditableWebDocument(element) { return .web }
-        var ancestor = accessibilityParentOverride.map { $0(element) }
-            ?? axElementAttribute(kAXParentAttribute as CFString, from: element)
+    private nonisolated static func textFieldAncestry(
+        of element: AXUIElement,
+        using reads: FieldReads
+    ) -> TextFieldAncestry {
+        if isEditableWebDocument(element, using: reads) { return .web }
+        var ancestor = reads.parent(element)
         var visited: Set<AXUIElement> = [element]
         for _ in 0..<16 {
             guard let current = ancestor else { return .unknown }
             guard visited.insert(current).inserted else { return .unknown }
             // These are separate parent references; do not shorten the captured field's timeout.
-            applyMessagingTimeout(Self.liveFieldMessagingTimeout, to: current)
-            guard let role = accessibilityRoleOverride.map({ $0(current) })
-                ?? stringAttribute(kAXRoleAttribute as CFString, from: current) else { return .unknown }
+            reads.limitMessagingTimeout(current)
+            guard let role = reads.role(current) else { return .unknown }
             if role == "AXWebArea" { return .web }
             if role == "AXWindow" || role == "AXApplication" { return .native }
-            ancestor = accessibilityParentOverride.map { $0(current) }
-                ?? axElementAttribute(kAXParentAttribute as CFString, from: current)
+            ancestor = reads.parent(current)
         }
         return .unknown
     }
@@ -2976,16 +3112,9 @@ final class TextInsertionService {
     /// Its value stays empty while pasted text lands in its children. A web page without a
     /// focused field exposes the same empty value, but WebKit only makes it settable for an
     /// editable document.
-    private func isEditableWebDocument(_ element: AXUIElement) -> Bool {
-        let role = accessibilityRoleOverride.map { $0(element) }
-            ?? stringAttribute(kAXRoleAttribute as CFString, from: element)
-        guard role == "AXWebArea" else { return false }
-        if let accessibilityValueSettableOverride {
-            return accessibilityValueSettableOverride(element)
-        }
-        var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success
-            && settable.boolValue
+    private nonisolated static func isEditableWebDocument(_ element: AXUIElement, using reads: FieldReads) -> Bool {
+        guard reads.role(element) == "AXWebArea" else { return false }
+        return reads.valueSettable(element) == true
     }
 
     /// Whether a native field forwards input instead of editing its own text. kitty exposes its
@@ -2993,16 +3122,12 @@ final class TextInsertionService {
     /// text appears there only after the shell echoes it, which can take longer than the paste
     /// verification waits (#1793). Editable fields accept text at the caret, and read-only
     /// fields accept neither, so they still report a missed paste.
-    private func isTextInputProxy(_ element: AXUIElement) -> Bool {
-        let valueSettable = accessibilityValueSettableOverride.map { $0(element) }
-            ?? isAttributeSettable(kAXValueAttribute as CFString, on: element)
-        let selectedTextSettable = selectedTextSettableOverride.map { $0(element) }
-            ?? isAttributeSettable(kAXSelectedTextAttribute as CFString, on: element)
-        return valueSettable == true && selectedTextSettable == false
+    private nonisolated static func isTextInputProxy(_ element: AXUIElement, using reads: FieldReads) -> Bool {
+        reads.valueSettable(element) == true && reads.selectedTextSettable(element) == false
     }
 
     /// Nil when accessibility cannot tell, so an unknown answer never counts as either.
-    private func isAttributeSettable(_ attribute: CFString, on element: AXUIElement) -> Bool? {
+    private nonisolated func isAttributeSettable(_ attribute: CFString, on element: AXUIElement) -> Bool? {
         var settable = DarwinBoolean(false)
         guard AXUIElementIsAttributeSettable(element, attribute, &settable) == .success else {
             return nil
@@ -3118,7 +3243,7 @@ final class TextInsertionService {
         ) == .success
     }
 
-    private func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
+    private nonisolated func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
         var value: AnyObject?
         guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else { return nil }
         if let string = value as? String {
@@ -3127,7 +3252,7 @@ final class TextInsertionService {
         return (value as? NSAttributedString)?.string
     }
 
-    private func selectedRangeAttribute(from element: AXUIElement) -> NSRange? {
+    private nonisolated func selectedRangeAttribute(from element: AXUIElement) -> NSRange? {
         var value: AnyObject?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
               let rangeValue = value else {
@@ -3137,7 +3262,7 @@ final class TextInsertionService {
         return nsRange(from: rangeValue)
     }
 
-    private func nsRange(from rangeValue: AnyObject) -> NSRange? {
+    private nonisolated func nsRange(from rangeValue: AnyObject) -> NSRange? {
         var range = CFRange()
         guard CFGetTypeID(rangeValue) == AXValueGetTypeID(),
               AXValueGetValue(rangeValue as! AXValue, .cfRange, &range) else {

@@ -223,6 +223,8 @@ private struct RemoteLinkDeviceRow: View {
 
 private struct RemoteLinkPairingSheet: View {
     @ObservedObject var viewModel: RemoteLinkViewModel
+    @State private var enteredCode = ""
+    @FocusState private var isCodeFieldFocused: Bool
 
     var body: some View {
         VStack(spacing: 16) {
@@ -249,11 +251,17 @@ private struct RemoteLinkPairingSheet: View {
         .padding(20)
         .frame(width: showsQRCode ? 600 : 420)
         // The pairing request arrives from the other device, so VoiceOver
-        // users hear it, including the code to compare, and the outcome.
+        // users hear it, what to do with it, and the outcome.
+        .onChange(of: viewModel.pairingCodeMismatches) { _, mismatches in
+            guard mismatches > 0 else { return }
+            announce(Self.codeMismatchText)
+        }
         .onChange(of: viewModel.pairingState) { _, state in
             switch state {
             case .confirming(let request):
-                announce(Self.pairingRequestText(request) + " " + Self.spokenCode(request.code))
+                enteredCode = ""
+                isCodeFieldFocused = true
+                announce(Self.pairingRequestText(request) + " " + Self.enterCodeText)
             case .paired(let name):
                 announce(Self.pairedText(name))
             case .failed:
@@ -289,15 +297,36 @@ private struct RemoteLinkPairingSheet: View {
         )
     }
 
-    static func spokenCode(_ code: String) -> String {
-        let digits = code.map(String.init).joined(separator: " ")
-        return localizedAppText(
-            "Code \(digits)",
-            de: "Code \(digits)",
-            ja: "コード \(digits)",
-            zh: "代码 \(digits)",
-            es: "Código \(digits)",
-            ru: "Код: \(digits)"
+    static var enterCodeText: String {
+        localizedAppText(
+            "Enter the code shown on the device and confirm it there.",
+            de: "Gib den Code ein, den das Gerät anzeigt, und bestätige ihn dort.",
+            ja: "デバイスに表示されているコードを入力し、デバイス側でも確認してください。",
+            zh: "输入设备上显示的代码，并在设备上确认。",
+            es: "Introduce el código que muestra el dispositivo y confírmalo allí.",
+            ru: "Введите код, который показывает устройство, и подтвердите его там."
+        )
+    }
+
+    static var codeMismatchText: String {
+        localizedAppText(
+            "That is not the code on the device. Check it and try again.",
+            de: "Das ist nicht der Code auf dem Gerät. Prüfe ihn und versuche es erneut.",
+            ja: "デバイスのコードと一致しません。確認してもう一度お試しください。",
+            zh: "与设备上的代码不一致。请核对后重试。",
+            es: "Ese no es el código del dispositivo. Compruébalo e inténtalo de nuevo.",
+            ru: "Это не тот код, что на устройстве. Проверьте его и попробуйте ещё раз."
+        )
+    }
+
+    static var codeFieldLabel: String {
+        localizedAppText(
+            "Pairing code",
+            de: "Kopplungscode",
+            ja: "ペアリングコード",
+            zh: "配对代码",
+            es: "Código de vinculación",
+            ru: "Код подключения"
         )
     }
 
@@ -334,12 +363,12 @@ private struct RemoteLinkPairingSheet: View {
 
     static func listFallbackText(_ computerName: String) -> String {
         localizedAppText(
-            "Can’t scan the code? In TypeWhisper on your device, choose “\(computerName)” under Settings → Mac and compare the code.",
-            de: "Du kannst den Code nicht scannen? Wähle in TypeWhisper auf deinem Gerät unter Einstellungen → Mac „\(computerName)“ und vergleiche den Code.",
-            ja: "コードをスキャンできない場合は、デバイスの TypeWhisper で設定 → Mac から「\(computerName)」を選び、コードを照合してください。",
-            zh: "无法扫描此二维码？请在设备上的 TypeWhisper 中，于“设置”→“Mac”中选择“\(computerName)”，然后核对代码。",
-            es: "¿No puedes escanear el código? En TypeWhisper en tu dispositivo, elige “\(computerName)” en Ajustes → Mac y compara el código.",
-            ru: "Если код не сканируется, в TypeWhisper на устройстве откройте «Настройки → Mac», выберите «\(computerName)» и сверьте код."
+            "Can’t scan the code? In TypeWhisper on your device, choose “\(computerName)” under Settings → Mac and enter the code it shows here.",
+            de: "Du kannst den Code nicht scannen? Wähle in TypeWhisper auf deinem Gerät unter Einstellungen → Mac „\(computerName)“ und gib den angezeigten Code hier ein.",
+            ja: "コードをスキャンできない場合は、デバイスの TypeWhisper で設定 → Mac から「\(computerName)」を選び、表示されたコードをここに入力してください。",
+            zh: "无法扫描此二维码？请在设备上的 TypeWhisper 中，于“设置”→“Mac”中选择“\(computerName)”，然后在此输入设备显示的代码。",
+            es: "¿No puedes escanear el código? En TypeWhisper en tu dispositivo, elige “\(computerName)” en Ajustes → Mac e introduce aquí el código que muestra.",
+            ru: "Если код не сканируется, в TypeWhisper на устройстве откройте «Настройки → Mac», выберите «\(computerName)» и введите здесь показанный код."
         )
     }
 
@@ -429,19 +458,27 @@ private struct RemoteLinkPairingSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(Self.pairingRequestText(request))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(Self.formattedCode(request.code))
-                .font(.system(size: 36, weight: .semibold, design: .monospaced))
-                .textSelection(.disabled)
-                .accessibilityLabel(Self.spokenCode(request.code))
-            Text(localizedAppText(
-                "Approve only if the device shows the same code.",
-                de: "Bestätige nur, wenn das Gerät denselben Code anzeigt.",
-                ja: "デバイスに同じコードが表示されている場合のみ承認してください。",
-                zh: "仅当设备显示相同的代码时才批准。"
-            ))
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            // The code is typed in, not shown: approving takes a look at
+            // the device that is being paired.
+            TextField("000000", text: $enteredCode)
+                .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 180)
+                .focused($isCodeFieldFocused)
+                .accessibilityLabel(Self.codeFieldLabel)
+                .onChange(of: enteredCode) { _, value in
+                    let digits = String(value.filter(\.isNumber).prefix(Self.codeLength))
+                    if digits != value { enteredCode = digits }
+                }
+                .onSubmit(approve)
+            Text(viewModel.pairingCodeMismatches > 0 ? Self.codeMismatchText : Self.enterCodeText)
+                .font(.callout)
+                .foregroundStyle(viewModel.pairingCodeMismatches > 0 ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear {
+            enteredCode = ""
+            isCodeFieldFocused = true
         }
     }
 
@@ -452,10 +489,12 @@ private struct RemoteLinkPairingSheet: View {
             Button(localizedAppText("Deny", de: "Ablehnen", ja: "拒否", zh: "拒绝")) {
                 viewModel.denyPairing()
             }
-            Button(localizedAppText("Approve", de: "Bestätigen", ja: "承認", zh: "批准")) {
-                viewModel.approvePairing()
-            }
-            .keyboardShortcut(.defaultAction)
+            Button(
+                localizedAppText("Pair", de: "Koppeln", ja: "ペアリング", zh: "配对", es: "Vincular", ru: "Подключить"),
+                action: approve
+            )
+                .keyboardShortcut(.defaultAction)
+                .disabled(enteredCode.count != Self.codeLength)
         case .paired:
             // A new QR code with a new secret; the one just used is burnt.
             Button(localizedAppText(
@@ -488,9 +527,15 @@ private struct RemoteLinkPairingSheet: View {
         }
     }
 
-    static func formattedCode(_ code: String) -> String {
-        guard code.count == 6 else { return code }
-        return "\(code.prefix(3)) \(code.suffix(3))"
+    private static let codeLength = 6
+
+    /// Return in the field and the default button can both end up here for
+    /// one key press; emptying the field first makes the second call a no-op.
+    private func approve() {
+        guard enteredCode.count == Self.codeLength else { return }
+        let code = enteredCode
+        enteredCode = ""
+        viewModel.approvePairing(enteredCode: code)
     }
 }
 

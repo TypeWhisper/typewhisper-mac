@@ -2117,16 +2117,12 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(goodHeaderToken.status, 200)
     }
 
-    func testLocalAPIAuthenticatorEnforcesTokenOnlyWhenEnabled() {
-        let authenticator = LocalAPIAuthenticator(initialToken: "test-token", requiresAuthentication: false)
-
-        XCTAssertEqual(authenticator.authenticationRequirement(), .disabled)
-
-        authenticator.setRequiresAuthentication(true)
-        XCTAssertEqual(authenticator.authenticationRequirement(), .required(token: "test-token"))
-
-        authenticator.setRequiresAuthentication(false)
-        XCTAssertEqual(authenticator.authenticationRequirement(), .disabled)
+    func testLocalAPIAuthenticatorAlwaysRequiresTheToken() {
+        XCTAssertEqual(
+            LocalAPIAuthenticator(initialToken: "test-token").authenticationRequirement(),
+            .required(token: "test-token")
+        )
+        XCTAssertEqual(LocalAPIAuthenticator().authenticationRequirement(), .required(token: nil))
     }
 
     func testRouterRejectsProtectedRoutesWhileTheRequiredTokenIsMissing() async {
@@ -2240,24 +2236,17 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
     }
 
-    func testStoppedHTTPServerDoesNotReportItsCancellation() throws {
+    func testStoppedHTTPServerDoesNotReportItsCancellation() async throws {
         let server = HTTPServer(router: APIRouter())
-        let states = OSAllocatedUnfairLock<[Bool]>(initialState: [])
-        let ready = expectation(description: "listener ready")
-        server.onStateChange = { running in
-            states.withLock { $0.append(running) }
-            if running { ready.fulfill() }
-        }
+        let reportedStop = OSAllocatedUnfairLock(initialState: false)
+        server.onUnexpectedStop = { reportedStop.withLock { $0 = true } }
 
-        try server.start(port: UInt16.random(in: 40_000...49_000))
-        wait(for: [ready], timeout: 5)
+        try await server.start(port: 0)
         server.stop()
 
         // The cancelled listener would report on the server queue right after stop().
-        let settled = expectation(description: "server queue settled")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { settled.fulfill() }
-        wait(for: [settled], timeout: 2)
-        XCTAssertEqual(states.withLock { $0 }, [true])
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertFalse(reportedStop.withLock { $0 })
     }
 
     func testSafariExtensionReadsTheConnectionOfItsOwnApp() throws {
@@ -2288,25 +2277,138 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertNil(SafariExtensionConnection.load(from: devURL), "an empty token is no connection")
     }
 
-    func testAPITokenIsRequiredByDefaultButExistingTokenlessServersKeepRunning() throws {
-        let freshDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        XCTAssertTrue(LocalAPIAuthenticator.storedRequiresAuthentication(freshDefaults))
-        freshDefaults.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
-        XCTAssertTrue(
-            LocalAPIAuthenticator.storedRequiresAuthentication(freshDefaults),
-            "Enabling the server later must not drop the token requirement"
+    @MainActor
+    func testServersThatRanWithoutATokenRequireItAndShowTheNoticeOnce() throws {
+        func makeViewModel(_ defaults: UserDefaults) -> APIServerViewModel {
+            APIServerViewModel(
+                httpServer: HTTPServer(router: APIRouter()),
+                apiAuthenticator: LocalAPIAuthenticator(initialToken: "test-token"),
+                defaults: defaults
+            )
+        }
+        func makeDefaults(enabled: Bool, requiresToken: Bool?) throws -> UserDefaults {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+            defaults.set(enabled, forKey: UserDefaultsKeys.apiServerEnabled)
+            if let requiresToken {
+                defaults.set(requiresToken, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
+            }
+            return defaults
+        }
+
+        // Turned the requirement off, or ran the server before the token existed.
+        for defaults in [
+            try makeDefaults(enabled: true, requiresToken: false),
+            try makeDefaults(enabled: false, requiresToken: false),
+            try makeDefaults(enabled: true, requiresToken: nil),
+        ] {
+            let viewModel = makeViewModel(defaults)
+            XCTAssertTrue(viewModel.showsTokenRequirementNotice)
+            XCTAssertTrue(defaults.bool(forKey: UserDefaultsKeys.apiServerRequiresAuthentication))
+            XCTAssertTrue(makeViewModel(defaults).showsTokenRequirementNotice, "The notice stays until dismissed")
+
+            viewModel.dismissTokenRequirementNotice()
+            XCTAssertFalse(viewModel.showsTokenRequirementNotice)
+            XCTAssertFalse(makeViewModel(defaults).showsTokenRequirementNotice)
+        }
+
+        // Already required the token, or never used the server.
+        let fresh = try makeDefaults(enabled: false, requiresToken: nil)
+        for defaults in [try makeDefaults(enabled: true, requiresToken: true), fresh] {
+            XCTAssertFalse(makeViewModel(defaults).showsTokenRequirementNotice)
+        }
+        fresh.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
+        XCTAssertFalse(
+            makeViewModel(fresh).showsTokenRequirementNotice,
+            "Turning the server on later is not a change for the user"
         )
+    }
 
-        let existingServerDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        existingServerDefaults.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
-        XCTAssertFalse(LocalAPIAuthenticator.storedRequiresAuthentication(existingServerDefaults))
-        existingServerDefaults.set(false, forKey: UserDefaultsKeys.apiServerEnabled)
-        XCTAssertFalse(LocalAPIAuthenticator.storedRequiresAuthentication(existingServerDefaults))
+    @MainActor
+    func testDiscoveryFilesExistOnlyWhileTheServerHoldsThePort() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let discoveryFile = directory.appendingPathComponent("api-discovery.json")
+        let portFile = directory.appendingPathComponent("api-port")
+        let router = APIRouter()
+        router.register("GET", "/v1/status") { _ in .json(["status": "ready"]) }
+        let viewModel = APIServerViewModel(
+            httpServer: HTTPServer(router: router),
+            apiAuthenticator: LocalAPIAuthenticator(tokenLoader: { nil }, tokenSaver: { _ in }),
+            defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)),
+            discoveryDirectory: directory
+        )
+        defer { viewModel.stopServerAndCancelActiveRequests() }
+        func waitUntil(_ condition: () -> Bool) async throws {
+            for _ in 0..<250 where !condition() {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertTrue(condition())
+        }
+        func discoveredToken() throws -> String? {
+            let document = try JSONSerialization.jsonObject(with: Data(contentsOf: discoveryFile)) as? [String: Any]
+            return document?["token"] as? String
+        }
 
-        let optedInDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-        optedInDefaults.set(true, forKey: UserDefaultsKeys.apiServerEnabled)
-        optedInDefaults.set(true, forKey: UserDefaultsKeys.apiServerRequiresAuthentication)
-        XCTAssertTrue(LocalAPIAuthenticator.storedRequiresAuthentication(optedInDefaults))
+        // Another process holds the port, and an earlier run left its files behind.
+        let squatter = HTTPServer(router: APIRouter())
+        try await squatter.start(port: 0)
+        viewModel.port = try XCTUnwrap(squatter.port)
+        try Data("{\"port\":1,\"token\":\"stale\"}".utf8).write(to: discoveryFile)
+        try Data("1".utf8).write(to: portFile)
+
+        viewModel.startServer()
+        try await waitUntil { viewModel.errorMessage != nil }
+        XCTAssertFalse(viewModel.isRunning)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: portFile.path))
+
+        squatter.stop()
+        viewModel.startServer()
+        try await waitUntil { viewModel.isRunning }
+        let token = try XCTUnwrap(try discoveredToken())
+        XCTAssertEqual(token, viewModel.currentAPIToken)
+        let permissions = try FileManager.default.attributesOfItem(atPath: discoveryFile.path)[.posixPermissions]
+        XCTAssertEqual(permissions as? Int, 0o600)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(viewModel.port)/v1/status"))
+        let (_, response) = try await session.data(from: url)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+
+        viewModel.renewToken()
+        try await waitUntil { (try? discoveredToken()) != token }
+        XCTAssertNotEqual(viewModel.currentAPIToken, token)
+        XCTAssertEqual(try discoveredToken(), viewModel.currentAPIToken)
+
+        viewModel.stopServer()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: portFile.path))
+
+        // A token renewed while the server starts is the one in the file.
+        let renewed = viewModel.currentAPIToken
+        viewModel.startServer()
+        viewModel.renewToken()
+        try await waitUntil { viewModel.isRunning && viewModel.currentAPIToken != renewed }
+        try await waitUntil { (try? discoveredToken()) == viewModel.currentAPIToken }
+
+        // The port file cannot be written after the discovery file was.
+        // A renewal then stops the server and removes the file, which
+        // would otherwise keep the token that no longer works.
+        try FileManager.default.removeItem(at: portFile)
+        try FileManager.default.createDirectory(at: portFile, withIntermediateDirectories: true)
+        try Data().write(to: portFile.appendingPathComponent("blocked"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: portFile.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: portFile.path) }
+        viewModel.renewToken()
+        try await waitUntil { !viewModel.isRunning }
+        XCTAssertNotNil(viewModel.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
+
+        // A start fails the same way and leaves no file with the token either.
+        viewModel.startServer()
+        try await waitUntil { viewModel.errorMessage != nil }
+        XCTAssertFalse(viewModel.isRunning)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: discoveryFile.path))
     }
 
     private static func apiRequest(
@@ -2320,7 +2422,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     func testLocalAPIAuthenticatorDefersKeychainReadOffMainThread() async throws {
         let probe = KeychainTokenProbe()
         let authenticator = LocalAPIAuthenticator(
-            requiresAuthentication: true,
             tokenLoader: { probe.load() },
             tokenSaver: { probe.save($0) }
         )
@@ -4530,24 +4631,112 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let missingJSON = try Self.jsonObject(missingResponse)
 
         XCTAssertEqual(missingResponse.status, 400)
-        XCTAssertEqual((missingJSON["error"] as? [String: Any])?["message"] as? String, "File not found")
+        XCTAssertEqual(
+            (missingJSON["error"] as? [String: Any])?["message"] as? String,
+            APIHandlers.localFileUnavailableMessage
+        )
 
+        // A path that is not audio gets the same answer whether it exists or
+        // not, so the endpoint cannot be used to probe for other files.
         let unsupportedURL = audioDirectory.appendingPathComponent("notes.txt")
         try "not audio".write(to: unsupportedURL, atomically: true, encoding: .utf8)
+        let absentURL = audioDirectory.appendingPathComponent("absent.txt")
 
-        let unsupportedResponse = await router.route(
-            HTTPRequest(
+        var answers: [NSDictionary] = []
+        for url in [unsupportedURL, absentURL] {
+            let response = await router.route(
+                HTTPRequest(
+                    method: "POST",
+                    path: "/v1/transcribe/local-file",
+                    queryParams: [:],
+                    headers: ["content-type": "application/json"],
+                    body: try JSONSerialization.data(withJSONObject: ["path": url.path])
+                )
+            )
+            XCTAssertEqual(response.status, 400)
+            answers.append(try Self.jsonObject(response) as NSDictionary)
+        }
+
+        XCTAssertEqual(answers[0], answers[1])
+        XCTAssertEqual(answers[0], missingJSON as NSDictionary)
+    }
+
+    func testTranscribeEndpointsLimitAudioLengthAndRunningTranscriptions() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let audioDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+            TestSupport.remove(audioDirectory)
+        }
+
+        let limiter = TextProcessingLimiter(perClient: 1, overall: 1, perMinute: .max)
+        context = await MainActor.run {
+            Self.makeAPIContext(
+                appSupportDirectory: appSupportDirectory,
+                withMockTranscriptionPlugin: true,
+                maxAudioDuration: 1,
+                transcriptionLimiter: limiter
+            )
+        }
+        let router = try XCTUnwrap(context?.router)
+        func transcribe(seconds: Int, upload: Bool) async throws -> HTTPResponse {
+            let wav = WavEncoder.encode(Array(repeating: Float(0), count: 16_000 * seconds))
+            if upload {
+                return await router.route(HTTPRequest(
+                    method: "POST",
+                    path: "/v1/transcribe",
+                    queryParams: [:],
+                    headers: ["content-type": "audio/wav"],
+                    body: wav
+                ))
+            }
+            let url = audioDirectory.appendingPathComponent("\(seconds)-seconds.wav")
+            try wav.write(to: url)
+            return await router.route(HTTPRequest(
                 method: "POST",
                 path: "/v1/transcribe/local-file",
                 queryParams: [:],
                 headers: ["content-type": "application/json"],
-                body: try JSONSerialization.data(withJSONObject: ["path": unsupportedURL.path])
-            )
-        )
-        let unsupportedJSON = try Self.jsonObject(unsupportedResponse)
+                body: try JSONSerialization.data(withJSONObject: ["path": url.path])
+            ))
+        }
 
-        XCTAssertEqual(unsupportedResponse.status, 400)
-        XCTAssertEqual((unsupportedJSON["error"] as? [String: Any])?["message"] as? String, "Unsupported audio format")
+        for upload in [true, false] {
+            let tooLong = try await transcribe(seconds: 2, upload: upload)
+            XCTAssertEqual(tooLong.status, 413)
+            XCTAssertEqual((try Self.jsonObject(tooLong)["error"] as? [String: Any])?["code"] as? String, "audio_too_long")
+
+            let withinLimit = try await transcribe(seconds: 1, upload: upload)
+            XCTAssertEqual(withinLimit.status, 200, String(decoding: withinLimit.body, as: UTF8.self))
+
+            // Another transcription of the same client is still running.
+            let slotTaken = await limiter.acquire(client: "local")
+            XCTAssertNil(slotTaken)
+            let busy = try await transcribe(seconds: 1, upload: upload)
+            XCTAssertEqual(busy.status, 429)
+            await limiter.release(client: "local")
+        }
+    }
+
+    func testAudioLoaderStopsAtTheDurationLimit() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let url = directory.appendingPathComponent("two-seconds.wav")
+        try WavEncoder.encode(Array(repeating: Float(0), count: 32_000)).write(to: url)
+
+        let withinLimit = try await AudioFileService().loadAudioSamples(from: url, maxDuration: 2)
+        XCTAssertEqual(withinLimit.count, 32_000)
+        let unlimited = try await AudioFileService().loadAudioSamples(from: url)
+        XCTAssertEqual(unlimited.count, 32_000)
+
+        do {
+            _ = try await AudioFileService().loadAudioSamples(from: url, maxDuration: 1.5)
+            XCTFail("Audio beyond the limit must not be decoded")
+        } catch AudioFileService.AudioFileError.tooLong(let maxDuration) {
+            XCTAssertEqual(maxDuration, 1.5)
+        }
     }
 
     func testTranscribeEndpointRejectsMixedLanguageAndHints() async throws {
@@ -7463,6 +7652,39 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         XCTAssertEqual(result, .pasted(verification: .unverified(.focusedTextUnchanged)))
         XCTAssertTrue(result.missedTextField)
+    }
+
+    @MainActor
+    func testPasteThatLandsWhileTheFieldIsClassifiedCountsAsVerified() async throws {
+        let service = TextInsertionService()
+        let field = AXUIElementCreateApplication(1)
+        let window = AXUIElementCreateApplication(2)
+        let pasteboard = NSPasteboard.withUniqueName()
+        var pasted = false
+        var classifiedAfterPaste = false
+        service.accessibilityGrantedOverride = true
+        service.pasteboardProvider = { pasteboard }
+        service.captureActiveAppOverride = { ("Native host", "com.example.nativehost", nil) }
+        service.focusedTextElementOverride = { field }
+        service.accessibilityRoleOverride = { element in
+            if pasted { classifiedAfterPaste = true }
+            return element == field ? "AXTextField" : "AXWindow"
+        }
+        service.accessibilityParentOverride = { $0 == field ? window : nil }
+        // The paste lands only once the field is classified, after every polling read.
+        service.focusedTextStateOverride = { _ in
+            classifiedAfterPaste
+                ? (value: "Hello world", selectedText: "", selectedRange: NSRange(location: 11, length: 0))
+                : (value: "", selectedText: "", selectedRange: NSRange(location: 0, length: 0))
+        }
+        service.pasteVerificationAttempts = 0
+        service.pasteSimulatorOverride = { pasted = true }
+
+        let result = try await service.insertText("Hello world", detectMissedTextField: true)
+
+        XCTAssertTrue(classifiedAfterPaste)
+        XCTAssertEqual(result, .pasted(verification: .verified))
+        XCTAssertFalse(result.missedTextField)
     }
 
     @MainActor
@@ -17213,7 +17435,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         audioDeviceSelectionEngineValidator: AudioInputSelectionEngineValidating = AVAudioInputSelectionEngineValidator(),
         audioDeviceDefaultInputController: AudioInputDeviceDefaultControlling = CoreAudioInputDeviceDefaultController(),
         audioRecordingBluetoothInputRouteStabilizer: BluetoothInputRouteStabilizing = CoreAudioBluetoothInputRouteStabilizer(),
-        browserExtensionContext: BrowserExtensionContextStore = BrowserExtensionContextStore(frontmostBundleIdentifier: { nil })
+        browserExtensionContext: BrowserExtensionContextStore = BrowserExtensionContextStore(frontmostBundleIdentifier: { nil }),
+        maxAudioDuration: TimeInterval = APIHandlers.maxAudioDuration,
+        transcriptionLimiter: TextProcessingLimiter = TextProcessingLimiter(perClient: 4, overall: 8, perMinute: .max)
     ) -> APIContext {
         EventBus.shared = EventBus()
         PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
@@ -17373,7 +17597,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             audioRecorderViewModel: audioRecorderViewModel,
             audioDeviceService: audioDeviceService,
             settingsBackupService: settingsBackupService,
-            browserExtensionContext: browserExtensionContext
+            browserExtensionContext: browserExtensionContext,
+            maxAudioDuration: maxAudioDuration,
+            transcriptionLimiter: transcriptionLimiter
         )
         handlers.register(on: router)
 

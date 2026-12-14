@@ -4,12 +4,25 @@ import os
 typealias APIHandler = @Sendable (HTTPRequest) async -> HTTPResponse
 
 enum APIAuthenticationRequirement: Sendable, Equatable {
+    /// For routers built in tests. The app always requires the token.
     case disabled
     /// A missing or empty token rejects every protected request.
     case required(token: String?)
 }
 
+/// What the server does with a request once its headers are known.
+enum APIRequestAdmission {
+    /// Answer right away; the body is not read.
+    case respond(HTTPResponse)
+    /// Read a body of at most `limit` bytes, then route the request.
+    case readBody(limit: Int)
+}
+
 final class APIRouter: Sendable {
+    /// Body size for requests that carry no verified token, such as the
+    /// public status route.
+    static let unauthenticatedBodyLimit = 64 * 1024
+
     private typealias RouteEntry = (method: String, path: String, requiresToken: Bool, handler: APIHandler)
 
     private let routes = OSAllocatedUnfairLock<[RouteEntry]>(initialState: [])
@@ -34,33 +47,69 @@ final class APIRouter: Sendable {
         // Only Remote Link may name a paired device; a local client that
         // sends the header is treated like any other local client.
         let request = Self.withoutRemoteDeviceHeader(request)
+        switch resolve(method: request.method, path: request.path, headers: request.headers) {
+        case .respond(let response):
+            return response
+        case .handle(let handler, _):
+            return await handler(request)
+        }
+    }
+
+    /// Runs every check that needs only the headers: browser origin, route
+    /// and token. The server calls this before it reads the body, so a
+    /// request that will be refused cannot make it buffer an upload first.
+    func admission(for head: HTTPRequestHead) -> APIRequestAdmission {
+        switch resolve(method: head.method, path: head.path, headers: head.headers) {
+        case .respond(let response):
+            return .respond(response)
+        case .handle(_, let bodyLimit):
+            guard head.contentLength <= bodyLimit else {
+                return .respond(.error(status: 413, message: "Payload too large"))
+            }
+            return .readBody(limit: bodyLimit)
+        }
+    }
+
+    private enum Resolution {
+        case respond(HTTPResponse)
+        case handle(APIHandler, bodyLimit: Int)
+    }
+
+    private func resolve(method: String, path: String, headers: [String: String]) -> Resolution {
         if let rejection = Self.browserRequestRejection(
-            request,
-            carriesValidToken: carriesValidToken(request)
+            headers: headers,
+            carriesValidToken: carriesValidToken(headers)
         ) {
-            return .error(status: 403, message: rejection)
+            return .respond(.error(status: 403, message: rejection))
         }
 
-        if request.method == "OPTIONS" {
-            return HTTPResponse(status: 204, contentType: "text/plain", body: Data())
+        if method == "OPTIONS" {
+            return .respond(HTTPResponse(status: 204, contentType: "text/plain", body: Data()))
         }
 
         let registeredRoutes = routes.withLock { $0 }
 
-        for route in registeredRoutes {
-            if route.method == request.method && route.path == request.path {
-                guard isAuthorized(request, requiresToken: route.requiresToken) else {
-                    return .error(
-                        status: 401,
-                        message: "Missing or invalid API token",
-                        headers: ["WWW-Authenticate": "Bearer"]
-                    )
-                }
-                return await route.handler(request)
+        for route in registeredRoutes where route.method == method && route.path == path {
+            switch authorization(method: method, path: path, headers: headers, requiresToken: route.requiresToken) {
+            case .denied:
+                return .respond(.error(
+                    status: 401,
+                    message: "Missing or invalid API token",
+                    headers: ["WWW-Authenticate": "Bearer"]
+                ))
+            case .tokenVerified:
+                return .handle(route.handler, bodyLimit: HTTPRequestParser.maxBodySize)
+            case .open:
+                // Without a token requirement nothing was verified either,
+                // but that only happens in routers built by tests.
+                let bodyLimit = authenticationProvider() == .disabled
+                    ? HTTPRequestParser.maxBodySize
+                    : Self.unauthenticatedBodyLimit
+                return .handle(route.handler, bodyLimit: bodyLimit)
             }
         }
 
-        return .error(status: 404, message: "Not found: \(request.method) \(request.path)")
+        return .respond(.error(status: 404, message: "Not found: \(method) \(path)"))
     }
 
     /// Routes a request from a paired device whose Remote Link channel is
@@ -90,7 +139,19 @@ final class APIRouter: Sendable {
         return await route.handler(request)
     }
 
-    private func isAuthorized(_ request: HTTPRequest, requiresToken: Bool) -> Bool {
+    private enum Authorization {
+        case denied
+        case tokenVerified
+        /// The route needs no token.
+        case open
+    }
+
+    private func authorization(
+        method: String,
+        path: String,
+        headers: [String: String],
+        requiresToken: Bool
+    ) -> Authorization {
         let expectedToken: String?
         if requiresToken {
             if case .required(let token) = authenticationProvider() {
@@ -99,27 +160,28 @@ final class APIRouter: Sendable {
                 expectedToken = tokenProvider()
             }
         } else {
-            guard !isPublicRoute(request), case .required(let token) = authenticationProvider() else { return true }
+            guard !Self.isPublicRoute(method: method, path: path),
+                  case .required(let token) = authenticationProvider() else { return .open }
             expectedToken = token
         }
 
-        return Self.request(request, carriesToken: expectedToken)
+        return Self.headers(headers, carryToken: expectedToken) ? .tokenVerified : .denied
     }
 
     /// Whether the request carries the local API token, whether or not the server requires it.
-    private func carriesValidToken(_ request: HTTPRequest) -> Bool {
+    private func carriesValidToken(_ headers: [String: String]) -> Bool {
         let expectedToken: String?
         if case .required(let token) = authenticationProvider() {
             expectedToken = token
         } else {
             expectedToken = tokenProvider()
         }
-        return Self.request(request, carriesToken: expectedToken)
+        return Self.headers(headers, carryToken: expectedToken)
     }
 
-    private static func request(_ request: HTTPRequest, carriesToken expectedToken: String?) -> Bool {
+    private static func headers(_ headers: [String: String], carryToken expectedToken: String?) -> Bool {
         guard let expectedToken, !expectedToken.isEmpty,
-              let providedToken = request.bearerToken ?? request.apiTokenHeader else {
+              let providedToken = bearerToken(in: headers) ?? apiTokenHeader(in: headers) else {
             return false
         }
 
@@ -137,14 +199,14 @@ final class APIRouter: Sendable {
     /// the header to a cross-site request without a preflight, which sends the
     /// page's Origin and is refused.
     static func browserRequestRejection(
-        _ request: HTTPRequest,
+        headers: [String: String],
         carriesValidToken: Bool = false
     ) -> String? {
-        if let host = request.headers["host"], !isLoopbackHost(host) {
+        if let host = headers["host"], !isLoopbackHost(host) {
             return "Requests must be addressed to 127.0.0.1 or localhost"
         }
 
-        let origin = request.headers["origin"]
+        let origin = headers["origin"]
         if let origin, !isAllowedOrigin(origin) {
             return "Requests from web pages on other sites are not allowed"
         }
@@ -152,7 +214,7 @@ final class APIRouter: Sendable {
         // Browsers treat localhost and 127.0.0.1 as different sites, so a
         // page on localhost also arrives as cross-site. Only a loopback
         // Origin vouches for it; navigations and embeds send none.
-        if request.headers["sec-fetch-site"]?.lowercased() == "cross-site",
+        if headers["sec-fetch-site"]?.lowercased() == "cross-site",
            !carriesValidToken,
            !(origin.map(isLoopbackWebOrigin) ?? false) {
             return "Requests from web pages on other sites are not allowed"
@@ -197,8 +259,27 @@ final class APIRouter: Sendable {
         return isLoopbackHostName(host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")))
     }
 
-    private func isPublicRoute(_ request: HTTPRequest) -> Bool {
-        request.method == "GET" && request.path == "/v1/status"
+    private static func isPublicRoute(method: String, path: String) -> Bool {
+        method == "GET" && path == "/v1/status"
+    }
+
+    private static func bearerToken(in headers: [String: String]) -> String? {
+        guard let authorization = headers["authorization"]?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return nil
+        }
+
+        let prefix = "Bearer "
+        guard authorization.regionMatches(prefix, options: .caseInsensitive) else {
+            return nil
+        }
+
+        let token = authorization.dropFirst(prefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return token.isEmpty ? nil : token
+    }
+
+    private static func apiTokenHeader(in headers: [String: String]) -> String? {
+        let token = headers["x-typewhisper-api-token"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return token?.isEmpty == false ? token : nil
     }
 
     private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
@@ -214,27 +295,6 @@ final class APIRouter: Sendable {
         }
 
         return difference == 0
-    }
-}
-
-private extension HTTPRequest {
-    var bearerToken: String? {
-        guard let authorization = headers["authorization"]?.trimmingCharacters(in: .whitespacesAndNewlines) else {
-            return nil
-        }
-
-        let prefix = "Bearer "
-        guard authorization.regionMatches(prefix, options: .caseInsensitive) else {
-            return nil
-        }
-
-        let token = authorization.dropFirst(prefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
-        return token.isEmpty ? nil : token
-    }
-
-    var apiTokenHeader: String? {
-        let token = headers["x-typewhisper-api-token"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return token?.isEmpty == false ? token : nil
     }
 }
 

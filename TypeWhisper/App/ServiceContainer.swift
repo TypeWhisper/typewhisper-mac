@@ -823,6 +823,9 @@ final class ServiceContainer: ObservableObject {
 
         if apiServerViewModel.isEnabled {
             apiServerViewModel.startServer()
+        } else {
+            // Removes discovery files that an earlier run left behind.
+            apiServerViewModel.stopServer()
         }
         remoteLinkViewModel.startIfEnabled()
 

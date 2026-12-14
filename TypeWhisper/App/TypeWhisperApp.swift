@@ -1151,6 +1151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         guard !AppConstants.isRunningTests else { return }
+        // Removes the discovery files, so no tool sends the API token to
+        // the port once this app no longer listens there.
+        ServiceContainer.shared.apiServerViewModel.stopServer()
         WhatsNewCoordinator.shared?.acknowledgePresentation()
         DictationViewModel._shared?.flushPendingPostInsertionPersistence()
         ServiceContainer.shared.audioRecordingService.waitForPendingRecoveryPreservation()
