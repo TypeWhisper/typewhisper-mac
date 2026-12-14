@@ -53,7 +53,7 @@ struct GigaAMAccelerationInstaller: Sendable {
         let name = GigaAMAdaptiveAssets.directoryName
         let destination = directory.appendingPathComponent(name, isDirectory: true)
         let stage = directory.appendingPathComponent(".\(name).download", isDirectory: true)
-        if manager.fileExists(atPath: stage.path) { try manager.removeItem(at: stage) }
+        if try Self.entryExists(at: stage) { try manager.removeItem(at: stage) }
         // A manual installation may have appeared since the settings window was opened.
         if (try? GigaAMAdaptiveAssets(root: destination).validate()) != nil {
             try commit(nil, destination)
@@ -83,9 +83,18 @@ struct GigaAMAccelerationInstaller: Sendable {
         try commit(stage, destination)
     }
 
+    /// Removal and atomic exchange operate on the entry itself, even when a symlink's target is gone.
+    private static func entryExists(at url: URL) throws -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) == 0 { return true }
+        let error = errno
+        if error == ENOENT { return false }
+        throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO)
+    }
+
     /// The caller serializes the final identity check and the directory swap with model changes.
     static func publish(_ stage: URL, to destination: URL) throws {
-        let exists = FileManager.default.fileExists(atPath: destination.path)
+        let exists = try entryExists(at: destination)
         let flags = UInt32(exists ? RENAME_SWAP : RENAME_EXCL)
         guard renameatx_np(AT_FDCWD, stage.path, AT_FDCWD, destination.path, flags) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)

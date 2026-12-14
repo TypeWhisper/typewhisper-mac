@@ -124,6 +124,42 @@ final class GigaAMAccelerationTests: XCTestCase {
         }
     }
 
+    func testPublishSwapsDanglingManualInstallLinkWithStagedDirectory() throws {
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let destination = directory.appendingPathComponent(GigaAMAdaptiveAssets.directoryName, isDirectory: true)
+        let stage = directory.appendingPathComponent("stage", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: stage, withIntermediateDirectories: true)
+        let payload = Data("verified".utf8)
+        try payload.write(to: stage.appendingPathComponent("runtime.json"))
+        try manager.createSymbolicLink(atPath: destination.path, withDestinationPath: "missing")
+
+        try GigaAMAccelerationInstaller.publish(stage, to: destination)
+
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("runtime.json")), payload)
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: stage.path), "missing")
+        XCTAssertFalse(manager.fileExists(atPath: directory.appendingPathComponent("missing").path))
+    }
+
+    func testInterruptedDownloadRemovesDanglingStagingLinkBeforeRetry() async throws {
+        let host = try localHost()
+        let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
+        let stage = directory.appendingPathComponent(".\(GigaAMAdaptiveAssets.directoryName).download")
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(atPath: stage.path, withDestinationPath: "missing")
+        host.modelDownloadRefusal = "Offline"
+        let plugin = GigaAMPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let installer = GigaAMAccelerationInstaller(fetch: { _, _, _ in XCTFail("No network") })
+        let task = try XCTUnwrap(plugin.downloadAcceleration(using: installer))
+        await task.value
+        XCTAssertEqual(plugin.accelerationState, .failed("Offline"))
+        XCTAssertTrue(try manager.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
     func testOnlyInterruptedStagingIsRemoved() async throws {
         let host = try localHost()
         let directory = host.pluginDataDirectory.appendingPathComponent("accelerators")
