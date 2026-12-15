@@ -1242,6 +1242,38 @@ final class DictionaryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testChineseCorrectionsMatchWholeWordsInsideSentences() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.addEntry(type: .correction, original: "章伟", replacement: "张伟")
+        service.addEntry(type: .correction, original: "章偉", replacement: "張偉")
+
+        XCTAssertEqual(service.applyCorrections(to: "今天找章伟确认一下需求"), "今天找张伟确认一下需求")
+        XCTAssertEqual(service.applyCorrections(to: "今天找章偉確認一下需求"), "今天找張偉確認一下需求")
+        XCTAssertEqual(service.applyCorrections(to: "请把这个发给章伟明天看"), "请把这个发给张伟明天看")
+        XCTAssertEqual(service.applyCorrections(to: "PM章伟确认一下API设计"), "PM张伟确认一下API设计")
+        XCTAssertEqual(service.applyCorrections(to: "，章伟，"), "，张伟，")
+
+        // Segmentation keeps the longer name and the word `伟大` whole.
+        XCTAssertEqual(service.applyCorrections(to: "我和章伟明开会"), "我和章伟明开会")
+        XCTAssertEqual(service.applyCorrections(to: "老章伟大的地方"), "老章伟大的地方")
+    }
+
+    @MainActor
+    func testSingleCharacterChineseCorrectionsKeepTheBoundaryRule() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        XCTAssertEqual(service.learnCorrections([CorrectionSuggestion(original: "在", replacement: "再")]).count, 1)
+
+        XCTAssertEqual(service.applyCorrections(to: "我现在在家"), "我现在在家")
+        XCTAssertEqual(service.applyCorrections(to: "在"), "再")
+    }
+
+    @MainActor
     func testAPITermHelpersDeleteSingleTermWithoutClearingOthers() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }

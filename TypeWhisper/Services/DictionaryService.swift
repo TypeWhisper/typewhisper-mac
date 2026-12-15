@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Combine
+import NaturalLanguage
 import os.log
 import TypeWhisperPluginSDK
 
@@ -76,6 +77,9 @@ final class DictionaryService: ObservableObject {
     private var spokenEmailAddressRewriterCache: (generation: Int, rewriter: SpokenEmailAddressRewriter)?
     private var greetingCommaRewriterCache: (generation: Int, rewriter: GreetingCommaRewriter)?
     private var greetingLineBreakerCache: (generation: Int, breaker: GreetingLineBreaker)?
+    /// Made when a correction first meets Chinese text: loading the segmentation model
+    /// takes about 10 ms, a new tokenizer about 0.5 ms, and reusing one a few microseconds.
+    private var chineseWordTokenizer: NLTokenizer?
 
     @Published private(set) var entries: [DictionaryEntry] = [] {
         didSet { entriesByIdentity = nil }
@@ -1454,6 +1458,8 @@ final class DictionaryService: ObservableObject {
         var searchStart = text.startIndex
         let options: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
         let contexts = Self.reexpansionContexts(of: original, in: replacement, options: options, locale: .current)
+        // Whether the text contains kana, checked at the first match that needs it.
+        var textContainsKana: Bool?
 
         while let range = text.range(of: original, options: options, range: searchStart..<text.endIndex, locale: .current) {
             guard range.lowerBound < range.upperBound else { break }
@@ -1461,7 +1467,7 @@ final class DictionaryService: ObservableObject {
 
             if boundaryRange.lowerBound < boundaryRange.upperBound,
                !Self.isWithinExistingReplacement(range, in: text, contexts: contexts, options: options, locale: .current),
-               isBoundaryMatch(boundaryRange, in: text, original: boundaryOriginal) {
+               isBoundaryMatch(boundaryRange, in: text, original: boundaryOriginal, textContainsKana: &textContainsKana) {
                 let resolvedReplacement = boundaryReplacement(
                     for: range,
                     in: text,
@@ -1554,7 +1560,12 @@ final class DictionaryService: ObservableObject {
         return lowerBound..<upperBound
     }
 
-    private func isBoundaryMatch(_ range: Range<String.Index>, in text: String, original: String) -> Bool {
+    private func isBoundaryMatch(
+        _ range: Range<String.Index>,
+        in text: String,
+        original: String,
+        textContainsKana: inout Bool?
+    ) -> Bool {
         let previous = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : nil
         let next = range.upperBound < text.endIndex ? text[range.upperBound] : nil
 
@@ -1566,11 +1577,77 @@ final class DictionaryService: ObservableObject {
             return previous?.isLatinOrNumber != true && next?.isLatinOrNumber != true
         }
 
+        // Chinese writes words without spaces or particles between them, so a Han neighbour
+        // does not mean the match sits inside a longer word. Text without kana is read as
+        // Chinese; Japanese text keeps the rule below, which protects kanji compounds. A
+        // single Han character stays on that rule too: it occurs inside countless words.
+        if original.count > 1, original.isAllHan,
+           previous?.isWordLike == true || next?.isWordLike == true {
+            let containsKana = textContainsKana ?? text.containsKana
+            textContainsKana = containsKana
+            if !containsKana {
+                return isChineseWordMatch(range, in: text)
+            }
+        }
+
         let startsAtBoundary = previous?.isWordLike != true || previous?.isJapaneseParticleBoundary == true
         let endsAtBoundary = next?.isWordLike != true ||
             next?.isJapaneseParticleBoundary == true ||
             (original.count > 1 && String(text[range.upperBound...]).startsWithJapaneseParticleBoundary)
         return startsAtBoundary && endsAtBoundary
+    }
+
+    /// Characters of context on each side of a match that Chinese word segmentation sees.
+    private static let chineseSegmentationContext = 32
+
+    /// Whether Chinese word segmentation puts a word boundary at both ends of the match, so
+    /// the match is one or more whole words. `章伟` matches in `今天找章伟确认一下需求`
+    /// (`今天/找/章/伟/确认/…`) but not in `章伟明` (`章/伟明`) or `老章伟大的地方`
+    /// (`老/章/伟大/…`). Only the run of word-like characters around the match is
+    /// segmented, up to `chineseSegmentationContext` characters on each side.
+    private func isChineseWordMatch(_ range: Range<String.Index>, in text: String) -> Bool {
+        var lowerBound = range.lowerBound
+        var contextCount = 0
+        while lowerBound > text.startIndex, contextCount < Self.chineseSegmentationContext {
+            let previous = text.index(before: lowerBound)
+            guard text[previous].isWordLike else { break }
+            lowerBound = previous
+            contextCount += 1
+        }
+
+        var upperBound = range.upperBound
+        contextCount = 0
+        while upperBound < text.endIndex,
+              contextCount < Self.chineseSegmentationContext,
+              text[upperBound].isWordLike {
+            text.formIndex(after: &upperBound)
+            contextCount += 1
+        }
+
+        let run = String(text[lowerBound..<upperBound])
+        let matchStart = text.utf16.distance(from: lowerBound, to: range.lowerBound)
+        let matchEnd = text.utf16.distance(from: lowerBound, to: range.upperBound)
+
+        let tokenizer = chineseWordTokenizer ?? {
+            let tokenizer = NLTokenizer(unit: .word)
+            chineseWordTokenizer = tokenizer
+            return tokenizer
+        }()
+        tokenizer.string = run
+        tokenizer.setLanguage(.simplifiedChinese)
+
+        // A match end is a boundary unless a word extends across it.
+        var isWordMatch = true
+        tokenizer.enumerateTokens(in: run.startIndex..<run.endIndex) { tokenRange, _ in
+            let tokenStart = run.utf16.distance(from: run.startIndex, to: tokenRange.lowerBound)
+            let tokenEnd = run.utf16.distance(from: run.startIndex, to: tokenRange.upperBound)
+            if (tokenStart < matchStart && matchStart < tokenEnd) || (tokenStart < matchEnd && matchEnd < tokenEnd) {
+                isWordMatch = false
+                return false
+            }
+            return tokenEnd < matchEnd
+        }
+        return isWordMatch
     }
 
     /// Add a correction learned from history edits
@@ -2049,6 +2126,16 @@ private extension Character {
         unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.value < 0x3000 }
     }
 
+    /// A Han ideograph, as used in Chinese and in Japanese kanji.
+    var isHan: Bool {
+        unicodeScalars.allSatisfy { scalar in
+            (0x3400...0x4DBF).contains(Int(scalar.value)) ||
+            (0x4E00...0x9FFF).contains(Int(scalar.value)) ||
+            (0xF900...0xFAFF).contains(Int(scalar.value)) ||
+            (0x20000...0x323AF).contains(Int(scalar.value))
+        }
+    }
+
     var isWordLike: Bool {
         unicodeScalars.contains { scalar in
             CharacterSet.alphanumerics.contains(scalar) ||
@@ -2118,9 +2205,32 @@ private extension String {
         }
     }
 
+    var isAllHan: Bool {
+        !isEmpty && allSatisfy(\.isHan)
+    }
+
+    /// Whether the text holds hiragana or katakana. Scans scalars rather than Characters,
+    /// which is much faster for a long transcript.
+    var containsKana: Bool {
+        unicodeScalars.contains(where: \.isKana)
+    }
+
     var isAllLatinOrNumber: Bool {
         !isEmpty && allSatisfy { character in
             character.isLatinOrNumber || character.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) }
+        }
+    }
+}
+
+private extension Unicode.Scalar {
+    /// Hiragana or katakana. The katakana middle dot (U+30FB) is left out: Chinese text
+    /// uses it between the parts of foreign names.
+    var isKana: Bool {
+        switch value {
+        case 0x3041...0x309F, 0x30A1...0x30FA, 0x30FC...0x30FF, 0x31F0...0x31FF, 0xFF66...0xFF9D:
+            return true
+        default:
+            return false
         }
     }
 }
