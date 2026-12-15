@@ -142,7 +142,7 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
                 guard self?._autoExportEnabled == true, self?._exportRecordings == true else { return }
                 await self?.exportRecording(payload: payload)
             case .recorderTranscriptUpdated(let payload):
-                // Renamed or merged speakers replace the note exported before; no note is added.
+                // Changed speakers or a changed meeting replace the note exported before; no note is added.
                 guard self?._liveSyncEnabled == true else { return }
                 await self?.exportRecording(payload: payload, createsNote: false)
             case .actionCompleted(let payload) where payload.actionId == Self.historySyncActionID:
@@ -901,7 +901,7 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
     /// Saves a Recorder transcript as its own note, also in daily note mode. A
     /// calendar recording keeps the Markdown the Recorder wrote, with title and
     /// attendees in its frontmatter. With Live Sync, a retranscription or a change
-    /// of its speakers replaces the note it exported before; with `createsNote`
+    /// of its speakers or its meeting replaces the note it exported before; with `createsNote`
     /// false, a recording without such a note gets none.
     private func exportRecording(payload: RecorderTranscriptReadyPayload, createsNote: Bool = true) async {
         guard isConfigured, !payload.text.isEmpty else { return }
@@ -1429,7 +1429,7 @@ private struct ObsidianSettingsView: View {
                         Toggle(isOn: $exportRecordings) {
                             VStack(alignment: .leading) {
                                 Text("Recorder transcripts", bundle: bundle)
-                                Text("Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording and changes to its speakers update its note.", bundle: bundle)
+                                Text("Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording and changes to its speakers or its meeting update its note.", bundle: bundle)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
