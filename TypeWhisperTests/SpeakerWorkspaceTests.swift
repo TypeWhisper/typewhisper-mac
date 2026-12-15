@@ -614,6 +614,21 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         XCTAssertEqual(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...1, 3...3.7, 6...6.7]), "S1")
     }
 
+    /// Without music, a reply under another speaker's turn doesn't make that
+    /// speaker the user also when no speaker is mostly on the microphone.
+    func testAReplyAloneDoesNotMakeItsSpeakerTheMicrophoneSpeaker() {
+        let turns = [
+            SpeakerTranscriptTurn(index: 0, speakerID: "S1", start: 0, end: 4, text: "", segmentRange: 0..<1),
+            SpeakerTranscriptTurn(index: 1, speakerID: "S2", start: 5, end: 6, text: "", segmentRange: 1..<2),
+        ]
+
+        XCTAssertNil(SpeakerWorkspaceModel.microphoneSpeaker(
+            of: turns,
+            ownSpeech: [0...1.8, 5.1...5.9],
+            othersSpeech: [5...6]
+        ))
+    }
+
     /// A reply under another speaker's short turn is left out, as when the
     /// speakers were detected, also when it is longer than everything the
     /// user says.

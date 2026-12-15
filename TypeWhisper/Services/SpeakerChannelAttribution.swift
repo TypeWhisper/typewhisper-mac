@@ -138,10 +138,10 @@ enum SpeakerChannelAttribution {
     /// A reply under another speaker's short turn can cover most of it, and
     /// that speaker would then count as the user, with the reply kept. So a
     /// speaker counts by own speech beyond its short overlaps with the
-    /// others' speech. When no speaker counts that way, as with music on the
-    /// system audio under all of the user's short sentences, the one with the
-    /// most own speech of the speakers mostly on the microphone counts by all
-    /// of it.
+    /// others' speech. When no speaker counts that way and the others' speech
+    /// lies under most of own speech, as music on the system audio does under
+    /// the user's short sentences, the one with the most own speech of the
+    /// speakers mostly on the microphone counts by all of it.
     private static func userLabels(
         _ turns: [PluginSpeakerTurn],
         ownSpeech: [ClosedRange<TimeInterval>],
@@ -149,7 +149,7 @@ enum SpeakerChannelAttribution {
     ) -> Set<String> {
         let beyondShortOverlaps = cuttingShortOverlaps(from: ownSpeech, with: othersSpeech) { _ in true }
         let labels = labelsMostlyOnMicrophone(turns, ownSpeech: beyondShortOverlaps)
-        guard labels.isEmpty else { return labels }
+        guard labels.isEmpty, othersLieUnderMost(of: ownSpeech, others: othersSpeech) else { return labels }
         let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
         let mostlyOnMicrophone = onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }
         return Set(mostlyOnMicrophone.max(by: { $0.value < $1.value }).map { [$0.key] } ?? [])
@@ -309,9 +309,21 @@ enum SpeakerChannelAttribution {
     static let otherSpeechShare = 0.2
 
     /// Share of own speech the others' speech may lie under for it to count as
-    /// speech before the diarizer has run. Music on the system audio usually
+    /// speech without the diarizer's turns. Music on the system audio usually
     /// lies under more than half of it, the others' speech under less.
     static let maximumOwnSpeechUnderOthers = 0.5
+
+    /// Whether `others` lies under at least `maximumOwnSpeechUnderOthers` of
+    /// `own`, as music on the system audio does.
+    private static func othersLieUnderMost(
+        of own: [ClosedRange<TimeInterval>],
+        others: [ClosedRange<TimeInterval>]
+    ) -> Bool {
+        let others = merged(others)
+        let ownLength = own.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
+        let underOthers = own.reduce(0) { $0 + covered($1, by: others) }
+        return !others.isEmpty && ownLength > 0 && underOthers >= maximumOwnSpeechUnderOthers * ownLength
+    }
 
     /// Whether people other than the user speak in the recording: at least
     /// `otherSpeechShare` of `speech`, the transcribed words, lies outside
@@ -330,11 +342,8 @@ enum SpeakerChannelAttribution {
     ) -> Bool {
         guard !ownSpeech.isEmpty else { return false }
         var own = ownSpeech.sorted { $0.lowerBound < $1.lowerBound }
-        let others = merged(othersSpeech)
-        let ownLength = own.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
-        let underOthers = own.reduce(0) { $0 + covered($1, by: others) }
-        if !others.isEmpty, underOthers < maximumOwnSpeechUnderOthers * ownLength {
-            own = cuttingShortOverlaps(from: own, with: others) { _ in true }
+        if !othersSpeech.isEmpty, !othersLieUnderMost(of: own, others: othersSpeech) {
+            own = cuttingShortOverlaps(from: own, with: othersSpeech) { _ in true }
         }
         var total: TimeInterval = 0
         var outside: TimeInterval = 0
