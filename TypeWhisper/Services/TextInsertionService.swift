@@ -1262,7 +1262,8 @@ final class TextInsertionService {
     ///
     /// - Returns: False when the terminal exposes no readable text, the text stays hidden (an
     ///   echo-less prompt, a program that shows a placeholder for pasted text) or the wait was
-    ///   cancelled. The caller then waits out the fixed delay.
+    ///   cancelled. The caller then waits out the rest of the fixed delay. Returns at the
+    ///   deadline even while a read of an unresponsive terminal is still running.
     private func waitForTerminalToShowPaste(
         of text: String,
         using state: PasteVerificationState,
@@ -1271,15 +1272,60 @@ final class TextInsertionService {
         guard let initialState = state.focusedTextState,
               let initialValue = initialState.value else { return false }
         let deadline = pastedAt + terminalPasteFallbackRestoreDelay
-        while !Task.isCancelled {
-            if let currentValue = await readFocusedTextState(for: initialState.element)?.value,
+        let race = TerminalPasteRace()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                race.continuation = continuation
+                race.poll = Task { @MainActor [weak self] in
+                    let shown = await self?.pollTerminalUntilItShowsPaste(
+                        of: text,
+                        element: initialState.element,
+                        initialValue: initialValue,
+                        deadline: deadline
+                    ) ?? false
+                    race.finish(shown)
+                }
+                race.deadline = Task { @MainActor in
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    race.finish(false)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in race.finish(false) }
+        }
+    }
+
+    /// Settles `waitForTerminalToShowPaste` once, by the poll or by the deadline.
+    @MainActor
+    private final class TerminalPasteRace {
+        var continuation: CheckedContinuation<Bool, Never>?
+        var poll: Task<Void, Never>?
+        var deadline: Task<Void, Never>?
+
+        func finish(_ shown: Bool) {
+            guard let continuation else { return }
+            self.continuation = nil
+            poll?.cancel()
+            deadline?.cancel()
+            continuation.resume(returning: shown)
+        }
+    }
+
+    private func pollTerminalUntilItShowsPaste(
+        of text: String,
+        element: AXUIElement,
+        initialValue: String,
+        deadline: ContinuousClock.Instant
+    ) async -> Bool {
+        // No read starts after the deadline; the restore runs then anyway.
+        while !Task.isCancelled, ContinuousClock.now < deadline {
+            if let currentValue = await readFocusedTextState(for: element)?.value,
                // A scrollback of several megabytes takes tens of milliseconds to compare.
                await Task.detached(priority: .userInitiated, operation: {
                    Self.terminalTextShowsPaste(of: text, before: initialValue, after: currentValue)
                }).value {
                 return true
             }
-            guard ContinuousClock.now + pasteVerificationPollingDelay < deadline else { return false }
             try? await Task.sleep(for: pasteVerificationPollingDelay)
         }
         return false
@@ -2021,7 +2067,8 @@ final class TextInsertionService {
                 verificationState: pasteVerificationState,
                 isTerminalApp: isTerminalApp,
                 requiresPasteboardInsertion: requiresPasteboardInsertion,
-                pastedText: text,
+                // Rich text output strips Markdown from the plain text the terminal pastes.
+                pastedText: generatedPayload.plainText,
                 bundleId: bundleId
             )
         }

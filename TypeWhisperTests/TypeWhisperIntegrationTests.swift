@@ -8483,42 +8483,45 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
     @MainActor
     func testTerminalRestoresClipboardOnceItShowsThePastedText() async throws {
-        let service = TextInsertionService()
-        let pasteboard = NSPasteboard.withUniqueName()
-        let element = AXUIElementCreateSystemWide()
-        service.accessibilityGrantedOverride = true
-        service.pasteboardProvider = { pasteboard }
-        service.focusedTextElementOverride = { element }
-        service.captureActiveAppOverride = { ("Ghostty", "com.mitchellh.ghostty", nil) }
-        service.terminalPasteFallbackRestoreDelay = .seconds(5)
-        service.pasteVerificationPollingDelay = .milliseconds(5)
+        // Rich text output pastes the plain text without its Markdown.
+        for (text, outputFormat) in [("Hello there", nil), ("**Hello there**", "rtf")] as [(String, String?)] {
+            let service = TextInsertionService()
+            let pasteboard = NSPasteboard.withUniqueName()
+            let element = AXUIElementCreateSystemWide()
+            service.accessibilityGrantedOverride = true
+            service.pasteboardProvider = { pasteboard }
+            service.focusedTextElementOverride = { element }
+            service.captureActiveAppOverride = { ("Ghostty", "com.mitchellh.ghostty", nil) }
+            service.terminalPasteFallbackRestoreDelay = .seconds(5)
+            service.pasteVerificationPollingDelay = .milliseconds(5)
 
-        var pasteCount = 0
-        var readsAfterPaste = 0
-        service.pasteSimulatorOverride = { pasteCount += 1 }
-        // A redraw changes the field first; the shell echoes the paste a few reads later.
-        service.focusedTextStateOverride = { _ in
-            guard pasteCount > 0 else {
-                return (value: "$ ", selectedText: nil, selectedRange: NSRange(location: 2, length: 0))
+            var pasteCount = 0
+            var readsAfterPaste = 0
+            service.pasteSimulatorOverride = { pasteCount += 1 }
+            // A redraw changes the field first; the shell echoes the paste a few reads later.
+            service.focusedTextStateOverride = { _ in
+                guard pasteCount > 0 else {
+                    return (value: "$ ", selectedText: nil, selectedRange: NSRange(location: 2, length: 0))
+                }
+                readsAfterPaste += 1
+                if readsAfterPaste < 4 {
+                    return (value: "(main) $ ", selectedText: nil, selectedRange: NSRange(location: 9, length: 0))
+                }
+                return (value: "(main) $ Hello there", selectedText: nil, selectedRange: NSRange(location: 20, length: 0))
             }
-            readsAfterPaste += 1
-            if readsAfterPaste < 4 {
-                return (value: "(main) $ ", selectedText: nil, selectedRange: NSRange(location: 9, length: 0))
-            }
-            return (value: "(main) $ Hello there", selectedText: nil, selectedRange: NSRange(location: 20, length: 0))
+
+            pasteboard.clearContents()
+            pasteboard.setString("Existing", forType: .string)
+
+            let start = ContinuousClock.now
+            _ = try await service.insertText(text, preserveClipboard: true, outputFormat: outputFormat)
+            let restoreVerification = await service.waitForPendingClipboardRestore()
+
+            XCTAssertEqual(restoreVerification, .verified, text)
+            XCTAssertEqual(pasteboard.string(forType: .string), "Existing", text)
+            XCTAssertGreaterThanOrEqual(readsAfterPaste, 4, text)
+            XCTAssertLessThan(start.duration(to: .now), .seconds(2), text)
         }
-
-        pasteboard.clearContents()
-        pasteboard.setString("Existing", forType: .string)
-
-        let start = ContinuousClock.now
-        _ = try await service.insertText("Hello there", preserveClipboard: true)
-        let restoreVerification = await service.waitForPendingClipboardRestore()
-
-        XCTAssertEqual(restoreVerification, .verified)
-        XCTAssertEqual(pasteboard.string(forType: .string), "Existing")
-        XCTAssertGreaterThanOrEqual(readsAfterPaste, 4)
-        XCTAssertLessThan(start.duration(to: .now), .seconds(2))
     }
 
     func testTerminalTextShowsPasteOnlyForNewOccurrencesOfThePastedText() {
