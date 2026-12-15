@@ -871,6 +871,47 @@ final class AudioRecorderViewModelTests: XCTestCase {
         try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent == nil }
     }
 
+    /// A recording from before completion receipts has only its `.txt`. Its meeting
+    /// files carry that transcript.
+    func testChoosingAMeetingForAnOlderRecordingKeepsItsTranscript() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager()
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let directory = makeTemporaryDirectory()
+        let audioURL = directory.appendingPathComponent("Planning.wav")
+        try Data("audio".utf8).write(to: audioURL)
+        try "Let's plan the launch.".write(
+            to: audioURL.deletingPathExtension().appendingPathExtension("txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: directory)
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Launch planning")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let document = try decoder.decode(
+            RecordingTranscriptDocument.self,
+            from: Data(contentsOf: audioURL.deletingPathExtension().appendingPathExtension("transcript.json"))
+        )
+        XCTAssertEqual(document.calendarEvent, meeting)
+        XCTAssertEqual(document.text, "Let's plan the launch.")
+        let markdown = try String(
+            contentsOf: audioURL.deletingPathExtension().appendingPathExtension("transcript.md"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(markdown.contains("Let's plan the launch."), markdown)
+    }
+
     /// Issue #1558: a recording transcribed while Detect Speakers was off has a
     /// `.txt` but no speaker record; transcribing it again must add one.
     func testTranscribingAgainAddsTheSpeakerRecordARecordingDoesNotHaveYet() async throws {

@@ -2933,8 +2933,9 @@ final class AudioRecorderViewModel: ObservableObject {
         do {
             var writes: [RecordingFileWrite] = []
             if let meeting {
+                // A recording from before completion receipts only has its `.txt`.
                 writes += try transcriptDocumentWrites(
-                    text: saved?.text ?? loadTranscriptDocument(for: audioURL)?.text,
+                    text: saved?.text ?? loadTranscriptDocument(for: audioURL)?.text ?? loadTranscript(for: audioURL),
                     calendarEvent: meeting,
                     for: audioURL
                 )
