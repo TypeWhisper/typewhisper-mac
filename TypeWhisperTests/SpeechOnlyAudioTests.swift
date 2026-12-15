@@ -302,8 +302,14 @@ final class SpeechOnlyAudioTests: XCTestCase {
         }
         return samples
     }
+}
 
-    private func synthesizedSpeech(_ text: String) async throws -> [Float] {
+extension XCTestCase {
+    /// `text` spoken by the system voice for US English, as mono samples at `sampleRate`.
+    func synthesizedSpeech(
+        _ text: String,
+        sampleRate: Double = AudioRecorderService.transcriptionSampleRate
+    ) async throws -> [Float] {
         let collector = SynthesizedSpeechCollector()
         let synthesizer = AVSpeechSynthesizer()
         let utterance = AVSpeechUtterance(string: text)
@@ -317,15 +323,15 @@ final class SpeechOnlyAudioTests: XCTestCase {
             synthesizer.write(utterance) { collector.append($0) }
         }
         timeout.cancel()
-        let samples = resampled(speech.samples, from: speech.sampleRate)
-        guard samples.count > Int(sampleRate) else {
+        let samples = resampled(speech.samples, from: speech.sampleRate, to: sampleRate)
+        guard samples.count > Int(sampleRate / 10) else {
             throw XCTSkip("Speech synthesis produced no audio on this machine")
         }
         return samples
     }
 
     /// Linear interpolation is enough for the classifier.
-    private func resampled(_ samples: [Float], from sourceRate: Double) -> [Float] {
+    private func resampled(_ samples: [Float], from sourceRate: Double, to sampleRate: Double) -> [Float] {
         guard sourceRate > 0, sourceRate != sampleRate, samples.count > 1 else { return samples }
         let count = Int(Double(samples.count) * sampleRate / sourceRate)
         return (0..<count).map { index in

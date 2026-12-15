@@ -1407,6 +1407,215 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertEqual(combined, turns)
     }
 
+    /// Typing, a click or a chair reaches the microphone as loud as the
+    /// user's voice. Outside the speech the classifier hears on it, it is not
+    /// own speech and doesn't take those moments from the others.
+    func testSoundOutsideTheMicrophonesSpeechIsNotOwnSpeech() {
+        // Typing at 1–2.5 s, the user at 4–6 s, the remote at 7–9 s.
+        let microphone = track(duration: 10, speech: [1...2.5, 4...6], level: 0.2)
+        let system = track(duration: 10, speech: [7...9], level: 0.3)
+
+        let byLevel = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
+        let ranges = SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: [3.5...6.5]
+        ).own
+
+        XCTAssertEqual(byLevel.count, 2)
+        XCTAssertEqual(ranges.count, 1)
+        XCTAssertEqual(ranges.first?.lowerBound ?? -1, 3.9, accuracy: 0.06)
+        XCTAssertEqual(ranges.first?.upperBound ?? -1, 6.1, accuracy: 0.06)
+        XCTAssertEqual(SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: []
+        ), SpeakerChannelAttribution.ChannelSpeech(own: [], others: []))
+    }
+
+    /// Windows of a recorded cough had a confidence of talking up to 0.52,
+    /// and of a cough 1.0. A single window of typing reached 0.41.
+    func testSpeechStretchesNeedTwoWindowsWithTalkingAndNoCough() {
+        // (start, talking, cough)
+        let windows = [
+            (0.0, 0.01, 0.0), (0.5, 0.8, 0.1), (1, 0.6, 0.3), (1.5, 0.05, 0), // a short reply
+            (3, 0.41, 0), (3, 0.41, 0), // typing, twice as at a boundary of the classifier's parts
+            (5, 0.18, 1), (5.5, 0.52, 1), // a cough
+            (8, 0.9, 0), (8.5, 0.95, 0), (9, 0.7, 0), // a sentence
+            (12, 0.6, 0), (12.5, 0.05, 0), (13, 0.6, 0), // two clicks, in windows that only touch
+        ].map {
+            SpeechActivityWindow(
+                start: $0.0,
+                end: $0.0 + 1,
+                speechConfidence: $0.1,
+                talkingConfidence: $0.1,
+                bodySoundConfidence: $0.2
+            )
+        }
+
+        XCTAssertEqual(SpeakerChannelAttribution.speechStretches(of: windows), [0.5...2, 8...10])
+    }
+
+    /// The sound classifier on the microphone keeps typing, mouse clicks and
+    /// a chair out of own speech, while the remote talks, and keeps a short
+    /// "yes" and a sentence of the user in it.
+    func testTypingClicksAndNoiseOnTheMicrophoneAreNotOwnSpeech() async throws {
+        let reply = try await synthesizedSpeech("Yes.", sampleRate: sampleRate)
+        let sentence = try await synthesizedSpeech("I think we can ship it on Monday.", sampleRate: sampleRate)
+        let duration: TimeInterval = 24
+        var microphone = [Float](repeating: 0, count: Int(duration * sampleRate))
+        var seed: UInt64 = 0x2199
+        func random() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(seed >> 40) / Float(1 << 24) * 2 - 1
+        }
+        func add(_ sound: [Float], at time: TimeInterval) {
+            let start = Int(time * sampleRate)
+            for (offset, value) in sound.enumerated() where start + offset < microphone.count {
+                microphone[start + offset] += value
+            }
+        }
+        func click(length: TimeInterval, level: Float, decay: Float) -> [Float] {
+            (0..<Int(length * sampleRate)).map { level * random() * exp(-Float($0) / decay) }
+        }
+        for index in microphone.indices { microphone[index] = 0.0005 * random() }
+        // Typing at 1–5 s: a press and a release per key, at uneven intervals.
+        var time: TimeInterval = 1
+        while time < 5 {
+            add(click(length: 0.015, level: 0.3, decay: 40), at: time)
+            add(click(length: 0.01, level: 0.15, decay: 30), at: time + 0.08)
+            time += 0.12 + 0.18 * Double(random() + 1) / 2
+        }
+        // Mouse clicks at 6–8 s and a chair at 9 s.
+        for clickTime in stride(from: 6.0, to: 8, by: 0.33) {
+            add(click(length: 0.01, level: 0.4, decay: 20), at: clickTime)
+        }
+        let chairLength = Int(0.6 * sampleRate)
+        add((0..<chairLength).map { 0.1 * random() * sin(.pi * Float($0) / Float(chairLength)) }, at: 9)
+        // The user says "yes" at 11 s and a sentence from 13.5 s.
+        add(reply, at: 11)
+        add(sentence, at: 13.5)
+        // The remote talks with the pauses of speech at 1–9 s and from 19 s.
+        let remote = words(from: 1, count: 24, variant: 1).filter { $0.0.upperBound < 9.8 }
+            + words(from: 19, count: 10, variant: 2).filter { $0.0.upperBound < 23.5 }
+        let system = track(duration: duration, words: remote, level: 0.3)
+
+        let byLevel = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
+        let microphoneSpeech = await SpeakerChannelAttribution.microphoneSpeech(
+            in: microphone,
+            system: system,
+            sampleRate: sampleRate
+        )
+        let ranges = SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: microphoneSpeech
+        ).own
+
+        XCTAssertTrue(byLevel.contains { $0.lowerBound < 9.8 }, "By level alone the noise is own speech: \(byLevel)")
+        XCTAssertFalse(ranges.contains { $0.lowerBound < 10 || $0.upperBound > 19 }, "\(ranges)")
+        for (speech, start) in [(reply, 11.0), (sentence, 13.5)] {
+            // Where the synthesized voice is audible, without its silence around it.
+            let audible = speech.indices.filter { abs(speech[$0]) > 0.02 }
+            let first = start + Double(audible.first ?? 0) / sampleRate
+            let last = start + Double(audible.last ?? 0) / sampleRate
+            XCTAssertTrue(
+                ranges.contains { $0.lowerBound <= first + 0.1 && $0.upperBound >= last - 0.1 },
+                "\(first)...\(last) in \(ranges)"
+            )
+        }
+    }
+
+    /// With the call on loudspeakers the microphone carries the others'
+    /// voice, and the classifier hears speech there. Typing while they talk
+    /// stays out of own speech once their echo is taken out, and the user's
+    /// sentence after them stays in.
+    func testTypingWhileTheOthersTalkOnLoudspeakersIsNotOwnSpeech() async throws {
+        let remote = try await synthesizedSpeech(
+            "Let's go through the numbers for the third quarter. Revenue grew in every region, and we hired four new people.",
+            sampleRate: sampleRate
+        )
+        let sentence = try await synthesizedSpeech("I think we can ship it on Monday.", sampleRate: sampleRate)
+        let remoteEnd = 1 + Double(remote.count) / sampleRate
+        let sentenceStart = remoteEnd + 1.5
+        let duration = sentenceStart + Double(sentence.count) / sampleRate + 1.5
+        let count = Int(duration * sampleRate)
+        var seed: UInt64 = 0x2199
+        func random() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(seed >> 40) / Float(1 << 24) * 2 - 1
+        }
+        func add(_ sound: [Float], at time: TimeInterval, gain: Float = 1, to track: inout [Float]) {
+            let start = Int(time * sampleRate)
+            for (offset, value) in sound.enumerated() where start + offset >= 0 && start + offset < track.count {
+                track[start + offset] += gain * value
+            }
+        }
+        var system = (0..<count).map { _ in 0.0003 * random() }
+        add(remote, at: 1, to: &system)
+        var microphone = (0..<count).map { _ in 0.0005 * random() }
+        // The loudspeakers' echo: 0.25 s late at half the level, and the room's reflections after it.
+        add(system, at: 0.25, gain: 0.5, to: &microphone)
+        for reflection in 1...12 {
+            add(system, at: 0.25 + 0.015 * Double(reflection), gain: 0.25 * random() * exp(-Float(reflection) / 4), to: &microphone)
+        }
+        // Typing from 2 s until a second before the others stop: a press and a release per key.
+        var time: TimeInterval = 2
+        while time < remoteEnd - 1 {
+            add((0..<240).map { 0.3 * random() * exp(-Float($0) / 40) }, at: time, to: &microphone)
+            add((0..<160).map { 0.15 * random() * exp(-Float($0) / 30) }, at: time + 0.08, to: &microphone)
+            time += 0.12 + 0.18 * Double(random() + 1) / 2
+        }
+        add(sentence, at: sentenceStart, to: &microphone)
+
+        let heardWithEcho = await SpeakerChannelAttribution.microphoneSpeech(in: microphone, sampleRate: sampleRate) ?? []
+        let heard = await SpeakerChannelAttribution.microphoneSpeech(in: microphone, system: system, sampleRate: sampleRate)
+        let ranges = SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: heard
+        ).own
+
+        XCTAssertNotNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+        XCTAssertTrue(
+            heardWithEcho.contains { $0.lowerBound < remoteEnd - 1 && $0.upperBound > 2 },
+            "With the echo the classifier hears speech while the user types: \(heardWithEcho)"
+        )
+        XCTAssertFalse(ranges.contains { $0.lowerBound < remoteEnd - 0.5 }, "\(ranges)")
+        let audible = sentence.indices.filter { abs(sentence[$0]) > 0.02 }
+        let first = sentenceStart + Double(audible.first ?? 0) / sampleRate
+        let last = sentenceStart + Double(audible.last ?? 0) / sampleRate
+        XCTAssertTrue(
+            ranges.contains { $0.lowerBound <= first + 0.1 && $0.upperBound >= last - 0.1 },
+            "\(first)...\(last) in \(ranges)"
+        )
+    }
+
+    /// On headphones the microphone doesn't carry the others, and nothing is
+    /// taken out of it.
+    func testNoEchoIsTakenOutOnHeadphones() {
+        let microphone = track(duration: 10, speech: [1...3, 6...7], level: 0.2)
+        let system = track(duration: 10, words: words(from: 3.5, count: 8, variant: 1), level: 0.3)
+
+        XCTAssertNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+    }
+
+    /// System audio whose level changes from frame to frame comes back on
+    /// the microphone at a twentieth: an echo to take out, although the
+    /// widened level own speech uses would put it at a hundredth.
+    func testTheEchoOfQuicklyChangingSystemAudioIsTakenOut() {
+        let frame = Int(SpeakerChannelAttribution.frameDuration * sampleRate)
+        let system = (0..<(180 * frame)).map { index -> Float in
+            let frameIndex = index / frame
+            guard (40..<140).contains(frameIndex) else { return 0 }
+            let level: Float = frameIndex % 2 == 0 ? 1 : 0.2
+            return index % 2 == 0 ? level : -level
+        }
+        let microphone = system.map { $0 * 0.05 }
+
+        XCTAssertNotNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+    }
+
     func testSilentMicrophoneAndShortBlipsGiveNoOwnSpeech() {
         let system = track(duration: 5, speech: [1...4], level: 0.3)
 

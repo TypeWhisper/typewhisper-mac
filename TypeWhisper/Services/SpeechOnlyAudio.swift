@@ -19,7 +19,12 @@ protocol SpeechRegionDetecting: Sendable {
 struct SpeechActivityWindow: Equatable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
+    /// The highest confidence among `SoundAnalysisSpeechRegionDetector.speechLabels`.
     let speechConfidence: Double
+    /// The confidence of the label for talking alone.
+    var talkingConfidence: Double = 0
+    /// The highest confidence among `SoundAnalysisSpeechRegionDetector.bodySoundLabels`.
+    var bodySoundConfidence: Double = 0
 }
 
 /// Turns classifier windows into speech regions.
@@ -78,6 +83,14 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
     static let speechLabels: Set<String> = [
         "speech", "whispering", "shout", "yell", "children_shouting",
         "singing", "choir_singing", "rapping",
+    ]
+    /// The classifier's label for talking.
+    static let talkingLabel = "speech"
+    /// Sounds a person makes without talking, such as a cough. The
+    /// classifier also gives them some confidence of speech.
+    static let bodySoundLabels: Set<String> = [
+        "cough", "sneeze", "sigh", "breathing", "gasp", "snoring", "nose_blowing",
+        "burp", "hiccup", "chewing", "gargling", "slurp",
     ]
     static let windowDuration: TimeInterval = 1
     static let overlapFactor = 0.5
@@ -155,7 +168,9 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
                 SpeechActivityWindow(
                     start: window.start,
                     end: min(window.end, duration),
-                    speechConfidence: window.speechConfidence
+                    speechConfidence: window.speechConfidence,
+                    talkingConfidence: window.talkingConfidence,
+                    bodySoundConfidence: window.bodySoundConfidence
                 )
             }
             .sorted { $0.start < $1.start }
@@ -164,7 +179,9 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
             windows[windows.count - 1] = SpeechActivityWindow(
                 start: last.start,
                 end: duration,
-                speechConfidence: last.speechConfidence
+                speechConfidence: last.speechConfidence,
+                talkingConfidence: last.talkingConfidence,
+                bodySoundConfidence: last.bodySoundConfidence
             )
         }
         return windows
@@ -259,14 +276,15 @@ private final class SpeechWindowCollector: NSObject, SNResultsObserving, Sendabl
 
     func request(_ request: SNRequest, didProduce result: SNResult) {
         guard let result = result as? SNClassificationResult else { return }
-        let confidence = result.classifications
-            .filter { speechLabels.contains($0.identifier) }
-            .map(\.confidence)
-            .max() ?? 0
+        func confidence(_ labels: Set<String>) -> Double {
+            result.classifications.filter { labels.contains($0.identifier) }.map(\.confidence).max() ?? 0
+        }
         let window = SpeechActivityWindow(
             start: offset + result.timeRange.start.seconds,
             end: offset + result.timeRange.end.seconds,
-            speechConfidence: confidence
+            speechConfidence: confidence(speechLabels),
+            talkingConfidence: confidence([SoundAnalysisSpeechRegionDetector.talkingLabel]),
+            bodySoundConfidence: confidence(SoundAnalysisSpeechRegionDetector.bodySoundLabels)
         )
         state.withLock { $0.windows.append(window) }
     }
