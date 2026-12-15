@@ -932,6 +932,114 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertTrue(markdown.contains("Let's plan the launch."), markdown)
     }
 
+    /// A recording with a meeting chosen and a transcript made right after, from
+    /// its row as it was before the meeting.
+    private func makeTranscribedMeetingRecording() async throws -> (
+        viewModel: AudioRecorderViewModel, audioURL: URL, meeting: CalendarMeetingTranscriptMetadata
+    ) {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Let's plan the launch."))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let directory = makeTemporaryDirectory()
+        let audioURL = directory.appendingPathComponent("Planning.wav")
+        try Data("audio".utf8).write(to: audioURL)
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: directory),
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        let rowBeforeTheMeeting = try XCTUnwrap(viewModel.recordings.first)
+
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Launch planning")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: rowBeforeTheMeeting))
+        viewModel.transcribeRecording(rowBeforeTheMeeting)
+        try await waitForRetranscriptionToFinish(viewModel)
+        await viewModel.waitForSpeakerTranscriptFiles()
+        return (viewModel, audioURL, meeting)
+    }
+
+    func testATranscriptStartedFromTheRowBeforeItsMeetingKeepsTheMeeting() async throws {
+        let (viewModel, audioURL, meeting) = try await makeTranscribedMeetingRecording()
+
+        let receipts = try await viewModel.apiRecorderRecordings()
+        let receipt = try XCTUnwrap(receipts.first)
+        XCTAssertEqual(receipt.text, "Let's plan the launch.")
+        XCTAssertEqual(receipt.calendarEvent?.title, "Launch planning")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let document = try decoder.decode(
+            RecordingTranscriptDocument.self,
+            from: Data(contentsOf: audioURL.deletingPathExtension().appendingPathExtension("transcript.json"))
+        )
+        XCTAssertEqual(document.calendarEvent, meeting)
+        XCTAssertEqual(document.text, "Let's plan the launch.")
+    }
+
+    /// Removing the meeting is one change: a file that cannot be removed leaves
+    /// the receipt and the meeting's files as they were.
+    func testAMeetingFileThatCannotBeRemovedKeepsTheMeeting() async throws {
+        let (viewModel, audioURL, meeting) = try await makeTranscribedMeetingRecording()
+        let documentURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
+        let markdown = try Data(contentsOf: markdownURL)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: markdownURL.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: markdownURL.path) }
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent == meeting }
+
+        XCTAssertFalse(viewModel.setMeeting(nil, for: try XCTUnwrap(viewModel.recordings.first)))
+
+        XCTAssertNotNil(viewModel.errorMessage)
+        let receipts = try await viewModel.apiRecorderRecordings()
+        let receipt = try XCTUnwrap(receipts.first)
+        XCTAssertEqual(receipt.calendarEvent?.title, "Launch planning")
+        XCTAssertEqual(receipt.markdownFilePath, markdownURL.path)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        XCTAssertEqual(
+            try decoder.decode(RecordingTranscriptDocument.self, from: Data(contentsOf: documentURL)).calendarEvent,
+            meeting
+        )
+        XCTAssertEqual(try Data(contentsOf: markdownURL), markdown)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: audioURL.deletingLastPathComponent().path)
+            .filter { $0.hasSuffix(".backup") || $0.hasSuffix(".staged") }
+        XCTAssertEqual(leftovers, [])
+    }
+
+    /// Speakers that cannot be written into the files show the error. The new
+    /// meeting is saved and goes out to plugins all the same, with the speakers.
+    func testSpeakersThatCannotBeWrittenAfterAMeetingChangeShowTheError() async throws {
+        let (viewModel, audioURL, _) = try await makeTranscribedMeetingRecording()
+        viewModel.addingRecorderSpeakers = { payload, _ in
+            var payload = payload
+            payload.speakerState = "ready"
+            payload.speakers = [RecorderSpeaker(id: "S1", name: "Anna", isMe: true)]
+            payload.speakerSegments = [RecorderSpeakerSegment(start: 0, end: 1, speaker: "S1", text: "Let's plan the launch.")]
+            return payload
+        }
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+        let transcriptURL = audioURL.deletingPathExtension().appendingPathExtension("txt")
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: transcriptURL.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: transcriptURL.path) }
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent != nil }
+        XCTAssertNil(viewModel.errorMessage)
+
+        let review = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "event-2", title: "Launch review")
+        XCTAssertTrue(viewModel.setMeeting(review, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        XCTAssertNotNil(viewModel.errorMessage, "The speakers are not in the files")
+        XCTAssertEqual(try String(contentsOf: transcriptURL, encoding: .utf8), "Let's plan the launch.")
+        XCTAssertEqual(updates.map(\.calendarEvent?.title), ["Launch review"])
+        XCTAssertEqual(updates.last?.speakers?.map(\.name), ["Anna"])
+    }
+
     /// Issue #1558: a recording transcribed while Detect Speakers was off has a
     /// `.txt` but no speaker record; transcribing it again must add one.
     func testTranscribingAgainAddsTheSpeakerRecordARecordingDoesNotHaveYet() async throws {

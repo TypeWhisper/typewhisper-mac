@@ -1575,6 +1575,8 @@ final class AudioRecorderViewModel: ObservableObject {
         guard canTranscribeRecording(item) else { return }
 
         let url = item.url
+        // The meeting saved beside the recording: the row may be from before it changed.
+        let calendarEvent = loadTranscriptDocument(for: url.resolvingSymlinksInPath())?.calendarEvent
         retranscribingRecordingURL = url
         errorMessage = nil
 
@@ -1612,8 +1614,8 @@ final class AudioRecorderViewModel: ObservableObject {
                 dictionaryTermHints: self.dictionaryService.getTermHints(providerId: providerId),
                 liveSessionResult: nil,
                 liveSessionFailed: false,
-                calendarEvent: item.calendarEvent,
-                detectsSpeakers: self.wantsSpeakerRecord(calendarEvent: item.calendarEvent),
+                calendarEvent: calendarEvent,
+                detectsSpeakers: self.wantsSpeakerRecord(calendarEvent: calendarEvent),
                 recordingID: self.unsavedRecordingIDs[url.resolvingSymlinksInPath().path]
             )
 
@@ -2762,16 +2764,25 @@ final class AudioRecorderViewModel: ObservableObject {
         ]
     }
 
-    private func writeRecordingFilesTransactionally(_ writes: [RecordingFileWrite]) throws {
+    /// Writes all files or none. `removals` go with them: a file that cannot be
+    /// removed leaves every file as it was.
+    private func writeRecordingFilesTransactionally(_ writes: [RecordingFileWrite], removing removals: [URL] = []) throws {
         let fileManager = FileManager.default
         var stagedWrites: [(write: RecordingFileWrite, stagedURL: URL)] = []
         var commits: [RecordingFileCommit] = []
+        var removed: [(url: URL, backupURL: URL)] = []
 
         do {
             for write in writes {
                 let stagedURL = temporarySiblingURL(for: write.url, suffix: "staged")
                 try write.data.write(to: stagedURL, options: .atomic)
                 stagedWrites.append((write, stagedURL))
+            }
+
+            for url in removals where fileManager.fileExists(atPath: url.path) {
+                let backupURL = temporarySiblingURL(for: url, suffix: "backup")
+                try fileManager.moveItem(at: url, to: backupURL)
+                removed.append((url, backupURL))
             }
 
             for stagedWrite in stagedWrites {
@@ -2804,22 +2815,23 @@ final class AudioRecorderViewModel: ObservableObject {
                     try? fileManager.moveItem(at: backupURL, to: commit.write.url)
                 }
             }
+            for removal in removed.reversed() {
+                try? fileManager.moveItem(at: removal.backupURL, to: removal.url)
+            }
             for stagedWrite in stagedWrites where fileManager.fileExists(atPath: stagedWrite.stagedURL.path) {
                 try? fileManager.removeItem(at: stagedWrite.stagedURL)
             }
             throw error
         }
 
-        for commit in commits {
-            if let backupURL = commit.backupURL,
-               fileManager.fileExists(atPath: backupURL.path) {
-                do {
-                    try fileManager.removeItem(at: backupURL)
-                } catch {
-                    logger.error(
-                        "Failed to remove transcript backup: \(error.localizedDescription, privacy: .public)"
-                    )
-                }
+        for backupURL in commits.compactMap(\.backupURL) + removed.map(\.backupURL)
+        where fileManager.fileExists(atPath: backupURL.path) {
+            do {
+                try fileManager.removeItem(at: backupURL)
+            } catch {
+                logger.error(
+                    "Failed to remove transcript backup: \(error.localizedDescription, privacy: .public)"
+                )
             }
         }
     }
@@ -2871,7 +2883,7 @@ final class AudioRecorderViewModel: ObservableObject {
             }
             // The meeting may have been changed meanwhile; the receipt has the current one.
             let announced = withSpeakers.withMeeting(of: saved)
-            if writeSpeakerTranscriptFiles(announced) {
+            if writeSpeakerTranscriptFiles(announced) == .written {
                 loadRecordings()
             }
             EventBus.shared.emit(.recorderTranscriptReady(announced))
@@ -2967,13 +2979,9 @@ final class AudioRecorderViewModel: ObservableObject {
                 )
                 writes.append(RecordingFileWrite(url: transcriptReadyURL(for: audioURL), data: try JSONEncoder().encode(receipt)))
             }
-            if !writes.isEmpty { try writeRecordingFilesTransactionally(writes) }
-            if meeting == nil {
-                for url in [transcriptDocumentURL(for: audioURL), transcriptMarkdownURL(for: audioURL)]
-                where FileManager.default.fileExists(atPath: url.path) {
-                    try FileManager.default.removeItem(at: url)
-                }
-            }
+            // Without a meeting its files go, together with the new receipt.
+            let removals = meeting == nil ? [transcriptDocumentURL(for: audioURL), transcriptMarkdownURL(for: audioURL)] : []
+            try writeRecordingFilesTransactionally(writes, removing: removals)
         } catch {
             logger.error("Failed to change the meeting of a recording: \(error.localizedDescription, privacy: .public)")
             errorMessage = error.localizedDescription
@@ -3024,9 +3032,11 @@ final class AudioRecorderViewModel: ObservableObject {
         guard !isBusy(audioURL),
               let current = savedCompletion(forAudio: audioURL), current.completionID == saved.completionID,
               current.calendarEvent == saved.calendarEvent else { return }
-        let changedFiles = writeSpeakerTranscriptFiles(payload)
-        guard changedFiles || announces else { return }
-        if changedFiles { loadRecordings() }
+        let written = writeSpeakerTranscriptFiles(payload)
+        if written == .written { loadRecordings() }
+        // A file that could not be written shows its error. A changed meeting is saved
+        // all the same and goes out: receivers take the speakers from the event.
+        guard written == .written || announces else { return }
         // Each change is a delivery of its own, so a receiver can keep the newest.
         EventBus.shared.emit(.recorderTranscriptUpdated(RecorderTranscriptReadyPayload(
             recordingID: payload.recordingID,
@@ -3063,11 +3073,16 @@ final class AudioRecorderViewModel: ObservableObject {
         try? readRecorderTranscriptCompletion(receiptURL: transcriptReadyURL(for: audioURL.resolvingSymlinksInPath()))
     }
 
+    private enum SpeakerFileWrite {
+        case unchanged, written, failed
+    }
+
     /// Writes `<recording>.txt` and, for a calendar recording, `<recording>.transcript.md`
     /// with the speakers of `payload`, a paragraph per turn. The receipt and
-    /// `<recording>.transcript.json` keep the engine's text. Returns true when a file changed.
-    private func writeSpeakerTranscriptFiles(_ payload: RecorderTranscriptReadyPayload) -> Bool {
-        guard let speakerText = RecorderSpeakerTranscriptText(payload) else { return false }
+    /// `<recording>.transcript.json` keep the engine's text. A failed write leaves the
+    /// files as they were and shows its error.
+    private func writeSpeakerTranscriptFiles(_ payload: RecorderTranscriptReadyPayload) -> SpeakerFileWrite {
+        guard let speakerText = RecorderSpeakerTranscriptText(payload) else { return .unchanged }
         let audioURL = URL(fileURLWithPath: payload.audioFilePath)
         var writes = [RecordingFileWrite(url: transcriptURL(for: audioURL), data: Data(speakerText.plainText.utf8))]
         if let document = loadTranscriptDocument(for: audioURL) {
@@ -3079,14 +3094,15 @@ final class AudioRecorderViewModel: ObservableObject {
             writes.append(RecordingFileWrite(url: transcriptMarkdownURL(for: audioURL), data: Data(markdown.utf8)))
         }
         let changed = writes.filter { (try? Data(contentsOf: $0.url)) != $0.data }
-        guard !changed.isEmpty else { return false }
+        guard !changed.isEmpty else { return .unchanged }
         defer { recorderTranscriptGeneration &+= 1 }
         do {
             try writeRecordingFilesTransactionally(changed)
-            return true
+            return .written
         } catch {
             logger.error("Failed to write the speakers into the transcript files: \(error.localizedDescription, privacy: .public)")
-            return false
+            errorMessage = error.localizedDescription
+            return .failed
         }
     }
 
