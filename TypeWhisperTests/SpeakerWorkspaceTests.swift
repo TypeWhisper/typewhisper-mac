@@ -613,6 +613,21 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
 
         XCTAssertEqual(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...1, 3...3.7, 6...6.7]), "S1")
     }
+
+    /// A reply under another speaker's short turn is left out, as when the
+    /// speakers were detected, also when it is longer than everything the
+    /// user says.
+    func testAReplyUnderAShortTurnDoesNotMakeItsSpeakerTheMicrophoneSpeaker() {
+        let turns = [
+            SpeakerTranscriptTurn(index: 0, speakerID: "S1", start: 0, end: 0.5, text: "", segmentRange: 0..<1),
+            SpeakerTranscriptTurn(index: 1, speakerID: "S2", start: 3, end: 4, text: "", segmentRange: 1..<2),
+        ]
+
+        XCTAssertEqual(
+            SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...0.5, 3.1...3.9], othersSpeech: [3...4]),
+            "S1"
+        )
+    }
 }
 
 final class SpeakerTimedWordsTests: XCTestCase {

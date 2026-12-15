@@ -772,7 +772,8 @@ enum RecorderSpeakerSnapshot {
         let names = record.speakerNames
         let microphoneSpeaker = SpeakerWorkspaceModel.microphoneSpeaker(
             of: SpeakerTranscriptPresentation.turns(of: transcript),
-            ownSpeech: record.speakerOwnSpeech
+            ownSpeech: record.speakerOwnSpeech,
+            othersSpeech: record.speakerOthersSpeech
         )
         payload.speakers = transcript.speakerIDs.map { speakerID in
             // A name only suggested by a voice profile is a guess, never the speaker's name.

@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import TypeWhisperModuleKit
+import TypeWhisperPluginSDK
 
 /// State of the speaker workspace of one History record: the transcript by
 /// speaker, what is selected, which speakers play, and the corrections with
@@ -124,14 +125,21 @@ final class SpeakerWorkspaceModel: ObservableObject {
     }
 
     /// The speaker whose turns are mostly where the microphone carried the
-    /// user's speech; nil without a microphone channel. Of several such
-    /// speakers, the one with the most of it: own speech also holds the
-    /// user's short replies, which can add up under another speaker's turns.
+    /// user's speech; nil without a microphone channel. The user's short
+    /// replies under the others' speech are left out first, as when the
+    /// speakers were detected. Of several such speakers, the one with the
+    /// most of it.
     static func microphoneSpeaker(
         of turns: [SpeakerTranscriptTurn],
-        ownSpeech: [ClosedRange<TimeInterval>]
+        ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>] = []
     ) -> String? {
         guard !ownSpeech.isEmpty else { return nil }
+        let ownSpeech = SpeakerChannelAttribution.withoutBackchannels(
+            ownSpeech.sorted { $0.lowerBound < $1.lowerBound },
+            others: othersSpeech,
+            turns: turns.map { PluginSpeakerTurn(speakerLabel: $0.speakerID, start: $0.start, end: $0.end) }
+        )
         var spoken: [String: TimeInterval] = [:]
         var onMicrophone: [String: TimeInterval] = [:]
         for turn in turns {
@@ -160,7 +168,11 @@ final class SpeakerWorkspaceModel: ObservableObject {
         self.words = words
         wordTokens = [:]
         let turns = transcript.map(SpeakerTranscriptPresentation.turns(of:)) ?? []
-        microphoneSpeakerID = Self.microphoneSpeaker(of: turns, ownSpeech: record.speakerOwnSpeech)
+        microphoneSpeakerID = Self.microphoneSpeaker(
+            of: turns,
+            ownSpeech: record.speakerOwnSpeech,
+            othersSpeech: record.speakerOthersSpeech
+        )
         self.turns = turns
         rows = turns.flatMap { turn in
             SpeakerTranscriptPresentation.paragraphs(of: turn, in: transcript!).enumerated().map {

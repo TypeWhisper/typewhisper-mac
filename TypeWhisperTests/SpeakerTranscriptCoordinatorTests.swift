@@ -1299,6 +1299,22 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         ])
     }
 
+    /// A user who says little can have less own speech than a reply under
+    /// another speaker's short turn. That speaker still stays with the others.
+    func testAReplyLongerThanEverythingTheUserSaysLeavesItsSpeakerWithTheOthers() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 0, end: 0.5),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(turns, ownSpeech: [0...0.5, 3.1...3.9], othersSpeech: [3...4])
+
+        XCTAssertEqual(combined, [
+            PluginSpeakerTurn(speakerLabel: SpeakerChannelAttribution.ownSpeakerLabel, start: 0, end: 0.5),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ])
+    }
+
     /// With music, replies under another speaker's long turn can add up to
     /// more own speech than the user's own turn. The user still keeps theirs.
     func testRepliesUnderALongTurnWithMusicLeaveTheUserTheirTurn() {

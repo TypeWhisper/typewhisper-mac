@@ -138,22 +138,21 @@ enum SpeakerChannelAttribution {
     /// A reply under another speaker's short turn can cover most of it, and
     /// that speaker would then count as the user, with the reply kept. So a
     /// speaker counts by own speech beyond its short overlaps with the
-    /// others' speech. Of the speakers mostly on the microphone, the one with
-    /// the most own speech counts by all of it: with music on the system
-    /// audio, the user's short sentences overlap the others' speech as well.
+    /// others' speech. When no speaker counts that way, as with music on the
+    /// system audio under all of the user's short sentences, the one with the
+    /// most own speech of the speakers mostly on the microphone counts by all
+    /// of it.
     private static func userLabels(
         _ turns: [PluginSpeakerTurn],
         ownSpeech: [ClosedRange<TimeInterval>],
         othersSpeech: [ClosedRange<TimeInterval>]
     ) -> Set<String> {
-        let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
         let beyondShortOverlaps = cuttingShortOverlaps(from: ownSpeech, with: othersSpeech) { _ in true }
-        var labels = labelsMostlyOnMicrophone(turns, ownSpeech: beyondShortOverlaps)
+        let labels = labelsMostlyOnMicrophone(turns, ownSpeech: beyondShortOverlaps)
+        guard labels.isEmpty else { return labels }
+        let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
         let mostlyOnMicrophone = onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }
-        if let most = mostlyOnMicrophone.max(by: { $0.value < $1.value }) {
-            labels.insert(most.key)
-        }
-        return labels
+        return Set(mostlyOnMicrophone.max(by: { $0.value < $1.value }).map { [$0.key] } ?? [])
     }
 
     /// `own` without its overlaps with `ranges` that are shorter than
@@ -310,8 +309,8 @@ enum SpeakerChannelAttribution {
     static let otherSpeechShare = 0.2
 
     /// Share of own speech the others' speech may lie under for it to count as
-    /// speech before the diarizer has run. Music on the system audio lies
-    /// under nearly all of it, speech under far less.
+    /// speech before the diarizer has run. Music on the system audio usually
+    /// lies under more than half of it, the others' speech under less.
     static let maximumOwnSpeechUnderOthers = 0.5
 
     /// Whether people other than the user speak in the recording: at least
