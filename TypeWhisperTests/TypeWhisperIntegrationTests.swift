@@ -8444,6 +8444,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         service.captureActiveAppOverride = { ("Terminal", "com.apple.Terminal", nil) }
         service.terminalPasteFallbackRestoreDelay = .milliseconds(80)
         service.verifiedRestoreGraceDelay = .milliseconds(1)
+        service.pasteVerificationPollingDelay = .milliseconds(5)
 
         let pasteStarted = expectation(description: "terminal synthetic paste started")
         var pasteCount = 0
@@ -8451,31 +8452,107 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             pasteCount += 1
             pasteStarted.fulfill()
         }
+        // The prompt redraws before the terminal read the pasteboard (#677): the field changed,
+        // but it does not show the pasted text.
         service.focusedTextStateOverride = { _ in
             if pasteCount == 0 {
-                return (value: "", selectedText: nil, selectedRange: NSRange(location: 0, length: 0))
+                return (value: "$ ", selectedText: nil, selectedRange: NSRange(location: 2, length: 0))
             }
-            return (value: "Hello", selectedText: nil, selectedRange: NSRange(location: 5, length: 0))
+            return (value: "(main) $ ", selectedText: nil, selectedRange: NSRange(location: 9, length: 0))
         }
 
         pasteboard.clearContents()
         pasteboard.setString("Existing", forType: .string)
 
         let insertionTask = Task {
-            try await service.insertText("Hello", preserveClipboard: true)
+            try await service.insertText("Hello there", preserveClipboard: true)
         }
 
         await fulfillment(of: [pasteStarted], timeout: 1.0)
-        XCTAssertEqual(pasteboard.string(forType: .string), "Hello")
+        XCTAssertEqual(pasteboard.string(forType: .string), "Hello there")
 
         try await Task.sleep(for: .milliseconds(20))
-        XCTAssertEqual(pasteboard.string(forType: .string), "Hello")
+        XCTAssertEqual(pasteboard.string(forType: .string), "Hello there")
 
         let result = try await insertionTask.value
         XCTAssertEqual(result, .pasted(verification: .notAwaited))
         let restoreVerification = await service.waitForPendingClipboardRestore()
         XCTAssertEqual(restoreVerification, .verified)
         XCTAssertEqual(pasteboard.string(forType: .string), "Existing")
+    }
+
+    @MainActor
+    func testTerminalRestoresClipboardOnceItShowsThePastedText() async throws {
+        let service = TextInsertionService()
+        let pasteboard = NSPasteboard.withUniqueName()
+        let element = AXUIElementCreateSystemWide()
+        service.accessibilityGrantedOverride = true
+        service.pasteboardProvider = { pasteboard }
+        service.focusedTextElementOverride = { element }
+        service.captureActiveAppOverride = { ("Ghostty", "com.mitchellh.ghostty", nil) }
+        service.terminalPasteFallbackRestoreDelay = .seconds(5)
+        service.pasteVerificationPollingDelay = .milliseconds(5)
+
+        var pasteCount = 0
+        var readsAfterPaste = 0
+        service.pasteSimulatorOverride = { pasteCount += 1 }
+        // A redraw changes the field first; the shell echoes the paste a few reads later.
+        service.focusedTextStateOverride = { _ in
+            guard pasteCount > 0 else {
+                return (value: "$ ", selectedText: nil, selectedRange: NSRange(location: 2, length: 0))
+            }
+            readsAfterPaste += 1
+            if readsAfterPaste < 4 {
+                return (value: "(main) $ ", selectedText: nil, selectedRange: NSRange(location: 9, length: 0))
+            }
+            return (value: "(main) $ Hello there", selectedText: nil, selectedRange: NSRange(location: 20, length: 0))
+        }
+
+        pasteboard.clearContents()
+        pasteboard.setString("Existing", forType: .string)
+
+        let start = ContinuousClock.now
+        _ = try await service.insertText("Hello there", preserveClipboard: true)
+        let restoreVerification = await service.waitForPendingClipboardRestore()
+
+        XCTAssertEqual(restoreVerification, .verified)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Existing")
+        XCTAssertGreaterThanOrEqual(readsAfterPaste, 4)
+        XCTAssertLessThan(start.duration(to: .now), .seconds(2))
+    }
+
+    func testTerminalTextShowsPasteOnlyForNewOccurrencesOfThePastedText() {
+        let text = "Please rename the build script and run the tests again"
+        // Echoed at the prompt.
+        XCTAssertTrue(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: "$ ", after: "$ \(text)"
+        ))
+        // Wrapped inside a program's input box: the start or the end still matches.
+        XCTAssertTrue(TextInsertionService.terminalTextShowsPaste(
+            of: text,
+            before: "│ >                          │",
+            after: "│ > Please rename the build  │\n│   script and run the tests │\n│   again                    │"
+        ))
+        // The same dictation is already on screen: only another copy counts.
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: "$ \(text)\n$ ", after: "$ \(text)\n$ "
+        ))
+        XCTAssertTrue(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: "$ \(text)\n$ ", after: "$ \(text)\n$ \(text)"
+        ))
+        // A long scrollback that holds an earlier copy far above the prompt.
+        let scrollback = "$ \(text)\n" + String(repeating: "build output line\n", count: 2_000) + "$ "
+        XCTAssertTrue(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: scrollback, after: scrollback + text
+        ))
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: scrollback, after: scrollback + "ls\n"
+        ))
+        // A redraw without the text, and text too short to tell apart from other output.
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: "$ ", after: "(main) $ "
+        ))
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(of: "ok", before: "$ ", after: "$ ok"))
     }
 
     @MainActor
