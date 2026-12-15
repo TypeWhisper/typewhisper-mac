@@ -854,6 +854,18 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         _ = await coordinator.addRecording(withoutWords)
         try await waitUntilIdle(coordinator)
         XCTAssertEqual(provider.minimumSpeakerCounts, [2, nil, nil, nil])
+
+        // The user's short reply under the other person's sentence.
+        var reply = input(words: [
+            TranscriptionWord(text: "Morning.", start: 0, end: 0.8),
+            TranscriptionWord(text: "Let's", start: 2, end: 2.4),
+            TranscriptionWord(text: "start.", start: 2.4, end: 2.8),
+        ])
+        reply.ownSpeech = [0...1, 2...2.6]
+        reply.othersSpeech = [2...3]
+        _ = await coordinator.addRecording(reply)
+        try await waitUntilIdle(coordinator)
+        XCTAssertEqual(provider.minimumSpeakerCounts, [2, nil, nil, nil, 2])
     }
 
     func testLabellingForAPIAndWatchFolderWritesSpeakerNumbersWithoutAHistoryRecord() async throws {
@@ -1498,6 +1510,27 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: words, besides: [0...7.5, 9...20]))
         XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: words, besides: []))
         XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: [], besides: [0...10]))
+    }
+
+    /// A short reply under the other person's sentence leaves their words
+    /// to them: the engine writes the sentence that goes on there.
+    func testOthersSpeakUnderTheUsersShortReply() {
+        let words: [ClosedRange<TimeInterval>] = [0...0.8, 2...2.8]
+
+        XCTAssertTrue(SpeakerChannelAttribution.othersSpeak(
+            in: words, besides: [0...1, 2...2.6], othersSpeech: [2...3]
+        ))
+        XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: words, besides: [0...1, 2...2.6]))
+    }
+
+    /// Music on the system audio lies under all of the user's speech. Their
+    /// short sentences over it stay theirs.
+    func testMusicUnderOwnSpeechDoesNotMakeOthersSpeak() {
+        let sentences: [ClosedRange<TimeInterval>] = [0...1, 2...3, 4...5]
+
+        XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(
+            in: sentences, besides: sentences, othersSpeech: [0...6]
+        ))
     }
 
     func testOwnSpeechIsCutOutOfDiarizerTurns() {

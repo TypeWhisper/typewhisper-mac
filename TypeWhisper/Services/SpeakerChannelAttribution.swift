@@ -309,16 +309,34 @@ enum SpeakerChannelAttribution {
     /// which others are taken to speak in the recording as well.
     static let otherSpeechShare = 0.2
 
+    /// Share of own speech the others' speech may lie under for it to count as
+    /// speech before the diarizer has run. Music on the system audio lies
+    /// under nearly all of it, speech under far less.
+    static let maximumOwnSpeechUnderOthers = 0.5
+
     /// Whether people other than the user speak in the recording: at least
     /// `otherSpeechShare` of `speech`, the transcribed words, lies outside
     /// `ownSpeech`. A recording of the user alone leaves only what the
     /// microphone missed of them outside it. False without own speech.
+    ///
+    /// The user's short replies under the others' sentences count as the
+    /// others' speech, as in `withoutBackchannels`: the engine writes the
+    /// sentence that goes on there. Without diarizer turns yet, `othersSpeech`
+    /// counts as speech only while it lies under less than
+    /// `maximumOwnSpeechUnderOthers` of own speech.
     static func othersSpeak(
         in speech: [ClosedRange<TimeInterval>],
-        besides ownSpeech: [ClosedRange<TimeInterval>]
+        besides ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>] = []
     ) -> Bool {
         guard !ownSpeech.isEmpty else { return false }
-        let own = ownSpeech.sorted { $0.lowerBound < $1.lowerBound }
+        var own = ownSpeech.sorted { $0.lowerBound < $1.lowerBound }
+        let others = merged(othersSpeech)
+        let ownLength = own.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
+        let underOthers = own.reduce(0) { $0 + covered($1, by: others) }
+        if !others.isEmpty, underOthers < maximumOwnSpeechUnderOthers * ownLength {
+            own = cuttingShortOverlaps(from: own, with: others) { _ in true }
+        }
         var total: TimeInterval = 0
         var outside: TimeInterval = 0
         for range in speech {

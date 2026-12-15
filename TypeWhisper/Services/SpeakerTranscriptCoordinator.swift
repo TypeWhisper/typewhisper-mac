@@ -631,7 +631,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             let result: PluginDiarizationResult
             if speakerCount == nil,
                let provider = provider as? any SpeakerDiarizationMinimumCountProviding,
-               SpeakerChannelAttribution.othersSpeak(in: speech, besides: ownSpeech) {
+               SpeakerChannelAttribution.othersSpeak(in: speech, besides: ownSpeech, othersSpeech: othersSpeech) {
                 result = try await provider.diarize(request, minimumSpeakerCount: 2, onProgress: onProgress)
             } else {
                 result = try await provider.diarize(request, onProgress: onProgress)
