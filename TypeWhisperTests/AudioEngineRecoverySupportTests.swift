@@ -786,6 +786,35 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         XCTAssertFalse(suspension.isSuspended)
     }
 
+    /// #2057: on macOS 27.3, coreaudiod shows the microphone prompt at launch. AVAudioApplication
+    /// keeps the answer it read before that prompt, so allowing it reaches TypeWhisper only once
+    /// TypeWhisper asks itself, which macOS then answers without a prompt.
+    func testMicrophoneGrantFromAPromptMacOSShowedItselfReachesThePermissionWhenAsked() async {
+        let permission = MicrophonePermissionTestDouble(cached: .undetermined, decided: .granted)
+        let service = AudioRecordingService(
+            defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.microphonePermissionAccess = permission.access
+        XCTAssertFalse(service.hasMicrophonePermission)
+
+        let granted = await service.requestMicrophonePermissionIfUndetermined()
+
+        XCTAssertTrue(granted)
+        XCTAssertTrue(service.hasMicrophonePermission)
+        XCTAssertEqual(permission.requestCount, 1)
+
+        // Answered now, so the next view that appears does not ask again.
+        _ = await service.requestMicrophonePermissionIfUndetermined()
+        XCTAssertEqual(permission.requestCount, 1)
+
+        // A denial is not asked again: macOS applies a change in System Settings only after a relaunch.
+        let denied = MicrophonePermissionTestDouble(cached: .denied, decided: .granted)
+        service.microphonePermissionAccess = denied.access
+        let deniedResult = await service.requestMicrophonePermissionIfUndetermined()
+        XCTAssertFalse(deniedResult)
+        XCTAssertEqual(denied.requestCount, 0)
+    }
+
     func testChangingSelectedDeviceIDClearsTheStoredInputDeviceName() {
         let service = AudioRecordingService()
         service.hasMicrophonePermissionOverride = false
@@ -8070,6 +8099,37 @@ private final class FakeAudioInputDeviceActivator: AudioInputDeviceActivating {
 
     func restore(reason: String) {
         restoreCalls.append(reason)
+    }
+}
+
+/// Stands in for AVAudioApplication: `cached` is what `recordPermission` reports until a request,
+/// `decided` is the answer macOS already has.
+private final class MicrophonePermissionTestDouble: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cached: AVAudioApplication.recordPermission
+    private let decided: AVAudioApplication.recordPermission
+    private var requests = 0
+
+    init(cached: AVAudioApplication.recordPermission, decided: AVAudioApplication.recordPermission) {
+        self.cached = cached
+        self.decided = decided
+    }
+
+    var requestCount: Int {
+        lock.withLock { requests }
+    }
+
+    var access: MicrophonePermissionAccess {
+        MicrophonePermissionAccess(
+            recordPermission: { [self] in lock.withLock { cached } },
+            requestRecordPermission: { [self] in
+                lock.withLock {
+                    requests += 1
+                    cached = decided
+                    return decided == .granted
+                }
+            }
+        )
     }
 }
 

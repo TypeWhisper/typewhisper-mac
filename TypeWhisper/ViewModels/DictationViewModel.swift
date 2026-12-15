@@ -2346,6 +2346,8 @@ final class DictationViewModel: ObservableObject {
             // Home shows the permission card with "Grant Access"; this is not a transient failure.
             showError(errorMessage, category: "recording", settingsTab: .home)
             hotkeyService.cancelDictation()
+            // If macOS granted access from a prompt of its own, the next dictation gets it.
+            requestMicPermissionIfUndetermined()
             return
         }
 
@@ -4564,6 +4566,14 @@ final class DictationViewModel: ObservableObject {
     }
 
     func requestMicPermission() { settingsHandler.requestMicPermission() }
+
+    /// For views that show that microphone access is missing: asks macOS when TypeWhisper has
+    /// no answer of its own yet, so a prompt that macOS showed by itself is reflected (#2057).
+    func requestMicPermissionIfUndetermined() {
+        guard needsMicPermission else { return }
+        settingsHandler.requestMicPermissionIfUndetermined()
+    }
+
     func requestAccessibilityPermission() { settingsHandler.requestAccessibilityPermission() }
     func hotkeys(for slot: HotkeySlotType) -> [UnifiedHotkey] { settingsHandler.hotkeys(for: slot) }
     func setHotkey(_ hotkey: UnifiedHotkey, for slot: HotkeySlotType) { settingsHandler.setHotkey(hotkey, for: slot) }

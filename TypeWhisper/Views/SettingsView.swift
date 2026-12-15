@@ -1622,6 +1622,7 @@ struct RecordingSettingsView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         }
+                        .onAppear { dictation.requestMicPermissionIfUndetermined() }
                     }
 
 #if APPSTORE
@@ -1970,6 +1971,7 @@ struct PermissionsBanner: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
+                .onAppear { dictation.requestMicPermissionIfUndetermined() }
             }
 
 #if APPSTORE
