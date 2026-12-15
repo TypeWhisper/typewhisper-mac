@@ -2363,11 +2363,13 @@ final class PluginDictionaryGuardTests: XCTestCase {
         XCTAssertEqual(DeepgramPlugin.estimatedKeytermTokens("東京"), 12)
     }
 
-    func testDeepgramKeytermBudgetStopsAtFirstTermThatDoesNotFit() {
+    func testDeepgramKeytermBudgetSkipsOnlyTermsThatDoNotFit() {
+        // "TypeWhisper" counts 17 tokens and the long term 476, so the long term does not
+        // fit, but the short terms after it still do.
         let longTerm = String(repeating: "x", count: 470)
         XCTAssertEqual(
-            DeepgramPlugin.keytermsWithinTokenBudget(["TypeWhisper", longTerm, "Deepgram"]),
-            ["TypeWhisper"]
+            DeepgramPlugin.keytermsWithinTokenBudget(["TypeWhisper", longTerm, "Deepgram", "Kubernetes"]),
+            ["TypeWhisper", "Deepgram", "Kubernetes"]
         )
         XCTAssertEqual(DeepgramPlugin.keytermsWithinTokenBudget([longTerm + "xxxxx"]), [])
     }

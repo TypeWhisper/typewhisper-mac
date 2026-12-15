@@ -1189,13 +1189,14 @@ final class DeepgramPlugin: NSObject,
         estimatedTokensPerKeyterm + term.utf8.count
     }
 
-    /// Keeps keyterms in order and stops before their estimated total exceeds the budget.
+    /// Keeps keyterms in order and skips each term that would push the estimated total
+    /// over the budget, so one long term does not drop the shorter terms after it.
     internal static func keytermsWithinTokenBudget(_ terms: [String]) -> [String] {
         var keyterms: [String] = []
         var totalTokens = 0
         for term in terms {
             let nextTotal = totalTokens + estimatedKeytermTokens(term)
-            guard nextTotal <= keytermTokenBudget else { break }
+            guard nextTotal <= keytermTokenBudget else { continue }
             keyterms.append(term)
             totalTokens = nextTotal
         }
