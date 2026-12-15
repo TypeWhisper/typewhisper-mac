@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import TypeWhisperPluginSDK
 
@@ -88,20 +89,32 @@ enum SpeakerChannelAttribution {
         return ChannelSpeech(own: own, others: others)
     }
 
-    /// A classifier window from this speech confidence on holds speech.
-    /// Recorded typing and office noise, mouse clicks and a chair stayed
-    /// below 0.04 on the microphone, at any level, and spoken words mostly
-    /// reach 0.5 and more. A word half covered by a breath or a laugh can
-    /// stay below; there the diarizer's turns stay as they are.
+    /// A classifier window holds the user's speech from this confidence of
+    /// talking on, when no sound a person makes without talking, such as a
+    /// cough, is more likely. A cough alone reached 0.52 of talking, with
+    /// 1.0 of a cough. With `minimumSpeechWindows`, 238 of 240 recorded
+    /// clips of typing, mouse clicks, coughs, sneezes, breathing and sips
+    /// stayed out, while spoken words mostly reach 0.5 and more. A word half
+    /// covered by a breath or a laugh can stay below; there the diarizer's
+    /// turns stay as they are.
     static let minimumSpeechConfidence = 0.1
 
-    /// Where `microphone` holds speech at all, by the sound classifier built
-    /// into macOS, whatever its level. Nil when the classifier gives no
-    /// verdict, such as for audio shorter than one window; own speech then
-    /// comes from the levels alone.
-    static func microphoneSpeech(in microphone: [Float], sampleRate: Double = 16_000) async -> [ClosedRange<TimeInterval>]? {
+    /// Where `microphone` holds the user's speech at all, by the sound
+    /// classifier built into macOS, whatever its level. Nil when the
+    /// classifier gives no verdict, such as for audio shorter than one
+    /// window; own speech then comes from the levels alone.
+    ///
+    /// When the microphone picks up the call from loudspeakers, the
+    /// classifier would hear the others' speech on it, so it listens to the
+    /// microphone with that echo taken out, see `withoutEcho`.
+    static func microphoneSpeech(
+        in microphone: [Float],
+        system: [Float] = [],
+        sampleRate: Double = 16_000
+    ) async -> [ClosedRange<TimeInterval>]? {
+        let heard = withoutEcho(of: system, on: microphone, sampleRate: sampleRate) ?? microphone
         do {
-            let windows = try await SoundAnalysisSpeechRegionDetector.windows(in: microphone, sampleRate: sampleRate)
+            let windows = try await SoundAnalysisSpeechRegionDetector.windows(in: heard, sampleRate: sampleRate)
             guard !windows.isEmpty else { return nil }
             return speechStretches(of: windows)
         } catch {
@@ -109,10 +122,59 @@ enum SpeakerChannelAttribution {
         }
     }
 
-    /// The windows from `minimumSpeechConfidence` on, overlapping ones joined.
+    /// Speech on the microphone spans at least this many overlapping
+    /// classifier windows. Typing or a cough now and then reached the
+    /// confidence of talking in a single window, between windows without.
+    static let minimumSpeechWindows = 2
+
+    /// The stretches of at least `minimumSpeechWindows` overlapping windows
+    /// with the user's speech, see `minimumSpeechConfidence`.
     static func speechStretches(of windows: [SpeechActivityWindow]) -> [ClosedRange<TimeInterval>] {
-        merged(windows.filter { $0.speechConfidence >= minimumSpeechConfidence && $0.end > $0.start }
-            .map { $0.start...$0.end })
+        var stretches: [(range: ClosedRange<TimeInterval>, windows: Int)] = []
+        for window in windows.sorted(by: { $0.start < $1.start }) where window.end > window.start
+            && window.talkingConfidence >= minimumSpeechConfidence
+            && window.talkingConfidence >= window.bodySoundConfidence {
+            if let last = stretches.last, window.start <= last.range.upperBound {
+                stretches[stretches.count - 1] = (
+                    last.range.lowerBound...max(last.range.upperBound, window.end),
+                    last.windows + 1
+                )
+            } else {
+                stretches.append((window.start...window.end, 1))
+            }
+        }
+        return stretches.filter { $0.windows >= minimumSpeechWindows }.map(\.range)
+    }
+
+    /// From this share of the system audio's level coming back on the
+    /// microphone, `withoutEcho` takes the echo out. On headphones the echo
+    /// search measured 0.01 at most, with loudspeakers 0.1 and more.
+    static let minimumSuppressedEchoGain: Float = 0.03
+
+    /// `microphone` with the echo of `system` taken out, or nil when the
+    /// microphone picks up less of the system audio than
+    /// `minimumSuppressedEchoGain`.
+    ///
+    /// The echo is taken out of the microphone's spectrum, in bands of
+    /// 250 Hz at 16 kHz: the system audio's spectrum, shifted by the echo's delay,
+    /// widened by two steps either way and held while the room reverberates,
+    /// times how loud each band comes back, times `echoMargin`. That gain is
+    /// read like the level of the echo in `echo(microphone:system:)`, per
+    /// band, as the room and the loudspeakers color the echo. What stays is
+    /// what the user's side adds: their voice, typing, a cough.
+    static func withoutEcho(of system: [Float], on microphone: [Float], sampleRate: Double) -> [Float]? {
+        let frameLength = max(1, Int(frameDuration * sampleRate))
+        guard case let .measured(_, gain, _, delay) = echo(
+            microphone: levels(of: microphone, frameLength: frameLength),
+            system: levels(of: system, frameLength: frameLength)
+        ), gain >= minimumSuppressedEchoGain else { return nil }
+        return EchoSuppression.removing(
+            system,
+            delayedBy: delay * frameLength,
+            from: microphone,
+            margin: echoMargin,
+            decayPerStep: pow(echoDecay, Float(EchoSuppression.hop) / Float(frameLength))
+        )
     }
 
     /// How much earlier than the microphone the system audio may carry the
@@ -620,5 +682,169 @@ enum SpeakerChannelAttribution {
         guard !values.isEmpty else { return 0 }
         let sorted = values.sorted()
         return sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * fraction))]
+    }
+}
+
+/// Spectral suppression of a known echo, for `SpeakerChannelAttribution.withoutEcho`.
+private enum EchoSuppression {
+    static let length = 512
+    static let hop = length / 2
+    static let bandWidth = 8
+    static let bandCount = length / 2 / bandWidth
+    /// Steps either side of the echo's delay its source may lie at: the
+    /// delay is measured in 30 ms frames.
+    static let jitter = 2
+
+    static func removing(
+        _ system: [Float],
+        delayedBy delay: Int,
+        from microphone: [Float],
+        margin: Float,
+        decayPerStep: Float
+    ) -> [Float] {
+        // Step `n` is the frame from `(n - 1) * hop`, so two frames cover every sample.
+        let stepCount = microphone.count / hop + 2
+        guard microphone.count >= length, let transform = Transform() else { return microphone }
+        let microphoneBands = transform.bands(of: microphone, steps: stepCount)
+        let systemBands = transform.bands(of: system, steps: stepCount + jitter)
+
+        // The system audio's bands that reach each step of the microphone.
+        let delaySteps = Int((Double(delay) / Double(hop)).rounded())
+        var source = [Float](repeating: 0, count: stepCount * bandCount)
+        var held = [Float](repeating: 0, count: bandCount)
+        for step in 0..<stepCount {
+            let center = step - delaySteps
+            for band in 0..<bandCount {
+                var level: Float = 0
+                for systemStep in (center - jitter)...(center + jitter) where systemStep >= 0 && systemStep < stepCount + jitter {
+                    level = max(level, systemBands[systemStep * bandCount + band])
+                }
+                held[band] = max(level, held[band] * decayPerStep)
+                source[step * bandCount + band] = held[band]
+            }
+        }
+
+        // How loud each band comes back, read where the system audio is loudest.
+        let loudness = (0..<stepCount).map { step in
+            (0..<bandCount).reduce(Float(0)) { $0 + source[step * bandCount + $1] }
+        }
+        let loud = loudness.indices.filter { loudness[$0] > 0 }.sorted { loudness[$0] > loudness[$1] }
+        let sampled = loud.prefix(max(1, loud.count / 4))
+        let gains = (0..<bandCount).map { band -> Float in
+            let ratios = sampled.compactMap { step -> Float? in
+                let level = source[step * bandCount + band]
+                return level > 0 ? microphoneBands[step * bandCount + band] / level : nil
+            }.sorted()
+            return ratios.isEmpty ? 0 : ratios[Int(Double(ratios.count - 1) * 0.25)]
+        }
+
+        var masks = [Float](repeating: 1, count: stepCount * bandCount)
+        for step in 0..<stepCount {
+            for band in 0..<bandCount {
+                let index = step * bandCount + band
+                let level = microphoneBands[index]
+                guard level > 0 else { continue }
+                masks[index] = max(0, level - margin * gains[band] * source[index]) / level
+            }
+        }
+        return transform.applying(masks, to: microphone, steps: stepCount)
+    }
+
+    /// Short-time Fourier transform with a square-root Hann window, whose
+    /// frames at half overlap add up to the signal again.
+    private final class Transform {
+        private let setup: FFTSetup
+        private let log2Length = vDSP_Length(log2(Double(length)))
+        private let window: [Float] = (0..<length).map { sin(Float.pi * Float($0) / Float(length)) }
+        private var real = [Float](repeating: 0, count: length / 2)
+        private var imaginary = [Float](repeating: 0, count: length / 2)
+        private var frame = [Float](repeating: 0, count: length)
+
+        init?() {
+            guard let setup = vDSP_create_fftsetup(vDSP_Length(log2(Double(length))), FFTRadix(kFFTRadix2)) else {
+                return nil
+            }
+            self.setup = setup
+        }
+
+        deinit { vDSP_destroy_fftsetup(setup) }
+
+        /// The magnitude of each band at each step, step by step.
+        func bands(of samples: [Float], steps: Int) -> [Float] {
+            var result = [Float](repeating: 0, count: steps * bandCount)
+            for step in 0..<steps {
+                forward(samples, at: step * hop - hop)
+                for bin in 0...(length / 2) {
+                    let power: Float
+                    switch bin {
+                    case 0: power = real[0] * real[0]
+                    case length / 2: power = imaginary[0] * imaginary[0]
+                    default: power = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
+                    }
+                    result[step * bandCount + Self.band(of: bin)] += power
+                }
+            }
+            return result.map { $0.squareRoot() }
+        }
+
+        /// `samples` with each band at each step scaled by its mask.
+        func applying(_ masks: [Float], to samples: [Float], steps: Int) -> [Float] {
+            var output = [Float](repeating: 0, count: samples.count + 2 * length)
+            let scale = 1 / Float(2 * length)
+            for step in 0..<steps {
+                forward(samples, at: step * hop - hop)
+                real[0] *= masks[step * bandCount]
+                imaginary[0] *= masks[step * bandCount + bandCount - 1]
+                for bin in 1..<(length / 2) {
+                    let mask = masks[step * bandCount + Self.band(of: bin)]
+                    real[bin] *= mask
+                    imaginary[bin] *= mask
+                }
+                inverse()
+                let start = step * hop - hop
+                for index in 0..<length where start + index >= 0 && start + index < samples.count {
+                    output[start + index] += frame[index] * window[index] * scale
+                }
+            }
+            return Array(output.prefix(samples.count))
+        }
+
+        private static func band(of bin: Int) -> Int {
+            min(bandCount - 1, max(0, bin - 1) / bandWidth)
+        }
+
+        /// The windowed frame of `samples` from `start` into `real` and `imaginary`.
+        private func forward(_ samples: [Float], at start: Int) {
+            for index in 0..<length {
+                let sampleIndex = start + index
+                frame[index] = sampleIndex >= 0 && sampleIndex < samples.count ? samples[sampleIndex] * window[index] : 0
+            }
+            real.withUnsafeMutableBufferPointer { realBuffer in
+                imaginary.withUnsafeMutableBufferPointer { imaginaryBuffer in
+                    var split = DSPSplitComplex(realp: realBuffer.baseAddress!, imagp: imaginaryBuffer.baseAddress!)
+                    frame.withUnsafeBufferPointer { frameBuffer in
+                        frameBuffer.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: length / 2) {
+                            vDSP_ctoz($0, 2, &split, 1, vDSP_Length(length / 2))
+                        }
+                    }
+                    vDSP_fft_zrip(setup, &split, 1, log2Length, FFTDirection(FFT_FORWARD))
+                }
+            }
+        }
+
+        /// `real` and `imaginary` back into `frame`, scaled by twice the length.
+        private func inverse() {
+            real.withUnsafeMutableBufferPointer { realBuffer in
+                imaginary.withUnsafeMutableBufferPointer { imaginaryBuffer in
+                    var split = DSPSplitComplex(realp: realBuffer.baseAddress!, imagp: imaginaryBuffer.baseAddress!)
+                    vDSP_fft_zrip(setup, &split, 1, log2Length, FFTDirection(FFT_INVERSE))
+                    frame.withUnsafeMutableBufferPointer { frameBuffer in
+                        frameBuffer.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: length / 2) {
+                            vDSP_ztoc(&split, 1, $0, 2, vDSP_Length(length / 2))
+                        }
+                    }
+                }
+            }
+        }
     }
 }

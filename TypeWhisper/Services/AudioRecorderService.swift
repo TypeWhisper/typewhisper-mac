@@ -1084,6 +1084,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 sampleRate: Self.transcriptionSampleRate,
                 microphoneSpeech: await SpeakerChannelAttribution.microphoneSpeech(
                     in: microphone,
+                    system: system,
                     sampleRate: Self.transcriptionSampleRate
                 )
             )
