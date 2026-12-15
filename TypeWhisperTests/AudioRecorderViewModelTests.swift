@@ -862,6 +862,48 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(startedParts, 3)
     }
 
+    // A meeting in parts switched the engine to the Recorder's model and back for every part, so
+    // Cohere Transcribe (Local) and Parakeet loaded both models again for each part.
+    func testRecorderKeepsItsModelForAllPartsOfARecording() async throws {
+        try preserveStandardDefaults()
+        let plugin = AudioRecorderMockTranscriptionPlugin(
+            providerId: "local-engine",
+            displayName: "Local Engine",
+            models: [
+                PluginModelInfo(id: "dictation-model", displayName: "Dictation Model"),
+                PluginModelInfo(id: "meeting-model", displayName: "Meeting Model"),
+            ],
+            selectedModelId: "dictation-model",
+            behavior: .success("Part.")
+        )
+        setupLocalPluginManager(plugin)
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("local-engine")
+        let sampleRate = AudioRecorderService.transcriptionSampleRate
+        // Five minutes with a quiet second after 100 and 200 seconds: three parts.
+        var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
+        for quietStart in [100.0, 200.0] {
+            let start = Int(quietStart * sampleRate)
+            samples.replaceSubrange(start..<(start + Int(sampleRate)), with: repeatElement(0, count: Int(sampleRate)))
+        }
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            samples: samples
+        )
+        viewModel.selectedModel = "meeting-model"
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+
+        XCTAssertEqual(session.text, "Part. Part. Part.")
+        XCTAssertEqual(plugin.requests.count, 3)
+        // One switch to the meeting's model and one back, not a pair for every part.
+        XCTAssertEqual(plugin.selectedModelOverrides, ["meeting-model", "dictation-model"])
+        XCTAssertEqual(plugin.selectedModelId, "dictation-model")
+    }
+
     func testRecorderDoesNotTranscribeARecordingWithoutSpeech() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Продолжение следует..."))

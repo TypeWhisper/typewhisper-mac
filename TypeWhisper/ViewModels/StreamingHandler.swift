@@ -134,6 +134,7 @@ final class StreamingHandler: @unchecked Sendable {
         normalizeNumbers: Bool? = nil,
         allowLiveTranscription: Bool,
         previewHidden: Bool = false,
+        holdsModelOverride: Bool = false,
         turnEndHandler: (@Sendable () -> Void)? = nil,
         stateCheck: @escaping @MainActor @Sendable () -> Bool
     ) {
@@ -224,16 +225,27 @@ final class StreamingHandler: @unchecked Sendable {
                 }
 
                 logger.info("Live transcript preview using fallback batch providerId=\(providerId, privacy: .public)")
-                await self.runFallbackLoop(
-                    streamPrompt: streamPrompt,
-                    dictionaryTermHints: dictionaryTermHints,
-                    engineOverrideId: engineOverrideId,
-                    languageSelection: languageSelection,
-                    task: task,
-                    cloudModelOverride: cloudModelOverride,
-                    normalizeNumbers: normalizeNumbers,
-                    stateCheck: stateCheck
-                )
+                // A preview every few seconds would switch the engine to the override's model
+                // and back each time.
+                let hold = holdsModelOverride
+                    ? self.modelManager.beginEngineModelHold(
+                        engineOverrideId: engineOverrideId,
+                        cloudModelOverride: cloudModelOverride
+                    )
+                    : nil
+                await EngineModelHold.$current.withValue(hold) {
+                    await self.runFallbackLoop(
+                        streamPrompt: streamPrompt,
+                        dictionaryTermHints: dictionaryTermHints,
+                        engineOverrideId: engineOverrideId,
+                        languageSelection: languageSelection,
+                        task: task,
+                        cloudModelOverride: cloudModelOverride,
+                        normalizeNumbers: normalizeNumbers,
+                        stateCheck: stateCheck
+                    )
+                }
+                self.modelManager.switchBackEngineModel(of: hold)
             }
         }
     }

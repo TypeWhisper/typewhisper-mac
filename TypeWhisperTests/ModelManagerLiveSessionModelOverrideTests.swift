@@ -1156,6 +1156,162 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertFalse(lock.hasSwitch("engine"))
     }
 
+    /// The Recorder's parts of one recording switched the engine to the Recorder's model and back
+    /// for each part, and Cohere Transcribe (Local) and Parakeet loaded both models every time.
+    func testTranscriptionsInAHoldSwitchTheModelOnceAndBackAtTheEnd() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let hold = try XCTUnwrap(modelManager.beginEngineModelHold(
+            engineOverrideId: nil,
+            cloudModelOverride: "recorder-model"
+        ))
+
+        for part in 1...3 {
+            let transcription = Task {
+                try await EngineModelHold.$current.withValue(hold) {
+                    try await modelManager.transcribe(
+                        audioSamples: [Float](repeating: 0.1, count: 16_000),
+                        languageSelection: .auto,
+                        task: .transcribe,
+                        cloudModelOverride: "recorder-model"
+                    )
+                }
+            }
+            try await waitUntil("part \(part) runs") { plugin.startedModels.count == part }
+            plugin.finishNext()
+            _ = try await transcription.value
+            XCTAssertEqual(plugin.selectedModelId, "recorder-model", "The engine stays on the Recorder's model")
+        }
+        modelManager.switchBackEngineModel(of: hold)
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "recorder-model", "recorder-model"])
+        XCTAssertEqual(plugin.selections, ["recorder-model", "user-model"])
+        XCTAssertEqual(plugin.selectedModelId, "user-model")
+    }
+
+    /// A dictation that records on the engine during a hold goes first: the engine switches back
+    /// before the hold's next transcription, which waits until the dictation is done.
+    func testHoldSwitchesBackForADictationAndGoesOnAfterIt() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        addTeardownBlock { @MainActor in modelManager.endDictationModelPrewarm() }
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let hold = try XCTUnwrap(modelManager.beginEngineModelHold(
+            engineOverrideId: nil,
+            cloudModelOverride: "recorder-model"
+        ))
+        let samples = [Float](repeating: 0.1, count: 16_000)
+        func part() -> Task<TranscriptionResult, any Error> {
+            Task {
+                try await EngineModelHold.$current.withValue(hold) {
+                    try await modelManager.transcribe(
+                        audioSamples: samples,
+                        languageSelection: .auto,
+                        task: .transcribe,
+                        cloudModelOverride: "recorder-model"
+                    )
+                }
+            }
+        }
+
+        let first = part()
+        try await waitUntil("the first part runs") { plugin.startedModels.count == 1 }
+        modelManager.beginDictationModelPrewarm()
+        plugin.finishNext()
+        _ = try await first.value
+        let second = part()
+        defer { second.cancel() }
+        try await waitUntil("the engine switched back") { plugin.selectedModelId == "user-model" }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(plugin.startedModels.count, 1, "The second part waits for the dictation")
+
+        let dictation = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        try await waitUntil("the dictation runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await dictation.value
+        modelManager.endDictationModelPrewarm()
+        try await waitUntil("the second part runs") { plugin.startedModels.count == 3 }
+        plugin.finishNext()
+        _ = try await second.value
+        modelManager.switchBackEngineModel(of: hold)
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model", "recorder-model"])
+        XCTAssertEqual(plugin.selections, ["recorder-model", "user-model", "recorder-model", "user-model"])
+        XCTAssertEqual(plugin.selectedModelId, "user-model")
+    }
+
+    /// Any other transcription that waits for the engine during a hold goes before the hold's next one.
+    func testHoldLetsAWaitingTranscriptionGoFirst() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let hold = try XCTUnwrap(modelManager.beginEngineModelHold(
+            engineOverrideId: nil,
+            cloudModelOverride: "recorder-model"
+        ))
+        let samples = [Float](repeating: 0.1, count: 16_000)
+        func part() -> Task<TranscriptionResult, any Error> {
+            Task {
+                try await EngineModelHold.$current.withValue(hold) {
+                    try await modelManager.transcribe(
+                        audioSamples: samples,
+                        languageSelection: .auto,
+                        task: .transcribe,
+                        cloudModelOverride: "recorder-model"
+                    )
+                }
+            }
+        }
+
+        let first = part()
+        try await waitUntil("the first part runs") { plugin.startedModels.count == 1 }
+        let other = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        defer { other.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+        plugin.finishNext()
+        _ = try await first.value
+        XCTAssertEqual(plugin.startedModels, ["recorder-model"], "The engine is still held between two parts")
+
+        let second = part()
+        defer { second.cancel() }
+        try await waitUntil("the waiting transcription runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await other.value
+        try await waitUntil("the second part runs") { plugin.startedModels.count == 3 }
+        plugin.finishNext()
+        _ = try await second.value
+        modelManager.switchBackEngineModel(of: hold)
+
+        XCTAssertEqual(plugin.startedModels, ["recorder-model", "user-model", "recorder-model"])
+        XCTAssertEqual(plugin.selectedModelId, "user-model")
+    }
+
     private func installLocalPlugin(
         _ plugin: ModelSwitchingLocalEnginePlugin,
         appSupportDirectory: URL
@@ -2018,6 +2174,7 @@ private final class ModelSwitchingLocalEnginePlugin: NSObject, TranscriptionEngi
         var loaded: String? = "user-model"
         var started: [String] = []
         var restoreRequests: [String] = []
+        var selections: [String] = []
         var running: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
     }
 
@@ -2056,12 +2213,15 @@ private final class ModelSwitchingLocalEnginePlugin: NSObject, TranscriptionEngi
     var supportedLanguages: [String] { ["en"] }
     var startedModels: [String] { state.withLock { $0.started } }
     var restoreRequests: [String] { state.withLock { $0.restoreRequests } }
+    /// Every model selected, in order; each one other than the loaded model is a load.
+    var selections: [String] { state.withLock { $0.selections } }
 
     func activate(host: HostServices) {}
     func deactivate() {}
 
     func selectModel(_ modelId: String) {
         let loads = state.withLock { state -> Bool in
+            state.selections.append(modelId)
             state.selected = modelId
             guard state.loaded != modelId else { return false }
             if !keepsModelWhileLoading { state.loaded = nil }
