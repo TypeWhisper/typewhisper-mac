@@ -1331,11 +1331,10 @@ final class TextInsertionService {
         return false
     }
 
-    /// Fewer non-space characters than this could come from other terminal output.
-    nonisolated static let terminalPasteMinimumMatchLength = 3
     /// Length of the start and end of the pasted text that are looked for. A terminal or a
     /// program inside it may wrap long text with borders or indentation, which only breaks a
-    /// match that spans the wrap.
+    /// match that spans the wrap. Shorter text keeps the fixed delay: with whitespace ignored,
+    /// it can turn up in unrelated output, such as "git" in "digital".
     nonisolated static let terminalPasteMatchLength = 12
     /// How far before the first difference between the texts before and after the paste the
     /// comparison starts, in UTF-8 bytes. Covers a match that begins in the shared text and
@@ -1347,7 +1346,7 @@ final class TextInsertionService {
     /// tabs into spaces.
     nonisolated static func terminalTextShowsPaste(of text: String, before: String, after: String) -> Bool {
         let pasted = text.filter { !$0.isWhitespace }
-        guard pasted.count >= terminalPasteMinimumMatchLength else { return false }
+        guard pasted.count >= terminalPasteMatchLength else { return false }
         let fragments = Set([
             String(pasted.prefix(terminalPasteMatchLength)),
             String(pasted.suffix(terminalPasteMatchLength))

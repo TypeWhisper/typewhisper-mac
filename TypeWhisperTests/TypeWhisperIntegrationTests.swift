@@ -8484,7 +8484,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     @MainActor
     func testTerminalRestoresClipboardOnceItShowsThePastedText() async throws {
         // Rich text output pastes the plain text without its Markdown.
-        for (text, outputFormat) in [("Hello there", nil), ("**Hello there**", "rtf")] as [(String, String?)] {
+        for (text, outputFormat) in [("Hello there, friend", nil), ("**Hello there, friend**", "rtf")] as [(String, String?)] {
             let service = TextInsertionService()
             let pasteboard = NSPasteboard.withUniqueName()
             let element = AXUIElementCreateSystemWide()
@@ -8507,7 +8507,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
                 if readsAfterPaste < 4 {
                     return (value: "(main) $ ", selectedText: nil, selectedRange: NSRange(location: 9, length: 0))
                 }
-                return (value: "(main) $ Hello there", selectedText: nil, selectedRange: NSRange(location: 20, length: 0))
+                return (value: "(main) $ Hello there, friend", selectedText: nil, selectedRange: NSRange(location: 28, length: 0))
             }
 
             pasteboard.clearContents()
@@ -8556,6 +8556,10 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             of: text, before: "$ ", after: "(main) $ "
         ))
         XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(of: "ok", before: "$ ", after: "$ ok"))
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(of: "git", before: "$ ", after: "digital\n$ "))
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
+            of: "git status", before: "$ ", after: "$ git status"
+        ))
     }
 
     @MainActor
