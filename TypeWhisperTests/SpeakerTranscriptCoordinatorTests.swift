@@ -1271,6 +1271,22 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertEqual(combined.last, PluginSpeakerTurn(speakerLabel: "remote", start: 3.3, end: 9))
     }
 
+    /// A "yes" under another speaker's short turn covers most of it. That
+    /// speaker still isn't the user, and the reply is left out.
+    func testAReplyUnderAShortTurnLeavesItsSpeakerWithTheOthers() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 0, end: 2),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(turns, ownSpeech: [0...2, 3.1...3.9], othersSpeech: [3...4])
+
+        XCTAssertEqual(combined, [
+            PluginSpeakerTurn(speakerLabel: SpeakerChannelAttribution.ownSpeakerLabel, start: 0, end: 2),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ])
+    }
+
     func testTalkingOverTheOthersForLongerStaysOwnSpeech() {
         let turns = [
             PluginSpeakerTurn(speakerLabel: "user", start: 1, end: 3),

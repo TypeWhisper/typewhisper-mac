@@ -124,7 +124,9 @@ final class SpeakerWorkspaceModel: ObservableObject {
     }
 
     /// The speaker whose turns are mostly where the microphone carried the
-    /// user's speech; nil without a microphone channel.
+    /// user's speech; nil without a microphone channel. Of several such
+    /// speakers, the one with the most of it: own speech also holds the
+    /// user's short replies, which can add up under another speaker's turns.
     static func microphoneSpeaker(
         of turns: [SpeakerTranscriptTurn],
         ownSpeech: [ClosedRange<TimeInterval>]
@@ -139,10 +141,9 @@ final class SpeakerWorkspaceModel: ObservableObject {
                 if overlap > 0 { onMicrophone[turn.speakerID, default: 0] += overlap }
             }
         }
-        guard let best = onMicrophone.max(by: { $0.value < $1.value }),
-              let total = spoken[best.key], total > 0,
-              best.value >= total / 2 else { return nil }
-        return best.key
+        return onMicrophone
+            .filter { speaker in spoken[speaker.key].map { $0 > 0 && speaker.value >= $0 / 2 } ?? false }
+            .max(by: { $0.value < $1.value })?.key
     }
 
     /// Reads the record again after it changed.

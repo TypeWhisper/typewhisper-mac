@@ -120,7 +120,7 @@ enum SpeakerChannelAttribution {
         turns: [PluginSpeakerTurn]
     ) -> [ClosedRange<TimeInterval>] {
         guard !own.isEmpty, !others.isEmpty else { return own }
-        let ownLabels = labelsMostlyOnMicrophone(turns, ownSpeech: own)
+        let ownLabels = userLabels(turns, ownSpeech: own, othersSpeech: others)
         let otherTurns = merged(turns.filter { !ownLabels.contains($0.speakerLabel) && $0.end > $0.start }
             .map { $0.start...$0.end })
         let othersLength = others.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
@@ -131,6 +131,28 @@ enum SpeakerChannelAttribution {
         return cuttingShortOverlaps(from: own, with: otherTurns) { overlap in
             covered(overlap, by: others) >= minimumSystemShare * (overlap.upperBound - overlap.lowerBound)
         }
+    }
+
+    /// The diarizer speakers `withoutBackchannels` takes as the user.
+    ///
+    /// A reply under another speaker's short turn can cover most of it, and
+    /// that speaker would then count as the user, with the reply kept. So a
+    /// speaker counts by own speech beyond its short overlaps with the
+    /// others' speech. The speaker with the most own speech counts by all of
+    /// it: with music on the system audio, the user's short sentences
+    /// overlap the others' speech as well.
+    private static func userLabels(
+        _ turns: [PluginSpeakerTurn],
+        ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>]
+    ) -> Set<String> {
+        let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
+        let beyondShortOverlaps = cuttingShortOverlaps(from: ownSpeech, with: othersSpeech) { _ in true }
+        var labels = labelsMostlyOnMicrophone(turns, ownSpeech: beyondShortOverlaps)
+        if let most = onMicrophone.max(by: { $0.value < $1.value }), most.value >= spoken[most.key, default: 0] / 2 {
+            labels.insert(most.key)
+        }
+        return labels
     }
 
     /// `own` without its overlaps with `ranges` that are shorter than
@@ -361,6 +383,15 @@ enum SpeakerChannelAttribution {
         _ turns: [PluginSpeakerTurn],
         ownSpeech: [ClosedRange<TimeInterval>]
     ) -> Set<String> {
+        let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
+        return Set(onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }.keys)
+    }
+
+    /// How long each diarizer speaker talks, and how much of it lies inside own speech.
+    private static func microphoneTimes(
+        _ turns: [PluginSpeakerTurn],
+        ownSpeech: [ClosedRange<TimeInterval>]
+    ) -> (spoken: [String: TimeInterval], onMicrophone: [String: TimeInterval]) {
         var spoken: [String: TimeInterval] = [:]
         var onMicrophone: [String: TimeInterval] = [:]
         for turn in turns {
@@ -369,7 +400,7 @@ enum SpeakerChannelAttribution {
                 onMicrophone[turn.speakerLabel, default: 0] += min(turn.end, range.upperBound) - max(turn.start, range.lowerBound)
             }
         }
-        return Set(onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }.keys)
+        return (spoken, onMicrophone)
     }
 
     /// What is left of a diarizer turn around own speech only counts from this length.

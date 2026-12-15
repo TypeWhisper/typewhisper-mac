@@ -602,6 +602,17 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         XCTAssertNil(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: []))
         XCTAssertNil(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...1]), "a short overlap is no own speech")
     }
+
+    /// Own speech holds the user's short replies too. Under another speaker's
+    /// long turns they add up to more than the user's own turn.
+    func testShortRepliesUnderAnotherSpeakerKeepTheMicrophoneSpeaker() {
+        let turns = [
+            SpeakerTranscriptTurn(index: 0, speakerID: "S1", start: 0, end: 1, text: "", segmentRange: 0..<1),
+            SpeakerTranscriptTurn(index: 1, speakerID: "S2", start: 2, end: 12, text: "", segmentRange: 1..<2),
+        ]
+
+        XCTAssertEqual(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...1, 3...3.7, 6...6.7]), "S1")
+    }
 }
 
 final class SpeakerTimedWordsTests: XCTestCase {
