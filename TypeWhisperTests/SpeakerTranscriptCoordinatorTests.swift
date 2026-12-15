@@ -1243,6 +1243,27 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertEqual(ranges.last?.upperBound ?? -1, 10.1, accuracy: 0.06)
     }
 
+    /// An app that plays into a virtual microphone is recorded by the system
+    /// capture a little before the microphone has it. The user's voice on the
+    /// system audio then isn't the others talking over the user.
+    func testTheUsersVoiceOnTheSystemAudioBeforeTheMicrophoneIsNotTheOthers() {
+        let remote = words(from: 1, count: 6, variant: 1) + words(from: 7, count: 6, variant: 2)
+            + words(from: 13, count: 6, variant: 3)
+        let user = words(from: 4.2, count: 5, variant: 4) + words(from: 10.2, count: 5, variant: 5)
+        let microphone = track(duration: 18, words: user, level: 0.2)
+        let others = track(duration: 18, words: remote, level: 0.2)
+        let userOnSystem = track(duration: 18, words: user, level: 0.2, delay: -0.11, noise: 0)
+        let system = zip(others, userOnSystem).map { $0 + $1 }
+
+        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+
+        XCTAssertEqual(ranges.count, 2)
+        XCTAssertEqual(ranges.first?.lowerBound ?? -1, 4.1, accuracy: 0.06)
+        XCTAssertEqual(ranges.first?.upperBound ?? -1, 6.6, accuracy: 0.06)
+        XCTAssertEqual(ranges.last?.lowerBound ?? -1, 10.1, accuracy: 0.06)
+        XCTAssertEqual(ranges.last?.upperBound ?? -1, 12.5, accuracy: 0.06)
+    }
+
     func testSilentMicrophoneAndShortBlipsGiveNoOwnSpeech() {
         let system = track(duration: 5, speech: [1...4], level: 0.3)
 

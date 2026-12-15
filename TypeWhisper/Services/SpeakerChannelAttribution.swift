@@ -61,9 +61,20 @@ enum SpeakerChannelAttribution {
         // The same rules with the tracks swapped tell where the others talk.
         // The user's voice coming back on the system audio, as the far end's
         // echo, stays out of it like the loudspeakers' echo on the microphone.
-        let others = speechRanges(on: system, besides: microphone, sampleRate: sampleRate)
+        let others = speechRanges(
+            on: system,
+            besides: microphone,
+            sampleRate: sampleRate,
+            earliestEcho: -maximumEchoLead
+        )
         return withoutBackchannels(own, others: others)
     }
+
+    /// How much earlier than the microphone the system audio may carry the
+    /// user's voice. An app that plays sound into a virtual microphone is
+    /// recorded by the system capture on the way there, a little before the
+    /// microphone has it.
+    static let maximumEchoLead: TimeInterval = 0.3
 
     /// Own speech that overlaps the others' speech for less than this is a
     /// listener's "yes" or "mm-hmm" under someone else's sentence.
@@ -107,7 +118,8 @@ enum SpeakerChannelAttribution {
     private static func speechRanges(
         on microphone: [Float],
         besides system: [Float],
-        sampleRate: Double
+        sampleRate: Double,
+        earliestEcho: TimeInterval = 0
     ) -> [ClosedRange<TimeInterval>] {
         let frameLength = max(1, Int(frameDuration * sampleRate))
         let microphoneLevels = levels(of: microphone, frameLength: frameLength)
@@ -117,7 +129,7 @@ enum SpeakerChannelAttribution {
         let microphoneReference = percentile(microphoneLevels, 0.95)
         let threshold = activityThreshold(microphoneLevels)
         guard microphoneReference > threshold else { return [] }
-        let echo = expectedEcho(microphone: microphoneLevels, system: systemLevels)
+        let echo = expectedEcho(microphone: microphoneLevels, system: systemLevels, earliest: earliestEcho)
         let systemReference = max(percentile(systemLevels, 0.95), minimumLevel)
         func standsOutFromSystemAudio(_ index: Int, _ level: Float) -> Bool {
             let systemLevel = index < systemLevels.count ? systemLevels[index] : 0
@@ -280,8 +292,16 @@ enum SpeakerChannelAttribution {
     /// That ratio is read over the loudest quarter of the system audio, from
     /// its lower quarter: the echo is there whenever the system audio is
     /// loud, the user's voice only now and then.
-    private static func expectedEcho(microphone: [Float], system: [Float]) -> [Float]? {
-        guard case let .measured(source, gain, _, _) = echo(microphone: microphone, system: system) else { return nil }
+    private static func expectedEcho(
+        microphone: [Float],
+        system: [Float],
+        earliest: TimeInterval = 0
+    ) -> [Float]? {
+        guard case let .measured(source, gain, _, _) = echo(
+            microphone: microphone,
+            system: system,
+            earliest: earliest
+        ) else { return nil }
         return source.map { $0 * gain }
     }
 
@@ -298,9 +318,13 @@ enum SpeakerChannelAttribution {
         case unmeasurable
     }
 
-    private static func echo(microphone: [Float], system: [Float]) -> EchoMeasurement {
+    private static func echo(
+        microphone: [Float],
+        system: [Float],
+        earliest: TimeInterval = 0
+    ) -> EchoMeasurement {
         let delay: Int
-        switch echoDelay(microphone: microphone, system: system) {
+        switch echoDelay(microphone: microphone, system: system, earliest: earliest) {
         case .found(let found): delay = found
         case .absent: return .absent
         case .unmeasurable: return .unmeasurable
@@ -343,12 +367,18 @@ enum SpeakerChannelAttribution {
     }
 
     /// Frames by which the microphone trails the system audio: the shift
-    /// with the strongest correlation between the two tracks' loudness.
+    /// with the strongest correlation between the two tracks' loudness,
+    /// from `earliest` seconds (negative when the microphone may lead) to
+    /// `maximumEchoDelay`.
     ///
     /// Only frames with system audio count. Over a whole conversation the
     /// tracks take turns, which correlates them negatively at every shift
     /// and would let the search settle on any delay.
-    private static func echoDelay(microphone: [Float], system: [Float]) -> EchoDelay {
+    private static func echoDelay(
+        microphone: [Float],
+        system: [Float],
+        earliest: TimeInterval = 0
+    ) -> EchoDelay {
         let floor = Double(minimumLevel)
         let x = microphone.map { log(max(Double($0), floor)) }
         let y = system.map { log(max(Double($0), floor)) }
@@ -356,11 +386,13 @@ enum SpeakerChannelAttribution {
 
         var best: (delay: Int, correlation: Double)?
         var systemVaries = false
+        let minimumDelay = Int((earliest / frameDuration).rounded())
         let maximumDelay = Int((maximumEchoDelay / frameDuration).rounded())
-        for delay in 0...maximumDelay {
+        for delay in minimumDelay...maximumDelay {
             var n = 0.0, sumX = 0.0, sumY = 0.0, sumXX = 0.0, sumYY = 0.0, sumXY = 0.0
             for systemIndex in active {
                 let microphoneIndex = systemIndex + delay
+                guard microphoneIndex >= 0 else { continue }
                 guard microphoneIndex < x.count else { break }
                 let (a, b) = (x[microphoneIndex], y[systemIndex])
                 n += 1
