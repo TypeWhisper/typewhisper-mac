@@ -48,10 +48,66 @@ enum SpeakerChannelAttribution {
     /// audio, relative to each track's own loudness. That rule alone applies
     /// without a measurable echo, and it keeps an echo measured at the wrong
     /// delay from adding own speech.
+    ///
+    /// A short stretch while the others talk too is left out, see
+    /// `withoutBackchannels`.
     static func ownSpeechRanges(
         microphone: [Float],
         system: [Float],
         sampleRate: Double = 16_000
+    ) -> [ClosedRange<TimeInterval>] {
+        let own = speechRanges(on: microphone, besides: system, sampleRate: sampleRate)
+        guard !own.isEmpty else { return [] }
+        // The same rules with the tracks swapped tell where the others talk.
+        // The user's voice coming back on the system audio, as the far end's
+        // echo, stays out of it like the loudspeakers' echo on the microphone.
+        let others = speechRanges(on: system, besides: microphone, sampleRate: sampleRate)
+        return withoutBackchannels(own, others: others)
+    }
+
+    /// Own speech that overlaps the others' speech for less than this is a
+    /// listener's "yes" or "mm-hmm" under someone else's sentence.
+    static let maximumBackchannel: TimeInterval = 1.5
+
+    /// `own` without the short stretches where the others talk as well.
+    ///
+    /// Listeners say "yes" or "right" while someone else talks. The engine
+    /// usually writes the sentence that goes on and leaves the short reply
+    /// out, so the stretch holds the other person's words. As own speech it
+    /// would give them to the user: the next speaker's first words stayed
+    /// with the user, and pieces of their sentences showed up under the
+    /// user's name. Overlaps from `maximumBackchannel` on, where both really
+    /// talk, stay own speech.
+    static func withoutBackchannels(
+        _ own: [ClosedRange<TimeInterval>],
+        others: [ClosedRange<TimeInterval>]
+    ) -> [ClosedRange<TimeInterval>] {
+        let others = others.sorted { $0.lowerBound < $1.lowerBound }
+        var result: [ClosedRange<TimeInterval>] = []
+        for range in own {
+            var start = range.lowerBound
+            for other in others where other.upperBound > range.lowerBound && other.lowerBound < range.upperBound {
+                let overlapStart = max(range.lowerBound, other.lowerBound)
+                let overlapEnd = min(range.upperBound, other.upperBound)
+                guard overlapEnd - overlapStart < maximumBackchannel else { continue }
+                if overlapStart - start >= minimumDuration {
+                    result.append(start...overlapStart)
+                }
+                start = max(start, overlapEnd)
+            }
+            if range.upperBound - start >= minimumDuration {
+                result.append(start...range.upperBound)
+            }
+        }
+        return result
+    }
+
+    /// Stretches where `microphone` carries speech of its own, besides what
+    /// `system` leaves on it. With the tracks swapped, where the others talk.
+    private static func speechRanges(
+        on microphone: [Float],
+        besides system: [Float],
+        sampleRate: Double
     ) -> [ClosedRange<TimeInterval>] {
         let frameLength = max(1, Int(frameDuration * sampleRate))
         let microphoneLevels = levels(of: microphone, frameLength: frameLength)

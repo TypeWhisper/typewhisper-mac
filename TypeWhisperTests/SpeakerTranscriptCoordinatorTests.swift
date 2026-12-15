@@ -1218,6 +1218,31 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertEqual(ranges.first?.upperBound ?? -1, 2.6, accuracy: 0.06)
     }
 
+    /// A "yes" the user says while the other person starts or goes on talking
+    /// holds that person's words; as own speech it gave them to the user.
+    func testShortRepliesWhileTheOthersTalkAreNotOwnSpeech() {
+        // The user talks at 1–3 s, says "yes" as the remote starts at 3.3 s, and "mm-hmm" at 6–6.5 s.
+        let microphone = track(duration: 10, speech: [1...3, 3.3...3.7, 6...6.5], level: 0.2)
+        let system = track(duration: 10, speech: [3.3...9], level: 0.3)
+
+        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+
+        XCTAssertEqual(ranges.count, 1)
+        XCTAssertEqual(ranges.first?.lowerBound ?? -1, 0.9, accuracy: 0.06)
+        XCTAssertEqual(ranges.first?.upperBound ?? -1, 3.2, accuracy: 0.06)
+    }
+
+    func testTalkingOverTheOthersForLongerStaysOwnSpeech() {
+        let microphone = track(duration: 12, speech: [1...3, 6...10], level: 0.2)
+        let system = track(duration: 12, speech: [3.5...8.5], level: 0.3)
+
+        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+
+        XCTAssertEqual(ranges.count, 2)
+        XCTAssertEqual(ranges.last?.lowerBound ?? -1, 5.9, accuracy: 0.06)
+        XCTAssertEqual(ranges.last?.upperBound ?? -1, 10.1, accuracy: 0.06)
+    }
+
     func testSilentMicrophoneAndShortBlipsGiveNoOwnSpeech() {
         let system = track(duration: 5, speech: [1...4], level: 0.3)
 
