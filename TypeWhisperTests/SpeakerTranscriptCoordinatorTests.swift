@@ -1442,6 +1442,7 @@ final class SpeakerChannelAttributionTests: XCTestCase {
             (3, 0.41, 0), (3, 0.41, 0), // typing, twice as at a boundary of the classifier's parts
             (5, 0.18, 1), (5.5, 0.52, 1), // a cough
             (8, 0.9, 0), (8.5, 0.95, 0), (9, 0.7, 0), // a sentence
+            (12, 0.6, 0), (12.5, 0.05, 0), (13, 0.6, 0), // two clicks, in windows that only touch
         ].map {
             SpeechActivityWindow(
                 start: $0.0,
@@ -1597,6 +1598,22 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         let system = track(duration: 10, words: words(from: 3.5, count: 8, variant: 1), level: 0.3)
 
         XCTAssertNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+    }
+
+    /// System audio whose level changes from frame to frame comes back on
+    /// the microphone at a twentieth: an echo to take out, although the
+    /// widened level own speech uses would put it at a hundredth.
+    func testTheEchoOfQuicklyChangingSystemAudioIsTakenOut() {
+        let frame = Int(SpeakerChannelAttribution.frameDuration * sampleRate)
+        let system = (0..<(180 * frame)).map { index -> Float in
+            let frameIndex = index / frame
+            guard (40..<140).contains(frameIndex) else { return 0 }
+            let level: Float = frameIndex % 2 == 0 ? 1 : 0.2
+            return index % 2 == 0 ? level : -level
+        }
+        let microphone = system.map { $0 * 0.05 }
+
+        XCTAssertNotNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
     }
 
     func testSilentMicrophoneAndShortBlipsGiveNoOwnSpeech() {

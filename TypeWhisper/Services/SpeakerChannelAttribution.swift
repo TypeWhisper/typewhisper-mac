@@ -128,9 +128,10 @@ enum SpeakerChannelAttribution {
     static let minimumSpeechWindows = 2
 
     /// The stretches of at least `minimumSpeechWindows` overlapping windows
-    /// with the user's speech, see `minimumSpeechConfidence`. A window counts
-    /// once: the classifier's parts of a long recording overlap by one window,
-    /// so the window at a part boundary comes twice.
+    /// with the user's speech, see `minimumSpeechConfidence`. Windows that
+    /// only touch don't overlap. A window counts once: the classifier's parts
+    /// of a long recording overlap by one window, so the window at a part
+    /// boundary comes twice.
     static func speechStretches(of windows: [SpeechActivityWindow]) -> [ClosedRange<TimeInterval>] {
         let sameStart = SoundAnalysisSpeechRegionDetector.windowDuration
             * (1 - SoundAnalysisSpeechRegionDetector.overlapFactor) / 2
@@ -138,7 +139,7 @@ enum SpeakerChannelAttribution {
         for window in windows.sorted(by: { $0.start < $1.start }) where window.end > window.start
             && window.talkingConfidence >= minimumSpeechConfidence
             && window.talkingConfidence >= window.bodySoundConfidence {
-            if let last = stretches.last, window.start <= last.range.upperBound {
+            if let last = stretches.last, window.start < last.range.upperBound {
                 let isNew = window.start - last.lastStart >= sameStart
                 stretches[stretches.count - 1] = (
                     last.range.lowerBound...max(last.range.upperBound, window.end),
@@ -170,10 +171,16 @@ enum SpeakerChannelAttribution {
     /// what the user's side adds: their voice, typing, a cough.
     static func withoutEcho(of system: [Float], on microphone: [Float], sampleRate: Double) -> [Float]? {
         let frameLength = max(1, Int(frameDuration * sampleRate))
-        guard case let .measured(_, gain, _, delay) = echo(
-            microphone: levels(of: microphone, frameLength: frameLength),
-            system: levels(of: system, frameLength: frameLength)
-        ), gain >= minimumSuppressedEchoGain else { return nil }
+        let microphoneLevels = levels(of: microphone, frameLength: frameLength)
+        let systemLevels = levels(of: system, frameLength: frameLength)
+        guard case let .measured(_, _, systemThreshold, delay) = echo(microphone: microphoneLevels, system: systemLevels),
+              let echo = alignedEcho(
+                  microphone: microphoneLevels,
+                  system: systemLevels,
+                  systemThreshold: systemThreshold,
+                  delay: delay
+              ),
+              echo.gain >= minimumSuppressedEchoGain else { return nil }
         return EchoSuppression.removing(
             system,
             delayedBy: delay * frameLength,
@@ -391,22 +398,37 @@ enum SpeakerChannelAttribution {
         case .absent:
             return false
         case let .measured(_, _, systemThreshold, delay):
-            // Against the system level at the echo's delay, not the widened
-            // one own speech uses: that overstates the system audio where its
-            // level changes quickly, so an audible echo would look faint.
-            let pairs = microphoneLevels.indices.compactMap { index -> (microphone: Float, system: Float)? in
-                let systemIndex = index - delay
-                guard systemLevels.indices.contains(systemIndex), systemLevels[systemIndex] > systemThreshold else {
-                    return nil
-                }
-                return (microphoneLevels[index], systemLevels[systemIndex])
-            }
-            guard Double(pairs.count) * frameDuration >= 1 else { return nil }
-            let loudest = pairs.sorted { $0.system > $1.system }.prefix(max(1, pairs.count / 4))
-            let gain = percentile(loudest.map { $0.microphone / $0.system }, 0.25)
-            guard gain >= audibleEchoGain else { return false }
-            return percentile(pairs.map { $0.system * gain }, 0.5) > activityThreshold(microphoneLevels)
+            guard let echo = alignedEcho(
+                microphone: microphoneLevels,
+                system: systemLevels,
+                systemThreshold: systemThreshold,
+                delay: delay
+            ) else { return nil }
+            guard echo.gain >= audibleEchoGain else { return false }
+            return percentile(echo.pairs.map { $0.system * echo.gain }, 0.5) > activityThreshold(microphoneLevels)
         }
+    }
+
+    /// The levels of the frames in which the system audio sounds, each with
+    /// the system level at the echo's delay, and how loud the system audio
+    /// comes back on the microphone. Against that level, not the widened one
+    /// own speech uses: that overstates the system audio where its level
+    /// changes quickly, so an audible echo would look faint. Nil with under
+    /// a second of such frames.
+    private static func alignedEcho(
+        microphone: [Float],
+        system: [Float],
+        systemThreshold: Float,
+        delay: Int
+    ) -> (gain: Float, pairs: [(microphone: Float, system: Float)])? {
+        let pairs = microphone.indices.compactMap { index -> (microphone: Float, system: Float)? in
+            let systemIndex = index - delay
+            guard system.indices.contains(systemIndex), system[systemIndex] > systemThreshold else { return nil }
+            return (microphone[index], system[systemIndex])
+        }
+        guard Double(pairs.count) * frameDuration >= 1 else { return nil }
+        let loudest = pairs.sorted { $0.system > $1.system }.prefix(max(1, pairs.count / 4))
+        return (percentile(loudest.map { $0.microphone / $0.system }, 0.25), pairs)
     }
 
     /// Share of the transcribed speech outside the user's own speech from
