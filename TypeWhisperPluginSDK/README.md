@@ -582,7 +582,9 @@ when deactivating your plugin.
 
 `recorderTranscriptUpdated` carries the same payload when a transcript that
 `recorderTranscriptReady` announced changes afterwards: the user named, merged or
-confirmed its speakers, or speaker detection ran again. It holds the whole current
+confirmed its speakers, speaker detection ran again, or the user linked the recording
+to another calendar event or removed the link, which changes `calendarEvent` and
+`markdownFilePath`. It holds the whole current
 state, and its `completionID` and `completedAt` identify the change, so a plugin that
 keeps a copy, such as a note, can replace it and skip a late, older delivery.
 Automations that act once per transcript can ignore it. TypeWhisper 1.9.0 and later

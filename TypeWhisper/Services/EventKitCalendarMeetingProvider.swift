@@ -140,6 +140,32 @@ actor EventKitCalendarMeetingProvider: CalendarMeetingEventProviding {
         changeBridge.stream
     }
 
+    func eventsForRecording(in interval: DateInterval) throws -> [CalendarMeetingTranscriptMetadata] {
+        try requireFullAccess()
+        guard interval.duration > 0 else { return [] }
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
+        return store.events(matching: predicate).compactMap { event in
+            guard !event.isAllDay,
+                  event.status != .canceled,
+                  let eventIdentifier = event.eventIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !eventIdentifier.isEmpty,
+                  let startDate = event.startDate,
+                  let endDate = event.endDate,
+                  endDate > startDate else {
+                return nil
+            }
+            return CalendarMeetingTranscriptMetadata(
+                eventIdentifier: eventIdentifier,
+                title: event.title ?? "",
+                startDate: startDate,
+                endDate: endDate,
+                location: Self.normalized(event.location),
+                organizer: event.organizer.map(Self.participantMetadata),
+                attendees: (event.attendees ?? []).map(Self.participantMetadata)
+            )
+        }
+    }
+
     private func requireFullAccess() throws {
         guard authorizationStatus() == .fullAccess else {
             throw CalendarMeetingEventProviderError.fullAccessRequired

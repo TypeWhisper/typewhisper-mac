@@ -2855,12 +2855,17 @@ final class AudioRecorderViewModel: ObservableObject {
             }
             defer { resumeDeferredSpeakerFileRefreshes() }
             // A newer transcript saved meanwhile has files of its own.
-            if savedCompletion(forAudio: URL(fileURLWithPath: withSpeakers.audioFilePath))?.completionID
-                == withSpeakers.completionID,
-               writeSpeakerTranscriptFiles(withSpeakers) {
+            guard let saved = savedCompletion(forAudio: URL(fileURLWithPath: withSpeakers.audioFilePath)),
+                  saved.completionID == withSpeakers.completionID else {
+                EventBus.shared.emit(.recorderTranscriptReady(withSpeakers))
+                return
+            }
+            // The meeting may have been changed meanwhile; the receipt has the current one.
+            let announced = withSpeakers.withMeeting(of: saved)
+            if writeSpeakerTranscriptFiles(announced) {
                 loadRecordings()
             }
-            EventBus.shared.emit(.recorderTranscriptReady(withSpeakers))
+            EventBus.shared.emit(.recorderTranscriptReady(announced))
         }
     }
 
@@ -2869,30 +2874,111 @@ final class AudioRecorderViewModel: ObservableObject {
     /// Recordings whose completion waits for speaker detection, with how many wait;
     /// `announce` writes their speakers into the files before the completion goes out.
     private var recordingsAwaitingSpeakers: [UUID: Int] = [:]
-    /// Recordings whose files get their speakers again, with the file name of each.
-    private var speakerFileRefreshes: [(recordingID: UUID, title: String?)] = []
+    /// Recordings whose files get their speakers again, with the file name of each and
+    /// whether the change is announced also when no file changed.
+    private var speakerFileRefreshes: [(recordingID: UUID, title: String?, announces: Bool)] = []
     private var speakerFileRefreshTask: Task<Void, Never>?
     /// Refreshes that came while their recording was being transcribed or waited
     /// for its speakers. They run once that is over, also after a transcription
     /// that failed and wrote no files.
-    private var deferredSpeakerFileRefreshes: [(recordingID: UUID, title: String?)] = []
+    private var deferredSpeakerFileRefreshes: [(recordingID: UUID, title: String?, announces: Bool)] = []
 
     /// Writes the transcript files beside a recording again with the speakers History
     /// holds for it, after they were detected again, named, merged or confirmed, and
     /// sends `recorderTranscriptUpdated` when a file changed. `title` is the
     /// recording's file name without its extension, which finds it sooner.
     func refreshSpeakerTranscriptFiles(ofRecordingID recordingID: UUID, title: String?) {
-        if !speakerFileRefreshes.contains(where: { $0.recordingID == recordingID }) {
-            speakerFileRefreshes.append((recordingID, title))
+        queueSpeakerFileRefresh(ofRecordingID: recordingID, title: title, announces: false)
+    }
+
+    /// `announces` sends `recorderTranscriptUpdated` also when no file changed, for a
+    /// change the files do not show, such as a meeting that is set in the receipt.
+    private func queueSpeakerFileRefresh(ofRecordingID recordingID: UUID, title: String?, announces: Bool) {
+        if let index = speakerFileRefreshes.firstIndex(where: { $0.recordingID == recordingID }) {
+            speakerFileRefreshes[index].announces = speakerFileRefreshes[index].announces || announces
+        } else {
+            speakerFileRefreshes.append((recordingID, title, announces))
         }
         guard speakerFileRefreshTask == nil else { return }
         speakerFileRefreshTask = Task { [weak self] in
             while let self, !self.speakerFileRefreshes.isEmpty {
                 let next = self.speakerFileRefreshes.removeFirst()
-                await self.refreshSpeakerFiles(ofRecordingID: next.recordingID, title: next.title)
+                await self.refreshSpeakerFiles(ofRecordingID: next.recordingID, title: next.title, announces: next.announces)
             }
             self?.speakerFileRefreshTask = nil
         }
+    }
+
+    // MARK: - Meeting of a recording
+
+    /// Whether the recording's meeting can change now: not while it is recorded or
+    /// its transcript is being made, which writes the meeting's files itself.
+    func canChangeMeeting(of item: RecordingItem) -> Bool {
+        let path = item.url.resolvingSymlinksInPath().path
+        let isRecorded = state != .idle && currentOutputURL?.resolvingSymlinksInPath().path == path
+        return !isRecorded && !isTranscribing(audioURL: item.url)
+    }
+
+    /// Links the recording to a calendar event, or removes the link with nil, as if
+    /// it had been recorded for that event: `<recording>.transcript.json` and
+    /// `<recording>.transcript.md` hold the event, and the receipt names it in
+    /// `calendar_event`. A transcribed recording sends `recorderTranscriptUpdated`, with
+    /// its speakers written into the new Markdown first. The audio file keeps its name.
+    @discardableResult
+    func setMeeting(_ meeting: CalendarMeetingTranscriptMetadata?, for item: RecordingItem) -> Bool {
+        guard canChangeMeeting(of: item) else { return false }
+        let audioURL = item.url.resolvingSymlinksInPath()
+        let saved = savedCompletion(forAudio: audioURL)
+        defer { recorderTranscriptGeneration &+= 1 }
+        do {
+            var writes: [RecordingFileWrite] = []
+            if let meeting {
+                writes += try transcriptDocumentWrites(
+                    text: saved?.text ?? loadTranscriptDocument(for: audioURL)?.text,
+                    calendarEvent: meeting,
+                    for: audioURL
+                )
+            }
+            if let saved {
+                let receipt = RecorderTranscriptReadyPayload(
+                    recordingID: saved.recordingID,
+                    completionID: saved.completionID,
+                    completedAt: saved.completedAt,
+                    text: saved.text,
+                    audioFilePath: saved.audioFilePath,
+                    transcriptFilePath: saved.transcriptFilePath,
+                    markdownFilePath: meeting == nil ? nil : transcriptMarkdownURL(for: audioURL).path,
+                    recordedAt: saved.recordedAt,
+                    durationSeconds: saved.durationSeconds,
+                    calendarEvent: meeting?.recorderCalendarEvent,
+                    speakerState: saved.speakerState,
+                    speakers: saved.speakers,
+                    speakerSegments: saved.speakerSegments
+                )
+                writes.append(RecordingFileWrite(url: transcriptReadyURL(for: audioURL), data: try JSONEncoder().encode(receipt)))
+            }
+            if !writes.isEmpty { try writeRecordingFilesTransactionally(writes) }
+            if meeting == nil {
+                for url in [transcriptDocumentURL(for: audioURL), transcriptMarkdownURL(for: audioURL)]
+                where FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.removeItem(at: url)
+                }
+            }
+        } catch {
+            logger.error("Failed to change the meeting of a recording: \(error.localizedDescription, privacy: .public)")
+            errorMessage = error.localizedDescription
+            loadRecordings()
+            return false
+        }
+        loadRecordings()
+        if let saved {
+            queueSpeakerFileRefresh(
+                ofRecordingID: saved.recordingID,
+                title: audioURL.deletingPathExtension().lastPathComponent,
+                announces: true
+            )
+        }
+        return true
     }
 
     #if DEBUG
@@ -2902,16 +2988,18 @@ final class AudioRecorderViewModel: ObservableObject {
     }
     #endif
 
-    private func refreshSpeakerFiles(ofRecordingID recordingID: UUID, title: String?) async {
-        guard let addingRecorderSpeakers else { return }
-        // A transcript that is being made writes the files and announces itself.
-        // If it fails, the refresh runs afterwards.
+    private func refreshSpeakerFiles(ofRecordingID recordingID: UUID, title: String?, announces: Bool) async {
+        // A transcript that is being made, or a completion that waits for its
+        // speakers, writes the files and announces itself. If it fails, the
+        // refresh runs afterwards.
         func isBusy(_ audioURL: URL?) -> Bool {
             guard recordingsAwaitingSpeakers[recordingID] != nil || audioURL.map({ isTranscribing(audioURL: $0) }) == true else {
                 return false
             }
-            if !deferredSpeakerFileRefreshes.contains(where: { $0.recordingID == recordingID }) {
-                deferredSpeakerFileRefreshes.append((recordingID, title))
+            if let index = deferredSpeakerFileRefreshes.firstIndex(where: { $0.recordingID == recordingID }) {
+                deferredSpeakerFileRefreshes[index].announces = deferredSpeakerFileRefreshes[index].announces || announces
+            } else {
+                deferredSpeakerFileRefreshes.append((recordingID, title, announces))
             }
             return true
         }
@@ -2922,11 +3010,13 @@ final class AudioRecorderViewModel: ObservableObject {
         }.value
         guard let audioURL, !isBusy(audioURL),
               let saved = savedCompletion(forAudio: audioURL), saved.recordingID == recordingID else { return }
-        let payload = await addingRecorderSpeakers(saved, false)
+        let payload = await addingRecorderSpeakers?(saved, false) ?? saved
         guard !isBusy(audioURL),
-              savedCompletion(forAudio: audioURL)?.completionID == saved.completionID,
-              writeSpeakerTranscriptFiles(payload) else { return }
-        loadRecordings()
+              let current = savedCompletion(forAudio: audioURL), current.completionID == saved.completionID,
+              current.calendarEvent == saved.calendarEvent else { return }
+        let changedFiles = writeSpeakerTranscriptFiles(payload)
+        guard changedFiles || announces else { return }
+        if changedFiles { loadRecordings() }
         // Each change is a delivery of its own, so a receiver can keep the newest.
         EventBus.shared.emit(.recorderTranscriptUpdated(RecorderTranscriptReadyPayload(
             recordingID: payload.recordingID,
@@ -2948,7 +3038,7 @@ final class AudioRecorderViewModel: ObservableObject {
         let deferred = deferredSpeakerFileRefreshes
         deferredSpeakerFileRefreshes.removeAll()
         for refresh in deferred {
-            refreshSpeakerTranscriptFiles(ofRecordingID: refresh.recordingID, title: refresh.title)
+            queueSpeakerFileRefresh(ofRecordingID: refresh.recordingID, title: refresh.title, announces: refresh.announces)
         }
     }
 
@@ -3179,6 +3269,28 @@ extension AudioRecorderViewModel {
     }
 }
 #endif
+
+private extension RecorderTranscriptReadyPayload {
+    /// This completion with the meeting `receipt` names, and the Markdown that comes with it.
+    func withMeeting(of receipt: RecorderTranscriptReadyPayload) -> RecorderTranscriptReadyPayload {
+        guard receipt.calendarEvent != calendarEvent || receipt.markdownFilePath != markdownFilePath else { return self }
+        return RecorderTranscriptReadyPayload(
+            recordingID: recordingID,
+            completionID: completionID,
+            completedAt: completedAt,
+            text: text,
+            audioFilePath: audioFilePath,
+            transcriptFilePath: transcriptFilePath,
+            markdownFilePath: receipt.markdownFilePath,
+            recordedAt: recordedAt,
+            durationSeconds: durationSeconds,
+            calendarEvent: receipt.calendarEvent,
+            speakerState: speakerState,
+            speakers: speakers,
+            speakerSegments: speakerSegments
+        )
+    }
+}
 
 private extension CalendarMeetingTranscriptMetadata {
     var recorderCalendarEvent: RecorderCalendarEvent {

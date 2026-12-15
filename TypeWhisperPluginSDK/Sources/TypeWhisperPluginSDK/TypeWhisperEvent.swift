@@ -22,8 +22,9 @@ public enum TypeWhisperEvent: Sendable {
     /// A Recorder transcript and its completion receipt have been saved successfully.
     case recorderTranscriptReady(RecorderTranscriptReadyPayload)
     /// A Recorder transcript announced by `recorderTranscriptReady` changed afterwards,
-    /// for example because the user named, merged or confirmed its speakers or speaker
-    /// detection ran again. The payload carries the whole current state with speakers;
+    /// for example because the user named, merged or confirmed its speakers, speaker
+    /// detection ran again, or the user linked the recording to another calendar event
+    /// or removed the link. The payload carries the whole current state with speakers;
     /// its `completionID` and `completedAt` identify this change. A plugin that keeps a
     /// copy of the transcript replaces it; automations that act once per transcript can
     /// ignore the event. Sent by TypeWhisper 1.9.0 and later.

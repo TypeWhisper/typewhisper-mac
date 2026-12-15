@@ -787,6 +787,90 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(updates.map(\.speakers?.last?.name), ["Ben"])
     }
 
+    /// Issue #1081: a recording gets a calendar event afterwards, or loses it, with the
+    /// files a calendar recording has and an update for plugins. The audio keeps its name.
+    func testChoosingAMeetingWritesItsFilesAndTellsPlugins() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Hello. Hi."))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        viewModel.detectSpeakers = true
+        viewModel.speakerRecordIntake = { _ in UUID() }
+        viewModel.addingRecorderSpeakers = { payload, _ in
+            var payload = payload
+            payload.speakerState = "ready"
+            payload.speakers = [RecorderSpeaker(id: "S1", name: "Anna", isMe: true), RecorderSpeaker(id: "S2", name: "Ben")]
+            payload.speakerSegments = [
+                RecorderSpeakerSegment(start: 0, end: 1, speaker: "S1", text: "Hello."),
+                RecorderSpeakerSegment(start: 61, end: 62, speaker: "S2", text: "Hi."),
+            ]
+            return payload
+        }
+        var completions: [RecorderTranscriptReadyPayload] = []
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        try await waitUntil("the completion is emitted") { completions.count == 1 }
+        let completion = try XCTUnwrap(completions.first)
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let documentURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
+        viewModel.loadRecordingsIfNeeded()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        XCTAssertNil(viewModel.recordings.first?.calendarEvent)
+        XCTAssertNil(completion.calendarEvent)
+
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Weekly sync")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let document = try decoder.decode(RecordingTranscriptDocument.self, from: Data(contentsOf: documentURL))
+        XCTAssertEqual(document.calendarEvent, meeting)
+        XCTAssertEqual(document.text, "Hello. Hi.", "The document keeps the engine's text, as for a calendar recording")
+        let markdown = try String(contentsOf: markdownURL, encoding: .utf8)
+        XCTAssertTrue(markdown.contains(#"title: "Weekly sync""#))
+        XCTAssertTrue(markdown.contains("**Anna** (0:00)\n\nHello.\n\n**Ben** (1:01)\n\nHi."), markdown)
+        let receiptRecordings = try await viewModel.apiRecorderRecordings()
+        let receipt = try XCTUnwrap(receiptRecordings.first)
+        XCTAssertEqual(receipt.calendarEvent?.title, "Weekly sync")
+        XCTAssertEqual(receipt.markdownFilePath, markdownURL.path)
+        XCTAssertEqual(receipt.completionID, completion.completionID, "The transcript itself did not change")
+        XCTAssertEqual(updates.count, 1)
+        XCTAssertEqual(updates.last?.calendarEvent?.title, "Weekly sync")
+        XCTAssertEqual(updates.last?.markdownFilePath, markdownURL.path)
+        XCTAssertEqual(updates.last?.speakers?.map(\.name), ["Anna", "Ben"])
+        XCTAssertNotEqual(updates.last?.completionID, completion.completionID)
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent == meeting }
+        XCTAssertEqual(viewModel.recordings.first?.url.lastPathComponent, audioURL.lastPathComponent)
+
+        XCTAssertTrue(viewModel.setMeeting(nil, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: documentURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: markdownURL.path))
+        let clearedRecordings = try await viewModel.apiRecorderRecordings()
+        let cleared = try XCTUnwrap(clearedRecordings.first)
+        XCTAssertNil(cleared.calendarEvent)
+        XCTAssertNil(cleared.markdownFilePath)
+        XCTAssertEqual(updates.count, 2)
+        XCTAssertNil(updates.last?.calendarEvent)
+        XCTAssertNil(updates.last?.markdownFilePath)
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8),
+            "[0:00] Anna: Hello.\n\n[1:01] Ben: Hi.",
+            "The plain transcript keeps its speakers"
+        )
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent == nil }
+    }
+
     /// Issue #1558: a recording transcribed while Detect Speakers was off has a
     /// `.txt` but no speaker record; transcribing it again must add one.
     func testTranscribingAgainAddsTheSpeakerRecordARecordingDoesNotHaveYet() async throws {

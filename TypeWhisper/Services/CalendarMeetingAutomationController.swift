@@ -597,6 +597,34 @@ final class CalendarMeetingAutomationController: ObservableObject {
         openSystemSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
     }
 
+    // MARK: - Meetings of recordings
+
+    /// The calendar events a recording can be linked to: those of the days it
+    /// touches, from all calendars, the most likely first.
+    func meetingCandidates(forRecordingFrom start: Date, duration: TimeInterval) async -> RecordingMeetingCandidates {
+        guard premiumAccessProvider() else { return .needsPremium }
+        let provider = eventProviderInstance()
+        let authorization = await provider.authorizationStatus()
+        guard authorization == .fullAccess else {
+            return .needsCalendarAccess(canAsk: authorization == .notDetermined)
+        }
+        let recording = DateInterval(start: start, duration: max(0, duration.isFinite ? duration : 0))
+        do {
+            let events = try await provider.eventsForRecording(in: RecordingMeetingMatching.searchInterval(for: recording))
+            return .events(RecordingMeetingMatching.sorted(events, recording: recording))
+        } catch {
+            return .unavailable
+        }
+    }
+
+    /// Asks macOS for calendar access for the meeting picker of a recording.
+    func requestCalendarAccessForRecordings() async {
+        guard premiumAccessProvider() else { return }
+        let outcome = await requestCalendarMeetingCalendarAccess(using: eventProviderInstance())
+        calendarAuthorization = outcome.authorization
+        if outcome.authorization == .fullAccess { requestRefresh() }
+    }
+
     func openNotificationSettings() {
         openSystemSettings("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
     }

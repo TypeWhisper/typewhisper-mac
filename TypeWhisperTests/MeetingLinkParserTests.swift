@@ -254,3 +254,48 @@ func makeCalendarMeetingTranscriptMetadata(
         attendees: attendees
     )
 }
+
+final class RecordingMeetingMatchingTests: XCTestCase {
+    /// Issue #1081: of two meetings back to back, the one the recording mostly falls
+    /// into comes first, also when the recording started a few minutes late.
+    func testEventsDuringTheRecordingComeFirstTheBestMatchFirst() {
+        let base = Date(timeIntervalSince1970: 2_000_000_000)
+        func event(_ title: String, _ startMinute: Double, _ endMinute: Double) -> CalendarMeetingTranscriptMetadata {
+            makeCalendarMeetingTranscriptMetadata(
+                eventIdentifier: title,
+                title: title,
+                startDate: base.addingTimeInterval(startMinute * 60),
+                endDate: base.addingTimeInterval(endMinute * 60)
+            )
+        }
+        let recording = DateInterval(start: base.addingTimeInterval(3 * 60), end: base.addingTimeInterval(65 * 60))
+        let events = [
+            event("Lunch", 120, 180),
+            event("Next meeting", 60, 120),
+            event("Focus block", -60, 240),
+            event("Planning", 0, 60),
+            event("Breakfast", -120, -60),
+            event("Planning", 0, 60),
+        ]
+
+        XCTAssertEqual(
+            RecordingMeetingMatching.sorted(events, recording: recording).map(\.title),
+            ["Planning", "Focus block", "Next meeting", "Lunch", "Breakfast"]
+        )
+        XCTAssertTrue(RecordingMeetingMatching.overlaps(event("Next meeting", 60, 120), recording: recording))
+        XCTAssertFalse(RecordingMeetingMatching.overlaps(event("Lunch", 120, 180), recording: recording))
+    }
+
+    func testSearchCoversEveryDayTheRecordingTouches() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 23, minute: 30)))
+        let interval = RecordingMeetingMatching.searchInterval(
+            for: DateInterval(start: start, duration: 60 * 60),
+            calendar: calendar
+        )
+
+        XCTAssertEqual(interval.start, calendar.date(from: DateComponents(year: 2026, month: 12, day: 15)))
+        XCTAssertEqual(interval.end, calendar.date(from: DateComponents(year: 2026, month: 12, day: 17)))
+    }
+}
