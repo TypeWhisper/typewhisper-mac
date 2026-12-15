@@ -2752,11 +2752,15 @@ enum ParakeetVocabularyGuard {
             return edgeSymbols(replaced).isSubset(of: edgeSymbols(replacement))
         }
         // Only the punctuation around the whole run is carried over, so a change in the number of
-        // words may not cross punctuation inside it: "Kay, Mana" and "Kay— Mana" stay even when
-        // neither word is settled.
+        // words may not cross punctuation inside it: "Kay, Mana", "Kay— Mana" and "Kay—+ Mana"
+        // stay even when neither word is settled. Symbols next to the punctuation do not hide it.
         if replaced.count > 1, replaced.count != replacement.count {
-            let inner = replaced.dropLast().contains { $0.last?.isPunctuation == true }
-                || replaced.dropFirst().contains { $0.first?.isPunctuation == true }
+            let isEdge: (Character) -> Bool = { $0.isPunctuation || $0.isSymbol }
+            let inner = replaced.dropLast().contains { word in
+                word.reversed().prefix(while: isEdge).contains(where: \.isPunctuation)
+            } || replaced.dropFirst().contains { word in
+                word.prefix(while: isEdge).contains(where: \.isPunctuation)
+            }
             guard !inner else { return false }
         }
         let term = letters(replacement.joined())
