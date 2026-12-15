@@ -1752,7 +1752,11 @@ final class ModelManagerService: ObservableObject {
         }
         let key = ObjectIdentifier(nsPlugin)
         guard dictationPrewarm?.key != key else {
+            guard dictationModelOverride != cloudModelOverride else { return }
             dictationModelOverride = cloudModelOverride
+            // A workflow can change the dictation's model on the same engine; see
+            // `waitUntilDictationNeedsEngine(of:)`.
+            dictationEngineId.send(dictationEngineId.value)
             return
         }
         endDictationModelPrewarm()
@@ -1820,19 +1824,22 @@ final class ModelManagerService: ObservableObject {
         try Task.checkCancellation()
     }
 
-    /// Returns once a dictation starts on the hold's engine with a model other than the hold's,
-    /// while the hold keeps its own model selected there. The dictation's model then has to load,
-    /// which ends the hold's running transcription anyway. On the dictation's own model a stopped
-    /// transcription would not free the engine sooner: Cohere's server finishes a request whose
-    /// client has gone.
+    /// Returns once a dictation on the hold's engine uses a model other than the hold's, from its
+    /// start or after a workflow changed it. The dictation's model then has to load, which ends the
+    /// hold's running transcription anyway. On the dictation's own model a stopped transcription
+    /// would not free the engine sooner: Cohere's server finishes a request whose client has gone.
     func waitUntilDictationNeedsEngine(of hold: EngineModelHold) async throws {
         let key = ObjectIdentifier(hold)
         for await _ in dictationEngineId.values {
             try Task.checkCancellation()
-            if dictationEngineId.value == hold.providerId, let held = heldSwitches[key],
-               !hold.holds(dictationModelOverride ?? restoreModelId(of: held), of: hold.providerId) {
-                return
+            guard dictationEngineId.value == hold.providerId else { continue }
+            // Without a switch of its own the hold runs on the model the engine has selected.
+            let engineModelId = if let held = heldSwitches[key] {
+                restoreModelId(of: held)
+            } else {
+                dictationPrewarm?.plugin.selectedModelId
             }
+            if !hold.holds(dictationModelOverride ?? engineModelId, of: hold.providerId) { return }
         }
         try Task.checkCancellation()
     }
