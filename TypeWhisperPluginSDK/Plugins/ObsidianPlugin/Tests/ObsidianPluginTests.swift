@@ -51,7 +51,7 @@ final class ObsidianPluginTests: XCTestCase {
         )
 
         XCTAssertEqual(manifest.id, "com.typewhisper.obsidian")
-        XCTAssertEqual(manifest.version, "1.4.0")
+        XCTAssertEqual(manifest.version, "1.5.0")
         // Reads RecorderTranscriptReadyPayload fields added in 1.8.1 (#1868); 1.9.0 leaves out the
         // speakers of an earlier transcription after a new one.
         XCTAssertEqual(manifest.minHostVersion, "1.9.0")
@@ -468,6 +468,49 @@ final class ObsidianPluginTests: XCTestCase {
             Just plain text
             """, name)
         }
+    }
+
+    /// Renaming a speaker in TypeWhisper replaces the note exported for the recording;
+    /// a recording without such a note gets none.
+    func testSpeakerChangeUpdatesTheExportedNoteOnly() async throws {
+        let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultSpeakerUpdate")
+        defer { try? FileManager.default.removeItem(at: vaultURL) }
+        let (plugin, eventBus) = try Self.activateRecorderExport(
+            vaultURL: vaultURL,
+            defaults: ["frontmatterEnabled": false, "noteTemplate": "{{TRANSCRIPT}}", "liveSyncEnabled": true]
+        )
+        defer { plugin.deactivate() }
+        let recordingID = UUID()
+        func payload(_ name: String, at completedAt: Date, recordingID: UUID = recordingID) -> RecorderTranscriptReadyPayload {
+            RecorderTranscriptReadyPayload(
+                recordingID: recordingID,
+                completedAt: completedAt,
+                text: "Hello. Hi.",
+                audioFilePath: "/Recordings/Call.m4a",
+                transcriptFilePath: "/Recordings/Call.txt",
+                speakerState: "ready",
+                speakers: [RecorderSpeaker(id: "S1", name: "Anna"), RecorderSpeaker(id: "S2", name: name)],
+                speakerSegments: [
+                    RecorderSpeakerSegment(start: 0, end: 1, speaker: "S1", text: "Hello."),
+                    RecorderSpeakerSegment(start: 1, end: 2, speaker: "S2", text: "Hi."),
+                ]
+            )
+        }
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+
+        await eventBus.emit(.recorderTranscriptUpdated(payload("Ben", at: start, recordingID: UUID())))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vaultURL.path), [])
+
+        await eventBus.emit(.recorderTranscriptReady(payload("Speaker 2", at: start)))
+        await eventBus.emit(.recorderTranscriptUpdated(payload("Ben", at: start.addingTimeInterval(60))))
+        // A change that arrives late but is older leaves the newer note alone.
+        await eventBus.emit(.recorderTranscriptUpdated(payload("Bent", at: start.addingTimeInterval(30))))
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vaultURL.path), ["Call.md"])
+        XCTAssertEqual(
+            try String(contentsOf: vaultURL.appendingPathComponent("Call.md"), encoding: .utf8),
+            "**Anna** (0:00)\n\nHello.\n\n**Ben** (0:01)\n\nHi."
+        )
     }
 
     /// When the Recorder's Markdown of a calendar recording cannot be read, the note

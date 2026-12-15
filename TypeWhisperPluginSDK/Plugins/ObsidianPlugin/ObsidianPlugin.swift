@@ -141,6 +141,10 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
             case .recorderTranscriptReady(let payload):
                 guard self?._autoExportEnabled == true, self?._exportRecordings == true else { return }
                 await self?.exportRecording(payload: payload)
+            case .recorderTranscriptUpdated(let payload):
+                // Renamed or merged speakers replace the note exported before; no note is added.
+                guard self?._liveSyncEnabled == true else { return }
+                await self?.exportRecording(payload: payload, createsNote: false)
             case .actionCompleted(let payload) where payload.actionId == Self.historySyncActionID:
                 guard self?._liveSyncEnabled == true else { return }
                 await self?.liveSync(payload: payload)
@@ -896,9 +900,10 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     /// Saves a Recorder transcript as its own note, also in daily note mode. A
     /// calendar recording keeps the Markdown the Recorder wrote, with title and
-    /// attendees in its frontmatter. With Live Sync, a retranscription replaces
-    /// the note it exported before.
-    private func exportRecording(payload: RecorderTranscriptReadyPayload) async {
+    /// attendees in its frontmatter. With Live Sync, a retranscription or a change
+    /// of its speakers replaces the note it exported before; with `createsNote`
+    /// false, a recording without such a note gets none.
+    private func exportRecording(payload: RecorderTranscriptReadyPayload, createsNote: Bool = true) async {
         guard isConfigured, !payload.text.isEmpty else { return }
         let content = recordingNoteContent(payload)
         let endVaultAccess = beginVaultAccess()
@@ -914,6 +919,7 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
                     try content.write(toFile: existing.path, atomically: true, encoding: .utf8)
                     notes[key] = RecorderNoteEntry(path: existing.path, completedAt: payload.completedAt)
                 } else {
+                    guard createsNote else { return }
                     let folderPath = try noteFolderPath()
                     let baseName = ((payload.audioFilePath as NSString).lastPathComponent as NSString)
                         .deletingPathExtension
@@ -1423,7 +1429,7 @@ private struct ObsidianSettingsView: View {
                         Toggle(isOn: $exportRecordings) {
                             VStack(alignment: .leading) {
                                 Text("Recorder transcripts", bundle: bundle)
-                                Text("Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording updates its note.", bundle: bundle)
+                                Text("Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording and changes to its speakers update its note.", bundle: bundle)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
