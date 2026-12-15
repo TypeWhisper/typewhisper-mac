@@ -1276,7 +1276,9 @@ final class TextInsertionService {
         using state: PasteVerificationState,
         pastedAt: ContinuousClock.Instant
     ) async -> Bool {
-        guard let initialState = state.focusedTextState,
+        // Text too short to prove anything is not worth reading the terminal for.
+        guard text.lazy.filter({ !$0.isWhitespace }).count >= Self.terminalPasteMatchLength,
+              let initialState = state.focusedTextState,
               let initialValue = initialState.value else { return false }
         let deadline = pastedAt + terminalPasteFallbackRestoreDelay
         let race = TerminalPasteRace()
