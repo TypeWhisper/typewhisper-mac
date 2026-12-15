@@ -652,3 +652,15 @@ enum BrowserAudioProcessAttribution {
             : nil
     }
 }
+
+extension RecordingTranscriptDocument {
+    /// `<recording>.transcript.json` beside a recording, or nil when it has none.
+    /// Reads a file, so call it off the main actor.
+    static func load(besideAudio audioURL: URL) -> RecordingTranscriptDocument? {
+        let url = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(RecordingTranscriptDocument.self, from: data)
+    }
+}

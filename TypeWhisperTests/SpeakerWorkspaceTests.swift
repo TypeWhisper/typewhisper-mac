@@ -209,6 +209,43 @@ final class SpeakerWorkspaceTests: XCTestCase {
         transcript([segment("Good morning.", 0, 1.5, "S1"), segment("Morning.", 65, 66.25, "S2")])
     }
 
+    /// The name field offers the meeting's attendees first, then people and earlier
+    /// names, each once, without declined attendees or names other speakers have.
+    func testNameCandidatesOfferTheMeetingFirst() {
+        func attendee(
+            _ name: String?, _ email: String, _ status: CalendarMeetingParticipantStatus = .accepted, isMe: Bool = false
+        ) -> CalendarMeetingParticipant {
+            CalendarMeetingParticipant(name: name, emailAddress: email, status: status, isCurrentUser: isMe)
+        }
+        let organizer = attendee("Kim Lee", "kim@example.com")
+        let attendees = [
+            attendee("Kim Lee", "kim@example.com"),
+            attendee(nil, "ben.okafor@example.com"),
+            attendee("Dana", "dana@example.com", .declined),
+            attendee("Yuri", "yuri@example.com", isMe: true),
+            attendee("Anna", "anna@example.com"),
+        ]
+
+        let all = SpeakerNameCandidate.candidates(
+            organizer: organizer, attendees: attendees, people: ["Ben Okafor", "Chris"],
+            earlierNames: ["chris", "Eve"], ownName: "Me", taken: ["Anna"]
+        )
+        XCTAssertEqual(all.map(\.name), ["Kim Lee", "Ben Okafor", "Me", "Chris", "Eve"])
+        XCTAssertEqual(all.map(\.source), [.meeting, .meeting, .meeting, .person, .earlierRecording])
+
+        // Typing keeps names or addresses that contain it; the user's own entry needs an own name.
+        let typed = SpeakerNameCandidate.candidates(
+            organizer: nil, attendees: attendees, people: ["Benedikt"], earlierNames: [],
+            ownName: nil, taken: [], matching: "ben"
+        )
+        XCTAssertEqual(typed.map(\.name), ["Ben Okafor", "Benedikt"])
+        let byAddress = SpeakerNameCandidate.candidates(
+            organizer: nil, attendees: attendees, people: [], earlierNames: [],
+            ownName: nil, taken: [], matching: "kim@"
+        )
+        XCTAssertEqual(byAddress.map(\.name), ["Kim Lee"])
+    }
+
     func testPlainTextAndMarkdownExportUseNamesAndTimes() {
         let transcript = exportTranscript
         var names = SpeakerNameTable(transcriptRevision: transcript.revision)
