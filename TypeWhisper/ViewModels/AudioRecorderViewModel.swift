@@ -2902,6 +2902,7 @@ final class AudioRecorderViewModel: ObservableObject {
             }
             return true
         }
+        guard !isBusy(nil) else { return }
         let directories = recorderService.recordingsDirectories
         let audioURL = await Task.detached(priority: .utility) {
             AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: directories)
