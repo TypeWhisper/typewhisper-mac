@@ -1320,6 +1320,59 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertEqual(plugin.selections, ["recorder-model", "user-model", "recorder-model", "user-model"])
     }
 
+    /// A dictation that starts while the hold's first transcription waits for the engine keeps its
+    /// model: the hold switches only after the dictation.
+    func testHoldDoesNotSwitchForADictationThatStartedWhileItWaited() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = ModelSwitchingLocalEnginePlugin()
+        addTeardownBlock { plugin.finishAll() }
+        let modelManager = installLocalPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        addTeardownBlock { @MainActor in modelManager.endDictationModelPrewarm() }
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 200,
+            busyAttempts: 0,
+            pollInterval: .milliseconds(10)
+        )
+        let hold = try XCTUnwrap(modelManager.beginEngineModelHold(
+            engineOverrideId: nil,
+            cloudModelOverride: "recorder-model"
+        ))
+        let samples = [Float](repeating: 0.1, count: 16_000)
+
+        let other = Task {
+            try await modelManager.transcribe(audioSamples: samples, languageSelection: .auto, task: .transcribe)
+        }
+        try await waitUntil("the other transcription runs") { plugin.startedModels.count == 1 }
+        let part = Task {
+            try await EngineModelHold.$current.withValue(hold) {
+                try await modelManager.transcribe(
+                    audioSamples: samples,
+                    languageSelection: .auto,
+                    task: .transcribe,
+                    cloudModelOverride: "recorder-model"
+                )
+            }
+        }
+        defer { part.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+        modelManager.beginDictationModelPrewarm()
+        plugin.finishNext()
+        _ = try await other.value
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(plugin.selections, [], "The part waits for the dictation")
+        XCTAssertEqual(plugin.startedModels.count, 1)
+
+        modelManager.endDictationModelPrewarm()
+        try await waitUntil("the part runs") { plugin.startedModels.count == 2 }
+        plugin.finishNext()
+        _ = try await part.value
+        modelManager.switchBackEngineModel(of: hold)
+
+        XCTAssertEqual(plugin.startedModels, ["user-model", "recorder-model"])
+        XCTAssertEqual(plugin.selections, ["recorder-model", "user-model"])
+    }
+
     /// Any other transcription that waits for the engine during a hold goes before the hold's next one.
     func testHoldLetsAWaitingTranscriptionGoFirst() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()

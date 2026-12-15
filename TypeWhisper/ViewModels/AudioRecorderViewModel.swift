@@ -10,6 +10,13 @@ private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "typewhis
 /// Speech detection found no speech in the recording, so the engine was not asked.
 private struct RecordingHasNoSpeech: Error {}
 
+/// What became of one part of a Recorder transcription that runs in its own task.
+@MainActor
+private final class RecorderPartOutcome {
+    var result: TranscriptionResult?
+    var stoppedForDictation = false
+}
+
 private final class RecorderTranscriptionSourceProgressCapture: @unchecked Sendable {
     private let maximumProcessedDuration = OSAllocatedUnfairLock(initialState: TimeInterval.zero)
 
@@ -2348,23 +2355,66 @@ final class AudioRecorderViewModel: ObservableObject {
         defer { modelManager.switchBackEngineModel(of: hold) }
         var parts: [(start: TimeInterval, result: TranscriptionResult)] = []
         for range in ranges {
-            if modelManager.dictationUsesEngine(providerId) {
-                logger.info("Recorder transcription waits for a dictation on providerId=\(providerId, privacy: .public)")
-                // The dictation's model loads while the dictation records.
-                modelManager.switchBackEngineModel(of: hold)
-                try await modelManager.waitWhileDictationUsesEngine(providerId)
-            }
             let partSamples = ranges.count == 1 ? samples : Array(samples[range])
-            let result = try await EngineModelHold.$current.withValue(hold) {
-                try await transcribeFinalRecording(request, samples: partSamples, task: task)
+            while true {
+                if modelManager.dictationUsesEngine(providerId) {
+                    logger.info("Recorder transcription waits for a dictation on providerId=\(providerId, privacy: .public)")
+                    // The dictation's model loads while the dictation records.
+                    modelManager.switchBackEngineModel(of: hold)
+                    try await modelManager.waitWhileDictationUsesEngine(providerId)
+                }
+                if let result = try await transcribeRecorderPart(request, samples: partSamples, task: task, hold: hold) {
+                    parts.append((Double(range.lowerBound) / sampleRate, result))
+                    break
+                }
+                logger.info(
+                    "Recorder part stopped for a dictation on providerId=\(providerId, privacy: .public); it runs again after the dictation"
+                )
             }
-            parts.append((Double(range.lowerBound) / sampleRate, result))
         }
         // The ranges are never empty; a single part is the whole recording's result.
         guard parts.count > 1, let result = RecorderTranscriptionParts.joined(parts) else {
             return parts[0].result
         }
         return result
+    }
+
+    /// Transcribes one part of the recording. A dictation that starts on the engine while the
+    /// part runs on the Recorder's own model stops the part, so the dictation's model loads while
+    /// the dictation records instead of after the part; nil asks for the part again.
+    private func transcribeRecorderPart(
+        _ request: FinalTranscriptionRequest,
+        samples: [Float],
+        task: TranscriptionTask,
+        hold: EngineModelHold?
+    ) async throws -> TranscriptionResult? {
+        guard let hold else {
+            return try await transcribeFinalRecording(request, samples: samples, task: task)
+        }
+        let outcome = RecorderPartOutcome()
+        let part = Task { @MainActor in
+            outcome.result = try await EngineModelHold.$current.withValue(hold) {
+                try await self.transcribeFinalRecording(request, samples: samples, task: task)
+            }
+        }
+        let watcher = Task { @MainActor [modelManager] in
+            try await modelManager.waitUntilDictationNeedsEngine(of: hold)
+            outcome.stoppedForDictation = true
+            part.cancel()
+        }
+        defer { watcher.cancel() }
+        do {
+            try await withTaskCancellationHandler {
+                try await part.value
+            } onCancel: {
+                part.cancel()
+            }
+        } catch {
+            // A part stopped for a dictation runs again; one stopped with the Recorder ends it.
+            guard outcome.stoppedForDictation, !Task.isCancelled else { throw error }
+            return nil
+        }
+        return outcome.result
     }
 
     /// `nil` sends the whole recording: it is speech throughout, or detection failed.

@@ -413,6 +413,8 @@ final class ModelManagerService: ObservableObject {
     /// The engine of the dictation that records or transcribes, from its start until its
     /// transcript is done. Not published, so a dictation does not redraw views of this object.
     private let dictationEngineId = CurrentValueSubject<String?, Never>(nil)
+    /// The model override of that dictation, if it has one.
+    private var dictationModelOverride: String?
     /// Keeps a local engine on one model while a transcription uses it; see `EngineModelUseLock`.
     private let engineModelUse = EngineModelUseLock()
     /// The latest model picked per engine and how many picks there were, so a restore after a
@@ -1749,10 +1751,18 @@ final class ModelManagerService: ObservableObject {
             return
         }
         let key = ObjectIdentifier(nsPlugin)
-        guard dictationPrewarm?.key != key else { return }
+        guard dictationPrewarm?.key != key else {
+            guard dictationModelOverride != cloudModelOverride else { return }
+            dictationModelOverride = cloudModelOverride
+            // A workflow can change the dictation's model on the same engine; see
+            // `waitUntilDictationNeedsEngine(of:)`.
+            dictationEngineId.send(dictationEngineId.value)
+            return
+        }
         endDictationModelPrewarm()
 
         beginAutoUnloadProtectedUse(of: plugin)
+        dictationModelOverride = cloudModelOverride
         dictationPrewarm = (key, plugin)
         // The dictation's model loads while the dictation records.
         yieldIdleEngineModelHold(on: plugin.providerId)
@@ -1792,6 +1802,7 @@ final class ModelManagerService: ObservableObject {
         dictationModelLoadMonitor = nil
         isDictationModelLoading = false
         guard let prewarm = dictationPrewarm else { return }
+        dictationModelOverride = nil
         dictationPrewarm = nil
         endAutoUnloadProtectedUse(of: prewarm.plugin)
     }
@@ -1809,6 +1820,31 @@ final class ModelManagerService: ObservableObject {
             try Task.checkCancellation()
             // The current value decides: one sent while this task was busy may be skipped.
             if dictationEngineId.value != providerId { return }
+        }
+        try Task.checkCancellation()
+    }
+
+    /// Returns once a dictation on the hold's engine uses a model other than the hold's, from its
+    /// start or after a workflow changed it. The dictation's model then has to load, which ends the
+    /// hold's running transcription anyway. On the dictation's own model a stopped transcription
+    /// would not free the engine sooner: Cohere's server finishes a request whose client has gone.
+    func waitUntilDictationNeedsEngine(of hold: EngineModelHold) async throws {
+        let key = ObjectIdentifier(hold)
+        for await _ in dictationEngineId.values {
+            try Task.checkCancellation()
+            guard dictationEngineId.value == hold.providerId, let plugin = dictationPrewarm?.plugin else { continue }
+            // Without a switch of its own the hold runs on the model the engine has selected.
+            let engineModelId = if let held = heldSwitches[key] {
+                restoreModelId(of: held)
+            } else {
+                plugin.selectedModelId
+            }
+            // A saved ID of a renamed model stands for its replacement, on either side.
+            let holdModelId = plugin.currentModelId(for: hold.modelId)
+            let usesHoldModel = (dictationModelOverride ?? engineModelId).map {
+                plugin.currentModelId(for: $0).caseInsensitiveCompare(holdModelId) == .orderedSame
+            } ?? false
+            if !usesHoldModel { return }
         }
         try Task.checkCancellation()
     }
@@ -1884,11 +1920,16 @@ final class ModelManagerService: ObservableObject {
                 try await engineModelUse.acquire(providerId, switchesModel: false)
                 return EngineModelUse(providerId: providerId, switchesModel: false, previousModelId: nil)
             }
-            // A switch now would unload the model of the dictation.
-            if dictationUsesEngine(providerId) {
-                try await waitWhileDictationUsesEngine(providerId)
+            // A switch now would unload the model of the dictation, also of one that started
+            // while this transcription waited for the engine.
+            while true {
+                if dictationUsesEngine(providerId) {
+                    try await waitWhileDictationUsesEngine(providerId)
+                }
+                try await engineModelUse.acquire(providerId, switchesModel: true, hold: key)
+                guard dictationUsesEngine(providerId) else { break }
+                engineModelUse.release(providerId, switchesModel: true)
             }
-            try await engineModelUse.acquire(providerId, switchesModel: true, hold: key)
             heldSwitches[key] = HeldSwitch(
                 hold: hold,
                 plugin: plugin,
@@ -1912,6 +1953,15 @@ final class ModelManagerService: ObservableObject {
         return EngineModelHold(providerId: providerId, modelId: modelId)
     }
 
+    /// The model the engine goes back to after the hold: one picked since the switch, or the one
+    /// selected before it.
+    private func restoreModelId(of held: HeldSwitch) -> String? {
+        let pickedModelId = modelSelections[held.hold.providerId].flatMap {
+            $0.count != held.selectionCount ? $0.modelId : nil
+        }
+        return pickedModelId ?? held.previousModelId
+    }
+
     /// Switches the engine back from a hold that keeps its model selected while none of the hold's
     /// transcriptions runs, so other work on the engine does not wait for the hold's next one. The
     /// Recorder's live preview skips its transcriptions for as long as nobody speaks.
@@ -1929,10 +1979,7 @@ final class ModelManagerService: ObservableObject {
     func switchBackEngineModel(of hold: EngineModelHold?) {
         guard let hold, let held = heldSwitches.removeValue(forKey: ObjectIdentifier(hold)) else { return }
         let plugin = held.plugin
-        let pickedModelId = modelSelections[hold.providerId].flatMap {
-            $0.count != held.selectionCount ? $0.modelId : nil
-        }
-        let wantedModelId = pickedModelId ?? held.previousModelId
+        let wantedModelId = restoreModelId(of: held)
         if let wantedModelId, !Self.pluginSelects(plugin, wantedModelId) {
             plugin.selectModel(wantedModelId)
         }
