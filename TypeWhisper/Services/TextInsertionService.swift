@@ -215,6 +215,13 @@ final class TextInsertionService {
     /// responsiveness, so this only keeps an app that stopped answering from holding the
     /// verification and the clipboard restore for the system default of six seconds a read.
     private nonisolated static let pasteVerificationMessagingTimeout: Float = 0.5
+    /// Reads of a terminal after its paste verification, see `waitForTerminalToShowPaste`.
+    /// The restore stops waiting for them at its deadline, so a terminal that stopped answering
+    /// may still hold this queue; on its own queue that cannot delay the next verification.
+    private nonisolated static let terminalPasteReadQueue = DispatchQueue(
+        label: "com.typewhisper.terminal-paste-reads",
+        qos: .userInitiated
+    )
 
     private let browserURLResolver: BrowserURLResolver
     private let chromiumAccessibilityObservationController: ChromiumAccessibilityObservationController
@@ -1319,7 +1326,7 @@ final class TextInsertionService {
     ) async -> Bool {
         // No read starts after the deadline; the restore runs then anyway.
         while !Task.isCancelled, ContinuousClock.now < deadline {
-            if let currentValue = await readFocusedTextState(for: element)?.value,
+            if let currentValue = await readFocusedTextState(for: element, on: Self.terminalPasteReadQueue)?.value,
                // A scrollback of several megabytes takes tens of milliseconds to compare.
                await Task.detached(priority: .userInitiated, operation: {
                    Self.terminalTextShowsPaste(of: text, before: initialValue, after: currentValue)
@@ -1341,8 +1348,8 @@ final class TextInsertionService {
     /// runs through padding or line breaks.
     nonisolated static let terminalPasteComparisonMargin = 4096
 
-    /// Whether a terminal's text `after` the paste shows the start or end of `text` more often
-    /// than `before`. Whitespace is ignored because terminals wrap lines, pad them and turn
+    /// Whether a terminal's text `after` the paste shows both the start and the end of `text`
+    /// more often than `before`. Whitespace is ignored because terminals wrap lines, pad them and turn
     /// tabs into spaces.
     nonisolated static func terminalTextShowsPaste(of text: String, before: String, after: String) -> Bool {
         let pasted = text.filter { !$0.isWhitespace }
@@ -1356,7 +1363,9 @@ final class TextInsertionService {
         let (beforeRest, afterRest) = textsFromFirstDifference(before, after)
         let before = beforeRest.filter { !$0.isWhitespace }
         let after = afterRest.filter { !$0.isWhitespace }
-        return fragments.contains { fragment in
+        // Both the start and the end must be new, so unrelated output that happens to repeat
+        // one of them is not enough.
+        return fragments.allSatisfy { fragment in
             occurrences(of: fragment, in: after) > occurrences(of: fragment, in: before)
         }
     }
@@ -2737,11 +2746,12 @@ final class TextInsertionService {
     /// Runs `read` on `pasteVerificationReadQueue`, off the main actor.
     private func readOffMainActor<Value: Sendable>(
         _ element: AXUIElement,
+        on queue: DispatchQueue = TextInsertionService.pasteVerificationReadQueue,
         _ read: @escaping @Sendable (TextInsertionService, AXUIElement) -> Value
     ) async -> Value {
         let reference = AccessibilityElementReference(element: element)
         return await withCheckedContinuation { continuation in
-            Self.pasteVerificationReadQueue.async { [self] in
+            queue.async { [self] in
                 continuation.resume(returning: read(self, reference.element))
             }
         }
@@ -2749,11 +2759,14 @@ final class TextInsertionService {
 
     /// `captureFocusedTextState(for:)` for the paste verification, read off the main actor
     /// (#2181). Test overrides answer on the main actor as before.
-    private func readFocusedTextState(for element: AXUIElement) async -> FocusedTextState? {
+    private func readFocusedTextState(
+        for element: AXUIElement,
+        on queue: DispatchQueue = TextInsertionService.pasteVerificationReadQueue
+    ) async -> FocusedTextState? {
         if focusedTextStateOverride != nil || setMessagingTimeoutOverride != nil {
             return captureFocusedTextState(for: element)
         }
-        let reading = await readOffMainActor(element) { service, element in
+        let reading = await readOffMainActor(element, on: queue) { service, element in
             _ = AXUIElementSetMessagingTimeout(element, Self.pasteVerificationMessagingTimeout)
             return FocusedTextReading(
                 value: service.stringAttribute(kAXValueAttribute as CFString, from: element),

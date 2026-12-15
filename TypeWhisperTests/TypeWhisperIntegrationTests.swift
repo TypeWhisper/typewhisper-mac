@@ -8530,11 +8530,21 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertTrue(TextInsertionService.terminalTextShowsPaste(
             of: text, before: "$ ", after: "$ \(text)"
         ))
-        // Wrapped inside a program's input box: the start or the end still matches.
+        // Wrapped inside a program's input box: the start and the end still match.
         XCTAssertTrue(TextInsertionService.terminalTextShowsPaste(
+            of: text,
+            before: "│ >                                │",
+            after: "│ > Please rename the build script │\n│   and run the tests again        │"
+        ))
+        // A wrap through the end leaves no proof, so the fixed delay applies.
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
             of: text,
             before: "│ >                          │",
             after: "│ > Please rename the build  │\n│   script and run the tests │\n│   again                    │"
+        ))
+        // Unrelated output that repeats only the start is no proof either.
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: "$ ", after: "$ echo Please rename it\n"
         ))
         // The same dictation is already on screen: only another copy counts.
         XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
