@@ -1832,14 +1832,19 @@ final class ModelManagerService: ObservableObject {
         let key = ObjectIdentifier(hold)
         for await _ in dictationEngineId.values {
             try Task.checkCancellation()
-            guard dictationEngineId.value == hold.providerId else { continue }
+            guard dictationEngineId.value == hold.providerId, let plugin = dictationPrewarm?.plugin else { continue }
             // Without a switch of its own the hold runs on the model the engine has selected.
             let engineModelId = if let held = heldSwitches[key] {
                 restoreModelId(of: held)
             } else {
-                dictationPrewarm?.plugin.selectedModelId
+                plugin.selectedModelId
             }
-            if !hold.holds(dictationModelOverride ?? engineModelId, of: hold.providerId) { return }
+            // A saved ID of a renamed model stands for its replacement, on either side.
+            let holdModelId = plugin.currentModelId(for: hold.modelId)
+            let usesHoldModel = (dictationModelOverride ?? engineModelId).map {
+                plugin.currentModelId(for: $0).caseInsensitiveCompare(holdModelId) == .orderedSame
+            } ?? false
+            if !usesHoldModel { return }
         }
         try Task.checkCancellation()
     }
