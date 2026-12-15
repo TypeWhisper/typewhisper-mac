@@ -16,6 +16,8 @@ private struct SettingsDestination: Identifiable, Hashable {
     let badge: Int?
     var iconURL: URL?
     var darkIconURL: URL?
+    /// Set for a module's transcription engine, which draws its own logo.
+    var moduleEngineID: String?
     var isDimmed = false
     var hasUpdate = false
 
@@ -157,6 +159,7 @@ struct SettingsView: View {
                         ?? plugin.iconResourceURL,
                     darkIconURL: validatedHTTPSURL(registryPlugin?.iconDarkURL)
                         ?? validatedHTTPSURL(plugin.manifest.iconDarkURL),
+                    moduleEngineID: plugin.origin == .module ? plugin.id : nil,
                     isDimmed: !plugin.isEnabled,
                     hasUpdate: {
                         if case .updateAvailable = registryService.installInfo(for: plugin.id) { return true }
@@ -789,7 +792,16 @@ private struct SettingsSidebarRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if destination.iconURL != nil {
+            if let moduleEngineIcon {
+                Label {
+                    Text(destination.title)
+                } icon: {
+                    moduleEngineIcon
+                        .frame(width: 18, height: 18)
+                        // Decorative next to the engine's name.
+                        .accessibilityHidden(true)
+                }
+            } else if destination.iconURL != nil {
                 Label {
                     Text(destination.title)
                 } icon: {
@@ -832,6 +844,12 @@ private struct SettingsSidebarRow: View {
         }
     }
 
+    /// The logo a module's engine draws, or nil for the generic icon.
+    private var moduleEngineIcon: AnyView? {
+        guard let id = destination.moduleEngineID else { return nil }
+        return PluginManager.shared.loadedPlugins.first { $0.id == id }?.moduleEngineAdapter?.makeIcon()
+    }
+
     private var accessibilityStatus: String {
         var parts: [String] = []
         if destination.isDimmed {
@@ -846,7 +864,8 @@ private struct SettingsSidebarRow: View {
                 de: "\(badge) Updates",
                 ja: "\(badge)件の更新",
                 zh: "\(badge) 个更新",
-                es: "\(badge) actualizaciones"
+                es: "\(badge) actualizaciones",
+                ru: "Доступно обновлений: \(badge)"
             ))
         }
         return parts.joined(separator: ", ")
@@ -939,6 +958,9 @@ struct RecordingSettingsView: View {
     @AppStorage(UserDefaultsKeys.airPodsInstantStartEnabled) private var bluetoothInstantStartEnabled = false
     @AppStorage(UserDefaultsKeys.microphonePrerollEnabled) private var microphonePrerollEnabled = false
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationEnabled) private var numberNormalizationEnabled = true
+    @AppStorage(UserDefaultsKeys.greetingCommaRemovalEnabled) private var greetingCommaRemovalEnabled = true
+    @AppStorage(UserDefaultsKeys.greetingLineBreaksEnabled)
+    private var greetingLineBreaksEnabled = GreetingLineBreaker.isEnabledByDefault
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue)
     private var numberNormalizationMinimumValue = TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue
     private let soundService = ServiceContainer.shared.soundService
@@ -988,16 +1010,12 @@ struct RecordingSettingsView: View {
     @ViewBuilder
     private func enginePickerLabel(for engine: TranscriptionEnginePlugin) -> some View {
         let authStatus = modelManager.transcriptionAuthStatus(for: engine)
-        HStack {
-            Text(engine.providerDisplayName)
-            if !authStatus.isAvailable {
-                Text("(\(String(localized: "unavailable")))")
-                    .foregroundStyle(.secondary)
-            } else if !engine.isConfigured {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        EngineNameLabel(
+            engine: engine,
+            note: !authStatus.isAvailable
+                ? String(localized: "unavailable")
+                : (!engine.isConfigured ? String(localized: "not ready") : nil)
+        )
     }
 
     private var inputDeviceSelectionBinding: Binding<String?> {
@@ -1144,7 +1162,8 @@ struct RecordingSettingsView: View {
                 de: "\(deviceName) entfernen",
                 ja: "\(deviceName)を削除",
                 zh: "移除\(deviceName)",
-                es: "Quitar \(deviceName)"
+                es: "Quitar \(deviceName)",
+                ru: "Удалить «\(deviceName)»"
             ))
         }
         .padding(.vertical, 3)
@@ -1181,7 +1200,8 @@ struct RecordingSettingsView: View {
             de: "Priorität \(index + 1) von \(audioDevice.inputDevicePriorityList.count)",
             ja: "優先順位 \(index + 1)/\(audioDevice.inputDevicePriorityList.count)",
             zh: "优先级 \(index + 1)/\(audioDevice.inputDevicePriorityList.count)",
-            es: "Prioridad \(index + 1) de \(audioDevice.inputDevicePriorityList.count)"
+            es: "Prioridad \(index + 1) de \(audioDevice.inputDevicePriorityList.count)",
+            ru: "Приоритет: \(index + 1) из \(audioDevice.inputDevicePriorityList.count)"
         )
         guard !isAvailable else { return position }
         return "\(position), \(String(localized: "Disconnected"))"
@@ -1344,24 +1364,35 @@ struct RecordingSettingsView: View {
                     }
                 } label: {
                     SettingsInfoLabel(
-                        title: localizedAppText("Microphone gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"),
+                        title: localizedAppText(
+                            "Microphone gain",
+                            de: "Mikrofonverstärkung",
+                            es: "Ganancia del micrófono",
+                            ru: "Усиление микрофона"
+                        ),
                         info: localizedAppText(
                             "Raises the microphone level before the level meter, the live preview and transcription. Automatic (Whisper Mode) lifts quiet speech on its own. Manual adds a fixed boost; a limiter keeps loud sounds from clipping. Louder settings also raise room noise. Use Test Microphone to check the level.",
                             de: "Hebt den Mikrofonpegel vor Pegelanzeige, Live-Vorschau und Transkription an. Automatisch (Whisper-Modus) hebt leise Sprache selbstständig an. Manuell verstärkt um einen festen Wert; ein Limiter verhindert Übersteuerung bei lauten Geräuschen. Höhere Werte verstärken auch Umgebungsgeräusche. Mit „Mikrofon testen“ lässt sich der Pegel prüfen.",
-                            es: "Sube el nivel del micrófono antes del medidor de nivel, la vista previa en vivo y la transcripción. Automático (modo Whisper) sube la voz baja por sí solo. Manual aplica un aumento fijo; un limitador evita que los sonidos fuertes saturen. Los valores altos también suben el ruido de la sala. Usa Probar micrófono para comprobar el nivel."
+                            es: "Sube el nivel del micrófono antes del medidor de nivel, la vista previa en vivo y la transcripción. Automático (modo Whisper) sube la voz baja por sí solo. Manual aplica un aumento fijo; un limitador evita que los sonidos fuertes saturen. Los valores altos también suben el ruido de la sala. Usa Probar micrófono para comprobar el nivel.",
+                            ru: "Усиливает сигнал микрофона до того, как он попадёт на индикатор уровня, в предпросмотр и на расшифровку. В режиме «Авто (режим шёпота)» тихая речь усиливается автоматически. В ручном режиме усиление фиксированное, а ограничитель защищает громкие звуки от искажений. Чем выше усиление, тем заметнее фоновый шум. Чтобы проверить уровень сигнала, нажмите «Проверить микрофон»."
                         )
                     )
                 }
 
                 if dictation.microphoneGainMode == .manual {
-                    LabeledContent(localizedAppText("Boost", de: "Verstärkung", es: "Aumento")) {
+                    LabeledContent(localizedAppText("Boost", de: "Verstärkung", es: "Aumento", ru: "Усиление")) {
                         HStack(spacing: 8) {
                             Slider(
                                 value: $dictation.microphoneManualGainDB,
                                 in: MicrophoneGainSetting.manualGainRangeDB,
                                 step: 1
                             )
-                            .accessibilityLabel(localizedAppText("Microphone boost", de: "Mikrofonverstärkung", es: "Aumento del micrófono"))
+                            .accessibilityLabel(localizedAppText(
+                                "Microphone boost",
+                                de: "Mikrofonverstärkung",
+                                es: "Aumento del micrófono",
+                                ru: "Усиление микрофона"
+                            ))
                             .accessibilityValue(MicrophoneGainSetting.formattedGainDB(dictation.microphoneManualGainDB))
 
                             Text(MicrophoneGainSetting.formattedGainDB(dictation.microphoneManualGainDB))
@@ -1382,9 +1413,9 @@ struct RecordingSettingsView: View {
                         AudioWaveformView(
                             audioLevel: audioDevice.previewAudioLevel,
                             isSetup: false,
-                            compact: true
+                            compact: true,
+                            color: .green
                         )
-                        .foregroundStyle(.green)
                     }
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .ignore)
@@ -1447,6 +1478,29 @@ struct RecordingSettingsView: View {
                 Toggle(String(localized: "Play sound feedback"), isOn: $dictation.soundFeedbackEnabled)
 
                 if dictation.soundFeedbackEnabled {
+                    LabeledContent(String(localized: "Volume", comment: "Label of the sound cue volume slider in Settings › Sound.")) {
+                        HStack {
+                            Image(systemName: "speaker.fill")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Slider(value: $dictation.soundFeedbackVolume, in: 0...1) { isEditing in
+                                // Letting go plays a cue at the new volume.
+                                if !isEditing {
+                                    soundService.play(.recordingStarted, enabled: true)
+                                }
+                            }
+                            .accessibilityLabel(String(
+                                localized: "Sound feedback volume",
+                                comment: "Accessibility label of the sound cue volume slider in Settings › Sound."
+                            ))
+                            .accessibilityValue(
+                                dictation.soundFeedbackVolume.formatted(.percent.precision(.fractionLength(0)))
+                            )
+                            Image(systemName: "speaker.wave.3.fill")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     SoundEventPicker(event: .recordingStarted, soundService: soundService, customSounds: $customSounds)
                     SoundEventPicker(event: .transcriptionSuccess, soundService: soundService, customSounds: $customSounds)
                     SoundEventPicker(event: .error, soundService: soundService, customSounds: $customSounds)
@@ -1497,6 +1551,18 @@ struct RecordingSettingsView: View {
                 ))
 
                 Text(String(localized: "Removes a model-added period when a dictated email address, URL, number, or version string is inserted on its own, keeping the value usable in form fields. Abbreviations, dates, and sentences are left alone."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle(String(localized: "Remove comma between greeting and name"), isOn: $greetingCommaRemovalEnabled)
+
+                Text(String(localized: "Writes “Hi, Anna” as “Hi Anna” when a dictated line starts with an English or German greeting and a name. Sentences such as “Hi, how are you” keep their comma."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle(String(localized: "Put greeting and sign-off on their own lines"), isOn: $greetingLineBreaksEnabled)
+
+                Text(String(localized: "Lays out a dictated message like an email: “Hi Anna,” gets its own line with a blank line after it, and “Best regards, Paul” ends the message on two lines. Works in English, German, Spanish, French and Italian. Chats, terminals and code editors keep the text as dictated."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1798,7 +1864,8 @@ private struct SoundEventPicker: View {
                 de: "Sound für „\(event.displayName)“ abspielen",
                 ja: "「\(event.displayName)」の音を再生",
                 zh: "预览“\(event.displayName)”的声音",
-                es: "Escuchar el sonido de \(event.displayName)"
+                es: "Escuchar el sonido de \(event.displayName)",
+                ru: "Прослушать звук для «\(event.displayName)»"
             ))
 
             Button {
@@ -1813,7 +1880,8 @@ private struct SoundEventPicker: View {
                 de: "Eigenen Sound für „\(event.displayName)“ hinzufügen",
                 ja: "「\(event.displayName)」にカスタム音を追加",
                 zh: "为“\(event.displayName)”添加自定义声音",
-                es: "Agregar un sonido personalizado para \(event.displayName)"
+                es: "Agregar un sonido personalizado para \(event.displayName)",
+                ru: "Добавить свой звук для «\(event.displayName)»"
             ))
         }
     }

@@ -218,8 +218,46 @@ final class VercelAIGatewayPlugin: NSObject,
                 language: language
             )
             try Self.validateTranscriptionResponse(data: data, response: response)
-            return try Self.parseTranscriptionResponse(data)
+            return Self.removingFishAudioTags(
+                from: try Self.parseTranscriptionResponse(data),
+                modelId: modelId
+            )
         }
+    }
+
+    static func isFishAudioModel(_ modelId: String) -> Bool {
+        modelId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("fish-audio/")
+    }
+
+    /// Fish Audio's Pro models start every transcript with a `<|speaker:N|>`
+    /// tag and sometimes add sound or emotion cues such as `[typing sound]`.
+    /// Other models' text stays as it is, brackets included. Same cleanup as
+    /// the OpenRouter plugin; plugins built for TypeWhisper 1.8 cannot share
+    /// it through the SDK.
+    static func removingFishAudioTags(
+        from result: PluginTranscriptionResult,
+        modelId: String
+    ) -> PluginTranscriptionResult {
+        guard isFishAudioModel(modelId) else { return result }
+        return PluginTranscriptionResult(
+            text: removingFishAudioTags(from: result.text),
+            detectedLanguage: result.detectedLanguage,
+            segments: result.segments.compactMap { segment in
+                let text = removingFishAudioTags(from: segment.text)
+                guard !text.isEmpty else { return nil }
+                return PluginTranscriptionSegment(text: text, start: segment.start, end: segment.end)
+            }
+        )
+    }
+
+    /// Removes the speaker tags and the cues in square, full-width (`［…］`)
+    /// or lenticular (`【…】`) brackets, then collapses the whitespace.
+    static func removingFishAudioTags(from text: String) -> String {
+        text
+            .replacingOccurrences(of: #"<\|speaker:\d+\|>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\[[^\[\]]*\]|［[^［］]*］|【[^【】]*】"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The gateway hands each request to the model's provider, so a chunk has
@@ -849,7 +887,7 @@ struct VercelAIGatewayFetchedModel: Codable, Sendable, Equatable {
         if inputPer1M == 0 && outputPer1M == 0 {
             return String(localized: "Free", bundle: bundle)
         }
-        return String(format: "$%.2f/$%.2f per 1M", inputPer1M, outputPer1M)
+        return String(format: String(localized: "$%.2f/$%.2f per 1M", bundle: bundle), locale: .current, inputPer1M, outputPer1M)
     }
 }
 

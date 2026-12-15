@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Preparing model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель подготавливается…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell wird vorbereitet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el modelo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルを準備中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备模型…"
+          }
+        }
+      }
+    },
+    "~%lld MB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%lld MB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~%lld MB"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約%lld MB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %lld МБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 %lld MB"
+          }
+        }
+      }
+    },
+    "%@ · RAM: %lld GB+": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · RAM: ab %lld GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · RAM: %lld GB o más"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · メモリ: %lld GB以上"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ОЗУ: от %lld ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 内存：%lld GB 或以上"
+          }
+        }
+      }
+    },
     "Auto-unload model is set to Immediate.": {
       "localizations": {
         "de": {
@@ -25,6 +127,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "“自动卸载模型”已设为“立即”。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
           }
         }
       }
@@ -54,6 +162,12 @@
             "state": "translated",
             "value": "下载并加载"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и подготовить"
+          }
         }
       }
     },
@@ -81,6 +195,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载并加载 %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и подготовить %@"
           }
         }
       }
@@ -110,33 +230,22 @@
             "state": "translated",
             "value": "错误"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
         }
       }
     },
-    "GigaAM (Russian)": {
+    "GigaAM": {
+      "shouldTranslate": false,
       "localizations": {
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "GigaAM (Russisch)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GigaAM (ruso)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GigaAM（ロシア語）"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GigaAM（俄语）"
+            "value": "GigaAM"
           }
         }
       }
@@ -166,6 +275,12 @@
             "state": "translated",
             "value": "隐藏 Hugging Face 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть токен Hugging Face"
+          }
         }
       }
     },
@@ -193,6 +308,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Face 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
           }
         }
       }
@@ -222,6 +343,12 @@
             "state": "translated",
             "value": "HuggingFace 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
         }
       }
     },
@@ -249,6 +376,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无效的 HuggingFace 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
           }
         }
       }
@@ -278,6 +411,12 @@
             "state": "translated",
             "value": "已加载"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружена"
+          }
         }
       }
     },
@@ -305,6 +444,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载 %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
           }
         }
       }
@@ -334,33 +479,45 @@
             "state": "translated",
             "value": "按需加载"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по запросу"
+          }
         }
       }
     },
-    "Local Russian speech recognition with GigaAM v3 by Sber. Adds punctuation and capitalization and runs on the CPU. It only recognizes Russian, so recordings in other languages are transcribed as Russian.": {
+    "GigaAM by Sber transcribes locally on the CPU with punctuation and capitalization. Choose v3 for Russian, v4 for Russian and English, or Multilingual v2 for 21 languages.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lokale russische Spracherkennung mit GigaAM v3 von Sber. Setzt Satzzeichen und Großschreibung und läuft auf der CPU. Erkennt nur Russisch, daher werden Aufnahmen in anderen Sprachen als Russisch transkribiert."
+            "value": "GigaAM von Sber transkribiert lokal auf der CPU mit Satzzeichen und Großschreibung. Wähle v3 für Russisch, v4 für Russisch und Englisch oder Multilingual v2 für 21 Sprachen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconocimiento de voz en ruso local con GigaAM v3 de Sber. Añade puntuación y mayúsculas y se ejecuta en la CPU. Solo reconoce ruso, así que las grabaciones en otros idiomas se transcriben como ruso."
+            "value": "GigaAM de Sber transcribe localmente en la CPU con puntuación y mayúsculas. Elige v3 para ruso, v4 para ruso e inglés o Multilingual v2 para 21 idiomas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SberのGigaAM v3によるロシア語のローカル音声認識です。句読点と大文字を付け、CPUで動作します。ロシア語のみを認識するため、他の言語の録音もロシア語として文字起こしされます。"
+            "value": "SberのGigaAMはCPU上でローカルに文字起こしを行い、句読点と大文字を補います。ロシア語にはv3、ロシア語と英語にはv4、21言語にはMultilingual v2を選べます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 Sber 的 GigaAM v3 进行本地俄语语音识别。会添加标点和大小写，并在 CPU 上运行。仅识别俄语，因此其他语言的录音也会按俄语转写。"
+            "value": "Sber 的 GigaAM 在本机 CPU 上转写语音，并自动添加标点和处理大小写。v3 支持俄语，v4 支持俄语和英语，Multilingual v2 支持 21 种语言。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM от Сбера распознаёт речь локально на процессоре, восстанавливает пунктуацию и регистр букв. Модель v3 поддерживает русский, v4 — русский и английский, Multilingual v2 — 21 язык."
           }
         }
       }
@@ -390,6 +547,12 @@
             "state": "translated",
             "value": "模型"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
         }
       }
     },
@@ -417,6 +580,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "可选。提高下载速率限制。在 huggingface.co/settings/tokens 免费获取。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Повышает лимит скачивания. Бесплатный токен можно создать на huggingface.co/settings/tokens"
           }
         }
       }
@@ -446,6 +615,12 @@
             "state": "translated",
             "value": "移除"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
         }
       }
     },
@@ -473,6 +648,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除 Hugging Face 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
           }
         }
       }
@@ -502,6 +683,12 @@
             "state": "translated",
             "value": "保存"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
         }
       }
     },
@@ -529,6 +716,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存 Hugging Face 令牌"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
           }
         }
       }
@@ -558,6 +751,12 @@
             "state": "translated",
             "value": "显示 Hugging Face 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать токен Hugging Face"
+          }
         }
       }
     },
@@ -585,6 +784,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "卸载"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
           }
         }
       }
@@ -614,6 +819,12 @@
             "state": "translated",
             "value": "卸载 %@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
+          }
         }
       }
     },
@@ -642,6 +853,12 @@
             "state": "translated",
             "value": "有效的 HuggingFace 令牌"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face действителен"
+          }
         }
       }
     },
@@ -669,6 +886,271 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在验证令牌..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена…"
+          }
+        }
+      }
+    },
+    "GigaAM v3 (Russian, with punctuation)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3 (русский, с пунктуацией)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3 (Russisch, mit Satzzeichen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3 (ruso, con puntuación)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3（ロシア語、句読点あり）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v3（俄语，带标点）"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "GigaAM v4 (Russian and English, with punctuation)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 (русский и английский, с пунктуацией)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 (Russisch und Englisch, mit Satzzeichen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 (ruso e inglés, con puntuación)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4（ロシア語・英語、句読点あり）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4（俄语和英语，带标点）"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "GigaAM Multilingual v2 (21 languages, with punctuation)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2 (21 язык, с пунктуацией)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2 (21 Sprachen, mit Satzzeichen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2 (21 idiomas, con puntuación)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2（21言語、句読点あり）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM Multilingual v2（21 种语言，带标点）"
+          }
+        }
+      },
+      "extractionState": "manual"
+    },
+    "GigaAM cannot translate.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM no puede traducir."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM не поддерживает перевод."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM 不支持翻译。"
+          }
+        }
+      }
+    },
+    "GigaAM transcription failed: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error al transcribir con GigaAM: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось расшифровать аудио в GigaAM: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM 转录失败：%@"
+          }
+        }
+      }
+    },
+    "Invalid repository ID: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identificador de repositorio no válido: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недопустимый идентификатор репозитория: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库 ID 无效：%@"
+          }
+        }
+      }
+    },
+    "Downloaded model is incomplete: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descarga del modelo está incompleta: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель %@ скачана не полностью."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的模型不完整：%@"
+          }
+        }
+      }
+    },
+    "GigaAM returned no %@ output.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM no devolvió datos de salida %@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM не вернул выходные данные %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM 未返回 %@ 输出。"
+          }
+        }
+      }
+    },
+    "GigaAM returned an unexpected tensor shape %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM devolvió un tensor con una forma inesperada: %@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM вернул тензор неожиданной формы: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM 返回了意外的张量形状：%@。"
+          }
+        }
+      }
+    },
+    "The GigaAM vocabulary file is invalid.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo de vocabulario de GigaAM no es válido."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл словаря GigaAM недействителен."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM 词表文件无效。"
           }
         }
       }

@@ -182,9 +182,9 @@ enum LanguageSelection: Hashable, Sendable {
 
         switch self {
         case .exact(let code):
-            return Self.supportedCode(for: code, in: supportedSet).map { .exact($0) } ?? .auto
+            return Self.supportedCode(for: code, in: supportedSet, ordered: supportedLanguages).map { .exact($0) } ?? .auto
         case .hints(let codes):
-            let filtered = codes.compactMap { Self.supportedCode(for: $0, in: supportedSet) }
+            let filtered = codes.compactMap { Self.supportedCode(for: $0, in: supportedSet, ordered: supportedLanguages) }
             return withSelectedCodes(filtered, nilBehavior: .auto)
         case .inheritGlobal, .auto:
             return self
@@ -193,10 +193,27 @@ enum LanguageSelection: Hashable, Sendable {
 
     /// The code itself when the engine lists it, otherwise the engine's code for the same spoken
     /// language: a regional pick such as zh-TW from another engine becomes zh. zh-HK is
-    /// Cantonese and becomes yue, never Mandarin.
-    private static func supportedCode(for code: String, in supportedSet: Set<String>) -> String? {
+    /// Cantonese and becomes yue, never Mandarin. A bare language such as de becomes the
+    /// first regional code the engine lists for it, such as de-DE, so it is not lost (#2012).
+    private static func supportedCode(
+        for code: String,
+        in supportedSet: Set<String>,
+        ordered supportedLanguages: [String]
+    ) -> String? {
         if supportedSet.contains(code) {
             return code
+        }
+        // Components hold only what the code spells out; Locale.Language adds the likely script.
+        let components = Locale.Language.Components(identifier: code)
+        if components.script == nil, components.region == nil, components.languageCode != nil {
+            let language = Locale.Language(identifier: code)
+            // The same script, so zh (Simplified) never becomes zh-HK or zh-Hant-TW.
+            if let regionalCode = supportedLanguages.first(where: {
+                let supported = Locale.Language(identifier: $0)
+                return supported.languageCode == language.languageCode && supported.script == language.script
+            }) {
+                return regionalCode
+            }
         }
         guard let languageCode = Locale.Language(identifier: spokenLanguageIdentifier(for: code))
                 .languageCode?.identifier,

@@ -59,9 +59,9 @@ final class WidgetDataService {
         if savedMinutes > 0 {
             let mins = Int(savedMinutes)
             if mins >= 60 {
-                timeSavedToday = "\(mins / 60)h \(mins % 60)m"
+                timeSavedToday = String(localized: "\(mins / 60)h \(mins % 60)m")
             } else {
-                timeSavedToday = "\(mins)m"
+                timeSavedToday = String(localized: "\(mins)m")
             }
         } else {
             timeSavedToday = "-"

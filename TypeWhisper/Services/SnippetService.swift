@@ -258,28 +258,40 @@ final class SnippetService: ObservableObject {
     }
 
     func userDataSyncSnippets() -> [UserDataSyncSnippet] {
-        snippets.map { snippet in
-            UserDataSyncSnippet(
-                trigger: snippet.trigger,
-                replacement: snippet.replacement,
-                caseSensitive: snippet.caseSensitive,
-                isEnabled: snippet.isEnabled,
-                createdAt: snippet.createdAt,
-                updatedAt: snippet.effectiveUpdatedAt
-            )
-        }
+        snippets.map(userDataSyncSnippet)
+    }
+
+    private func userDataSyncSnippet(_ snippet: Snippet) -> UserDataSyncSnippet {
+        UserDataSyncSnippet(
+            trigger: snippet.trigger,
+            replacement: snippet.replacement,
+            caseSensitive: snippet.caseSensitive,
+            isEnabled: snippet.isEnabled,
+            tags: snippet.tags,
+            createdAt: snippet.createdAt,
+            updatedAt: snippet.effectiveUpdatedAt
+        )
     }
 
     func applyUserDataSyncMutations(_ mutations: [UserDataSyncMutation]) throws {
         guard let context = modelContext else { return }
         guard !mutations.isEmpty else { return }
+        var index = UserDataSyncItemIndex(snippets, itemID: Self.syncItemID)
 
         for mutation in mutations {
             switch mutation {
             case .upsertSnippet(let synced):
-                upsertSyncedSnippet(synced, context: context)
+                upsertSyncedSnippet(synced, index: &index, context: context)
+            case .restoreSnippetTags(let synced):
+                // Only an unchanged copy takes the tags. A local edit since then wins.
+                if let snippet = snippets.first(where: { userDataSyncSnippet($0).isTaglessCopy(of: synced) }) {
+                    snippet.tags = synced.tags
+                }
             case .deleteSnippet(let itemID):
-                deleteSyncedSnippet(itemID: itemID, context: context)
+                if let snippet = index.first(withID: itemID) {
+                    index.remove(snippet)
+                    context.delete(snippet)
+                }
             case .upsertDictionary,
                  .restoreLegacyDictionaryRegex,
                  .deleteDictionary,
@@ -302,35 +314,37 @@ final class SnippetService: ObservableObject {
         }
     }
 
-    private func upsertSyncedSnippet(_ synced: UserDataSyncSnippet, context: ModelContext) {
+    private static func syncItemID(_ snippet: Snippet) -> String {
+        UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)
+    }
+
+    private func upsertSyncedSnippet(
+        _ synced: UserDataSyncSnippet,
+        index: inout UserDataSyncItemIndex<Snippet>,
+        context: ModelContext
+    ) {
         let targetID = UserDataSyncIdentity.snippetItemID(trigger: synced.trigger)
-        if let snippet = snippets.first(where: {
-            UserDataSyncIdentity.snippetItemID(trigger: $0.trigger) == targetID
-        }) {
+        if let snippet = index.first(withID: targetID) {
+            // A trigger that differs only in case or accents keeps the ID.
             snippet.trigger = synced.trigger
             snippet.replacement = synced.replacement
             snippet.caseSensitive = synced.caseSensitive
             snippet.isEnabled = synced.isEnabled
             snippet.updatedAt = synced.updatedAt
+            snippet.tags = synced.tags
             return
         }
 
-        context.insert(Snippet(
+        let snippet = Snippet(
             trigger: synced.trigger,
             replacement: synced.replacement,
             caseSensitive: synced.caseSensitive,
             isEnabled: synced.isEnabled,
             createdAt: synced.createdAt,
-            updatedAt: synced.updatedAt
-        ))
-    }
-
-    private func deleteSyncedSnippet(itemID: String, context: ModelContext) {
-        guard let snippet = snippets.first(where: {
-            UserDataSyncIdentity.snippetItemID(trigger: $0.trigger) == itemID
-        }) else {
-            return
-        }
-        context.delete(snippet)
+            updatedAt: synced.updatedAt,
+            tags: synced.tags
+        )
+        context.insert(snippet)
+        index.insert(snippet)
     }
 }

@@ -119,6 +119,72 @@ final class RecorderTranscriptionResamplerTests: XCTestCase {
             XCTAssertEqual(Double(outputFrames), expected, accuracy: 32, "\(sampleRate) Hz, \(frames)-frame buffers")
         }
     }
+
+    /// The output buffer is filled again on every call, so the samples must match a
+    /// conversion with a new output buffer per call.
+    func testReusedOutputBufferGivesTheSameSamples() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let target = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 16_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let resampler = try XCTUnwrap(RecorderTranscriptionResampler(inputFormat: format, sampleRate: 16_000))
+        let reference = try XCTUnwrap(AVAudioConverter(from: format, to: target))
+        var phase = 0.0
+        for frames in [512, 512, 480, 4_096, 471, 1, 512, 2_048, 512] {
+            let buffer = try makeToneBuffer(format: format, frames: frames, phase: &phase)
+            let output = try XCTUnwrap(AVAudioPCMBuffer(
+                pcmFormat: target,
+                frameCapacity: AVAudioFrameCount((Double(frames) / 3).rounded(.up))
+                    + RecorderTranscriptionResampler.headroomFrames
+            ))
+            let expected = AudioInputSliceConverter.convert(buffer, with: reference, into: output) ?? []
+            XCTAssertEqual(resampler.convert(buffer), expected, "\(frames)-frame buffer")
+        }
+    }
+
+    /// Each buffer stays referenced until the next call instead of being freed right
+    /// after its conversion, and is released then.
+    func testKeepsTheLastBufferUntilTheNextCall() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let resampler = try XCTUnwrap(RecorderTranscriptionResampler(inputFormat: format, sampleRate: 16_000))
+        var phase = 0.0
+        weak var first: AVAudioPCMBuffer?
+        try autoreleasepool {
+            let buffer = try makeToneBuffer(format: format, frames: 512, phase: &phase)
+            first = buffer
+            XCTAssertFalse(resampler.convert(buffer).isEmpty)
+        }
+        XCTAssertNotNil(first)
+
+        try autoreleasepool {
+            _ = resampler.convert(try makeToneBuffer(format: format, frames: 512, phase: &phase))
+        }
+        XCTAssertNil(first)
+    }
+
+    private func makeToneBuffer(format: AVAudioFormat, frames: Int, phase: inout Double) throws -> AVAudioPCMBuffer {
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+        buffer.frameLength = AVAudioFrameCount(frames)
+        let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+        for index in 0..<frames {
+            channel[index] = Float(sin(phase)) * 0.3
+            phase += 2 * .pi * 440 / format.sampleRate
+        }
+        return buffer
+    }
 }
 
 final class RecorderLiveEchoTests: XCTestCase {

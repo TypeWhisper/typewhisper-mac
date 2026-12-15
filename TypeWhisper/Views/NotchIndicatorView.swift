@@ -41,7 +41,7 @@ private struct NotchIndicatorPresentationView: View {
     @State private var dotPulse = false
     @State private var transcriptContentHeight: CGFloat = 0
 
-    private let contentPadding: CGFloat = 28
+    private let contentPadding = IndicatorFeedbackPanelLayout.contentPadding(for: .notch)
     private let sizing: IndicatorSizing = .notch
     private let processingBodyHeight: CGFloat = 28
     private let feedbackBodyHeight = IndicatorFeedbackPanelLayout.feedbackBodyHeight
@@ -63,26 +63,14 @@ private struct NotchIndicatorPresentationView: View {
     }
 
     private var closedWidth: CGFloat {
-        if case .recording = presentation.state {
-            if presentation.isPreparingMicrophone {
-                return NotchIndicatorLayout.preparingClosedWidth(
-                    hasNotch: geometry.hasNotch,
-                    notchWidth: geometry.notchWidth,
-                    label: presentation.recordingStatusLabel
-                )
-            }
-            return NotchIndicatorLayout.recordingClosedWidth(
-                hasNotch: geometry.hasNotch,
-                notchWidth: geometry.notchWidth,
-                leftContent: viewModel.notchIndicatorLeftContent.shown(isRecorder: presentation.isRecorder),
-                rightContent: viewModel.notchIndicatorRightContent.shown(isRecorder: presentation.isRecorder),
-                recordingDuration: presentation.recordingDuration,
-                activeRuleName: presentation.activeRuleName,
-                modelTitle: IndicatorModelMenu.contentTitle(modelName: modelMenu.modelName)
-            )
-        }
-
-        return NotchIndicatorLayout.closedWidth(hasNotch: geometry.hasNotch, notchWidth: geometry.notchWidth)
+        NotchIndicatorLayout.closedWidth(
+            for: presentation,
+            hasNotch: geometry.hasNotch,
+            notchWidth: geometry.notchWidth,
+            leftContent: viewModel.notchIndicatorLeftContent,
+            rightContent: viewModel.notchIndicatorRightContent,
+            modelName: modelMenu.modelName
+        )
     }
 
     private var leftStatusSpacing: CGFloat {
@@ -147,8 +135,15 @@ private struct NotchIndicatorPresentationView: View {
     }
 
     private var currentWidth: CGFloat {
+        if let countdownPresentation {
+            return IndicatorFeedbackPanelLayout.countdownWidth(
+                for: .notch,
+                presentation: countdownPresentation,
+                notchClosedWidth: closedWidth
+            )
+        }
         let width = NotchIndicatorLayout.containerWidth(closedWidth: closedWidth, mode: expansionMode)
-        guard expansionMode == .feedback, hasActionFeedback, countdownPresentation == nil, !hasWarning else {
+        guard expansionMode == .feedback, hasActionFeedback, !hasWarning else {
             return width
         }
         return max(width, actionFeedbackBody.width)

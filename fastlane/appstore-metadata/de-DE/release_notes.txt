@@ -1,9 +1,11 @@
-TypeWhisper 1.8.3 transkribiert mit weiteren Cloud-Engines schon während du sprichst, speichert jedes Recorder-Transkript im Verlauf und schneidet bei Push-to-Talk das letzte Wort nicht mehr ab.
+TypeWhisper 1.9.0 beantwortet Fragen zu deinem Verlauf, bringt Cohere Transcribe 2 und neue Cloud-Engines und synchronisiert API-Schlüssel mit TypeWhisper auf iPhone und iPad.
 
-• Live-Diktat: AssemblyAI, Mistral AI, Reson8 und ElevenLabs transkribieren, während du sprichst. Die Live-Vorschau und das Fenster Live Transcript zeigen das Transkript des Anbieters, und der fertige Text steht Sekundenbruchteile nach dem Ende bereit.
-• Push-to-Talk nimmt nach dem Loslassen der Taste bis zu 350 ms weiter auf, solange du noch sprichst, damit das letzte Wort nicht verloren geht.
-• Recorder: Jede transkribierte Aufnahme bekommt einen Eintrag im Verlauf mit Transkript, Name, Dauer und Engine, damit Suche, Sync und Exporte sie enthalten. Bei Anrufen über Lautsprecher werden die anderen Teilnehmer nicht mehr „Ich“ zugeordnet.
-• Diktate fordern bei Cloud-Engines keine Sprecherkennzeichnung mehr an, die Anbieter zusätzlich zur Transkription berechnen.
-• Premium: Löse App-Store-Angebotscodes auf der Seite Premium ein (ab macOS 15).
-• Neue Modelle und Einstellungen für AssemblyAI, Mistral AI, Reson8 und Microsoft AI. Soniox nutzt das neue STT v6.
-• Aufnahmen funktionieren wieder, nachdem ein Mac aus dem Clamshell-Modus abgedockt wurde, der Ton anderer Apps wird bei Anrufen auf einem MacBook nicht mehr leiser gestellt, und die Oberfläche folgt der Sprache, die in den Systemeinstellungen für TypeWhisper eingestellt ist.
+• Fragen zum Verlauf (Premium): Frag nach deinen Diktaten und Recorder-Transkripten, in einem Fenster, das du mit einem eigenen Kurzbefehl oder über die Menüleiste öffnest. Antworten nennen die Aufnahmen, aus denen sie stammen, und im Verlauf kannst du gezielt zu einer Aufnahme oder einer Auswahl fragen.
+• Neue Engines und Modelle: Cohere Transcribe 2 und 2 Nano, Fish Audio und Zoom Scribe in der Cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 und MAI-Transcribe-2.5. Auf dem Mac: GigaAM v4 und Multilingual v2, Rumble-2-Flash in Qwen3 ASR und Fluid Speech Pro in Parakeet.
+• API-Schlüssel lassen sich über den iCloud-Schlüsselbund mit TypeWhisper auf iPhone, iPad und anderen Macs synchronisieren (Einstellungen > Allgemein > API-Schlüssel).
+• Wörterbuch: Importiere die Namen aus deinen Kontakten, damit Diktate sie richtig schreiben.
+• Die TypeWhisper-Erweiterung für Safari ist enthalten.
+• Die Datei-Transkription speichert Transkripte als Text oder Markdown, auf Wunsch automatisch.
+• Die Statistiken zeigen deine Aufnahmezeit. Der Verlauf vergleicht Versionen mit Verarbeitungszeit und markierten Unterschieden und spielt Recorder-Aufnahmen auch ohne Sprechererkennung ab.
+• Mikrofonverstärkung mit festem Wert, ein Lautstärkeregler für Signaltöne, ein Tonfall für E-Mail-Antworten und Übersetzung als Workflow mit Apple Übersetzen als Rückfall.
+• Recorder: Die Stopp-Taste bleibt während der ganzen Aufnahme sichtbar, ein hängendes Mikrofon startet von selbst neu, und die Sprechererkennung hält die Personen in Anrufen besser auseinander. Eine Anleitung neben den Systemeinstellungen hilft beim Erlauben von Bedienungshilfen und Eingabeüberwachung.

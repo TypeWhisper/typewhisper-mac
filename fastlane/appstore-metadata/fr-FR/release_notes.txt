@@ -1,9 +1,11 @@
-TypeWhisper 1.8.3 transcrit avec davantage de moteurs dans le cloud pendant que vous parlez, enregistre chaque transcription du Recorder dans l’historique et ne coupe plus le dernier mot en mode appuyer pour parler.
+TypeWhisper 1.9.0 répond à vos questions sur l’historique, ajoute Cohere Transcribe 2 et de nouveaux moteurs dans le cloud, et synchronise les clés API avec TypeWhisper sur iPhone et iPad.
 
-• Dictée en direct : AssemblyAI, Mistral AI, Reson8 et ElevenLabs transcrivent pendant que vous parlez. L’aperçu en direct et la fenêtre Live Transcript affichent la transcription du fournisseur, et le texte final est prêt une fraction de seconde après la fin.
-• Appuyer pour parler continue d’enregistrer jusqu’à 350 ms après le relâchement de la touche si vous parlez encore, et le dernier mot n’est plus perdu.
-• Recorder : chaque enregistrement transcrit obtient une entrée dans l’historique avec sa transcription, son nom, sa durée et son moteur, ce qui l’inclut dans la recherche, la synchronisation et les exports. Lors d’appels sur haut-parleurs, les autres participants ne sont plus attribués à « Moi ».
-• Les dictées ne demandent plus d’étiquettes de locuteur aux moteurs dans le cloud, que les fournisseurs facturent en plus de la transcription.
-• Premium : utilisez des codes promotionnels de l’App Store sur la page Premium (macOS 15 ou version ultérieure).
-• Nouveaux modèles et réglages pour AssemblyAI, Mistral AI, Reson8 et Microsoft AI. Soniox utilise son nouveau STT v6.
-• Les enregistrements reprennent après avoir retiré un Mac du mode clamshell, le son des autres apps n’est plus baissé pendant les appels sur un MacBook et l’interface suit la langue choisie pour TypeWhisper dans Réglages Système.
+• Ask History (Premium) : posez des questions sur vos dictées et vos transcriptions du Recorder dans un panneau qui s’ouvre avec son propre raccourci ou depuis la barre des menus. Les réponses indiquent les enregistrements dont elles proviennent, et dans l’historique vous pouvez interroger un enregistrement ou une sélection.
+• Nouveaux moteurs et modèles : Cohere Transcribe 2 et 2 Nano, Fish Audio et Zoom Scribe dans le cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 et MAI-Transcribe-2.5. Sur le Mac : GigaAM v4 et Multilingual v2, Rumble-2-Flash dans Qwen3 ASR et Fluid Speech Pro dans Parakeet.
+• Les clés API peuvent se synchroniser avec TypeWhisper sur votre iPhone, votre iPad et vos autres Mac via le trousseau iCloud (Settings > General > API Keys).
+• Dictionnaire : importez les noms de vos contacts pour que la dictée les écrive correctement.
+• L’extension TypeWhisper pour Safari est incluse.
+• La transcription de fichiers enregistre les transcriptions en texte ou en Markdown, aussi automatiquement.
+• Les statistiques affichent votre temps d’enregistrement. L’historique compare les versions avec leur temps de traitement et les différences mises en évidence, et lit les enregistrements du Recorder sans détection des intervenants.
+• Gain du micro avec une amplification manuelle, un curseur de volume pour les sons, un ton pour Email Reply et la traduction sous forme de workflow avec Apple Traduction en secours.
+• Recorder : le bouton Stop reste visible pendant tout l’enregistrement, un micro bloqué redémarre tout seul et la détection des intervenants distingue mieux les personnes lors des appels. Un guide à côté des Réglages Système vous aide à autoriser l’Accessibilité et la Surveillance de l’entrée.

@@ -21,6 +21,12 @@
             "value": "認証情報を削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить учётные данные"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "このGoogle CloudプロジェクトでCloud Speech-to-Text APIが有効になっていません。Google Cloudでspeech.googleapis.comを有効化し、数分待ってから再試行してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого проекта Google Cloud не включён Cloud Speech-to-Text API. Включите speech.googleapis.com в Google Cloud, подождите несколько минут и повторите попытку."
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "認証情報は有効で、Speech-to-Textに接続できます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервис Speech-to-Text доступен. Учётные данные прошли проверку."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "既定の言語"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык по умолчанию"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "このプロジェクトでGoogle Cloudの請求が有効になっていません。プロジェクトの請求を有効化してから再試行してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого проекта Google Cloud не включена оплата. Включите её для проекта и повторите попытку."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google Cloudによりリクエストがレート制限されました。少し待ってから再試行してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Превышен лимит запросов Google Cloud. Немного подождите и повторите попытку."
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "GoogleがSpeech-to-Textへのアクセスを拒否しました。APIが有効で、サービスアカウントにCloud Speech Clientロールがあることを確認してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google отказал в доступе к Speech-to-Text. Проверьте, что API включён, а сервисному аккаунту назначена роль Cloud Speech Client."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Googleがサービスアカウント認証情報を拒否しました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google отклонил учётные данные сервисного аккаунта."
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Googleがサービスアカウント認証情報を拒否しました。正しいプロジェクトのJSONキーファイル全体を貼り付けたか確認してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google отклонил учётные данные сервисного аккаунта. Убедитесь, что вставили весь файл ключа JSON для нужного проекта."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google Speech-to-Textでは単純なAPIキーは使えません。Google CloudのサービスアカウントJSONキー全体をここに貼り付けてください。認証情報はmacOSキーチェーンに保存されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Speech-to-Text принимает только ключ сервисного аккаунта Google Cloud в формате JSON. Вставьте ключ сюда. Учётные данные хранятся в Связке ключей macOS."
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "TypeWhisperから発話言語が渡される場合は、その値が優先されます。それ以外の場合、このBCP-47コードがGoogle認識リクエストに使われます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если TypeWhisper уже передаёт язык речи, Google использует его. Иначе в запросах на распознавание будет использоваться этот код BCP-47."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "Google認識モデルが選択されていません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель распознавания Google не выбрана."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "サービスアカウントJSONがまだ設定されていません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ сервисного аккаунта JSON ещё не настроен."
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "認証情報を置き換え"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить учётные данные"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "認証情報を保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить учётные данные"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "サービスアカウントJSON"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ сервисного аккаунта (JSON)"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "保存済みの認証情報が有効です。置き換えるには上に新しいJSONキーを貼り付けてください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённые учётные данные действуют. Чтобы заменить их, вставьте новый ключ JSON выше."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存済み認証情報をテスト"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить сохранённые учётные данные"
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "JSONを解析できませんでした。GoogleサービスアカウントJSONファイル全体を貼り付けてください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать JSON. Вставьте полное содержимое файла JSON сервисного аккаунта Google."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "検証用音声が大きすぎるため拒否されました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудиозапись для проверки отклонена из-за большого размера."
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "最も広い言語対応には `default` または `command_and_search` を使ってください。新しい `latest_*` モデルは、言語サポートによって制限が強い場合があります。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели `default` и `command_and_search` поддерживают больше всего языков. Для новых моделей `latest_*` охват языков может быть уже."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -665,10 +803,38 @@
             "value": "検証中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "验证中..."
+          }
+        }
+      }
+    },
+    "e.g. gu-IN, kn-IN, pa-Guru-IN, en-US": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. ej., gu-IN, kn-IN, pa-Guru-IN, en-US"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например, gu-IN, kn-IN, pa-Guru-IN, en-US"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如 gu-IN, kn-IN, pa-Guru-IN, en-US"
           }
         }
       }

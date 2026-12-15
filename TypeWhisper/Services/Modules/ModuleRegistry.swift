@@ -62,8 +62,8 @@ final class ModuleRegistry {
 
     /// The contributions of a module without the identifiers an earlier
     /// module already uses, which would share its settings. Hotkey actions
-    /// also need an identifier that `ModuleIdentifier` accepts, because the
-    /// app stores their shortcuts under it.
+    /// and transcription engines also need an identifier that
+    /// `ModuleIdentifier` accepts, because the app stores settings under it.
     private static func withoutDuplicates(
         _ new: ModuleContributions, after existing: ModuleContributions
     ) -> ModuleContributions {
@@ -78,8 +78,19 @@ final class ModuleRegistry {
             recordActions: unique(new.recordActions, existing.recordActions),
             premiumCards: unique(new.premiumCards, existing.premiumCards),
             managedPolicyKeys: new.managedPolicyKeys,
-            historySidebarGroups: unique(new.historySidebarGroups, existing.historySidebarGroups)
+            historySidebarGroups: unique(new.historySidebarGroups, existing.historySidebarGroups),
+            speakerNameSuggestions: unique(new.speakerNameSuggestions, existing.speakerNameSuggestions),
+            settingsSections: unique(new.settingsSections, existing.settingsSections),
+            transcriptionEngines: uniqueEngines(new.transcriptionEngines, existing.transcriptionEngines)
         )
+    }
+
+    private static func uniqueEngines(
+        _ engines: [any ModuleTranscriptionEngine], _ taken: [any ModuleTranscriptionEngine]
+    ) -> [any ModuleTranscriptionEngine] {
+        // Compared ignoring case: each engine keeps its files in a folder named after it.
+        var seen = Set(taken.map { $0.id.lowercased() })
+        return engines.filter { ModuleIdentifier.isValid($0.id) && seen.insert($0.id.lowercased()).inserted }
     }
 }
 
@@ -103,6 +114,9 @@ final class AppModuleHost: ModuleHost {
     let managedPolicyReading: (any TypeWhisperModuleKit.ManagedPolicyReading)?
     let premiumAccessReading: (any PremiumAccessReading)?
     let userDataLifecycle: (any UserDataLifecycle)?
+    let recordingSessionReading: (any RecordingSessionReading)?
+    let speakerTranscriptReading: (any SpeakerTranscriptReading)?
+    let installsDownloadedPlugins: Bool
 
     /// The panels of all modules. Set by `ModuleRegistry` once it has them.
     var panels: [ModulePanel] = []
@@ -114,7 +128,10 @@ final class AppModuleHost: ModuleHost {
         languageModelAnswering: (any LanguageModelAnswering)? = nil,
         managedPolicyReading: (any TypeWhisperModuleKit.ManagedPolicyReading)? = nil,
         premiumAccessReading: (any PremiumAccessReading)? = nil,
-        userDataLifecycle: (any UserDataLifecycle)? = nil
+        userDataLifecycle: (any UserDataLifecycle)? = nil,
+        recordingSessionReading: (any RecordingSessionReading)? = nil,
+        speakerTranscriptReading: (any SpeakerTranscriptReading)? = nil,
+        installsDownloadedPlugins: Bool = AppModuleHost.editionInstallsDownloadedPlugins
     ) {
         self.historyReading = historyReading
         self.historySearching = historySearching
@@ -122,6 +139,18 @@ final class AppModuleHost: ModuleHost {
         self.managedPolicyReading = managedPolicyReading
         self.premiumAccessReading = premiumAccessReading
         self.userDataLifecycle = userDataLifecycle
+        self.recordingSessionReading = recordingSessionReading
+        self.speakerTranscriptReading = speakerTranscriptReading
+        self.installsDownloadedPlugins = installsDownloadedPlugins
+    }
+
+    /// The App Store edition installs only the plugins inside the app.
+    static var editionInstallsDownloadedPlugins: Bool {
+        #if APPSTORE
+        false
+        #else
+        true
+        #endif
     }
 
     func showPanel(withID id: String) {

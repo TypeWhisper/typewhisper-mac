@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Linear-Issues aus transkribiertem oder verarbeitetem Text erstellen. Erfordert einen Linear-API-Key.",
         "es": "Crea incidencias de Linear a partir de texto transcrito o procesado. Requiere una clave de API de Linear.",
-        "ja": "文字起こし済みまたは処理済みのテキストからLinearのIssueを作成します。Linear APIキーが必要です。"
+        "ja": "文字起こし済みまたは処理済みのテキストからLinearのIssueを作成します。Linear APIキーが必要です。",
+        "ru": "Создавайте задачи в Linear из расшифрованного или обработанного текста. Требуется ключ API Linear."
     },
     "category": "action",
     "iconSystemName": "list.bullet.rectangle",

@@ -93,6 +93,21 @@ enum DictationQuickSelection {
         return recorderState != .idle || isTranscribingElsewhere
     }
 
+    /// Whether an observed change rebuilds the model menu's entries too. Each entry asks its
+    /// engine whether it is configured, which for cloud engines reads the API key from the
+    /// Keychain on the main thread. While a dictation records, transcribes or inserts, that
+    /// work held up the stop after the shortcut was released and the insertion of the text,
+    /// so the entries wait for the change back to idle, which is observed as well. The model
+    /// name, summaries and lock still follow at once; menus rebuild in full before they open.
+    static func observedChangeRebuildsModelMenu(dictationState: DictationViewModel.State) -> Bool {
+        switch dictationState {
+        case .recording, .processing, .inserting:
+            return false
+        case .idle, .promptSelection, .promptProcessing, .error:
+            return true
+        }
+    }
+
     // MARK: Microphone
 
     static func microphoneOptions(
@@ -124,7 +139,8 @@ enum DictationQuickSelection {
                     : localizedAppText(
                         "\(deviceTitle(device)) (unavailable)",
                         de: "\(deviceTitle(device)) (nicht verfügbar)",
-                        es: "\(deviceTitle(device)) (no disponible)"
+                        es: "\(deviceTitle(device)) (no disponible)",
+                        ru: "\(deviceTitle(device)) (недоступно)"
                     ),
                 isSelected: device.uid == selectedDeviceUID,
                 isEnabled: isAvailable
@@ -141,7 +157,8 @@ enum DictationQuickSelection {
                 title: localizedAppText(
                     "\(item.name) (disconnected)",
                     de: "\(item.name) (getrennt)",
-                    es: "\(item.name) (desconectado)"
+                    es: "\(item.name) (desconectado)",
+                    ru: "\(item.name) (отключён)"
                 ),
                 isEnabled: false
             ))
@@ -211,7 +228,8 @@ enum DictationQuickSelection {
                         : localizedAppText(
                             "\(language.name) (not supported by the model)",
                             de: "\(language.name) (vom Modell nicht unterstützt)",
-                            es: "\(language.name) (el modelo no lo admite)"
+                            es: "\(language.name) (el modelo no lo admite)",
+                            ru: "\(language.name) (модель не поддерживает этот язык)"
                         ),
                     isSelected: language.code == selectedCode
                 )
@@ -281,7 +299,8 @@ enum DictationQuickSelection {
                 title: localizedAppText(
                     "\(engine.displayName) (unavailable)",
                     de: "\(engine.displayName) (nicht verfügbar)",
-                    es: "\(engine.displayName) (no disponible)"
+                    es: "\(engine.displayName) (no disponible)",
+                    ru: "\(engine.displayName) (недоступно)"
                 ),
                 isSelected: isSelectedProvider,
                 isEnabled: false
@@ -387,14 +406,20 @@ enum DictationQuickSelection {
     /// Dictation fails instead of falling back when a workflow names an engine that is
     /// disabled, uninstalled or lacks access, so the menu says so.
     static func unavailableEngineSummary(engineName: String) -> String {
-        localizedAppText("\(engineName) (unavailable)", de: "\(engineName) (nicht verfügbar)", es: "\(engineName) (no disponible)")
+        localizedAppText(
+            "\(engineName) (unavailable)",
+            de: "\(engineName) (nicht verfügbar)",
+            es: "\(engineName) (no disponible)",
+            ru: "\(engineName) (недоступно)"
+        )
     }
 
     static func workflowNote(workflowName: String, summary: String) -> String {
         localizedAppText(
             "Workflow “\(workflowName)” uses \(summary) here",
             de: "Workflow „\(workflowName)“ verwendet hier \(summary)",
-            es: "El flujo de trabajo “\(workflowName)” usa aquí \(summary)"
+            es: "El flujo de trabajo “\(workflowName)” usa aquí \(summary)",
+            ru: "Здесь применяется настройка сценария «\(workflowName)»: \(summary)"
         )
     }
 }
@@ -520,7 +545,12 @@ enum IndicatorModelMenu {
             if !group.setupRequiredOptions.isEmpty {
                 let count = group.setupRequiredOptions.count
                 entries.append(.moreModels(
-                    title: localizedAppText("More Models (\(count))", de: "Weitere Modelle (\(count))", es: "Más modelos (\(count))"),
+                    title: localizedAppText(
+                        "More Models (\(count))",
+                        de: "Weitere Modelle (\(count))",
+                        es: "Más modelos (\(count))",
+                        ru: "Другие модели (\(count))"
+                    ),
                     options: group.setupRequiredOptions.map(option)
                 ))
             }
@@ -690,7 +720,9 @@ final class DictationQuickSelectionModel: ObservableObject {
         Publishers.MergeMany(signals)
             .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.rebuild()
+                self?.rebuild(includingModelMenu: DictationQuickSelection.observedChangeRebuildsModelMenu(
+                    dictationState: DictationViewModel.shared.state
+                ))
             }
             .store(in: &cancellables)
 
@@ -746,6 +778,11 @@ final class DictationQuickSelectionModel: ObservableObject {
     /// Reads the current selections. Menus call it before they open, because the
     /// observed changes reach the snapshot with a short delay.
     func rebuild() {
+        rebuild(includingModelMenu: true)
+    }
+
+    /// Without `includingModelMenu` the model menu keeps its entries from the last rebuild.
+    private func rebuild(includingModelMenu: Bool) {
         let container = ServiceContainer.shared
         let audioDeviceService = container.audioDeviceService
         let modelManager = container.modelManagerService
@@ -787,14 +824,16 @@ final class DictationQuickSelectionModel: ObservableObject {
         let globalEngine = modelManager.selectedProviderId.flatMap { providerId in
             engines.first { $0.providerId == providerId }
         }
-        next.modelGroups = DictationQuickSelection.modelGroups(
-            engines: engines.map { quickSelectionEngine(for: $0, modelManager: modelManager) },
-            selectedProviderId: modelManager.selectedProviderId
-        )
+        next.modelGroups = includingModelMenu
+            ? DictationQuickSelection.modelGroups(
+                engines: engines.map { quickSelectionEngine(for: $0, modelManager: modelManager) },
+                selectedProviderId: modelManager.selectedProviderId
+            )
+            : snapshot.modelGroups
         let noModelSelected = localizedAppText("No model selected", de: "Kein Modell ausgewählt")
         let globalModelSummary = modelManager.activeModelName.map {
             DictationQuickSelection.modelLabel(engine: modelManager.activeEngineName, model: $0)
-        } ?? noModelSelected
+        } ?? localizedAppText("No model selected", de: "Kein Modell ausgewählt", ru: "не выбрана")
         next.modelSummary = globalModelSummary
         next.modelName = modelManager.activeModelName ?? noModelSelected
 

@@ -2,6 +2,14 @@ import Foundation
 import SwiftUI
 import TypeWhisperPluginSDK
 
+private let linearBundle: Bundle = {
+#if SWIFT_PACKAGE
+    Bundle.module
+#else
+    Bundle(for: LinearPlugin.self)
+#endif
+}()
+
 // MARK: - Plugin Entry Point
 
 @objc(LinearPlugin)
@@ -9,7 +17,7 @@ final class LinearPlugin: NSObject, ActionPlugin, @unchecked Sendable {
     static let pluginId = "com.typewhisper.linear"
     static let pluginName = "Linear"
 
-    var actionName: String { "Create Linear Issue" }
+    var actionName: String { String(localized: "Create Linear Issue", bundle: linearBundle) }
     var actionId: String { "linear-create-issue" }
     var actionIcon: String { "plus.rectangle.on.rectangle" }
 
@@ -44,14 +52,14 @@ final class LinearPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     func execute(input: String, context: ActionContext) async throws -> ActionResult {
         guard let apiKey = _apiKey, !apiKey.isEmpty else {
-            return ActionResult(success: false, message: "Linear API key not configured")
+            return ActionResult(success: false, message: String(localized: "Linear API key not configured", bundle: linearBundle))
         }
 
         // Parse LLM output as JSON, fallback to plain text
         let (title, parsedDescription, priority) = parseInput(input)
 
         guard !title.isEmpty else {
-            return ActionResult(success: false, message: "Could not extract issue title")
+            return ActionResult(success: false, message: String(localized: "Could not extract issue title", bundle: linearBundle))
         }
 
         // Append source URL to description if available from browser context
@@ -74,7 +82,7 @@ final class LinearPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         if let teamId = _defaultTeamId, !teamId.isEmpty {
             inputFields.append("teamId: \(escapeGraphQL(teamId))")
         } else {
-            return ActionResult(success: false, message: "No default team configured")
+            return ActionResult(success: false, message: String(localized: "No default team configured", bundle: linearBundle))
         }
 
         if let projectId = _defaultProjectId, !projectId.isEmpty {
@@ -106,15 +114,15 @@ final class LinearPlugin: NSObject, ActionPlugin, @unchecked Sendable {
               let issue = issueCreate["issue"] as? [String: Any],
               let identifier = issue["identifier"] as? String else {
             let errorMsg = (result["issueCreate"] as? [String: Any])?["success"] as? Bool == false
-                ? "Linear API rejected the issue"
-                : "Unexpected API response"
+                ? String(localized: "Linear API rejected the issue", bundle: linearBundle)
+                : String(localized: "Unexpected API response", bundle: linearBundle)
             return ActionResult(success: false, message: errorMsg)
         }
 
         let issueUrl = issue["url"] as? String
         return ActionResult(
             success: true,
-            message: "\(identifier) created",
+            message: String(localized: "\(identifier) created", bundle: linearBundle),
             url: issueUrl,
             icon: "checkmark.circle.fill",
             displayDuration: 4
@@ -158,19 +166,20 @@ final class LinearPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         let (data, response) = try await PluginHTTPClient.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
-            throw NSError(domain: "LinearPlugin", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid response"])
+            let message = String(localized: "Invalid response", bundle: linearBundle)
+            throw NSError(domain: "LinearPlugin", code: -1, userInfo: [NSLocalizedDescriptionKey: message])
         }
 
         guard httpResponse.statusCode == 200 else {
-            throw NSError(domain: "LinearPlugin", code: httpResponse.statusCode,
-                          userInfo: [NSLocalizedDescriptionKey: "HTTP \(httpResponse.statusCode)"])
+            let message = String(localized: "HTTP \(httpResponse.statusCode)", bundle: linearBundle)
+            throw NSError(domain: "LinearPlugin", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let resultData = json["data"] as? [String: Any] else {
-            let errorMessage = extractGraphQLError(from: data)
-            throw NSError(domain: "LinearPlugin", code: -1,
-                          userInfo: [NSLocalizedDescriptionKey: errorMessage ?? "Invalid API response"])
+            let message = extractGraphQLError(from: data)
+                ?? String(localized: "Invalid API response", bundle: linearBundle)
+            throw NSError(domain: "LinearPlugin", code: -1, userInfo: [NSLocalizedDescriptionKey: message])
         }
 
         return resultData
@@ -353,7 +362,7 @@ private struct LinearSettingsView: View {
     @State private var selectedLabelIds: Set<String> = []
     @State private var isLoadingTeams = false
     @State private var isLoadingDetails = false
-    private let bundle = Bundle(for: LinearPlugin.self)
+    private let bundle = linearBundle
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

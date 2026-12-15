@@ -177,7 +177,8 @@ private struct SnippetCardView: View {
             de: "\(trigger), wird zu \(replacement)",
             ja: "\(trigger)を\(replacement)に展開",
             zh: "\(trigger)，展开为\(replacement)",
-            es: "\(trigger), se expande a \(replacement)"
+            es: "\(trigger), se expande a \(replacement)",
+            ru: "\(trigger), разворачивается в \(replacement)"
         )
         if snippet.caseSensitive {
             summary += ", " + String(localized: "Case sensitive")
@@ -338,7 +339,8 @@ private struct PlaceholderTag: View {
                 de: "Platzhalter „\(title)“ einfügen",
                 ja: "\(title)のプレースホルダを挿入",
                 zh: "插入\(title)占位符",
-                es: "Insertar el marcador \(title)"
+                es: "Insertar el marcador \(title)",
+                ru: "Вставить заполнитель «\(title)»"
             ))
             .accessibilityHint(placeholder)
 

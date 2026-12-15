@@ -203,7 +203,25 @@ final class ChromiumAccessibilityObservationController {
 /// Inserts transcribed text into the active application via clipboard + simulated Cmd+V.
 @MainActor
 final class TextInsertionService {
-    private static let liveFieldMessagingTimeout: Float = 0.05
+    private nonisolated static let liveFieldMessagingTimeout: Float = 0.05
+    /// The paste verification reads the pasted-into field on this queue (#2181). Chrome and
+    /// Discord can take a few hundred milliseconds to answer, and on the main actor those reads
+    /// stalled the hotkey event tap.
+    private nonisolated static let pasteVerificationReadQueue = DispatchQueue(
+        label: "com.typewhisper.paste-verification-reads",
+        qos: .userInitiated
+    )
+    /// Bounds each read of the verified field. Off the main actor a slow answer no longer costs
+    /// responsiveness, so this only keeps an app that stopped answering from holding the
+    /// verification and the clipboard restore for the system default of six seconds a read.
+    private nonisolated static let pasteVerificationMessagingTimeout: Float = 0.5
+    /// Reads of a terminal after its paste verification, see `waitForTerminalToShowPaste`.
+    /// The restore stops waiting for them at its deadline, so a terminal that stopped answering
+    /// may still hold this queue; on its own queue that cannot delay the next verification.
+    private nonisolated static let terminalPasteReadQueue = DispatchQueue(
+        label: "com.typewhisper.terminal-paste-reads",
+        qos: .userInitiated
+    )
 
     private let browserURLResolver: BrowserURLResolver
     private let chromiumAccessibilityObservationController: ChromiumAccessibilityObservationController
@@ -246,6 +264,14 @@ final class TextInsertionService {
     typealias FocusedTextSnapshot = (value: String?, selectedText: String?, selectedRange: NSRange?)
 
     var accessibilityGrantedOverride: Bool?
+    /// Whether macOS grants Accessibility under System & App Protection Override, where the user
+    /// may allow only chosen apps (#2054). Off in tests, which set it themselves.
+#if APPSTORE
+    var usesAppProtectionOverride = false
+#else
+    var usesAppProtectionOverride = !AppConstants.isRunningTests && AppProtectionOverride.isActive()
+#endif
+    var frontmostApplicationControlOverride: (() -> FrontmostApplicationControl)?
     var pasteboardProvider: () -> NSPasteboard = { .general }
     var focusedTextElementOverride: (() -> AXUIElement?)?
     /// Whether the app behind a nil `focusedTextElementOverride` hides its focused element.
@@ -292,6 +318,8 @@ final class TextInsertionService {
     var accessibilityInsertionVerificationPollingDelay: Duration = .milliseconds(25)
     var defaultPasteFallbackRestoreDelay: Duration = .milliseconds(350)
     var richTextPasteFallbackRestoreDelay: Duration = .milliseconds(1500)
+    /// How long a terminal keeps the payload after the paste when its text never shows the
+    /// pasted text, see `waitForTerminalToShowPaste(of:using:pastedAt:)`.
     var terminalPasteFallbackRestoreDelay: Duration = .milliseconds(900)
     var verifiedRestoreGraceDelay: Duration = .milliseconds(150)
     var autoEnterDelay: Duration = .milliseconds(50)
@@ -330,6 +358,9 @@ final class TextInsertionService {
     /// fields, and each dictation then waited for the full verification before pasting.
     private var processesIgnoringAccessibilityInsertion: [pid_t: String?] = [:]
     private(set) var lastInsertionTiming: InsertionTiming?
+    /// The verification the latest `insertText` call left running with
+    /// `deferMissedTextFieldDetection`. Nil when that call awaited it or checked nothing.
+    private(set) var lastDeferredPasteVerification: Task<PasteVerification, Never>?
 
     /// The latest synthetic paste. The target may not have consumed it until it is verified or
     /// `pendingPasteSettleWindow` has passed, see `settlePendingPaste()`. A pending clipboard
@@ -428,12 +459,27 @@ final class TextInsertionService {
         }
     }
 
+    /// Whether TypeWhisper may control the frontmost app.
+    enum FrontmostApplicationControl: Equatable {
+        case allowed
+        /// The app is not among the apps chosen under System & App Protection Override, or the
+        /// user has not answered its Ask First alert yet.
+        case notAllowed(appName: String?)
+    }
+
+    /// The app that the latest `insertText` left its text on the clipboard for, because
+    /// TypeWhisper may not control it.
+    private(set) static var lastUncontrollableApplicationName: String?
+
     /// Feedback after `insertText` returned `.copiedToClipboard`.
     static var manualPasteMessage: String {
 #if APPSTORE
         AppStoreInputAccess.manualPasteMessage
 #else
-        AccessibilityPermissionPane.manualPasteMessage()
+        if let appName = lastUncontrollableApplicationName {
+            return AppProtectionOverride.notAllowedMessage(appName: appName)
+        }
+        return AccessibilityPermissionPane.manualPasteMessage()
 #endif
     }
 
@@ -477,7 +523,74 @@ final class TextInsertionService {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+        guard !isAccessibilityGranted else { return }
+        PermissionGuideController.shared.begin(kind: .accessibility) { [weak self] in
+            self?.isAccessibilityGranted ?? false
+        }
 #endif
+    }
+
+    /// Asks the frontmost app's Accessibility element whether TypeWhisper may control the app.
+    /// Under System & App Protection Override with chosen apps, `AXIsProcessTrusted()` is true
+    /// as soon as one app is chosen, and macOS silently drops a Cmd+V into any other app. The
+    /// app's element answers `kAXErrorAPIDisabled` there. For an app set to Ask First, the query
+    /// also brings up the system's alert, so the next insertion can paste (#2054).
+    func frontmostApplicationControl() -> FrontmostApplicationControl {
+        guard usesAppProtectionOverride else { return .allowed }
+        if let frontmostApplicationControlOverride {
+            return frontmostApplicationControlOverride()
+        }
+        guard let application = NSWorkspace.shared.frontmostApplication,
+              application.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            return .allowed
+        }
+        let element = AXUIElementCreateApplication(application.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 0.5)
+        var focusedElement: AnyObject?
+        let error = AXUIElementCopyAttributeValue(
+            element,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedElement
+        )
+        return error == .apiDisabled ? .notAllowed(appName: application.localizedName) : .allowed
+    }
+
+    /// Whether to ask the frontmost app for its focused element after the system-wide element
+    /// failed. With chosen apps under System & App Protection Override, the system-wide element
+    /// answers `kAXErrorCannotComplete` even while a chosen app is in front (#2058).
+    nonisolated static func asksFrontmostApplication(
+        afterSystemWideError error: AXError,
+        usesAppProtectionOverride: Bool
+    ) -> Bool {
+        usesAppProtectionOverride && error == .cannotComplete
+    }
+
+    /// Reads the focused element through the system-wide element, and through the frontmost
+    /// app's element where `asksFrontmostApplication` says so.
+    private func copyFocusedUIElement(
+        from systemWide: AXUIElement,
+        messagingTimeout: Float? = nil,
+        into focusedElement: inout AnyObject?
+    ) -> AXError {
+        let error = AXUIElementCopyAttributeValue(
+            systemWide,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedElement
+        )
+        guard Self.asksFrontmostApplication(
+            afterSystemWideError: error,
+            usesAppProtectionOverride: usesAppProtectionOverride
+        ),
+        let processIdentifier = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            return error
+        }
+        let application = AXUIElementCreateApplication(processIdentifier)
+        applyMessagingTimeout(messagingTimeout, to: application)
+        return AXUIElementCopyAttributeValue(
+            application,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedElement
+        )
     }
 
     func captureActiveApp() -> (name: String?, bundleId: String?, url: String?) {
@@ -592,6 +705,17 @@ final class TextInsertionService {
             value != nil || selectedText != nil || selectedRange != nil
         }
 
+        /// Whether a paste that landed must change an attribute this read exposes, so that an
+        /// unchanged field proves the paste missed. A paste moves the caret, replaces selected
+        /// text, and adds to the value when nothing is selected. A field that exposes only its
+        /// value, or only an empty selection, can look unchanged after a paste that landed: the
+        /// paste may have replaced selected text with the same text, or moved an unreadable caret.
+        var showsLandedPaste: Bool {
+            selectedRange != nil
+                || selectedText?.isEmpty == false
+                || (selectedText?.isEmpty == true && value != nil)
+        }
+
         /// Whether this read still exposes every text attribute `earlier` exposed. Only then can
         /// comparing the two show that the text stayed unchanged.
         func keepsReadableText(of earlier: FocusedTextState) -> Bool {
@@ -671,11 +795,7 @@ final class TextInsertionService {
         } else {
             let systemWide = AXUIElementCreateSystemWide()
             var focusedElement: AnyObject?
-            guard AXUIElementCopyAttributeValue(
-                systemWide,
-                kAXFocusedUIElementAttribute as CFString,
-                &focusedElement
-            ) == .success else {
+            guard copyFocusedUIElement(from: systemWide, into: &focusedElement) == .success else {
                 return nil
             }
             guard let focusedElement,
@@ -713,7 +833,11 @@ final class TextInsertionService {
         let systemWide = AXUIElementCreateSystemWide()
         applyMessagingTimeout(messagingTimeout, to: systemWide)
         var focusedElement: AnyObject?
-        switch AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedElement) {
+        switch copyFocusedUIElement(
+            from: systemWide,
+            messagingTimeout: messagingTimeout,
+            into: &focusedElement
+        ) {
         case .success:
             break
         case .noValue:
@@ -1056,6 +1180,7 @@ final class TextInsertionService {
         verificationState: PasteVerificationState,
         isTerminalApp: Bool,
         requiresPasteboardInsertion: Bool,
+        pastedText: String,
         bundleId: String?
     ) {
         let verification = Task { @MainActor [weak self] () -> PasteVerification in
@@ -1075,10 +1200,21 @@ final class TextInsertionService {
         let task = Task { @MainActor [weak self] () -> ClipboardRestoreOutcome in
             guard let self else { return ClipboardRestoreOutcome(verification: .notAwaited, restored: false) }
             let verification = await verification.value
+            // A terminal that shows the pasted text has read the pasteboard, so the clipboard
+            // can come back right away instead of after the fixed terminal delay (#2182).
+            if isTerminalApp,
+               await waitForTerminalToShowPaste(of: pastedText, using: verificationState, pastedAt: pastedAt) {
+                logger.info(
+                    "insertText terminal shows the pasted text: bundle=\(bundleId ?? "nil", privacy: .public), afterPasteMs=\(Self.milliseconds(pastedAt.duration(to: .now)), privacy: .public)"
+                )
+                let restored = finishPendingClipboardRestore(id: id)
+                return ClipboardRestoreOutcome(verification: verification, restored: restored)
+            }
             let restoreDelay = clipboardRestoreDelay(
                 after: verification,
                 isTerminalApp: isTerminalApp,
-                requiresPasteboardInsertion: requiresPasteboardInsertion
+                requiresPasteboardInsertion: requiresPasteboardInsertion,
+                pastedAt: pastedAt
             )
             if verification != .verified {
                 logger.warning(
@@ -1122,13 +1258,187 @@ final class TextInsertionService {
         return true
     }
 
-    private func clipboardRestoreDelay(
+    /// Polls the focused field of a terminal until it shows the pasted text more often than
+    /// before the paste, or until `terminalPasteFallbackRestoreDelay` after the paste.
+    ///
+    /// A terminal shows pasted text only after it read the pasteboard and the shell or program
+    /// echoed it, so that text proves the read that a changed caret or redraw cannot (#677).
+    /// Reads of the pasteboard itself prove nothing: a lazy data provider learns only of the
+    /// first reader, and clipboard sync tools read every new clipboard within milliseconds,
+    /// transient markers or not. `NSPasteboard.changeCount` does not change on reads.
+    ///
+    /// - Returns: False when the terminal exposes no readable text, the text stays hidden (an
+    ///   echo-less prompt, a program that shows a placeholder for pasted text) or the wait was
+    ///   cancelled. The caller then waits out the rest of the fixed delay. Returns at the
+    ///   deadline even while a read of an unresponsive terminal is still running.
+    private func waitForTerminalToShowPaste(
+        of text: String,
+        using state: PasteVerificationState,
+        pastedAt: ContinuousClock.Instant
+    ) async -> Bool {
+        // Text too short to prove anything is not worth reading the terminal for.
+        guard text.lazy.filter({ !$0.isWhitespace }).count >= Self.terminalPasteMatchLength,
+              let initialState = state.focusedTextState,
+              let initialValue = initialState.value else { return false }
+        let deadline = pastedAt + terminalPasteFallbackRestoreDelay
+        let race = TerminalPasteRace()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                race.continuation = continuation
+                race.poll = Task { @MainActor [weak self] in
+                    let shown = await self?.pollTerminalUntilItShowsPaste(
+                        of: text,
+                        element: initialState.element,
+                        initialValue: initialValue,
+                        deadline: deadline
+                    ) ?? false
+                    race.finish(shown)
+                }
+                race.deadline = Task { @MainActor in
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    race.finish(false)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in race.finish(false) }
+        }
+    }
+
+    /// Settles `waitForTerminalToShowPaste` once, by the poll or by the deadline.
+    @MainActor
+    private final class TerminalPasteRace {
+        var continuation: CheckedContinuation<Bool, Never>?
+        var poll: Task<Void, Never>?
+        var deadline: Task<Void, Never>?
+
+        func finish(_ shown: Bool) {
+            guard let continuation else { return }
+            self.continuation = nil
+            poll?.cancel()
+            deadline?.cancel()
+            continuation.resume(returning: shown)
+        }
+    }
+
+    private func pollTerminalUntilItShowsPaste(
+        of text: String,
+        element: AXUIElement,
+        initialValue: String,
+        deadline: ContinuousClock.Instant
+    ) async -> Bool {
+        // No read starts after the deadline; the restore runs then anyway.
+        while !Task.isCancelled, ContinuousClock.now < deadline {
+            if let currentValue = await readFocusedTextState(for: element, on: Self.terminalPasteReadQueue)?.value,
+               // A scrollback of several megabytes takes tens of milliseconds to compare.
+               await Task.detached(priority: .userInitiated, operation: {
+                   Self.terminalTextShowsPaste(of: text, before: initialValue, after: currentValue)
+               }).value {
+                return true
+            }
+            try? await Task.sleep(for: pasteVerificationPollingDelay)
+        }
+        return false
+    }
+
+    /// Length of the start and end of the pasted text that are looked for. A terminal or a
+    /// program inside it may wrap long text with borders or indentation, which only breaks a
+    /// match that spans the wrap. Shorter text keeps the fixed delay: with whitespace ignored,
+    /// it can turn up in unrelated output, such as "git" in "digital".
+    nonisolated static let terminalPasteMatchLength = 12
+    /// How far before the first difference between the texts before and after the paste the
+    /// comparison starts, in UTF-8 bytes. Covers a match that begins in the shared text and
+    /// runs through padding or line breaks.
+    nonisolated static let terminalPasteComparisonMargin = 4096
+
+    /// Whether a terminal's text `after` the paste shows both the start and the end of `text`
+    /// more often than `before`. Whitespace is ignored because terminals wrap lines, pad them and turn
+    /// tabs into spaces.
+    nonisolated static func terminalTextShowsPaste(of text: String, before: String, after: String) -> Bool {
+        let pasted = text.filter { !$0.isWhitespace }
+        guard pasted.count >= terminalPasteMatchLength else { return false }
+        let start = String(pasted.prefix(terminalPasteMatchLength))
+        let end = String(pasted.suffix(terminalPasteMatchLength))
+        // The text both share up to the first difference holds the same matches, so only the
+        // rest is compared. A terminal that appends output keeps that rest short.
+        let (beforeRest, afterRest) = textsFromFirstDifference(before, after)
+        let before = beforeRest.filter { !$0.isWhitespace }
+        let after = afterRest.filter { !$0.isWhitespace }
+        // Both the start and the end must be new, so unrelated output that happens to repeat
+        // one of them is not enough, and the start must come first. A wrap or border may sit
+        // between them.
+        guard [start, end].allSatisfy({ fragment in
+            occurrences(of: fragment, in: after) > occurrences(of: fragment, in: before)
+        }),
+            let firstStart = after.range(of: start, options: .literal),
+            let lastEnd = after.range(of: end, options: [.literal, .backwards]) else { return false }
+        return firstStart.lowerBound <= lastEnd.lowerBound
+    }
+
+    /// Both texts from `terminalPasteComparisonMargin` bytes before their first difference.
+    /// Both start at the same byte, so a scalar the cut splits decodes the same in both.
+    private nonisolated static func textsFromFirstDifference(
+        _ before: String,
+        _ after: String
+    ) -> (String, String) {
+        var before = before
+        var after = after
+        // Text from Accessibility is bridged and slow to walk byte by byte.
+        before.makeContiguousUTF8()
+        after.makeContiguousUTF8()
+        let beforeBytes = before.utf8
+        let afterBytes = after.utf8
+        var sharedLength = 0
+        var beforeIndex = beforeBytes.startIndex
+        var afterIndex = afterBytes.startIndex
+        while beforeIndex != beforeBytes.endIndex, afterIndex != afterBytes.endIndex,
+              beforeBytes[beforeIndex] == afterBytes[afterIndex] {
+            sharedLength += 1
+            beforeBytes.formIndex(after: &beforeIndex)
+            afterBytes.formIndex(after: &afterIndex)
+        }
+        let start = max(0, sharedLength - terminalPasteComparisonMargin)
+        guard start > 0 else { return (before, after) }
+        return (
+            String(decoding: beforeBytes.dropFirst(start), as: UTF8.self),
+            String(decoding: afterBytes.dropFirst(start), as: UTF8.self)
+        )
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        let components = duration.components
+        return Int(components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000)
+    }
+
+    private nonisolated static func occurrences(of fragment: String, in text: String) -> Int {
+        var count = 0
+        var searchRange = text.startIndex..<text.endIndex
+        while let match = text.range(of: fragment, options: .literal, range: searchRange) {
+            count += 1
+            searchRange = match.upperBound..<text.endIndex
+        }
+        return count
+    }
+
+    /// How long to wait, counted from `now`, before the saved clipboard is restored.
+    ///
+    /// A terminal whose text never showed the paste keeps the payload until
+    /// `terminalPasteFallbackRestoreDelay` after the paste was posted, so the time the
+    /// verification took is not waited twice (#2108). A changed caret or redraw proves neither
+    /// that it read `NSPasteboard` (#677) nor that the paste missed (#1974), so the hold counts
+    /// from the paste whatever the verification found, as it already did when no state could
+    /// be read and the verification returned at once.
+    /// Other apps wait after the verification: the grace after a verified paste must not
+    /// shrink to a restore right after the field changed (#677), and the fallbacks after an
+    /// unverified paste are all the time a slow target gets.
+    func clipboardRestoreDelay(
         after verification: PasteVerification,
         isTerminalApp: Bool,
-        requiresPasteboardInsertion: Bool
+        requiresPasteboardInsertion: Bool,
+        pastedAt: ContinuousClock.Instant,
+        now: ContinuousClock.Instant = .now
     ) -> Duration {
         if isTerminalApp {
-            return terminalPasteFallbackRestoreDelay
+            return max(.zero, now.duration(to: pastedAt + terminalPasteFallbackRestoreDelay))
         }
         if verification == .verified {
             return verifiedRestoreGraceDelay
@@ -1585,23 +1895,12 @@ final class TextInsertionService {
         return focusedElement == observation.element ? .same : .different
     }
 
-    func canRestoreClipboard(afterPasteUsing state: PasteVerificationState) -> Bool {
+    func canRestoreClipboard(afterPasteUsing state: PasteVerificationState) async -> Bool {
         guard let initialState = state.focusedTextState,
-              let currentState = captureFocusedTextState(for: initialState.element) else {
+              let currentState = await readFocusedTextState(for: initialState.element) else {
             return false
         }
-        return Self.focusedTextDidChange(
-            from: (
-                value: initialState.value,
-                selectedText: initialState.selectedText,
-                selectedRange: initialState.selectedRange
-            ),
-            to: (
-                value: currentState.value,
-                selectedText: currentState.selectedText,
-                selectedRange: currentState.selectedRange
-            )
-        )
+        return Self.focusedTextDidChange(from: initialState, to: currentState)
     }
 
     /// Inserts text into the focused application.
@@ -1609,7 +1908,10 @@ final class TextInsertionService {
     /// A synthetic paste only waits for paste verification when the caller needs the paste to
     /// land before this returns (`autoEnter`, `awaitPasteVerification`), or when
     /// `detectMissedTextField` asks for it and the field is readable or known to be absent (see
-    /// `InsertionResult.missedTextField`). With `preserveClipboard`, the clipboard restore runs
+    /// `InsertionResult.missedTextField`). With `deferMissedTextFieldDetection`, a readable field
+    /// does not hold up the return: the paste returns `.notAwaited` and the verification goes on
+    /// in `lastDeferredPasteVerification` (#2181). A missing field is still reported at once,
+    /// since that needs no polling. With `preserveClipboard`, the clipboard restore runs
     /// afterwards and only while the clipboard still holds the generated payload.
     func insertText(
         _ text: String,
@@ -1618,9 +1920,12 @@ final class TextInsertionService {
         outputFormat: String? = nil,
         deferredClipboardRestore: DeferredClipboardRestore? = nil,
         awaitPasteVerification: Bool = false,
-        detectMissedTextField: Bool = false
+        detectMissedTextField: Bool = false,
+        deferMissedTextFieldDetection: Bool = false
     ) async throws -> InsertionResult {
         lastInsertionTiming = nil
+        lastDeferredPasteVerification = nil
+        Self.lastUncontrollableApplicationName = nil
         // Covers direct AX insertion too, so it cannot land before an earlier queued paste.
         try await settlePendingPaste()
         while isVerifyingAccessibilityInsertion {
@@ -1631,6 +1936,18 @@ final class TextInsertionService {
         guard isAccessibilityGranted else {
             // A cancelled insertion must not replace the clipboard or take over its restore.
             try Task.checkCancellation()
+            return copyTextForManualPaste(
+                text,
+                outputFormat: outputFormat,
+                deferredClipboardRestore: deferredClipboardRestore
+            )
+        }
+        // macOS 27.3 drops a Cmd+V into an app TypeWhisper may not control, and refuses the
+        // Accessibility write there too, so the text stays on the clipboard instead (#2054).
+        if case .notAllowed(let appName) = frontmostApplicationControl() {
+            try Task.checkCancellation()
+            logger.info("insertText copied text for manual paste: TypeWhisper may not control the frontmost app")
+            Self.lastUncontrollableApplicationName = appName
             return copyTextForManualPaste(
                 text,
                 outputFormat: outputFormat,
@@ -1700,8 +2017,12 @@ final class TextInsertionService {
             || detectMissedTextField
             ? capturePasteVerificationState(isTerminalApp: isTerminalApp)
             : nil
+        // Only polling a readable field takes time; a missing field is known before the paste.
+        let defersVerification = detectMissedTextField && deferMissedTextFieldDetection
+            && !autoEnter && !awaitPasteVerification
+            && pasteVerificationState?.focusedTextState?.hasReadableText == true
         let verifiesBeforeReturning = autoEnter || awaitPasteVerification
-            || (detectMissedTextField && pasteVerificationState?.canVerifyPaste == true)
+            || (detectMissedTextField && pasteVerificationState?.canVerifyPaste == true && !defersVerification)
         let initialChangeCount = pasteboard.changeCount
 
         // Set transcribed text on clipboard and simulate Cmd+V.
@@ -1713,8 +2034,11 @@ final class TextInsertionService {
             markerTypes: Self.generatedPasteboardMarkerTypes(preserveClipboard: preserveClipboard)
         )
         let ownedChangeCount = pasteboard.changeCount
+        // macOS 27.3 may grant posting keys separately from Accessibility (#2054). A paste
+        // posted without it is dropped silently, so the log records the preflight answer.
+        let postEventAccess = CGPreflightPostEventAccess()
         logger.info(
-            "insertText using synthetic paste: bundle=\(bundleId ?? "nil", privacy: .public), preserveClipboard=\(preserveClipboard, privacy: .public), changeCountBefore=\(initialChangeCount, privacy: .public), changeCountAfterWrite=\(ownedChangeCount, privacy: .public)"
+            "insertText using synthetic paste: bundle=\(bundleId ?? "nil", privacy: .public), preserveClipboard=\(preserveClipboard, privacy: .public), changeCountBefore=\(initialChangeCount, privacy: .public), changeCountAfterWrite=\(ownedChangeCount, privacy: .public), postEventAccess=\(postEventAccess, privacy: .public)"
         )
         simulatePaste()
         let pastedUptime = DispatchTime.now().uptimeNanoseconds
@@ -1729,7 +2053,7 @@ final class TextInsertionService {
 
         // One verification serves both this call and the clipboard restore.
         var verificationTask: Task<PasteVerification, Never>?
-        if verifiesBeforeReturning, let pasteVerificationState {
+        if verifiesBeforeReturning || defersVerification, let pasteVerificationState {
             verificationTask = Task { @MainActor [weak self] () -> PasteVerification in
                 guard let self else { return .unverified(.focusedTextStateUnavailable) }
                 let verification = await waitForPasteVerification(using: pasteVerificationState)
@@ -1755,6 +2079,8 @@ final class TextInsertionService {
                 verificationState: pasteVerificationState,
                 isTerminalApp: isTerminalApp,
                 requiresPasteboardInsertion: requiresPasteboardInsertion,
+                // Rich text output strips Markdown from the plain text the terminal pastes.
+                pastedText: generatedPayload.plainText,
                 bundleId: bundleId
             )
         }
@@ -1763,7 +2089,10 @@ final class TextInsertionService {
         // waits for the paste to land (bounded by the polling attempts) before restoring.
         let verification: PasteVerification
         var verifiedUptime: UInt64?
-        if let verificationTask {
+        if defersVerification {
+            lastDeferredPasteVerification = verificationTask
+            verification = .notAwaited
+        } else if let verificationTask {
             verification = await verificationTask.value
             if verification == .verified {
                 verifiedUptime = DispatchTime.now().uptimeNanoseconds
@@ -1773,8 +2102,16 @@ final class TextInsertionService {
         }
 
         if autoEnter {
-            try? await Task.sleep(for: autoEnterDelay)
-            simulateReturn()
+            // A native field that provably stayed unchanged still holds its earlier content, so
+            // Return would submit that instead of the dictation (#1860). Every other result keeps
+            // Return: the paste may still have landed there.
+            if verification == .unverified(.focusedTextUnchanged),
+               pasteVerificationState?.focusedTextState?.showsLandedPaste == true {
+                logger.info("insertText skipped Auto Enter: the paste missed the focused field")
+            } else {
+                try? await Task.sleep(for: autoEnterDelay)
+                simulateReturn()
+            }
         }
 
         lastInsertionTiming = InsertionTiming(
@@ -1814,35 +2151,43 @@ final class TextInsertionService {
 
         let attempts = max(0, pasteVerificationAttempts)
         for attempt in 0...attempts {
-            if canRestoreClipboard(afterPasteUsing: state) {
+            if await canRestoreClipboard(afterPasteUsing: state) {
                 return .verified
             }
             guard attempt < attempts, !Task.isCancelled else { break }
             try? await Task.sleep(for: pasteVerificationPollingDelay)
         }
 
-        if canRestoreClipboard(afterPasteUsing: state) {
+        guard let initialState = state.focusedTextState else {
+            return .unverified(.focusedTextStateUnavailable)
+        }
+        // Classify a field that may prove a missed paste before the final sample: the reads wait
+        // on the read queue, and a paste that lands meanwhile must still count as verified.
+        // Web input proxies can consume the paste without exposing a text or selection change.
+        let fieldKind = initialState.hasReadableText && !state.forwardsPasteToShell
+            ? await pastedFieldKind(of: initialState.element)
+            : nil
+        guard let currentState = await readFocusedTextState(for: initialState.element) else {
+            return .unverified(.focusedTextStateUnavailable)
+        }
+        if Self.focusedTextDidChange(from: initialState, to: currentState) {
             return .verified
         }
         // Only a field readable before and after the paste proves that the paste missed it.
-        guard let initialState = state.focusedTextState, initialState.hasReadableText,
-              let currentState = captureFocusedTextState(for: initialState.element),
-              currentState.keepsReadableText(of: initialState) else {
+        guard initialState.hasReadableText, currentState.keepsReadableText(of: initialState) else {
             return .unverified(.focusedTextStateUnavailable)
         }
         // A terminal field that stayed unchanged does not show that the paste missed (#1974).
-        if state.forwardsPasteToShell {
+        guard let fieldKind else {
             return .unverified(.inputProxyUnchanged)
         }
-        // Classify only unchanged fields, after the paste and positive verification attempts.
-        // Web input proxies can consume the paste without exposing a text or selection change.
-        switch textFieldAncestry(of: initialState.element) {
+        switch fieldKind.ancestry {
         case .web:
             return .unverified(.webContentUnchanged)
         case .unknown:
             return .unverified(.focusedTextAncestryUnavailable)
         case .native:
-            if isTextInputProxy(initialState.element) {
+            if fieldKind.isInputProxy {
                 return .unverified(.inputProxyUnchanged)
             }
             // The paste missed a native field, so the next insertion into this app tries
@@ -1872,7 +2217,7 @@ final class TextInsertionService {
         let systemWide = AXUIElementCreateSystemWide()
 
         var focusedElement: AnyObject?
-        let result = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedElement)
+        let result = copyFocusedUIElement(from: systemWide, into: &focusedElement)
         guard result == .success, let element = focusedElement else {
             return nil
         }
@@ -2070,9 +2415,9 @@ final class TextInsertionService {
             }
             return CopiedTextSelection(text: text, deferredClipboardRestore: deferredRestore)
         }
-        // Without Accessibility the copy never arrives, and an unrelated clipboard change
-        // could pass for the selection; do not wait for it.
-        guard isAccessibilityGranted else { return nil }
+        // Without Accessibility, or in an app TypeWhisper may not control (#2054), the copy never
+        // arrives, and an unrelated clipboard change could pass for the selection; do not wait.
+        guard isAccessibilityGranted, frontmostApplicationControl() == .allowed else { return nil }
 
         let pasteboard = pasteboardProvider()
 
@@ -2157,6 +2502,16 @@ final class TextInsertionService {
             }
             return item
         }
+    }
+
+    private static func focusedTextDidChange(
+        from initialState: FocusedTextState,
+        to currentState: FocusedTextState
+    ) -> Bool {
+        focusedTextDidChange(
+            from: (initialState.value, initialState.selectedText, initialState.selectedRange),
+            to: (currentState.value, currentState.selectedText, currentState.selectedRange)
+        )
     }
 
     static func focusedTextDidChange(
@@ -2276,7 +2631,7 @@ final class TextInsertionService {
         return children
     }
 
-    private func axElement(from value: AnyObject?) -> AXUIElement? {
+    private nonisolated func axElement(from value: AnyObject?) -> AXUIElement? {
         guard let value,
               CFGetTypeID(value) == AXUIElementGetTypeID() else {
             return nil
@@ -2284,7 +2639,7 @@ final class TextInsertionService {
         return (value as! AXUIElement)
     }
 
-    private func axElementAttribute(
+    private nonisolated func axElementAttribute(
         _ attribute: CFString,
         from element: AXUIElement
     ) -> AXUIElement? {
@@ -2379,6 +2734,61 @@ final class TextInsertionService {
 
         let text = String(value[stringRange])
         return text.isEmpty ? nil : text
+    }
+
+    private struct AccessibilityElementReference: @unchecked Sendable {
+        let element: AXUIElement
+    }
+
+    private struct FocusedTextReading: Sendable {
+        let value: String?
+        let placeholder: String?
+        let selectedText: String?
+        let selectedRange: NSRange?
+    }
+
+    /// Runs `read` on `pasteVerificationReadQueue`, off the main actor.
+    private func readOffMainActor<Value: Sendable>(
+        _ element: AXUIElement,
+        on queue: DispatchQueue = TextInsertionService.pasteVerificationReadQueue,
+        _ read: @escaping @Sendable (TextInsertionService, AXUIElement) -> Value
+    ) async -> Value {
+        let reference = AccessibilityElementReference(element: element)
+        return await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                continuation.resume(returning: read(self, reference.element))
+            }
+        }
+    }
+
+    /// `captureFocusedTextState(for:)` for the paste verification, read off the main actor
+    /// (#2181). Test overrides answer on the main actor as before.
+    private func readFocusedTextState(
+        for element: AXUIElement,
+        on queue: DispatchQueue = TextInsertionService.pasteVerificationReadQueue
+    ) async -> FocusedTextState? {
+        if focusedTextStateOverride != nil || setMessagingTimeoutOverride != nil {
+            return captureFocusedTextState(for: element)
+        }
+        let reading = await readOffMainActor(element, on: queue) { service, element in
+            _ = AXUIElementSetMessagingTimeout(element, Self.pasteVerificationMessagingTimeout)
+            return FocusedTextReading(
+                value: service.stringAttribute(kAXValueAttribute as CFString, from: element),
+                placeholder: service.stringAttribute(kAXPlaceholderValueAttribute as CFString, from: element),
+                selectedText: service.stringAttribute(kAXSelectedTextAttribute as CFString, from: element),
+                selectedRange: service.selectedRangeAttribute(from: element)
+            )
+        }
+        return FocusedTextState(
+            element: element,
+            value: normalizedTextValue(
+                reading.value,
+                placeholder: reading.placeholder,
+                selectedRange: reading.selectedRange
+            ),
+            selectedText: reading.selectedText,
+            selectedRange: reading.selectedRange
+        )
     }
 
     private func captureFocusedTextState(messagingTimeout: Float? = nil) -> FocusedTextState? {
@@ -2796,25 +3206,92 @@ final class TextInsertionService {
         case unknown
     }
 
+    /// The Accessibility answers that `textFieldAncestry` and `isTextInputProxy` read. Test
+    /// overrides replace single answers, see `fieldReadsWithOverrides`.
+    private struct FieldReads {
+        let role: (AXUIElement) -> String?
+        let parent: (AXUIElement) -> AXUIElement?
+        let valueSettable: (AXUIElement) -> Bool?
+        let selectedTextSettable: (AXUIElement) -> Bool?
+        let limitMessagingTimeout: (AXUIElement) -> Void
+    }
+
+    private nonisolated var fieldReadsFromAccessibility: FieldReads {
+        FieldReads(
+            role: { self.stringAttribute(kAXRoleAttribute as CFString, from: $0) },
+            parent: { self.axElementAttribute(kAXParentAttribute as CFString, from: $0) },
+            valueSettable: { self.isAttributeSettable(kAXValueAttribute as CFString, on: $0) },
+            selectedTextSettable: { self.isAttributeSettable(kAXSelectedTextAttribute as CFString, on: $0) },
+            limitMessagingTimeout: { _ = AXUIElementSetMessagingTimeout($0, Self.liveFieldMessagingTimeout) }
+        )
+    }
+
+    /// Each override replaces its answer only, the others still come from Accessibility.
+    private var fieldReadsWithOverrides: FieldReads {
+        let accessibility = fieldReadsFromAccessibility
+        return FieldReads(
+            role: { [self] element in
+                accessibilityRoleOverride.map { $0(element) } ?? accessibility.role(element)
+            },
+            parent: { [self] element in
+                accessibilityParentOverride.map { $0(element) } ?? accessibility.parent(element)
+            },
+            valueSettable: { [self] element in
+                accessibilityValueSettableOverride.map { $0(element) } ?? accessibility.valueSettable(element)
+            },
+            selectedTextSettable: { [self] element in
+                selectedTextSettableOverride.map { $0(element) } ?? accessibility.selectedTextSettable(element)
+            },
+            limitMessagingTimeout: { [self] element in
+                applyMessagingTimeout(Self.liveFieldMessagingTimeout, to: element)
+            }
+        )
+    }
+
+    private var hasFieldReadOverrides: Bool {
+        accessibilityRoleOverride != nil || accessibilityParentOverride != nil
+            || accessibilityValueSettableOverride != nil || selectedTextSettableOverride != nil
+            || setMessagingTimeoutOverride != nil
+    }
+
+    /// The ancestry of a field the paste left unchanged, and for a native field whether it
+    /// forwards input. Reads it off the main actor (#2181), see `pasteVerificationReadQueue`.
+    private func pastedFieldKind(of element: AXUIElement) async -> (ancestry: TextFieldAncestry, isInputProxy: Bool) {
+        if hasFieldReadOverrides {
+            return Self.pastedFieldKind(of: element, using: fieldReadsWithOverrides)
+        }
+        return await readOffMainActor(element) { service, element in
+            Self.pastedFieldKind(of: element, using: service.fieldReadsFromAccessibility)
+        }
+    }
+
+    private nonisolated static func pastedFieldKind(
+        of element: AXUIElement,
+        using reads: FieldReads
+    ) -> (ancestry: TextFieldAncestry, isInputProxy: Bool) {
+        let ancestry = textFieldAncestry(of: element, using: reads)
+        return (ancestry, ancestry == .native && isTextInputProxy(element, using: reads))
+    }
+
     /// Web terminals can consume a paste without exposing a text change. A failed or incomplete
     /// walk cannot rule out such an input. A focused web area alone does not establish one,
     /// unless the web area is an editable document itself.
-    private func textFieldAncestry(of element: AXUIElement) -> TextFieldAncestry {
-        if isEditableWebDocument(element) { return .web }
-        var ancestor = accessibilityParentOverride.map { $0(element) }
-            ?? axElementAttribute(kAXParentAttribute as CFString, from: element)
+    private nonisolated static func textFieldAncestry(
+        of element: AXUIElement,
+        using reads: FieldReads
+    ) -> TextFieldAncestry {
+        if isEditableWebDocument(element, using: reads) { return .web }
+        var ancestor = reads.parent(element)
         var visited: Set<AXUIElement> = [element]
         for _ in 0..<16 {
             guard let current = ancestor else { return .unknown }
             guard visited.insert(current).inserted else { return .unknown }
             // These are separate parent references; do not shorten the captured field's timeout.
-            applyMessagingTimeout(Self.liveFieldMessagingTimeout, to: current)
-            guard let role = accessibilityRoleOverride.map({ $0(current) })
-                ?? stringAttribute(kAXRoleAttribute as CFString, from: current) else { return .unknown }
+            reads.limitMessagingTimeout(current)
+            guard let role = reads.role(current) else { return .unknown }
             if role == "AXWebArea" { return .web }
             if role == "AXWindow" || role == "AXApplication" { return .native }
-            ancestor = accessibilityParentOverride.map { $0(current) }
-                ?? axElementAttribute(kAXParentAttribute as CFString, from: current)
+            ancestor = reads.parent(current)
         }
         return .unknown
     }
@@ -2823,16 +3300,9 @@ final class TextInsertionService {
     /// Its value stays empty while pasted text lands in its children. A web page without a
     /// focused field exposes the same empty value, but WebKit only makes it settable for an
     /// editable document.
-    private func isEditableWebDocument(_ element: AXUIElement) -> Bool {
-        let role = accessibilityRoleOverride.map { $0(element) }
-            ?? stringAttribute(kAXRoleAttribute as CFString, from: element)
-        guard role == "AXWebArea" else { return false }
-        if let accessibilityValueSettableOverride {
-            return accessibilityValueSettableOverride(element)
-        }
-        var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success
-            && settable.boolValue
+    private nonisolated static func isEditableWebDocument(_ element: AXUIElement, using reads: FieldReads) -> Bool {
+        guard reads.role(element) == "AXWebArea" else { return false }
+        return reads.valueSettable(element) == true
     }
 
     /// Whether a native field forwards input instead of editing its own text. kitty exposes its
@@ -2840,16 +3310,12 @@ final class TextInsertionService {
     /// text appears there only after the shell echoes it, which can take longer than the paste
     /// verification waits (#1793). Editable fields accept text at the caret, and read-only
     /// fields accept neither, so they still report a missed paste.
-    private func isTextInputProxy(_ element: AXUIElement) -> Bool {
-        let valueSettable = accessibilityValueSettableOverride.map { $0(element) }
-            ?? isAttributeSettable(kAXValueAttribute as CFString, on: element)
-        let selectedTextSettable = selectedTextSettableOverride.map { $0(element) }
-            ?? isAttributeSettable(kAXSelectedTextAttribute as CFString, on: element)
-        return valueSettable == true && selectedTextSettable == false
+    private nonisolated static func isTextInputProxy(_ element: AXUIElement, using reads: FieldReads) -> Bool {
+        reads.valueSettable(element) == true && reads.selectedTextSettable(element) == false
     }
 
     /// Nil when accessibility cannot tell, so an unknown answer never counts as either.
-    private func isAttributeSettable(_ attribute: CFString, on element: AXUIElement) -> Bool? {
+    private nonisolated func isAttributeSettable(_ attribute: CFString, on element: AXUIElement) -> Bool? {
         var settable = DarwinBoolean(false)
         guard AXUIElementIsAttributeSettable(element, attribute, &settable) == .success else {
             return nil
@@ -2965,7 +3431,7 @@ final class TextInsertionService {
         ) == .success
     }
 
-    private func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
+    private nonisolated func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
         var value: AnyObject?
         guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else { return nil }
         if let string = value as? String {
@@ -2974,7 +3440,7 @@ final class TextInsertionService {
         return (value as? NSAttributedString)?.string
     }
 
-    private func selectedRangeAttribute(from element: AXUIElement) -> NSRange? {
+    private nonisolated func selectedRangeAttribute(from element: AXUIElement) -> NSRange? {
         var value: AnyObject?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
               let rangeValue = value else {
@@ -2984,7 +3450,7 @@ final class TextInsertionService {
         return nsRange(from: rangeValue)
     }
 
-    private func nsRange(from rangeValue: AnyObject) -> NSRange? {
+    private nonisolated func nsRange(from rangeValue: AnyObject) -> NSRange? {
         var range = CFRange()
         guard CFGetTypeID(rangeValue) == AXValueGetTypeID(),
               AXValueGetValue(rangeValue as! AXValue, .cfRange, &range) else {

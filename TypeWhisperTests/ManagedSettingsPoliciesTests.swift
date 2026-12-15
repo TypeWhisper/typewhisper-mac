@@ -378,6 +378,40 @@ final class LaunchAtLoginPolicyControllerTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: UserDefaultsKeys.launchAtLoginUserChoice) as? Bool, true)
     }
 
+    func testLaunchWithoutALoginItemPolicyNeverReadsTheStatus() {
+        loginItem.status = .enabled
+        let controller = makeController()
+
+        controller.apply(snapshot([:]), setupCompleted: true)
+        controller.apply(snapshot(recommended(["LaunchAtLogin": .boolean(true)])), setupCompleted: true)
+        controller.apply(ManagedPolicyValidator.validate(.unreadable("test"), revision: 1, readAt: Date()), setupCompleted: true)
+
+        XCTAssertEqual(loginItem.statusReads, 0)
+        XCTAssertEqual(loginItem.changes, 0)
+    }
+
+    func testRefreshStatusShowsTheLoginItemForTheSettingsPage() {
+        loginItem.status = .requiresApproval
+        let controller = makeController()
+        controller.apply(snapshot([:]), setupCompleted: true)
+
+        controller.refreshStatus()
+
+        XCTAssertTrue(controller.requiresApproval)
+        XCTAssertFalse(controller.isEnabled)
+        XCTAssertEqual(loginItem.statusReads, 1)
+    }
+
+    func testEnforcedValueReadsTheStatusOncePerCheck() {
+        let controller = makeController()
+
+        controller.apply(snapshot(["LaunchAtLogin": .boolean(true)]), setupCompleted: true)
+
+        // The retained state, the registration check and the refresh afterwards.
+        XCTAssertEqual(loginItem.statusReads, 3)
+        XCTAssertTrue(controller.isEnabled)
+    }
+
     private func makeController() -> LaunchAtLoginPolicyController {
         LaunchAtLoginPolicyController(loginItem: loginItem, defaults: defaults)
     }
@@ -408,9 +442,18 @@ private final class PolicySource {
 private final class FakeLoginItem: LoginItemRegistering {
     struct ChangeFailed: Error {}
 
-    var status: SMAppService.Status = .notRegistered
+    var status: SMAppService.Status {
+        get {
+            statusReads += 1
+            return storedStatus
+        }
+        set { storedStatus = newValue }
+    }
     var failsNextChange = false
     private(set) var changes = 0
+    /// Each read is a synchronous call to backgroundtaskmanagementd in the app.
+    private(set) var statusReads = 0
+    private var storedStatus: SMAppService.Status = .notRegistered
 
     func register() throws {
         try change(to: .enabled)

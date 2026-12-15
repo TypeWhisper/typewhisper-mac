@@ -88,7 +88,7 @@ final class SupertonicPlugin: NSObject, TTSProviderPlugin, PluginSettingsActivit
     }
 
     var providerId: String { "supertonic" }
-    var providerDisplayName: String { "Supertonic (Experimental)" }
+    var providerDisplayName: String { String(localized: "Supertonic (Experimental)", bundle: pluginModuleBundle) }
     var isConfigured: Bool { modelAssetManager.hasDownloadedModel() }
     var availableVoices: [PluginVoiceInfo] { modelAssetManager.availableVoices() }
 
@@ -120,7 +120,7 @@ final class SupertonicPlugin: NSObject, TTSProviderPlugin, PluginSettingsActivit
             PluginModelInfo(
                 id: Self.downloadedModelId,
                 displayName: "Supertonic 3",
-                sizeDescription: "Local TTS assets",
+                sizeDescription: String(localized: "Local TTS assets", bundle: pluginModuleBundle),
                 downloaded: true,
                 loaded: modelState == .ready
             )
@@ -142,7 +142,7 @@ final class SupertonicPlugin: NSObject, TTSProviderPlugin, PluginSettingsActivit
         case .notDownloaded, .ready:
             return nil
         case .downloading:
-            return PluginSettingsActivity(message: "Downloading Supertonic model", progress: downloadProgress)
+            return PluginSettingsActivity(message: String(localized: "Downloading Supertonic model", bundle: pluginModuleBundle), progress: downloadProgress)
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }

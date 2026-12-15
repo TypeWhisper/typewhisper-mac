@@ -76,6 +76,8 @@ final class ServiceContainer: ObservableObject {
     let dictionaryService: DictionaryService
     let dictionaryTrainingService: DictionaryTrainingService
     let targetAppCorrectionLearningService: TargetAppCorrectionLearningService
+    /// Made on first use, so a launch without the contacts update builds nothing.
+    lazy var contactsDictionaryImportService = ContactsDictionaryImportService(dictionaryService: dictionaryService)
     let snippetService: SnippetService
     let userDataSyncStore: TypeWhisperUserDataSyncStore
     let cloudFolderSyncController: CloudFolderSyncController
@@ -84,6 +86,7 @@ final class ServiceContainer: ObservableObject {
     let promptActionService: PromptActionService
     let promptProcessingService: PromptProcessingService
     let pluginManager: PluginManager
+    let apiKeySyncService: APIKeySyncService
     let pluginRegistryService: PluginRegistryService
     let termPackRegistryService: TermPackRegistryService
     let localTermPackStore: LocalTermPackStore
@@ -170,6 +173,10 @@ final class ServiceContainer: ObservableObject {
     let watchFolderViewModel: WatchFolderViewModel
 
     private var managedPolicySubscription: AnyCancellable?
+    /// Premium access as modules read it; plugins get a copy through `PremiumAccessSnapshotStore`.
+    private let premiumAccessReading: AppPremiumAccessReading
+    private var premiumAccessSubscription: AnyCancellable?
+    private var recorderSpeakerFilesSubscription: AnyCancellable?
 
     private init() {
         // Managed preferences are read before any service that may consult them.
@@ -238,7 +245,9 @@ final class ServiceContainer: ObservableObject {
         )
         promptProcessingService = PromptProcessingService()
         pluginManager = PluginManager()
-        pluginRegistryService = PluginRegistryService()
+        apiKeySyncService = APIKeySyncService()
+        pluginRegistryService = PluginRegistryService.debugRegistryBaseURL
+            .map { PluginRegistryService(registryBaseURL: $0) } ?? PluginRegistryService()
         termPackRegistryService = TermPackRegistryService()
         localTermPackStore = LocalTermPackStore(
             directory: AppConstants.appSupportDirectory
@@ -279,6 +288,23 @@ final class ServiceContainer: ObservableObject {
                 automaticallyRefresh: false
             )
             : PremiumAccountService()
+        #if !APPSTORE
+        // A commercial license is enough; an account needs to be signed in with Premium.
+        pluginRegistryService.premiumPluginDownloads = PluginRegistryService.PremiumPluginDownloads(
+            hasAccess: { [licenseService, premiumAccountService] in
+                licenseService.hasCommercialLicense
+                    || (premiumAccountService.isSignedIn && premiumAccountService.hasPremiumEntitlement)
+            },
+            authorizedRequest: { [licenseService, premiumAccountService] url in
+                if premiumAccountService.isSignedIn, premiumAccountService.hasPremiumEntitlement {
+                    return premiumAccountService.authorizedDownloadRequest(for: url)
+                }
+                // Read from the Keychain only here, when a download starts.
+                guard let proof = licenseService.commercialLicenseProofForAccountLink else { return nil }
+                return premiumAccountService.licenseDownloadRequest(for: url, proof: proof)
+            }
+        )
+        #endif
         #if APPSTORE
         appStorePremiumService = AppStorePremiumService(
             licenseService: licenseService,
@@ -511,6 +537,18 @@ final class ServiceContainer: ObservableObject {
         audioRecorderViewModel.addingRecorderSpeakers = { [speakerCoordinator] payload, waits in
             await speakerCoordinator.addingSpeakers(to: payload, waitsForDetection: waits)
         }
+        // Speakers named, merged, confirmed or detected again reach the files beside
+        // the recording and plugins that keep a copy of its transcript.
+        recorderSpeakerFilesSubscription = historyService.changes.sink {
+            [historyService, audioRecorderViewModel] change in
+            guard case .upserted(let ids) = change else { return }
+            for id in ids {
+                guard let record = historyService.record(withID: id), record.source == .recorder,
+                      let recordingID = record.recorderRecordingID,
+                      record.speakerTranscriptState == .ready else { continue }
+                audioRecorderViewModel.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
+            }
+        }
         calendarMeetingCountdownModel = CalendarMeetingCountdownModel(
             hotkeyService: hotkeyService,
             onButtonAction: {
@@ -654,6 +692,7 @@ final class ServiceContainer: ObservableObject {
             premiumAccountService: premiumAccountService
         )
         #endif
+        self.premiumAccessReading = premiumAccessReading
         self.moduleUserData = moduleUserData
         moduleRegistry = ModuleRegistry(host: AppModuleHost(
             historyReading: AppHistoryReading(historyService: historyService),
@@ -668,7 +707,11 @@ final class ServiceContainer: ObservableObject {
             languageModelAnswering: AppLanguageModelAnswering(service: promptProcessingService),
             managedPolicyReading: AppModuleManagedPolicyReading(service: managedPolicyService),
             premiumAccessReading: premiumAccessReading,
-            userDataLifecycle: moduleUserData
+            userDataLifecycle: moduleUserData,
+            recordingSessionReading: AppRecordingSessionReading(recorder: audioRecorderViewModel),
+            speakerTranscriptReading: AppSpeakerTranscriptReading(historyService: historyService) {
+                [voiceStore = speakerVoiceProfileService.store] in voiceStore.profile(withID: $0)?.name
+            }
         ))
         historyViewModel.setModuleSidebarGroups(moduleRegistry.contributions.historySidebarGroups)
         if !moduleRegistry.contributions.managedPolicyKeys.isEmpty {
@@ -704,6 +747,10 @@ final class ServiceContainer: ObservableObject {
         PluginManager.shared = pluginManager
         PluginRegistryService.shared = pluginRegistryService
         TermPackRegistryService.shared = termPackRegistryService
+        apiKeySyncService.pluginKeys = { [pluginManager] in pluginManager.syncablePluginKeys }
+        apiKeySyncService.reloadPlugins = { [pluginManager] pluginIds in
+            pluginManager.reloadCredentials(ofPluginIds: pluginIds)
+        }
 
         modelManagerService.observePluginManager()
         promptProcessingService.observePluginManager()
@@ -725,6 +772,8 @@ final class ServiceContainer: ObservableObject {
             // At launch these run after the plugins are loaded.
             modelManagerService.restoreProviderSelection()
             promptProcessingService.applyRecommendedLlmPairIfNeeded()
+            // At launch API key sync reads the policy right before plugins activate.
+            apiKeySyncService.applyManagedPolicy(snapshot)
         }
         launchAtLoginController.apply(
             snapshot,
@@ -736,6 +785,19 @@ final class ServiceContainer: ObservableObject {
             Task { await licenseService.validateIfNeeded() }
         }
         #endif
+    }
+
+    /// Copies the Premium access into the store plugins read, and tells them when it changed.
+    private func publishPremiumAccessForPlugins() {
+        let state = premiumAccessReading.current
+        let changed = PremiumAccessSnapshotStore.shared.update(PremiumAccessSnapshotStore.Snapshot(
+            hasPremiumAccess: state.hasPremiumAccess,
+            hasCommercialLicense: state.hasCommercialLicense,
+            signedAccountEntitlement: state.signedAccountEntitlement
+        ))
+        if changed {
+            NotificationCenter.default.post(name: .typeWhisperPremiumAccessDidChange, object: nil)
+        }
     }
 
     func initialize() async {
@@ -774,6 +836,9 @@ final class ServiceContainer: ObservableObject {
 
         if apiServerViewModel.isEnabled {
             apiServerViewModel.startServer()
+        } else {
+            // Removes discovery files that an earlier run left behind.
+            apiServerViewModel.stopServer()
         }
         remoteLinkViewModel.startIfEnabled()
 
@@ -783,7 +848,20 @@ final class ServiceContainer: ObservableObject {
         pluginManager.setWorkflowProvider { [weak self] in
             self?.workflowService.workflows.map(\.pluginWorkflowInfo) ?? []
         }
+        // Plugins read their API key while they activate; with API key sync on it comes from
+        // iCloud Keychain. Returns at once while sync is off.
+        await apiKeySyncService.prepareForPluginActivation(policy: managedPolicyService.current)
+        // Before the scan, so plugins read the current access while they activate.
+        publishPremiumAccessForPlugins()
+        premiumAccessSubscription = premiumAccessReading.observeChanges { [weak self] _ in
+            self?.publishPremiumAccessForPlugins()
+            // Updates of Premium-only plugins count only while this Mac can download them.
+            self?.pluginRegistryService.updateAvailableUpdatesCount()
+        }
+        // Before the scan, so a plugin bundle cannot take an engine's identifier.
+        pluginManager.registerModuleTranscriptionEngines(moduleRegistry.contributions.transcriptionEngines)
         pluginManager.scanAndLoadPlugins()
+        apiKeySyncService.pluginsDidLoad()
 
         // Activation hydrates credentials and custom profiles before selection can settle.
         // Reconciliation also requests passive restore from the final selected engine.
@@ -808,6 +886,12 @@ final class ServiceContainer: ObservableObject {
         await licenseService.validateSupporterIfNeeded()
         await supporterDiscordService.refreshStatusIfNeeded()
         #endif
+
+        if ContactsDictionaryImportService.isUpdateAtLaunchEnabled() {
+            Task(priority: .utility) { [contactsDictionaryImportService] in
+                await contactsDictionaryImportService.updateAtLaunch()
+            }
+        }
 
         // Auto-start watch folder if configured
         if UserDefaults.standard.bool(forKey: UserDefaultsKeys.watchFolderAutoStart),

@@ -188,7 +188,8 @@ struct HotkeyRecorderView: View {
                 de: "Tastenkürzel für „\(title)“ entfernen",
                 ja: "「\(title)」のショートカットキーを削除",
                 zh: "清除“\(title)”的快捷键",
-                es: "Borrar el atajo de \(title)"
+                es: "Borrar el atajo de \(title)",
+                ru: "Удалить сочетание клавиш для «\(title)»"
             ))
         }
         .fixedSize()
@@ -212,7 +213,8 @@ struct HotkeyRecorderView: View {
             de: "Tastenkürzel für „\(title)“ mit visueller Tastatur bearbeiten",
             ja: "「\(title)」のショートカットキーをビジュアルキーボードで編集",
             zh: "使用可视化键盘编辑“\(title)”的快捷键",
-            es: "Editar el atajo de \(title) con el teclado visual"
+            es: "Editar el atajo de \(title) con el teclado visual",
+            ru: "Изменить сочетание для «\(title)» на экранной клавиатуре"
         ))
     }
 

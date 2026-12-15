@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Transkribierten oder verarbeiteten Text per HTTP POST an eine beliebige Webhook-URL senden.",
         "es": "Envía el texto transcrito o procesado a cualquier URL de webhook mediante HTTP POST.",
-        "ja": "文字起こし済みまたは処理済みのテキストをHTTP POSTで任意のWebhook URLへ送信します。"
+        "ja": "文字起こし済みまたは処理済みのテキストをHTTP POSTで任意のWebhook URLへ送信します。",
+        "ru": "Отправляйте расшифрованный или обработанный текст на адрес вебхука запросом HTTP POST."
     },
     "category": "post-processor",
     "iconSystemName": "arrow.up.forward.app",

@@ -21,6 +21,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを表示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "APIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーはキーチェーンに安全に保存されます"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API защищены и хранятся в Связке ключей"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "無効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "話者分離"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделение по говорящим"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効なAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API действителен"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "確認中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字起こし"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расшифровка"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "Live – $0.45/時間"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени — 0,45 $/ч"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync – $0.30/時間"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронно — 0,30 $/ч"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "Dictation – $0.62/時間"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диктовка — 0,62 $/ч"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Async – $0.21/時間"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Асинхронно — 0,21 $/ч"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "Universal-2 は常に非同期 API を使用します（$0.15/時間）。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Universal-2 всегда использует асинхронный API по тарифу 0,15 $/ч."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止時に録音をアップロードします。テキストは通常 0.5 秒以内に用意されます。AssemblyAI のライブプレビューはありません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудио отправляется при остановке записи. Текст обычно готов меньше чем за полсекунды. Предпросмотр AssemblyAI в реальном времени недоступен."
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "停止時にディクテーションをアップロードし、Universal-3.6 Pro で整えたテキストを返します。フィラーを除き、句読点と大文字小文字を修正します。AssemblyAI のライブプレビューはありません。録音とファイルは整形されず、Sync API を使用します。その制限を超える場合は非同期 API を使用します。20 分を超えるディクテーション、辞書の用語が 100 を超えるディクテーション、対応していない言語のディクテーション、および失敗したリクエストには、選択したモデルで非同期 API を使用し、整形は行いません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После остановки диктовки Universal-3.6 Pro обрабатывает аудио: удаляет слова-паразиты, исправляет пунктуацию и регистр. Предпросмотр AssemblyAI в реальном времени недоступен. Записи и файлы обрабатываются без правки через синхронный API. Если превышены лимиты синхронного API, используется асинхронный. Диктовки дольше 20 минут, с более чем 100 терминами из словаря или на неподдерживаемом языке, а также запросы после сбоя обрабатываются асинхронным API с выбранной моделью, без правки текста."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最も低価格です。停止後、テキストの用意に数秒かかります。AssemblyAI のライブプレビューはありません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самый доступный вариант. Текст появится через несколько секунд после остановки записи. Предпросмотр от AssemblyAI в реальном времени недоступен."
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "話者分離は常に非同期 API を使用します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для разделения по говорящим всегда используется асинхронный API."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "2026年11月時点の AssemblyAI の定価です。辞書の用語などの追加機能には別途費用がかかる場合があります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тарифы AssemblyAI на ноябрь 2026 года. Дополнительные функции, например термины из словаря, могут оплачиваться отдельно."
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "ライブプレビューを表示するディクテーションをストリーミングします。プレビューに AssemblyAI のテキストが表示され、停止直後に最終テキストが用意されます。接続が開いている時間に対して課金されます。録音、ファイル、プレビューなしのディクテーションには Sync API を使用します。辞書の用語が 100 を超える場合や 50 文字を超える用語がある場合は、すべての用語を使って録音も文字起こしされ、別途課金されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При диктовке с предпросмотром аудио передаётся потоком. Предпросмотр показывает текст AssemblyAI, итоговая версия готова сразу после остановки. Оплата зависит от длительности подключения. Записи, файлы и диктовки без предпросмотра используют синхронный API. Если терминов из словаря больше 100 или один из них длиннее 50 символов, запись дополнительно расшифровывается со всеми терминами и оплачивается отдельно."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live – $0.30/時間"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени — 0,30 $/ч"
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "ライブモデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель для работы в реальном времени"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Realtime-Agent – $0.45/時間"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realtime-Agent — 0,45 $/ч"
           }
         },
         "zh-Hans": {
@@ -805,6 +973,12 @@
             "value": "Realtime – $0.30/時間"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realtime — 0,30 $/ч"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -833,6 +1007,12 @@
             "value": "Realtime-Agent では、話している間もプレビューが安定します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме Realtime-Agent предварительный текст меняется реже, пока вы говорите."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -859,6 +1039,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Realtime は料金が安い一方、話している間にプレビューがより頻繁に変わります。最終的なテキストの精度は同じです。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realtime стоит дешевле, но предварительный текст меняется чаще, пока вы говорите. Точность итогового текста такая же."
           }
         },
         "zh-Hans": {

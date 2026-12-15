@@ -30,7 +30,10 @@ enum MicrosoftAIEndpoint {
     static let apiVersion = "2025-10-15"
     /// Regions that list "Transcribe with MAI-Transcribe" in
     /// https://learn.microsoft.com/azure/ai-services/speech-service/regions?tabs=llmspeech
-    static let supportedMAIRegions = ["centralindia", "eastus", "northeurope", "southeastasia", "westus", "westus2"]
+    static let supportedMAIRegions = [
+        "centralindia", "centralus", "eastus", "northeurope", "southeastasia",
+        "swedencentral", "westeurope", "westus", "westus2",
+    ]
 
     private static let allowedHostSuffixes = [
         ".cognitiveservices.azure.com",
@@ -559,16 +562,19 @@ final class MicrosoftAIPlugin: NSObject,
 {
     static let pluginId = "com.typewhisper.microsoft-ai"
     static let pluginName = "Microsoft AI"
-    static let defaultModelId = "MAI-Transcribe-2"
+    static let defaultModelId = "MAI-Transcribe-2.5"
+    static let previousModelId = "MAI-Transcribe-2"
     static let legacyModelId = "MAI-Transcribe-1.5"
 
-    static let fallbackModelIds = [defaultModelId, legacyModelId]
+    static let fallbackModelIds = [defaultModelId, previousModelId, legacyModelId]
     static let supportedLanguageCodes = [
         "af", "ar", "as", "az", "bg", "bn", "bs", "ca", "cs", "da", "de", "el", "en", "es", "et",
         "fa", "fi", "fil", "fr", "gl", "gu", "he", "hi", "hu", "hy", "id", "is", "it", "ja", "kk",
         "kn", "ko", "lt", "lv", "mk", "ml", "mr", "ms", "nb", "ne", "nl", "or", "pa", "pl", "pt",
         "ro", "ru", "sk", "sl", "sv", "sw", "ta", "te", "th", "tr", "uk", "ur", "vi", "yue", "zh",
     ]
+    /// The five languages MAI-Transcribe-2.5 adds to the 60 of MAI-Transcribe-2.
+    static let additionalLanguageCodesForDefaultModel = ["cy", "hr", "jv", "my", "sr"]
 
     fileprivate var host: HostServices?
     fileprivate var apiKey: String?
@@ -621,7 +627,14 @@ final class MicrosoftAIPlugin: NSObject,
     var selectedModelId: String? { selectedModel }
     var supportsTranslation: Bool { false }
     var supportsStreaming: Bool { false }
-    var supportedLanguages: [String] { Self.supportedLanguageCodes }
+    var supportedLanguages: [String] { Self.supportedLanguageCodes(for: selectedModel) }
+
+    // Lets the host resolve languages for a per-flow model override. It is looked up through the
+    // Objective-C runtime, so the plugin stays loadable by hosts that do not know about it.
+    @objc(supportedLanguagesForModelId:)
+    func supportedLanguages(forModelId modelId: String?) -> [String] {
+        Self.supportedLanguageCodes(for: modelId ?? selectedModel)
+    }
     var dictionaryTermsSupport: DictionaryTermsSupport { .supported }
     var dictionaryTermsBudget: DictionaryTermsBudget {
         DictionaryTermsBudget(maxTerms: 500, maxTotalChars: 20_000)
@@ -942,23 +955,40 @@ final class MicrosoftAIPlugin: NSObject,
                 return seen.insert(value.lowercased()).inserted
             }
             .sorted { lhs, rhs in
-                let lhsIsDefault = lhs.caseInsensitiveCompare(defaultModelId) == .orderedSame
-                let rhsIsDefault = rhs.caseInsensitiveCompare(defaultModelId) == .orderedSame
-                if lhsIsDefault != rhsIsDefault { return lhsIsDefault }
-                let lhsIsLegacy = isLegacyModel(lhs)
-                let rhsIsLegacy = isLegacyModel(rhs)
-                if lhsIsLegacy != rhsIsLegacy { return !lhsIsLegacy }
+                let lhsRank = sortRank(of: lhs)
+                let rhsRank = sortRank(of: rhs)
+                if lhsRank != rhsRank { return lhsRank < rhsRank }
                 return lhs.localizedStandardCompare(rhs) == .orderedDescending
             }
+    }
+
+    /// The default model first, then MAI-Transcribe-2, other catalog models and 1.5 last.
+    private static func sortRank(of modelId: String) -> Int {
+        if isDefaultModel(modelId) { return 0 }
+        if modelId.caseInsensitiveCompare(previousModelId) == .orderedSame { return 1 }
+        if isLegacyModel(modelId) { return 3 }
+        return 2
     }
 
     fileprivate static func isLegacyModel(_ modelId: String) -> Bool {
         modelId.caseInsensitiveCompare(legacyModelId) == .orderedSame
     }
 
+    private static func isDefaultModel(_ modelId: String) -> Bool {
+        modelId.caseInsensitiveCompare(defaultModelId) == .orderedSame
+    }
+
+    static func supportedLanguageCodes(for modelId: String) -> [String] {
+        isDefaultModel(modelId)
+            ? (supportedLanguageCodes + additionalLanguageCodesForDefaultModel).sorted()
+            : supportedLanguageCodes
+    }
+
     private static func modelInfo(for modelId: String) -> PluginModelInfo {
         let displayName: String
-        if modelId.caseInsensitiveCompare(defaultModelId) == .orderedSame {
+        if isDefaultModel(modelId) {
+            displayName = "MAI Transcribe 2.5"
+        } else if modelId.caseInsensitiveCompare(previousModelId) == .orderedSame {
             displayName = "MAI Transcribe 2"
         } else if isLegacyModel(modelId) {
             displayName = "MAI Transcribe 1.5"
@@ -969,7 +999,7 @@ final class MicrosoftAIPlugin: NSObject,
                 .map { $0.capitalized }
                 .joined(separator: " ")
         }
-        let languageCount = isLegacyModel(modelId) ? 43 : 60
+        let languageCount = isLegacyModel(modelId) ? 43 : supportedLanguageCodes(for: modelId).count
         return PluginModelInfo(id: modelId, displayName: displayName, languageCount: languageCount)
     }
 

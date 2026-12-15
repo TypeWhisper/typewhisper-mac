@@ -73,6 +73,9 @@ final class DictionaryService: ObservableObject {
     private var entriesGeneration = 0
     private var promptVocabularyCache: (generation: Int, localeIdentifier: String, limit: Int, vocabulary: [String])?
     private var termsCache = TermsCache(generation: -1, localeIdentifier: "")
+    private var spokenEmailAddressRewriterCache: (generation: Int, rewriter: SpokenEmailAddressRewriter)?
+    private var greetingCommaRewriterCache: (generation: Int, rewriter: GreetingCommaRewriter)?
+    private var greetingLineBreakerCache: (generation: Int, breaker: GreetingLineBreaker)?
 
     @Published private(set) var entries: [DictionaryEntry] = [] {
         didSet { entriesByIdentity = nil }
@@ -96,6 +99,7 @@ final class DictionaryService: ObservableObject {
     private var trainingSaveOverride: (() throws -> Void)?
     var updateEntrySaveOverride: (() throws -> Void)?
     var deleteEntriesSaveOverride: (() throws -> Void)?
+    var contactNamesSaveOverride: (() throws -> Void)?
 
     func setTrainingSaveOverrideForTesting(_ override: (() throws -> Void)?) {
         trainingSaveOverride = override
@@ -317,7 +321,8 @@ final class DictionaryService: ObservableObject {
             caseSensitive: entry.caseSensitive,
             isRegex: entry.isRegex,
             ctcMinSimilarity: entry.ctcMinSimilarity,
-            updatedAt: entry.updatedAt
+            updatedAt: entry.updatedAt,
+            source: entry.source
         )
         entry.original = original
         entry.replacement = replacement
@@ -325,6 +330,14 @@ final class DictionaryService: ObservableObject {
         entry.isRegex = entry.type == .correction && (isRegex ?? entry.isRegex)
         entry.ctcMinSimilarity = Self.normalizedCtcMinSimilarity(entry.type == .term ? ctcMinSimilarity : nil)
         entry.updatedAt = Date()
+        // A name from Contacts that the user changed is theirs: removing imported
+        // names or a later contacts update leaves it alone.
+        if entry.source == .contacts,
+           !entry.original.utf8.elementsEqual(previous.original.utf8)
+            || entry.caseSensitive != previous.caseSensitive
+            || entry.ctcMinSimilarity != previous.ctcMinSimilarity {
+            entry.source = .manual
+        }
 
         do {
             #if DEBUG
@@ -343,6 +356,7 @@ final class DictionaryService: ObservableObject {
             entry.isRegex = previous.isRegex
             entry.ctcMinSimilarity = previous.ctcMinSimilarity
             entry.updatedAt = previous.updatedAt
+            entry.source = previous.source
             logger.error("Failed to update entry: \(error.localizedDescription)")
             return false
         }
@@ -541,6 +555,53 @@ final class DictionaryService: ObservableObject {
         }
     }
 
+    /// Terms in their order, with the names from Contacts after all others.
+    static func contactsLast(_ terms: [DictionaryEntry]) -> [DictionaryEntry] {
+        guard terms.contains(where: { $0.source == .contacts }) else { return terms }
+        return terms.filter { $0.source != .contacts } + terms.filter { $0.source == .contacts }
+    }
+
+    /// Adds names from Contacts as terms and removes earlier ones in one save. A name is
+    /// skipped when a term with the same sync ID exists, so spellings the sync merges
+    /// never become two entries. Only terms that still come from Contacts are removed.
+    /// - Returns: The number of added terms.
+    @discardableResult
+    func applyContactNames(adding names: [String], removing entryIDs: Set<UUID>) throws -> Int {
+        guard let context = modelContext else {
+            throw DictionaryServiceMutationError.unavailable
+        }
+        let removed = entries.filter {
+            entryIDs.contains($0.id) && $0.type == .term && $0.source == .contacts
+        }
+        var termIDs = Set(entries.filter { $0.type == .term }.map(Self.syncItemID))
+        for entry in removed {
+            context.delete(entry)
+        }
+        let now = Date()
+        var added = 0
+        for name in names where termIDs.insert(
+            UserDataSyncIdentity.dictionaryItemID(entryType: UserDataSyncDictionaryEntryType.term, original: name)
+        ).inserted {
+            context.insert(DictionaryEntry(type: .term, original: name, source: .contacts, createdAt: now, updatedAt: now))
+            added += 1
+        }
+        guard added > 0 || !removed.isEmpty else { return 0 }
+
+        do {
+            #if DEBUG
+            try contactNamesSaveOverride?()
+            #endif
+            try context.save()
+            loadEntries()
+            return added
+        } catch {
+            context.rollback()
+            loadEntries()
+            logger.error("Failed to save names from contacts: \(error.localizedDescription)")
+            throw DictionaryServiceMutationError.saveFailed(error)
+        }
+    }
+
     /// Sets the boosting threshold of several term entries with a single save+reload.
     /// Returns false when the change could not be saved.
     @discardableResult
@@ -551,6 +612,9 @@ final class DictionaryService: ObservableObject {
         let normalized = Self.normalizedCtcMinSimilarity(ctcMinSimilarity)
         let now = Date()
         for entry in entries where entry.type == .term && ids.contains(entry.id) {
+            if entry.source == .contacts, entry.ctcMinSimilarity != normalized {
+                entry.source = .manual
+            }
             entry.ctcMinSimilarity = normalized
             entry.updatedAt = now
         }
@@ -580,7 +644,9 @@ final class DictionaryService: ObservableObject {
     func enabledTermHints() -> [PluginDictionaryTermHint] {
         refreshTermsCacheIfStale()
         if let hints = termsCache.hints { return hints }
-        let hints = PluginDictionaryTerms.normalizedTermHints(from: terms.map {
+        // Budgets keep the first terms, so names from Contacts come last and a large
+        // import never pushes out a term the user added or learned.
+        let hints = PluginDictionaryTerms.normalizedTermHints(from: Self.contactsLast(terms).map {
             PluginDictionaryTermHint(text: $0.original, ctcMinSimilarity: $0.ctcMinSimilarity)
         })
         termsCache.hints = hints
@@ -902,26 +968,78 @@ final class DictionaryService: ObservableObject {
         }
 
         var seenKeys = Set<String>()
-        var result: [String] = []
-        let candidates = terms.map(\.original) + corrections.compactMap { correction in
+        func spellings(_ candidates: [String]) -> [String] {
+            var result: [String] = []
+            for candidate in candidates {
+                let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                let key = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                guard seenKeys.insert(key).inserted else { continue }
+                result.append(trimmed)
+            }
+            return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        let ownTerms = terms.filter { $0.source != .contacts }
+        let primary = spellings(ownTerms.map(\.original) + corrections.compactMap { correction in
             correction.replacement.map {
                 correction.isRegex ? Self.expandedRegexReplacement($0) : $0
             }
-        }
-        for candidate in candidates {
-            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            let key = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            guard seenKeys.insert(key).inserted else { continue }
-            result.append(trimmed)
-        }
-        let vocabulary = Array(
-            result
+        })
+        // Names from Contacts only fill the room the user's own spellings leave.
+        var vocabulary = Array(primary.prefix(limit))
+        if vocabulary.count < limit {
+            let names = spellings(terms.filter { $0.source == .contacts }.map(\.original))
+            vocabulary = (vocabulary + names.prefix(limit - vocabulary.count))
                 .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-                .prefix(limit)
-        )
+        }
         promptVocabularyCache = (entriesGeneration, localeIdentifier, limit, vocabulary)
         return vocabulary
+    }
+
+    /// Writes a dictated email address from the dictionary in its written form, such as
+    /// `Anna at Example Labs dot com` -> `anna@examplelabs.com`. Enabled terms and the targets
+    /// of enabled plain corrections count as known addresses.
+    func rewriteSpokenEmailAddresses(in text: String) -> String {
+        spokenEmailAddressRewriter().rewrite(text)
+    }
+
+    /// Like `rewriteSpokenEmailAddresses(in:)` for consecutive segments of one transcript: an
+    /// address that continues into the next segment is not cut short.
+    func rewriteSpokenEmailAddresses(inSegments segments: [String]) -> [String] {
+        spokenEmailAddressRewriter().rewrite(segments: segments)
+    }
+
+    private func spokenEmailAddressRewriter() -> SpokenEmailAddressRewriter {
+        if let cache = spokenEmailAddressRewriterCache, cache.generation == entriesGeneration {
+            return cache.rewriter
+        }
+        let rewriter = SpokenEmailAddressRewriter(
+            addresses: terms.map(\.original) + corrections.filter { !$0.isRegex }.compactMap(\.replacement)
+        )
+        spokenEmailAddressRewriterCache = (entriesGeneration, rewriter)
+        return rewriter
+    }
+
+    /// Drops the comma between a greeting and a name at the start of a line (`Hi, Pratik` →
+    /// `Hi Pratik`). Enabled terms, names from Contacts included, count as names.
+    func removeGreetingCommas(in text: String) -> String {
+        if let cache = greetingCommaRewriterCache, cache.generation == entriesGeneration {
+            return cache.rewriter.rewrite(text)
+        }
+        let rewriter = GreetingCommaRewriter(names: terms.map(\.original))
+        greetingCommaRewriterCache = (entriesGeneration, rewriter)
+        return rewriter.rewrite(text)
+    }
+
+    /// Puts a greeting and the sign-off at the end of a dictated message on lines of their own.
+    /// Enabled terms, names from Contacts included, count as names.
+    func breakGreetingLines(in text: String, language: String?) -> String {
+        if let cache = greetingLineBreakerCache, cache.generation == entriesGeneration {
+            return cache.breaker.rewrite(text, language: language)
+        }
+        let breaker = GreetingLineBreaker(names: terms.map(\.original))
+        greetingLineBreakerCache = (entriesGeneration, breaker)
+        return breaker.rewrite(text, language: language)
     }
 
     /// Apply all enabled corrections to related text fields while counting each correction once.
@@ -1057,21 +1175,32 @@ final class DictionaryService: ObservableObject {
     private struct CorrectionTarget {
         let text: String
         private let searchText: NSString
+        /// `Locale.current`, bridged once per text: bridging it for every rule took longer
+        /// than searching a dictation for the rule.
+        private let currentLocale: CFLocale
 
         init(_ text: String) {
             self.text = text
             searchText = NSString(string: text)
+            currentLocale = Locale.current as NSLocale as CFLocale
         }
 
         /// The same search the replacement starts with, so a miss means it would
-        /// return the text unchanged.
-        func contains(_ original: String, options: String.CompareOptions, locale: Locale?) -> Bool {
-            searchText.range(
-                of: original,
-                options: options,
-                range: NSRange(location: 0, length: searchText.length),
-                locale: locale
-            ).location != NSNotFound
+        /// return the text unchanged. This is what `NSString.range(of:options:range:locale:)`
+        /// runs; without `.literal` it compares non-literally.
+        func contains(_ original: String, caseSensitive: Bool, usesCurrentLocale: Bool) -> Bool {
+            var flags: CFStringCompareFlags = .compareNonliteral
+            if !caseSensitive {
+                flags.insert(.compareCaseInsensitive)
+            }
+            return CFStringFindWithOptionsAndLocale(
+                searchText,
+                original as CFString,
+                CFRange(location: 0, length: searchText.length),
+                flags,
+                usesCurrentLocale ? currentLocale : nil,
+                nil
+            )
         }
     }
 
@@ -1118,7 +1247,7 @@ final class DictionaryService: ObservableObject {
         case .boundary:
             let original = correction.original
             let caseSensitive = correction.caseSensitive
-            guard target.contains(original, options: caseSensitive ? [] : [.caseInsensitive], locale: .current) else {
+            guard target.contains(original, caseSensitive: caseSensitive, usesCurrentLocale: true) else {
                 return (text, false)
             }
             return (replacingBoundaryMatches(
@@ -1129,7 +1258,11 @@ final class DictionaryService: ObservableObject {
             ), true)
         case .substring:
             let options: String.CompareOptions = correction.caseSensitive ? [] : [.caseInsensitive]
-            guard target.contains(correction.original, options: options, locale: nil) else { return (text, false) }
+            guard target.contains(
+                correction.original,
+                caseSensitive: correction.caseSensitive,
+                usesCurrentLocale: false
+            ) else { return (text, false) }
             let contexts = Self.reexpansionContexts(of: correction.original, in: replacement, options: options, locale: nil)
             guard !contexts.isEmpty else {
                 if correction.caseSensitive {
@@ -1782,11 +1915,12 @@ final class DictionaryService: ObservableObject {
         }
         guard !mutations.isEmpty else { return }
         invalidateEntryDerivedCaches()
+        var index = UserDataSyncItemIndex(entries, itemID: Self.syncItemID)
 
         for mutation in mutations {
             switch mutation {
             case .upsertDictionary(let synced):
-                upsertSyncedDictionaryEntry(synced, context: context)
+                upsertSyncedDictionaryEntry(synced, index: &index, context: context)
             case .restoreLegacyDictionaryRegex(let synced):
                 // Restore the mode in place so local identity and usage survive the upgrade.
                 guard let entry = entries.first(where: {
@@ -1796,13 +1930,20 @@ final class DictionaryService: ObservableObject {
                         && $0.caseSensitive == synced.caseSensitive && $0.isEnabled == synced.isEnabled
                 }) else { continue }
                 if entries.contains(where: { $0.isRegex && $0.original.utf8.elementsEqual(synced.original.utf8) }) {
+                    index.remove(entry)
                     context.delete(entry)
                 } else {
+                    let previousID = Self.syncItemID(entry)
                     entry.isRegex = true
+                    index.reindex(entry, previousID: previousID)
                 }
             case .deleteDictionary(let itemID):
-                deleteSyncedDictionaryEntry(itemID: itemID, context: context)
+                if let entry = index.first(withID: itemID) {
+                    index.remove(entry)
+                    context.delete(entry)
+                }
             case .upsertSnippet,
+                 .restoreSnippetTags,
                  .deleteSnippet,
                  .upsertHistoryContent,
                  .upsertHistoryInbox,
@@ -1823,19 +1964,34 @@ final class DictionaryService: ObservableObject {
         }
     }
 
-    private func upsertSyncedDictionaryEntry(_ synced: UserDataSyncDictionaryEntry, context: ModelContext) {
+    private static func syncItemID(_ entry: DictionaryEntry) -> String {
+        UserDataSyncIdentity.dictionaryItemID(entryType: entry.type, original: entry.original, isRegex: entry.isRegex)
+    }
+
+    private func upsertSyncedDictionaryEntry(
+        _ synced: UserDataSyncDictionaryEntry,
+        index: inout UserDataSyncItemIndex<DictionaryEntry>,
+        context: ModelContext
+    ) {
         guard synced.isRegexPatternSupported else { return }
         let targetType = DictionaryEntryType(synced.entryType)
         let targetID = UserDataSyncIdentity.dictionaryItemID(entryType: synced.entryType, original: synced.original, isRegex: synced.isRegex)
         let replacement = targetType == .correction ? (synced.replacement ?? "") : nil
 
-        if let entry = entries.first(where: {
-            $0.type == targetType &&
-            UserDataSyncIdentity.dictionaryItemID(entryType: $0.type, original: $0.original, isRegex: $0.isRegex) == targetID
-        }) ?? entries.first(where: {
-            targetType == .correction && !synced.isRegexFieldPresent && $0.isRegex &&
-            $0.original.utf8.elementsEqual(synced.original.utf8)
-        }) {
+        var existingEntry = index.first(withID: targetID, where: { $0.type == targetType })
+        if existingEntry == nil, targetType == .correction, !synced.isRegexFieldPresent {
+            // A correction from a device that sends no regex field may update a local regex
+            // correction with the same pattern; its ID holds the exact pattern bytes.
+            let regexCorrectionID = UserDataSyncIdentity.dictionaryItemID(
+                entryType: UserDataSyncDictionaryEntryType.correction, original: synced.original, isRegex: true
+            )
+            existingEntry = index.first(withID: regexCorrectionID, where: {
+                $0.isRegex && $0.original.utf8.elementsEqual(synced.original.utf8)
+            })
+        }
+        if let entry = existingEntry {
+            let previousID = Self.syncItemID(entry)
+            defer { index.reindex(entry, previousID: previousID) }
             entry.original = synced.original
             entry.replacement = replacement
             entry.caseSensitive = synced.caseSensitive
@@ -1855,7 +2011,7 @@ final class DictionaryService: ObservableObject {
             return
         }
 
-        context.insert(DictionaryEntry(
+        let entry = DictionaryEntry(
             type: targetType,
             original: synced.original,
             replacement: replacement,
@@ -1868,16 +2024,9 @@ final class DictionaryService: ObservableObject {
             source: synced.source ?? .manual,
             createdAt: synced.createdAt,
             updatedAt: synced.updatedAt
-        ))
-    }
-
-    private func deleteSyncedDictionaryEntry(itemID: String, context: ModelContext) {
-        guard let entry = entries.first(where: {
-            UserDataSyncIdentity.dictionaryItemID(entryType: $0.type, original: $0.original, isRegex: $0.isRegex) == itemID
-        }) else {
-            return
-        }
-        context.delete(entry)
+        )
+        context.insert(entry)
+        index.insert(entry)
     }
 
     private static func normalizedCtcMinSimilarity(_ value: Float?) -> Float? {

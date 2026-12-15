@@ -52,6 +52,14 @@ final class XAIPluginTests: XCTestCase {
         XCTAssertEqual(query["language"], "de")
     }
 
+    func testUrduIsOfferedAndSentToTheStream() throws {
+        XCTAssertTrue(XAIPlugin().supportedLanguages.contains("ur"))
+
+        let request = try XAIPlugin.makeSTTStreamingRequest(apiKey: "xai_test", language: "ur", interimResults: true)
+        let components = try XCTUnwrap(URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.queryItems?.first { $0.name == "language" }?.value, "ur")
+    }
+
     func testTranscriptCollectorPublishesInterimFinalAndDoneText() async throws {
         let collector = XAITranscriptCollector()
 
@@ -144,7 +152,7 @@ final class XAIPluginTests: XCTestCase {
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
         XCTAssertEqual(manifest.id, "com.typewhisper.xai")
-        XCTAssertEqual(manifest.minHostVersion, "1.8.0")
+        XCTAssertEqual(manifest.minHostVersion, "1.8.1")
         XCTAssertEqual(manifest.category, "transcription")
         XCTAssertEqual(manifest.categories, ["transcription", "llm", "tts"])
         XCTAssertEqual(manifest.resolvedCategoryIdentifiers, ["transcription", "llm", "tts"])

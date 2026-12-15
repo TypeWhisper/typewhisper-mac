@@ -130,7 +130,8 @@ Highlights from 1.8.0 to 1.8.2. Full details are in the
 
 - **Local and cloud engines** - Choose from WhisperKit, Parakeet (Ultra, TDT v3 and v2, Fluid
   Speech Mini, and Nemotron 3.5 ASR Streaming, which shows text while you speak), Apple
-  SpeechAnalyzer, Granite Speech, Qwen3 ASR, Voxtral, Cohere Transcribe, GigaAM (Russian), Groq
+  SpeechAnalyzer, Granite Speech, Qwen3 ASR, Voxtral, Cohere Transcribe, GigaAM (v3 for Russian,
+  v4 for Russian and English, Multilingual v2 for 21 languages), Groq
   Whisper, OpenAI Whisper, Soniox, Smallest Pulse, xAI/Grok STT, OpenAI
   Compatible, and additional bundled or community providers
 - **On-device or cloud** - Keep audio on your Mac with a local engine, or
@@ -160,7 +161,7 @@ Highlights from 1.8.0 to 1.8.2. Full details are in the
 - **Workflows** - Build reusable transformations for translation, rewriting, extraction, formatting, and app-specific automation. Workflows can run automatically by app, website, or app + website combinations, from a dedicated hotkey, as a global fallback, or manually from the Workflow Palette. Hotkey workflows can either start dictation or process the current selection/clipboard directly.
 - **LLM provider fallbacks** - Order Apple Intelligence (macOS 26+), Groq, OpenAI / ChatGPT, xAI/Grok, Gemini, OpenAI Compatible, and local providers in one global provider/model list. Prompts and workflows inherit that order by default; a workflow with an explicit provider stays on that single provider
 - **Speech providers** - System voices, xAI/Grok TTS, and experimental local Supertonic TTS can provide spoken feedback and readback
-- **Local prompt processing** - The Local LLM (MLX) plugin runs on-device on Apple Silicon. It recommends the Gemma 4 E2B/E4B 4-bit models and offers Qwen3.5 2B and LFM2.5 2.6B as experimental lighter models
+- **Local prompt processing** - The Local LLM (MLX) plugin runs on-device on Apple Silicon. It recommends the Gemma 4 E2B/E4B 4-bit models and offers Qwen3.5 2B, Qwen3.5 0.8B and LFM2.5 2.6B as experimental lighter models
 - **Translation** - Translate transcriptions on-device using Apple Translate
 
 ### Personalization
@@ -208,7 +209,7 @@ Highlights from 1.8.0 to 1.8.2. Full details are in the
 - **Auto-update** - Built-in updates via Sparkle with stable, release-candidate, and daily channels
 - **Universal binary** - Runs natively on Apple Silicon and Intel Macs
 - **Widgets** - Desktop widgets for usage stats, last transcription, activity chart, and transcription history
-- **Multilingual UI** - English, German, Japanese, Simplified Chinese, and Spanish
+- **Multilingual UI** - English, German, Japanese, Simplified Chinese, Spanish, and Russian
 - **Launch at Login** - Start automatically with macOS
 
 ## Install
@@ -291,7 +292,7 @@ If a fresh install still crashes immediately after these steps, please open an i
 
 ## Local LLM (MLX)
 
-TypeWhisper includes the Local LLM (MLX) plugin for on-device prompt processing on Apple Silicon. It recommends the dense Gemma 4 `E2B 4-bit` and `E4B 4-bit` models. Qwen3.5 2B and LFM2.5 2.6B need less memory and are available as experimental models; larger Gemma 4 variants are experimental as well. The plugin replaces the former Gemma 4 plugin (`com.typewhisper.gemma4`) but installs separately: existing Gemma 4 installations do not update to it, and downloaded models, the HuggingFace token, and the model selection are not carried over. Workflows and prompt actions that used Gemma 4 switch to Local LLM (MLX) once the Gemma 4 plugin is removed.
+TypeWhisper includes the Local LLM (MLX) plugin for on-device prompt processing on Apple Silicon. It recommends the dense Gemma 4 `E2B 4-bit` and `E4B 4-bit` models. Qwen3.5 2B, Qwen3.5 0.8B and LFM2.5 2.6B need less memory and are available as experimental models; larger Gemma 4 variants are experimental as well. The plugin replaces the former Gemma 4 plugin (`com.typewhisper.gemma4`) but installs separately: existing Gemma 4 installations do not update to it, and downloaded models, the HuggingFace token, and the model selection are not carried over. Workflows and prompt actions that used Gemma 4 switch to Local LLM (MLX) once the Gemma 4 plugin is removed.
 
 ## Model Recommendations
 
@@ -326,29 +327,33 @@ TypeWhisper includes the Local LLM (MLX) plugin for on-device prompt processing 
 
 ## HTTP API
 
-The HTTP API is an advanced local automation surface. It binds to `127.0.0.1` only, is disabled by default, and is intended for local tools and scripts.
+The HTTP API is an advanced local automation surface. It binds to `127.0.0.1` only, is disabled by default, and is intended for local tools and scripts. Address it as `127.0.0.1`, as the examples do, not as `localhost`: that name can also resolve to `::1`, where TypeWhisper does not listen.
 
 Enable the API server in Settings > Advanced (default port: `8978`).
 
 ### Authentication
 
-The API server requires a bearer token by default. TypeWhisper creates the token once, keeps it in the Keychain, and writes it to an owner-only discovery file while the server runs. The command line tool, the Raycast extension, the MCP server, and the Pi extension read it automatically. Scripts can read it like this:
+The API server requires a bearer token. TypeWhisper creates the token once, keeps it in the Keychain, and writes it to an owner-only discovery file while the server runs. The command line tool, the Raycast extension, the MCP server, and the Pi extension read it automatically. Scripts can read it like this:
 
 ```bash
 TYPEWHISPER_API_TOKEN="$(jq -r '.token' "$HOME/Library/Application Support/TypeWhisper/api-discovery.json")"
-curl -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" http://localhost:8978/v1/models
+curl -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" http://127.0.0.1:8978/v1/models
 ```
 
 The `X-TypeWhisper-API-Token` header works as well. Every endpoint except `GET /v1/status` needs the token; the examples below leave the header out for brevity. Settings > Advanced > Copy API Token copies it to the clipboard.
 
-If the API server is turned on without a token when you update to 1.8.0, it keeps running without one until **Require API Token** is turned on, and Settings shows a warning. A server that was off during the update requires the token once it is turned on.
+The discovery file exists only while the server listens. TypeWhisper writes it once the port is bound and removes it when the server stops or the app quits. If another process already uses the port, the server does not start and writes no file. Settings > Advanced > Renew replaces the token; tools that read the discovery file pick up the new one.
+
+Earlier versions could run the server without a token. That option is gone: a server that ran without one requires the token after the update, and Settings says so once. Scripts that sent no token need the `Authorization` header from then on, and the browser extension for Chrome and Firefox needs the token in its settings. The Safari extension gets it from TypeWhisper.
 
 Independent of the token, the server rejects requests that browsers send on behalf of other websites: a `Host` header other than `127.0.0.1`, `localhost`, or `[::1]`, an `Origin` from a website not served from this Mac (including `null`), and `Sec-Fetch-Site: cross-site` unless the `Origin` is a page served from this Mac. Such requests get `403`. Requests without these headers, such as those from `curl` or scripts, are not affected.
+
+The server runs these checks and the token check as soon as the headers arrive and answers before it reads the body. Headers are limited to 64 KiB and must arrive within 10 seconds, a body up to 256 MiB may pause for at most 30 seconds, and at most 32 requests are handled at a time (`503` beyond that).
 
 ### Check Status
 
 ```bash
-curl http://localhost:8978/v1/status
+curl http://127.0.0.1:8978/v1/status
 ```
 
 ```json
@@ -364,11 +369,11 @@ curl http://localhost:8978/v1/status
 ### Transcribe Audio
 
 ```bash
-curl -X POST http://localhost:8978/v1/transcribe \
+curl -X POST http://127.0.0.1:8978/v1/transcribe \
   -F "file=@recording.wav" \
   -F "language=en"
 
-curl -X POST http://localhost:8978/v1/transcribe \
+curl -X POST http://127.0.0.1:8978/v1/transcribe \
   -F "file=@recording.wav" \
   -F "language_hint=de" \
   -F "language_hint=en"
@@ -385,6 +390,8 @@ curl -X POST http://localhost:8978/v1/transcribe \
 }
 ```
 
+Audio of up to 4 hours is accepted, also by `/v1/transcribe/local-file`; longer audio gets `413` with the code `audio_too_long`. Local tools can run 4 transcriptions at a time. Further ones get `429` with the code `busy` until one has finished.
+
 Optional parameters:
 - `language` - ISO 639-1 code (e.g., `en`, `de`). Omit for full auto-detection.
 - `language_hint` - Repeatable, ordered language hint for restricted auto-detection. Hint-aware engines receive the full list; other engines use the first hint as the requested language. Do not combine with `language`.
@@ -399,7 +406,7 @@ Optional parameters:
 Word timestamps:
 
 ```bash
-curl -X POST http://localhost:8978/v1/transcribe \
+curl -X POST http://127.0.0.1:8978/v1/transcribe \
   -F "file=@interview.wav" \
   -F "response_format=verbose_json" \
   -F "timestamp_granularities[]=word"
@@ -438,7 +445,7 @@ Uploads to `/v1/transcribe` are limited to 256 MiB, including stdin uploads from
 ### List Models
 
 ```bash
-curl http://localhost:8978/v1/models
+curl http://127.0.0.1:8978/v1/models
 ```
 
 ```json
@@ -462,7 +469,7 @@ curl http://localhost:8978/v1/models
 Download (if needed), load, and select a model. The request returns after the model is ready or the load fails:
 
 ```bash
-curl -X POST http://localhost:8978/v1/models/load \
+curl -X POST http://127.0.0.1:8978/v1/models/load \
   -H "Content-Type: application/json" \
   -d '{"engine":"whisper","model":"openai_whisper-large-v3_turbo"}'
 ```
@@ -470,7 +477,7 @@ curl -X POST http://localhost:8978/v1/models/load \
 Unload the active model while keeping its downloaded files:
 
 ```bash
-curl -X POST http://localhost:8978/v1/models/unload \
+curl -X POST http://127.0.0.1:8978/v1/models/unload \
   -H "Content-Type: application/json" \
   -d '{"engine":"whisper"}'
 ```
@@ -478,7 +485,7 @@ curl -X POST http://localhost:8978/v1/models/unload \
 Delete downloaded model files:
 
 ```bash
-curl -X DELETE "http://localhost:8978/v1/models?engine=whisper&model=openai_whisper-large-v3_turbo"
+curl -X DELETE "http://127.0.0.1:8978/v1/models?engine=whisper&model=openai_whisper-large-v3_turbo"
 ```
 
 Deleting the last downloaded model of a transcription engine keeps its plugin enabled and the saved default engine unchanged (plugins without a transcription engine are still disabled when their last model is deleted). The engine is not ready until a model is downloaded again; meanwhile dictation temporarily falls back to another usable engine, preferring one that is ready, or reports the missing model if there is none. If API authentication is enabled, include the same bearer token used by the other protected endpoints.
@@ -487,10 +494,10 @@ Deleting the last downloaded model of a transcription engine keeps its plugin en
 
 ```bash
 # Search history
-curl "http://localhost:8978/v1/history?q=meeting&limit=10&offset=0"
+curl "http://127.0.0.1:8978/v1/history?q=meeting&limit=10&offset=0"
 
 # Delete entry
-curl -X DELETE "http://localhost:8978/v1/history?id=<uuid>"
+curl -X DELETE "http://127.0.0.1:8978/v1/history?id=<uuid>"
 ```
 
 Entries with speaker detection carry `speaker_state`. Once a speaker transcript exists, they also carry `speakers`. Each speaker has an `id` and a `name`: the confirmed name, or `Speaker N`. When a voice profile suggested a name that nobody has confirmed yet, it is returned as `suggested_name`, and `name` stays `Speaker N`. Add `include=speaker_segments` to get the speaker segments. Entries that came from the Recorder carry the `recording_id` used by `GET /v1/recorder/recordings` and the `.transcript-ready.json` sidecar.
@@ -549,18 +556,18 @@ For example, after reading the actual identifiers and the token from the
 [discovery file](#authentication):
 
 ```bash
-curl -X PUT http://localhost:8978/v1/history/speakers/name \
+curl -X PUT http://127.0.0.1:8978/v1/history/speakers/name \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"history_id":"<history-uuid>","transcript_revision":"<revision-uuid>","transcript_version":"<version>","speaker_id":"S1","name":"Lev"}'
 
-curl -X POST http://localhost:8978/v1/history/speakers/enroll \
+curl -X POST http://127.0.0.1:8978/v1/history/speakers/enroll \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"history_id":"<history-uuid>","transcript_revision":"<revision-uuid>","transcript_version":"<version>","speaker_id":"S1"}'
 
 # In a later recording, confirm the profile_id returned with a suggestion:
-curl -X POST http://localhost:8978/v1/history/speakers/confirm \
+curl -X POST http://127.0.0.1:8978/v1/history/speakers/confirm \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"history_id":"<later-history-uuid>","transcript_revision":"<later-revision-uuid>","transcript_version":"<later-version>","speaker_id":"S2","profile_id":"<profile-uuid>"}'
@@ -599,28 +606,28 @@ means the microphone or infer identity solely from the invitation list.
 
 ```bash
 # List recognition terms
-curl http://localhost:8978/v1/dictionary/terms
+curl http://127.0.0.1:8978/v1/dictionary/terms
 
 # Merge terms, or set replace=true to replace all terms
-curl -X PUT http://localhost:8978/v1/dictionary/terms \
+curl -X PUT http://127.0.0.1:8978/v1/dictionary/terms \
   -H "Content-Type: application/json" \
   -d '{"terms":["TypeWhisper","WhisperKit"],"replace":false}'
 
 # Delete one term
-curl -X DELETE http://localhost:8978/v1/dictionary/terms \
+curl -X DELETE http://127.0.0.1:8978/v1/dictionary/terms \
   -H "Content-Type: application/json" \
   -d '{"term":"TypeWhisper"}'
 
 # List post-transcription corrections
-curl http://localhost:8978/v1/dictionary/corrections
+curl http://127.0.0.1:8978/v1/dictionary/corrections
 
 # Add or update one correction by original text
-curl -X PUT http://localhost:8978/v1/dictionary/corrections \
+curl -X PUT http://127.0.0.1:8978/v1/dictionary/corrections \
   -H "Content-Type: application/json" \
   -d '{"original":"teh","replacement":"the","caseSensitive":false}'
 
 # Delete one correction
-curl -X DELETE http://localhost:8978/v1/dictionary/corrections \
+curl -X DELETE http://127.0.0.1:8978/v1/dictionary/corrections \
   -H "Content-Type: application/json" \
   -d '{"original":"teh"}'
 ```
@@ -629,7 +636,7 @@ Correction responses include `isRegex`. Set `isRegex: true` in PUT or DELETE to 
 
 ### Settings Backup
 
-The settings endpoints use the same JSON backup schema and merge/skip behavior as Settings > Advanced > Backup & Restore. Import applies every category present in the backup. These examples include the bearer token from the discovery file (see [Authentication](#authentication)):
+The settings endpoints use the same JSON backup schema and merge/skip behavior as Settings > Advanced > Backup & Restore. Import applies every category present in the backup except global hotkeys, plugins, and the update channel. These examples include the bearer token from the discovery file (see [Authentication](#authentication)):
 
 ```bash
 TYPEWHISPER_API_TOKEN="$(jq -r '.token' "$HOME/Library/Application Support/TypeWhisper/api-discovery.json")"
@@ -638,26 +645,28 @@ TYPEWHISPER_API_TOKEN="$(jq -r '.token' "$HOME/Library/Application Support/TypeW
 (
   settings_backup_tmp="$(mktemp ./typewhisper-settings.json.tmp.XXXXXX)" || exit
   trap 'rm -f "$settings_backup_tmp"' EXIT
-  curl --fail --silent --show-error http://localhost:8978/v1/settings/export \
+  curl --fail --silent --show-error http://127.0.0.1:8978/v1/settings/export \
     -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
     --output "$settings_backup_tmp" && \
     mv "$settings_backup_tmp" typewhisper-settings.json
 )
 
-# Import all categories from a settings backup
-curl --fail --silent --show-error -X POST http://localhost:8978/v1/settings/import \
+# Import a settings backup
+curl --fail --silent --show-error -X POST http://127.0.0.1:8978/v1/settings/import \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H "Content-Type: application/json" \
   --data-binary @typewhisper-settings.json
 
-# Import and overwrite workflows, profiles, prompt actions with the same name and hotkeys
-curl --fail --silent --show-error -X POST "http://localhost:8978/v1/settings/import?mode=replace" \
+# Import and overwrite workflows, profiles, and prompt actions with the same name
+curl --fail --silent --show-error -X POST "http://127.0.0.1:8978/v1/settings/import?mode=replace" \
   -H "Authorization: Bearer $TYPEWHISPER_API_TOKEN" \
   -H "Content-Type: application/json" \
   --data-binary @typewhisper-settings.json
 ```
 
-An import skips history entries, workflows, profiles, and prompt actions that already exist unchanged, so importing a backup onto the Mac it came from does not duplicate them. The default `mode=merge` adds everything else and only fills empty hotkey slots. `mode=replace` also overwrites existing workflows, profiles, and prompt actions with the same name and the hotkeys contained in the backup. Neither mode deletes anything.
+An import skips history entries, workflows, profiles, and prompt actions that already exist unchanged, so importing a backup onto the Mac it came from does not duplicate them. The default `mode=merge` adds everything else. `mode=replace` also overwrites existing workflows, profiles, and prompt actions with the same name. Neither mode deletes anything.
+
+Global hotkeys, plugins, and the update channel are not imported over the API. The response lists the ones the backup contained in `requiresImportInApp`; importing the same file in Settings > Advanced > Backup & Restore applies them.
 
 ### Audio Settings
 
@@ -665,15 +674,15 @@ An import skips history entries, workflows, profiles, and prompt actions that al
 
 ```bash
 # Show available inputs, the priority list, and the input the next recording would use
-curl http://localhost:8978/v1/settings/audio
+curl http://127.0.0.1:8978/v1/settings/audio
 
 # Record from BlackHole and turn off ducking
-curl -X PATCH http://localhost:8978/v1/settings/audio \
+curl -X PATCH http://127.0.0.1:8978/v1/settings/audio \
   -H "Content-Type: application/json" \
   -d '{"input_priority":[{"id":"BlackHole2ch_UID","name":"BlackHole 2ch"}],"audio_ducking_enabled":false}'
 
 # Use the macOS default input
-curl -X PATCH http://localhost:8978/v1/settings/audio \
+curl -X PATCH http://127.0.0.1:8978/v1/settings/audio \
   -H "Content-Type: application/json" \
   -d '{"input_priority":[]}'
 ```
@@ -705,10 +714,10 @@ A successful `PATCH` returns the full state, as `GET` does. It returns `400` for
 To change the settings temporarily, save the `GET` response, send your changes, and later send the saved writable fields back:
 
 ```bash
-saved="$(curl --fail --silent http://localhost:8978/v1/settings/audio)"
+saved="$(curl --fail --silent http://127.0.0.1:8978/v1/settings/audio)"
 # ... change settings, record ...
 jq 'del(.input_devices, .active_input)' <<<"$saved" | \
-  curl --fail --silent -X PATCH http://localhost:8978/v1/settings/audio \
+  curl --fail --silent -X PATCH http://127.0.0.1:8978/v1/settings/audio \
     -H "Content-Type: application/json" --data-binary @-
 ```
 
@@ -716,26 +725,26 @@ jq 'del(.input_devices, .active_input)' <<<"$saved" | \
 
 ```bash
 # List all workflow-backed rules
-curl http://localhost:8978/v1/rules
+curl http://127.0.0.1:8978/v1/rules
 
 # Toggle a workflow-backed rule on/off
-curl -X PUT "http://localhost:8978/v1/rules/toggle?id=<uuid>"
+curl -X PUT "http://127.0.0.1:8978/v1/rules/toggle?id=<uuid>"
 ```
 
 ### Dictation Control
 
 ```bash
 # Start dictation (returns session id)
-curl -X POST http://localhost:8978/v1/dictation/start
+curl -X POST http://127.0.0.1:8978/v1/dictation/start
 
 # Stop dictation (returns same session id)
-curl -X POST http://localhost:8978/v1/dictation/stop
+curl -X POST http://127.0.0.1:8978/v1/dictation/stop
 
 # Check whether dictation is currently recording
-curl http://localhost:8978/v1/dictation/status
+curl http://127.0.0.1:8978/v1/dictation/status
 
 # Fetch status/result for a specific dictation session
-curl "http://localhost:8978/v1/dictation/transcription?id=<uuid>"
+curl "http://127.0.0.1:8978/v1/dictation/transcription?id=<uuid>"
 ```
 
 Dictation control records microphone audio for system-wide insertion. A completed dictation session returns text that TypeWhisper can paste back into the active app.
@@ -748,16 +757,16 @@ Recorder control uses the same recorder path as the TypeWhisper UI, including mi
 
 ```bash
 # Start recorder with microphone and system audio
-curl -X POST "http://localhost:8978/v1/recorder/start?mic=true&system_audio=true"
+curl -X POST "http://127.0.0.1:8978/v1/recorder/start?mic=true&system_audio=true"
 
 # Stop the active API recorder session
-curl -X POST http://localhost:8978/v1/recorder/stop
+curl -X POST http://127.0.0.1:8978/v1/recorder/stop
 
 # Check whether the recorder is currently recording
-curl http://localhost:8978/v1/recorder/status
+curl http://127.0.0.1:8978/v1/recorder/status
 
 # Fetch status/result for a specific recorder session
-curl "http://localhost:8978/v1/recorder/session?id=<uuid>"
+curl "http://127.0.0.1:8978/v1/recorder/session?id=<uuid>"
 ```
 
 `POST /v1/recorder/start` accepts optional query flags:
@@ -818,7 +827,7 @@ Conflict and lookup behavior:
 `GET /v1/recorder/recordings` returns the latest successfully saved transcript for each recording, including recordings started manually, by the calendar integration, or through the API. Results survive app restarts and do not depend on live preview or an API session. It covers the Recorder folder chosen in Settings > Recorder and the earlier folders the Recorder still lists there.
 
 ```bash
-curl "http://localhost:8978/v1/recorder/recordings?since=1791100000.123456"
+curl "http://127.0.0.1:8978/v1/recorder/recordings?since=1791100000.123456"
 ```
 
 ```json
@@ -860,13 +869,17 @@ curl "http://localhost:8978/v1/recorder/recordings?since=1791100000.123456"
 
 Each successful retranscription keeps the `recording_id`, assigns a new `completion_id`, and replaces the previous result. This is a list of the latest saved results, not a revision history. Failed attempts leave the last successful result available. `markdown_file` is included only when a Markdown transcript was saved and still exists; currently that applies to calendar recordings with meeting metadata. Audio and transcript paths refer to existing files.
 
-`recorded_at` is when the recording started and `duration_seconds` its length; both are absent when the audio file does not tell. `calendar_event` is present for recordings started from the calendar, with `title`, `start` and `end` in Unix seconds, `location`, `organizer` and `attendees`.
+`recorded_at` is when the recording started and `duration_seconds` its length; both are absent when the audio file does not tell. `calendar_event` is present for recordings started from the calendar or linked to an event afterwards, with `title`, `start` and `end` in Unix seconds, `location`, `organizer` and `attendees`.
 
 Recordings with speaker detection carry `speaker_state` (`pending`, `ready` or `failed`) and, once speakers were found, `speakers` and `speaker_segments` in the shape `GET /v1/history` uses. `is_me` marks the user of this Mac, the same speakers History shows as yours: the speaker heard on the microphone and any speaker named as you (the localized name for yourself, or your own name once you renamed the microphone speaker). A name a voice profile only suggested does not set `is_me`. The microphone speaker's `name` is the localized name for yourself until you rename it. The speakers come from the recording's History record, so renaming a speaker there shows up in the next response. A recording transcribed again keeps its History record and the speakers found for it.
 
 Completion receipts are saved alongside recordings as `<audio filename>.transcript-ready.json`. A separate `<audio filename>.recording-id.json` preserves the recording ID if the receipt is damaged, so retranscription can repair it without changing the ID. Both files are committed with the transcript and removed when the recording is deleted in TypeWhisper. Existing recordings become available here after their next successful transcription. Recordings without a saved transcript are omitted. The endpoint uses the same API token as the other private routes.
 
 The Plugin SDK emits **`recorderTranscriptReady`** after the transcript and receipt have been saved. When the recording gets speaker detection, the event waits until detection has finished and carries `speaker_state` and the speakers, so it arrives later than the transcript files; the next recording is transcribed meanwhile. If TypeWhisper quits before detection finishes, the event is not sent. It does not emit the dictation `transcriptionCompleted` event or run Recorder Workflows. Event delivery is best effort while TypeWhisper and the plugin are running; use the API to catch up on missed completions.
+
+Once speakers are detected, `<audio filename>.txt` shows who said what, a paragraph per turn such as `[0:12] Kim: …`, and so does the `.transcript.md` of a calendar recording, as `**Kim** (0:12)` above each turn. TypeWhisper writes them before the event goes out. Names a voice profile only suggested are left out, and unnamed speakers appear as Speaker 1, Speaker 2 and so on in the app's language. When you name, merge or confirm speakers in History, or detect them again, TypeWhisper writes these files again and emits **`recorderTranscriptUpdated`** with the same fields, the current speakers and a new `completion_id`. The receipt, the `text` field and `.transcript.json` keep the engine's text without speakers. Webhook Notifications and Script Runner do not act on updates; Obsidian replaces the note it exported for the recording.
+
+With Premium, the calendar button of a recording in the Recorder links it to a calendar event of its day, also when it was recorded by hand, or changes or removes the event. Events during the recording come first. TypeWhisper then writes `.transcript.json` and `.transcript.md` as for a recording started from the calendar, or removes them, sets `calendar_event` and `markdown_file` in the receipt and, for a transcribed recording, emits `recorderTranscriptUpdated`. The audio file keeps its name, so paths that scripts or notes hold stay valid.
 
 In **Webhook Notifications**, enable **Also send completed Recorder transcripts** for each destination that should receive this event. To keep dictations away from a destination, set **Send webhook for** to **No dictations**. The JSON body has the same fields as an entry above. Webhook retries keep the same `completion_id`.
 

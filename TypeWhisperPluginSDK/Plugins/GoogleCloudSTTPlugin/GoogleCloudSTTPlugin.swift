@@ -919,7 +919,10 @@ private struct GoogleCloudSTTSettingsView: View {
                 Text("Default Language", bundle: bundle)
                     .font(.headline)
 
-                TextField("e.g. gu-IN, kn-IN, pa-Guru-IN, en-US", text: $defaultLanguageCode)
+                TextField(
+                    String(localized: "e.g. gu-IN, kn-IN, pa-Guru-IN, en-US", bundle: bundle),
+                    text: $defaultLanguageCode
+                )
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.body, design: .monospaced))
                     .onChange(of: defaultLanguageCode) {

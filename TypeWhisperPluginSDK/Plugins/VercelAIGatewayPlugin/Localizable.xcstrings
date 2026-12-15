@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "$%.2f/$%.2f per 1M": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.2f $/%.2f $ por millón"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.2f $ / %.2f $ за 1 млн"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每百万 %.2f 美元/%.2f 美元"
+          }
+        }
+      }
+    },
     "Hide API key": {
       "localizations": {
         "de": {
@@ -19,6 +41,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを非表示にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
           }
         },
         "zh-Hans": {
@@ -49,6 +77,12 @@
             "value": "LLMモデルを更新"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список языковых моделей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +109,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字起こしモデルを更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список моделей распознавания"
           }
         },
         "zh-Hans": {
@@ -105,6 +145,12 @@
             "value": "APIキーを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +177,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
           }
         },
         "zh-Hans": {
@@ -161,6 +213,12 @@
             "value": "LLMモデルを検索"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск языковых моделей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +245,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字起こしモデルを検索"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск моделей распознавания"
           }
         },
         "zh-Hans": {
@@ -217,6 +281,12 @@
             "value": "APIキーを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +313,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
           }
         },
         "zh-Hans": {
@@ -273,6 +349,12 @@
             "value": "APIキーはセキュアにキーチェーンに保存されます"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API надёжно хранятся в Связке ключей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +381,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "残高: $%@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Баланс: %@ $"
           }
         },
         "zh-Hans": {
@@ -329,6 +417,12 @@
             "value": "カスタム"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательская"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -355,6 +449,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無料"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бесплатно"
           }
         },
         "zh-Hans": {
@@ -385,6 +485,12 @@
             "value": "APIキーを取得"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -411,6 +517,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効なAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
           }
         },
         "zh-Hans": {
@@ -441,6 +553,12 @@
             "value": "LLMモデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковая модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -467,6 +585,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "料金情報なし"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цена недоступна"
           }
         },
         "zh-Hans": {
@@ -497,6 +621,12 @@
             "value": "プロバイダーのデフォルト"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у поставщика"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -523,6 +653,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
           }
         },
         "zh-Hans": {
@@ -553,6 +689,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -579,6 +721,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -609,6 +757,12 @@
             "value": "モデルを検索..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск моделей…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -635,6 +789,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vercel AI Gatewayの音声認識はベータ版です。チームで文字起こしモデルがまだ有効になっていない場合があります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распознавание речи в Vercel AI Gateway пока доступно в бета-версии. Модели распознавания могут быть ещё недоступны для вашей команды."
           }
         },
         "zh-Hans": {
@@ -665,6 +825,12 @@
             "value": "温度"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -691,6 +857,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "温度モード"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим температуры"
           }
         },
         "zh-Hans": {
@@ -721,6 +893,12 @@
             "value": "文字起こしモデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель распознавания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -747,6 +925,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "デフォルトモデルを使用中です。「更新」を押してすべての利用可能なモデルを取得してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используются модели по умолчанию. Нажмите «Обновить», чтобы получить все доступные модели."
           }
         },
         "zh-Hans": {
@@ -777,6 +961,12 @@
             "value": "有効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -803,6 +993,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "検証中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
           }
         },
         "zh-Hans": {

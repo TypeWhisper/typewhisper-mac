@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Preparing model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель подготавливается…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell wird vorbereitet…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el modelo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルを準備中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备模型…"
+          }
+        }
+      }
+    },
     "Download and load %@": {
       "localizations": {
         "de": {
@@ -19,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込んで有効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить %@"
           }
         },
         "zh-Hans": {
@@ -49,6 +89,12 @@
             "value": "エラー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを非表示にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -105,6 +157,12 @@
             "value": "Hugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込む"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить %@"
           }
         },
         "zh-Hans": {
@@ -161,6 +225,12 @@
             "value": "読み込み済み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружена"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込み中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
           }
         },
         "zh-Hans": {
@@ -217,6 +293,12 @@
             "value": "Hugging Faceトークンを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -273,6 +361,12 @@
             "value": "Hugging Faceトークンを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -301,6 +395,12 @@
             "value": "%@を無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +427,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "非公開またはアクセス制限のあるモデルにのみトークンが必要です。このインポートにのみ使用され、保存されません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен нужен только для закрытых моделей и моделей с ограниченным доступом. Он используется для этого импорта и нигде не сохраняется."
           }
         },
         "zh-Hans": {
@@ -358,6 +464,12 @@
             "value": "このプラグインに対応したモデルを追加します。インポートが完了する前に、モデルの検証と読み込みが行われます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте совместимую с плагином модель. Перед завершением импорта TypeWhisper проверит и загрузит её."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -384,6 +496,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「モデルを自動でアンロード」が「すぐに」に設定されています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
           }
         },
         "zh-Hans": {
@@ -414,6 +532,12 @@
             "value": "Canaryでは入力言語の指定が必要です。Sopheaを使う場合は、音声入力設定でギリシャ語または英語を選択してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для Canary нужно явно выбрать язык речи. Для Sophea выберите греческий или английский в настройках диктовки."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -440,6 +564,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "キャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
           }
         },
         "zh-Hans": {
@@ -470,6 +600,12 @@
             "value": "キャンセル中…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -496,6 +632,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルの互換性を確認中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка совместимости модели…"
           }
         },
         "zh-Hans": {
@@ -526,6 +668,12 @@
             "value": "フォルダを選択…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать папку…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -552,6 +700,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "config.json、トークナイザー、重みを含むフォルダを選択してください。TypeWhisperはコピーを保存し、元のファイルは変更しません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку с файлом config.json, файлами токенизатора и весами модели. TypeWhisper скопирует их, исходные файлы сохранятся."
           }
         },
         "zh-Hans": {
@@ -582,6 +736,12 @@
             "value": "完了"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -608,6 +768,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込み & 有効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
           }
         },
         "zh-Hans": {
@@ -638,6 +804,12 @@
             "value": "Hugging FaceモデルのURL"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL модели на Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -664,6 +836,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークン（任意）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face (необязательно)"
           }
         },
         "zh-Hans": {
@@ -694,6 +872,12 @@
             "value": "HuggingFaceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -720,6 +904,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "インポート"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать"
           }
         },
         "zh-Hans": {
@@ -750,6 +940,12 @@
             "value": "モデルをインポート…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать модель…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -776,6 +972,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声認識モデルをインポート"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать модель распознавания"
           }
         },
         "zh-Hans": {
@@ -806,6 +1008,12 @@
             "value": "インポート・読み込み完了：%@"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортирована и загружена: %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -832,6 +1040,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "インポートしたモデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортированная модель"
           }
         },
         "zh-Hans": {
@@ -862,6 +1076,12 @@
             "value": "%@でインポート・読み込み中…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт и загрузка через %@…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -888,6 +1108,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効なHuggingFaceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -918,6 +1144,12 @@
             "value": "読み込む"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -944,6 +1176,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "必要時に読み込み"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по запросу"
           }
         },
         "zh-Hans": {
@@ -974,6 +1212,12 @@
             "value": "ローカルフォルダ"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальная папка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1000,6 +1244,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -1030,6 +1280,12 @@
             "value": "Kein Ordner ausgewählt"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка не выбрана"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1056,6 +1312,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "オプション。ダウンロードレート制限を引き上げます。huggingface.co/settings/tokensで無料で取得可能です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Повышает лимит скачивания. Бесплатный токен можно создать на huggingface.co/settings/tokens"
           }
         },
         "zh-Hans": {
@@ -1086,6 +1348,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1112,6 +1380,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -1143,6 +1417,12 @@
             "value": "ソース"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1170,6 +1450,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "このプラグインはこのモデルアーキテクチャに対応していません。対応するプラグインの設定を開いてインポートしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот плагин не поддерживает архитектуру модели. Откройте настройки совместимого плагина и импортируйте модель там."
           }
         },
         "zh-Hans": {
@@ -1200,6 +1486,12 @@
             "value": "無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1226,6 +1518,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効なHuggingFaceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face действителен"
           }
         },
         "zh-Hans": {
@@ -1256,6 +1554,12 @@
             "value": "トークンの検証中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1282,6 +1586,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声入力設定でエンジンを選択し、連携でモデルを管理できます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите движок в разделе «Диктовка». Модель можно настроить в настройках его плагина."
           }
         },
         "zh-Hans": {
@@ -1312,6 +1622,12 @@
             "value": "Apple Silicon上のMLXで動作するIBMのローカル音声認識と翻訳です。Granite 5.0 TurboCTCは7言語を句読点付きで書き起こし、Granite 5.0 2Bは翻訳にも対応します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальное распознавание речи и перевод от IBM на Apple Silicon с MLX. Granite 5.0 TurboCTC расшифровывает речь на семи языках с расстановкой знаков препинания. Granite 5.0 2B также переводит."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1338,6 +1654,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最速。7言語で句読点と大文字・小文字に対応します。翻訳と辞書の用語には対応しません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая быстрая модель. Семь языков с расстановкой знаков препинания и прописных букв. Перевод и термины из словаря не поддерживаются."
           }
         },
         "zh-Hans": {
@@ -1368,6 +1690,12 @@
             "value": "翻訳と辞書の用語に対応。6言語で句読点と大文字・小文字に対応します。処理は遅めです。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поддерживает перевод и термины из словаря. Шесть языков с расстановкой знаков препинания и прописных букв. Работает медленнее."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1394,6 +1722,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "旧モデル。ほぼ小文字で、句読点はあまり付きません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущая модель. Пишет в основном строчными буквами и редко ставит знаки препинания."
           }
         },
         "zh-Hans": {

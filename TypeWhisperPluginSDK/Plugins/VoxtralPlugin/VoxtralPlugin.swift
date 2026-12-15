@@ -653,7 +653,7 @@ final class VoxtralPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMod
         case .notLoaded, .ready:
             return nil
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: Bundle(for: Self.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }
@@ -686,15 +686,15 @@ final class VoxtralPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMod
             id: "voxtral-mini-4b-2602-4bit",
             displayName: "Mini 4B (4-bit)",
             repoId: "mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit",
-            sizeDescription: "~2.5 GB",
-            ramRequirement: "8 GB+"
+            sizeDescription: String(localized: "~2.5 GB", bundle: Bundle(for: VoxtralPlugin.self)),
+            ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: VoxtralPlugin.self))
         ),
         VoxtralModelDef(
             id: "voxtral-mini-4b-2602-fp16",
             displayName: "Mini 4B (fp16)",
             repoId: "mlx-community/Voxtral-Mini-4B-Realtime-2602-fp16",
-            sizeDescription: "~8 GB",
-            ramRequirement: "16 GB+"
+            sizeDescription: String(localized: "~8 GB", bundle: Bundle(for: VoxtralPlugin.self)),
+            ramRequirement: String(localized: "16 GB+", bundle: Bundle(for: VoxtralPlugin.self))
         ),
     ]
 
@@ -929,7 +929,7 @@ private struct VoxtralSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(modelDef.displayName)
                     .font(.body)
-                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)")
+                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

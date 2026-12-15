@@ -31,19 +31,22 @@ enum AppStoreLicenseLink {
                 localizedAppText(
                     "Connecting the license was canceled.",
                     de: "Das Verbinden der Lizenz wurde abgebrochen.",
-                    es: "Se canceló la conexión de la licencia."
+                    es: "Se canceló la conexión de la licencia.",
+                    ru: "Подключение лицензии отменено."
                 )
             case .invalidResponse:
                 localizedAppText(
                     "The response of the TypeWhisper license page could not be verified. Please try again.",
                     de: "Die Antwort der TypeWhisper-Lizenzseite konnte nicht überprüft werden. Bitte versuche es erneut.",
-                    es: "No se pudo verificar la respuesta de la página de licencias de TypeWhisper. Inténtalo de nuevo."
+                    es: "No se pudo verificar la respuesta de la página de licencias de TypeWhisper. Inténtalo de nuevo.",
+                    ru: "Не удалось проверить ответ страницы лицензирования TypeWhisper. Попробуйте ещё раз."
                 )
             case .notConnected:
                 localizedAppText(
                     "The existing TypeWhisper license could not be connected.",
                     de: "Die vorhandene TypeWhisper-Lizenz konnte nicht verbunden werden.",
-                    es: "No se pudo conectar la licencia de TypeWhisper existente."
+                    es: "No se pudo conectar la licencia de TypeWhisper existente.",
+                    ru: "Не удалось подключить существующую лицензию TypeWhisper."
                 )
             }
         }
@@ -85,14 +88,15 @@ enum AppStoreLicenseLink {
 /// outside the App Store.
 enum AppStoreLicenseLinkCopy {
     static var sectionTitle: String {
-        localizedAppText("Existing License", de: "Vorhandene Lizenz", es: "Licencia existente")
+        localizedAppText("Existing License", de: "Vorhandene Lizenz", es: "Licencia existente", ru: "Существующая лицензия")
     }
 
     static var connectButton: String {
         localizedAppText(
             "Connect Existing TypeWhisper License",
             de: "Vorhandene TypeWhisper-Lizenz verbinden",
-            es: "Conectar licencia de TypeWhisper existente"
+            es: "Conectar licencia de TypeWhisper existente",
+            ru: "Подключить существующую лицензию TypeWhisper"
         )
     }
 
@@ -100,7 +104,8 @@ enum AppStoreLicenseLinkCopy {
         localizedAppText(
             "You enter the license key only on a secure TypeWhisper web page, never in the app. This Mac then uses one device slot of the license.",
             de: "Den Lizenzschlüssel gibst du nur auf einer sicheren TypeWhisper-Webseite ein, nie in der App. Dieser Mac belegt danach einen Geräteplatz der Lizenz.",
-            es: "Solo introduces la clave de licencia en una página web segura de TypeWhisper, nunca en la app. Después, este Mac ocupa una plaza de dispositivo de la licencia."
+            es: "Solo introduces la clave de licencia en una página web segura de TypeWhisper, nunca en la app. Después, este Mac ocupa una plaza de dispositivo de la licencia.",
+            ru: "Ключ вводится только на защищённой странице TypeWhisper. После подключения этот Mac займёт одно из устройств, предусмотренных лицензией."
         )
     }
 
@@ -108,7 +113,8 @@ enum AppStoreLicenseLinkCopy {
         localizedAppText(
             "Sign in with Apple first to connect an existing license.",
             de: "Melde dich zuerst mit Apple an, um eine vorhandene Lizenz zu verbinden.",
-            es: "Primero inicia sesión con Apple para conectar una licencia existente."
+            es: "Primero inicia sesión con Apple para conectar una licencia existente.",
+            ru: "Войдите с Аккаунтом Apple, чтобы подключить существующую лицензию."
         )
     }
 
@@ -116,7 +122,8 @@ enum AppStoreLicenseLinkCopy {
         localizedAppText(
             "Your TypeWhisper license is connected. Premium is active on this Mac.",
             de: "Deine TypeWhisper-Lizenz ist verbunden. Premium ist auf diesem Mac aktiv.",
-            es: "Tu licencia de TypeWhisper está conectada. Premium está activo en este Mac."
+            es: "Tu licencia de TypeWhisper está conectada. Premium está activo en este Mac.",
+            ru: "Лицензия TypeWhisper подключена. Premium доступен на этом Mac."
         )
     }
 }

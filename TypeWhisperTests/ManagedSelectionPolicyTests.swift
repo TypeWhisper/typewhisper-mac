@@ -146,8 +146,28 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
         service.moveLLMFallbacks(from: IndexSet(integer: 0), to: saved.count)
         service.removeLLMFallback(first)
         XCTAssertEqual(service.fallbackPriorityList, saved)
+        // A plugin page shows the enforced pair as active, not the first saved entry.
+        XCTAssertTrue(service.isFirstLLMFallback(providerId: "Pair LLM", modelId: "model-b"))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: "Pair LLM", modelId: "model-a"))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: first.providerId, modelId: first.modelId))
+
+        // The enforced pair runs on its own model, so its plugin shows as active whatever its page selects.
+        let pairProvider = try XCTUnwrap(manager.llmProvider(for: "Pair LLM"))
+        XCTAssertNil(service.modelSelectedInPlugin(pairProvider))
+        XCTAssertTrue(service.isFirstLLMFallback(pairProvider))
+        // An enforced provider that cannot run, such as one without its key, does not show as active.
+        PairTestLLM.available = false
+        XCTAssertFalse(service.isFirstLLMFallback(pairProvider))
+        PairTestLLM.available = true
+
+        // An unusable pair stops every request, so no provider shows as active.
+        manager.applySelectionPolicy(ManagedSelectionPolicy(
+            enforcedLlm: ManagedSelectionPair(providerId: "com.typewhisper.tests.missing", modelId: "model-b")
+        ))
+        XCTAssertFalse(service.isFirstLLMFallback(providerId: first.providerId, modelId: first.modelId))
 
         manager.applySelectionPolicy(.unmanaged)
+        XCTAssertTrue(service.isFirstLLMFallback(providerId: first.providerId, modelId: first.modelId))
         XCTAssertFalse(service.isFallbackListLocked)
         service.addLLMFallback(providerId: "Pair LLM", modelId: "model-b")
         XCTAssertEqual(service.fallbackPriorityList.count, saved.count + 1)
@@ -408,7 +428,10 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
         let hotkeyService = HotkeyService()
         var draft = WorkflowDraft(template: .dictation)
         draft.transcriptionEngineId = "removed-engine"
-        let missingEngine = "The selected transcription engine is not installed."
+        let missingEngine = localizedAppText(
+            "The selected transcription engine is not installed.",
+            de: "Die ausgewählte Transkriptions-Engine ist nicht installiert."
+        )
 
         let unmanaged = draft.validationError(
             hotkeyService: hotkeyService, workflowService: workflowService, pluginManager: manager, existingWorkflowId: nil
@@ -438,7 +461,10 @@ final class ManagedSelectionPolicyResolutionTests: XCTestCase {
                 hotkeyService: hotkeyService, workflowService: workflowService, pluginManager: manager, existingWorkflowId: nil
             )
         }
-        let unavailableModel = "The selected transcription model is not available for this engine."
+        let unavailableModel = localizedAppText(
+            "The selected transcription model is not available for this engine.",
+            de: "Das ausgewählte Transkriptionsmodell ist für diese Engine nicht verfügbar."
+        )
         var draft = WorkflowDraft(template: .dictation)
         draft.transcriptionEngineId = "renamed-engine"
         draft.transcriptionModelId = "old-model"

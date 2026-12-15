@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreGraphics
 import CryptoKit
 import Darwin
 import Foundation
@@ -66,6 +67,7 @@ struct DiagnosticWorkflowInfo: Encodable, Equatable {
     let triggerExcludedAppBundleIdentifierCount: Int
     let triggerExcludedWebsitePatternCount: Int
     let hotkeyBehavior: String?
+    let hotkeyRecordingMode: String?
     let outputFormat: String?
     let outputAutoEnter: Bool
     let outputAutoEnterMode: String
@@ -279,6 +281,12 @@ private struct DiagnosticsReport: Encodable {
 #if APPSTORE
         let inputMonitoringGranted: Bool
         let autoPasteEnabled: Bool
+#else
+        /// `CGPreflightPostEventAccess()`: whether macOS lets TypeWhisper post the synthetic
+        /// Cmd+V and Return. macOS 27.3 may grant this separately from Accessibility (#2054).
+        let postEventAccessGranted: Bool
+        /// `CGPreflightListenEventAccess()`: whether macOS lets TypeWhisper observe keys.
+        let listenEventAccessGranted: Bool
 #endif
 
         static func current(accessibilityGranted: Bool) -> PermissionsInfo {
@@ -292,7 +300,9 @@ private struct DiagnosticsReport: Encodable {
 #else
             PermissionsInfo(
                 microphoneGranted: AVAudioApplication.shared.recordPermission == .granted,
-                accessibilityGranted: accessibilityGranted
+                accessibilityGranted: accessibilityGranted,
+                postEventAccessGranted: CGPreflightPostEventAccess(),
+                listenEventAccessGranted: CGPreflightListenEventAccess()
             )
 #endif
         }
@@ -740,6 +750,7 @@ final class ErrorLogService: ObservableObject {
                     triggerExcludedAppBundleIdentifierCount: trigger?.excludedAppBundleIdentifiers.count ?? 0,
                     triggerExcludedWebsitePatternCount: trigger?.excludedWebsitePatterns.count ?? 0,
                     hotkeyBehavior: trigger?.hotkeyBehavior.rawValue,
+                    hotkeyRecordingMode: trigger?.hotkeyRecordingMode.rawValue,
                     outputFormat: trimmedOrNil(output.format),
                     outputAutoEnter: output.autoEnter,
                     outputAutoEnterMode: output.autoEnterMode.rawValue,

@@ -39,6 +39,24 @@ struct KeychainService: Sendable {
         }
     }
 
+    /// Like ``save(key:service:)``, but an existing item is changed in place,
+    /// so a failed write leaves the stored value as it was.
+    static func saveInPlace(key: String, service: String) throws {
+        guard let data = key.data(using: .utf8) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: servicePrefix + service,
+        ]
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            try save(key: key, service: service)
+            return
+        }
+        guard status == errSecSuccess else {
+            throw KeychainError.saveFailed(status)
+        }
+    }
+
     /// Retrieves the secret string previously saved under `service`.
     ///
     /// - Parameter service: The logical service identifier used when the item
@@ -60,6 +78,43 @@ struct KeychainService: Sendable {
             return nil
         }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// A stored secret and when it was last written.
+    struct StoredItem: Equatable, Sendable {
+        let value: String
+        let modificationDate: Date?
+    }
+
+    /// Like ``load(service:)``, but with the modification date, and a failed read throws
+    /// instead of looking like a missing item.
+    ///
+    /// - Returns: The item, or `nil` if none exists or its data is not UTF-8.
+    /// - Throws: `KeychainError.readFailed` for any status other than success or
+    ///   `errSecItemNotFound`.
+    static func loadItem(service: String) throws -> StoredItem? {
+        let fullService = servicePrefix + service
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: fullService,
+            kSecReturnData as String: true,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainError.readFailed(status) }
+        guard let attributes = result as? [String: Any],
+              let data = attributes[kSecValueData as String] as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return StoredItem(
+            value: value,
+            modificationDate: attributes[kSecAttrModificationDate as String] as? Date
+        )
     }
 
     /// Removes the Keychain item associated with `service`.
@@ -92,7 +147,8 @@ struct KeychainService: Sendable {
     /// - Parameter prefix: The service-name prefix used to scope deletions.
     /// - Throws: `KeychainError.deleteFailed` if one or more items could not
     ///   be removed from the Keychain.
-    static func deleteAll(withServicePrefix prefix: String) throws {
+    /// `keepingServices` are full service names that stay untouched.
+    static func deleteAll(withServicePrefix prefix: String, keepingServices: Set<String> = []) throws {
         let fullServicePrefix = servicePrefix + prefix
 
         let query: [String: Any] = [
@@ -114,7 +170,8 @@ struct KeychainService: Sendable {
         var failedStatus: OSStatus?
         for item in items {
             if let serviceName = item[kSecAttrService as String] as? String,
-               serviceName.hasPrefix(fullServicePrefix) {
+               serviceName.hasPrefix(fullServicePrefix),
+               !keepingServices.contains(serviceName) {
                 let deleteQuery: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
                     kSecAttrService as String: serviceName
@@ -135,6 +192,8 @@ struct KeychainService: Sendable {
 enum KeychainError: LocalizedError {
     /// A Keychain write operation failed with the given `OSStatus` code.
     case saveFailed(OSStatus)
+    /// A Keychain read operation failed with the given `OSStatus` code.
+    case readFailed(OSStatus)
     /// A Keychain delete operation failed with the given `OSStatus` code.
     case deleteFailed(OSStatus)
 
@@ -144,6 +203,8 @@ enum KeychainError: LocalizedError {
         switch self {
         case .saveFailed(let status):
             "Failed to save to Keychain (status: \(status))"
+        case .readFailed(let status):
+            "Failed to read from Keychain (status: \(status))"
         case .deleteFailed(let status):
             "Failed to delete from Keychain (status: \(status))"
         }

@@ -712,7 +712,7 @@ final class CanaryPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         case .notLoaded, .ready:
             return nil
         case .loading:
-            return PluginSettingsActivity(message: "Preparing model")
+            return PluginSettingsActivity(message: String(localized: "Preparing model", bundle: Bundle(for: CanaryPlugin.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }

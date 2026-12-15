@@ -70,7 +70,9 @@ class NotchIndicatorPanel: NSPanel {
     private var isActionFeedbackInteractive = false
     private var actionFeedbackMessage: String?
     private var actionFeedbackActionTitle: String?
-    private var isMeetingCountdownPresented = false
+    private var isMeetingCountdownPresented: Bool {
+        countdownModel.presentation != nil
+    }
     /// True while a deferred dismissal is in flight: content already blanked,
     /// `orderOut` pending. Callers that only want to refresh an already-visible
     /// panel (not change visibility policy) must not resurrect it in this window.
@@ -277,15 +279,13 @@ class NotchIndicatorPanel: NSPanel {
             }
             .store(in: &cancellables)
 
+        // A change between the start and the auto-stop countdown can also
+        // change which style shows it.
         countdownModel.$presentation
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] presentation in
-                self?.updateMeetingCountdownPresentation(
-                    isPresented: presentation != nil,
-                    vm: vm,
-                    recorder: recorder
-                )
+            .sink { [weak self] _ in
+                self?.updateVisibility(vm: vm, recorder: recorder)
             }
             .store(in: &cancellables)
     }
@@ -296,7 +296,7 @@ class NotchIndicatorPanel: NSPanel {
     ) {
         guard updateStyleActivation(isActive: CalendarMeetingCountdownIndicatorPolicy.activeStyle(
             preferredStyle: vm.indicatorStyle,
-            countdownPresented: countdownModel.presentation != nil
+            countdownKind: countdownModel.presentation?.kind
         ) == .notch) else {
             return
         }
@@ -386,13 +386,17 @@ class NotchIndicatorPanel: NSPanel {
         notchGeometry.update(for: screen)
 
         let screenFrame = screen.frame
-        let closedWidth = NotchIndicatorLayout.closedWidth(
-            hasNotch: notchGeometry.hasNotch,
-            notchWidth: notchGeometry.notchWidth
-        )
+        let countdown = countdownModel.presentation
+        let closedWidth = countdown == nil
+            ? NotchIndicatorLayout.closedWidth(
+                hasNotch: notchGeometry.hasNotch,
+                notchWidth: notchGeometry.notchWidth
+            )
+            : countdownClosedWidth()
         let panelSize = IndicatorFeedbackPanelLayout.panelSize(
             for: .notch,
             isFeedbackInteractive: isFeedbackInteractive,
+            countdown: countdown,
             notchClosedWidth: closedWidth,
             notchClosedHeight: notchGeometry.notchHeight,
             feedbackMessage: actionFeedbackMessage,
@@ -417,6 +421,23 @@ class NotchIndicatorPanel: NSPanel {
             displayMode: displayModeProvider(),
             windowLevel: FloatingPanelSpacePolicy.notchIndicatorWindowLevel,
             isVisibleInScreenCaptures: indicatorVisibleInScreenCapturesProvider()
+        )
+    }
+
+    /// The auto-stop warning expands the cap of a running recording, which can
+    /// be wider than the plain cap. The panel takes the cap's width, like the view.
+    private func countdownClosedWidth() -> CGFloat {
+        let vm = DictationViewModel.shared
+        return NotchIndicatorLayout.closedWidth(
+            for: IndicatorPresentationData.make(
+                dictation: vm,
+                recorder: AudioRecorderViewModel.shared
+            ),
+            hasNotch: notchGeometry.hasNotch,
+            notchWidth: notchGeometry.notchWidth,
+            leftContent: vm.notchIndicatorLeftContent,
+            rightContent: vm.notchIndicatorRightContent,
+            modelName: IndicatorModelMenuController.shared.modelName
         )
     }
 
@@ -466,16 +487,6 @@ class NotchIndicatorPanel: NSPanel {
         if isVisible, !isDismissing {
             show()
         }
-    }
-
-    private func updateMeetingCountdownPresentation(
-        isPresented: Bool,
-        vm: DictationViewModel,
-        recorder: AudioRecorderViewModel
-    ) {
-        guard isMeetingCountdownPresented != isPresented else { return }
-        isMeetingCountdownPresented = isPresented
-        updateVisibility(vm: vm, recorder: recorder)
     }
 
     /// Takes the mouse only for feedback, the countdown, or while the pointer

@@ -42,6 +42,10 @@ struct AskHistoryPlanner: Sendable {
     var vocabulary = HistorySearchVocabulary()
     var now = Date()
     var calendar = Calendar.current
+    /// The tagger's word classes and lemmas. A device without the language
+    /// data of a question has neither; tests turn them off to read a question
+    /// as such a device does.
+    var usesLanguageData = true
 
     func plan(for question: String) -> HistorySearchPlan {
         let recognizer = NLLanguageRecognizer()
@@ -53,7 +57,7 @@ struct AskHistoryPlanner: Sendable {
            recognizer.languageHypotheses(withMaximum: 1)[dominant, default: 0] >= Self.languageConfidence {
             plan.language = language
         }
-        var words = Self.words(of: question, language: language)
+        var words = Self.words(of: question, language: language, usesLanguageData: usesLanguageData)
 
         // The words of a period, a domain, an app or a device are not searched for.
         var domains: [(domain: String, ranges: [Range<Int>], isPlaced: Bool)] = []
@@ -214,7 +218,7 @@ struct AskHistoryPlanner: Sendable {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
-    private static func words(of question: String, language: String?) -> [Word] {
+    private static func words(of question: String, language: String?, usesLanguageData: Bool) -> [Word] {
         let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
         tagger.string = question
         let whole = question.startIndex..<question.endIndex
@@ -229,24 +233,28 @@ struct AskHistoryPlanner: Sendable {
             guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return true }
             // iOS has no German or French lemmas, and the Mac lacks some
             // words, so a common ending comes off instead: "Plakaten", "Plakat".
-            let tagged = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0.map { folded($0.rawValue) }
+            let tagged = usesLanguageData
+                ? tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0.map { folded($0.rawValue) }
+                : nil
             let lemma = tagged ?? stem(of: folded(text), language: language)
             let utf16 = NSRange(range, in: question)
             words.append(Word(
                 text: text, folded: folded(text), lemma: lemma, isStem: tagged == nil && lemma != nil,
                 range: utf16.location..<NSMaxRange(utf16), isContent: false
             ))
-            classes.append(tag)
+            classes.append(usesLanguageData ? tag : nil)
             return true
         }
 
-        // Without word classes, as in a language the tagger does not know,
-        // words of four letters and more count, which leaves most function words out.
+        // Without word classes, as in a language the tagger does not know or
+        // on a device without the language's data, words of four letters and
+        // more count, except the listed function words such as "what" and "about".
         let hasClasses = classes.contains { $0 != nil && $0 != .otherWord }
+        let functionWords = listed(for: language, in: functionWordsByLanguage)
         for index in words.indices {
             let length = words[index].text.count
             guard hasClasses, let tag = classes[index] else {
-                words[index].isContent = length >= 4
+                words[index].isContent = length >= 4 && !functionWords.contains(words[index].folded)
                 continue
             }
             switch tag {
@@ -304,10 +312,6 @@ struct AskHistoryPlanner: Sendable {
         "derniere fois", "ultima vez", "ultima volta",
     ]
 
-    /// Words that frame a question about recordings and name no topic: forms of
-    /// "be" and "have", "say", "recording", "summarize". The tagger already
-    /// leaves out articles, pronouns and prepositions; the longer ones are also
-    /// listed for a Mac whose tagger has no word classes for the language.
     /// Words that point back at what the conversation was about, folded. Words
     /// of a period ("this week") are gone before these are looked for.
     private static let referenceWords: Set<String> = [
@@ -318,25 +322,35 @@ struct AskHistoryPlanner: Sendable {
         "cio", "questo", "quello",
     ]
 
-    private static func stopWords(for language: String?) -> Set<String> {
-        guard let language, let words = stopWordsByLanguage[language] else {
-            return stopWordsByLanguage.values.reduce(into: Set()) { $0.formUnion($1) }
+    /// The words of a language in one of the lists below, or the words of
+    /// all languages when the language is unknown.
+    private static func listed(for language: String?, in lists: [String: Set<String>]) -> Set<String> {
+        guard let language, let words = lists[language] else {
+            return lists.values.reduce(into: Set()) { $0.formUnion($1) }
         }
         return words
     }
 
-    private static let stopWordsByLanguage: [String: Set<String>] = [
+    private static func stopWords(for language: String?) -> Set<String> {
+        listed(for: language, in: stopWordsByLanguage)
+    }
+
+    /// Words that name no topic and are not searched for.
+    private static let stopWordsByLanguage: [String: Set<String>] = frameWordsByLanguage
+        .merging(functionWordsByLanguage) { $0.union($1) }
+
+    /// Words that frame a question about recordings and name no topic: forms of
+    /// "be" and "have", "say", "recording", "summarize". They still make a
+    /// question more than its period, as in "What did I record last week?".
+    private static let frameWordsByLanguage: [String: Set<String>] = [
         "en": """
             be am is are was were been being have has had having do does did done will would can could \
             should shall may might must say said says saying tell told talk talked talking speak spoke \
             spoken mention mentioned discuss discussed discussion write wrote written dictate dictated \
             note noted record recorded recording recordings transcript transcripts dictation dictations \
             meeting meetings conversation conversations call calls history summarize summarise summary \
-            overview recap give show find know remember happen happened thing things something anything \
-            time times last latest recent recently not much many more most go going get got make made \
-            what when where which who whom whose why how \
-            this that these those their theirs them they your yours ours mine with from about into over \
-            some there then than also just only very
+            overview recap give show find know remember happen happened thing things \
+            time times last latest recent recently not much many more most go going get got make made
             """,
         "de": """
             sein bin bist ist sind seid war waren wart gewesen haben habe hast hat habt hatte hatten gehabt \
@@ -347,14 +361,8 @@ struct AskHistoryPlanner: Sendable {
             aufnahme aufnahmen transkript transkripte diktat diktate meeting meetings besprechung \
             besprechungen gesprach gesprache verlauf fasse fassen zusammen zusammenfassen zusammenfassung \
             uberblick ubersicht zeig zeige zeigen gib geben finde finden weiss wissen erinnern passiert \
-            sache sachen etwas mal zuletzt letzte letzten letztes neueste neuesten kurzlich nicht viel viele mehr \
-            kommen kommt gehen geht gehe machen macht gemacht was wer wen wem \
-            wann warum wieso weshalb welche welcher welches welchen wofur woruber \
-            meine meinen meinem meiner meines deine deinen deinem deiner deines seine seinen seinem seiner \
-            seines ihre ihren ihrem ihrer ihres unser unsere unseren unserem unserer euer eure euren eurem \
-            diese diesen diesem dieser dieses alle allen aller alles einen einem einer eines dass oder aber \
-            noch auch schon uber nach durch gegen ohne zwischen wegen damit sich mich dich euch \
-            dazu davon dafur dabei daruber darauf daran dann denn doch also dort jetzt
+            sache sachen mal zuletzt letzte letzten letztes neueste neuesten kurzlich nicht viel viele mehr \
+            kommen kommt gehen geht gehe machen macht gemacht
             """,
         "fr": """
             etre suis es est sommes etes sont etais etait etaient ete avoir ai as avons avez ont avais \
@@ -362,8 +370,7 @@ struct AskHistoryPlanner: Sendable {
             ecrire ecrit dicter dicte noter note enregistrer enregistre enregistrement enregistrements \
             transcription transcriptions dictee dictees reunion reunions conversation conversations \
             historique resume resumer resumes apercu montre montrer donne donner trouve trouver chose \
-            choses fois dernier derniere recemment quoi quel quelle quels quelles quand pourquoi comment \
-            notre votre leur leurs nous vous elle elles cette ces avec pour dans sans sous chez entre
+            choses fois dernier derniere recemment
             """,
         "es": """
             ser soy eres es somos son era eran sido estar estoy esta estan estaba haber he has ha hemos han \
@@ -371,9 +378,7 @@ struct AskHistoryPlanner: Sendable {
             escribir escribi escrito dictar dicte dictado anotar grabar grabacion grabaciones \
             transcripcion transcripciones reunion reuniones conversacion conversaciones historial resume \
             resumir resumen muestra mostrar dame dar encuentra encontrar cosa cosas vez ultima ultimo \
-            recientemente que cual cuales cuando donde como quien porque \
-            nuestro nuestra nuestros nuestras vuestro vuestra ellos ellas este estos estas para \
-            sobre entre desde hacia
+            recientemente
             """,
         "it": """
             essere sono sei siamo siete era erano stato stata avere ho hai ha abbiamo avete hanno aveva \
@@ -381,7 +386,39 @@ struct AskHistoryPlanner: Sendable {
             scrivere scritto dettare dettato annotare registrare registrato registrazione registrazioni \
             trascrizione trascrizioni dettatura riunione riunioni conversazione conversazioni cronologia \
             riassumi riassumere riassunto panoramica mostra mostrare dammi dare trova trovare cosa cose \
-            volta ultima ultimo recentemente che quale quali quando dove come perche chi \
+            volta ultima ultimo recentemente
+            """,
+    ].mapValues { Set($0.split(separator: " ").map(String.init)) }
+
+    /// Question words, pronouns, prepositions and conjunctions. The tagger
+    /// already leaves them out. Without word classes these keep the longer
+    /// ones, such as "what", "about" and "welche", from counting as words of
+    /// the question.
+    private static let functionWordsByLanguage: [String: Set<String>] = [
+        "en": """
+            what when where which who whom whose why how something anything \
+            this that these those their theirs them they your yours ours mine with from about into over \
+            some there then than also just only very
+            """,
+        "de": """
+            was wer wen wem wann warum wieso weshalb welche welcher welches welchen wofur woruber etwas \
+            meine meinen meinem meiner meines deine deinen deinem deiner deines seine seinen seinem seiner \
+            seines ihre ihren ihrem ihrer ihres unser unsere unseren unserem unserer euer eure euren eurem \
+            diese diesen diesem dieser dieses alle allen aller alles einen einem einer eines dass oder aber \
+            noch auch schon uber nach durch gegen ohne zwischen wegen damit sich mich dich euch \
+            dazu davon dafur dabei daruber darauf daran dann denn doch also dort jetzt
+            """,
+        "fr": """
+            quoi quel quelle quels quelles quand pourquoi comment \
+            notre votre leur leurs nous vous elle elles cette ces avec pour dans sans sous chez entre
+            """,
+        "es": """
+            que cual cuales cuando donde como quien porque \
+            nuestro nuestra nuestros nuestras vuestro vuestra ellos ellas este estos estas para \
+            sobre entre desde hacia
+            """,
+        "it": """
+            che quale quali quando dove come perche chi \
             mio mia miei mie tuoi tue suoi sue nostro nostra nostri nostre vostro vostra loro questo \
             questa questi queste quello quella sopra senza tra fra
             """,

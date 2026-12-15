@@ -110,7 +110,9 @@ enum AutomaticRecoveryFallbackErrorPolicy {
                  .appleSpeechModelNotLoaded,
                  .transcriptionFailed(_),
                  .modelLoadFailed(_),
-                 .modelDownloadFailed(_):
+                 .modelDownloadFailed(_),
+                 // The fallback engine may offer the saved language.
+                 .languageNotOffered(_, _, _):
                 return true
             }
         }
@@ -144,6 +146,12 @@ final class DictationViewModel: ObservableObject {
     /// hedge, and sequential fallback together) for a recording of the given
     /// duration. `nil` disables the bound.
     typealias TranscriptionDeadlineProvider = @MainActor (_ audioDurationSeconds: TimeInterval) -> TimeInterval?
+    /// Waits until the primary engine's model is loaded, before the final transcription's
+    /// deadline starts.
+    typealias PrimaryModelLoadWaiter = @MainActor (
+        _ engineOverrideId: String?,
+        _ cloudModelOverride: String?
+    ) async throws -> Void
     typealias PrimaryTranscriptionRunner = @MainActor (
         _ samples: [Float],
         _ languageSelection: LanguageSelection,
@@ -171,7 +179,8 @@ final class DictationViewModel: ObservableObject {
             return localizedAppText(
                 "Primary transcription failed: \(primaryDescription). Recovery fallback failed: \(fallbackDescription)",
                 de: "Primäre Transkription fehlgeschlagen: \(primaryDescription). Recovery-Fallback fehlgeschlagen: \(fallbackDescription)",
-                es: "Falló la transcripción principal: \(primaryDescription). Falló el respaldo de recuperación: \(fallbackDescription)"
+                es: "Falló la transcripción principal: \(primaryDescription). Falló el respaldo de recuperación: \(fallbackDescription)",
+                ru: "Ошибка основного распознавания: \(primaryDescription). Ошибка резервного распознавания: \(fallbackDescription)"
             )
         }
     }
@@ -187,7 +196,8 @@ final class DictationViewModel: ObservableObject {
             return localizedAppText(
                 "Transcription timed out after \(rounded) seconds.",
                 de: "Die Transkription hat nach \(rounded) Sekunden das Zeitlimit überschritten.",
-                es: "Se agotó el tiempo de espera de la transcripción después de \(rounded) segundos."
+                es: "Se agotó el tiempo de espera de la transcripción después de \(rounded) segundos.",
+                ru: "Время ожидания расшифровки истекло (\(rounded) с)."
             )
         }
     }
@@ -259,6 +269,21 @@ final class DictationViewModel: ObservableObject {
                 String(localized: "Insert")
             }
         }
+    }
+
+    /// A dictation whose text was inserted, for the bookkeeping that follows the insertion.
+    private struct CompletedDictationInsertion {
+        /// `dictationInsertionGeneration` when the text was inserted.
+        let generation: Int
+        /// `dictationRecordingGeneration` when the text was inserted.
+        let recordingGeneration: Int
+        let completion: DictationInsertionCompletion
+        let rawTranscript: String
+        let insertedText: String
+        let appName: String?
+        let bundleIdentifier: String?
+        /// False for text left on the clipboard: it is not inserted until the user pastes it.
+        let emitsTextInserted: Bool
     }
 
     /// A finished transcript that did not reach a text field. The indicator offers to insert it
@@ -336,6 +361,9 @@ final class DictationViewModel: ObservableObject {
     }
     @Published var soundFeedbackEnabled: Bool {
         didSet { UserDefaults.standard.set(soundFeedbackEnabled, forKey: UserDefaultsKeys.soundFeedbackEnabled) }
+    }
+    @Published var soundFeedbackVolume: Double {
+        didSet { UserDefaults.standard.set(soundFeedbackVolume, forKey: UserDefaultsKeys.soundFeedbackVolume) }
     }
     @Published var indicatorTranscriptPreviewEnabled: Bool {
         didSet { Self.persistIndicatorTranscriptPreviewEnabled(indicatorTranscriptPreviewEnabled) }
@@ -468,6 +496,17 @@ final class DictationViewModel: ObservableObject {
     private let indicatorFeedbackLifetime = IndicatorFeedbackLifetime()
     private var actionFeedbackAction: ActionFeedbackAction?
     private var isInsertingUndeliveredTranscript = false
+    /// Counts dictation insertions, so a paste verification that finishes after a later
+    /// insertion leaves that insertion's undo snapshot and feedback alone.
+    private var dictationInsertionGeneration = 0
+    /// Counts recording starts, so a paste that turns out to have missed does not offer its
+    /// transcript again once another dictation started, even one that was cancelled.
+    private var dictationRecordingGeneration = 0
+    /// The latest `finishDictationInsertion` run, for tests.
+    private var deferredInsertionFinish: Task<Void, Never>?
+    /// The Insert offer the latest deferred paste verification shows if the paste missed. A
+    /// correction made while the verification runs updates it.
+    private var deferredUndeliveredTranscript: UndeliveredTranscript?
 
     @Published var indicatorStyle: IndicatorStyle {
         didSet { Self.persistIndicatorStyle(indicatorStyle) }
@@ -528,6 +567,7 @@ final class DictationViewModel: ObservableObject {
     private let recoveryHedgeThresholdProvider: RecoveryHedgeThresholdProvider
     private let transcriptionDeadlineProvider: TranscriptionDeadlineProvider
     private let primaryTranscriptionRunner: PrimaryTranscriptionRunner
+    private let primaryModelLoadWaiter: PrimaryModelLoadWaiter
     private var matchedWorkflow: Workflow?
     private var activeWorkflowMatch: WorkflowMatchResult?
     private var forcedWorkflowId: UUID?
@@ -600,6 +640,14 @@ final class DictationViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var recordingTimer: Timer?
     private var recordingStartTime: Date?
+    /// Keeps the display awake from the recording's start until it stops, is cancelled or fails,
+    /// as a dictation takes no keyboard or mouse input (#1942). Only display sleep: the
+    /// transcription afterwards and system sleep settings are not affected.
+    var beginRecordingDisplayActivity: () -> NSObjectProtocol = {
+        ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Recording a dictation")
+    }
+    var endRecordingDisplayActivity: (NSObjectProtocol) -> Void = { ProcessInfo.processInfo.endActivity($0) }
+    private var recordingDisplayActivity: NSObjectProtocol?
     private let silenceEndpointMonitor: DictationSilenceEndpointMonitor
     private let streamingHandler: StreamingHandler
     private let promptPaletteHandler: PromptPaletteHandler
@@ -771,6 +819,7 @@ final class DictationViewModel: ObservableObject {
         recoveryFallbackRunner: RecoveryFallbackRunner? = nil,
         recoveryHedgeThresholdProvider: RecoveryHedgeThresholdProvider? = nil,
         primaryTranscriptionRunner: PrimaryTranscriptionRunner? = nil,
+        primaryModelLoadWaiter: PrimaryModelLoadWaiter? = nil,
         transcriptionDeadlineProvider: TranscriptionDeadlineProvider? = nil,
         lastDictationCorrectionPresenter: (any LastDictationCorrectionPresenting)? = nil
     ) {
@@ -829,6 +878,12 @@ final class DictationViewModel: ObservableObject {
                     normalizeNumbers: normalizeNumbers
                 )
             }
+        }
+        self.primaryModelLoadWaiter = primaryModelLoadWaiter ?? { [modelManager] engineOverrideId, cloudModelOverride in
+            try await modelManager.waitForDictationModelLoad(
+                engineOverrideId: engineOverrideId,
+                cloudModelOverride: cloudModelOverride
+            )
         }
         self.recoveryFallbackRunner = recoveryFallbackRunner ?? { [modelManager] samples, languageSelection, task, configuration, prompt, dictionaryTermHints, normalizeNumbers in
             try await PluginSpeakerLabels.$areRequested.withValue(false) {
@@ -897,6 +952,9 @@ final class DictationViewModel: ObservableObject {
         self.audioDuckingEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.audioDuckingEnabled)
         self.audioDuckingLevel = UserDefaults.standard.object(forKey: UserDefaultsKeys.audioDuckingLevel) as? Double ?? 0.2
         self.soundFeedbackEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.soundFeedbackEnabled) as? Bool ?? true
+        self.soundFeedbackVolume = Double(SoundService.volume(
+            fromStoredValue: UserDefaults.standard.object(forKey: UserDefaultsKeys.soundFeedbackVolume)
+        ))
         self.indicatorTranscriptPreviewEnabled = Self.loadIndicatorTranscriptPreviewEnabled()
         self.liveFieldTranscriptEnabled = Self.loadLiveFieldTranscriptEnabled()
         self.indicatorVisibleInScreenCaptures = Self.loadIndicatorVisibleInScreenCaptures()
@@ -964,10 +1022,12 @@ final class DictationViewModel: ObservableObject {
             self?.setStandaloneWorkflowProcessing(isProcessing)
         }
         promptPaletteHandler.onShowNotchFeedback = { [weak self] message, icon, duration, isError, category in
-            self?.showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+            self?.showPaletteFeedback(
+                message: message, icon: icon, duration: duration, isError: isError, category: category
+            )
         }
         promptPaletteHandler.onShowError = { [weak self] message in
-            self?.showError(message, category: "prompt")
+            self?.showPaletteError(message)
         }
         promptPaletteHandler.executeActionPlugin = { [weak self] plugin, pluginId, text, activeApp, originalText, language in
             try await self?.executeActionPlugin(plugin, pluginId: pluginId, text: text, activeApp: activeApp, language: language, originalText: originalText)
@@ -979,7 +1039,9 @@ final class DictationViewModel: ObservableObject {
             self?.preserveClipboard ?? false
         }
         recentTranscriptionPaletteHandler.onShowNotchFeedback = { [weak self] message, icon, duration, isError, category in
-            self?.showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+            self?.showPaletteFeedback(
+                message: message, icon: icon, duration: duration, isError: isError, category: category
+            )
         }
         recentTranscriptionPaletteHandler.getPreserveClipboard = { [weak self] in
             self?.preserveClipboard ?? false
@@ -1324,6 +1386,11 @@ final class DictationViewModel: ObservableObject {
         await recordingCleanupTask?.value
     }
 
+    func testingWaitForDeferredInsertionFinish() async {
+        let finishTask = deferredInsertionFinish
+        await finishTask?.value
+    }
+
     func testingWaitForRecordingStart() async {
         let startTask = recordingStartTask
         await startTask?.value
@@ -1356,6 +1423,13 @@ final class DictationViewModel: ObservableObject {
 
     func testingWaitForPostInsertionPersistence() async {
         await postInsertionPersistenceTask?.value
+    }
+
+    /// Called when post-processing starts to wait for the browser URL.
+    var testingBrowserURLWaitStarted: (() -> Void)?
+
+    var testingTranscriptionTask: Task<Void, Never>? {
+        transcriptionTask
     }
 
     func prepareScreenshotIndicatorFixture(partialText: String = "") {
@@ -1459,6 +1533,8 @@ final class DictationViewModel: ObservableObject {
         let audioSamples: [Float]?
         let pipelineSteps: [String]?
         let llmUsage: HistoryLLMUsage?
+        /// Stop to transcript and the Workflow's time, which History shows with the entry.
+        let timing: HistoryDictationTiming?
         /// Set when `.transcriptionCompleted` went out before persistence, so it is emitted once.
         var completionEventEmitted = false
     }
@@ -1583,6 +1659,7 @@ final class DictationViewModel: ObservableObject {
                 audioFileName: historyAudioFileName,
                 pipelineSteps: dictation.pipelineSteps,
                 llmUsage: dictation.llmUsage,
+                dictationTiming: dictation.timing,
                 capturedInClearGeneration: dictation.historyClearGeneration
             )
         }
@@ -1831,21 +1908,27 @@ final class DictationViewModel: ObservableObject {
     /// Completes the latency trace once a paste's verification and clipboard restore, which
     /// run after `insertText` returned, have resolved. Must run right after the insertion so
     /// the pending restore still belongs to it.
-    private func finishLatencyTraceAfterInsertion(sessionID: UUID?) {
+    /// `deferredPasteVerification` is the verification of a paste that `insertText` did not
+    /// wait for, needed when no clipboard restore waits for it either.
+    private func finishLatencyTraceAfterInsertion(
+        sessionID: UUID?,
+        deferredPasteVerification: Task<TextInsertionService.PasteVerification, Never>? = nil
+    ) {
         guard let sessionID, let trace = dictationLatencyTraces[sessionID] else { return }
+        let pending = trace.insertion == .paste ? textInsertionService.pendingClipboardRestoreTasks() : nil
         guard trace.insertion == .paste,
-              let pending = textInsertionService.pendingClipboardRestoreTasks() else {
+              let verificationTask = pending?.verification ?? deferredPasteVerification else {
             finishLatencyTrace(sessionID: sessionID)
             return
         }
         Task { @MainActor [weak self] in
-            let verification = await pending.verification.value
+            let verification = await verificationTask.value
             self?.updateLatencyTrace(sessionID: sessionID) { trace in
                 if trace.pasteVerification == .notChecked {
                     trace.recordPasteVerification(verification, at: DispatchTime.now().uptimeNanoseconds)
                 }
             }
-            if await pending.restore.value.restored {
+            if let pending, await pending.restore.value.restored {
                 self?.updateLatencyTrace(sessionID: sessionID) { trace in
                     trace.clipboardRestoredUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
                 }
@@ -1855,15 +1938,24 @@ final class DictationViewModel: ObservableObject {
     }
 
     private func setupBindings() {
-        Publishers.CombineLatest(
+        Publishers.CombineLatest3(
             audioDeviceService.$selectedDeviceUID.removeDuplicates(),
-            audioDeviceService.$inputDevices
+            audioDeviceService.$inputDevices,
+            audioDeviceService.$systemDefaultInputDeviceID.removeDuplicates()
         )
         .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
-        .sink { [weak self] _, _ in
+        .sink { [weak self] _, _, _ in
             self?.refreshRecordingInputConfiguration()
         }
         .store(in: &cancellables)
+
+        audioDeviceService.audioServiceRestarts
+            .sink { [weak self] in
+                guard let self else { return }
+                self.audioRecordingService.handleAudioServiceRestart()
+                self.refreshRecordingInputConfiguration()
+            }
+            .store(in: &cancellables)
 
         modelManager.$isDictationModelLoading
             .removeDuplicates()
@@ -1904,6 +1996,10 @@ final class DictationViewModel: ObservableObject {
             }
             // The user lets go of (or presses) the shortcut right after the last word.
             self.stopDictation(capturesReleaseTail: true)
+        }
+
+        hotkeyService.onDictationHandOver = { [weak self] in
+            self?.dropDictationForWorkflowShortcut()
         }
 
         hotkeyService.onWorkflowDictationStart = { [weak self] workflowId, requestTimestamp in
@@ -1999,6 +2095,7 @@ final class DictationViewModel: ObservableObject {
         let resolvedInputSelection = audioDeviceService.resolvedRecordingInputSelection()
         audioRecordingService.configureInputSelection(
             deviceID: resolvedInputSelection.deviceID,
+            deviceUID: resolvedInputSelection.deviceUID,
             hasExplicitDeviceSelection: resolvedInputSelection.hasExplicitDeviceSelection,
             usesBluetoothTransport: resolvedInputSelection.usesBluetoothTransport,
             deviceName: resolvedInputSelection.deviceName
@@ -2188,6 +2285,7 @@ final class DictationViewModel: ObservableObject {
         }
 
         let startTimestamp = CFAbsoluteTimeGetCurrent()
+        dictationRecordingGeneration += 1
         clearRecordingStartCueState()
         // The previous dictation's completion must reach subscribers before this recording's
         // `.recordingStarted`, even while its persistence still waits for the browser URL.
@@ -2261,6 +2359,7 @@ final class DictationViewModel: ObservableObject {
         let selectedInputUsesBluetooth = resolvedInputSelection.usesBluetoothTransport
         audioRecordingService.configureInputSelection(
             deviceID: resolvedInputSelection.deviceID,
+            deviceUID: resolvedInputSelection.deviceUID,
             hasExplicitDeviceSelection: resolvedInputSelection.hasExplicitDeviceSelection,
             usesBluetoothTransport: selectedInputUsesBluetooth,
             deviceName: resolvedInputSelection.deviceName
@@ -2404,6 +2503,22 @@ final class DictationViewModel: ObservableObject {
                 )
             }
         }
+    }
+
+    /// A workflow shortcut completed the chord whose first key started this dictation. The
+    /// recording is dropped without transcription, and the workflow shortcut starts its own.
+    private func dropDictationForWorkflowShortcut() {
+        if pendingHotkeyDictationStart != nil {
+            pendingHotkeyDictationStart = nil
+            pendingHotkeyStartTask?.cancel()
+            pendingHotkeyStartTask = nil
+            return
+        }
+        let isStarting = state == .processing && recordingStartTask != nil
+        guard state == .recording || isStarting, !isStopInFlight else { return }
+        logger.info("Dropping the dictation for the workflow shortcut that completes its chord")
+        abortActiveRecordingImmediately(sessionMessage: String(localized: "Cancelled"))
+        resetDictationState()
     }
 
     private func handleHotkeyDictationStart(
@@ -2673,8 +2788,11 @@ final class DictationViewModel: ObservableObject {
 
         // Resolve browser URL asynchronously after recording has already started.
         // If a more specific URL workflow matches, update the active rule on the fly.
-        // Skip URL resolution when a forced workflow is set (manual shortcut overrides app matching).
-        guard resolveURL, forcedWorkflowId == nil, let bundleId = activeApp.bundleId else { return }
+        // A forced workflow skips URL resolution (manual shortcut overrides app matching), unless
+        // Greeting Lines needs the URL to leave web chats alone. Then the URL is only recorded.
+        let recordsURLOnly = forcedWorkflowId != nil
+        guard resolveURL, let bundleId = activeApp.bundleId,
+              !recordsURLOnly || GreetingLineBreaker.needsBrowserURL(bundleIdentifier: bundleId) else { return }
         urlResolutionTask = Task { [weak self] in
             guard let self else { return nil }
             logger.info("URL resolution: starting for bundleId=\(bundleId)")
@@ -2696,6 +2814,7 @@ final class DictationViewModel: ObservableObject {
             }
 
             capturedActiveApp = (name: currentApp.name, bundleId: currentApp.bundleId, url: resolvedURL)
+            if recordsURLOnly { return resolvedURL }
             let hiddenLiveSessionWasDeferred = hiddenLiveSessionAwaitsWebsiteWorkflow
             hiddenLiveSessionAwaitsWebsiteWorkflow = false
 
@@ -2889,7 +3008,9 @@ final class DictationViewModel: ObservableObject {
     }
 
     private func browserURLRequiredBeforeInsertion(bundleIdentifier: String?) -> Bool {
-        hasApplicableWebsiteWorkflow(bundleIdentifier: bundleIdentifier)
+        // A forced workflow skips website matching; its URL lookup serves Greeting Lines, which
+        // waits for it only when it would change the text.
+        (forcedWorkflowId == nil && hasApplicableWebsiteWorkflow(bundleIdentifier: bundleIdentifier))
             || WorkflowOutputFormatResolver.isAutomaticFormat(effectiveOutputFormat)
             || effectiveActionPluginId != nil
             || PluginManager.shared?.postProcessors.isEmpty == false
@@ -2999,7 +3120,8 @@ final class DictationViewModel: ObservableObject {
                 de: "Absenden mit Enter ist nicht verfügbar, solange die sichere Eingabe aktiv ist, etwa in einem Passwortfeld. Verlasse das Feld oder wähle eine andere Enter-Option.",
                 ja: "セキュア入力が有効な間 (パスワードフィールドなど) は Enter キーで送信できません。そのフィールドから移動するか、別の Enter オプションを選択してください。",
                 zh: "“安全输入”启用期间（例如在密码栏中）无法使用 Enter 发送。请离开该输入栏，或选择其他 Enter 选项。",
-                es: "El envío con Intro no está disponible mientras la entrada segura está activa, por ejemplo en un campo de contraseña. Sal de ese campo o elige otra opción de Intro."
+                es: "El envío con Intro no está disponible mientras la entrada segura está activa, por ejemplo en un campo de contraseña. Sal de ese campo o elige otra opción de Intro.",
+                ru: "Отправка по Enter недоступна, пока включён безопасный ввод, например в поле пароля. Выйдите из этого поля или выберите другое действие по Enter."
             )
         case .eventTapUnavailable, .eventTapDisabled, .listenOnlyEventTap:
             return localizedAppText(
@@ -3007,7 +3129,8 @@ final class DictationViewModel: ObservableObject {
                 de: "Absenden mit Enter ist nicht verfügbar, weil TypeWhisper Tasten gerade nicht abfangen kann. Versuche es gleich noch einmal oder wähle eine andere Enter-Option.",
                 ja: "TypeWhisper が現在キー入力を捕捉できないため、Enter キーで送信できません。しばらくしてからもう一度試すか、別の Enter オプションを選択してください。",
                 zh: "TypeWhisper 目前无法拦截按键，因此无法使用 Enter 发送。请稍后重试，或选择其他 Enter 选项。",
-                es: "El envío con Intro no está disponible porque TypeWhisper no puede interceptar teclas en este momento. Vuelve a intentarlo en un momento o elige otra opción de Intro."
+                es: "El envío con Intro no está disponible porque TypeWhisper no puede interceptar teclas en este momento. Vuelve a intentarlo en un momento o elige otra opción de Intro.",
+                ru: "Отправка по Enter недоступна, так как TypeWhisper сейчас не может перехватывать нажатия клавиш. Повторите попытку чуть позже или выберите другое действие по Enter."
             )
         }
     }
@@ -3461,6 +3584,8 @@ final class DictationViewModel: ObservableObject {
                     configuredLanguageCandidates: languageCandidates,
                     detectedLanguage: result.detectedLanguage
                 )
+                // Greeting Lines can wait for a browser URL that is still being looked up.
+                let browserURLLookup = activeApp.url == nil ? urlResolutionTask : nil
                 // Every LLM request of this dictation, including fallbacks, retries and segments.
                 let llmUsage = LLMUsageLedger()
                 let ppResult = try await LLMUsageLedger.$current.withValue(llmUsage) {
@@ -3471,8 +3596,22 @@ final class DictationViewModel: ObservableObject {
                         normalizeNumbers: self.effectiveNumberNormalizationOverride,
                         llmFailureFallbackText: actionPluginId == nil ? text : nil,
                         // Snippet and correction usage counters are saved after insertion.
-                        deferUsageCountSaves: true
+                        deferUsageCountSaves: true,
+                        pendingBrowserURL: browserURLLookup.map { lookup in
+                            {
+                                #if DEBUG
+                                self.testingBrowserURLWaitStarted?()
+                                #endif
+                                return await lookup.value
+                            }
+                        }
                     )
+                }
+                // A cancel during a step that waits (the browser URL for Greeting Lines) ends the
+                // dictation here, before its text is recorded or inserted.
+                guard !Task.isCancelled else {
+                    saveDeferredPostProcessingUsageCounts()
+                    return
                 }
                 llmUsage.merge(incrementalLLMUsage)
                 text = ppResult.text
@@ -3482,7 +3621,8 @@ final class DictationViewModel: ObservableObject {
                         message: localizedAppText(
                             "\(postProcessingFallback.failedStep) post-processing failed. Raw transcription fallback selected. \(postProcessingFallback.reason)",
                             de: "\(postProcessingFallback.failedStep)-Nachbearbeitung fehlgeschlagen. Rohtext-Fallback ausgewählt. \(postProcessingFallback.reason)",
-                            es: "Falló el posprocesamiento de \(postProcessingFallback.failedStep). Se eligió el respaldo con la transcripción sin procesar. \(postProcessingFallback.reason)"
+                            es: "Falló el posprocesamiento de \(postProcessingFallback.failedStep). Se eligió el respaldo con la transcripción sin procesar. \(postProcessingFallback.reason)",
+                            ru: "Не удалось обработать текст через \(postProcessingFallback.failedStep). Используется исходная расшифровка. \(postProcessingFallback.reason)"
                         ),
                         category: "prompt"
                     )
@@ -3499,6 +3639,10 @@ final class DictationViewModel: ObservableObject {
                     trace.postProcessingDoneUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
                     trace.llmPostProcessing = modelPostProcessingRan.withLock { $0 }
                 }
+                // The same measurements as the "Dictation latency" log line, kept with the entry.
+                let dictationTiming = sessionID
+                    .flatMap { dictationLatencyTraces[$0] }
+                    .map(HistoryDictationTiming.init(trace:))
                 let transcriptionID = sessionID ?? UUID()
                 let completionTimestamp = Date()
                 recentTranscriptionStore.recordTranscription(
@@ -3540,6 +3684,8 @@ final class DictationViewModel: ObservableObject {
                 // The action's result appears in the banner; VoiceOver hears it after the
                 // transcription announcement below.
                 var actionResultAnnouncement: String?
+                // A paste whose verification still runs when the insertion returns (#2181).
+                var deferredPasteVerification: Task<TextInsertionService.PasteVerification, Never>?
                 if let actionPluginId,
                    let actionPlugin = PluginManager.shared.actionPlugin(for: actionPluginId) {
                     cancelLiveFieldTranscriptSession()
@@ -3648,15 +3794,19 @@ final class DictationViewModel: ObservableObject {
                             ? textInsertionService.captureFocusedTextObservation()
                             : nil
                         // Correction learning recaptures the field after insertion, so it
-                        // needs the paste to have landed before insertText returns.
+                        // needs the paste to have landed before insertText returns. Otherwise
+                        // the dictation finishes right after the paste, and the verification
+                        // reports a missed field later (#2181).
                         insertionResult = try await textInsertionService.insertText(
                             insertionText,
                             preserveClipboard: preserveClipboard,
                             autoEnter: shouldAutoEnterAfterInsertion,
                             outputFormat: resolvedOutputFormat,
                             awaitPasteVerification: learningPreInsertionObservation != nil,
-                            detectMissedTextField: true
+                            detectMissedTextField: true,
+                            deferMissedTextFieldDetection: true
                         )
+                        deferredPasteVerification = textInsertionService.lastDeferredPasteVerification
                         if let insertionResult {
                             let timing = textInsertionService.lastInsertionTiming
                                 ?? TextInsertionService.InsertionTiming(
@@ -3689,20 +3839,7 @@ final class DictationViewModel: ObservableObject {
                     }
 
                     if didInsertText {
-                        lastSuccessfulDictationInsertion = DictationInsertionCompletion(
-                            id: transcriptionID,
-                            providerId: result.engineUsed,
-                            modelId: transcription.modelId
-                        )
                         logger.info("Stop timing: text inserted elapsedMs=\(stopElapsedMs(), privacy: .public)")
-                        // Text left on the clipboard is not inserted until the user pastes it.
-                        if !copiedForManualPaste {
-                            EventBus.shared.emit(.textInserted(TextInsertedPayload(
-                                text: insertionText,
-                                appName: activeApp.name,
-                                bundleIdentifier: activeApp.bundleId
-                            )))
-                        }
                         // Action-plugin runs never insert text and are out of scope for
                         // undo/restore (issue #999). A snapshot is only recorded when the
                         // insertion is verifiable: formatted output may transform the
@@ -3710,30 +3847,54 @@ final class DictationViewModel: ObservableObject {
                         // yet, so neither can back a safe snapshot. The live-field
                         // finalize path produces no insertionResult and applies the text
                         // directly, which is verifiable.
-                        let insertionIsVerifiable: Bool
-                        if actionPluginId != nil || resolvedOutputFormat != nil {
-                            insertionIsVerifiable = false
-                        } else if let insertionResult {
-                            switch insertionResult {
-                            case .insertedViaAccessibility, .pasted(.verified):
-                                insertionIsVerifiable = true
-                            case .pasted(.unverified), .pasted(.notAwaited), .copiedToClipboard:
-                                insertionIsVerifiable = false
-                            }
-                        } else {
-                            insertionIsVerifiable = true
-                        }
-                        if insertionIsVerifiable {
-                            dictationUndoService.recordSnapshot(
-                                rawTranscript: result.text,
-                                insertedText: insertionText,
-                                transcriptionID: transcriptionID
+                        let recordsUndoSnapshot = actionPluginId == nil && resolvedOutputFormat == nil
+                        // Text that reached the field, the live field included, takes over from
+                        // earlier insertions. A run that inserted nothing leaves them alone.
+                        dictationInsertionGeneration += 1
+                        let insertion = CompletedDictationInsertion(
+                            generation: dictationInsertionGeneration,
+                            recordingGeneration: dictationRecordingGeneration,
+                            completion: DictationInsertionCompletion(
+                                id: transcriptionID,
+                                providerId: result.engineUsed,
+                                modelId: transcription.modelId
+                            ),
+                            rawTranscript: result.text,
+                            insertedText: insertionText,
+                            appName: activeApp.name,
+                            bundleIdentifier: activeApp.bundleId,
+                            emitsTextInserted: !copiedForManualPaste
+                        )
+                        if let deferredPasteVerification {
+                            finishDictationInsertion(
+                                insertion,
+                                after: deferredPasteVerification,
+                                recordsUndoSnapshot: recordsUndoSnapshot,
+                                undeliveredTranscript: makeUndeliveredTranscript(.noTextField, resolvedOutputFormat)
                             )
+                        } else {
+                            let insertionIsVerifiable: Bool
+                            if !recordsUndoSnapshot {
+                                insertionIsVerifiable = false
+                            } else if let insertionResult {
+                                switch insertionResult {
+                                case .insertedViaAccessibility, .pasted(.verified):
+                                    insertionIsVerifiable = true
+                                case .pasted(.unverified), .pasted(.notAwaited), .copiedToClipboard:
+                                    insertionIsVerifiable = false
+                                }
+                            } else {
+                                insertionIsVerifiable = true
+                            }
+                            recordDictationInsertion(insertion, recordsUndoSnapshot: insertionIsVerifiable)
                         }
                     }
                 }
 
-                finishLatencyTraceAfterInsertion(sessionID: sessionID)
+                finishLatencyTraceAfterInsertion(
+                    sessionID: sessionID,
+                    deferredPasteVerification: deferredPasteVerification
+                )
 
                 if let insertedTextForCorrectionTracking {
                     let contributionContext: CorrectionContributionContext? = improveTypeWhisperCaptureEnabled
@@ -3772,7 +3933,8 @@ final class DictationViewModel: ObservableObject {
                             de: "KI-Nachbearbeitung fehlgeschlagen. Rohtext in die Zwischenablage kopiert.",
                             ja: "AI後処理に失敗しました。未処理の文字起こしをクリップボードにコピーしました。",
                             zh: "AI 后处理失败。已将原始转录复制到剪贴板。",
-                            es: "Falló el posprocesamiento con IA. Se copió la transcripción sin procesar al portapapeles."
+                            es: "Falló el posprocesamiento con IA. Se copió la transcripción sin procesar al portapapeles.",
+                            ru: "Не удалось обработать текст с помощью ИИ. Исходная расшифровка скопирована в буфер обмена."
                         )
                         : localizedAppText(
                             "AI post-processing failed — raw transcription inserted",
@@ -3800,7 +3962,8 @@ final class DictationViewModel: ObservableObject {
                         de: "KI-Nachbearbeitung fehlgeschlagen.",
                         ja: "AI後処理に失敗しました。",
                         zh: "AI 后处理失败。",
-                        es: "Falló el posprocesamiento con IA."
+                        es: "Falló el posprocesamiento con IA.",
+                        ru: "Не удалось обработать текст с помощью ИИ."
                     ))
                 }
                 // Shown last so it is not replaced: the transcript still needs a text field.
@@ -3829,7 +3992,8 @@ final class DictationViewModel: ObservableObject {
                         historyClearGeneration: historyService.clearGeneration,
                         audioSamples: audioSamplesForHistory,
                         pipelineSteps: pipelineSteps.isEmpty ? nil : pipelineSteps,
-                        llmUsage: llmUsage.usage
+                        llmUsage: llmUsage.usage,
+                        timing: dictationTiming
                     ),
                     pendingURLResolution: activeApp.url == nil ? pendingURLResolution : nil
                 )
@@ -3926,6 +4090,13 @@ final class DictationViewModel: ObservableObject {
         normalizeNumbers: Bool?
     ) async throws -> FinalTranscriptionOutput {
         let audioDuration = Double(audioSamples.count) / AudioRecordingService.targetSampleRate
+        // A model reloading after auto-unload can take longer than the deadline on a cold
+        // page-in, so the recording waits for it instead of failing. With a recovery
+        // fallback, the hedge answers from the fallback engine meanwhile.
+        if recoveryFallbackConfigurationProvider(primaryEngineId, task) == nil {
+            try await primaryModelLoadWaiter(primaryEngineId, primaryCloudModelOverride)
+            try Task.checkCancellation()
+        }
         guard let deadline = transcriptionDeadlineProvider(audioDuration), deadline > 0 else {
             return try await transcribeFinalAudioWithoutDeadline(
                 audioSamples: audioSamples,
@@ -4441,6 +4612,9 @@ final class DictationViewModel: ObservableObject {
         activeDictationSessionID = nil
         pendingPushToTalkDiscardMessage = nil
         stopSilenceEndpointMonitor()
+        // A reset can come while a recording runs, such as a prompt palette error that
+        // arrives after a dictation started, so the display is not kept awake past it.
+        releaseRecordingDisplayActivity()
         clearRecordingStartCueState()
         clearCancelWarning()
         state = .idle
@@ -4758,6 +4932,73 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    private func recordDictationInsertion(_ insertion: CompletedDictationInsertion, recordsUndoSnapshot: Bool) {
+        lastSuccessfulDictationInsertion = insertion.completion
+        if insertion.emitsTextInserted {
+            EventBus.shared.emit(.textInserted(TextInsertedPayload(
+                text: insertion.insertedText,
+                appName: insertion.appName,
+                bundleIdentifier: insertion.bundleIdentifier
+            )))
+        }
+        if recordsUndoSnapshot {
+            dictationUndoService.recordSnapshot(
+                rawTranscript: insertion.rawTranscript,
+                insertedText: insertion.insertedText,
+                transcriptionID: insertion.completion.id
+            )
+        }
+    }
+
+    /// Finishes a dictation whose paste was still being verified when the dictation ended
+    /// (#2181): a missed field offers the transcript again, any other result counts as inserted.
+    private func finishDictationInsertion(
+        _ insertion: CompletedDictationInsertion,
+        after verificationTask: Task<TextInsertionService.PasteVerification, Never>,
+        recordsUndoSnapshot: Bool,
+        undeliveredTranscript: UndeliveredTranscript
+    ) {
+        deferredUndeliveredTranscript = undeliveredTranscript
+        deferredInsertionFinish = Task { @MainActor [weak self] in
+            let verification = await verificationTask.value
+            guard let self else { return }
+            var undeliveredTranscript = undeliveredTranscript
+            if let corrected = deferredUndeliveredTranscript,
+               corrected.completion.id == undeliveredTranscript.completion.id {
+                undeliveredTranscript = corrected
+                deferredUndeliveredTranscript = nil
+            }
+            // A later insertion owns the undo snapshot, the latest completion and the indicator.
+            let isLatestInsertion = insertion.generation == dictationInsertionGeneration
+            if TextInsertionService.InsertionResult.pasted(verification: verification).missedTextField {
+                // A dictation started in the meantime owns the indicator; the transcript stays
+                // in History and on the paste-last-transcription shortcut.
+                guard isLatestInsertion, insertion.recordingGeneration == dictationRecordingGeneration,
+                      pendingHotkeyDictationStart == nil,
+                      !isInsertingUndeliveredTranscript, !isProcessingStandaloneWorkflow,
+                      state == .idle || state == .inserting else {
+                    logger.info("The paste missed the text field after a new dictation started; not offering it again")
+                    return
+                }
+                insertingResetTask?.cancel()
+                insertingResetTask = nil
+                showUndeliveredTranscriptFeedback(undeliveredTranscript)
+                return
+            }
+            guard isLatestInsertion else {
+                if insertion.emitsTextInserted {
+                    EventBus.shared.emit(.textInserted(TextInsertedPayload(
+                        text: insertion.insertedText,
+                        appName: insertion.appName,
+                        bundleIdentifier: insertion.bundleIdentifier
+                    )))
+                }
+                return
+            }
+            recordDictationInsertion(insertion, recordsUndoSnapshot: recordsUndoSnapshot && verification == .verified)
+        }
+    }
+
     private func showUndeliveredTranscriptFeedback(_ transcript: UndeliveredTranscript) {
         var message = switch transcript.reason {
         case .noTextField:
@@ -4790,6 +5031,7 @@ final class DictationViewModel: ObservableObject {
         insertingResetTask?.cancel()
         insertingResetTask = nil
 
+        dictationInsertionGeneration += 1
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.isInsertingUndeliveredTranscript = false }
@@ -5089,7 +5331,7 @@ final class DictationViewModel: ObservableObject {
         for match: WorkflowMatchResult,
         activeApp: (name: String?, bundleId: String?, url: String?)?
     ) -> String {
-        let appDescriptor = activeApp?.name ?? activeApp?.bundleId ?? "the active app"
+        let appDescriptor = activeApp?.name ?? activeApp?.bundleId ?? String(localized: "the active app")
 
         let base: String
         switch match.kind {
@@ -5099,7 +5341,8 @@ final class DictationViewModel: ObservableObject {
                     "This workflow applies because \(appDescriptor) was detected together with \(domain).",
                     de: "Dieser Workflow greift, weil \(appDescriptor) zusammen mit \(domain) erkannt wurde.",
                     ja: "\(appDescriptor) と \(domain) が一緒に検出されたため、このワークフローが適用されます。",
-                    es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor) junto con \(domain)."
+                    es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor) junto con \(domain).",
+                    ru: "Сценарий применяется для приложения «\(appDescriptor)» и сайта «\(domain)»."
                 )
             } else {
                 base = localizedAppText(
@@ -5114,7 +5357,8 @@ final class DictationViewModel: ObservableObject {
                     "This workflow applies because \(domain) was detected.",
                     de: "Dieser Workflow greift, weil \(domain) erkannt wurde.",
                     ja: "\(domain) が検出されたため、このワークフローが適用されます。",
-                    es: "Este flujo de trabajo se aplica porque se detectó \(domain)."
+                    es: "Este flujo de trabajo se aplica porque se detectó \(domain).",
+                    ru: "Сценарий применяется для сайта «\(domain)»."
                 )
             } else {
                 base = localizedAppText(
@@ -5128,7 +5372,8 @@ final class DictationViewModel: ObservableObject {
                 "This workflow applies because \(appDescriptor) was detected.",
                 de: "Dieser Workflow greift, weil \(appDescriptor) erkannt wurde.",
                 ja: "\(appDescriptor) が検出されたため、このワークフローが適用されます。",
-                es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor)."
+                es: "Este flujo de trabajo se aplica porque se detectó \(appDescriptor).",
+                ru: "Сценарий применяется для приложения «\(appDescriptor)»."
             )
         case .globalFallback:
             base = localizedAppText(
@@ -5557,6 +5802,9 @@ final class DictationViewModel: ObservableObject {
            transcript.completion.id == id {
             actionFeedbackAction = .insertUndeliveredTranscript(transcript.with(text: correctedText))
         }
+        if let transcript = deferredUndeliveredTranscript, transcript.completion.id == id {
+            deferredUndeliveredTranscript = transcript.with(text: correctedText)
+        }
         // Read Back follows the corrected text, unless a newer dictation has finished since.
         if recentTranscriptionStore.sessionEntries.first?.id == id {
             lastTranscribedText = correctedText
@@ -5776,6 +6024,25 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    /// The prompt palette looks up the selected text before it shows anything, and an insertion
+    /// from the recent transcriptions palette keeps running after the palette hides. A dictation
+    /// can start meanwhile. Their late feedback, such as "Please select or copy some text first.",
+    /// must not replace a recording or processing dictation: the state would leave the
+    /// recording, and the capture and the display activity would keep running without it.
+    private var acceptsPaletteFeedback: Bool {
+        state != .recording && state != .processing
+    }
+
+    func showPaletteFeedback(message: String, icon: String, duration: TimeInterval, isError: Bool, category: String?) {
+        guard acceptsPaletteFeedback else { return }
+        showNotchFeedback(message: message, icon: icon, duration: duration, isError: isError, errorCategory: category ?? "general")
+    }
+
+    func showPaletteError(_ message: String) {
+        guard acceptsPaletteFeedback else { return }
+        showError(message, category: "prompt")
+    }
+
     private func showNotchFeedback(
         message: String,
         icon: String,
@@ -5969,7 +6236,7 @@ final class DictationViewModel: ObservableObject {
 
         if let transcriptionError = error as? TranscriptionEngineError {
             switch transcriptionError {
-            case .noEngineSelected, .modelNotLoaded, .modelLoadFailed(_):
+            case .noEngineSelected, .modelNotLoaded, .modelLoadFailed(_), .languageNotOffered(_, _, _):
                 return .dictation
             case .engineUnavailable(_, _), .appleSpeechModelNotLoaded:
                 return engineSettingsTab(providerId: providerId)
@@ -6006,6 +6273,9 @@ final class DictationViewModel: ObservableObject {
     private func startRecordingTimer() {
         recordingDuration = 0
         isRecordingInputSilent = false
+        if recordingDisplayActivity == nil {
+            recordingDisplayActivity = beginRecordingDisplayActivity()
+        }
         recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let start = self.recordingStartTime else { return }
@@ -6016,6 +6286,12 @@ final class DictationViewModel: ObservableObject {
                 self.updateRecordingInputSilence(recordingDuration: elapsed)
             }
         }
+    }
+
+    private func releaseRecordingDisplayActivity() {
+        guard let recordingDisplayActivity else { return }
+        endRecordingDisplayActivity(recordingDisplayActivity)
+        self.recordingDisplayActivity = nil
     }
 
     /// The indicator shows whole seconds and only checks whether half a second has
@@ -6031,6 +6307,7 @@ final class DictationViewModel: ObservableObject {
     private func stopRecordingTimer() {
         recordingTimer?.invalidate()
         recordingTimer = nil
+        releaseRecordingDisplayActivity()
         recordingDuration = 0
         isRecordingInputSilent = false
         stopSilenceEndpointMonitor()
@@ -6185,6 +6462,14 @@ enum DictationInsertionTextFormatter {
         let nextCharacter: Character?
         let previousNonWhitespaceCharacter: Character?
         let nextNonWhitespaceCharacter: Character?
+        /// A line break sits between the previous text and the cursor, so the
+        /// dictation starts a new line or paragraph rather than continuing a
+        /// sentence.
+        let lineBreakBeforeInsertion: Bool
+        /// A line break sits between the cursor and the following text, so
+        /// that text belongs to another line and says nothing about whether
+        /// the dictation ends mid-sentence.
+        let lineBreakAfterInsertion: Bool
     }
 
     private static func insertionBoundaries(
@@ -6195,7 +6480,9 @@ enum DictationInsertionTextFormatter {
                 previousCharacter: context.previousCharacter,
                 nextCharacter: context.nextCharacter,
                 previousNonWhitespaceCharacter: nonWhitespaceCharacter(context.previousCharacter),
-                nextNonWhitespaceCharacter: nonWhitespaceCharacter(context.nextCharacter)
+                nextNonWhitespaceCharacter: nonWhitespaceCharacter(context.nextCharacter),
+                lineBreakBeforeInsertion: context.previousCharacter?.isNewline ?? false,
+                lineBreakAfterInsertion: context.nextCharacter?.isNewline ?? false
             )
         }
 
@@ -6206,49 +6493,62 @@ enum DictationInsertionTextFormatter {
             ? context.value[selectedRange.upperBound]
             : nil
 
+        let previous = previousNonWhitespaceCharacter(
+            before: selectedRange.lowerBound,
+            in: context.value
+        )
+        let next = nextNonWhitespaceCharacter(
+            after: selectedRange.upperBound,
+            in: context.value
+        )
+
         return InsertionBoundaries(
             previousCharacter: previousCharacter,
             nextCharacter: nextCharacter,
-            previousNonWhitespaceCharacter: previousNonWhitespaceCharacter(
-                before: selectedRange.lowerBound,
-                in: context.value
-            ),
-            nextNonWhitespaceCharacter: nextNonWhitespaceCharacter(
-                after: selectedRange.upperBound,
-                in: context.value
-            )
+            previousNonWhitespaceCharacter: previous.character,
+            nextNonWhitespaceCharacter: next.character,
+            lineBreakBeforeInsertion: previous.crossedLineBreak,
+            lineBreakAfterInsertion: next.crossedLineBreak
         )
     }
 
+    /// Walks back over whitespace from `index` and also reports whether a line
+    /// break was skipped on the way.
     private static func previousNonWhitespaceCharacter(
         before index: String.Index,
         in value: String
-    ) -> Character? {
+    ) -> (character: Character?, crossedLineBreak: Bool) {
         var currentIndex = index
+        var crossedLineBreak = false
         while currentIndex > value.startIndex {
             let previousIndex = value.index(before: currentIndex)
             let character = value[previousIndex]
             if !isWhitespace(character) {
-                return character
+                return (character, crossedLineBreak)
             }
+            crossedLineBreak = crossedLineBreak || character.isNewline
             currentIndex = previousIndex
         }
-        return nil
+        return (nil, crossedLineBreak)
     }
 
+    /// Walks forward over whitespace from `index` and also reports whether a
+    /// line break was skipped on the way.
     private static func nextNonWhitespaceCharacter(
         after index: String.Index,
         in value: String
-    ) -> Character? {
+    ) -> (character: Character?, crossedLineBreak: Bool) {
         var currentIndex = index
+        var crossedLineBreak = false
         while currentIndex < value.endIndex {
             let character = value[currentIndex]
             if !isWhitespace(character) {
-                return character
+                return (character, crossedLineBreak)
             }
+            crossedLineBreak = crossedLineBreak || character.isNewline
             currentIndex = value.index(after: currentIndex)
         }
-        return nil
+        return (nil, crossedLineBreak)
     }
 
     private static func nonWhitespaceCharacter(_ character: Character?) -> Character? {
@@ -6256,15 +6556,20 @@ enum DictationInsertionTextFormatter {
         return character
     }
 
+    /// A word directly before the cursor on the same line. A word on an
+    /// earlier line does not count: after a line break the dictation starts a
+    /// new line or paragraph, as below a greeting line.
     private static func isHighConfidenceMidSentenceInsertion(
         _ boundaries: InsertionBoundaries
     ) -> Bool {
-        guard let previous = boundaries.previousNonWhitespaceCharacter else { return false }
+        guard !boundaries.lineBreakBeforeInsertion,
+              let previous = boundaries.previousNonWhitespaceCharacter else { return false }
         return isWordLike(previous)
     }
 
     private static func shouldStripFinalPeriod(_ boundaries: InsertionBoundaries) -> Bool {
         guard isHighConfidenceMidSentenceInsertion(boundaries),
+              !boundaries.lineBreakAfterInsertion,
               let next = boundaries.nextNonWhitespaceCharacter else {
             return false
         }

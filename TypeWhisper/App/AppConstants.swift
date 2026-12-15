@@ -380,7 +380,10 @@ enum AppConstants {
     enum Polar {
         static let organizationId = "96de503c-3c8b-4d08-9ded-c7f6e20fdde4"
         /// Pinned license API contract. Unversioned requests follow Polar's Current version.
-        static let apiVersion = "2026-04"
+        /// Polar removes a version two quarterly releases after it becomes Current and then
+        /// answers it with a bare 404, so `2026-10` stops working in early April 2027.
+        /// See https://polar.sh/docs/api-reference/versioning
+        static let apiVersion = "2026-10"
         static let apiVersionHeader = "Polar-Version"
         static let checkoutURL = "https://polar.sh/typewhisper"
         static let customerPortalURL = "https://polar.sh/typewhisper/portal"

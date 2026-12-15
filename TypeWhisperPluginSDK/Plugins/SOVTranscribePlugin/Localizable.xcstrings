@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Preparing model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el modelo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка модели"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备模型"
+          }
+        }
+      }
+    },
+    "%@ - RAM: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · RAM: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Память: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 内存：%@"
+          }
+        }
+      }
+    },
+    "~15.6 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 15,6 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 15,6 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 15.6 GB"
+          }
+        }
+      }
+    },
+    "%lld GB+": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld GB o más"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От %lld ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld GB 以上"
+          }
+        }
+      }
+    },
     "Download and load %@": {
       "localizations": {
         "de": {
@@ -19,6 +107,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込んで有効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить %@"
           }
         },
         "zh-Hans": {
@@ -49,6 +143,12 @@
             "value": "エラー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +175,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを非表示にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -105,6 +211,12 @@
             "value": "Hugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +243,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込む"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить"
           }
         },
         "zh-Hans": {
@@ -161,6 +279,12 @@
             "value": "%@を読み込む"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +311,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込み済み"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружено"
           }
         },
         "zh-Hans": {
@@ -217,6 +347,12 @@
             "value": "%@を読み込み中"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +379,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -273,6 +415,12 @@
             "value": "Hugging Faceトークンを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +447,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを表示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -329,6 +483,12 @@
             "value": "%@を無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -355,6 +515,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「モデルを自動でアンロード」が「すぐに」に設定されています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
           }
         },
         "zh-Hans": {
@@ -385,6 +551,12 @@
             "value": "読み込み & 有効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -411,6 +583,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "HuggingFaceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -441,6 +619,12 @@
             "value": "無効なHuggingFaceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -467,6 +651,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "必要時に読み込み"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по мере необходимости"
           }
         },
         "zh-Hans": {
@@ -497,6 +687,12 @@
             "value": "モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -523,6 +719,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "オプション。ダウンロードレート制限を引き上げます。huggingface.co/settings/tokensで無料で取得可能です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на huggingface.co/settings/tokens"
           }
         },
         "zh-Hans": {
@@ -553,6 +755,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -579,6 +787,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -609,6 +823,12 @@
             "value": "無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -635,6 +855,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効なHuggingFaceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -665,6 +891,12 @@
             "value": "トークンの検証中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -691,6 +923,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Silicon上のMLXで動作するSalesforceのローカル音声認識です。英語、ドイツ語、フランス語、スペイン語、イタリア語、ポルトガル語、オランダ語を句読点付きで書き起こします。32 GB以上のメモリを搭載したMacが必要です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальное распознавание речи от Salesforce с MLX на Mac с чипом Apple. Распознаёт английский, немецкий, французский, испанский, итальянский, португальский и нидерландский с пунктуацией. Требуется Mac с 32 ГБ памяти или больше."
           }
         },
         "zh-Hans": {
@@ -721,6 +959,12 @@
             "value": "書き起こし中は約16 GBのメモリを使用します。辞書の用語に対応し、翻訳には対応していません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При распознавании использует около 16 ГБ памяти. Поддерживает слова из словаря. Перевод недоступен."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -747,6 +991,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "このMacのメモリは%1$lld GBです。SOV-Transcribeには%2$lld GB以上が必要です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac %lld ГБ памяти. Для SOV-Transcribe требуется не менее %lld ГБ."
           }
         },
         "zh-Hans": {

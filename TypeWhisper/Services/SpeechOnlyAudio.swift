@@ -19,7 +19,12 @@ protocol SpeechRegionDetecting: Sendable {
 struct SpeechActivityWindow: Equatable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
+    /// The highest confidence among `SoundAnalysisSpeechRegionDetector.speechLabels`.
     let speechConfidence: Double
+    /// The confidence of the label for talking alone.
+    var talkingConfidence: Double = 0
+    /// The highest confidence among `SoundAnalysisSpeechRegionDetector.bodySoundLabels`.
+    var bodySoundConfidence: Double = 0
 }
 
 /// Turns classifier windows into speech regions.
@@ -78,6 +83,14 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
     static let speechLabels: Set<String> = [
         "speech", "whispering", "shout", "yell", "children_shouting",
         "singing", "choir_singing", "rapping",
+    ]
+    /// The classifier's label for talking.
+    static let talkingLabel = "speech"
+    /// Sounds a person makes without talking, such as a cough. The
+    /// classifier also gives them some confidence of speech.
+    static let bodySoundLabels: Set<String> = [
+        "cough", "sneeze", "sigh", "breathing", "gasp", "snoring", "nose_blowing",
+        "burp", "hiccup", "chewing", "gargling", "slurp",
     ]
     static let windowDuration: TimeInterval = 1
     static let overlapFactor = 0.5
@@ -155,7 +168,9 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
                 SpeechActivityWindow(
                     start: window.start,
                     end: min(window.end, duration),
-                    speechConfidence: window.speechConfidence
+                    speechConfidence: window.speechConfidence,
+                    talkingConfidence: window.talkingConfidence,
+                    bodySoundConfidence: window.bodySoundConfidence
                 )
             }
             .sorted { $0.start < $1.start }
@@ -164,7 +179,9 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
             windows[windows.count - 1] = SpeechActivityWindow(
                 start: last.start,
                 end: duration,
-                speechConfidence: last.speechConfidence
+                speechConfidence: last.speechConfidence,
+                talkingConfidence: last.talkingConfidence,
+                bodySoundConfidence: last.bodySoundConfidence
             )
         }
         return windows
@@ -259,14 +276,15 @@ private final class SpeechWindowCollector: NSObject, SNResultsObserving, Sendabl
 
     func request(_ request: SNRequest, didProduce result: SNResult) {
         guard let result = result as? SNClassificationResult else { return }
-        let confidence = result.classifications
-            .filter { speechLabels.contains($0.identifier) }
-            .map(\.confidence)
-            .max() ?? 0
+        func confidence(_ labels: Set<String>) -> Double {
+            result.classifications.filter { labels.contains($0.identifier) }.map(\.confidence).max() ?? 0
+        }
         let window = SpeechActivityWindow(
             start: offset + result.timeRange.start.seconds,
             end: offset + result.timeRange.end.seconds,
-            speechConfidence: confidence
+            speechConfidence: confidence(speechLabels),
+            talkingConfidence: confidence([SoundAnalysisSpeechRegionDetector.talkingLabel]),
+            bodySoundConfidence: confidence(SoundAnalysisSpeechRegionDetector.bodySoundLabels)
         )
         state.withLock { $0.windows.append(window) }
     }
@@ -411,5 +429,143 @@ struct SpeechOnlyAudio: Sendable {
             return (originalStart, originalEnd)
         }
         return (originalStart, max(originalStart, originalEnd))
+    }
+}
+
+/// A long recording cut into parts for a local engine. Such an engine runs one
+/// transcription at a time, so a whole meeting would keep a dictation waiting for
+/// minutes; between two parts the dictation goes first (#2144). Each cut lies in the
+/// quietest moment near the end of its part, and the parts' results become one again.
+enum RecorderTranscriptionParts {
+    /// The longest part before its end moves back to a quiet moment.
+    static let partDuration: TimeInterval = 120
+    /// The cut lies within this time before a part's longest end.
+    static let cutSearchDuration: TimeInterval = 30
+    /// The stretch whose quiet decides a cut, longer than the gaps inside a word.
+    static let quietStretchDuration: TimeInterval = 0.4
+    /// The step between the stretches compared.
+    static let quietStretchStep: TimeInterval = 0.05
+
+    /// The parts as consecutive sample ranges that cover all of `samples`. A rest of
+    /// up to one search length stays in the last part rather than making a short one.
+    static func ranges(in samples: [Float], sampleRate: Double) -> [Range<Int>] {
+        let partLength = Int(partDuration * sampleRate)
+        let searchLength = Int(cutSearchDuration * sampleRate)
+        let step = max(1, Int(quietStretchStep * sampleRate))
+        let stepsPerStretch = max(1, Int((quietStretchDuration / quietStretchStep).rounded()))
+        guard partLength > searchLength, searchLength >= step * stepsPerStretch else {
+            return [0..<samples.count]
+        }
+
+        var ranges: [Range<Int>] = []
+        var start = 0
+        samples.withUnsafeBufferPointer { samples in
+            while samples.count - start > partLength + searchLength {
+                let searchStart = start + partLength - searchLength
+                let cut = quietestStretchCenter(
+                    in: samples,
+                    from: searchStart,
+                    stepCount: searchLength / step,
+                    step: step,
+                    stepsPerStretch: stepsPerStretch
+                )
+                ranges.append(start..<cut)
+                start = cut
+            }
+        }
+        ranges.append(start..<samples.count)
+        return ranges
+    }
+
+    /// The middle of the quietest stretch; of equally quiet ones, the latest, so a
+    /// part stays close to its longest length.
+    private static func quietestStretchCenter(
+        in samples: UnsafeBufferPointer<Float>,
+        from searchStart: Int,
+        stepCount: Int,
+        step: Int,
+        stepsPerStretch: Int
+    ) -> Int {
+        var stepEnergies = [Double](repeating: 0, count: stepCount)
+        for index in 0..<stepCount {
+            let stepStart = searchStart + index * step
+            var energy = 0.0
+            for sample in samples[stepStart..<(stepStart + step)] {
+                energy += Double(sample * sample)
+            }
+            stepEnergies[index] = energy
+        }
+
+        var stretchEnergy = stepEnergies[0..<stepsPerStretch].reduce(0, +)
+        var quietestEnergy = stretchEnergy
+        var quietestIndex = 0
+        for index in stride(from: 1, through: stepCount - stepsPerStretch, by: 1) {
+            stretchEnergy += stepEnergies[index + stepsPerStretch - 1] - stepEnergies[index - 1]
+            if stretchEnergy <= quietestEnergy {
+                quietestEnergy = stretchEnergy
+                quietestIndex = index
+            }
+        }
+        return searchStart + quietestIndex * step + stepsPerStretch * step / 2
+    }
+
+    /// The parts' results as one result, with times on the timeline of the audio that
+    /// was cut. `parts` holds each part's start in that audio, in order.
+    static func joined(_ parts: [(start: TimeInterval, result: TranscriptionResult)]) -> TranscriptionResult? {
+        guard let first = parts.first, let last = parts.last else { return nil }
+        var text = ""
+        for part in parts {
+            let partText = part.result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !partText.isEmpty else { continue }
+            if let end = text.last, let next = partText.first {
+                text += writesWithoutSpaces(end) && writesWithoutSpaces(next) ? "" : " "
+            }
+            text += partText
+        }
+
+        // A language detected per part: the one heard longest describes the recording.
+        var languageDurations: [String: TimeInterval] = [:]
+        var languageOrder: [String] = []
+        for part in parts {
+            guard let language = part.result.detectedLanguage else { continue }
+            if languageDurations[language] == nil { languageOrder.append(language) }
+            languageDurations[language, default: 0] += part.result.duration
+        }
+        let detectedLanguage = languageOrder.max { languageDurations[$0, default: 0] < languageDurations[$1, default: 0] }
+
+        return TranscriptionResult(
+            text: text,
+            detectedLanguage: detectedLanguage,
+            duration: last.start + last.result.duration,
+            processingTime: parts.reduce(0) { $0 + $1.result.processingTime },
+            engineUsed: first.result.engineUsed,
+            segments: parts.flatMap { part in
+                part.result.segments.map { segment in
+                    TranscriptionSegment(
+                        text: segment.text,
+                        start: segment.start + part.start,
+                        end: segment.end + part.start,
+                        speakerLabel: segment.speakerLabel,
+                        speakerConfidence: segment.speakerConfidence
+                    )
+                }
+            },
+            words: parts.flatMap { part in
+                part.result.words.map { word in
+                    TranscriptionWord(text: word.text, start: word.start + part.start, end: word.end + part.start)
+                }
+            }
+        )
+    }
+
+    /// Chinese and Japanese text runs on without spaces, also from one part into the next.
+    private static let unspacedScript = try? NSRegularExpression(
+        pattern: #"[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]"#
+    )
+
+    private static func writesWithoutSpaces(_ character: Character) -> Bool {
+        let text = String(character)
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return unspacedScript?.firstMatch(in: text, options: [.anchored], range: range) != nil
     }
 }

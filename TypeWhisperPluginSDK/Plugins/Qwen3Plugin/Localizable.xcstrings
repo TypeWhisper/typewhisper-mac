@@ -1,6 +1,314 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Preparing model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el modelo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка модели"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备模型"
+          }
+        }
+      }
+    },
+    "%@ - RAM: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · RAM: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Память: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 内存：%@"
+          }
+        }
+      }
+    },
+    "~4.1 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 4,1 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 4,1 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 4.1 GB"
+          }
+        }
+      }
+    },
+    "~1.0 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 1,0 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 1,0 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 1.0 GB"
+          }
+        }
+      }
+    },
+    "~1.8 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 1,8 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 1,8 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 1.8 GB"
+          }
+        }
+      }
+    },
+    "~0.8 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 0,8 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 0,8 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 0.8 GB"
+          }
+        }
+      }
+    },
+    "8 GB+": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 GB+"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 ГБ+"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 GB+"
+          }
+        }
+      }
+    },
+    "~2.0 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 2,0 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 2,0 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 2.0 GB"
+          }
+        }
+      }
+    },
+    "~0.7 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 0,7 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 0,7 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 0.7 GB"
+          }
+        }
+      }
+    },
+    "~2.5 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 2,5 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 2,5 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 2.5 GB"
+          }
+        }
+      }
+    },
+    "16 GB+": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16 GB+"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16 ГБ+"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16 GB+"
+          }
+        }
+      }
+    },
+    "32 GB+": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32 GB+"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32 ГБ+"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "32 GB+"
+          }
+        }
+      }
+    },
+    "~0.9 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 0,9 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 0,9 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 0.9 GB"
+          }
+        }
+      }
+    },
+    "~1.6 GB": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 1,6 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ 1,6 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "约 1.6 GB"
+          }
+        }
+      }
+    },
     "Download and load %@": {
       "localizations": {
         "de": {
@@ -19,6 +327,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込んで有効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить %@"
           }
         },
         "zh-Hans": {
@@ -49,6 +363,12 @@
             "value": "エラー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -75,6 +395,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを非表示にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -105,6 +431,12 @@
             "value": "Hugging Faceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -131,6 +463,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込む"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить %@"
           }
         },
         "zh-Hans": {
@@ -161,6 +499,12 @@
             "value": "読み込み済み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружено"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -187,6 +531,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を読み込み中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
           }
         },
         "zh-Hans": {
@@ -217,6 +567,12 @@
             "value": "Hugging Faceトークンを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -243,6 +599,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -273,6 +635,12 @@
             "value": "Hugging Faceトークンを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -299,6 +667,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を無効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
           }
         },
         "zh-Hans": {
@@ -329,6 +703,12 @@
             "value": "32-GB-品質"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокое качество · 32 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -357,6 +737,12 @@
             "value": "8-GB-ヒント"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для 8 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +769,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "非公開またはアクセス制限のあるモデルにのみトークンが必要です。このインポートにのみ使用され、保存されません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен нужен только для закрытых моделей и моделей с ограниченным доступом. Он используется для текущего импорта и не сохраняется."
           }
         },
         "zh-Hans": {
@@ -414,6 +806,12 @@
             "value": "このプラグインに対応したモデルを追加します。インポートが完了する前に、モデルの検証と読み込みが行われます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте модель, совместимую с этим плагином. Перед завершением импорта модель проверяется и загружается."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -440,6 +838,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「モデルを自動でアンロード」が「すぐに」に設定されています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
           }
         },
         "zh-Hans": {
@@ -470,6 +874,12 @@
             "value": "最適な設定"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимальный вариант"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -496,6 +906,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "16 GB以上のMacのほとんどに最適な設定。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимальный вариант для большинства Mac с 16 ГБ памяти или больше."
           }
         },
         "zh-Hans": {
@@ -526,6 +942,12 @@
             "value": "Canaryでは入力言語の指定が必要です。Sopheaを使う場合は、音声入力設定でギリシャ語または英語を選択してください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для Canary нужно указать язык оригинала. Выберите греческий или английский для Sophea в настройках диктовки."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -552,6 +974,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "キャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
           }
         },
         "zh-Hans": {
@@ -582,6 +1010,12 @@
             "value": "キャンセル中…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -608,6 +1042,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルの互換性を確認中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка совместимости модели…"
           }
         },
         "zh-Hans": {
@@ -638,6 +1078,12 @@
             "value": "フォルダを選択…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать папку…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -664,6 +1110,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "config.json、トークナイザー、重みを含むフォルダを選択してください。TypeWhisperはコピーを保存し、元のファイルは変更しません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку с config.json, файлами токенизатора и весами. TypeWhisper сохраняет копию файлов, поэтому оригиналы не изменяются."
           }
         },
         "zh-Hans": {
@@ -694,6 +1146,12 @@
             "value": "完了"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -720,6 +1178,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込み & 有効化"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
           }
         },
         "zh-Hans": {
@@ -750,6 +1214,12 @@
             "value": "高速 / 8 GB"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Быстрая · 8 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -776,6 +1246,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "8-GB-Mac向けの高速選択、または簡単な音声入力に最適。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Быстрый вариант для повседневной диктовки на Mac с 8 ГБ памяти."
           }
         },
         "zh-Hans": {
@@ -806,6 +1282,12 @@
             "value": "0.6B品質が重要である場合に、より高い精度を持つ小さなモデル。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Малая модель с повышенной точностью для задач, где важно качество модели 0.6B."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -832,6 +1314,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "32 GB以上のMac向けの品質選択。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вариант с повышенной точностью для Mac с 32 ГБ памяти или больше."
           }
         },
         "zh-Hans": {
@@ -862,6 +1350,12 @@
             "value": "Hugging FaceモデルのURL"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL модели на Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -888,6 +1382,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークン（任意）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face (необязательно)"
           }
         },
         "zh-Hans": {
@@ -918,6 +1418,12 @@
             "value": "HuggingFaceトークン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -944,6 +1450,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "インポート"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать"
           }
         },
         "zh-Hans": {
@@ -974,6 +1486,12 @@
             "value": "モデルをインポート…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать модель…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1000,6 +1518,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声認識モデルをインポート"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт модели распознавания"
           }
         },
         "zh-Hans": {
@@ -1030,6 +1554,12 @@
             "value": "インポート・読み込み完了：%@"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировано и загружено: %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1056,6 +1586,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "インポートしたモデル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортированная модель"
           }
         },
         "zh-Hans": {
@@ -1086,6 +1622,12 @@
             "value": "%@でインポート・読み込み中…"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт и загрузка в %@…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1112,6 +1654,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無効なHuggingFace Token"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -1142,6 +1690,12 @@
             "value": "最大の非量子化モデル；最大の再生精度を求める検証に最適。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая большая модель без квантования для проверки с максимальной точностью."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1168,6 +1722,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込む"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить"
           }
         },
         "zh-Hans": {
@@ -1198,6 +1758,12 @@
             "value": "必要時に読み込み"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по мере необходимости"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1224,6 +1790,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ローカルフォルダ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальная папка"
           }
         },
         "zh-Hans": {
@@ -1254,6 +1826,12 @@
             "value": "Apple Silicon用MLXによるローカルQwen3-ASR音声認識。30言語＋中国語方言対応、APIキー不要。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальное распознавание речи с Qwen3-ASR и MLX на Mac с чипом Apple. Поддерживает 30 языков и варианты китайского. Ключ API не требуется."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1280,6 +1858,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "6-bit標準モデルがメモリ不足になる場合に中間選択。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Компромиссный вариант, если для стандартной 6-битной модели не хватает памяти."
           }
         },
         "zh-Hans": {
@@ -1310,6 +1894,12 @@
             "value": "モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1336,6 +1926,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Ordner ausgewählt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка не выбрана"
           }
         },
         "zh-Hans": {
@@ -1366,6 +1962,12 @@
             "value": "オプション。ダウンロード速度制限を解除します。huggingface.co/settings/tokensで無料で取得可能です。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на huggingface.co/settings/tokens"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1392,6 +1994,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "品質 / 32 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокое качество · 32 ГБ"
           }
         },
         "zh-Hans": {
@@ -1422,6 +2030,12 @@
             "value": "クイック選択"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Быстрый выбор"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1448,6 +2062,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "推奨"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рекомендуется"
           }
         },
         "zh-Hans": {
@@ -1478,6 +2098,12 @@
             "value": "削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1504,6 +2130,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -1534,6 +2166,12 @@
             "value": "4-bitと同等のメモリ使用量で少し正確性が向上。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чуть точнее 4-битной модели при сопоставимом расходе памяти."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1562,6 +2200,12 @@
             "value": "最小の1.7Bオプション；6-bitが重すぎる場合に使用。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая компактная модель 1.7B. Подходит, когда для 6-битной версии не хватает памяти."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1588,6 +2232,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最小のダウンロード；保存容量が品質より重要である場合に使用。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наименьший размер скачивания. Подходит, когда экономия памяти важнее точности."
           }
         },
         "zh-Hans": {
@@ -1619,6 +2269,12 @@
             "value": "ソース"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1646,6 +2302,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "このプラグインはこのモデルアーキテクチャに対応していません。対応するプラグインの設定を開いてインポートしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Плагин не поддерживает архитектуру этой модели. Для импорта откройте настройки совместимого плагина."
           }
         },
         "zh-Hans": {
@@ -1676,6 +2338,12 @@
             "value": "無効化"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1702,6 +2370,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "非量子化された小さなモデル；比較や検証に有用。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Малая модель без квантования для сравнения или проверки."
           }
         },
         "zh-Hans": {
@@ -1732,6 +2406,12 @@
             "value": "有効なHuggingFace Token"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действительный токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1758,6 +2438,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tokenの検証中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена…"
           }
         },
         "zh-Hans": {
@@ -1788,6 +2474,12 @@
             "value": "音声入力設定でエンジンを選択し、連携でモデルを管理できます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите движок в разделе «Диктовка». Модель можно настроить в настройках его плагина."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1814,6 +2506,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reson8がQwen3 0.6Bを調整したモデル。1.7Bに近い精度で、0.6Bより高速です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия Qwen3 0.6B, дообученная Reson8. По точности близка к 1.7B и работает быстрее стандартной 0.6B."
           }
         },
         "zh-Hans": {

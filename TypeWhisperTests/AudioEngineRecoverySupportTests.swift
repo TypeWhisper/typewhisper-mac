@@ -4,6 +4,7 @@ import AudioUnit
 import Combine
 import os
 import XCTest
+import os
 @testable import TypeWhisper
 
 private final class TestClock: @unchecked Sendable {
@@ -95,6 +96,40 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(45))
         XCTAssertEqual(recorder.count, 2)
         XCTAssertEqual(recorder.last ?? -1, AudioLevelMeter.normalizedLevel(rms: 0.20), accuracy: 0.0001)
+
+        cancellable.cancel()
+    }
+
+    @MainActor
+    func testInputOnlyDeliveryPassPublishesTheLevelOfItsLastSliceOnce() async throws {
+        let service = AudioRecordingService()
+        let recorder = AudioLevelUpdateRecorder()
+        let firstPass = expectation(description: "level of the first pass")
+        let secondPass = expectation(description: "level of the second pass")
+
+        let cancellable = service.$audioLevel
+            .dropFirst()
+            .sink { level in
+                recorder.append(level)
+                if recorder.count == 1 { firstPass.fulfill() }
+                if recorder.count == 2 { secondPass.fulfill() }
+            }
+
+        service.testingProcessInputOnlyDeliveryPass([
+            Array(repeating: 0.10 as Float, count: 160),
+            Array(repeating: 0.20 as Float, count: 160),
+            Array(repeating: 0.25 as Float, count: 160)
+        ])
+        await fulfillment(of: [firstPass], timeout: 1.0)
+        XCTAssertEqual(recorder.last ?? -1, AudioLevelMeter.normalizedLevel(rms: 0.25), accuracy: 0.0001)
+
+        // A pass right after the first one publishes its own level as well.
+        service.testingProcessInputOnlyDeliveryPass([Array(repeating: 0.05 as Float, count: 160)])
+        await fulfillment(of: [secondPass], timeout: 1.0)
+        XCTAssertEqual(recorder.last ?? -1, AudioLevelMeter.normalizedLevel(rms: 0.05), accuracy: 0.0001)
+
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(recorder.count, 2)
 
         cancellable.cancel()
     }
@@ -827,6 +862,68 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         XCTAssertEqual(monoChannel[2], 0.70, accuracy: Float(0.0001))
     }
 
+    func testAudioInputBufferNormalizerCopiesStrongestChannelOfASliceExactly() throws {
+        let frameCount = 512
+        // More than two channels need an explicit layout.
+        let layout = try XCTUnwrap(AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 3))
+        for interleaved in [false, true] {
+            let format = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: 48_000,
+                interleaved: interleaved,
+                channelLayout: layout
+            )
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)))
+            buffer.frameLength = AVAudioFrameCount(frameCount)
+            let channels = try XCTUnwrap(buffer.floatChannelData)
+            var expected: [Float] = []
+            for frame in 0..<frameCount {
+                let values: [Float] = [
+                    0.01 * sin(Float(frame) * 0.3),
+                    0.5 * sin(Float(frame) * 0.07) + 1e-7 * Float(frame % 3),
+                    0.02 * cos(Float(frame) * 0.11),
+                ]
+                expected.append(values[1])
+                for (channel, value) in values.enumerated() {
+                    if interleaved {
+                        channels[0][frame * 3 + channel] = value
+                    } else {
+                        channels[channel][frame] = value
+                    }
+                }
+            }
+
+            let monoBuffer = try XCTUnwrap(AudioInputBufferNormalizer.monoFloatBuffer(from: buffer))
+
+            XCTAssertEqual(monoBuffer.format.channelCount, 1)
+            XCTAssertFalse(monoBuffer.format.isInterleaved)
+            XCTAssertEqual(Int(monoBuffer.frameLength), frameCount)
+            let mono = Array(UnsafeBufferPointer(start: try XCTUnwrap(monoBuffer.floatChannelData?[0]), count: frameCount))
+            XCTAssertEqual(mono.map(\.bitPattern), expected.map(\.bitPattern), "interleaved: \(interleaved)")
+        }
+    }
+
+    func testAudioInputBufferNormalizerKeepsTheFirstOfEquallyStrongChannels() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 2,
+            interleaved: false
+        ))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4))
+        buffer.frameLength = 4
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        for (frame, value) in [Float(0.25), -0.5, 0.75, -1].enumerated() {
+            channels[0][frame] = value
+            channels[1][frame] = -value
+        }
+
+        let monoBuffer = try XCTUnwrap(AudioInputBufferNormalizer.monoFloatBuffer(from: buffer))
+
+        let mono = Array(UnsafeBufferPointer(start: try XCTUnwrap(monoBuffer.floatChannelData?[0]), count: 4))
+        XCTAssertEqual(mono, [0.25, -0.5, 0.75, -1])
+    }
+
     func testInputFormatStabilizerRejectsStaleDefaultFormatAfterBluetoothDeviceSwitch() {
         let staleDefaultFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -1143,6 +1240,55 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         XCTAssertEqual(samples.count, 20_000)
         XCTAssertEqual(service.lastStopReleaseTail, .settled(duration: service.lastStopReleaseTail.duration))
         XCTAssertLessThan(service.lastStopReleaseTail.duration, 0.05)
+    }
+
+    func testReleaseTailEndsOnRoomNoiseThatAGainLiftsAboveTheSpeechFloor() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        service.startRecordingOverride = {}
+        try service.startRecording()
+        service.startRecordingOverride = nil
+        service.engineTeardownOverride = { _ in }
+        service.testingSetAudioEngine(RunningAudioEngine())
+        // +12 dB lifts room noise of 0.0015 to about 0.006, above the speech floor of 0.004.
+        service.microphoneGain = .manual(gainDB: 12)
+        let roomNoise = Array(repeating: 0.0015 as Float, count: 533)
+        service.testingProcessConvertedSamples(roomNoise)
+        service.testingProcessConvertedSamples(Array(repeating: 0.02 as Float, count: 16_000))
+        for _ in 0..<8 { service.testingProcessConvertedSamples(roomNoise) }
+
+        let samples = await service.stopRecording(policy: .finalizeShortSpeech(releaseTail: .hotkeyStop))
+
+        XCTAssertEqual(samples.count, 533 + 16_000 + 8 * 533)
+        XCTAssertGreaterThan(samples.last ?? 0, DictationSpeechActivity.speechRMSFloor, "The recording keeps the gain")
+        XCTAssertEqual(service.lastStopReleaseTail, .settled(duration: service.lastStopReleaseTail.duration))
+        XCTAssertLessThan(service.lastStopReleaseTail.duration, 0.05)
+    }
+
+    func testReleaseTailJudgesTheRecordingAgainWhenTheGainGoesOffDuringIt() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        service.startRecordingOverride = {}
+        try service.startRecording()
+        service.startRecordingOverride = nil
+        service.engineTeardownOverride = { _ in }
+        service.testingSetAudioEngine(RunningAudioEngine())
+        service.microphoneGain = .manual(gainDB: 12)
+        service.testingProcessConvertedSamples(Array(repeating: 0.0015 as Float, count: 4_000))
+        // Speech still runs when the key is released, after the gain went off.
+        service.microphoneGain = .off
+        service.testingProcessConvertedSamples(Array(repeating: 0.05 as Float, count: 16_000))
+
+        let tail = AudioRecordingService.ReleaseTail(
+            maxDuration: 0.2,
+            quietDuration: 0.15,
+            minimumRecordingDuration: 0.3
+        )
+        _ = await service.stopRecording(policy: .finalizeShortSpeech(releaseTail: tail))
+
+        guard case .reachedMaxDuration = service.lastStopReleaseTail else {
+            return XCTFail("The quiet before the gain change ended the tail: \(service.lastStopReleaseTail)")
+        }
     }
 
     func testReleaseTailEndsWhenTheStopIsCancelled() async throws {
@@ -1895,6 +2041,468 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(selection.deviceName, "Studio Display Microphone")
         XCTAssertTrue(selection.hasExplicitDeviceSelection)
         XCTAssertFalse(selection.usesBluetoothTransport)
+    }
+
+    func testCoreAudioRestartClearsNotCompatibleMarkAndPicksUpNewDeviceIDs() {
+        let staleDeviceID = AudioDeviceID(403)
+        let currentDeviceID = AudioDeviceID(139)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.markRecordingInputSelectionCompatibility(
+            .incompatible(.engineStartFailed),
+            selection: service.resolvedRecordingInputSelection()
+        )
+        XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+
+        var restartNotifications = 0
+        let subscription = service.audioServiceRestarts.sink { restartNotifications += 1 }
+        defer { subscription.cancel() }
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+
+        service.handleAudioServiceRestart()
+
+        XCTAssertEqual(restartNotifications, 1)
+        XCTAssertEqual(service.inputDevices, listedDevices)
+        XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
+    }
+
+    func testDeviceListedUnderNewIDLosesItsNotCompatibleMark() {
+        let oldDeviceID = AudioDeviceID(404)
+        let newDeviceID = AudioDeviceID(140)
+        var listedDevices = [AudioInputDevice(deviceID: oldDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    oldDeviceID: kAudioDeviceTransportTypeUSB,
+                    newDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.markRecordingInputSelectionCompatibility(
+            .incompatible(.engineStartFailed),
+            selection: service.resolvedRecordingInputSelection()
+        )
+        XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+
+        // Replugged: the device list shows the microphone under a new ID, without a restart.
+        listedDevices[0] = AudioInputDevice(deviceID: newDeviceID, name: "Wave XLR", uid: "wave-xlr")
+        service.handleDeviceChange()
+
+        XCTAssertEqual(service.inputDevices.first?.deviceID, newDeviceID)
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+    }
+
+    func testStartFailureUnderReplacedDeviceIDDoesNotMarkTheDevice() {
+        let staleDeviceID = AudioDeviceID(406)
+        let currentDeviceID = AudioDeviceID(142)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        // The dictation start resolves the old ID, then CoreAudio restarts before it fails.
+        let staleSelection = service.resolvedRecordingInputSelection()
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestart()
+
+        service.markRecordingInputSelectionCompatibility(.incompatible(.engineStartFailed), selection: staleSelection)
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+
+        service.markRecordingInputSelectionCompatibility(
+            .incompatible(.engineStartFailed),
+            selection: service.resolvedRecordingInputSelection()
+        )
+        XCTAssertEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+    }
+
+    func testStartFailureWhileTheInputIsMissingDoesNotMarkIt() {
+        let oldDeviceID = AudioDeviceID(410)
+        let newDeviceID = AudioDeviceID(146)
+        var listedDevices = [AudioInputDevice(deviceID: oldDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    oldDeviceID: kAudioDeviceTransportTypeUSB,
+                    newDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        let selection = service.resolvedRecordingInputSelection()
+
+        // The input disappears, the start fails, and the input comes back under a new ID.
+        listedDevices = []
+        service.handleDeviceChange()
+        service.markRecordingInputSelectionCompatibility(.incompatible(.engineStartFailed), selection: selection)
+        listedDevices = [AudioInputDevice(deviceID: newDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleDeviceChange()
+
+        XCTAssertEqual(service.inputDevices.first?.deviceID, newDeviceID)
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
+    }
+
+    @MainActor
+    func testMicrophoneTestStartsAgainOnceDevicesReturnAfterCoreAudioRestart() async {
+        let staleDeviceID = AudioDeviceID(405)
+        let currentDeviceID = AudioDeviceID(141)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewStarts = 0
+        service.startPreviewOverride = { _ in
+            guard !listedDevices.isEmpty else { throw NSError(domain: "test.coreaudio", code: -10851) }
+            previewStarts += 1
+        }
+        service.startPreview()
+        XCTAssertTrue(service.isPreviewActive)
+
+        // Right after the restart CoreAudio lists no devices yet.
+        listedDevices = []
+        service.handleAudioServiceRestart()
+        XCTAssertFalse(service.isPreviewActive)
+
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        for _ in 0..<200 where !service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(previewStarts, 2)
+        XCTAssertEqual(service.resolvedRecordingInputSelection().deviceID, currentDeviceID)
+    }
+
+    @MainActor
+    func testMicrophoneTestKeepsTryingWhileCoreAudioStillListsNoInputsAfterTheDelay() async {
+        let staleDeviceID = AudioDeviceID(411)
+        let currentDeviceID = AudioDeviceID(147)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var failedStarts = 0
+        var previewStarts = 0
+        service.startPreviewOverride = { _ in
+            guard !listedDevices.isEmpty else {
+                failedStarts += 1
+                // The start right after the restart and the first delayed one fail. The input
+                // is listed again only for the delayed refresh after that.
+                if failedStarts == 2 {
+                    listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+                }
+                throw NSError(domain: "test.coreaudio", code: -10851)
+            }
+            previewStarts += 1
+        }
+        service.startPreview()
+
+        listedDevices = []
+        service.handleAudioServiceRestart()
+        for _ in 0..<200 where !service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(failedStarts, 2)
+        XCTAssertEqual(previewStarts, 2)
+    }
+
+    @MainActor
+    func testLatePreviewRecoveryFailureLeavesTheRestartedPreviewRunning() async {
+        let staleDeviceID = AudioDeviceID(413)
+        let currentDeviceID = AudioDeviceID(149)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputCaptureFactory: inputCaptureFactory,
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = nil
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.startPreview()
+        XCTAssertTrue(service.isPreviewActive)
+
+        // The old preview fails and is torn down, then the restart starts a new one before
+        // the failure reaches the main queue.
+        service.testingFailActivePreviewDueToRecovery(.routingConflict)
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestart()
+        XCTAssertEqual(inputCaptureFactory.startCalls.map(\.deviceID), [staleDeviceID, currentDeviceID])
+        try? await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertNil(service.previewError)
+    }
+
+    func testMicrophoneTestMovesToThePreferredInputWhenItReturnsAfterTheFirstDelayedRefresh() {
+        let staleDeviceID = AudioDeviceID(412)
+        let currentDeviceID = AudioDeviceID(148)
+        let fallbackDeviceID = AudioDeviceID(59)
+        let fallback = AudioInputDevice(deviceID: fallbackDeviceID, name: "Desk USB", uid: "desk-usb")
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr"), fallback]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB,
+                    fallbackDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: fallbackDeviceID)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        // The test runs the delayed refreshes itself.
+        service.audioServiceRestartSettleDelay = nil
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewInputs: [AudioDeviceID?] = []
+        service.startPreviewOverride = { [weak service] _ in
+            previewInputs.append(service?.resolvedRecordingInputSelection().deviceID)
+        }
+        service.startPreview()
+
+        listedDevices = [fallback]
+        service.handleAudioServiceRestart()
+        // The first delayed refresh still finds only the fallback input, which the test keeps using.
+        service.handleAudioServiceRestartSettled()
+        listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestartSettled()
+
+        // nil is the system default input, the fallback while the preferred one is missing.
+        XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
+        XCTAssertTrue(service.isPreviewActive)
+    }
+
+    @MainActor
+    func testMicrophoneTestMovesBackToThePreferredInputOnceItReturnsAfterCoreAudioRestart() async {
+        let staleDeviceID = AudioDeviceID(407)
+        let currentDeviceID = AudioDeviceID(143)
+        let fallbackDeviceID = AudioDeviceID(57)
+        let fallback = AudioInputDevice(deviceID: fallbackDeviceID, name: "Desk USB", uid: "desk-usb")
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr"), fallback]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB,
+                    fallbackDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: fallbackDeviceID)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewInputs: [AudioDeviceID?] = []
+        service.startPreviewOverride = { [weak service] _ in
+            previewInputs.append(service?.resolvedRecordingInputSelection().deviceID)
+        }
+        service.startPreview()
+
+        // After the restart CoreAudio lists the fallback input before the preferred one.
+        listedDevices = [fallback]
+        service.handleAudioServiceRestart()
+        listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        for _ in 0..<200 where previewInputs.count < 3 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        // nil is the system default input, the fallback while the preferred one is missing.
+        XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
+        XCTAssertTrue(service.isPreviewActive)
+    }
+
+    @MainActor
+    func testMicrophoneTestStoppedByDisconnectCheckAfterCoreAudioRestartStartsAgain() async {
+        let staleDeviceID = AudioDeviceID(409)
+        let currentDeviceID = AudioDeviceID(145)
+        let fallbackDeviceID = AudioDeviceID(58)
+        let fallback = AudioInputDevice(deviceID: fallbackDeviceID, name: "Desk USB", uid: "desk-usb")
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr"), fallback]
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB,
+                    fallbackDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: fallbackDeviceID)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        // The test runs the delayed refresh itself, after the 1.5 s disconnect check.
+        service.audioServiceRestartSettleDelay = nil
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        var previewInputs: [AudioDeviceID?] = []
+        service.startPreviewOverride = { [weak service] _ in
+            previewInputs.append(service?.resolvedRecordingInputSelection().deviceID)
+        }
+        service.startPreview()
+
+        // The test restarts on the fallback, then the disconnect check stops it.
+        listedDevices = [fallback]
+        service.handleAudioServiceRestart()
+        XCTAssertTrue(service.isPreviewActive)
+        for _ in 0..<300 where service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(service.isPreviewActive)
+
+        // The preferred input returns before the delayed refresh.
+        listedDevices = [fallback, AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        service.handleAudioServiceRestartSettled()
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(previewInputs, [staleDeviceID, nil, currentDeviceID])
+    }
+
+    @MainActor
+    func testMicrophoneTestFailureWhileCoreAudioSettlesDoesNotBlockTheRetry() async {
+        let staleDeviceID = AudioDeviceID(408)
+        let currentDeviceID = AudioDeviceID(144)
+        var listedDevices = [AudioInputDevice(deviceID: staleDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        let service = AudioDeviceService(
+            initialInputDevices: listedDevices,
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputCaptureFactory: inputCaptureFactory,
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+        service.inputDeviceListOverride = { listedDevices }
+        service.audioDeviceIDResolverOverride = { uid in listedDevices.first { $0.uid == uid }?.deviceID }
+        service.hasMicrophonePermissionOverride = true
+        service.selectionValidationOverride = { _ in }
+        service.audioServiceRestartSettleDelay = .milliseconds(20)
+        service.replaceInputDevicePriorityList([AudioInputDevicePriorityItem(uid: "wave-xlr", name: "Wave XLR")])
+        service.startPreview()
+        XCTAssertTrue(service.isPreviewActive)
+
+        // The device is listed under its new ID, but the first start fails while CoreAudio settles.
+        listedDevices = [AudioInputDevice(deviceID: currentDeviceID, name: "Wave XLR", uid: "wave-xlr")]
+        inputCaptureFactory.deviceErrors = [currentDeviceID: NSError(domain: "test.coreaudio", code: -10851)]
+        service.handleAudioServiceRestart()
+        XCTAssertFalse(service.isPreviewActive)
+        inputCaptureFactory.deviceErrors = [:]
+
+        for _ in 0..<200 where !service.isPreviewActive {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertTrue(service.isPreviewActive)
+        XCTAssertEqual(inputCaptureFactory.startCalls.map(\.deviceID), [staleDeviceID, currentDeviceID, currentDeviceID])
+        XCTAssertNotEqual(service.inputDevices.first?.compatibility, .incompatible(.engineStartFailed))
     }
 
     func testResolvedRecordingInputSelectionAllowsAnyNonBuiltInTransportAsClamshellFallback() {
@@ -4510,6 +5118,77 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         XCTAssertEqual(inputCaptureFactory.createdSessions.last?.stopCalls, 1)
     }
 
+    func testRecordingRetriesSelectedInputUnderItsNewIDAfterCoreAudioRestart() async throws {
+        // coreaudiod restarted after the selection was configured: the Wave XLR is 137 now,
+        // and its old ID 401 can no longer be set on the HAL unit (#2094).
+        let staleDeviceID = AudioDeviceID(401)
+        let currentDeviceID = AudioDeviceID(137)
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        inputCaptureFactory.deviceErrors = [
+            staleDeviceID: CoreAudioHALInputOperationError(operation: "test set current device", status: -10851)
+        ]
+        let service = AudioRecordingService(inputCaptureFactory: inputCaptureFactory)
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.selectedInputDeviceIDResolver = { $0 == "wave-xlr" ? currentDeviceID : nil }
+        service.configureInputSelection(
+            deviceID: staleDeviceID,
+            deviceUID: "wave-xlr",
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+
+        try service.startRecording()
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(service.selectedDeviceID, currentDeviceID)
+        XCTAssertEqual(inputCaptureFactory.startCalls, [
+            .init(deviceID: staleDeviceID, label: "recording", bufferSize: 256),
+            .init(deviceID: currentDeviceID, label: "recording-refreshed-device", bufferSize: 256)
+        ])
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
+    func testUSBPreparationAdoptsSelectedInputsNewIDAfterCoreAudioRestart() async throws {
+        let staleDeviceID = AudioDeviceID(402)
+        let currentDeviceID = AudioDeviceID(138)
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        inputCaptureFactory.deviceErrors = [
+            staleDeviceID: CoreAudioHALInputOperationError(operation: "test set current device", status: -10851)
+        ]
+        let service = AudioRecordingService(
+            inputCaptureFactory: inputCaptureFactory,
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    staleDeviceID: kAudioDeviceTransportTypeUSB,
+                    currentDeviceID: kAudioDeviceTransportTypeUSB
+                ]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.selectedInputDeviceIDResolver = { $0 == "wave-xlr" ? currentDeviceID : nil }
+        service.configureInputSelection(
+            deviceID: staleDeviceID,
+            deviceUID: "wave-xlr",
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+
+        service.prepareRecordingInputIfEligible()
+        let didPrepareCurrentDevice = await waitUntil(timeout: 1.0) {
+            service.testingHasPreparedUSBInput(deviceID: currentDeviceID)
+        }
+
+        XCTAssertTrue(didPrepareCurrentDevice)
+        XCTAssertEqual(inputCaptureFactory.prepareCalls.map(\.deviceID), [staleDeviceID, currentDeviceID])
+
+        try service.startRecording()
+        XCTAssertTrue(service.isRecording)
+        XCTAssertTrue(inputCaptureFactory.startCalls.isEmpty, "the prepared session under the new ID is used")
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
     func testStartRecordingUsesInputOnlyCaptureForExplicitVirtualInput() async throws {
         let virtualDeviceID = AudioDeviceID(731)
         let inputCaptureFactory = FakeAudioInputCaptureFactory()
@@ -4682,6 +5361,51 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [disposed], timeout: 1.0)
     }
 
+    func testSessionDeliversAtTheFirstSliceIntervalUntilTheFirstSliceArrives() throws {
+        let operations = FakeCoreAudioHALInputOperations()
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let delivered = DeliveredInputSlices()
+        let firstSliceDelivered = expectation(description: "first slice delivered by the timer")
+        let deliveryQueue = DispatchQueue(label: "test-hal-first-slice-delivery")
+        let session = try CoreAudioHALInputCaptureSession(
+            deviceID: AudioDeviceID(930),
+            format: format,
+            bufferSize: 128,
+            label: "test-hal-first-slice",
+            operations: operations,
+            deliveryQueue: deliveryQueue,
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .milliseconds(10)
+        ) { buffer in
+            delivered.record(buffer)
+            if delivered.slices.count == 1 { firstSliceDelivered.fulfill() }
+        }
+
+        // Passes that find no slice keep the short interval.
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+        wait(for: [firstSliceDelivered], timeout: 1.0)
+        // The expectation is fulfilled inside the pass. Let the pass end, so it cannot also
+        // pick up the next slice.
+        deliveryQueue.sync {}
+
+        // After the first slice the next pass is a delivery interval away.
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(delivered.slices.count, 1)
+
+        let disposed = expectation(description: "session finalizes")
+        operations.disposeHook = { disposed.fulfill() }
+        session.stop()
+        XCTAssertEqual(delivered.slices.count, 2)
+        wait(for: [disposed], timeout: 2.0)
+    }
+
     func testSessionConfiguresInputOnlyHALUnitAndPullsInputFromRenderCallback() throws {
         let operations = FakeCoreAudioHALInputOperations()
         let format = try XCTUnwrap(AVAudioFormat(
@@ -4737,6 +5461,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         let disposed = expectation(description: "HAL session finalizes after quiescence")
         operations.disposeHook = { disposed.fulfill() }
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(operations.stopCalls, 1)
         XCTAssertEqual(operations.uninitializeCalls, 0)
@@ -4773,6 +5498,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         operations.disposeHook = { disposed.fulfill() }
 
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(try XCTUnwrap(lateCallbackStatus), noErr)
         XCTAssertEqual(operations.invokeStoredCallback(), noErr)
@@ -4784,6 +5510,56 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [disposed], timeout: 1.0)
         XCTAssertEqual(operations.uninitializeCalls, 1)
         XCTAssertEqual(operations.disposeCalls, 1)
+    }
+
+    func testStopDeliversCapturedSlicesWithoutWaitingForTheHALStop() throws {
+        let operations = FakeCoreAudioHALInputOperations()
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let delivered = DeliveredInputSlices()
+        let captured = [Float](repeating: 0.25, count: 64)
+        operations.renderDataHook = { buffers, _ in
+            fillRenderedChannels(buffers, with: [captured])
+        }
+        let session = try CoreAudioHALInputCaptureSession(
+            deviceID: AudioDeviceID(917),
+            format: format,
+            bufferSize: 128,
+            label: "test-hal-background-stop",
+            operations: operations,
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
+        ) { buffer in
+            delivered.record(buffer)
+        }
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+
+        // The HAL stop blocks until the test releases it; stop() must not wait for it.
+        let releaseHALStop = DispatchSemaphore(value: 0)
+        let halStopFinished = OSAllocatedUnfairLock(initialState: false)
+        let unitStopped = expectation(description: "HAL unit stopped")
+        operations.stopHook = {
+            _ = releaseHALStop.wait(timeout: .now() + 2.0)
+            halStopFinished.withLock { $0 = true }
+            unitStopped.fulfill()
+        }
+        let disposed = expectation(description: "background-stopped session finalizes")
+        operations.disposeHook = { disposed.fulfill() }
+
+        session.stop()
+
+        XCTAssertFalse(halStopFinished.withLock { $0 })
+        XCTAssertEqual(delivered.slices, [[captured]])
+        XCTAssertEqual(operations.invokeStoredCallback(frameCount: 64), noErr)
+        XCTAssertEqual(operations.renderCalls.count, 1)
+        releaseHALStop.signal()
+        wait(for: [unitStopped, disposed], timeout: 2.0)
+        XCTAssertEqual(operations.stopCalls, 1)
+        XCTAssertEqual(delivered.slices.count, 1)
     }
 
     func testCallbackContextSealWaitsForDrainAndRejectsFutureEntries() {
@@ -4889,6 +5665,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
 
         session.stop()
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(operations.stopCalls, 1)
         XCTAssertEqual(operations.uninitializeCalls, 0)
@@ -4932,6 +5709,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [renderStarted], timeout: 1.0)
 
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
         XCTAssertEqual(operations.stopCalls, 1)
 
         Thread.sleep(
@@ -4974,7 +5752,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 128,
             label: "test-hal-in-flight",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -4990,6 +5769,7 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
         wait(for: [renderStarted], timeout: 1.0)
 
         session.stop()
+        CoreAudioHALInputCaptureSession.testingWaitForQueuedUnitStops()
 
         XCTAssertEqual(operations.stopCalls, 1)
         XCTAssertEqual(delivered.slices, [[tail]])
@@ -5167,7 +5947,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 128,
             label: "test-hal-tail",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5210,7 +5991,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 32,
             label: "test-hal-backlog",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5261,7 +6043,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-stereo",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             XCTAssertEqual(buffer.format, format)
             delivered.record(buffer)
@@ -5303,7 +6086,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-oversized",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5339,7 +6123,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-large-slice",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5372,7 +6157,8 @@ final class CoreAudioHALInputCaptureSessionTests: XCTestCase {
             bufferSize: 256,
             label: "test-hal-render-failure",
             operations: operations,
-            deliveryInterval: .seconds(3_600)
+            deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600)
         ) { buffer in
             delivered.record(buffer)
         }
@@ -5619,6 +6405,41 @@ final class AudioInputSliceConverterTests: XCTestCase {
         // Only the converter's filter delay of a few frames is missing.
         XCTAssertEqual(Double(convertedFrameCount), Double(sliceCount * sliceFrames) / 3, accuracy: 32)
     }
+
+    /// A slice's mono buffer stays referenced until the next slice instead of being freed
+    /// right after its conversion, and is released then. A mono slice is its own mono buffer.
+    func testSliceConverterKeepsTheLastSliceUntilTheNextOne() throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let converter = try XCTUnwrap(AudioInputSliceConverter(inputFormat: format, targetSampleRate: 16_000))
+        func makeSlice(_ sliceIndex: Int) throws -> AVAudioPCMBuffer {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512))
+            try fill(buffer, with: makeSyntheticInputSlice(
+                channelCount: 1,
+                frameCount: 512,
+                sliceIndex: sliceIndex,
+                startFrame: sliceIndex * 512
+            ))
+            return buffer
+        }
+
+        weak var first: AVAudioPCMBuffer?
+        try autoreleasepool {
+            let slice = try makeSlice(0)
+            first = slice
+            XCTAssertNotNil(converter.convert(slice))
+        }
+        XCTAssertNotNil(first)
+
+        try autoreleasepool {
+            _ = converter.convert(try makeSlice(1))
+        }
+        XCTAssertNil(first)
+    }
 }
 
 final class AudioRecordingServiceInputOnlyCaptureTests: XCTestCase {
@@ -5735,6 +6556,790 @@ final class AudioRecorderServiceInputOnlyCaptureTests: XCTestCase {
         let micFile = try AVAudioFile(forReading: micURL)
         XCTAssertEqual(micFile.length, AVAudioFramePosition(frameCounts.reduce(0) { $0 + Int($1) }))
     }
+
+    func testInputOnlyMicrophonePublishesTheLevelOfEachDeliveryPassOnce() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = HALBackedAudioInputCaptureFactory(format: format)
+        let recordingsDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioRecorderServiceInputOnlyCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: recordingsDirectory)
+        }
+        let service = AudioRecorderService(
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            inputCaptureFactory: factory
+        )
+        service.recordingsDirectoryOverride = recordingsDirectory
+        service.hasMicrophonePermissionOverride = true
+
+        _ = try await service.startRecording(
+            micEnabled: true,
+            systemAudioEnabled: false,
+            format: .wav,
+            microphoneSelection: ResolvedRecordingInputSelection(
+                deviceUID: "usb-mic",
+                deviceID: AudioDeviceID(950),
+                deviceName: "USB Mic",
+                usesBluetoothTransport: false
+            )
+        )
+        let levels = AudioLevelUpdateRecorder()
+        let firstPass = expectation(description: "level of the first pass")
+        let secondPass = expectation(description: "level of the second pass")
+        let cancellable = service.$micLevel
+            .filter { $0 > 0 }
+            .sink { level in
+                levels.append(level)
+                if levels.count == 1 { firstPass.fulfill() }
+                if levels.count == 2 { secondPass.fulfill() }
+            }
+        let amplitude = OSAllocatedUnfairLock<Float>(initialState: 0)
+        factory.operations.renderDataHook = { buffers, frameCount in
+            let value = amplitude.withLock { $0 }
+            fillRenderedChannels(buffers, with: [[Float](repeating: value, count: Int(frameCount))])
+        }
+
+        for value: Float in [0.02, 0.04, 0.06] {
+            amplitude.withLock { $0 = value }
+            XCTAssertEqual(factory.operations.invokeStoredCallback(frameCount: 480), noErr)
+        }
+        factory.deliverPendingBuffers()
+        await fulfillment(of: [firstPass], timeout: 1.0)
+        XCTAssertEqual(levels.last ?? -1, 0.3, accuracy: 0.0001)
+
+        amplitude.withLock { $0 = 0.08 }
+        XCTAssertEqual(factory.operations.invokeStoredCallback(frameCount: 480), noErr)
+        factory.deliverPendingBuffers()
+        await fulfillment(of: [secondPass], timeout: 1.0)
+        XCTAssertEqual(levels.last ?? -1, 0.4, accuracy: 0.0001)
+
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(levels.count, 2)
+        cancellable.cancel()
+
+        let stopped = await service.stopCapture()
+        if let micURL = stopped.micTempURL {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+    }
+
+    /// A pass's publication that main runs only while the next pass is under way carries the
+    /// last value of its own pass, and the running pass publishes once, after it ends.
+    func testLevelPublishedLateOnMainCarriesTheValueOfItsOwnPass() {
+        let throttle = LevelPublishThrottle()
+        let deliveryQueue = DispatchQueue(label: "LevelPublishThrottleTests.delivery")
+        let published = OSAllocatedUnfairLock<[Float]>(initialState: [])
+        let deliver: @Sendable (Float) -> Void = { level in
+            published.withLock { $0.append(level) }
+        }
+
+        // This test runs on the main thread, so pass A's publication waits on main.
+        deliveryQueue.sync {
+            throttle.publishAfterPass(0.1, on: deliveryQueue, deliver: deliver)
+            throttle.publishAfterPass(0.2, on: deliveryQueue, deliver: deliver)
+        }
+        deliveryQueue.sync {}
+
+        // Main runs pass A's publication between the two slices of pass B.
+        let midPass = DispatchSemaphore(value: 0)
+        let finishPass = DispatchSemaphore(value: 0)
+        deliveryQueue.async {
+            throttle.publishAfterPass(0.3, on: deliveryQueue, deliver: deliver)
+            midPass.signal()
+            finishPass.wait()
+            throttle.publishAfterPass(0.4, on: deliveryQueue, deliver: deliver)
+        }
+        midPass.wait()
+        drainMainQueue()
+        XCTAssertEqual(published.withLock { $0 }, [0.2])
+
+        finishPass.signal()
+        deliveryQueue.sync {}
+        drainMainQueue()
+        XCTAssertEqual(published.withLock { $0 }, [0.2, 0.4])
+    }
+
+    private func drainMainQueue() {
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 1.0)
+    }
+
+    /// #1863: a microphone that stops delivering is restarted, and the time it delivered nothing
+    /// stays in the mic track as silence, so the track keeps in step with the recording. The
+    /// restart finds the input under its new ID, as after a `coreaudiod` restart (#2094). Audio
+    /// the stalled capture hands over only when it stops was captured earlier, so the silence
+    /// runs from its end, not from when it arrived.
+    func testStalledMicrophoneIsRestartedAndItsGapIsSilent() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = HALBackedAudioInputCaptureFactory(format: format)
+        let recordingsDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioRecorderServiceInputOnlyCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: recordingsDirectory)
+        }
+        let service = AudioRecorderService(
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            inputCaptureFactory: factory
+        )
+        service.recordingsDirectoryOverride = recordingsDirectory
+        service.hasMicrophonePermissionOverride = true
+        service.runsMicrophoneWatchdogTimer = false
+        let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
+        service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
+
+        _ = try await service.startRecording(
+            micEnabled: true,
+            systemAudioEnabled: false,
+            format: .wav,
+            microphoneSelection: ResolvedRecordingInputSelection(
+                deviceUID: "usb-mic",
+                deviceID: AudioDeviceID(950),
+                deviceName: "USB Mic",
+                usesBluetoothTransport: false
+            )
+        )
+        factory.operations.renderDataHook = { buffers, frameCount in
+            fillRenderedChannels(buffers, with: [[Float](repeating: 0.25, count: Int(frameCount))])
+        }
+        for _ in 0..<4 {
+            XCTAssertEqual(factory.operations.invokeStoredCallback(frameCount: 480), noErr)
+        }
+
+        // Periodic delivery is disabled, so the capture looks as if it never delivered.
+        uptime.withLock { $0 += 7_000_000_000 }
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(951) : nil }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 2)
+        XCTAssertEqual(factory.deviceIDs, [950, 951])
+
+        // The restarted capture's audio arrives two seconds after the restart, 9 s into the
+        // recording. The first capture's 1,920 frames reached the file only at the restart, but
+        // were captured at the start.
+        uptime.withLock { $0 += 2_000_000_000 }
+        for _ in 0..<4 {
+            XCTAssertEqual(factory.operations.invokeStoredCallback(frameCount: 480), noErr)
+        }
+        let stopped = await service.stopCapture()
+        let micURL = try XCTUnwrap(stopped.micTempURL)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+
+        let gapFrames = 9 * 48_000 - 1_920 - 480
+        let micFile = try AVAudioFile(forReading: micURL)
+        XCTAssertEqual(micFile.length, AVAudioFramePosition(1_920 + gapFrames + 1_920))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(
+            pcmFormat: micFile.processingFormat,
+            frameCapacity: AVAudioFrameCount(micFile.length)
+        ))
+        try micFile.read(into: buffer)
+        guard buffer.frameLength == AVAudioFrameCount(1_920 + gapFrames + 1_920) else {
+            XCTFail("The mic file has \(buffer.frameLength) frames")
+            return
+        }
+        let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+        XCTAssertEqual(samples[1_919], 0.25, accuracy: 0.001)
+        XCTAssertEqual(samples[1_920], 0)
+        XCTAssertEqual(samples[1_920 + gapFrames - 1], 0)
+        XCTAssertEqual(samples[1_920 + gapFrames], 0.25, accuracy: 0.001)
+
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.cause, .noAudio)
+        XCTAssertEqual(incident?.stoppedAt, 0)
+        XCTAssertEqual(incident?.resumedAt ?? 0, Double(1_920 + gapFrames) / 48_000, accuracy: 0.001)
+    }
+
+    /// #1863: a capture that froze into a looping buffer is restarted, and the repeated audio is
+    /// silent in the mic track and in the audio the transcript is made from. The loops are
+    /// 0.37 s, 2.73 s (a power of two at 48 kHz, which every third sample would stretch to
+    /// 8.2 s) and 9 s (the reporter's loop was at most about 10 s).
+    func testFrozenMicrophoneLoopIsRestartedAndItsRepeatsAreSilent() async throws {
+        for loopFrames in [17_760, 131_072, 432_001] {
+            try await assertFrozenLoopIsRestartedAndSilenced(loopFrames: loopFrames)
+        }
+    }
+
+    /// A restarted capture that never delivers audio is replaced on the retry schedule, not
+    /// every time its first buffer is late. When the recording stops before the microphone
+    /// records again, the mic track stays silent up to the stop and the warning says so.
+    func testMicrophoneThatNeverRecordsAgainIsRetriedOnScheduleAndSilentToTheStop() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = HALBackedAudioInputCaptureFactory(format: format)
+        let recordingsDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioRecorderServiceInputOnlyCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: recordingsDirectory)
+        }
+        let service = AudioRecorderService(
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            inputCaptureFactory: factory
+        )
+        service.recordingsDirectoryOverride = recordingsDirectory
+        service.hasMicrophonePermissionOverride = true
+        service.runsMicrophoneWatchdogTimer = false
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(950) : nil }
+        let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
+        service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
+        func check(after seconds: UInt64) {
+            uptime.withLock { $0 += seconds * 1_000_000_000 }
+            service.testingCheckMicrophoneHealth()
+        }
+
+        _ = try await service.startRecording(
+            micEnabled: true,
+            systemAudioEnabled: false,
+            format: .wav,
+            microphoneSelection: ResolvedRecordingInputSelection(
+                deviceUID: "usb-mic",
+                deviceID: AudioDeviceID(950),
+                deviceName: "USB Mic",
+                usesBluetoothTransport: false
+            )
+        )
+        check(after: 7)
+        XCTAssertEqual(factory.sessionCount, 2)
+
+        // The replacement stays silent past its first-buffer timeout; the next one waits 2 s.
+        check(after: 7)
+        XCTAssertEqual(factory.sessionCount, 2)
+        check(after: 1)
+        XCTAssertEqual(factory.sessionCount, 2)
+        check(after: 1)
+        XCTAssertEqual(factory.sessionCount, 3)
+
+        let stopped = await service.stopCapture()
+        let micURL = try XCTUnwrap(stopped.micTempURL)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+        // From the start of the recording 16 s earlier.
+        let micFile = try AVAudioFile(forReading: micURL)
+        XCTAssertEqual(micFile.length, AVAudioFramePosition(16 * 48_000))
+
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.cause, .noAudio)
+        XCTAssertEqual(incident?.failedRestarts, 1)
+        XCTAssertNil(incident?.resumedAt)
+        XCTAssertEqual(incident?.recordingEnded, true)
+    }
+
+    /// A microphone that stops delivering shortly before the recording stops, before the
+    /// watchdog noticed, stays silent up to the stop too. One that stopped only a moment
+    /// before the stop keeps the length of its audio.
+    func testMicrophoneThatStallsJustBeforeTheStopIsSilentToTheStop() async throws {
+        for (secondsWithoutAudio, expectedFrames) in [(2.0, 4_800), (3.5, 172_800)] {
+            let format = try XCTUnwrap(AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: 48_000,
+                channels: 1,
+                interleaved: false
+            ))
+            let factory = DirectAudioInputCaptureFactory(format: format)
+            let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
+            uptime.withLock { $0 += 100_000_000 }
+            factory.deliver([Float](repeating: 0.25, count: 4_800))
+            uptime.withLock { $0 += UInt64(secondsWithoutAudio * 1_000_000_000) }
+
+            let stopped = await service.stopCapture()
+            let micURL = try XCTUnwrap(stopped.micTempURL)
+            addTeardownBlock {
+                try? FileManager.default.removeItem(at: micURL)
+            }
+            let micFile = try AVAudioFile(forReading: micURL)
+            XCTAssertEqual(micFile.length, AVAudioFramePosition(expectedFrames), "\(secondsWithoutAudio) s without audio")
+        }
+    }
+
+    /// When the silence for a restart's gap or the restarted capture's first audio can't be
+    /// written, that audio waits for the rest of the gap instead of landing early in the mic track.
+    func testRestartedAudioWaitsUntilItsGapIsFilled() async throws {
+        for failsSilence in [true, false] {
+            try await assertRestartedAudioWaitsForItsGap(afterFailedWriteOfSilence: failsSilence)
+        }
+    }
+
+    private func assertRestartedAudioWaitsForItsGap(afterFailedWriteOfSilence failsSilence: Bool) async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = DirectAudioInputCaptureFactory(format: format)
+        let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
+        let writes = service.microphoneFileWriter
+        // Fails once: the second second of silence, or the first audio.
+        let failure = OSAllocatedUnfairLock(initialState: (silenceChunks: 0, failed: false))
+        service.microphoneFileWriter = { buffer, file in
+            let isSilence = buffer.floatChannelData?[0][0] == 0
+            let fails = failure.withLock { state -> Bool in
+                if isSilence { state.silenceChunks += 1 }
+                guard !state.failed, isSilence == failsSilence, !isSilence || state.silenceChunks == 2 else {
+                    return false
+                }
+                state.failed = true
+                return true
+            }
+            if fails { throw CocoaError(.fileWriteOutOfSpace) }
+            try writes(buffer, file)
+        }
+        func deliver() {
+            // Each 100 ms buffer arrives when its audio ends.
+            uptime.withLock { $0 += 100_000_000 }
+            factory.deliver([Float](repeating: 0.25, count: 4_800))
+        }
+
+        // The microphone never delivers; the watchdog restarts it 7 s in.
+        uptime.withLock { $0 += 7_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 2)
+
+        // The restarted capture delivers from 8.9 s on. Its first buffer can't be placed, so the
+        // next one fills the gap up to 9 s.
+        uptime.withLock { $0 += 1_900_000_000 }
+        deliver()
+        deliver()
+        let stopped = await service.stopCapture(includeTranscriptionSamples: true)
+        let micURL = try XCTUnwrap(stopped.micTempURL)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+        XCTAssertTrue(failure.withLock { $0.failed })
+
+        let gapFrames = 432_000
+        let micFile = try AVAudioFile(forReading: micURL)
+        XCTAssertEqual(micFile.length, AVAudioFramePosition(gapFrames + 4_800))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(
+            pcmFormat: micFile.processingFormat,
+            frameCapacity: AVAudioFrameCount(micFile.length)
+        ))
+        try micFile.read(into: buffer)
+        guard buffer.frameLength == AVAudioFrameCount(gapFrames + 4_800) else {
+            XCTFail("The mic file has \(buffer.frameLength) frames")
+            return
+        }
+        let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+        XCTAssertEqual(samples[48_000], 0)
+        XCTAssertEqual(samples[gapFrames - 1], 0)
+        XCTAssertEqual(samples[gapFrames], 0.25, accuracy: 0.001)
+
+        // The transcription audio is silent for the same 9 s.
+        let transcription = stopped.transcriptionSamples
+        guard transcription.count > 144_000 else {
+            XCTFail("The transcription audio has \(transcription.count) samples")
+            return
+        }
+        XCTAssertTrue(transcription[..<144_000].allSatisfy { $0 == 0 })
+        XCTAssertNotEqual(transcription[144_000...].max() ?? 0, 0)
+
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.resumedAt ?? 0, 9, accuracy: 0.001)
+    }
+
+    /// A restarted capture at another rate than the mic file whose first buffer the converter
+    /// holds back entirely records again only with audio that reaches the file.
+    func testRestartedAudioAtAnotherRateWaitsForConvertedAudio() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = DirectAudioInputCaptureFactory(format: format)
+        let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
+        factory.format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 44_100,
+            channels: 1,
+            interleaved: false
+        ))
+        uptime.withLock { $0 += 7_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 2)
+
+        // 8 frames give no output at 48 kHz yet. The audio after them starts 9 s in.
+        uptime.withLock { $0 += 2_000_000_000 }
+        factory.deliver([Float](repeating: 0.25, count: 8))
+        uptime.withLock { $0 += 100_000_000 }
+        factory.deliver([Float](repeating: 0.25, count: 4_410))
+        let stopped = await service.stopCapture()
+        let micURL = try XCTUnwrap(stopped.micTempURL)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+
+        let micFile = try AVAudioFile(forReading: micURL)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(
+            pcmFormat: micFile.processingFormat,
+            frameCapacity: AVAudioFrameCount(micFile.length)
+        ))
+        try micFile.read(into: buffer)
+        guard buffer.frameLength > 432_000 else {
+            XCTFail("The mic file has \(buffer.frameLength) frames")
+            return
+        }
+        let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+        XCTAssertEqual(samples[431_999], 0)
+        XCTAssertNotEqual((432_000..<Int(buffer.frameLength)).map { samples[$0] }.max() ?? 0, 0)
+
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.resumedAt ?? 0, 9, accuracy: 0.000_001)
+    }
+
+    /// An input that is not listed anymore isn't restarted under its old ID, which can belong
+    /// to another input after a `coreaudiod` restart. The attempt fails and is tried again.
+    func testRestartWaitsUntilTheSelectedInputIsListedAgain() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = DirectAudioInputCaptureFactory(format: format)
+        let (service, uptime) = try await startManuallyWatchedRecording(factory: factory)
+        service.microphoneDeviceIDResolver = { _ in nil }
+        uptime.withLock { $0 += 7_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 1)
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.failedRestarts, 1)
+
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(951) : nil }
+        uptime.withLock { $0 += 2_000_000_000 }
+        service.testingCheckMicrophoneHealth()
+        XCTAssertEqual(factory.sessionCount, 2)
+
+        let stopped = await service.stopCapture()
+        if let micURL = stopped.micTempURL {
+            addTeardownBlock {
+                try? FileManager.default.removeItem(at: micURL)
+            }
+        }
+    }
+
+    /// A Recorder that records `factory`'s input. Its watchdog checks only when the test asks,
+    /// on a clock the test moves.
+    private func startManuallyWatchedRecording(
+        factory: AudioInputCaptureFactory
+    ) async throws -> (AudioRecorderService, OSAllocatedUnfairLock<UInt64>) {
+        let recordingsDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioRecorderServiceInputOnlyCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: recordingsDirectory)
+        }
+        let service = AudioRecorderService(
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            inputCaptureFactory: factory
+        )
+        service.recordingsDirectoryOverride = recordingsDirectory
+        service.hasMicrophonePermissionOverride = true
+        service.runsMicrophoneWatchdogTimer = false
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(950) : nil }
+        let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
+        service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
+        _ = try await service.startRecording(
+            micEnabled: true,
+            systemAudioEnabled: false,
+            format: .wav,
+            microphoneSelection: ResolvedRecordingInputSelection(
+                deviceUID: "usb-mic",
+                deviceID: AudioDeviceID(950),
+                deviceName: "USB Mic",
+                usesBluetoothTransport: false
+            )
+        )
+        return (service, uptime)
+    }
+
+    /// A selected Bluetooth microphone records only as the default input. A restart moves the
+    /// default back to it when macOS moved it elsewhere, or fails and is tried again later,
+    /// instead of recording another microphone. Stop restores the default from before that
+    /// change, unless the user picked another one since.
+    func testRestartRoutesTheSelectedBluetoothInputBackOrFails() throws {
+        func headset(_ deviceID: AudioDeviceID) -> ResolvedRecordingInputSelection {
+            ResolvedRecordingInputSelection(
+                deviceUID: "headset",
+                deviceID: deviceID,
+                deviceName: "Headset",
+                usesBluetoothTransport: true
+            )
+        }
+        /// A recording of the headset that started while `defaultInput` was the default, after
+        /// which macOS moved the default to input 77.
+        func recording(from defaultInput: AudioDeviceID) -> (FakeAudioInputDeviceDefaultController, AudioInputDeviceActivationGuard) {
+            let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: defaultInput)
+            let activation = AudioInputDeviceActivationGuard(controller: controller)
+            XCTAssertTrue(activation.activate(deviceID: 61, reason: "recorder-mic-start"))
+            controller.defaultInputDevice = 77
+            return (controller, activation)
+        }
+        var awaitedRoutes: [AudioDeviceID?] = []
+        let settles = FakeBluetoothInputRouteStabilizer { deviceID, _ in
+            awaitedRoutes.append(deviceID)
+            return true
+        }
+        let neverSettles = FakeBluetoothInputRouteStabilizer { _, _ in false }
+
+        let movedAway = recording(from: 40)
+        try AudioRecorderService.routeSelectedBluetoothInput(
+            headset(61), activationGuard: movedAway.1, routeStabilizer: settles
+        )
+        XCTAssertEqual(movedAway.0.setCalls, [61, 61])
+        XCTAssertEqual(awaitedRoutes, [61])
+        movedAway.1.restore(reason: "recorder-mic-stop")
+        XCTAssertEqual(movedAway.0.defaultInputDeviceID(), 40)
+
+        // The headset was the default already and is back under a new ID; its route never
+        // settles, so the restart fails after moving the default.
+        let renumbered = recording(from: 61)
+        XCTAssertThrowsError(try AudioRecorderService.routeSelectedBluetoothInput(
+            headset(62), activationGuard: renumbered.1, routeStabilizer: neverSettles
+        ))
+        XCTAssertEqual(renumbered.0.setCalls, [62])
+        renumbered.1.restore(reason: "recorder-mic-stop")
+        XCTAssertEqual(renumbered.0.defaultInputDeviceID(), 77)
+
+        let userPicksAnother = recording(from: 40)
+        try AudioRecorderService.routeSelectedBluetoothInput(
+            headset(61), activationGuard: userPicksAnother.1, routeStabilizer: settles
+        )
+        userPicksAnother.0.defaultInputDevice = 88
+        userPicksAnother.1.restore(reason: "recorder-mic-stop")
+        XCTAssertEqual(userPicksAnother.0.defaultInputDeviceID(), 88)
+
+        let unavailable = recording(from: 40)
+        unavailable.0.setSucceeds = false
+        XCTAssertThrowsError(try AudioRecorderService.routeSelectedBluetoothInput(
+            headset(61), activationGuard: unavailable.1, routeStabilizer: settles
+        ))
+
+        // The system default input and wired inputs need no route.
+        let wired = ResolvedRecordingInputSelection(
+            deviceUID: "usb-mic",
+            deviceID: AudioDeviceID(950),
+            deviceName: "USB Mic",
+            usesBluetoothTransport: false
+        )
+        for selection in [ResolvedRecordingInputSelection.systemDefault, wired] {
+            let activator = FakeAudioInputDeviceActivator()
+            try AudioRecorderService.routeSelectedBluetoothInput(
+                selection, activationGuard: activator, routeStabilizer: neverSettles
+            )
+            XCTAssertEqual(activator.activateCalls, [])
+        }
+    }
+
+    /// A restart can retire the frozen capture while one of its buffers is between the mic file
+    /// and the transcription audio. That buffer is silent in both, so they stay aligned.
+    func testFrozenMicrophoneRestartedDuringABufferKeepsTheTranscriptionAligned() async throws {
+        try await assertFrozenLoopIsRestartedAndSilenced(loopFrames: 17_760, restartsDuringLastBuffer: true)
+    }
+
+    private func assertFrozenLoopIsRestartedAndSilenced(
+        loopFrames: Int,
+        restartsDuringLastBuffer: Bool = false
+    ) async throws {
+        let sampleRate = 48_000
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: Double(sampleRate),
+            channels: 1,
+            interleaved: false
+        ))
+        let factory = DirectAudioInputCaptureFactory(format: format)
+        let recordingsDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioRecorderServiceInputOnlyCaptureTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: recordingsDirectory)
+        }
+        let service = AudioRecorderService(
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            inputCaptureFactory: factory
+        )
+        service.recordingsDirectoryOverride = recordingsDirectory
+        service.hasMicrophonePermissionOverride = true
+        service.runsMicrophoneWatchdogTimer = false
+        service.microphoneDeviceIDResolver = { $0 == "usb-mic" ? AudioDeviceID(950) : nil }
+        let uptime = OSAllocatedUnfairLock<UInt64>(initialState: 1_000_000_000)
+        service.microphoneWatchdogUptime = { uptime.withLock { $0 } }
+        func deliver(_ samples: [Float]) {
+            // Each 100 ms buffer arrives when its audio ends, as from a real input.
+            for start in stride(from: 0, to: samples.count, by: sampleRate / 10) {
+                let chunk = Array(samples[start..<min(start + sampleRate / 10, samples.count)])
+                uptime.withLock { $0 += UInt64(chunk.count) * 1_000_000_000 / UInt64(sampleRate) }
+                factory.deliver(chunk)
+            }
+        }
+
+        _ = try await service.startRecording(
+            micEnabled: true,
+            systemAudioEnabled: false,
+            format: .wav,
+            microphoneSelection: ResolvedRecordingInputSelection(
+                deviceUID: "usb-mic",
+                deviceID: AudioDeviceID(950),
+                deviceName: "USB Mic",
+                usesBluetoothTransport: false
+            )
+        )
+        var noise = SpeechLikeNoise(seed: 0x1863, sampleRate: Double(sampleRate))
+        let speech = (0..<(10 * sampleRate)).map { _ in noise.next() }
+        deliver(speech)
+        let loop = Array(speech.suffix(loopFrames))
+        let repeats = (0..<(20 * sampleRate)).map { loop[$0 % loop.count] }
+        if restartsDuringLastBuffer {
+            deliver(Array(repeats.dropLast(sampleRate / 10)))
+            let restarted = OSAllocatedUnfairLock(initialState: false)
+            service.microphoneFileWriteHook = { [service] in
+                guard restarted.withLock({ done in defer { done = true }; return !done }) else { return }
+                service.testingCheckMicrophoneHealth()
+            }
+            deliver(Array(repeats.suffix(sampleRate / 10)))
+        } else {
+            deliver(repeats)
+            service.testingCheckMicrophoneHealth()
+        }
+        XCTAssertEqual(factory.sessionCount, 2, "loop of \(loopFrames) frames")
+
+        // The restarted capture delivers new audio after half a second.
+        uptime.withLock { $0 += 500_000_000 }
+        deliver((0..<sampleRate).map { _ in noise.next() })
+        let stopped = await service.stopCapture(includeTranscriptionSamples: true)
+        let micURL = try XCTUnwrap(stopped.micTempURL)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+        }
+
+        // The temp file still holds the repeats; the finished recording silences these frames.
+        XCTAssertEqual(
+            stopped.micSilencedFrameRanges,
+            [AVAudioFramePosition(10 * sampleRate)..<AVAudioFramePosition(30 * sampleRate)],
+            "loop of \(loopFrames) frames"
+        )
+        let micFile = try AVAudioFile(forReading: micURL)
+        XCTAssertEqual(micFile.length, AVAudioFramePosition(30 * sampleRate + sampleRate / 2 + sampleRate))
+
+        // At 16 kHz the repeats start at 160 000. They stay silent up to the restart, and so does
+        // the half second before the restarted capture's audio (the converter holds back a few
+        // samples at the end of the frozen stretch).
+        let transcription = stopped.transcriptionSamples
+        guard transcription.count > 30 * 16_000 else {
+            XCTFail("The transcription audio has \(transcription.count) samples")
+            return
+        }
+        XCTAssertEqual(Double(transcription.count), 31.5 * 16_000, accuracy: 800, "loop of \(loopFrames) frames")
+        XCTAssertGreaterThan(transcription[150_000..<160_000].map(abs).max() ?? 0, 0.001)
+        let firstSoundAfterRepeats = try XCTUnwrap(transcription[160_000...].firstIndex { $0 != 0 })
+        XCTAssertGreaterThan(firstSoundAfterRepeats, 30 * 16_000 + 8_000 - 1_000)
+        XCTAssertGreaterThan(transcription[firstSoundAfterRepeats...].map(abs).max() ?? 0, 0.001)
+
+        let incident = await MainActor.run { service.microphoneIncident }
+        XCTAssertEqual(incident?.cause, .repeatedAudio)
+        XCTAssertEqual(incident?.stoppedAt ?? 0, 10, accuracy: 0.01)
+        XCTAssertEqual(incident?.resumedAt ?? 0, 30.5, accuracy: 0.01)
+    }
+}
+
+/// Speech-like noise: bursts and pauses that never repeat.
+private struct SpeechLikeNoise {
+    private var state: UInt64
+    private var index = 0
+    private let sampleRate: Double
+
+    init(seed: UInt64, sampleRate: Double) {
+        self.state = seed
+        self.sampleRate = sampleRate
+    }
+
+    mutating func next() -> Float {
+        state ^= state << 13
+        state ^= state >> 7
+        state ^= state << 17
+        let white = Float(state >> 40) / Float(1 << 23) - 1
+        let time = Double(index) / sampleRate
+        index += 1
+        let envelope = 0.15 * abs(sin(2 * .pi * 2.3 * time) * sin(2 * .pi * 0.7 * time)) + 0.000_5
+        return white * Float(envelope)
+    }
+}
+
+/// Hands the test's buffers straight to the newest input-only capture.
+private final class DirectAudioInputCaptureFactory: AudioInputCaptureFactory, @unchecked Sendable {
+    private final class Session: AudioInputCaptureSession {
+        func start() throws {}
+        func stop() {}
+    }
+
+    /// The format of the captures that start from now on.
+    var format: AVAudioFormat
+    private let lock = NSLock()
+    private var deliveries: [(AVAudioPCMBuffer) -> Void] = []
+
+    var sessionCount: Int { lock.withLock { deliveries.count } }
+
+    init(format: AVAudioFormat) {
+        self.format = format
+    }
+
+    func inputOnlyCaptureFormat(deviceID: AudioDeviceID) throws -> AVAudioFormat {
+        format
+    }
+
+    func validateInputOnlyDevice(deviceID: AudioDeviceID, label: String) throws {}
+
+    func prepareInputOnlyCapture(
+        deviceID: AudioDeviceID,
+        label: String,
+        bufferSize: AVAudioFrameCount,
+        deliveryQueue: DispatchQueue?,
+        onBuffer: @escaping (AVAudioPCMBuffer) -> Void
+    ) throws -> AudioInputCaptureSession {
+        lock.withLock { deliveries.append(onBuffer) }
+        return Session()
+    }
+
+    func startInputOnlyCapture(
+        deviceID: AudioDeviceID,
+        label: String,
+        bufferSize: AVAudioFrameCount,
+        deliveryQueue: DispatchQueue?,
+        onBuffer: @escaping (AVAudioPCMBuffer) -> Void
+    ) throws -> AudioInputCaptureSession {
+        try prepareInputOnlyCapture(
+            deviceID: deviceID,
+            label: label,
+            bufferSize: bufferSize,
+            deliveryQueue: deliveryQueue,
+            onBuffer: onBuffer
+        )
+    }
+
+    func deliver(_ samples: [Float]) {
+        guard let onBuffer = lock.withLock({ deliveries.last }),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        for (index, sample) in samples.enumerated() {
+            channel[index] = sample
+        }
+        onBuffer(buffer)
+    }
 }
 
 final class AudioOutputVolumeGuardTests: XCTestCase {
@@ -5764,6 +7369,25 @@ final class AudioOutputVolumeGuardTests: XCTestCase {
 
         XCTAssertEqual(controller.setCalls, [AudioDeviceID(2), AudioDeviceID(1)])
         XCTAssertEqual(controller.defaultInputDeviceID(), AudioDeviceID(1))
+    }
+
+    /// A restart of `coreaudiod` gives every device a new ID (#2094). The restore finds the
+    /// previous input by its UID, and leaves the default alone when that input is gone.
+    func testInputActivationGuardRestoresThePreviousInputUnderItsNewID() {
+        for previousInputStays in [true, false] {
+            let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: 40)
+            controller.deviceUIDs = [40: "built-in", 61: "headset"]
+            let guardService = AudioInputDeviceActivationGuard(controller: controller)
+            XCTAssertTrue(guardService.activate(deviceID: 61, reason: "recorder-mic-start"))
+
+            controller.deviceUIDs = previousInputStays ? [140: "built-in", 161: "headset"] : [161: "headset"]
+            controller.defaultInputDevice = previousInputStays ? 140 : nil
+            XCTAssertTrue(guardService.reactivate(deviceID: 161, reason: "recorder-mic-restart"))
+            guardService.restore(reason: "recorder-mic-stop")
+
+            XCTAssertEqual(controller.setCalls, previousInputStays ? [61, 161, 140] : [61, 161])
+            XCTAssertEqual(controller.defaultInputDeviceID(), previousInputStays ? 140 : 161)
+        }
     }
 
     func testInputActivationGuardDoesNotRestoreAfterExternalInputChange() {
@@ -6156,6 +7780,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     private var _validateError: Error?
     private var _startError: Error?
     private var _preparedSessionStartError: Error?
+    private var _deviceErrors: [AudioDeviceID: Error] = [:]
     private var _prepareHook: (() -> Void)?
     private var _inputFormatCalls: [AudioDeviceID] = []
     private var _validateCalls: [ValidateCall] = []
@@ -6183,6 +7808,11 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     var preparedSessionStartError: Error? {
         get { lock.withLock { _preparedSessionStartError } }
         set { lock.withLock { _preparedSessionStartError = newValue } }
+    }
+    /// Errors thrown when preparing or starting capture for these devices only.
+    var deviceErrors: [AudioDeviceID: Error] {
+        get { lock.withLock { _deviceErrors } }
+        set { lock.withLock { _deviceErrors = newValue } }
     }
     var prepareHook: (() -> Void)? {
         get { lock.withLock { _prepareHook } }
@@ -6229,7 +7859,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     ) throws -> AudioInputCaptureSession {
         let configuration = lock.withLock { () -> (Error?, Error?, (() -> Void)?) in
             _prepareCalls.append(.init(deviceID: deviceID, label: label, bufferSize: bufferSize))
-            return (_startError, _preparedSessionStartError, _prepareHook)
+            return (_deviceErrors[deviceID] ?? _startError, _preparedSessionStartError, _prepareHook)
         }
         if let error = configuration.0 { throw error }
         let session = FakeAudioInputCaptureSession(startError: configuration.1)
@@ -6250,7 +7880,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     ) throws -> AudioInputCaptureSession {
         let error = lock.withLock { () -> Error? in
             _startCalls.append(.init(deviceID: deviceID, label: label, bufferSize: bufferSize))
-            return _startError
+            return _deviceErrors[deviceID] ?? _startError
         }
         if let error { throw error }
         let session = FakeAudioInputCaptureSession()
@@ -6434,6 +8064,10 @@ private final class FakeAudioInputDeviceActivator: AudioInputDeviceActivating {
         return shouldActivate
     }
 
+    func reactivate(deviceID: AudioDeviceID, reason: String) -> Bool {
+        activate(deviceID: deviceID, reason: reason)
+    }
+
     func restore(reason: String) {
         restoreCalls.append(reason)
     }
@@ -6441,6 +8075,9 @@ private final class FakeAudioInputDeviceActivator: AudioInputDeviceActivating {
 
 private final class FakeAudioInputDeviceDefaultController: AudioInputDeviceDefaultControlling {
     var defaultInputDevice: AudioDeviceID?
+    var setSucceeds = true
+    /// The UIDs of the devices that are listed; empty when the test does not need them.
+    var deviceUIDs: [AudioDeviceID: String] = [:]
     private(set) var setCalls: [AudioDeviceID] = []
 
     init(defaultInputDeviceID: AudioDeviceID?) {
@@ -6453,8 +8090,17 @@ private final class FakeAudioInputDeviceDefaultController: AudioInputDeviceDefau
 
     func setDefaultInputDeviceID(_ deviceID: AudioDeviceID) -> Bool {
         setCalls.append(deviceID)
+        guard setSucceeds else { return false }
         defaultInputDevice = deviceID
         return true
+    }
+
+    func deviceUID(of deviceID: AudioDeviceID) -> String? {
+        deviceUIDs[deviceID]
+    }
+
+    func deviceID(ofUID uid: String) -> AudioDeviceID? {
+        deviceUIDs.first { $0.value == uid }?.key
     }
 }
 
@@ -6597,8 +8243,15 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
     let operations = FakeCoreAudioHALInputOperations()
     private let lock = NSLock()
     private var sessions: [CoreAudioHALInputCaptureSession] = []
+    private var sessionDeviceIDs: [AudioDeviceID] = []
 
     var sessionCount: Int { lock.withLock { sessions.count } }
+    var deviceIDs: [AudioDeviceID] { lock.withLock { sessionDeviceIDs } }
+
+    /// One delivery pass of the newest session, as its timer would run it.
+    func deliverPendingBuffers() {
+        lock.withLock { sessions.last }?.testingDeliverPendingBuffers()
+    }
 
     init(format: AVAudioFormat) {
         self.format = format
@@ -6661,9 +8314,13 @@ private final class HALBackedAudioInputCaptureFactory: AudioInputCaptureFactory,
             startsImmediately: startsImmediately,
             deliveryQueue: deliveryQueue,
             deliveryInterval: .seconds(3_600),
+            firstSliceDeliveryInterval: .seconds(3_600),
             onBuffer: onBuffer
         )
-        lock.withLock { sessions.append(session) }
+        lock.withLock {
+            sessions.append(session)
+            sessionDeviceIDs.append(deviceID)
+        }
         return session
     }
 }

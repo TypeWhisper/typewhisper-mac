@@ -13,6 +13,14 @@ public protocol ModuleHost: AnyObject {
     var managedPolicyReading: (any ManagedPolicyReading)? { get }
     var premiumAccessReading: (any PremiumAccessReading)? { get }
     var userDataLifecycle: (any UserDataLifecycle)? { get }
+    /// Since ModuleKit 2.4.
+    var recordingSessionReading: (any RecordingSessionReading)? { get }
+    /// Since ModuleKit 2.4.
+    var speakerTranscriptReading: (any SpeakerTranscriptReading)? { get }
+    /// Whether the app installs plugins downloaded from its catalog. An edition that cannot
+    /// (the App Store edition) leaves it false, so a module can bring there what the other
+    /// editions download as a plugin. Since ModuleKit 2.6.
+    var installsDownloadedPlugins: Bool { get }
 
     /// Shows one of the module's panels (`ModuleContributions.panels`) and makes it key.
     func showPanel(withID id: String)
@@ -21,4 +29,13 @@ public protocol ModuleHost: AnyObject {
     /// Shows a hidden panel and hides a visible one.
     func togglePanel(withID id: String)
     func isPanelVisible(withID id: String) -> Bool
+}
+
+public extension ModuleHost {
+    /// Hosts before ModuleKit 2.4 offer none.
+    var recordingSessionReading: (any RecordingSessionReading)? { nil }
+    /// Hosts before ModuleKit 2.4 offer none.
+    var speakerTranscriptReading: (any SpeakerTranscriptReading)? { nil }
+    /// Hosts before ModuleKit 2.6 do not say.
+    var installsDownloadedPlugins: Bool { false }
 }

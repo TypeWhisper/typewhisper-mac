@@ -1,7 +1,7 @@
 {
     "id": "com.typewhisper.elevenlabs",
     "name": "ElevenLabs",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "minHostVersion": "1.8.1",
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "14.0",
@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über die ElevenLabs-Scribe-API mit Echtzeit-WebSocket-Streaming.",
         "es": "Transcripción en la nube con la API Scribe de ElevenLabs y streaming en tiempo real por WebSocket.",
-        "ja": "ElevenLabs Scribe APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。"
+        "ja": "ElevenLabs Scribe APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。",
+        "ru": "Облачное распознавание речи через API ElevenLabs Scribe с потоковой передачей по WebSocket."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

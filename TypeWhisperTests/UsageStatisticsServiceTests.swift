@@ -72,6 +72,35 @@ final class UsageStatisticsServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testSyncedTextInputEntriesDecodeAndStayOutOfStatistics() throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "UsageStatisticsTextInput")
+        defer { TestSupport.remove(directory) }
+
+        let historyService = HistoryService(appSupportDirectory: directory)
+        historyService.clearAll()
+        for text in ["Typed on the iPhone", "Dictated on the Mac"] {
+            historyService.addRecord(
+                rawText: text, finalText: text, appName: nil, appBundleIdentifier: nil,
+                durationSeconds: 0, language: "en", engineUsed: "parakeet"
+            )
+        }
+        // iOS formats typed or pasted text without a recording under the source "textInput" (#1887).
+        let typed = try XCTUnwrap(historyService.recentRecords.first { $0.finalText == "Typed on the iPhone" })
+        typed.sourceRaw = "textInput"
+
+        XCTAssertEqual(typed.source, .textInput)
+        XCTAssertEqual(typed.source.displayName, String(localized: "Text Input"))
+        XCTAssertTrue(HistorySourceScope.mobile.contains(.textInput))
+
+        let service = UsageStatisticsService(appSupportDirectory: directory)
+        service.backfillFromHistoryIfNeeded(historyService.recentRecords)
+
+        let summary = service.summary(from: nil)
+        XCTAssertEqual(summary.transcriptionCount, 1)
+        XCTAssertEqual(summary.words, 4)
+    }
+
+    @MainActor
     func testHistoryBackfillProviderFailureDoesNotMarkMigrationComplete() throws {
         enum TestError: Error { case historyUnavailable }
 
@@ -313,6 +342,45 @@ final class UsageStatisticsServiceTests: XCTestCase {
         XCTAssertEqual(StatisticsViewModel.spokenTimeSaved(minutes: 1, locale: english), "1 minute")
         XCTAssertEqual(StatisticsViewModel.spokenTimeSaved(minutes: 65, locale: english), "1 hour, 5 minutes")
         XCTAssertEqual(StatisticsViewModel.spokenTimeSaved(minutes: 2, locale: Locale(identifier: "de_DE")), "2 Minuten")
+    }
+
+    /// Speech-to-text prices are per minute of audio, so the period's recorded time, its
+    /// change from the previous period and the time per day come from the stored durations.
+    @MainActor
+    func testRecordingTimeSumsThePeriodComparesItAndChartsItPerDay() throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "UsageStatisticsRecordingTime")
+        defer { TestSupport.remove(directory) }
+
+        let calendar = Calendar.current
+        let usageStatisticsService = UsageStatisticsService(appSupportDirectory: directory, calendar: calendar)
+        let today = calendar.date(byAdding: .hour, value: 9, to: calendar.startOfDay(for: Date()))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let previousWeek = calendar.date(byAdding: .day, value: -8, to: today)!
+        for (timestamp, seconds) in [(today, 90.0), (today, 64.0), (yesterday, 600.0), (previousWeek, 377.0)] {
+            usageStatisticsService.recordTranscription(
+                timestamp: timestamp,
+                wordsCount: 10,
+                durationSeconds: seconds,
+                appBundleIdentifier: "com.example.editor"
+            )
+        }
+
+        let viewModel = StatisticsViewModel(usageStatisticsService: usageStatisticsService)
+        viewModel.selectedTimePeriod = .week
+        viewModel.refresh()
+
+        let english = Locale(identifier: "en_US")
+        XCTAssertEqual(viewModel.recordingTime, StatisticsViewModel.formattedRecordingTime(seconds: 754))
+        XCTAssertEqual(StatisticsViewModel.formattedRecordingTime(seconds: 754, locale: english), "12m 34s")
+        XCTAssertEqual(StatisticsViewModel.formattedRecordingTime(seconds: 754, spoken: true, locale: english),
+                       "12 minutes, 34 seconds")
+        XCTAssertEqual(viewModel.recordingTimeTrend ?? 0, 100, accuracy: 0.001)
+        XCTAssertEqual(viewModel.chartData.suffix(2).map(\.recordingSeconds), [600, 154])
+
+        usageStatisticsService.clearUsageStatistics()
+        viewModel.refresh()
+        XCTAssertEqual(viewModel.recordingTime, "—")
+        XCTAssertNil(viewModel.spokenRecordingTime)
     }
 
     /// Statistics must stay fully populated even when history is disabled or has a short

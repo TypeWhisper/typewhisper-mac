@@ -209,6 +209,43 @@ final class SpeakerWorkspaceTests: XCTestCase {
         transcript([segment("Good morning.", 0, 1.5, "S1"), segment("Morning.", 65, 66.25, "S2")])
     }
 
+    /// The name field offers the meeting's attendees first, then people and earlier
+    /// names, each once, without declined attendees or names other speakers have.
+    func testNameCandidatesOfferTheMeetingFirst() {
+        func attendee(
+            _ name: String?, _ email: String, _ status: CalendarMeetingParticipantStatus = .accepted, isMe: Bool = false
+        ) -> CalendarMeetingParticipant {
+            CalendarMeetingParticipant(name: name, emailAddress: email, status: status, isCurrentUser: isMe)
+        }
+        let organizer = attendee("Kim Lee", "kim@example.com")
+        let attendees = [
+            attendee("Kim Lee", "kim@example.com"),
+            attendee(nil, "ben.okafor@example.com"),
+            attendee("Dana", "dana@example.com", .declined),
+            attendee("Yuri", "yuri@example.com", isMe: true),
+            attendee("Anna", "anna@example.com"),
+        ]
+
+        let all = SpeakerNameCandidate.candidates(
+            organizer: organizer, attendees: attendees, people: ["Ben Okafor", "Chris"],
+            earlierNames: ["chris", "Eve"], ownName: "Me", taken: ["Anna"]
+        )
+        XCTAssertEqual(all.map(\.name), ["Kim Lee", "Ben Okafor", "Me", "Chris", "Eve"])
+        XCTAssertEqual(all.map(\.source), [.meeting, .meeting, .meeting, .person, .earlierRecording])
+
+        // Typing keeps names or addresses that contain it; the user's own entry needs an own name.
+        let typed = SpeakerNameCandidate.candidates(
+            organizer: nil, attendees: attendees, people: ["Benedikt"], earlierNames: [],
+            ownName: nil, taken: [], matching: "ben"
+        )
+        XCTAssertEqual(typed.map(\.name), ["Ben Okafor", "Benedikt"])
+        let byAddress = SpeakerNameCandidate.candidates(
+            organizer: nil, attendees: attendees, people: [], earlierNames: [],
+            ownName: nil, taken: [], matching: "kim@"
+        )
+        XCTAssertEqual(byAddress.map(\.name), ["Kim Lee"])
+    }
+
     func testPlainTextAndMarkdownExportUseNamesAndTimes() {
         let transcript = exportTranscript
         var names = SpeakerNameTable(transcriptRevision: transcript.revision)
@@ -523,7 +560,7 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         let payload = RecorderTranscriptReadyPayload(
             recordingID: UUID(),
             completedAt: Date(),
-            text: "",
+            text: "Good morning everyone. Shall we start now? Yes, let us begin. Fine.",
             audioFilePath: "/tmp/a.m4a",
             transcriptFilePath: "/tmp/a.txt"
         )
@@ -532,6 +569,30 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
 
         XCTAssertEqual(result.speakers?.map(\.id), ["S1", "S2"])
         XCTAssertEqual(result.speakers?.map(\.isMe), [false, true])
+    }
+
+    /// A new transcription of a Recorder recording keeps its earlier speaker record,
+    /// so the completion of the new text gets no speakers from the earlier one.
+    func testRecorderPayloadOfANewTranscriptionLeavesOutTheEarlierSpeakers() throws {
+        _ = try makeModel()
+        func payload(_ text: String) -> RecorderTranscriptReadyPayload {
+            RecorderTranscriptReadyPayload(
+                recordingID: UUID(),
+                text: text,
+                audioFilePath: "/tmp/a.m4a",
+                transcriptFilePath: "/tmp/a.txt"
+            )
+        }
+        let record = history.record(withID: recordID)
+
+        let newText = RecorderSpeakerSnapshot.adding(record, to: payload("Good morning, everyone. Shall we begin?"))
+        XCTAssertNil(newText.speakerState)
+        XCTAssertNil(newText.speakers)
+        XCTAssertNil(newText.speakerSegments)
+
+        let sameText = RecorderSpeakerSnapshot.adding(record, to: payload("Good morning everyone. Shall we start now? Yes, let us begin. Fine."))
+        XCTAssertEqual(sameText.speakerState, "ready")
+        XCTAssertEqual(sameText.speakerSegments?.count, 3)
     }
 
     /// Renaming the microphone speaker names the user in later recordings too;
@@ -577,6 +638,47 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         XCTAssertEqual(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [5.9...7]), "S2")
         XCTAssertNil(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: []))
         XCTAssertNil(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...1]), "a short overlap is no own speech")
+    }
+
+    /// Own speech holds the user's short replies too. Under another speaker's
+    /// long turns they add up to more than the user's own turn.
+    func testShortRepliesUnderAnotherSpeakerKeepTheMicrophoneSpeaker() {
+        let turns = [
+            SpeakerTranscriptTurn(index: 0, speakerID: "S1", start: 0, end: 1, text: "", segmentRange: 0..<1),
+            SpeakerTranscriptTurn(index: 1, speakerID: "S2", start: 2, end: 12, text: "", segmentRange: 1..<2),
+        ]
+
+        XCTAssertEqual(SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...1, 3...3.7, 6...6.7]), "S1")
+    }
+
+    /// Without music, a reply under another speaker's turn doesn't make that
+    /// speaker the user also when no speaker is mostly on the microphone.
+    func testAReplyAloneDoesNotMakeItsSpeakerTheMicrophoneSpeaker() {
+        let turns = [
+            SpeakerTranscriptTurn(index: 0, speakerID: "S1", start: 0, end: 4, text: "", segmentRange: 0..<1),
+            SpeakerTranscriptTurn(index: 1, speakerID: "S2", start: 5, end: 6, text: "", segmentRange: 1..<2),
+        ]
+
+        XCTAssertNil(SpeakerWorkspaceModel.microphoneSpeaker(
+            of: turns,
+            ownSpeech: [0...1.8, 5.1...5.9],
+            othersSpeech: [5...6]
+        ))
+    }
+
+    /// A reply under another speaker's short turn is left out, as when the
+    /// speakers were detected, also when it is longer than everything the
+    /// user says.
+    func testAReplyUnderAShortTurnDoesNotMakeItsSpeakerTheMicrophoneSpeaker() {
+        let turns = [
+            SpeakerTranscriptTurn(index: 0, speakerID: "S1", start: 0, end: 0.5, text: "", segmentRange: 0..<1),
+            SpeakerTranscriptTurn(index: 1, speakerID: "S2", start: 3, end: 4, text: "", segmentRange: 1..<2),
+        ]
+
+        XCTAssertEqual(
+            SpeakerWorkspaceModel.microphoneSpeaker(of: turns, ownSpeech: [0...0.5, 3.1...3.9], othersSpeech: [3...4]),
+            "S1"
+        )
     }
 }
 

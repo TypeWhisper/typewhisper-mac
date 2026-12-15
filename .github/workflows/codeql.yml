@@ -49,14 +49,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-and-quality
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"
 
@@ -113,6 +113,11 @@ jobs:
               exit 0
             fi
             echo "Package resolution failed, retrying in 10s..."
+            # A package cache restored from an older Package.resolved keeps its checkouts, and
+            # Xcode checks the traits a package enables against them before it moves to the
+            # pinned versions (FluidAudio 0.17 has no Diarizer trait). Without the workspace
+            # state, the retry checks out the pinned versions from the cached repositories.
+            rm -f "$RUNNER_TEMP/SourcePackages/workspace-state.json"
             sleep 10
           done
           exit 1
@@ -156,7 +161,7 @@ jobs:
           echo "identifier=$identifier" >> "$GITHUB_OUTPUT"
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: swift
           build-mode: manual
@@ -174,7 +179,7 @@ jobs:
       # alerts in skipped files look fixed.
       - name: Perform CodeQL Analysis
         id: analyze
-        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:swift"
           upload: never
@@ -185,7 +190,7 @@ jobs:
         run: python3 scripts/codeql_swift_coverage.py "$SARIF_DIR/swift.sarif"
 
       - name: Upload CodeQL Swift results
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: ${{ steps.analyze.outputs.sarif-output }}/swift.sarif
           category: "/language:swift"

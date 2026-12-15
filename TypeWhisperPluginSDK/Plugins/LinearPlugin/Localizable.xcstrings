@@ -21,6 +21,12 @@
             "value": "APIキーを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "APIキーを保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -105,6 +123,12 @@
             "value": "APIキーを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -125,6 +149,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eres un asistente que convierte un dictado hablado en una incidencia estructurada de Linear. Extrae: 1) un título conciso (máx. 100 caracteres), 2) una descripción detallada en Markdown, 3) la prioridad (1=Urgente, 2=Alta, 3=Media, 4=Baja), deducida del contexto, 3 de forma predeterminada. Responde SOLO con JSON válido: {\"title\": \"...\", \"description\": \"...\", \"priority\": 3}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are an assistant that converts spoken dictation into a structured Linear issue. Extract: 1) A concise title (max 100 chars), 2) A detailed description in markdown, 3) Priority (1=Urgent, 2=High, 3=Medium, 4=Low) - infer from context, default 3. Respond ONLY with valid JSON: {\"title\": \"...\", \"description\": \"...\", \"priority\": 3}"
           }
         },
         "zh-Hans": {
@@ -155,6 +185,12 @@
             "value": "APIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -181,6 +217,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーはセキュアにキーチェーンに保存されます"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API защищены и хранятся в Связке ключей"
           }
         },
         "zh-Hans": {
@@ -211,6 +253,12 @@
             "value": "指示をコピー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать инструкцию"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -237,6 +285,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "独自のワークフローを作成し、これを指示に追加し、アクションの目標を\"Create Linear Issue\"に設定してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте пользовательский сценарий, вставьте этот текст в поле «Инструкция» и выберите действие «Создать задачу в Linear»."
           }
         },
         "zh-Hans": {
@@ -267,6 +321,12 @@
             "value": "linear.app/settings/apiで独自のAPIキーを作成してください"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте личный ключ API на linear.app/settings/api"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -293,6 +353,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "デフォルト値"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки по умолчанию"
           }
         },
         "zh-Hans": {
@@ -323,6 +389,12 @@
             "value": "無効なAPIキー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный ключ API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -349,6 +421,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ラベル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метки"
           }
         },
         "zh-Hans": {
@@ -379,6 +457,12 @@
             "value": "プロジェクトとラベルの読み込み中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка проектов и меток…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -405,6 +489,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "チームの読み込み中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка команд…"
           }
         },
         "zh-Hans": {
@@ -435,6 +525,12 @@
             "value": "なし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -461,6 +557,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "プロジェクト"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект"
           }
         },
         "zh-Hans": {
@@ -491,6 +593,12 @@
             "value": "ワークフローの指示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструкция сценария"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -517,6 +625,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -547,6 +661,12 @@
             "value": "保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -573,6 +693,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "チームを選択..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать команду…"
           }
         },
         "zh-Hans": {
@@ -603,6 +729,12 @@
             "value": "チーム"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -629,6 +761,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有効なAPIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API действителен"
           }
         },
         "zh-Hans": {
@@ -659,10 +797,236 @@
             "value": "確認中..."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "验证中..."
+          }
+        }
+      }
+    },
+    "Create Linear Issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Linear Issue"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать задачу в Linear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建 Linear Issue"
+          }
+        }
+      }
+    },
+    "Linear API key not configured": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha configurado la clave de API de Linear"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API Linear не настроен"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置 Linear API 密钥"
+          }
+        }
+      }
+    },
+    "Could not extract issue title": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo extraer el título de la incidencia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось определить заголовок задачи"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法提取问题标题"
+          }
+        }
+      }
+    },
+    "No default team configured": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha configurado un equipo predeterminado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда по умолчанию не выбрана"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未设置默认团队"
+          }
+        }
+      }
+    },
+    "Linear API rejected the issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La API de Linear rechazó la incidencia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API Linear отклонил задачу"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear API 拒绝了该问题"
+          }
+        }
+      }
+    },
+    "Unexpected API response": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta inesperada de la API"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неожиданный ответ API"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 返回了意外的响应"
+          }
+        }
+      }
+    },
+    "%@ created": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se creó %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача %@ создана"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已创建 %@"
+          }
+        }
+      }
+    },
+    "Invalid response": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta no válida"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недопустимый ответ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的响应"
+          }
+        }
+      }
+    },
+    "HTTP %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP %lld"
+          }
+        }
+      }
+    },
+    "Invalid API response": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta de API no válida"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недопустимый ответ API"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的 API 响应"
           }
         }
       }

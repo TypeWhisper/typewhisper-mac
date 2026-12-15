@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import TypeWhisper
 
@@ -185,5 +186,135 @@ final class SnippetServiceTests: XCTestCase {
         service.saveDeferredUsageCounts()
 
         XCTAssertEqual(SnippetService(appSupportDirectory: appSupportDirectory).snippets.first?.usageCount, 2)
+    }
+
+    @MainActor
+    func testSyncedTagsSurviveALocalEditAndARestart() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let service = SnippetService(appSupportDirectory: directory)
+        let synced = UserDataSyncSnippet(
+            trigger: ";sig", replacement: "Regards", caseSensitive: false, isEnabled: true,
+            tags: ["work", "email"], createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: 10)
+        )
+        try service.applyUserDataSyncMutations([.upsertSnippet(synced)])
+
+        let snippet = try XCTUnwrap(service.snippets.first)
+        service.updateSnippet(snippet, trigger: ";sig", replacement: "Thanks", caseSensitive: false)
+
+        let reopened = SnippetService(appSupportDirectory: directory).userDataSyncSnippets()
+        XCTAssertEqual(reopened.map(\.replacement), ["Thanks"])
+        XCTAssertEqual(reopened.map(\.tags), [["work", "email"]])
+    }
+
+    @MainActor
+    func testSyncMutationBatchMatchesApplyingEachMutationAlone() throws {
+        // The batch looks snippets up through an index built once per call (#2072).
+        func snippet(_ trigger: String, _ replacement: String = "Regards", updatedAt: TimeInterval = 10) -> UserDataSyncSnippet {
+            UserDataSyncSnippet(
+                trigger: trigger, replacement: replacement, caseSensitive: false, isEnabled: true,
+                createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: updatedAt)
+            )
+        }
+        let mutations: [UserDataSyncMutation] = [
+            .upsertSnippet(snippet(";SIG-3", "Thanks", updatedAt: 20)),
+            .deleteSnippet(itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig-5")),
+            .upsertSnippet(snippet(";new", updatedAt: 20)),
+            .deleteSnippet(itemID: UserDataSyncIdentity.snippetItemID(trigger: ";missing")),
+        ]
+        func apply(batched: Bool) throws -> [UserDataSyncSnippet] {
+            let directory = try TestSupport.makeTemporaryDirectory()
+            defer { TestSupport.remove(directory) }
+            let service = SnippetService(appSupportDirectory: directory)
+            try service.applyUserDataSyncMutations((0..<20).map { .upsertSnippet(snippet(";sig-\($0)")) })
+            if batched {
+                try service.applyUserDataSyncMutations(mutations)
+            } else {
+                for mutation in mutations { try service.applyUserDataSyncMutations([mutation]) }
+            }
+            return service.userDataSyncSnippets().sorted { $0.trigger < $1.trigger }
+        }
+
+        let batched = try apply(batched: true)
+
+        XCTAssertEqual(batched, try apply(batched: false))
+        XCTAssertEqual(batched.count, 20)
+        XCTAssertEqual(batched.first { $0.trigger == ";SIG-3" }?.replacement, "Thanks")
+        XCTAssertTrue(batched.contains { $0.trigger == ";new" })
+        XCTAssertFalse(batched.contains { $0.trigger == ";sig-5" })
+    }
+
+    @MainActor
+    func testTagRestorationOnlyFillsAnUnchangedTaglessCopy() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let service = SnippetService(appSupportDirectory: directory)
+        func snippet(_ trigger: String, tags: [String] = []) -> UserDataSyncSnippet {
+            UserDataSyncSnippet(
+                trigger: trigger, replacement: "Regards", caseSensitive: false, isEnabled: true,
+                tags: tags, createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: 10)
+            )
+        }
+        try service.applyUserDataSyncMutations([.upsertSnippet(snippet(";sig")), .upsertSnippet(snippet(";edited"))])
+        let edited = try XCTUnwrap(service.snippets.first { $0.trigger == ";edited" })
+        service.updateSnippet(edited, trigger: ";edited", replacement: "Changed", caseSensitive: false)
+
+        try service.applyUserDataSyncMutations([
+            .restoreSnippetTags(snippet(";sig", tags: ["work"])),
+            .restoreSnippetTags(snippet(";edited", tags: ["work"]))
+        ])
+
+        let tags = Dictionary(uniqueKeysWithValues: service.userDataSyncSnippets().map { ($0.trigger, $0.tags) })
+        XCTAssertEqual(tags, [";sig": ["work"], ";edited": []])
+    }
+
+    @MainActor
+    func testExistingSnippetStoreMigratesWithoutLosingSnippets() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let originalID = UUID()
+        try autoreleasepool {
+            let (_, context) = try SwiftDataStoreFactory.create(
+                for: [SnippetSchemaBeforeTags.Snippet.self],
+                storeName: "snippets",
+                in: directory
+            )
+            context.insert(SnippetSchemaBeforeTags.Snippet(id: originalID))
+            try context.save()
+        }
+
+        let service = SnippetService(appSupportDirectory: directory)
+        let snippet = try XCTUnwrap(service.snippets.first)
+        XCTAssertEqual(snippet.id, originalID)
+        XCTAssertEqual(snippet.usageCount, 3)
+        XCTAssertEqual(snippet.tags, [])
+        XCTAssertEqual(service.applySnippets(to: "sig"), "Best regards")
+    }
+}
+
+/// The persisted model before tag support, to exercise real lightweight migration.
+private enum SnippetSchemaBeforeTags {
+    @Model
+    final class Snippet {
+        var id: UUID
+        var trigger: String
+        var replacement: String
+        var caseSensitive: Bool
+        var isEnabled: Bool
+        var createdAt: Date
+        var updatedAt: Date?
+        var usageCount: Int
+
+        init(id: UUID) {
+            let now = Date()
+            self.id = id
+            trigger = "sig"
+            replacement = "Best regards"
+            caseSensitive = false
+            isEnabled = true
+            createdAt = now
+            updatedAt = now
+            usageCount = 3
+        }
     }
 }

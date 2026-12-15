@@ -139,7 +139,12 @@ enum MicrophoneGainMode: String, CaseIterable, Codable, Identifiable, Sendable {
         case .off:
             localizedAppText("Off", de: "Aus", es: "Desactivado")
         case .automatic:
-            localizedAppText("Automatic (Whisper Mode)", de: "Automatisch (Whisper-Modus)", es: "Automático (modo Whisper)")
+            localizedAppText(
+                "Automatic (Whisper Mode)",
+                de: "Automatisch (Whisper-Modus)",
+                es: "Automático (modo Whisper)",
+                ru: "Авто (режим шёпота)"
+            )
         case .manual:
             localizedAppText("Manual", de: "Manuell", es: "Manual")
         }
@@ -374,6 +379,8 @@ final class AudioInputSliceConverter {
     private let converter: AVAudioConverter
     private let targetFormat: AVAudioFormat
     private var convertedBuffer: AVAudioPCMBuffer?
+    /// The mono buffer of the previous slice, released by the next one. See `convert(_:)`.
+    private var previousInput: AVAudioPCMBuffer?
 
     init?(inputFormat: AVAudioFormat, targetSampleRate: Double) {
         guard let monoFormat = AudioInputBufferNormalizer.monoFloatFormat(for: inputFormat),
@@ -391,6 +398,11 @@ final class AudioInputSliceConverter {
     }
 
     /// Returns the converted samples for one slice. `buffer` must not be modified afterwards.
+    ///
+    /// The slice's mono buffer stays referenced until the next slice. It is allocated per
+    /// slice, and freed right after its conversion it was often the last buffer on its
+    /// allocator page, so the page went back to the system on every slice, which cost more
+    /// than the conversion itself.
     func convert(_ buffer: AVAudioPCMBuffer) -> [Float]? {
         guard let monoBuffer = AudioInputBufferNormalizer.monoFloatBuffer(from: buffer),
               monoBuffer.frameLength > 0,
@@ -400,6 +412,7 @@ final class AudioInputSliceConverter {
               )) else {
             return nil
         }
+        previousInput = monoBuffer
         return Self.convert(monoBuffer, with: converter, into: outputBuffer)
     }
 
@@ -495,9 +508,30 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         /// away by the quiet before it.
         static let quietFrameSampleCount = Int(AudioRecordingService.targetSampleRate) / 20
 
+        /// How far above the quietest buffer of the recording the unboosted input still counts
+        /// as speech while a microphone gain is on.
+        static let noiseFloorFactor: Float = 2
+
+        /// The floor the unboosted input is judged against while a microphone gain is on.
+        /// Judged after the gain, the speech floor meant `speechRMSFloor / gain` for the input,
+        /// and the boosted room noise crossed it: with +12 dB almost every tail ran its full
+        /// length. The floor now sits `noiseFloorFactor` above the room noise of the recording,
+        /// but never above the floor without a gain, so the tail never ends sooner than for the
+        /// same input without the gain, and never below the floor after the gain, so it never
+        /// ends later than before.
+        static func unboostedSpeechFloor(gain: Float, noiseFloorRMS: Float?) -> Float {
+            let floor = DictationSpeechActivity.speechRMSFloor
+            let floorAfterGain = floor / max(gain, 1)
+            guard let noiseFloorRMS else { return floorAfterGain }
+            return min(floor, max(floorAfterGain, noiseFloorFactor * noiseFloorRMS))
+        }
+
         /// True once every 50 ms frame in the last `quietDuration` of the recording stays below
-        /// the speech floor the live preview and the silence stop use.
-        func isSettled(trailingSamples: ArraySlice<Float>) -> Bool {
+        /// `speechFloor`, by default the floor the live preview and the silence stop use.
+        func isSettled(
+            trailingSamples: ArraySlice<Float>,
+            speechFloor: Float = DictationSpeechActivity.speechRMSFloor
+        ) -> Bool {
             guard trailingSamples.count >= quietSampleCount else { return false }
             let window = trailingSamples.suffix(quietSampleCount)
             var frameStart = window.startIndex
@@ -505,10 +539,47 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 let frameEnd = min(frameStart + Self.quietFrameSampleCount, window.endIndex)
                 let frame = window[frameStart..<frameEnd]
                 let rms = sqrt(frame.reduce(Float(0)) { $0 + $1 * $1 } / Float(frame.count))
-                if rms >= DictationSpeechActivity.speechRMSFloor { return false }
+                if rms >= speechFloor { return false }
                 frameStart = frameEnd
             }
             return true
+        }
+    }
+
+    /// The input of the recording before the microphone gain, kept while a gain is on so the
+    /// release tail can judge it against `ReleaseTail.unboostedSpeechFloor`.
+    struct UnboostedInput {
+        /// More than the quiet window of the release tail.
+        static let trailingCapacity = Int(AudioRecordingService.targetSampleRate) / 4
+        /// Buffers this quiet are digital silence, such as from an input that is still starting,
+        /// and say nothing about the room.
+        static let digitalSilenceRMS: Float = 0.00001
+
+        private(set) var trailingSamples: [Float] = []
+        /// The quietest buffer of the recording so far.
+        private(set) var noiseFloorRMS: Float?
+        /// The gain applied to the latest buffer.
+        private(set) var gain: Float = 1
+
+        mutating func append(_ samples: [Float], inputRMS: Float, gain: Float) {
+            trailingSamples.append(contentsOf: samples)
+            if trailingSamples.count > 2 * Self.trailingCapacity {
+                trailingSamples.removeFirst(trailingSamples.count - Self.trailingCapacity)
+            }
+            if inputRMS > Self.digitalSilenceRMS {
+                noiseFloorRMS = min(noiseFloorRMS ?? inputRMS, inputRMS)
+            }
+            self.gain = gain
+        }
+
+        /// The newest `count` samples and the floor to judge them against; nil when fewer were
+        /// kept, as without a gain.
+        func releaseTailInput(count: Int) -> (samples: ArraySlice<Float>, speechFloor: Float)? {
+            guard trailingSamples.count >= count else { return nil }
+            return (
+                trailingSamples.suffix(count),
+                ReleaseTail.unboostedSpeechFloor(gain: gain, noiseFloorRMS: noiseFloorRMS)
+            )
         }
     }
 
@@ -659,6 +730,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     var engineTeardownOverride: ((AVAudioEngine) -> Void)?
     /// Replaces binding an idle engine to its input device, so tests never touch real hardware.
     var pinnedInputDeviceBindingOverride: ((AudioDeviceID) throws -> Void)?
+    /// Looks up the current CoreAudio ID of an input by its UID.
+    var selectedInputDeviceIDResolver: (String) -> AudioDeviceID? = {
+        AudioDeviceService.audioDeviceID(fromUID: $0)
+    }
     /// Called on the main queue with the uptime at which the first audio buffer arrived.
     var onFirstRecordingAudioBuffer: ((UInt64) -> Void)?
 
@@ -669,6 +744,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             let changed = configLock.withLock { () -> Bool in
                 guard _selectedDeviceID != newValue else { return false }
                 _selectedDeviceID = newValue
+                _selectedDeviceUID = nil
                 _selectedInputDeviceName = nil
                 return true
             }
@@ -702,6 +778,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         set { microphoneGainLock.withLock { $0 = newValue } }
     }
     private var _selectedDeviceID: AudioDeviceID?
+    /// UID of the explicitly selected input, used to find its current ID when the configured
+    /// one stopped working, for example after a `coreaudiod` restart (#2094).
+    private var _selectedDeviceUID: String?
     private var _hasExplicitDeviceSelection = false
     private var _selectedInputDeviceUsesBluetoothTransport = false
     private var _selectedInputDeviceName: String?
@@ -796,6 +875,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private var activeInputOnlyDeviceID: AudioDeviceID?
     private var prerollWatchdog: DispatchSourceTimer?
     private var sampleBuffer: [Float] = []
+    /// Guarded by `bufferLock`, like `sampleBuffer`.
+    private var unboostedInput = UnboostedInput()
     private var _peakRawAudioLevel: Float = 0
     private let bufferLock = NSLock()
     private let microphoneGainLock = OSAllocatedUnfairLock(initialState: MicrophoneGainSetting.off)
@@ -1001,16 +1082,19 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
     func configureInputSelection(
         deviceID: AudioDeviceID?,
+        deviceUID: String? = nil,
         hasExplicitDeviceSelection: Bool,
         usesBluetoothTransport: Bool,
         deviceName: String? = nil
     ) {
         let changed = configLock.withLock { () -> Bool in
             let changed = _selectedDeviceID != deviceID
+                || _selectedDeviceUID != deviceUID
                 || _hasExplicitDeviceSelection != hasExplicitDeviceSelection
                 || _selectedInputDeviceUsesBluetoothTransport != usesBluetoothTransport
                 || _selectedInputDeviceName != deviceName
             _selectedDeviceID = deviceID
+            _selectedDeviceUID = deviceUID
             _hasExplicitDeviceSelection = hasExplicitDeviceSelection
             _selectedInputDeviceUsesBluetoothTransport = usesBluetoothTransport
             _selectedInputDeviceName = deviceName
@@ -1095,6 +1179,43 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
             self.performRecordingInputPreparationIfEligible()
         }
+    }
+
+    /// After a `coreaudiod` restart, prepared and armed inputs belong to the old daemon.
+    /// Releases them and prepares the input again (#2094).
+    func handleAudioServiceRestart() {
+        recordingStartQueue.async { [weak self] in
+            guard let self else { return }
+            self.prerollLifecycle.withLock { $0.resetFailures() }
+            self.invalidatePreparedRecordingInputs(reason: "audio-service-restarted")
+            self.performRecordingInputPreparationIfEligible()
+        }
+    }
+
+    /// Looks the explicitly selected input up by its UID again after `failedDeviceID` could
+    /// not be opened. A `coreaudiod` restart gives every device a new ID, and with the old one
+    /// the selected input failed until relaunch and was marked as not compatible (#2094).
+    /// Adopts and returns the new ID, or nil when the input still has the failed one.
+    private func adoptRefreshedSelectedInputDeviceID(afterFailureOf failedDeviceID: AudioDeviceID) -> AudioDeviceID? {
+        let selectedUID = configLock.withLock { () -> String? in
+            guard _hasExplicitDeviceSelection, _selectedDeviceID == failedDeviceID else { return nil }
+            return _selectedDeviceUID
+        }
+        guard let selectedUID,
+              let refreshedDeviceID = selectedInputDeviceIDResolver(selectedUID),
+              refreshedDeviceID != failedDeviceID else {
+            return nil
+        }
+        let adopted = configLock.withLock { () -> Bool in
+            guard _selectedDeviceUID == selectedUID, _selectedDeviceID == failedDeviceID else { return false }
+            _selectedDeviceID = refreshedDeviceID
+            return true
+        }
+        guard adopted else { return nil }
+        logger.warning(
+            "Selected input device \(failedDeviceID, privacy: .public) could not be opened; CoreAudio now lists it as device \(refreshedDeviceID, privacy: .public), retrying with that ID"
+        )
+        return refreshedDeviceID
     }
 
     func handleSystemWake() {
@@ -1477,6 +1598,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
         } catch {
             if isStreaming { setPrerollCaptureArmed(false) }
+            if adoptRefreshedSelectedInputDeviceID(afterFailureOf: deviceID) != nil {
+                scheduleRecordingInputPreparation(after: 0)
+                return
+            }
             // Format lookup and session preparation can fail before streaming starts, so
             // retry whenever streaming was requested.
             if wantsStreaming { handlePrerollArmingFailure(error) }
@@ -1984,9 +2109,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             var samples = prerollRing.drain()
             heldSampleCount = samples.count
             guard !samples.isEmpty else { return }
-            let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: microphoneGain)
+            let gain = microphoneGain
+            let unboostedSamples: [Float]? = gain.mode == .off ? nil : samples
+            let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: gain)
             bufferLock.withLock {
                 sampleBuffer.append(contentsOf: samples)
+                if let unboostedSamples {
+                    unboostedInput.append(unboostedSamples, inputRMS: boostResult.inputRMS, gain: boostResult.gain)
+                } else {
+                    unboostedInput = UnboostedInput()
+                }
                 if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
             }
             recoveryAudioStore.append(samples)
@@ -2386,6 +2518,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         if let startRecordingOverride {
             bufferLock.lock()
             sampleBuffer.removeAll()
+            unboostedInput = UnboostedInput()
             prerollHeadSampleCount = 0
             _peakRawAudioLevel = 0
             bufferLock.unlock()
@@ -2413,18 +2546,28 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         if case .inputOnlyDevice(let inputOnlyDeviceID) = captureRoute {
             do {
-                if let preparedInput = claimPreparedUSBInputIfEligible(deviceID: inputOnlyDeviceID) {
-                    do {
-                        try startPreparedInputOnlyRecording(preparedInput, label: "recording")
-                    } catch {
-                        logger.warning(
-                            "recording prepared USB input was stale; retrying with cold-start fallback: \(error.localizedDescription, privacy: .public)"
-                        )
-                        disarmPrerollCaptureIfNeeded()
-                        try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording-usb-cold-fallback")
+                do {
+                    if let preparedInput = claimPreparedUSBInputIfEligible(deviceID: inputOnlyDeviceID) {
+                        do {
+                            try startPreparedInputOnlyRecording(preparedInput, label: "recording")
+                        } catch {
+                            logger.warning(
+                                "recording prepared USB input was stale; retrying with cold-start fallback: \(error.localizedDescription, privacy: .public)"
+                            )
+                            disarmPrerollCaptureIfNeeded()
+                            try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording-usb-cold-fallback")
+                        }
+                    } else {
+                        try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording")
                     }
-                } else {
-                    try startInputOnlyRecording(deviceID: inputOnlyDeviceID, label: "recording")
+                } catch {
+                    guard let refreshedDeviceID = adoptRefreshedSelectedInputDeviceID(
+                        afterFailureOf: inputOnlyDeviceID
+                    ) else {
+                        throw error
+                    }
+                    disarmPrerollCaptureIfNeeded()
+                    try startInputOnlyRecording(deviceID: refreshedDeviceID, label: "recording-refreshed-device")
                 }
                 try throwIfRecordingStartCancelled(shouldCancel)
                 guard commitStart() else { throw CancellationError() }
@@ -3507,6 +3650,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 throw AudioRecordingError.selectedInputDeviceUnavailable
             }
             guard AudioDeviceService.isInputDeviceAvailable(selectedDeviceID) else {
+                if let refreshedDeviceID = adoptRefreshedSelectedInputDeviceID(afterFailureOf: selectedDeviceID),
+                   AudioDeviceService.isInputDeviceAvailable(refreshedDeviceID) {
+                    return
+                }
                 throw AudioRecordingError.selectedInputDeviceUnavailable
             }
             return
@@ -3522,6 +3669,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
         bufferLock.lock()
         sampleBuffer.removeAll()
+        unboostedInput = UnboostedInput()
         prerollHeadSampleCount = 0
         _peakRawAudioLevel = 0
         recordingRequestUptimeNanoseconds = requestUptimeNanoseconds
@@ -3734,7 +3882,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         stream: CaptureStreamToken
     ) {
         guard var samples = converter.convert(buffer) else { return }
-        processConvertedSamples(&samples, stream: stream)
+        processConvertedSamples(&samples, stream: stream, publishesLevelAfterDeliveryPass: true)
     }
 
     private func cleanupAfterFailedInputOnlyStart() {
@@ -3763,7 +3911,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private func processConvertedSamples(
         _ samples: inout [Float],
         bluetoothInputGeneration: UInt64? = nil,
-        stream: CaptureStreamToken? = nil
+        stream: CaptureStreamToken? = nil,
+        publishesLevelAfterDeliveryPass: Bool = false
     ) {
         // A torn-down stream can still deliver a callback that was in flight. Its samples must
         // not become recording audio while idle or land in the ring of another input.
@@ -3784,7 +3933,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             return
         }
 
-        let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: microphoneGain)
+        let gain = microphoneGain
+        // With a gain on, the release tail judges the input before it.
+        let unboostedSamples: [Float]? = gain.mode == .off ? nil : samples
+        let boostResult = microphoneBoostProcessor.processInPlace(&samples, gain: gain)
         let processedSamples = samples
         let rms = boostResult.outputRMS
         let normalizedLevel = AudioLevelMeter.normalizedLevel(rms: rms)
@@ -3814,6 +3966,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         bufferLock.lock()
         sampleBuffer.append(contentsOf: processedSamples)
+        if let unboostedSamples {
+            unboostedInput.append(unboostedSamples, inputRMS: boostResult.inputRMS, gain: boostResult.gain)
+        } else {
+            // The gain went off during the recording: judge the newest recorded samples again.
+            unboostedInput = UnboostedInput()
+        }
         if boostResult.inputRMS > _peakRawAudioLevel { _peakRawAudioLevel = boostResult.inputRMS }
         if !hasLoggedFirstConvertedSample {
             hasLoggedFirstConvertedSample = true
@@ -3832,7 +3990,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             )
         }
 
-        publishAudioLevel(normalizedLevel, rms: rms, force: didReceiveFirstBuffer)
+        if publishesLevelAfterDeliveryPass {
+            publishAudioLevelAfterDeliveryPass(normalizedLevel, rms: rms)
+        } else {
+            publishAudioLevel(normalizedLevel, rms: rms, force: didReceiveFirstBuffer)
+        }
         if didReceiveFirstBuffer {
             let firstBufferUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
             DispatchQueue.main.async { [weak self] in
@@ -3891,6 +4053,36 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         if let publishDelayNanoseconds {
             DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(Int(publishDelayNanoseconds))) { [weak self] in
                 self?.flushPendingAudioLevelUpdate()
+            }
+        }
+    }
+
+    /// An input-only HAL session hands its slices to `processingQueue` in passes of several
+    /// slices. The level of a pass's last slice is published right after the pass, without
+    /// the timer that `publishAudioLevel` needs to catch up with throttled slices.
+    private func publishAudioLevelAfterDeliveryPass(_ level: Float, rms: Float) {
+        let schedulesPublish = audioLevelPublishLock.withLock {
+            pendingAudioLevelUpdate = (level, rms)
+            guard !isAudioLevelPublishScheduled else { return false }
+            isAudioLevelPublishScheduled = true
+            return true
+        }
+        guard schedulesPublish else { return }
+        processingQueue.async { [weak self] in
+            guard let self else { return }
+            let update = audioLevelPublishLock.withLock { () -> (level: Float, rms: Float)? in
+                let update = pendingAudioLevelUpdate
+                pendingAudioLevelUpdate = nil
+                isAudioLevelPublishScheduled = false
+                if update != nil {
+                    lastAudioLevelPublishUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
+                }
+                return update
+            }
+            guard let update else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.audioLevel = update.level
+                self?.rawAudioLevel = update.rms
             }
         }
     }
@@ -3975,12 +4167,15 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             return
         }
         let outcome: ReleaseTailOutcome
+        var speechFloor = DictationSpeechActivity.speechRMSFloor
         while true {
             if Task.isCancelled {
                 outcome = .cancelled(duration: elapsed())
                 break
             }
-            if releaseTail.isSettled(trailingSamples: trailingRecordedSamples(count: releaseTail.quietSampleCount)) {
+            let input = releaseTailInput(count: releaseTail.quietSampleCount)
+            speechFloor = input.speechFloor
+            if releaseTail.isSettled(trailingSamples: input.samples, speechFloor: speechFloor) {
                 outcome = .settled(duration: elapsed())
                 break
             }
@@ -3993,14 +4188,16 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         }
         setLastStopReleaseTail(outcome)
         logger.info(
-            "Stop release tail: outcome=\(outcome.logDescription, privacy: .public), postRequestDuration=\(String(format: "%.3f", self.postRequestBufferDuration), privacy: .public)s"
+            "Stop release tail: outcome=\(outcome.logDescription, privacy: .public), postRequestDuration=\(String(format: "%.3f", self.postRequestBufferDuration), privacy: .public)s, speechFloor=\(String(format: "%.4f", speechFloor), privacy: .public)"
         )
     }
 
-    /// The newest `count` samples of the recording, for the release-tail quiet check.
-    private func trailingRecordedSamples(count: Int) -> ArraySlice<Float> {
+    /// The newest `count` samples for the release-tail quiet check and the floor to judge them
+    /// against: the input before the gain while a microphone gain is on, otherwise the recording.
+    private func releaseTailInput(count: Int) -> (samples: ArraySlice<Float>, speechFloor: Float) {
         bufferLock.withLock {
-            ArraySlice(sampleBuffer.suffix(count))
+            unboostedInput.releaseTailInput(count: count)
+                ?? (ArraySlice(sampleBuffer.suffix(count)), DictationSpeechActivity.speechRMSFloor)
         }
     }
 
@@ -4009,6 +4206,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         defer { bufferLock.unlock() }
         let samples = sampleBuffer
         sampleBuffer.removeAll()
+        unboostedInput = UnboostedInput()
         prerollHeadSampleCount = 0
         return samples
     }
@@ -4632,6 +4830,10 @@ extension AudioRecordingService {
         configLock.withLock { _selectedInputDeviceName }
     }
 
+    func testingSelectedInputRoute() -> (deviceID: AudioDeviceID?, usesBluetoothTransport: Bool) {
+        configLock.withLock { (_selectedDeviceID, _selectedInputDeviceUsesBluetoothTransport) }
+    }
+
     func testingValidateTapInstallationPreconditions(expected: AVAudioFormat, current: AVAudioFormat) throws {
         try validateTapInstallationPreconditions(expected: expected, current: current)
     }
@@ -4679,6 +4881,16 @@ extension AudioRecordingService {
     func testingProcessConvertedSamples(_ samples: [Float]) {
         var samples = samples
         processConvertedSamples(&samples)
+    }
+
+    /// Processes `slices` as one delivery pass of an input-only session.
+    func testingProcessInputOnlyDeliveryPass(_ slices: [[Float]]) {
+        processingQueue.sync {
+            for slice in slices {
+                var samples = slice
+                processConvertedSamples(&samples, publishesLevelAfterDeliveryPass: true)
+            }
+        }
     }
 
     func testingMarkAudioLevelPublishedNow() {

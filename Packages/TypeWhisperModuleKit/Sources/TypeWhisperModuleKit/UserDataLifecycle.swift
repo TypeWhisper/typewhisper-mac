@@ -11,7 +11,8 @@ public protocol UserDataLifecycle: AnyObject {
     /// The folder for a module's files, `Modules/<id>/` in the app's
     /// Application Support folder, created if needed. Each edition and the
     /// development build of the app has its own. Erasing all data deletes it,
-    /// and a data export contains it.
+    /// and a data export contains it, except its `models` folder: keep files
+    /// there that can be downloaded again, such as models (since ModuleKit 2.5).
     ///
     /// - Parameter id: Letters, digits, dots, hyphens and underscores, at most
     ///   128 characters, like `ModuleUserData.id`. Identifiers that differ only

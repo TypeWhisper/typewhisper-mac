@@ -81,6 +81,31 @@ final class AskHistoryFollowUpPlanTests: XCTestCase {
         XCTAssertEqual(plan.scope.period, own.scope.period)
         XCTAssertEqual(plan.question, question)
     }
+
+    func testAFollowUpIsReadTheSameWithoutTheLanguageData() {
+        // Without the language data of a question, as on a new iOS simulator or
+        // for German on iOS, the tagger has no word classes and no lemmas.
+        let planner = AskHistoryPlanner(
+            vocabulary: HistorySearchVocabulary(speakers: ["Ben"]), now: day(12), calendar: Calendar(identifier: .gregorian),
+            usesLanguageData: false
+        )
+        let history = [
+            AskHistoryTurn(role: .user, text: "Was wurde zu den Plakaten beschlossen?"),
+            AskHistoryTurn(role: .assistant, text: "Anna bestellt 200 Plakate [1]."),
+        ]
+        func needsFollowUpPlan(_ question: String) -> Bool {
+            AskHistoryPlanner.needsFollowUpPlan(planner.plan(for: question), history: history)
+        }
+
+        // Question words and prepositions are no words besides the period.
+        XCTAssertTrue(needsFollowUpPlan("And what about last week?"))
+        XCTAssertTrue(needsFollowUpPlan("Und auch letzte Woche?"))
+        XCTAssertTrue(needsFollowUpPlan("Und letzte Woche?"))
+        // A word that frames the question still asks for an overview of the period.
+        XCTAssertFalse(needsFollowUpPlan("What did I record last week?"))
+        XCTAssertFalse(needsFollowUpPlan("Was habe ich letzte Woche aufgenommen?"))
+        XCTAssertFalse(needsFollowUpPlan("Was kostet die Druckerei für die Plakate?"))
+    }
 }
 
 @MainActor

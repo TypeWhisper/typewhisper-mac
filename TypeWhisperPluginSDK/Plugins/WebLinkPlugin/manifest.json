@@ -10,7 +10,8 @@
   "descriptions": {
     "de": "Lädt Audio aus unterstützten Weblinks mit yt-dlp und ffmpeg zur Transkription in TypeWhisper herunter.",
     "es": "Descarga el audio de enlaces web compatibles con yt-dlp y ffmpeg para transcribirlo en TypeWhisper.",
-    "ja": "対応するWebリンクからyt-dlpとffmpegで音声をダウンロードし、TypeWhisperで文字起こしします。"
+    "ja": "対応するWebリンクからyt-dlpとffmpegで音声をダウンロードし、TypeWhisperで文字起こしします。",
+    "ru": "Скачивает аудио по поддерживаемым ссылкам через yt-dlp и ffmpeg, чтобы расшифровать его в TypeWhisper."
   },
   "principalClass": "WebLinkPlugin",
   "requiresAPIKey": false,

@@ -594,7 +594,7 @@ private struct ExecutionLogRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(entry.durationMs)ms")
+            Text("\(entry.durationMs)ms", bundle: bundle)
                 .font(.caption)
                 .monospacedDigit()
             if let error = entry.errorMessage {

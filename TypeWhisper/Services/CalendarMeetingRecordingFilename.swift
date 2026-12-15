@@ -24,9 +24,22 @@ enum CalendarMeetingRecordingFilename {
         preferredBaseName: String,
         fileExtension: String,
         fallbackDate: Date = Date(),
-        fileExists: (String) -> Bool = FileManager.default.fileExists(atPath:)
+        fileExists: (String) -> Bool = FileManager.default.fileExists(atPath:),
+        fileNamesInDirectory: (URL) -> [String] = {
+            (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? []
+        }
     ) -> URL {
         let baseName = sanitizedBaseName(preferredBaseName, fallbackDate: fallbackDate)
+        // A recording's `.txt`, `.recording-id.json` and other files keep its name taken after
+        // its audio was moved away. A new recording with that name would take over the earlier
+        // recording's ID and overwrite its files (#1774).
+        let existingNames = fileNamesInDirectory(directory)
+            .filter { !$0.hasPrefix(".") }
+            .map(comparableFileName)
+        let isNameTakenByRecordingFiles = { (candidateName: String) in
+            let name = comparableFileName(candidateName)
+            return existingNames.contains { $0 == name || $0.hasPrefix(name + ".") }
+        }
         var suffix = 1
         while true {
             let collisionSuffix = suffix == 1 ? "" : " \(suffix)"
@@ -43,11 +56,17 @@ enum CalendarMeetingRecordingFilename {
             let candidate = directory
                 .appendingPathComponent(candidateName)
                 .appendingPathExtension(fileExtension)
-            if !fileExists(candidate.path) {
+            if !fileExists(candidate.path), !isNameTakenByRecordingFiles(candidateName) {
                 return candidate
             }
             suffix += 1
         }
+    }
+
+    /// File systems may ignore case and Unicode normalization, so names that differ only in
+    /// those count as the same.
+    private static func comparableFileName(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.folding(options: [.caseInsensitive], locale: nil)
     }
 
     private static func sanitizeTitle(_ title: String) -> String {

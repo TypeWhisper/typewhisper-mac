@@ -115,6 +115,7 @@ enum SoundEvent: CaseIterable {
 /// The part of `AVAudioPlayer` used for sound cues, so tests can observe player creation.
 protocol SoundCuePlayback: AnyObject {
     var duration: TimeInterval { get }
+    var volume: Float { get set }
     @discardableResult
     func prepareToPlay() -> Bool
     @discardableResult
@@ -126,7 +127,7 @@ extension AVAudioPlayer: SoundCuePlayback {}
 @MainActor
 protocol OneShotSoundPlaying: AnyObject {
     @discardableResult
-    func play(url: URL) -> Bool
+    func play(url: URL, volume: Float) -> Bool
     func duration(for url: URL) -> TimeInterval?
     /// Keeps a prepared player ready for each URL and releases players for URLs no longer listed.
     func preparePlayback(for urls: Set<URL>)
@@ -277,16 +278,16 @@ final class AVAudioOneShotSoundPlayer: OneShotSoundPlaying {
     }
 
     @discardableResult
-    func play(url: URL) -> Bool {
+    func play(url: URL, volume: Float) -> Bool {
         defer { preparePlayer(for: url) }
         if let cached = cachedPlayers.removeValue(forKey: url),
-           start(cached.player, needsPreparation: !cached.isPrepared) {
+           start(cached.player, volume: volume, needsPreparation: !cached.isPrepared) {
             return true
         }
 
         guard let player = try? makePlayer(url) else { return false }
         durations[url] = player.duration
-        return start(player, needsPreparation: true)
+        return start(player, volume: volume, needsPreparation: true)
     }
 
     func duration(for url: URL) -> TimeInterval? {
@@ -334,10 +335,11 @@ final class AVAudioOneShotSoundPlayer: OneShotSoundPlaying {
         }
     }
 
-    private func start(_ player: any SoundCuePlayback, needsPreparation: Bool) -> Bool {
+    private func start(_ player: any SoundCuePlayback, volume: Float, needsPreparation: Bool) -> Bool {
         if needsPreparation {
             player.prepareToPlay()
         }
+        player.volume = volume
         guard player.play() else { return false }
         activePlayers.append(player)
         release(player, after: player.duration)
@@ -411,16 +413,28 @@ class SoundService {
         prepareFilePlayback()
     }
 
+    /// The volume of every cue, built-in and custom, from Settings › Sound (#1999).
+    var volume: Float {
+        Self.volume(fromStoredValue: UserDefaults.standard.object(forKey: UserDefaultsKeys.soundFeedbackVolume))
+    }
+
+    nonisolated static func volume(fromStoredValue value: Any?) -> Float {
+        guard let value = value as? Double, value.isFinite else { return 1 }
+        return Float(min(max(value, 0), 1))
+    }
+
     @discardableResult
     func play(_ event: SoundEvent, enabled: Bool) -> Bool {
         guard enabled else { return false }
         let choice = choices[event] ?? event.defaultChoice
+        let volume = volume
         if let playbackURL = filePlaybackURL(for: choice),
-           oneShotPlayer.play(url: playbackURL) {
+           oneShotPlayer.play(url: playbackURL, volume: volume) {
             return true
         }
         guard let sound = sound(for: choice) else { return false }
         sound.stop()
+        sound.volume = volume
         return sound.play()
     }
 
@@ -448,6 +462,7 @@ class SoundService {
         previewSound?.stop()
         guard let sound = sound(for: choice) else { return }
         previewSound = sound
+        sound.volume = volume
         sound.play()
     }
 

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TypeWhisperModuleKit
 
 /// The transcript of a History record by speaker: the speakers in a row at
 /// the top, then the conversation as speech bubbles, own speech on the right.
@@ -556,6 +557,9 @@ private struct SpeakerChip: View {
                 if model.voiceState(of: speakerID) == .suggestion {
                     Image(systemName: "waveform.badge.magnifyingglass").font(.caption2).foregroundStyle(.orange)
                 }
+                if !model.nameSuggestions(for: speakerID).isEmpty {
+                    Image(systemName: "person.text.rectangle").font(.caption2).foregroundStyle(Color.accentColor)
+                }
             }
             .padding(.leading, 4)
             .padding(.trailing, 9)
@@ -618,6 +622,16 @@ private struct SpeakerChip: View {
         if model.voiceState(of: speakerID) == .suggestion {
             parts.append(String(localized: "speakers.voice.recognized"))
         }
+        if !model.nameSuggestions(for: speakerID).isEmpty {
+            parts.append(localizedAppText(
+                "Name suggested",
+                de: "Name vorgeschlagen",
+                ja: "名前の候補あり",
+                zh: "有建议的名称",
+                es: "Nombre sugerido",
+                ru: "Предложенное имя"
+            ))
+        }
         if isFiltered {
             parts.append(localizedAppText(
                 "Only this speaker is shown",
@@ -658,6 +672,7 @@ private struct SpeakerInspectorRow: View {
                     }
                     .disabled(!canCorrect)
                     .accessibilityLabel(String(localized: "speakers.rename.help"))
+                nameMenu
                 if voiceState == .linked {
                     Image(systemName: "person.wave.2")
                         .foregroundStyle(.secondary)
@@ -674,6 +689,10 @@ private struct SpeakerInspectorRow: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            if isNameFocused, canCorrect {
+                typedNameCandidates
             }
 
             if model.isMicrophoneSpeaker(speakerID) {
@@ -693,6 +712,15 @@ private struct SpeakerInspectorRow: View {
                         Button(String(localized: "speakers.voice.reject")) { model.rejectVoice(of: speakerID) }
                     }
                     .controlSize(.small)
+                }
+            }
+
+            let suggestions = model.nameSuggestions(for: speakerID)
+            if !suggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(suggestions, id: \.self) { suggestion in
+                        nameSuggestion(suggestion)
+                    }
                 }
             }
 
@@ -747,7 +775,8 @@ private struct SpeakerInspectorRow: View {
                     de: "Weitere Aktionen für \(model.name(of: speakerID))",
                     ja: "\(model.name(of: speakerID))のその他の操作",
                     zh: "\(model.name(of: speakerID))的更多操作",
-                    es: "Más acciones para \(model.name(of: speakerID))"
+                    es: "Más acciones para \(model.name(of: speakerID))",
+                    ru: "Другие действия для «\(model.name(of: speakerID))»"
                 ))
             }
             .font(.caption.monospacedDigit())
@@ -789,6 +818,136 @@ private struct SpeakerInspectorRow: View {
     private func commitName() {
         model.rename(speakerID, to: nameDraft, undoManager: undoManager)
         nameDraft = model.names?.displayName(for: speakerID) ?? ""
+    }
+
+    private func choose(_ name: String) {
+        nameDraft = name
+        commitName()
+    }
+
+    /// The meeting's attendees, people with a voice profile and recent names from
+    /// earlier recordings, to pick the speaker's name from.
+    @ViewBuilder
+    private var nameMenu: some View {
+        let candidates = model.nameCandidates(for: speakerID)
+        if !candidates.isEmpty {
+            let help = localizedAppText(
+                "Choose a Name",
+                de: "Namen auswählen",
+                ja: "名前を選択",
+                zh: "选择名称",
+                es: "Elegir un nombre",
+                ru: "Выбрать имя"
+            )
+            Menu {
+                nameSection(
+                    localizedAppText(
+                        "Meeting Attendees",
+                        de: "Teilnehmer des Meetings",
+                        ja: "会議の参加者",
+                        zh: "会议参与者",
+                        es: "Asistentes a la reunión",
+                        ru: "Участники встречи"
+                    ),
+                    candidates.filter { $0.source == .meeting }
+                )
+                nameSection(String(localized: "speakers.page.tab.people"), candidates.filter { $0.source == .person })
+                nameSection(
+                    localizedAppText(
+                        "Earlier Recordings",
+                        de: "Frühere Aufnahmen",
+                        ja: "以前の録音",
+                        zh: "以前的录音",
+                        es: "Grabaciones anteriores",
+                        ru: "Предыдущие записи"
+                    ),
+                    Array(candidates.filter { $0.source == .earlierRecording }.prefix(10))
+                )
+            } label: {
+                Image(systemName: "person.crop.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(!canCorrect)
+            .help(help)
+            .accessibilityLabel(help)
+        }
+    }
+
+    @ViewBuilder
+    private func nameSection(_ title: String, _ candidates: [SpeakerNameCandidate]) -> some View {
+        if !candidates.isEmpty {
+            Section(title) {
+                ForEach(candidates) { candidate in
+                    Button(candidate.name) { choose(candidate.name) }
+                }
+            }
+        }
+    }
+
+    /// Names that contain what is typed, to finish it with a click.
+    @ViewBuilder
+    private var typedNameCandidates: some View {
+        let typed = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidates = typed.isEmpty ? [] : Array(model.nameCandidates(for: speakerID, matching: typed).prefix(4))
+        if !candidates.isEmpty {
+            let help = localizedAppText(
+                "Give the speaker this name",
+                de: "Dem Sprecher diesen Namen geben",
+                ja: "この名前を話者に付ける",
+                zh: "为说话人使用此名称",
+                es: "Dar este nombre al hablante",
+                ru: "Присвоить это имя говорящему"
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(candidates) { candidate in
+                    Button {
+                        choose(candidate.name)
+                    } label: {
+                        Label(candidate.name, systemImage: candidate.source.systemImage)
+                            .font(.caption)
+                    }
+                    .buttonStyle(.link)
+                    .help(help)
+                    .accessibilityHint(help)
+                }
+            }
+            .padding(.leading, 25)
+        }
+    }
+
+    /// A module's name for the speaker; a click gives the speaker that name.
+    private func nameSuggestion(_ suggestion: ModuleSpeakerNameSuggestion) -> some View {
+        let help = localizedAppText(
+            "Give the speaker this name",
+            de: "Dem Sprecher diesen Namen geben",
+            ja: "この名前を話者に付ける",
+            zh: "为说话人使用此名称",
+            es: "Dar este nombre al hablante",
+            ru: "Присвоить это имя говорящему"
+        )
+        return VStack(alignment: .leading, spacing: 1) {
+            Button {
+                nameDraft = suggestion.name
+                commitName()
+            } label: {
+                Label(suggestion.label, systemImage: suggestion.systemImage)
+                    .font(.caption)
+                    .multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.link)
+            .disabled(!canCorrect)
+            .help(help)
+            .accessibilityHint(help)
+            if let detail = suggestion.detail {
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 20)
+            }
+        }
     }
 
     private func iconButton(_ systemImage: String, help: String.LocalizationValue, action: @escaping () -> Void) -> some View {
@@ -1277,7 +1436,8 @@ private struct SpeakerTimeline: View {
                     de: "\(elapsed) abgespielt",
                     ja: "経過 \(elapsed)",
                     zh: "已播放 \(elapsed)",
-                    es: "\(elapsed) transcurrido"
+                    es: "\(elapsed) transcurrido",
+                    ru: "Прошло: \(elapsed)"
                 ))
             SpeakerScrubber(model: model, playback: playback, time: clock.time)
             Text("-" + remaining)
@@ -1287,7 +1447,8 @@ private struct SpeakerTimeline: View {
                     de: "Noch \(remaining)",
                     ja: "残り \(remaining)",
                     zh: "剩余 \(remaining)",
-                    es: "\(remaining) restante"
+                    es: "\(remaining) restante",
+                    ru: "Осталось: \(remaining)"
                 ))
         }
         .font(.caption2.monospacedDigit())
@@ -1402,7 +1563,8 @@ private struct SpeakerScrubber: View {
             de: "\(stamp) von \(total)",
             ja: "\(total)中 \(stamp)",
             zh: "\(stamp)/\(total)",
-            es: "\(stamp) de \(total)"
+            es: "\(stamp) de \(total)",
+            ru: "\(stamp) из \(total)"
         )
         guard let turn = SpeakerTranscriptPresentation.spokenTurn(in: model.turns, at: time) else { return position }
         return position + ", " + model.name(of: turn.speakerID)
@@ -1413,5 +1575,15 @@ private struct SpeakerScrubber: View {
         let stamp = SpeakerTranscriptPresentation.timestamp(time)
         guard let turn = SpeakerTranscriptPresentation.spokenTurn(in: model.turns, at: time) else { return stamp }
         return stamp + " · " + model.name(of: turn.speakerID)
+    }
+}
+
+private extension SpeakerNameCandidate.Source {
+    var systemImage: String {
+        switch self {
+        case .meeting: "calendar"
+        case .person: "person.wave.2"
+        case .earlierRecording: "clock.arrow.circlepath"
+        }
     }
 }

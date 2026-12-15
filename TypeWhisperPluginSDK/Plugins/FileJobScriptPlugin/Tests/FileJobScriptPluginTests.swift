@@ -154,7 +154,7 @@ final class FileJobScriptPluginTests: XCTestCase {
         XCTAssertFalse(result.didChangeArtifact)
         XCTAssertFalse(result.wroteOutputPath)
         XCTAssertEqual(result.artifact, artifact)
-        XCTAssertEqual(result.errorMessage, "Exit code 2")
+        XCTAssertEqual(result.errorMessage, String(localized: "Exit code \(2)", bundle: .module))
     }
 
     func testTimeoutFallsBackToInputArtifact() async throws {
@@ -168,7 +168,7 @@ final class FileJobScriptPluginTests: XCTestCase {
         XCTAssertFalse(result.didChangeArtifact)
         XCTAssertFalse(result.wroteOutputPath)
         XCTAssertEqual(result.artifact, artifact)
-        XCTAssertEqual(result.errorMessage, "Script timed out after 5 seconds")
+        XCTAssertEqual(result.errorMessage, String(localized: "Script timed out after \(5) seconds", bundle: .module))
     }
 
     private func makeContext(outputPath: String) -> FileJobContext {

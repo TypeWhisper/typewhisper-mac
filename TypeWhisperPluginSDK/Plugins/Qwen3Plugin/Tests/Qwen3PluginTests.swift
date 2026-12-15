@@ -119,6 +119,259 @@ final class Qwen3PluginTests: XCTestCase {
         }
     }
 
+    func testChunkTranscriberRetriesChunkCutShortAfterItsFirstWordAndDropsTrailingAh() throws {
+        // #2127: a 35 s French dictation came back as "j'aimerais Ah.", the first word of the
+        // 30 s chunk plus a hesitation sound for the 5 s rest.
+        var fallbackChunks: [Int] = []
+
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1, 2],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { chunk in [chunk * 10, chunk * 10 + 1] },
+            speechSeconds: { chunk in chunk == 1 ? 24 : 1.5 },
+            generatePrimary: { chunk in
+                QwenChunkGeneration(
+                    text: chunk == 1 ? "j'aimerais" : "Ah.",
+                    language: "French",
+                    generatedTokenCount: 4
+                )
+            },
+            generateFallback: { chunk in
+                fallbackChunks.append(chunk)
+                return QwenChunkGeneration(
+                    text: "j'aimerais que la partie \(chunk) soit transcrite en entier.",
+                    language: "French",
+                    generatedTokenCount: 20
+                )
+            }
+        )
+
+        XCTAssertEqual(fallbackChunks, [10, 11])
+        XCTAssertEqual(
+            result.text,
+            "j'aimerais que la partie 10 soit transcrite en entier. j'aimerais que la partie 11 soit transcrite en entier."
+        )
+    }
+
+    func testChunkTranscriberKeepsShortTranscriptWithoutMuchSpeechOrABetterRetry() throws {
+        var fallbackCount = 0
+        let mostlySilent = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [10] },
+            speechSeconds: { _ in 3 },
+            generatePrimary: { _ in QwenChunkGeneration(text: "Oui.", language: "French", generatedTokenCount: 2) },
+            generateFallback: { _ in
+                fallbackCount += 1
+                return QwenChunkGeneration(text: "", language: nil, generatedTokenCount: 0)
+            }
+        )
+        XCTAssertEqual(mostlySilent.text, "Oui.")
+        XCTAssertEqual(fallbackCount, 0)
+
+        let noBetterRetry = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [10] },
+            speechSeconds: { _ in 20 },
+            generatePrimary: { _ in QwenChunkGeneration(text: "Bonjour.", language: "French", generatedTokenCount: 3) },
+            generateFallback: { _ in QwenChunkGeneration(text: "Bonjour à toi.", language: "French", generatedTokenCount: 5) }
+        )
+        XCTAssertEqual(noBetterRetry.text, "Bonjour.")
+    }
+
+    func testChunkTranscriberReportsTheLanguageOfTheChunkThatEndsTheText() throws {
+        // Only the last chunk's language decides which hesitation sounds can end the text.
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1, 2],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [] },
+            generatePrimary: { chunk in
+                chunk == 1
+                    ? QwenChunkGeneration(text: "Let me check.", language: "English", generatedTokenCount: 4)
+                    : QwenChunkGeneration(text: "Quantos arquivos faltam? Um.", language: "Portuguese", generatedTokenCount: 8)
+            },
+            generateFallback: { _ in QwenChunkGeneration(text: "", language: nil, generatedTokenCount: 0) }
+        )
+
+        XCTAssertEqual(result.language, "English,Portuguese")
+        XCTAssertEqual(result.finalLanguage, "Portuguese")
+        XCTAssertEqual(result.text, "Let me check. Quantos arquivos faltam? Um.")
+    }
+
+    func testChunkTranscriberTakesTheLanguageOfALoopedFallbackItKeeps() throws {
+        // Both runs loop; the less repetitive Portuguese fallback wins, so its language must too.
+        let englishLoop = Array(repeating: "check", count: 16).joined(separator: " ")
+        let portugueseLoop = "Quantos arquivos faltam? " + Array(repeating: "um dois", count: 8).joined(separator: " ")
+        XCTAssertTrue(QwenTranscriptGuard.isLikelyLooped(englishLoop))
+        XCTAssertTrue(QwenTranscriptGuard.isLikelyLooped(portugueseLoop))
+
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [10] },
+            generatePrimary: { _ in
+                QwenChunkGeneration(text: englishLoop, language: "English", generatedTokenCount: 20)
+            },
+            generateFallback: { _ in
+                QwenChunkGeneration(text: portugueseLoop, language: "Portuguese", generatedTokenCount: 20)
+            }
+        )
+
+        XCTAssertEqual(result.text, portugueseLoop)
+        XCTAssertEqual(result.language, "Portuguese")
+        XCTAssertEqual(result.finalLanguage, "Portuguese")
+    }
+
+    func testDroppedHesitationChunkDoesNotLendItsLanguageToTheFallbackText() throws {
+        // The capped second chunk falls back to an English "Ah." or empty piece, which adds no
+        // text, and a Portuguese "Um." (one). The outer filter must not treat that "um" as English.
+        for droppedText in ["Ah.", ""] {
+            let result = try QwenChunkTranscriber.transcribe(
+                primaryChunks: [1, 2],
+                primaryTokenLimit: 2_048,
+                fallbackTokenLimit: 1_536,
+                makeFallbackChunks: { _ in [20, 21] },
+                generatePrimary: { chunk in
+                    chunk == 1
+                        ? QwenChunkGeneration(text: "Quantos arquivos faltam?", language: "Portuguese", generatedTokenCount: 6)
+                        : QwenChunkGeneration(text: "um um um", language: "Portuguese", generatedTokenCount: 2_048)
+                },
+                generateFallback: { chunk in
+                    chunk == 20
+                        ? QwenChunkGeneration(text: droppedText, language: "English", generatedTokenCount: 2)
+                        : QwenChunkGeneration(text: "Um.", language: "Portuguese", generatedTokenCount: 2)
+                }
+            )
+
+            XCTAssertEqual(result.text, "Quantos arquivos faltam? Um.", droppedText)
+            XCTAssertEqual(result.language, "Portuguese", droppedText)
+            XCTAssertEqual(result.finalLanguage, "Portuguese", droppedText)
+        }
+    }
+
+    func testSpeechActivityCountsOnlyFramesAboveTheNoiseFloor() {
+        let sampleRate = 16_000
+        var samples: [Float] = []
+        for index in 0..<(7 * sampleRate) {
+            let noise: Float = index % 2 == 0 ? 0.001 : -0.001
+            let isSpeech = index >= 2 * sampleRate && index < 5 * sampleRate
+            let tone = isSpeech ? 0.1 * Float(sin(Double(index) * 2 * Double.pi * 220 / Double(sampleRate))) : 0
+            samples.append(noise + tone)
+        }
+
+        XCTAssertEqual(QwenSpeechActivity.speechSeconds(in: samples, sampleRate: sampleRate), 3, accuracy: 0.05)
+        XCTAssertEqual(
+            QwenSpeechActivity.speechSeconds(in: [Float](repeating: 0, count: 5 * sampleRate), sampleRate: sampleRate),
+            0
+        )
+    }
+
+    func testSpeechActivityFindsSpeechOverSteadyNoise() {
+        // Steady noise at 0.02 RMS with 6 s of speech at 0.05 RMS on top, about 8 dB above it.
+        let sampleRate = 16_000
+        var samples: [Float] = []
+        for index in 0..<(10 * sampleRate) {
+            let noise: Float = index % 2 == 0 ? 0.02 : -0.02
+            let isSpeech = index >= 2 * sampleRate && index < 8 * sampleRate
+            let tone = isSpeech ? 0.0707 * Float(sin(Double(index) * 2 * Double.pi * 220 / Double(sampleRate))) : 0
+            samples.append(noise + tone)
+        }
+
+        XCTAssertEqual(QwenSpeechActivity.speechSeconds(in: samples, sampleRate: sampleRate), 6, accuracy: 0.05)
+    }
+
+    func testTrailingHesitationSentenceIsRemovedInAnyLanguage() {
+        let cases: [(text: String, language: String, expected: String)] = [
+            ("Je vais envoyer le fichier. Ah.", "French", "Je vais envoyer le fichier."),
+            ("C'est parti ! Euh !", "French", "C'est parti !"),
+            ("I will send it. Hmm", "English", "I will send it."),
+            ("I will send it. Um.", "English", "I will send it."),
+            ("Ah.", "French", "Ah."),
+            ("Ah. Hmm.", "English", "Ah. Hmm."),
+            ("C'est fini. Ah bon.", "French", "C'est fini. Ah bon."),
+            ("Il a dit ah.", "French", "Il a dit ah."),
+            // Portuguese "um" means one, so it is an answer there and a hesitation only in English.
+            ("Quantos arquivos faltam? Um.", "Portuguese", "Quantos arquivos faltam? Um."),
+            ("Um. Ah.", "Portuguese", "Um."),
+        ]
+        for (text, language, expected) in cases {
+            XCTAssertEqual(
+                QwenTranscriptGuard.removingTrailingHesitation(
+                    from: text,
+                    chunkLanguageName: language,
+                    finalLanguageName: language
+                ),
+                expected,
+                text
+            )
+        }
+        XCTAssertEqual(
+            QwenTranscriptGuard.chunkIndicesWithoutArtifacts(
+                ["Quantos arquivos faltam?", "Um."],
+                languages: ["Portuguese", "Portuguese"]
+            ),
+            [0, 1]
+        )
+    }
+
+    func testRetriedChunkEndingInAnotherLanguageKeepsItsLastAnswer() throws {
+        // The capped chunk's retry holds an English piece and a Portuguese piece ending in
+        // "Um. Ah." Only "Ah." goes; "Um." (one) is Portuguese, not an English hesitation.
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [10, 11] },
+            generatePrimary: { _ in
+                QwenChunkGeneration(text: "partial", language: "English", generatedTokenCount: 2_048)
+            },
+            generateFallback: { chunk in
+                chunk == 10
+                    ? QwenChunkGeneration(text: "Let me check.", language: "English", generatedTokenCount: 4)
+                    : QwenChunkGeneration(text: "Quantos arquivos faltam? Um. Ah.", language: "Portuguese", generatedTokenCount: 9)
+            }
+        )
+
+        XCTAssertEqual(result.text, "Let me check. Quantos arquivos faltam? Um.")
+        XCTAssertEqual(result.finalLanguage, "Portuguese")
+    }
+
+    func testChunkTranscriberKeepsHesitationOnlyChunksInDifferentLanguages() throws {
+        let result = try QwenChunkTranscriber.transcribe(
+            primaryChunks: [1, 2],
+            primaryTokenLimit: 2_048,
+            fallbackTokenLimit: 1_536,
+            makeFallbackChunks: { _ in [] },
+            generatePrimary: { chunk in
+                chunk == 1
+                    ? QwenChunkGeneration(text: "Uh.", language: "English", generatedTokenCount: 2)
+                    : QwenChunkGeneration(text: "Euh.", language: "French", generatedTokenCount: 2)
+            },
+            generateFallback: { _ in QwenChunkGeneration(text: "", language: nil, generatedTokenCount: 0) }
+        )
+
+        XCTAssertEqual(result.text, "Uh. Euh.")
+    }
+
+    func testShortLastPieceStaysInThePreviousChunk() {
+        // 34.65 s of speech and the 0.3 s of silence TypeWhisper appends: the splitter cut
+        // inside that silence and left 0.25 s on its own, which Qwen3 transcribed as "Ah." (#2127).
+        XCTAssertEqual(
+            QwenChunkLayout.chunkStarts(splitterStarts: [0, 555_200], totalSamples: 559_200, sampleRate: 16_000),
+            [0]
+        )
+        XCTAssertEqual(
+            QwenChunkLayout.chunkStarts(splitterStarts: [0, 480_000], totalSamples: 640_000, sampleRate: 16_000),
+            [0, 480_000]
+        )
+    }
+
     func testAutoDetectDoesNotForceEnglish() {
         XCTAssertNil(Qwen3Plugin.resolveLanguageName(nil))
         XCTAssertNil(Qwen3Plugin.resolveLanguageName(""))

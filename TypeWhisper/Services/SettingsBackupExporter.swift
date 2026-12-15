@@ -190,9 +190,12 @@ enum SettingsBackupExporter {
         var audioDuckingEnabled: Bool? = nil
         var audioDuckingLevel: Double? = nil
         var soundFeedbackEnabled: Bool? = nil
-        var soundRecordingStarted: Bool? = nil
-        var soundTranscriptionSuccess: Bool? = nil
-        var soundError: Bool? = nil
+        var soundFeedbackVolume: Double? = nil
+        // Sound choices as `SoundChoice.storageKey`, such as "system:Glass". Backups from before
+        // these were strings left them out, so they decode as nil.
+        var soundRecordingStarted: String? = nil
+        var soundTranscriptionSuccess: String? = nil
+        var soundError: String? = nil
         var indicatorStyle: String? = nil
         var indicatorTheme: String? = nil
         var indicatorVisibleInScreenCaptures: Bool? = nil
@@ -247,6 +250,7 @@ enum SettingsBackupExporter {
             if audioDuckingEnabled != nil { count += 1 }
             if audioDuckingLevel != nil { count += 1 }
             if soundFeedbackEnabled != nil { count += 1 }
+            if soundFeedbackVolume != nil { count += 1 }
             if soundRecordingStarted != nil { count += 1 }
             if soundTranscriptionSuccess != nil { count += 1 }
             if soundError != nil { count += 1 }
@@ -338,6 +342,10 @@ enum SettingsBackupExporter {
         var historySkippedUnreadableDestination = 0
         var updateChannelApplied = false
         var preferencesApplied = 0
+        /// Sections of the backup that an import over the API leaves out:
+        /// `hotkeys`, `plugins`, `updateChannel`. Importing the same file
+        /// in the settings window applies them.
+        var requiresImportInApp: [String] = []
     }
 
     /// How an import treats workflows, profiles, prompt actions, and hotkeys
@@ -590,9 +598,10 @@ enum SettingsBackupExporter {
                 audioDuckingEnabled: userDefaults.object(forKey: UserDefaultsKeys.audioDuckingEnabled) as? Bool,
                 audioDuckingLevel: userDefaults.object(forKey: UserDefaultsKeys.audioDuckingLevel) as? Double,
                 soundFeedbackEnabled: userDefaults.object(forKey: UserDefaultsKeys.soundFeedbackEnabled) as? Bool,
-                soundRecordingStarted: userDefaults.object(forKey: UserDefaultsKeys.soundRecordingStarted) as? Bool,
-                soundTranscriptionSuccess: userDefaults.object(forKey: UserDefaultsKeys.soundTranscriptionSuccess) as? Bool,
-                soundError: userDefaults.object(forKey: UserDefaultsKeys.soundError) as? Bool,
+                soundFeedbackVolume: userDefaults.object(forKey: UserDefaultsKeys.soundFeedbackVolume) as? Double,
+                soundRecordingStarted: userDefaults.string(forKey: UserDefaultsKeys.soundRecordingStarted),
+                soundTranscriptionSuccess: userDefaults.string(forKey: UserDefaultsKeys.soundTranscriptionSuccess),
+                soundError: userDefaults.string(forKey: UserDefaultsKeys.soundError),
                 indicatorStyle: userDefaults.string(forKey: UserDefaultsKeys.indicatorStyle),
                 indicatorTheme: userDefaults.string(forKey: UserDefaultsKeys.indicatorTheme),
                 indicatorVisibleInScreenCaptures: userDefaults.object(forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures) as? Bool,
@@ -643,6 +652,30 @@ enum SettingsBackupExporter {
     }
 
     // MARK: - Import
+
+    /// A sound choice from a backup, kept only when this Mac can play it. Custom sound files are
+    /// not part of the backup, and a backup is user-editable JSON, so a custom choice needs its
+    /// file in the Sounds folder already and an unknown or unplayable choice is skipped.
+    static func restorableSoundChoice(_ storageKey: String) -> String? {
+        let choice = SoundChoice(storageKey: storageKey)
+        guard choice.storageKey == storageKey else { return nil }
+        switch choice {
+        case .none:
+            return storageKey
+        case .bundled(let name):
+            return Bundle.main.url(forResource: name, withExtension: "wav") == nil ? nil : storageKey
+        case .system(let name):
+            return NSSound(named: NSSound.Name(name)) == nil ? nil : storageKey
+        case .custom(let filename):
+            guard !filename.isEmpty, filename == (filename as NSString).lastPathComponent,
+                  !filename.hasPrefix(".") else { return nil }
+            let url = SoundChoice.customSoundsDirectory.appendingPathComponent(filename)
+            // A folder or a file that isn't audio would leave the cue silent.
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  NSSound(contentsOf: url, byReference: true) != nil else { return nil }
+            return storageKey
+        }
+    }
 
     static func parse(_ data: Data) throws -> SettingsBackup {
         let decoder = JSONDecoder()
@@ -1041,9 +1074,14 @@ enum SettingsBackupExporter {
         apply(preferences.audioDuckingEnabled, forKey: UserDefaultsKeys.audioDuckingEnabled)
         apply(preferences.audioDuckingLevel, forKey: UserDefaultsKeys.audioDuckingLevel)
         apply(preferences.soundFeedbackEnabled, forKey: UserDefaultsKeys.soundFeedbackEnabled)
-        apply(preferences.soundRecordingStarted, forKey: UserDefaultsKeys.soundRecordingStarted)
-        apply(preferences.soundTranscriptionSuccess, forKey: UserDefaultsKeys.soundTranscriptionSuccess)
-        apply(preferences.soundError, forKey: UserDefaultsKeys.soundError)
+        // A backup is user-editable JSON: the volume is kept within 0 to 100 %.
+        apply(
+            preferences.soundFeedbackVolume.map { Double(SoundService.volume(fromStoredValue: $0)) },
+            forKey: UserDefaultsKeys.soundFeedbackVolume
+        )
+        apply(preferences.soundRecordingStarted.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundRecordingStarted)
+        apply(preferences.soundTranscriptionSuccess.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundTranscriptionSuccess)
+        apply(preferences.soundError.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundError)
         apply(preferences.indicatorStyle, forKey: UserDefaultsKeys.indicatorStyle)
         // A backup is user-editable JSON: only a known theme is restored and
         // handed to the live view model, anything else keeps the current one.
@@ -1290,6 +1328,7 @@ extension SettingsBackupExporter.WorkflowDTO {
     private static func hasSameSelectors(_ lhs: WorkflowTrigger, _ rhs: WorkflowTrigger) -> Bool {
         lhs.kind == rhs.kind
             && lhs.hotkeyBehavior == rhs.hotkeyBehavior
+            && lhs.hotkeyRecordingMode == rhs.hotkeyRecordingMode
             && Set(lhs.appBundleIdentifiers) == Set(rhs.appBundleIdentifiers)
             && Set(lhs.websitePatterns) == Set(rhs.websitePatterns)
             && Set(lhs.hotkeys) == Set(rhs.hotkeys)
@@ -1506,13 +1545,50 @@ final class SettingsBackupAutomationService {
         return try SettingsBackupExporter.encodedJSON(backup)
     }
 
+    /// Imports everything except global hotkeys, plugins and the update
+    /// channel. Those change which keys the app reacts to, which code it
+    /// loads and which builds it installs, so they are only imported in the
+    /// settings window, where the user sees and selects them.
     func importData(
         _ data: Data,
         mode: SettingsBackupExporter.ImportMode = .merge
     ) async throws -> SettingsBackupExporter.ImportResult {
         let backup = try SettingsBackupExporter.parse(data)
-        return await SettingsBackupExporter.importBackup(
-            backup,
+        var result = await importAutomatable(backup, mode: mode)
+        if !backup.hotkeys.isEmpty {
+            result.hotkeysSkipped += backup.hotkeys.count
+            result.requiresImportInApp.append("hotkeys")
+        }
+        if !backup.plugins.isEmpty {
+            result.pluginsSkipped += backup.plugins.count
+            result.requiresImportInApp.append("plugins")
+        }
+        if backup.updateChannel != nil {
+            result.requiresImportInApp.append("updateChannel")
+        }
+        return result
+    }
+
+    private func importAutomatable(
+        _ backup: SettingsBackupExporter.SettingsBackup,
+        mode: SettingsBackupExporter.ImportMode
+    ) async -> SettingsBackupExporter.ImportResult {
+        await SettingsBackupExporter.importBackup(
+            SettingsBackupExporter.SettingsBackup(
+                schemaVersion: backup.schemaVersion,
+                exportedAt: backup.exportedAt,
+                appVersion: backup.appVersion,
+                workflows: backup.workflows,
+                dictionaryEntries: backup.dictionaryEntries,
+                snippets: backup.snippets,
+                promptActions: backup.promptActions,
+                profiles: backup.profiles,
+                hotkeys: [:],
+                plugins: [],
+                history: backup.history,
+                updateChannel: nil,
+                preferences: backup.preferences
+            ),
             mode: mode,
             workflowService: workflowService,
             dictionaryService: dictionaryService,

@@ -742,7 +742,8 @@ struct MenuBarView: View {
                 localizedAppText(
                     "Microphone: \(snapshot.microphoneSummary)",
                     de: "Mikrofon: \(snapshot.microphoneSummary)",
-                    es: "Micrófono: \(snapshot.microphoneSummary)"
+                    es: "Micrófono: \(snapshot.microphoneSummary)",
+                    ru: "Микрофон: \(snapshot.microphoneSummary)"
                 ),
                 systemImage: "mic"
             )
@@ -774,7 +775,8 @@ struct MenuBarView: View {
                 localizedAppText(
                     "Language: \(snapshot.languageSummary)",
                     de: "Sprache: \(snapshot.languageSummary)",
-                    es: "Idioma: \(snapshot.languageSummary)"
+                    es: "Idioma: \(snapshot.languageSummary)",
+                    ru: "Язык: \(snapshot.languageSummary)"
                 ),
                 systemImage: "globe"
             )
@@ -799,7 +801,12 @@ struct MenuBarView: View {
                         }
                         if !group.setupRequiredOptions.isEmpty {
                             let count = group.setupRequiredOptions.count
-                            Menu(localizedAppText("More Models (\(count))", de: "Weitere Modelle (\(count))", es: "Más modelos (\(count))")) {
+                            Menu(localizedAppText(
+                                "More Models (\(count))",
+                                de: "Weitere Modelle (\(count))",
+                                es: "Más modelos (\(count))",
+                                ru: "Другие модели (\(count))"
+                            )) {
                                 ForEach(group.setupRequiredOptions) { option in
                                     quickSelectionItem(option, select: quickSelection.selectModel)
                                 }
@@ -815,7 +822,8 @@ struct MenuBarView: View {
                 localizedAppText(
                     "Model: \(snapshot.modelSummary)",
                     de: "Modell: \(snapshot.modelSummary)",
-                    es: "Modelo: \(snapshot.modelSummary)"
+                    es: "Modelo: \(snapshot.modelSummary)",
+                    ru: "Модель: \(snapshot.modelSummary)"
                 ),
                 systemImage: "waveform"
             )

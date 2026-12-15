@@ -11,6 +11,8 @@ enum RecordingSource: String, Codable, CaseIterable, Sendable, Hashable {
     case shortcut
     case windows
     case recorder
+    /// Text typed or pasted in the iOS app's Record tab and formatted there. It never has audio.
+    case textInput
     case other
 
     var displayName: String {
@@ -24,6 +26,7 @@ enum RecordingSource: String, Codable, CaseIterable, Sendable, Hashable {
         case .shortcut: String(localized: "Shortcut")
         case .windows: String(localized: "Windows")
         case .recorder: String(localized: "Recorder")
+        case .textInput: String(localized: "Text Input", comment: "History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.")
         case .other: String(localized: "Other")
         }
     }
@@ -111,6 +114,9 @@ final class TranscriptionRecord {
     var speakerWordsAreFromSecondPass: Bool?
     /// When the microphone carried the user's own speech: `[[start, end]]` as JSON.
     var speakerOwnSpeechData: Data?
+    /// When the system audio carried the others' speech: `[[start, end]]` as JSON.
+    /// Recordings from before it was kept have none.
+    var speakerOthersSpeechData: Data?
     /// The `recording_id` of the Recorder file this record was made from.
     /// It names a file on this Mac and does not sync.
     var recorderRecordingID: UUID?
@@ -124,6 +130,12 @@ final class TranscriptionRecord {
     /// The LLM requests behind the text: `HistoryLLMUsage` as JSON. Nil when
     /// none were recorded, as for every entry made before this existed.
     var llmUsageData: Data?
+    /// Seconds from stopping this Mac's dictation until its transcript was ready, before any
+    /// Workflow. Kept on this device only. Nil for entries made before this existed and for
+    /// entries that were not dictated on this Mac, such as Recorder, imported or synced ones.
+    var dictationStopToTranscriptSeconds: Double?
+    /// Seconds the dictation's Workflow took after the transcript. Nil when no Workflow ran.
+    var dictationWorkflowSeconds: Double?
 
     var preview: String { String(finalText.prefix(100)) }
     var source: RecordingSource {
@@ -195,15 +207,19 @@ final class TranscriptionRecord {
         set { speakerWordsData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
     var speakerOwnSpeech: [ClosedRange<TimeInterval>] {
-        get {
-            let pairs = speakerOwnSpeechData.flatMap { try? JSONDecoder().decode([[Double]].self, from: $0) } ?? []
-            return pairs.compactMap { $0.count == 2 && $0[0] <= $0[1] ? $0[0]...$0[1] : nil }
-        }
-        set {
-            speakerOwnSpeechData = newValue.isEmpty
-                ? nil
-                : try? JSONEncoder().encode(newValue.map { [$0.lowerBound, $0.upperBound] })
-        }
+        get { Self.timeRanges(from: speakerOwnSpeechData) }
+        set { speakerOwnSpeechData = Self.timeRangesData(newValue) }
+    }
+    var speakerOthersSpeech: [ClosedRange<TimeInterval>] {
+        get { Self.timeRanges(from: speakerOthersSpeechData) }
+        set { speakerOthersSpeechData = Self.timeRangesData(newValue) }
+    }
+    private static func timeRanges(from data: Data?) -> [ClosedRange<TimeInterval>] {
+        let pairs = data.flatMap { try? JSONDecoder().decode([[Double]].self, from: $0) } ?? []
+        return pairs.compactMap { $0.count == 2 && $0[0] <= $0[1] ? $0[0]...$0[1] : nil }
+    }
+    private static func timeRangesData(_ ranges: [ClosedRange<TimeInterval>]) -> Data? {
+        ranges.isEmpty ? nil : try? JSONEncoder().encode(ranges.map { [$0.lowerBound, $0.upperBound] })
     }
     var timedTextGranularity: TimedTextGranularity {
         get {
@@ -293,5 +309,61 @@ final class TranscriptionRecord {
         contentUpdatedAt = timestamp
         inboxUpdatedAt = timestamp
         audioUpdatedAt = timestamp
+    }
+}
+
+/// How long a dictation on this Mac took after the recording stopped, as History shows it.
+struct HistoryDictationTiming: Equatable, Sendable {
+    var stopToTranscriptSeconds: Double?
+    var workflowSeconds: Double?
+
+    /// Takes the measurements of a dictation's latency trace. The Workflow time counts only
+    /// when a Workflow processed the text; the rest of the pipeline takes no noticeable time.
+    init(trace: DictationLatencyTrace) {
+        self.init(
+            stopToTranscriptSeconds: trace.stopToFinalTranscriptMs.map { $0 / 1_000 },
+            workflowSeconds: trace.llmPostProcessing == true ? trace.postProcessingMs.map { $0 / 1_000 } : nil
+        )
+    }
+
+    init(stopToTranscriptSeconds: Double?, workflowSeconds: Double?) {
+        self.stopToTranscriptSeconds = Self.valid(stopToTranscriptSeconds)
+        self.workflowSeconds = Self.valid(workflowSeconds)
+    }
+
+    var isEmpty: Bool { stopToTranscriptSeconds == nil && workflowSeconds == nil }
+
+    private static func valid(_ seconds: Double?) -> Double? {
+        guard let seconds, seconds.isFinite, seconds >= 0 else { return nil }
+        return seconds
+    }
+}
+
+extension TranscriptionRecord {
+    /// The original dictation's timing, or nil when none was measured.
+    var dictationTiming: HistoryDictationTiming? {
+        let timing = HistoryDictationTiming(
+            stopToTranscriptSeconds: dictationStopToTranscriptSeconds,
+            workflowSeconds: dictationWorkflowSeconds
+        )
+        return timing.isEmpty ? nil : timing
+    }
+
+    /// The original dictation's timing while its text is the one in use; nil after another
+    /// run was chosen or synchronized text replaced it, since the times did not produce that text.
+    var dictationTimingForActiveText: HistoryDictationTiming? {
+        guard let timing = dictationTiming else { return nil }
+        if let activeID = activeTranscriptionVersionID, activeID != id { return nil }
+        // A saved original keeps the dictated text; a synchronized replacement clears the
+        // active version without matching it. Without saved versions, sync clears the times.
+        guard transcriptionVersionsData != nil,
+              let original = (try? savedTranscriptionVersions())?.first(where: { $0.id == id })
+        else { return timing }
+        // Only the text counts: speaker and alignment data can be added later without a new run.
+        return hasText(of: original) ? timing : nil
+    }
+
+    func hasText(of version: HistoryTranscriptionVersion) -> Bool {
+        version.rawText == rawText && version.finalText == finalText
     }
 }

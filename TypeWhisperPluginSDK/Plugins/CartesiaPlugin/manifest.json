@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud Speech-to-Text und Text-to-Speech über Cartesia APIs. Erfordert einen Cartesia API-Key.",
         "es": "Voz a texto y texto a voz en la nube con las API de Cartesia. Requiere una clave de API de Cartesia.",
-        "ja": "Cartesia APIによるクラウド音声認識と音声合成です。Cartesia APIキーが必要です。"
+        "ja": "Cartesia APIによるクラウド音声認識と音声合成です。Cartesia APIキーが必要です。",
+        "ru": "Облачное распознавание и синтез речи через API Cartesia. Требуется ключ API Cartesia."
     },
     "category": "transcription",
     "categories": [

@@ -528,17 +528,20 @@ final class HistoryLLMUsageTests: XCTestCase {
 
     func testDetailsTextNamesProvidersAndTotals() {
         var usage = Self.claudeUsage(input: 1_284, output: 18)
+        let input = String(format: String(localized: "history.llmUsage.input"), "1,284")
+        let output = String(format: String(localized: "history.llmUsage.output"), "18")
+        let requests = String(format: String(localized: "history.llmUsage.requests"), "2")
         XCTAssertEqual(HistoryLLMUsageText.providers(usage), "Claude · claude-haiku-4-5")
         XCTAssertEqual(
             HistoryLLMUsageText.tokens(usage, locale: Locale(identifier: "en_US")),
-            "1,284 input · 18 output"
+            "\(input) · \(output)"
         )
 
         usage.addRequest(providerId: "appleIntelligence", providerName: "Apple Intelligence", requestedModel: nil, reports: [])
         XCTAssertEqual(HistoryLLMUsageText.providers(usage), "Claude · claude-haiku-4-5\nApple Intelligence")
         XCTAssertEqual(
             HistoryLLMUsageText.tokens(usage, locale: Locale(identifier: "en_US")),
-            "1,284 input · 18 output · 2 requests"
+            "\(input) · \(output) · \(requests)"
         )
 
         var onDevice = HistoryLLMUsage(entries: [])

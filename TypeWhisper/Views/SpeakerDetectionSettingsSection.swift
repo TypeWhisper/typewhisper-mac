@@ -1,9 +1,12 @@
 import SwiftUI
+import TypeWhisperModuleKit
 
 /// Settings of the Premium speaker feature in its Premium window: the
 /// detection model, automatic detection, and the voice profiles.
 struct SpeakerDetectionSettingsSection: View {
     @ObservedObject var coordinator: SpeakerTranscriptCoordinator
+    var moduleSections: [ModuleSettingsSection] = ServiceContainer.shared.moduleRegistry.contributions.settingsSections
+        .filter { $0.page == .speakers }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -20,7 +23,26 @@ struct SpeakerDetectionSettingsSection: View {
             SpeakerModelCard(coordinator: coordinator)
             SpeakerAutomaticDetectionCard()
             VoiceProfilesCard()
+            ForEach(moduleSections) { section in
+                ModuleSettingsSectionCard(section: section)
+            }
             SpeakerPrivacyNote()
+        }
+    }
+}
+
+/// A section a module adds to the page, in a card like the page's own.
+struct ModuleSettingsSectionCard: View {
+    let section: ModuleSettingsSection
+
+    var body: some View {
+        SettingsCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(section.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                section.makeContent()
+            }
         }
     }
 }
@@ -191,7 +213,8 @@ private struct VoiceProfileRow: View {
                             de: "\(profile.name) umbenennen",
                             ja: "\(profile.name)の名前を変更",
                             zh: "重命名\(profile.name)",
-                            es: "Renombrar \(profile.name)"
+                            es: "Renombrar \(profile.name)",
+                            ru: "Переименовать «\(profile.name)»"
                         ))
                     Text(String.localizedStringWithFormat(
                         String(localized: "premium.window.speakers.profiles.learnedFormat"),
@@ -225,7 +248,8 @@ private struct VoiceProfileRow: View {
                     de: "Sprecherprofil von \(profile.name) löschen",
                     ja: "\(profile.name)の声のプロフィールを削除",
                     zh: "删除\(profile.name)的声音档案",
-                    es: "Eliminar el perfil de voz de \(profile.name)"
+                    es: "Eliminar el perfil de voz de \(profile.name)",
+                    ru: "Удалить голосовой профиль «\(profile.name)»"
                 ))
             }
 
@@ -258,7 +282,8 @@ private struct VoiceProfileRow: View {
                             de: "\(appearance.title) öffnen",
                             ja: "\(appearance.title)を開く",
                             zh: "打开\(appearance.title)",
-                            es: "Abrir \(appearance.title)"
+                            es: "Abrir \(appearance.title)",
+                            ru: "Открыть «\(appearance.title)»"
                         ))
                     }
                     .font(.caption)

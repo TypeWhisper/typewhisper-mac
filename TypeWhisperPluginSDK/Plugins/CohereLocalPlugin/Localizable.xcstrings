@@ -21,6 +21,12 @@
             "value": "%@をダウンロードして読み込む"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@をダウンロード中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание %@"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "Hugging Faceトークンを非表示にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークン"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "%@を読み込む"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み込み済み"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружена"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "%@を読み込み中"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Hugging Faceトークンを削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging Faceトークンを保存"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "Hugging Faceトークンを表示"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -329,6 +395,12 @@
             "value": "%@をアンロード"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -337,58 +409,70 @@
         }
       }
     },
-    "14 languages with explicit selection: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Japanese, Chinese, Vietnamese, and Korean.": {
+    "14 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Japanese, Chinese, Vietnamese, and Korean. Transcribe 2 detects the language itself; 03-2026 needs it selected.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 Sprachen: Englisch, Französisch, Deutsch, Spanisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Griechisch, Arabisch, Japanisch, Chinesisch, Vietnamesisch und Koreanisch. Transcribe 2 erkennt die Sprache selbst, 03-2026 braucht eine ausgewählte Sprache."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "14 idiomas con selección explícita: inglés, francés, alemán, español, italiano, portugués, neerlandés, polaco, griego, árabe, japonés, chino, vietnamita y coreano."
+            "value": "14 idiomas: inglés, francés, alemán, español, italiano, portugués, neerlandés, polaco, griego, árabe, japonés, chino, vietnamita y coreano. Transcribe 2 detecta el idioma por sí mismo; 03-2026 necesita que lo selecciones."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応する14言語から明示的に選択してください：英語、フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語、オランダ語、ポーランド語、ギリシャ語、アラビア語、日本語、中国語、ベトナム語、韓国語。"
+            "value": "14言語：英語、フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語、オランダ語、ポーランド語、ギリシャ語、アラビア語、日本語、中国語、ベトナム語、韓国語。Transcribe 2は言語を自動で検出します。03-2026では言語の選択が必要です。"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "14 Sprachen mit expliziter Auswahl: Englisch, Französisch, Deutsch, Spanisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Griechisch, Arabisch, Japanisch, Chinesisch, Vietnamesisch und Koreanisch."
+            "value": "Поддерживает 14 языков: английский, французский, немецкий, испанский, итальянский, португальский, нидерландский, польский, греческий, арабский, японский, китайский, вьетнамский и корейский. Transcribe 2 определяет язык автоматически. Для 03-2026 выберите язык вручную."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "14 种语言需明确选择：英语、法语、德语、西班牙语、意大利语、葡萄牙语、荷兰语、波兰语、希腊语、阿拉伯语、日语、中文、越南语和韩语。"
+            "value": "14 种语言：英语、法语、德语、西班牙语、意大利语、葡萄牙语、荷兰语、波兰语、希腊语、阿拉伯语、日语、中文、越南语和韩语。Transcribe 2 可自动检测语言；03-2026 需要明确选择语言。"
           }
         }
       }
     },
-    "A private on-device GGUF and Metal provider for Cohere Transcribe 03-2026. Audio stays on this Mac.": {
+    "A private on-device GGUF and Metal provider for Cohere Transcribe 2 and 03-2026. Audio stays on this Mac.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein privater GGUF- und Metal-Provider auf dem Gerät für Cohere Transcribe 2 und 03-2026. Audio bleibt auf diesem Mac."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un proveedor privado en el dispositivo, con GGUF y Metal, para Cohere Transcribe 03-2026. El audio se queda en este Mac."
+            "value": "Un proveedor privado en el dispositivo, con GGUF y Metal, para Cohere Transcribe 2 y 03-2026. El audio se queda en este Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "GGUFとMetalを使用してCohere Transcribe 03-2026をローカルで実行します。音声はこのMac内に留まります。"
+            "value": "GGUFとMetalを使用してCohere Transcribe 2と03-2026をローカルで実行します。音声はこのMac内に留まります。"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein privater GGUF- und Metal-Provider auf dem Gerät für Cohere Transcribe 03-2026. Audio bleibt auf diesem Mac."
+            "value": "Локальное распознавание речи моделями Cohere Transcribe 2 и 03-2026 в формате GGUF с ускорением Metal. Аудио остаётся на этом Mac."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe 03-2026 的本地 GGUF 和 Metal 私有提供程序。音频数据保留在此 Mac 上。"
+            "value": "Cohere Transcribe 2 和 03-2026 的本地 GGUF 和 Metal 私有提供程序。音频数据保留在此 Mac 上。"
           }
         }
       }
@@ -411,6 +495,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abbrechen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
           }
         },
         "zh-Hans": {
@@ -441,6 +531,12 @@
             "value": "Funktionen und Einschränkungen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возможности и ограничения"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -469,6 +565,12 @@
             "value": "Cohere-Modelllizenz"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия модели Cohere"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -489,6 +591,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cohere Transcribe (local)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe (локально)"
           }
         },
         "zh-Hans": {
@@ -519,6 +627,12 @@
             "value": "CrispASR-Lizenz und Hinweise"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия и уведомления CrispASR"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -545,6 +659,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fertig"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
           }
         },
         "zh-Hans": {
@@ -575,6 +695,12 @@
             "value": "Herunterladen & Laden"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и загрузить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -601,6 +727,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heruntergeladen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачана"
           }
         },
         "zh-Hans": {
@@ -631,6 +763,12 @@
             "value": "Wird heruntergeladen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -657,6 +795,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cohere-Modell wird heruntergeladen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивание модели Cohere"
           }
         },
         "zh-Hans": {
@@ -687,6 +831,12 @@
             "value": "Fehler"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -713,6 +863,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hugging-Face-Token"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face"
           }
         },
         "zh-Hans": {
@@ -743,6 +899,12 @@
             "value": "Ungültiger Hugging-Face-Token"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недействительный токен Hugging Face"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -769,6 +931,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить"
           }
         },
         "zh-Hans": {
@@ -799,6 +967,12 @@
             "value": "LOKAL · BATCH"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ЛОКАЛЬНО · ПАКЕТНАЯ ОБРАБОТКА"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -807,30 +981,36 @@
         }
       }
     },
-    "No automatic language detection, streaming, timestamps, diarization, translation, or dictionary boosting.": {
+    "Transcribe 2 and Nano return word timestamps and recognize your dictionary terms once you enable them in Settings > Dictionary. 03-2026 ignores terms. No streaming, diarization, or translation.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 und Nano liefern Wortzeitstempel und erkennen deine Begriffe, sobald du sie unter Einstellungen > Wörterbuch aktivierst. 03-2026 ignoriert Begriffe. Kein Streaming, keine Diarisierung oder Übersetzung."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin detección automática de idioma, transcripción en tiempo real, marcas de tiempo, identificación de hablantes, traducción ni refuerzo del diccionario."
+            "value": "Transcribe 2 y Nano devuelven marcas de tiempo por palabra y reconocen tus términos una vez que los activas en Ajustes > Diccionario. 03-2026 ignora los términos. Sin transcripción en tiempo real, identificación de hablantes ni traducción."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "言語の自動検出、ストリーミング、タイムスタンプ、話者分離、翻訳、辞書による認識精度の向上には対応していません。"
+            "value": "Transcribe 2とNanoは単語ごとのタイムスタンプを返し、設定 > 辞書で有効にすると用語を認識します。03-2026は用語を無視します。ストリーミング、話者分離、翻訳には対応していません。"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine automatische Spracherkennung, kein Streaming, keine Zeitstempel, Diarisierung, Übersetzung oder Wörterbuchverstärkung."
+            "value": "Transcribe 2 и Nano возвращают временные метки слов и распознают термины из словаря после включения этой функции в разделе «Настройки → Словарь». Модель 03-2026 не учитывает термины из словаря. Потоковый режим, разделение по говорящим и перевод не поддерживаются."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不支持自动语言检测、流式传输、时间戳、说话人分离、翻译或词典增强。"
+            "value": "Transcribe 2 和 Nano 提供单词级时间戳，在“设置 > 词典”中启用后可识别你的词条。03-2026 会忽略词条。不支持流式传输、说话人分离或翻译。"
           }
         }
       }
@@ -853,6 +1033,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Modellgewichte werden aus einer festgeschriebenen Apache-2.0-GGUF-Revision geladen. CrispASR und das VAD-Modell stehen unter der MIT-Lizenz."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Веса загружаются из закреплённой версии GGUF под лицензией Apache-2.0. CrispASR и модель обнаружения речи распространяются под лицензией MIT."
           }
         },
         "zh-Hans": {
@@ -883,6 +1069,12 @@
             "value": "Nicht heruntergeladen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не скачана"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -909,6 +1101,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Optional. Erhöht die Download-Limits und kann den Modelldownload beschleunigen. Der Token wird sicher im Schlüsselbund gespeichert."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно. Токен повышает лимит скачивания и может ускорить загрузку модели. Токен защищён и хранится в Связке ключей."
           }
         },
         "zh-Hans": {
@@ -939,6 +1137,12 @@
             "value": "Wird vorbereitet"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -965,6 +1169,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "CrispASR wird mit Metal gestartet und das Modell wird aufgewärmt. Nach Abschluss ist die Diktierfunktion bereit."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск CrispASR на Metal и подготовка модели. После завершения можно будет диктовать."
           }
         },
         "zh-Hans": {
@@ -995,6 +1205,12 @@
             "value": "Bereit"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1021,6 +1237,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cohere läuft lokal mit Metal …"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere работает локально с Metal…"
           }
         },
         "zh-Hans": {
@@ -1051,6 +1273,12 @@
             "value": "Entfernen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1077,6 +1305,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heruntergeladenes Modell entfernen?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить скачанную модель?"
           }
         },
         "zh-Hans": {
@@ -1107,6 +1341,12 @@
             "value": "Modell entfernen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1133,6 +1373,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
           }
         },
         "zh-Hans": {
@@ -1163,6 +1409,12 @@
             "value": "Das Modell bleibt geladen im Arbeitsspeicher. Metal wird aufgewärmt, bevor der Provider bereit ist, damit die erste Transkription schnell reagiert."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загруженная модель остаётся в памяти. Metal подготавливается при запуске, чтобы первая расшифровка выполнялась без задержки на инициализацию."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1189,6 +1441,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entladen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выгрузить"
           }
         },
         "zh-Hans": {
@@ -1219,6 +1477,12 @@
             "value": "Gültiger Hugging-Face-Token"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен Hugging Face действителен"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1245,6 +1509,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Token wird geprüft …"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка токена…"
           }
         },
         "zh-Hans": {
@@ -1275,6 +1545,12 @@
             "value": "VAD-Modelllizenz"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия модели обнаружения речи"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1283,30 +1559,36 @@
         }
       }
     },
-    "Voice activity detection runs before every transcription to suppress silence and low-noise hallucinations.": {
+    "For 03-2026, voice activity detection runs before every transcription to suppress silence and low-noise hallucinations.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei 03-2026 läuft vor jeder Transkription eine Sprachaktivitätserkennung, um Halluzinationen bei Stille und leisem Rauschen zu unterdrücken."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antes de cada transcripción se ejecuta una detección de actividad de voz para suprimir los silencios y las alucinaciones con ruido bajo."
+            "value": "Con 03-2026, antes de cada transcripción se ejecuta una detección de actividad de voz para suprimir los silencios y las alucinaciones con ruido bajo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "毎回の文字起こし前に音声区間を検出し、無音や小さなノイズによる誤認識を抑えます。"
+            "value": "03-2026では、毎回の文字起こし前に音声区間を検出し、無音や小さなノイズによる誤認識を抑えます。"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vor jeder Transkription läuft eine Sprachaktivitätserkennung, um Halluzinationen bei Stille und leisem Rauschen zu unterdrücken."
+            "value": "В версии 03-2026 перед каждой расшифровкой определяется наличие речи. Это помогает убрать ложные срабатывания в тишине и при тихом фоновом шуме."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每次转录前运行语音活动检测，以抑制静音和低噪声幻听。"
+            "value": "使用 03-2026 时，每次转录前运行语音活动检测，以抑制静音和低噪声幻听。"
           }
         }
       }
@@ -1323,6 +1605,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "1,51 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,51 ГБ"
           }
         },
         "zh-Hans": {
@@ -1347,6 +1635,12 @@
             "value": "1,74 GB"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,74 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1369,6 +1663,12 @@
             "value": "1,98 GB"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,98 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1389,6 +1689,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "2,42 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,42 ГБ"
           }
         },
         "zh-Hans": {
@@ -1419,6 +1725,12 @@
             "value": "Mac mit mindestens 8 GB"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac с ОЗУ от 8 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1447,6 +1759,12 @@
             "value": "Mindestens 16 GB empfohlen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рекомендуется от 16 ГБ"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1455,58 +1773,70 @@
         }
       }
     },
-    "Best tested balance of size, speed, and accuracy": {
+    "The previous default; best balance among the 03-2026 files": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisheriger Standard, beste Balance unter den 03-2026-Dateien"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El mejor equilibrio probado entre tamaño, velocidad y precisión"
+            "value": "El valor predeterminado anterior; el mejor equilibrio entre los archivos 03-2026"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検証した中で容量・速度・精度のバランスが最良"
+            "value": "以前の標準。03-2026のファイルの中でバランスが最良"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bestes getestetes Verhältnis von Größe, Geschwindigkeit und Genauigkeit"
+            "value": "Прежний вариант по умолчанию. Лучший баланс среди моделей 03-2026"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "经过测试的大小、速度和准确度的最佳平衡"
+            "value": "之前的默认选项；03-2026 文件中平衡最佳"
           }
         }
       }
     },
-    "Choose Compact Q4_K for the smallest download, Fast Q5_0 for the recommended default, Q6_K for higher numeric precision, or experimental Q8_0 for maximum numeric precision. Only the selected model is loaded.": {
+    "Transcribe 2 Q5_K is the recommended default. Q8_0 measured the same accuracy with a larger download, and Transcribe 2 Nano is the smallest. The 03-2026 models stay available. Only the selected model is loaded.": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Q5_K ist die empfohlene Standardeinstellung. Q8_0 war in der Messung gleich genau, ist aber ein größerer Download, und Transcribe 2 Nano ist das kleinste Modell. Die 03-2026-Modelle bleiben verfügbar. Nur das ausgewählte Modell wird geladen."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige Compacto Q4_K para la descarga más pequeña, Rápido Q5_0 para el valor predeterminado recomendado, Q6_K para una mayor precisión numérica o el experimental Q8_0 para la máxima precisión numérica. Solo se carga el modelo seleccionado."
+            "value": "Transcribe 2 Q5_K es el valor predeterminado recomendado. Q8_0 obtuvo la misma precisión con una descarga mayor, y Transcribe 2 Nano es el más pequeño. Los modelos 03-2026 siguen disponibles. Solo se carga el modelo seleccionado."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ダウンロード容量が最小のCompact Q4_K、標準で推奨するFast Q5_0、数値精度が高いQ6_K、数値精度が最高の実験的なQ8_0から選択できます。選択したモデルだけを読み込みます。"
+            "value": "推奨の標準はTranscribe 2 Q5_Kです。Q8_0は計測上同じ精度でダウンロード容量が大きく、Transcribe 2 Nanoが最小です。03-2026のモデルも引き続き利用できます。選択したモデルだけを読み込みます。"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle Kompakt Q4_K für den kleinsten Download, Schnell Q5_0 als empfohlene Standardeinstellung, Q6_K für höhere numerische Präzision oder das experimentelle Q8_0 für maximale numerische Präzision. Nur das ausgewählte Modell wird geladen."
+            "value": "Transcribe 2 Q5_K — рекомендуемый вариант по умолчанию. Q8_0 показывает такую же точность, но требует больше данных при скачивании. Transcribe 2 Nano — самая компактная модель. Модели 03-2026 также доступны. В память загружается только выбранная модель."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择 Compact Q4_K 获得最小下载量，Fast Q5_0 作为推荐默认选项，Q6_K 获得更高数值精度，或实验性 Q8_0 获得最高数值精度。仅加载选定的模型。"
+            "value": "推荐默认使用 Transcribe 2 Q5_K。Q8_0 实测精度相同但下载量更大，Transcribe 2 Nano 体积最小。03-2026 模型仍可使用。仅加载选定的模型。"
           }
         }
       }
@@ -1529,6 +1859,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cohere-Asset-Überprüfung fehlgeschlagen für:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить ресурсы Cohere для:"
           }
         },
         "zh-Hans": {
@@ -1559,6 +1895,12 @@
             "value": "Cohere Transcribe unterstützt keine Übersetzung."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe не поддерживает перевод."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1567,52 +1909,70 @@
         }
       }
     },
-    "Cohere Transcribe requires an explicitly selected supported language. Automatic language detection is not available. Supported languages:": {
+    "Cohere Transcribe 03-2026 requires an explicitly selected supported language. Automatic language detection needs Cohere Transcribe 2 or 2 Nano. Supported languages:": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe 03-2026 benötigt eine explizit ausgewählte unterstützte Sprache. Automatische Spracherkennung gibt es mit Cohere Transcribe 2 oder 2 Nano. Unterstützte Sprachen:"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe requiere un idioma compatible seleccionado explícitamente. La detección automática de idioma no está disponible. Idiomas compatibles:"
+            "value": "Cohere Transcribe 03-2026 requiere un idioma compatible seleccionado explícitamente. La detección automática de idioma requiere Cohere Transcribe 2 o 2 Nano. Idiomas compatibles:"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribeでは対応言語を明示的に選択する必要があります。言語の自動検出は利用できません。対応言語："
+            "value": "Cohere Transcribe 03-2026では対応言語を明示的に選択する必要があります。言語の自動検出にはCohere Transcribe 2または2 Nanoが必要です。対応言語："
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe benötigt eine explizit ausgewählte unterstützte Sprache. Automatische Spracherkennung ist nicht verfügbar. Unterstützte Sprachen:"
+            "value": "Для Cohere Transcribe 03-2026 нужно выбрать поддерживаемый язык вручную. Автоматическое определение языка доступно в Cohere Transcribe 2 и 2 Nano. Поддерживаемые языки:"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe 需要明确选择支持的语言。不支持自动语言检测。支持的语言："
+            "value": "Cohere Transcribe 03-2026 需要明确选择支持的语言。自动语言检测需要 Cohere Transcribe 2 或 2 Nano。支持的语言："
           }
         }
       }
     },
-    "Compact (Q4_K · Metal)": {
+    "03-2026 Compact (Q4_K)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kompakt (Q4_K · Metal)"
+            "value": "03-2026 Kompakt (Q4_K)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compacto (Q4_K · Metal)"
+            "value": "03-2026 Compacto (Q4_K)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 コンパクト (Q4_K)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026, компактная (Q4_K)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "紧凑型（Q4_K · Metal）"
+            "value": "03-2026 紧凑型（Q4_K）"
           }
         }
       }
@@ -1635,6 +1995,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "CrispASR war nicht innerhalb von fünf Minuten bereit."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CrispASR не запустился за пять минут."
           }
         },
         "zh-Hans": {
@@ -1665,6 +2031,12 @@
             "value": "CrispASR wurde während des Starts beendet."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CrispASR завершил работу при запуске."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1673,86 +2045,104 @@
         }
       }
     },
-    "Fast (Q5_0 · Recommended)": {
+    "03-2026 Fast (Q5_0)": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 Schnell (Q5_0)"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rápido (Q5_0 · recomendado)"
+            "value": "03-2026 Rápido (Q5_0)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fast (Q5_0 · 推奨)"
+            "value": "03-2026 高速 (Q5_0)"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schnell (Q5_0 · empfohlen)"
+            "value": "03-2026, быстрая (Q5_0)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "快速型（Q5_0 · 推荐）"
+            "value": "03-2026 快速型（Q5_0）"
           }
         }
       }
     },
-    "Higher precision (Q6_K · Metal)": {
+    "03-2026 Higher precision (Q6_K)": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 Höhere Präzision (Q6_K)"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mayor precisión (Q6_K · Metal)"
+            "value": "03-2026 Mayor precisión (Q6_K)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "高精度 (Q6_K · Metal)"
+            "value": "03-2026 高精度 (Q6_K)"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höhere Präzision (Q6_K · Metal)"
+            "value": "03-2026, повышенная точность (Q6_K)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更高精度（Q6_K · Metal）"
+            "value": "03-2026 更高精度（Q6_K）"
           }
         }
       }
     },
-    "Intermediate quantization between recommended Q5_0 and Q8_0": {
+    "Intermediate quantization between Q5_0 and Q8_0": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mittlere Quantisierung zwischen Q5_0 und Q8_0"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuantización intermedia entre el Q5_0 recomendado y Q8_0"
+            "value": "Cuantización intermedia entre Q5_0 y Q8_0"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "推奨のQ5_0とQ8_0の中間の量子化"
+            "value": "Q5_0とQ8_0の中間の量子化"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mittlere Quantisierung zwischen dem empfohlenen Q5_0 und Q8_0"
+            "value": "Промежуточный вариант между Q5_0 и Q8_0"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "推荐 Q5_0 与 Q8_0 之间的中间量化级别"
+            "value": "Q5_0 与 Q8_0 之间的中间量化级别"
           }
         }
       }
@@ -1777,6 +2167,12 @@
             "value": "Größte Quantisierung; bisher kein allgemeiner Genauigkeitsgewinn gemessen"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самый большой вариант. Прироста общей точности пока не выявлено"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1785,30 +2181,36 @@
         }
       }
     },
-    "Maximum precision (Q8_0 · Experimental)": {
+    "03-2026 Maximum precision (Q8_0)": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "03-2026 Maximale Präzision (Q8_0)"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máxima precisión (Q8_0 · experimental)"
+            "value": "03-2026 Máxima precisión (Q8_0)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最高精度 (Q8_0 · 実験的)"
+            "value": "03-2026 最高精度 (Q8_0)"
           }
         },
-        "de": {
+        "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximale Präzision (Q8_0 · experimentell)"
+            "value": "03-2026, максимальная точность (Q8_0)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最高精度（Q8_0 · 实验性）"
+            "value": "03-2026 最高精度（Q8_0）"
           }
         }
       }
@@ -1831,6 +2233,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель"
           }
         },
         "zh-Hans": {
@@ -1861,6 +2269,12 @@
             "value": "Kleinster Download und geringster Speicherbedarf"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Минимальный объём скачивания и расход памяти"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1887,6 +2301,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Download des Cohere-Modells ist abgeschlossen, aber es fehlen erforderliche Modelldateien."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После скачивания модели Cohere не хватает обязательных файлов."
           }
         },
         "zh-Hans": {
@@ -1917,6 +2337,12 @@
             "value": "Das Cohere-Transcribe-Modell wurde nicht heruntergeladen."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Cohere Transcribe не скачана."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1943,6 +2369,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Cohere-Transcribe-Modell ist nicht geladen. Öffne die Plugin-Einstellungen und lade es zuerst."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель Cohere Transcribe не загружена. Сначала загрузите её в настройках плагина."
           }
         },
         "zh-Hans": {
@@ -1973,6 +2405,12 @@
             "value": "Die CrispASR-Laufzeit konnte nicht entpackt werden."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось распаковать среду выполнения CrispASR."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1999,6 +2437,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die CrispASR-Laufzeit konnte nicht heruntergeladen werden."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось скачать среду выполнения CrispASR."
           }
         },
         "zh-Hans": {
@@ -2029,6 +2473,12 @@
             "value": "Die URL des lokalen CrispASR-Servers ist ungültig."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недопустимый URL локального сервера CrispASR."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2055,6 +2505,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Kennung des festgeschriebenen Cohere-Modell-Repositorys ist ungültig."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недопустимый идентификатор закреплённого репозитория модели Cohere."
           }
         },
         "zh-Hans": {
@@ -2085,6 +2541,12 @@
             "value": "Das überprüfte CrispASR-Laufzeitarchiv ist unvollständig."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В проверенном архиве среды выполнения CrispASR не хватает файлов."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2111,6 +2573,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dadurch wird %@ entfernt. Gemeinsam genutzte Laufzeitdateien bleiben erhalten, solange eine andere Variante installiert ist."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель %@ будет удалена. Общие файлы среды выполнения сохранятся, пока установлен другой вариант модели."
           }
         },
         "zh-Hans": {
@@ -2141,6 +2609,12 @@
             "value": "TypeWhisper konnte keinen lokalen Port für Cohere Transcribe reservieren."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper не удалось выделить локальный порт для Cohere Transcribe."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2167,6 +2641,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cohere wird mit Metal gestartet und aufgewärmt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск и подготовка Cohere на Metal"
           }
         },
         "zh-Hans": {
@@ -2197,6 +2677,12 @@
             "value": "In Arbeit …"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнение…"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2223,6 +2709,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird bei Bedarf geladen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружается по запросу"
           }
         },
         "zh-Hans": {
@@ -2253,10 +2745,338 @@
             "value": "„Modell automatisch entladen“ steht auf „Sofort“."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для автовыгрузки модели выбран вариант «Сразу»."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "“自动卸载模型”已设为“立即”。"
+          }
+        }
+      }
+    },
+    "Transcribe 2 (Q5_K · Recommended)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · empfohlen)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · recomendado)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · 推奨)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q5_K · рекомендуется)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2（Q5_K · 推荐）"
+          }
+        }
+      }
+    },
+    "Transcribe 2 (Q8_0)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 (Q8_0)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2（Q8_0）"
+          }
+        }
+      }
+    },
+    "Transcribe 2 Nano (Q8_0)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano (Q8_0)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Nano（Q8_0）"
+          }
+        }
+      }
+    },
+    "1.52 GB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,52 GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,52 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1,52 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1.52 GB"
+          }
+        }
+      }
+    },
+    "2.31 GB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,31 GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,31 GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2,31 ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2.31 GB"
+          }
+        }
+      }
+    },
+    "505 MB": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 MB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 MB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 МБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "505 MB"
+          }
+        }
+      }
+    },
+    "Most accurate in the TypeWhisper benchmark; detects the spoken language": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am genauesten im TypeWhisper-Benchmark, erkennt die gesprochene Sprache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El más preciso en el benchmark de TypeWhisper; detecta el idioma hablado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisperベンチマークで最も高精度。話されている言語を検出します"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая точная по тестам TypeWhisper. Определяет язык речи"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 TypeWhisper 基准测试中最准确；可检测所说的语言"
+          }
+        }
+      }
+    },
+    "Same accuracy as Q5_K in the benchmark, larger download": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Benchmark so genau wie Q5_K, größerer Download"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La misma precisión que Q5_K en el benchmark, descarga mayor"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベンチマークではQ5_Kと同じ精度、ダウンロード容量は大きめ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Такая же точность, как у Q5_K по результатам тестов, при большем объёме скачивания"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基准测试中精度与 Q5_K 相同，下载量更大"
+          }
+        }
+      }
+    },
+    "Smallest and fastest; less accurate than Transcribe 2": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am kleinsten und schnellsten, weniger genau als Transcribe 2"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El más pequeño y rápido; menos preciso que Transcribe 2"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小かつ最速。Transcribe 2より精度は低め"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Самая компактная и быстрая модель. Менее точная, чем Transcribe 2"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体积最小、速度最快；精度低于 Transcribe 2"
+          }
+        }
+      }
+    },
+    "Transcribe 2 and Nano recognize your terms with Parakeet's vocabulary model (about 100 MB download).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 und Nano erkennen deine Begriffe mit dem Vokabelmodell von Parakeet (ca. 100 MB Download)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 y Nano reconocen tus términos con el modelo de vocabulario de Parakeet (descarga de unos 100 MB)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parakeetの語彙モデルを使うと、Transcribe 2とNanoが用語を認識します（約100 MBのダウンロード）。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 и Nano распознают термины из словаря с помощью словарной модели Parakeet (нужно скачать около 100 МБ)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借助 Parakeet 的词汇模型，Transcribe 2 和 Nano 能识别你的词条（需下载约 100 MB）。"
           }
         }
       }

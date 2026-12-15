@@ -107,7 +107,7 @@ enum HistorySourceScope: String, CaseIterable, Identifiable {
     func contains(_ source: RecordingSource) -> Bool {
         switch self {
         case .mac: source == .mac
-        case .mobile: source == .iPhone || source == .iPad
+        case .mobile: source == .iPhone || source == .iPad || source == .textInput
         case .appleWatch: source == .appleWatch
         case .keyboard: source == .keyboard
         case .shortcut: source == .shortcut
@@ -852,6 +852,17 @@ final class HistoryViewModel: ObservableObject {
         return url
     }
 
+    /// The calendar meeting of a Recorder recording, from the files beside its audio;
+    /// nil for other records and recordings without a meeting.
+    func recorderMeeting(for record: TranscriptionRecord) async -> CalendarMeetingTranscriptMetadata? {
+        guard let recordingID = record.recorderRecordingID, let recorderFolders else { return nil }
+        let title = record.appName
+        return await Task.detached(priority: .utility) {
+            AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: recorderFolders())
+                .flatMap { RecordingTranscriptDocument.load(besideAudio: $0)?.calendarEvent }
+        }.value
+    }
+
     /// Checks which Recorder recordings still have their audio file, for the audio
     /// icon and the With Audio filter. Runs while History is shown.
     func refreshRecorderAudioAvailability() {
@@ -1068,7 +1079,7 @@ final class HistoryViewModel: ObservableObject {
         }
 
         let sourceOrder: [RecordingSource] = [
-            .mac, .windows, .recorder, .iPhone, .iPad, .appleWatch, .keyboard, .shortcut, .importedFile, .other,
+            .mac, .windows, .recorder, .iPhone, .iPad, .appleWatch, .keyboard, .shortcut, .textInput, .importedFile, .other,
         ]
         return grouped.map { id, accumulator in
             let isCurrent = id == currentDeviceID
@@ -1681,6 +1692,7 @@ final class HistoryViewModel: ObservableObject {
         case .importedFile: String(localized: "Imported Files")
         case .windows: String(localized: "Windows Dictation")
         case .recorder: String(localized: "Recorder")
+        case .textInput: String(localized: "Text Input", comment: "History source of text that was typed or pasted in the iOS app's Record tab instead of recorded.")
         case .other: String(localized: "Other")
         }
     }
@@ -1696,6 +1708,7 @@ final class HistoryViewModel: ObservableObject {
         case .importedFile: "doc"
         case .windows: "waveform"
         case .recorder: "record.circle"
+        case .textInput: "character.cursor.ibeam"
         case .other: "ellipsis.circle"
         }
     }

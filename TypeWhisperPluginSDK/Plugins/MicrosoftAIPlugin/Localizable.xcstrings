@@ -21,6 +21,12 @@
             "value" : "APIキーを非表示にする"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47,6 +53,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "APIキーを削除"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ключ API"
           }
         },
         "zh-Hans" : {
@@ -77,6 +89,12 @@
             "value" : "APIキーを表示"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95,6 +113,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "APIキー" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ключ API" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "API 密钥" } }
       }
     },
@@ -108,6 +127,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "音声は文字起こしのためMicrosoft Azureに送信されます。APIキーはキーチェーンに安全に保存されます。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Аудио отправляется в Microsoft Azure для расшифровки. Ключи API надёжно хранятся в Связке ключей." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "音频会发送到 Microsoft Azure 进行转录。API 密钥安全存储在钥匙串中。" } }
       }
     },
@@ -121,6 +141,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "Azure Speech接続" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключение к Azure Speech" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Azure Speech 连接" } }
       }
     },
@@ -134,6 +155,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "クリーン" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "С редактурой" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "清理" } }
       }
     },
@@ -147,6 +169,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "エンドポイントまたはリソース名" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес или название ресурса" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "端点或资源名称" } }
       }
     },
@@ -160,6 +183,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "Azure Speechリソースに表示されるエンドポイント、またはリソース名のみを入力してください。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Введите адрес, указанный для ресурса Azure Speech, или только его название." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "输入 Azure Speech 资源显示的端点，或仅输入资源名称。" } }
       }
     },
@@ -173,6 +197,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "MAI Transcribe は Azure リージョン %@ では利用できません。次のいずれかのリージョンの Speech リソースを使用してください: %@。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "MAI Transcribe недоступна в регионе Azure %@. Используйте ресурс Speech в одном из этих регионов: %@." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "MAI Transcribe 在 Azure 区域 %@ 中不可用。请使用以下区域之一的 Speech 资源：%@。" } }
       }
     },
@@ -186,6 +211,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "モデル" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Модель" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型" } }
       }
     },
@@ -199,6 +225,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "Microsoft Foundryからモデルを更新しました。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Список моделей обновлён из Microsoft Foundry." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已从 Microsoft Foundry 刷新模型。" } }
       }
     },
@@ -212,6 +239,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "モデルを更新" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обновить список моделей" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "刷新模型" } }
       }
     },
@@ -225,6 +253,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "削除" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移除" } }
       }
     },
@@ -238,6 +267,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "接続を保存" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сохранить подключение" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保存连接" } }
       }
     },
@@ -251,6 +281,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "話者分離" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Разделение по говорящим" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "说话人分离" } }
       }
     },
@@ -264,6 +295,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "このSpeechリソースではFoundryモデルカタログを利用できません。組み込みのMAIモデルは引き続き利用できます。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Каталог моделей Foundry недоступен для этого ресурса Speech. Можно продолжать использовать встроенные модели MAI." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此 Speech 资源无法使用 Foundry 模型目录。内置 MAI 模型仍可使用。" } }
       }
     },
@@ -277,6 +309,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "文字起こしスタイル" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Стиль расшифровки" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "转录样式" } }
       }
     },
@@ -290,6 +323,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "文字起こし" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Расшифровка" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "转录" } }
       }
     },
@@ -303,6 +337,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "接続を更新" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обновить подключение" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更新连接" } }
       }
     },
@@ -316,6 +351,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "逐語" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Дословно" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "逐字" } }
       }
     },
@@ -324,6 +360,7 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Ausweich-Endpunkt" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Endpoint de respaldo" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "バックアップエンドポイント" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Резервный адрес" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "备用端点" } }
       }
     },
@@ -332,6 +369,7 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Optional. Lehnt der erste Endpunkt eine Anfrage ab (HTTP 429 oder 5xx) oder antwortet nicht rechtzeitig, schickt TypeWhisper sie sofort an diesen Endpunkt. Nimm dafür eine Speech-Ressource in einer anderen Region." } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Opcional. Si el primer endpoint rechaza una solicitud (HTTP 429 o 5xx) o no responde a tiempo, TypeWhisper la envía de inmediato a este endpoint. Usa un recurso de Speech en otra región." } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "任意。最初のエンドポイントがリクエストを拒否した場合（HTTP 429 または 5xx）、または時間内に応答しない場合、TypeWhisperはすぐにこのエンドポイントへ送信します。別のリージョンのSpeechリソースを使用してください。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Необязательно. Если основной сервер отклоняет запрос (HTTP 429 или 5xx) либо не отвечает вовремя, TypeWhisper сразу отправляет запрос на резервный адрес. Используйте ресурс Speech в другом регионе." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "可选。当第一个端点拒绝请求（HTTP 429 或 5xx）或未及时响应时，TypeWhisper 会立即将请求发送到此端点。请使用其他区域的 Speech 资源。" } }
       }
     },
@@ -340,6 +378,7 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Ausweich-Endpunkt oder Ressourcenname" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Endpoint de respaldo o nombre del recurso" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "バックアップエンドポイントまたはリソース名" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Резервный адрес или название ресурса" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "备用端点或资源名称" } }
       }
     },
@@ -348,6 +387,7 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "API-Schlüssel für den Ausweich-Endpunkt" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Clave de API de respaldo" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "バックアップ用APIキー" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Резервный ключ API" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "备用 API 密钥" } }
       }
     },
@@ -356,6 +396,7 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Ausweich-Endpunkt speichern" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardar endpoint de respaldo" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "バックアップエンドポイントを保存" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сохранить резервный адрес" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保存备用端点" } }
       }
     },
@@ -364,6 +405,7 @@
         "de" : { "stringUnit" : { "state" : "translated", "value" : "Ausweich-Endpunkt entfernen" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Quitar endpoint de respaldo" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "バックアップエンドポイントを削除" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить резервный адрес" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移除备用端点" } }
       }
     }

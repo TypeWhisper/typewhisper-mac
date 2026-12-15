@@ -205,7 +205,11 @@ enum GermanNumberWordParser {
     private static let wordLocale = Locale(identifier: "de_DE")
 
     static func normalizeWord(_ word: String) -> String {
-        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: wordLocale)
+        // ASCII has no diacritics and no ß, so folding it only lowercases.
+        if word.utf8.allSatisfy({ $0 < 0x80 }) {
+            return word.lowercased()
+        }
+        return word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: wordLocale)
             .lowercased()
             .replacingOccurrences(of: "ß", with: "ss")
     }

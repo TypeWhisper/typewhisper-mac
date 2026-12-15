@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import SwiftUI
@@ -24,6 +25,33 @@ enum CalendarMeetingCountdownKind: Equatable, Sendable {
             return String(localized: "calendarMeeting.notification.autoStopTitle")
         }
     }
+
+    func detail(remainingSeconds seconds: Int) -> String {
+        switch self {
+        case .start:
+            return String(
+                format: String(localized: "calendarMeeting.countdown.startDetail"),
+                Int32(seconds)
+            )
+        case .autoStop:
+            if seconds == 1 {
+                return String(localized: "calendarMeeting.autoStopIndicator.countdown.one")
+            }
+            return String.localizedStringWithFormat(
+                String(localized: "calendarMeeting.autoStopIndicator.countdown.other"),
+                Int64(seconds)
+            )
+        }
+    }
+
+    var actionTitle: String {
+        switch self {
+        case .start:
+            String(localized: "calendarMeeting.countdown.cancel")
+        case .autoStop:
+            String(localized: "calendarMeeting.notification.continueAction")
+        }
+    }
 }
 
 struct CalendarMeetingCountdownPresentation: Equatable, Sendable {
@@ -35,6 +63,54 @@ struct CalendarMeetingCountdownPresentation: Equatable, Sendable {
 enum CalendarMeetingCountdownTypography {
     static let fontSize: CGFloat = 11
     static let font: Font = .system(size: fontSize, weight: .medium)
+    static var measurementFont: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
+}
+
+/// Metrics of the countdown row, shared by the view and the width the
+/// indicator panels reserve for it.
+enum CalendarMeetingCountdownRowLayout {
+    static let iconFontSize: CGFloat = 15
+    static let iconWidth: CGFloat = 20
+    static let spacing: CGFloat = 8
+    static let minimumGap: CGFloat = 4
+    static let actionHorizontalPadding: CGFloat = 8
+    /// Room for rounding and digit widths that differ from the measured ones.
+    static let safetyMargin: CGFloat = 8
+
+    /// Width the row needs to show the headline, the detail line and the
+    /// action without truncation.
+    static func requiredWidth(
+        for presentation: CalendarMeetingCountdownPresentation,
+        contentPadding: CGFloat
+    ) -> CGFloat {
+        let kind = presentation.kind
+        let initialSeconds = CalendarMeetingCountdown.remainingSeconds(
+            deadline: presentation.deadline,
+            now: presentation.startedAt
+        )
+        // The detail line counts down; the singular form can be the longer one.
+        let textWidth = [
+            kind.headline,
+            kind.detail(remainingSeconds: max(initialSeconds, 1)),
+            kind.detail(remainingSeconds: 1)
+        ]
+        .map(measure)
+        .max() ?? 0
+        let actionWidth = measure(kind.actionTitle) + 2 * actionHorizontalPadding
+
+        return 2 * contentPadding
+            + iconWidth
+            + spacing + textWidth
+            + spacing + minimumGap
+            + spacing + actionWidth
+            + safetyMargin
+    }
+
+    private static func measure(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(
+            withAttributes: [.font: CalendarMeetingCountdownTypography.measurementFont]
+        ).width)
+    }
 }
 
 enum CalendarMeetingCountdown {
@@ -217,18 +293,22 @@ enum CalendarMeetingCountdownIndicatorAccessibility {
 }
 
 enum CalendarMeetingCountdownIndicatorPolicy {
+    /// The start countdown takes over from a meeting notification before any
+    /// recording indicator is up, so it uses the bottom overlay. The auto-stop
+    /// warning expands the indicator the recording already shows, in the style
+    /// and at the position the user chose (#2102).
     static func activeStyle(
         preferredStyle: IndicatorStyle,
-        countdownPresented: Bool
+        countdownKind: CalendarMeetingCountdownKind?
     ) -> IndicatorStyle {
-        countdownPresented ? .overlay : preferredStyle
+        countdownKind?.isStart == true ? .overlay : preferredStyle
     }
 
     static func overlayPosition(
         preferredPosition: OverlayPosition,
-        countdownPresented: Bool
+        countdownKind: CalendarMeetingCountdownKind?
     ) -> OverlayPosition {
-        countdownPresented ? .bottom : preferredPosition
+        countdownKind?.isStart == true ? .bottom : preferredPosition
     }
 
     static func shouldShow(
@@ -306,10 +386,11 @@ struct MeetingAutomationCountdownIndicator: View {
         return VStack(spacing: 0) {
             IndicatorFeedbackProgressBar(remainingFraction: remainingFraction)
 
-            HStack(spacing: 8) {
+            HStack(spacing: CalendarMeetingCountdownRowLayout.spacing) {
                 Image(systemName: iconName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: CalendarMeetingCountdownRowLayout.iconFontSize, weight: .semibold))
                     .foregroundStyle(iconColor)
+                    .frame(width: CalendarMeetingCountdownRowLayout.iconWidth)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 1) {
@@ -325,14 +406,15 @@ struct MeetingAutomationCountdownIndicator: View {
                         .accessibilityIdentifier(countdownAccessibilityIdentifier)
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: CalendarMeetingCountdownRowLayout.minimumGap)
 
                 Button(actionTitle, action: model.action(for: presentation))
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .font(CalendarMeetingCountdownTypography.font)
                     .foregroundStyle(.primary)
-                    .padding(.horizontal, 8)
+                    .fixedSize()
+                    .padding(.horizontal, CalendarMeetingCountdownRowLayout.actionHorizontalPadding)
                     .padding(.vertical, 4)
                     .background(Color.primary.opacity(0.12), in: Capsule())
                     .accessibilityIdentifier(actionAccessibilityIdentifier)
@@ -348,30 +430,11 @@ struct MeetingAutomationCountdownIndicator: View {
     }
 
     private func countdownText(_ seconds: Int) -> String {
-        switch presentation.kind {
-        case .start:
-            return String(
-                format: String(localized: "calendarMeeting.countdown.startDetail"),
-                Int32(seconds)
-            )
-        case .autoStop:
-            if seconds == 1 {
-                return String(localized: "calendarMeeting.autoStopIndicator.countdown.one")
-            }
-            return String.localizedStringWithFormat(
-                String(localized: "calendarMeeting.autoStopIndicator.countdown.other"),
-                Int64(seconds)
-            )
-        }
+        presentation.kind.detail(remainingSeconds: seconds)
     }
 
     private var actionTitle: String {
-        switch presentation.kind {
-        case .start:
-            String(localized: "calendarMeeting.countdown.cancel")
-        case .autoStop:
-            String(localized: "calendarMeeting.notification.continueAction")
-        }
+        presentation.kind.actionTitle
     }
 
     private var actionAccessibilityHint: String {

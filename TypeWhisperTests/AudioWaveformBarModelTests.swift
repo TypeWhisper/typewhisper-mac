@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import TypeWhisper
 
@@ -80,5 +82,124 @@ final class AudioWaveformBarModelTests: XCTestCase {
         }
 
         XCTAssertEqual(tallest, Set(0..<5))
+    }
+}
+
+final class AudioWaveformLayoutTests: XCTestCase {
+    func testWidthFitsCompactAndFullWaveforms() {
+        XCTAssertEqual(AudioWaveformLayout.width(barCount: 5), 23)
+        XCTAssertEqual(AudioWaveformLayout.width(barCount: 8), 38)
+    }
+
+    func testBarFramesSpanFromDotToFullHeightAroundTheCenter() {
+        let flat = AudioWaveformLayout.barFrame(index: 0, height: 0, viewHeight: AudioWaveformLayout.maxHeight)
+        let full = AudioWaveformLayout.barFrame(index: 4, height: 1, viewHeight: AudioWaveformLayout.maxHeight)
+
+        XCTAssertEqual(flat, CGRect(x: 0, y: 6.5, width: 3, height: 3))
+        XCTAssertEqual(full, CGRect(x: 20, y: 0, width: 3, height: 16))
+        XCTAssertEqual(full.maxX, AudioWaveformLayout.width(barCount: 5))
+    }
+}
+
+@MainActor
+final class AudioWaveformBarsViewTests: XCTestCase {
+    private let frame: TimeInterval = 1.0 / 60.0
+
+    private func makeView(barCount: Int = 5) -> AudioWaveformBarsView {
+        let view = AudioWaveformBarsView(barCount: barCount)
+        view.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: AudioWaveformLayout.width(barCount: barCount),
+            height: AudioWaveformLayout.maxHeight
+        )
+        return view
+    }
+
+    func testBarsFollowTheModelWithoutImplicitAnimations() {
+        let view = makeView()
+        view.sample = { (1, false) }
+        var model = AudioWaveformBarModel(barCount: 5)
+        var now: TimeInterval = 10
+
+        for _ in 0..<30 {
+            view.advance(to: now)
+            let heights = model.advance(to: now, level: 1, setup: false)
+            let expected = heights.indices.map {
+                AudioWaveformLayout.barFrame(index: $0, height: heights[$0], viewHeight: AudioWaveformLayout.maxHeight)
+            }
+            XCTAssertEqual(view.barFrames, expected)
+            now += frame
+        }
+
+        let animations = view.layer?.sublayers?.compactMap { $0.animationKeys() }.flatMap { $0 } ?? []
+        XCTAssertTrue(animations.isEmpty, "\(animations)")
+    }
+
+    func testBarsReadTheLevelForEveryFrame() {
+        let view = makeView()
+        let meter = IndicatorLevelMeter()
+        view.sample = { (meter.level, false) }
+        var now: TimeInterval = 10
+
+        for _ in 0..<30 {
+            view.advance(to: now)
+            now += frame
+        }
+        XCTAssertTrue(view.barFrames.allSatisfy { $0.height == AudioWaveformLayout.barWidth })
+
+        meter.update(1)
+        for _ in 0..<30 {
+            view.advance(to: now)
+            now += frame
+        }
+        XCTAssertTrue(view.barFrames.allSatisfy { $0.height > AudioWaveformLayout.barWidth }, "\(view.barFrames)")
+    }
+
+    func testSetupBounceMovesAcrossBars() {
+        let view = makeView()
+        view.sample = { (0, true) }
+        var tallest = Set<Int>()
+        var now: TimeInterval = 10
+
+        for _ in 0..<60 {
+            view.advance(to: now)
+            let heights = view.barFrames.map(\.height)
+            if let index = heights.indices.max(by: { heights[$0] < heights[$1] }) {
+                tallest.insert(index)
+            }
+            now += frame
+        }
+
+        XCTAssertEqual(tallest, Set(0..<5))
+    }
+
+    func testBarsDoNotAdvanceWhileTheirWindowIsNotOnScreen() {
+        let view = makeView()
+        XCTAssertFalse(view.isAdvancing)
+
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 100, height: 40),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView?.addSubview(view)
+        XCTAssertFalse(view.isAdvancing)
+
+        view.removeFromSuperview()
+        XCTAssertFalse(view.isAdvancing)
+    }
+
+    func testBarsTakeTheResolvedColorAndNeverThePointer() {
+        let view = makeView()
+        var environment = EnvironmentValues()
+        environment.colorScheme = .dark
+        let color = Color.primary.resolve(in: environment).cgColor
+
+        view.setBarColor(color)
+
+        XCTAssertTrue(view.layer?.sublayers?.allSatisfy { $0.backgroundColor == color } == true)
+        XCTAssertNil(view.hitTest(CGPoint(x: 1, y: 8)))
     }
 }

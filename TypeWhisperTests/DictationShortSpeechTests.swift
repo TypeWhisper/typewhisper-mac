@@ -328,6 +328,30 @@ final class DictationShortSpeechTests: XCTestCase {
         XCTAssertTrue(tail.appliesToRecording(bufferedDuration: 0.3))
     }
 
+    func testReleaseTail_judgesTheInputBeforeAGainAgainstTheRoomNoise() {
+        typealias Tail = AudioRecordingService.ReleaseTail
+        let gain12dB: Float = 3.98
+        // Room noise at 0.0015 boosted by +12 dB crossed the floor of 0.004 after the gain.
+        let floor = Tail.unboostedSpeechFloor(gain: gain12dB, noiseFloorRMS: 0.0015)
+        XCTAssertEqual(floor, 0.003, accuracy: 0.00001)
+        let tail = Tail.hotkeyStop
+        let speech = [Float](repeating: 0.05, count: tail.quietSampleCount)
+        let roomNoise = [Float](repeating: 0.0015, count: tail.quietSampleCount)
+        XCTAssertFalse(tail.isSettled(trailingSamples: ArraySlice((speech + roomNoise).map { $0 * gain12dB })))
+        XCTAssertTrue(tail.isSettled(trailingSamples: ArraySlice(speech + roomNoise), speechFloor: floor))
+        // A quiet last word above the room noise still keeps the tail open.
+        let quietWord = [Float](repeating: 0.0035, count: 800)
+        XCTAssertFalse(tail.isSettled(trailingSamples: ArraySlice(roomNoise.dropLast(800) + quietWord), speechFloor: floor))
+
+        // Never above the floor without a gain, in a loud room or before any room noise was seen.
+        XCTAssertEqual(Tail.unboostedSpeechFloor(gain: gain12dB, noiseFloorRMS: 0.003), 0.004, accuracy: 0.00001)
+        // Never below the floor after the gain, in a quiet room or before any room noise was seen.
+        XCTAssertEqual(Tail.unboostedSpeechFloor(gain: gain12dB, noiseFloorRMS: 0.0001), 0.004 / gain12dB, accuracy: 0.00001)
+        XCTAssertEqual(Tail.unboostedSpeechFloor(gain: gain12dB, noiseFloorRMS: nil), 0.004 / gain12dB, accuracy: 0.00001)
+        // A limiter that lowers the gain below 1 keeps the floor without a gain.
+        XCTAssertEqual(Tail.unboostedSpeechFloor(gain: 0.5, noiseFloorRMS: 0.0015), 0.004, accuracy: 0.00001)
+    }
+
     func testFinalizingStopPolicy_addsTheReleaseTailOnlyForKeyStops() {
         let keyStop = DictationViewModel.finalizingStopPolicy(capturesReleaseTail: true)
         XCTAssertEqual(keyStop.releaseTail, .hotkeyStop)
@@ -947,6 +971,71 @@ final class DictationInsertionTextFormatterTests: XCTestCase {
         XCTAssertEqual(
             DictationInsertionTextFormatter.textForInsertion("Really?", insertionContext: context),
             " really? "
+        )
+    }
+
+    // MARK: - Line breaks start a new sentence
+
+    func testSmartInsertionKeepsCapitalAndPeriodAfterGreetingAndBlankLine() {
+        let context = TextInsertionService.InsertionContext(
+            value: "Hi Sam\n\n",
+            selectedRange: NSRange(location: 8, length: 0),
+            selectedText: nil,
+            previousCharacter: "\n",
+            nextCharacter: nil
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion(
+                "Thanks for the notes from yesterday.",
+                insertionContext: context
+            ),
+            "Thanks for the notes from yesterday."
+        )
+    }
+
+    func testSmartInsertionKeepsCapitalAndPeriodAtStartOfLineBeforeExistingText() {
+        let context = TextInsertionService.InsertionContext(
+            value: "Shopping list\nEggs",
+            selectedRange: NSRange(location: 14, length: 0),
+            selectedText: nil,
+            previousCharacter: "\n",
+            nextCharacter: "E"
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion("Buy milk.", insertionContext: context),
+            "Buy milk. "
+        )
+    }
+
+    func testSmartInsertionStillLowercasesMidSentenceOnLaterLine() {
+        let context = TextInsertionService.InsertionContext(
+            value: "Hi Sam\n\nThe meeting will start",
+            selectedRange: NSRange(location: 25, length: 0),
+            selectedText: nil,
+            previousCharacter: " ",
+            nextCharacter: "s"
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion("Probably.", insertionContext: context),
+            "probably "
+        )
+    }
+
+    func testSmartInsertionKeepsFinalPeriodWhenNextWordIsOnFollowingLine() {
+        let context = TextInsertionService.InsertionContext(
+            value: "We will meet\nThanks again",
+            selectedRange: NSRange(location: 12, length: 0),
+            selectedText: nil,
+            previousCharacter: "t",
+            nextCharacter: "\n"
+        )
+
+        XCTAssertEqual(
+            DictationInsertionTextFormatter.textForInsertion("At noon.", insertionContext: context),
+            " at noon."
         )
     }
 

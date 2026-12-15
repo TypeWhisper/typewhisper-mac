@@ -77,7 +77,7 @@ private struct OverlayIndicatorPresentationView: View {
     @State private var dotPulse = false
     @State private var revealScale: CGFloat = 1
 
-    private let contentPadding: CGFloat = 20
+    private let contentPadding = IndicatorFeedbackPanelLayout.contentPadding(for: .overlay)
     private let sizing: IndicatorSizing = .overlay
     private var closedWidth: CGFloat { 280 }
 
@@ -124,8 +124,11 @@ private struct OverlayIndicatorPresentationView: View {
     }
 
     private var currentWidth: CGFloat {
-        if countdownPresentation != nil {
-            return max(closedWidth, IndicatorFeedbackPanelLayout.feedbackWidth)
+        if let countdownPresentation {
+            return max(
+                closedWidth,
+                IndicatorFeedbackPanelLayout.countdownWidth(for: .overlay, presentation: countdownPresentation)
+            )
         }
         if hasWarning { return max(closedWidth, IndicatorFeedbackPanelLayout.feedbackWidth) }
         if transcriptBodyVisible { return max(closedWidth, 400) }
@@ -144,7 +147,7 @@ private struct OverlayIndicatorPresentationView: View {
     private var isTop: Bool {
         CalendarMeetingCountdownIndicatorPolicy.overlayPosition(
             preferredPosition: viewModel.overlayPosition,
-            countdownPresented: countdownPresentation != nil
+            countdownKind: countdownPresentation?.kind
         ) == .top
     }
 

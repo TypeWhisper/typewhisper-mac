@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Bereits angemeldete Codex-, Claude-, OpenCode- und Antigravity-CLIs ohne separate API-Keys als LLM-Anbieter verwenden.",
         "es": "Usa las CLI de Codex, Claude, OpenCode y Antigravity en las que ya iniciaste sesión como proveedores de LLM, sin claves de API aparte.",
-        "ja": "サインイン済みのCodex、Claude、OpenCode、Antigravity CLIを、別のAPIキーなしでLLMプロバイダーとして使用します。"
+        "ja": "サインイン済みのCodex、Claude、OpenCode、Antigravity CLIを、別のAPIキーなしでLLMプロバイダーとして使用します。",
+        "ru": "Используйте Codex, Claude, OpenCode и Antigravity через командную строку в качестве поставщиков языковых моделей. Достаточно войти в соответствующий инструмент. Отдельные ключи API не нужны."
     },
     "category": "llm",
     "hosting": "cloud",

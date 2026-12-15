@@ -298,6 +298,54 @@ final class DictionaryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testSyncMutationBatchMatchesApplyingEachMutationAlone() throws {
+        // The batch looks entries up through an index built once per call (#2072).
+        func entry(
+            _ type: UserDataSyncDictionaryEntryType, _ original: String, _ replacement: String? = nil,
+            isRegex: Bool = false, isRegexFieldPresent: Bool? = nil, updatedAt: TimeInterval = 10
+        ) -> UserDataSyncDictionaryEntry {
+            UserDataSyncDictionaryEntry(
+                entryType: type, original: original, replacement: replacement, caseSensitive: false,
+                isEnabled: true, isRegex: isRegex, isRegexFieldPresent: isRegexFieldPresent,
+                createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: updatedAt)
+            )
+        }
+        let local = (0..<40).flatMap { [entry(.term, "term-\($0)"), entry(.correction, "wrong-\($0)", "right-\($0)")] }
+            + [entry(.correction, #"\d+"#, "#", isRegex: true)]
+        let mutations: [UserDataSyncMutation] = [
+            .upsertDictionary(entry(.term, "TERM-3", updatedAt: 20)),
+            .deleteDictionary(itemID: UserDataSyncIdentity.dictionaryItemID(entryType: DictionaryEntryType.term, original: "term-5")),
+            .upsertDictionary(entry(.term, "brand-new", updatedAt: 20)),
+            .upsertDictionary(entry(.correction, "Wrong-7", "fixed", updatedAt: 20)),
+            .deleteDictionary(itemID: UserDataSyncIdentity.dictionaryItemID(entryType: DictionaryEntryType.correction, original: "wrong-9")),
+            .upsertDictionary(entry(.correction, #"\d+"#, "number", isRegexFieldPresent: false, updatedAt: 20)),
+            .deleteDictionary(itemID: UserDataSyncIdentity.dictionaryItemID(entryType: DictionaryEntryType.term, original: "missing")),
+        ]
+        func apply(batched: Bool) throws -> [UserDataSyncDictionaryEntry] {
+            let directory = try TestSupport.makeTemporaryDirectory()
+            defer { TestSupport.remove(directory) }
+            let service = DictionaryService(appSupportDirectory: directory)
+            try service.applyUserDataSyncMutations(local.map(UserDataSyncMutation.upsertDictionary))
+            if batched {
+                try service.applyUserDataSyncMutations(mutations)
+            } else {
+                for mutation in mutations { try service.applyUserDataSyncMutations([mutation]) }
+            }
+            return service.userDataSyncEntries().sorted { ($0.entryType.rawValue, $0.original) < ($1.entryType.rawValue, $1.original) }
+        }
+
+        let batched = try apply(batched: true)
+
+        XCTAssertEqual(batched, try apply(batched: false))
+        XCTAssertEqual(batched.count, local.count - 1)
+        XCTAssertEqual(batched.first { $0.original == "TERM-3" }?.updatedAt, Date(timeIntervalSince1970: 20))
+        XCTAssertEqual(batched.first { $0.original == "Wrong-7" }?.replacement, "fixed")
+        XCTAssertEqual(batched.filter { $0.original == #"\d+"# }.map(\.replacement), ["number"])
+        XCTAssertTrue(batched.contains { $0.original == "brand-new" })
+        XCTAssertFalse(batched.contains { $0.original == "term-5" || $0.original == "wrong-9" })
+    }
+
+    @MainActor
     func testExistingDictionaryStoreMigratesToLiteralCorrectionsWithoutLosingEntries() throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(directory) }
@@ -369,6 +417,24 @@ final class DictionaryServiceTests: XCTestCase {
 
         XCTAssertEqual(Array(corrected.unicodeScalars), Array("caf\u{e9} au lait".unicodeScalars))
         XCTAssertEqual(Array(preview.unicodeScalars), Array("caf\u{e9} au lait".unicodeScalars))
+    }
+
+    @MainActor
+    func testCorrectionsFindOriginalsInOtherCaseOrCompositionAndKeepCaseSensitiveRules() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let service = DictionaryService(appSupportDirectory: directory)
+        service.addEntry(type: .correction, original: "Müller", replacement: "Mueller-GmbH")
+        service.addEntry(type: .correction, original: "fisch", replacement: "Fish")
+        service.addEntry(type: .correction, original: "IBAN", replacement: "Kontonummer", caseSensitive: true)
+
+        // A decomposed ü, upper case and the ﬁ ligature match the original.
+        XCTAssertEqual(service.applyCorrections(to: "Herr Mu\u{308}ller kommt"), "Herr Mueller-GmbH kommt")
+        XCTAssertEqual(service.applyCorrections(to: "HERR MÜLLER"), "HERR Mueller-GmbH")
+        XCTAssertEqual(service.applyCorrections(to: "frischer \u{FB01}sch"), "frischer Fish")
+        XCTAssertEqual(service.previewCorrections(to: "Herr MU\u{308}LLER"), "Herr Mueller-GmbH")
+        XCTAssertEqual(service.applyCorrections(to: "die iban bitte"), "die iban bitte")
+        XCTAssertEqual(service.applyCorrections(to: "die IBAN bitte"), "die Kontonummer bitte")
     }
 
     @MainActor
@@ -1337,6 +1403,22 @@ final class DictionaryServiceTests: XCTestCase {
             PluginDictionaryTermHint(text: "Alpha", ctcMinSimilarity: nil),
             PluginDictionaryTermHint(text: "Gamma", ctcMinSimilarity: nil),
         ])
+    }
+
+    /// Without a budget the host cuts the dictionary at 600 characters, about 40 terms here, while
+    /// Parakeet's Vocabulary Boosting checks up to 256.
+    @MainActor
+    func testParakeetGetsAsManyTermsAsVocabularyBoostingChecks() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.setTerms((1...300).map { "Fachbegriff\($0)" }, replaceExisting: true)
+        let plugin = ParakeetPlugin()
+        plugin.restoresModelOnActivate = false
+        installPlugins([plugin], appSupportDirectory: appSupportDirectory)
+
+        XCTAssertEqual(service.getTermHints(providerId: plugin.providerId).count, 256)
     }
 
     @MainActor

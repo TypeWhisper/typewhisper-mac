@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription und LLM über die Groq-API. Schnelle Inferenz, erfordert API-Key.",
         "es": "Transcripción y LLM en la nube con la API de Groq. Inferencia rápida; requiere una clave de API.",
-        "ja": "Groq APIによるクラウド文字起こしとLLMです。高速推論に対応し、APIキーが必要です。"
+        "ja": "Groq APIによるクラウド文字起こしとLLMです。高速推論に対応し、APIキーが必要です。",
+        "ru": "Облачное распознавание речи и быстрая обработка текста языковыми моделями через API Groq. Требуется ключ API."
     },
     "category": "transcription",
     "categories": [

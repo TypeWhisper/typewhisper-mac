@@ -1,8 +1,8 @@
 {
     "id": "com.typewhisper.obsidian",
     "name": "Obsidian",
-    "version": "1.3.0",
-    "minHostVersion": "1.8.0",
+    "version": "1.5.0",
+    "minHostVersion": "1.9.0",
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "14.0",
     "author": "TypeWhisper",
@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Transkriptionen als Markdown-Notizen in deinem Obsidian-Vault speichern. Unterstützt Vorlagen, YAML-Frontmatter, Auto-Export und Live-Sync.",
         "es": "Guarda las transcripciones en tu bóveda de Obsidian como notas Markdown. Admite plantillas, frontmatter YAML, exportación automática y sincronización en vivo.",
-        "ja": "文字起こしをMarkdownノートとしてObsidian Vaultに保存します。テンプレート、YAMLフロントマター、自動エクスポート、ライブ同期に対応します。"
+        "ja": "文字起こしをMarkdownノートとしてObsidian Vaultに保存します。テンプレート、YAMLフロントマター、自動エクスポート、ライブ同期に対応します。",
+        "ru": "Сохраняйте расшифровки как заметки Markdown в хранилище Obsidian. Поддерживаются шаблоны, метаданные YAML в начале файла, автоматический экспорт и синхронизация в реальном времени."
     },
     "category": "action",
     "iconSystemName": "doc.text",

@@ -119,11 +119,7 @@ final class ContributorPlugin: NSObject, TypeWhisperPlugin, PluginSettingsWindow
                     guard let self else { return }
                     self.isWorking = false
                     self.reloadQueue()
-                    self.showActivity(contributorText(
-                        "\(selected.count) changes were sent for review.",
-                        de: "\(selected.count) Änderungen wurden zur Prüfung gesendet.",
-                        ja: "\(selected.count)件の変更をレビュー用に送信しました。"
-                    ))
+                    self.showActivity(String(localized: "\(selected.count) changes were sent for review.", bundle: contributorBundle))
                 }
             } catch {
                 await MainActor.run {
@@ -156,11 +152,7 @@ final class ContributorPlugin: NSObject, TypeWhisperPlugin, PluginSettingsWindow
                     guard let self else { return }
                     self.isWorking = false
                     self.reloadQueue()
-                    self.showActivity(contributorText(
-                        "Review status updated.",
-                        de: "Prüfstatus aktualisiert.",
-                        ja: "レビュー状況を更新しました。"
-                    ))
+                    self.showActivity(String(localized: "Review status updated.", bundle: contributorBundle))
                 }
             } catch {
                 await MainActor.run {
@@ -325,9 +317,10 @@ extension Array {
     }
 }
 
-func contributorText(_ english: String, de german: String, ja japanese: String) -> String {
-    let language = Locale.preferredLanguages.first?.lowercased() ?? "en"
-    if language.hasPrefix("de") { return german }
-    if language.hasPrefix("ja") { return japanese }
-    return english
-}
+let contributorBundle: Bundle = {
+#if SWIFT_PACKAGE
+    Bundle.module
+#else
+    Bundle(for: ContributorPlugin.self)
+#endif
+}()

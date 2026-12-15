@@ -6,6 +6,7 @@ import OSLog
 import os
 import SwiftUI
 import FluidAudio
+import NaturalLanguage
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
 actor AsyncTranscriptionGate {
@@ -97,7 +98,7 @@ final class ParakeetModelPrewarm: @unchecked Sendable {
 // a host reads a declared policy for a model override by selecting that model, which reloads
 // Parakeet models.
 @objc(ParakeetPlugin)
-final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, LiveTranscriptionCapablePlugin, LiveTranscriptionModelSupportProviding, LiveTranscriptionProgressModeProviding, PluginSettingsActivityReporting, PassiveModelRestoreProviding, TransientModelSelectionProviding, PluginCustomModelImportInspecting, @unchecked Sendable {
+final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, DictionaryTermsBudgetProviding, LiveTranscriptionCapablePlugin, LiveTranscriptionModelSupportProviding, LiveTranscriptionProgressModeProviding, PluginSettingsActivityReporting, PassiveModelRestoreProviding, TransientModelSelectionProviding, PluginCustomModelImportInspecting, @unchecked Sendable {
     static let pluginId = "com.typewhisper.parakeet"
     static let pluginName = "Parakeet"
     static let vocabularyAssetFileName = "parakeet_vocab.json"
@@ -380,6 +381,15 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         return vocabularyBoostingEnabled ? .supported : .requiresPluginSetting
     }
 
+    /// The most terms Vocabulary Boosting checks; each term adds work to every dictation.
+    static let maximumVocabularyTermCount = 256
+
+    /// As many terms as Vocabulary Boosting checks; without a budget the host would cut the
+    /// dictionary at 600 characters, about 40 to 60 terms.
+    var dictionaryTermsBudget: DictionaryTermsBudget {
+        DictionaryTermsBudget(maxTerms: Self.maximumVocabularyTermCount)
+    }
+
     var dictionaryTermsSettingSummary: String {
         String(
             localized: "Parakeet recognizes your terms better with Vocabulary Boosting (about 100 MB download).",
@@ -502,6 +512,8 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         }
         defer { progressTask?.cancel() }
 
+        let keywordSpotting = startKeywordSpotting(in: normalizedSamples)
+        defer { keywordSpotting?.task.cancel() }
         let result = try await runInference(
             normalizedSamples,
             manager: asrManager,
@@ -509,7 +521,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         )
         let finalResult = await applyVocabularyRescoringIfNeeded(
             to: result,
-            audioSamples: normalizedSamples,
+            keywordSpotting: keywordSpotting,
             language: language
         )
         let text = Self.removingUnknownTokens(from: finalResult.text)
@@ -637,6 +649,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
     /// sherpa-onnx plugin applies the same rules in `UnknownTokens.cs`.
     static func removingUnknownTokens(from text: String) -> String {
         let marker = "<unk>"
+        let text = text.replacingOccurrences(of: keptUnknownToken, with: marker)
         guard text.contains(marker) else { return text }
         var cleaned = text
             .replacingOccurrences(of: "(?<=\\p{Lu})<unk>(?=\\p{Lu})", with: "&", options: .regularExpression)
@@ -650,6 +663,36 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             .replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
             .replacingOccurrences(of: " +([,.;:!?)\\]}…])", with: "$1", options: .regularExpression)
         return cleaned.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// What the TDT models' unknown token reads as in the vocabulary the plugin hands FluidAudio.
+    /// Since 0.18 FluidAudio drops every "<unk>" from the text and the word timings before
+    /// returning them, which left the rules of `removingUnknownTokens(from:)` nothing to work on:
+    /// Ultra's "M<unk>A" came back as "MA" and v3's "nach <unk> 280 BGB" with two spaces.
+    /// FluidAudio keeps a token under any other name, and the cleanup reads this one as "<unk>".
+    /// The name keeps the characters of "<unk>", because the decoder also judges tokens by them:
+    /// with a language set it only picks tokens in that language's script, and a name such as
+    /// "\u{FFFD}" was never picked, so v3 wrote "nach . 280" instead.
+    static let keptUnknownToken = "<UNK>"
+
+    /// `models` with the unknown token renamed to `keptUnknownToken`, everything else unchanged.
+    static func keepingUnknownTokens(_ models: AsrModels) -> AsrModels {
+        guard models.vocabulary.values.contains(ASRConstants.sentencePieceUnknownToken) else { return models }
+        return AsrModels(
+            encoder: models.encoder,
+            preprocessor: models.preprocessor,
+            decoder: models.decoder,
+            joint: models.joint,
+            ctcHead: models.ctcHead,
+            encoderLadder: models.encoderLadder,
+            configuration: models.configuration,
+            vocabulary: keepingUnknownTokens(models.vocabulary),
+            version: models.version
+        )
+    }
+
+    static func keepingUnknownTokens(_ vocabulary: [Int: String]) -> [Int: String] {
+        vocabulary.mapValues { $0 == ASRConstants.sentencePieceUnknownToken ? keptUnknownToken : $0 }
     }
 
     private func runInference(_ samples: [Float], manager: AsrManager, language: Language?) async throws -> ASRResult {
@@ -701,7 +744,8 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             // vocabulary, rescoring synthetic text, or downloading any assets.
             _ = try await spotter.spotKeywordsWithLogProbs(
                 audioSamples: samples,
-                customVocabulary: CustomVocabularyContext(terms: [])
+                customVocabulary: CustomVocabularyContext(terms: []),
+                minScore: nil
             )
         }
     }
@@ -780,7 +824,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         var wordEnd: Double = 0
 
         for timing in tokenTimings {
-            let token = timing.token
+            let token = timing.token.replacingOccurrences(of: keptUnknownToken, with: unknownTokenMarker)
             if token.isEmpty || token == "<blank>" || token == "<pad>" { continue }
 
             let markerSplit = markerSeparatesWords(currentWord, nextToken: token)
@@ -951,9 +995,9 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             if loadIntoMemory {
                 // FluidAudio's loader may repair the cache by downloading; while downloads
                 // are refused, load the installed files directly.
-                let models = downloadRefusal == nil
-                    ? try await CtcModels.downloadAndLoad(variant: .ctc110m)
-                    : try await CtcModels.loadDirect(from: cacheDir, variant: .ctc110m)
+                let models = try await (downloadRefusal == nil
+                    ? CtcModels.downloadAndLoad(variant: .ctc110m)
+                    : CtcModels.loadDirect(from: cacheDir, variant: .ctc110m))
                 let tokenizer = try await CtcTokenizer.load(from: cacheDir)
                 ctcModels = models
                 ctcTokenizer = tokenizer
@@ -1029,7 +1073,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             return
         }
 
-        let cappedTerms = Array(terms.prefix(256))
+        let cappedTerms = Array(terms.prefix(Self.maximumVocabularyTermCount))
         let vocab = CustomVocabularyContext(terms: cappedTerms)
         let blankId = ctcModels.vocabulary.count
         let spotter = CtcKeywordSpotter(models: ctcModels, blankId: blankId)
@@ -1067,31 +1111,54 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         )
     }
 
-    private func applyVocabularyRescoringIfNeeded(
-        to result: ASRResult,
-        audioSamples: [Float],
-        language: String?
-    ) async -> ASRResult {
+    /// CTC keyword spotting for one transcription, with the vocabulary it searches for.
+    private struct KeywordSpotting {
+        let task: Task<CtcKeywordSpotter.SpotKeywordsResult, Error>
+        let rescorer: VocabularyRescorer
+        let vocabulary: CustomVocabularyContext
+        let vocabConfig: ContextBiasingConstants.VocabSizeConfig
+    }
+
+    /// Starts the keyword spotting for vocabulary rescoring, or nil without a vocabulary.
+    /// It needs only the audio, so the CTC model runs on the CPU while the TDT model
+    /// transcribes the same audio, instead of after it.
+    private func startKeywordSpotting(in audioSamples: [Float]) -> KeywordSpotting? {
         guard vocabularyBoostingEnabled,
               let spotter = ctcSpotter,
               let rescorer = vocabularyRescorer,
-              let vocab = customVocabulary,
+              let vocab = customVocabulary
+        else {
+            return nil
+        }
+        return KeywordSpotting(
+            task: Task {
+                try await spotter.spotKeywordsWithLogProbs(audioSamples: audioSamples, customVocabulary: vocab, minScore: nil)
+            },
+            rescorer: rescorer,
+            vocabulary: vocab,
+            vocabConfig: vocabSizeConfig ?? ContextBiasingConstants.rescorerConfig(forVocabSize: vocab.terms.count)
+        )
+    }
+
+    private func applyVocabularyRescoringIfNeeded(
+        to result: ASRResult,
+        keywordSpotting: KeywordSpotting?,
+        language: String?
+    ) async -> ASRResult {
+        guard let keywordSpotting,
               let tokenTimings = result.tokenTimings,
               !tokenTimings.isEmpty
         else {
             return result
         }
+        let rescorer = keywordSpotting.rescorer
+        let vocab = keywordSpotting.vocabulary
 
         do {
-            let spotResult = try await spotter.spotKeywordsWithLogProbs(
-                audioSamples: audioSamples,
-                customVocabulary: vocab,
-                minScore: nil
-            )
+            let spotResult = try await keywordSpotting.task.value
             guard !spotResult.logProbs.isEmpty else { return result }
 
-            let vocabConfig = vocabSizeConfig
-                ?? ContextBiasingConstants.rescorerConfig(forVocabSize: vocab.terms.count)
+            let vocabConfig = keywordSpotting.vocabConfig
             let rescoreOutput = rescorer.ctcTokenRescore(
                 transcript: result.text,
                 tokenTimings: tokenTimings,
@@ -1115,7 +1182,11 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
 
             let guardedText = await MainActor.run {
                 let languages = ParakeetVocabularyGuard.spellCheckLanguages(for: language)
-                return ParakeetVocabularyGuard.filter(original: result.text, rescored: rescoreOutput.text) {
+                return ParakeetVocabularyGuard.filter(
+                    original: result.text,
+                    rescored: rescoreOutput.text,
+                    personalNames: ParakeetVocabularyGuard.personalNames(in: result.text, language: language)
+                ) {
                     ParakeetVocabularyGuard.isKnownWord($0, languages: languages)
                 }
             }
@@ -1321,7 +1392,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             // Nemotron decodes with its own streams instead.
             let manager: AsrManager? = version == .nemotronStreaming ? nil : AsrManager(config: Self.asrConfiguration)
             if let manager, let models {
-                try await manager.loadModels(models)
+                try await manager.loadModels(Self.keepingUnknownTokens(models))
             }
             downloadProgress = 1.0
 
@@ -1940,7 +2011,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
             break
         case .downloading:
             return PluginSettingsActivity(
-                message: "Downloading model",
+                message: String(localized: "Downloading model", bundle: Bundle(for: Self.self)),
                 progress: downloadProgress
             )
         case .error(let message):
@@ -1957,7 +2028,7 @@ final class ParakeetPlugin: NSObject, DictionaryTermHintSourceProgressTranscript
         case .notDownloaded, .ready:
             return nil
         case .downloading:
-            return PluginSettingsActivity(message: "Downloading vocabulary model")
+            return PluginSettingsActivity(message: String(localized: "Downloading vocabulary model", bundle: Bundle(for: Self.self)))
         case .error(let message):
             return PluginSettingsActivity(message: message, isError: true)
         }
@@ -2135,50 +2206,50 @@ enum ParakeetVersion: Hashable, CaseIterable {
             return ParakeetModelDef(
                 id: "parakeet-tdt-0.6b-v2",
                 displayName: "Parakeet TDT v2",
-                sizeDescription: "~600 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~600 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .v3:
             return ParakeetModelDef(
                 id: "parakeet-tdt-0.6b-v3",
                 displayName: "Parakeet TDT v3",
-                sizeDescription: "~600 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~600 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .ultra:
             return ParakeetModelDef(
                 id: "parakeet-ultra",
                 displayName: "Parakeet Ultra",
-                sizeDescription: "~630 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~630 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .fluidSpeechPro:
             return ParakeetModelDef(
                 id: "fluid-speech-pro",
                 displayName: "Fluid Speech Pro",
-                sizeDescription: "~650 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~650 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .fluidSpeechMini:
             return ParakeetModelDef(
                 id: "fluid-speech-mini",
                 displayName: "Fluid Speech Mini",
-                sizeDescription: "~250 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~250 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .nemotronStreaming:
             return ParakeetModelDef(
                 id: "nemotron-3.5-asr-streaming-0.6b",
                 displayName: "Nemotron 3.5 ASR Streaming",
-                sizeDescription: "~665 MB",
-                ramRequirement: "8 GB+"
+                sizeDescription: String(localized: "~665 MB", bundle: Bundle(for: ParakeetPlugin.self)),
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         case .imported(let model):
             return ParakeetModelDef(
                 id: model.id,
                 displayName: model.displayName,
                 sizeDescription: model.sizeDescription,
-                ramRequirement: "8 GB+"
+                ramRequirement: String(localized: "8 GB+", bundle: Bundle(for: ParakeetPlugin.self))
             )
         }
     }
@@ -2579,19 +2650,55 @@ struct ParakeetNemotronStreamFactory: Sendable {
     }
 }
 
-/// Vocabulary Boosting may only rewrite words the spell checker does not know.
+/// The 5,000 most frequent words of German, English, Spanish, French, Italian and Dutch
+/// (`common-words.txt`, from the Leipzig Corpora Collection, see THIRD_PARTY_LICENSE.txt). Past
+/// this rank a word appears only a few times even in an hour of speech.
+enum ParakeetCommonWords {
+    private static let words: Set<String> = {
+        guard let url = parakeetPluginBundle.url(forResource: "common-words", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return Set(text.split(separator: "\n").map(String.init))
+    }()
+
+    static var isEmpty: Bool { words.isEmpty }
+
+    /// Ignores case and the punctuation at either end: "Und," and "und" are the same word.
+    static func contains(_ word: String) -> Bool {
+        words.contains(word.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased())
+    }
+}
+
+private let parakeetPluginBundle: Bundle = {
+#if SWIFT_PACKAGE
+    Bundle.module
+#else
+    Bundle(for: ParakeetPlugin.self)
+#endif
+}()
+
+/// Vocabulary Boosting may only rewrite words the spell checker does not know or that are rare.
 /// Without this, Automatic terms turned 15 of 352 English and 20 of 261 German benchmark clips
 /// without any term into worse text ("Sie hat" -> "Siobhan", "my grandpa" -> "my Grafana").
 enum ParakeetVocabularyGuard {
     /// Keeps each change between `original` and `rescored` that `accepts` allows, and the
     /// original words everywhere else.
-    static func filter(original: String, rescored: String, isKnownWord: (String) -> Bool) -> String {
+    ///
+    /// `personalNames` are the words of `original` that `personalNames(in:language:)` takes for
+    /// names of people; without them every known word outside the rules of `isSettled` is settled.
+    static func filter(
+        original: String,
+        rescored: String,
+        personalNames: Set<String> = [],
+        isKnownWord: (String) -> Bool
+    ) -> String {
         guard original != rescored else { return original }
         let before = original.split(whereSeparator: \.isWhitespace).map(String.init)
         let after = rescored.split(whereSeparator: \.isWhitespace).map(String.init)
         var removed = Set<Int>()
         var inserted = Set<Int>()
-        for change in after.difference(from: before) {
+        // Compared without sentence punctuation: a word that only lost its comma is no change, so
+        // it cannot vouch for the word after it ("Zorvanek, I" -> "Zorvanek Media").
+        for change in after.map(withoutDelimiters).difference(from: before.map(withoutDelimiters)) {
             switch change {
             case let .remove(offset, _, _): removed.insert(offset)
             case let .insert(offset, _, _): inserted.insert(offset)
@@ -2615,7 +2722,7 @@ enum ParakeetVocabularyGuard {
                 while i < before.count, removed.contains(i) { replaced.append(before[i]); i += 1 }
                 while j < after.count, inserted.contains(j) { replacement.append(after[j]); j += 1 }
             }
-            if accepts(replaced: replaced, replacement: replacement, isKnownWord: isKnownWord) {
+            if accepts(replaced: replaced, replacement: replacement, personalNames: personalNames, isKnownWord: isKnownWord) {
                 acceptedAny = true
                 output += carryingDelimiters(from: replaced, to: replacement)
             } else {
@@ -2626,22 +2733,95 @@ enum ParakeetVocabularyGuard {
     }
 
     /// A change is kept when it only joins, recases or adds symbols to words ("type whisper" ->
-    /// "TypeWhisper", "C" -> "C++"), or when it rewrites at least one unknown word and every known
-    /// word it removes is spelled inside the term ("PostGur SQL" -> "PostgreSQL", but not
-    /// "Tasmine sent" -> "Tasmeen").
-    static func accepts(replaced: [String], replacement: [String], isKnownWord: (String) -> Bool) -> Bool {
+    /// "TypeWhisper", "C" -> "C++"), or when it rewrites at least one word that is not
+    /// `isSettled` and every settled word it removes is spelled inside the term ("PostGur SQL" ->
+    /// "PostgreSQL", but not "Tasmine sent" -> "Tasmeen"). A word of one or two letters is spelled
+    /// inside almost any term, so it does not count there: "Ask Tasmine, a friend" stays. A
+    /// settled word may also go when the change draws it into fewer words with no punctuation
+    /// between them and the term is about as long as those words, as with a name heard in pieces
+    /// ("Corbin Jan" -> "Korbinian"). With a comma between them ("Corbin, Jan") or a term much
+    /// shorter than the words ("Tasmine sent"), the term would swallow a word of the sentence.
+    static func accepts(
+        replaced: [String],
+        replacement: [String],
+        personalNames: Set<String> = [],
+        isKnownWord: (String) -> Bool
+    ) -> Bool {
         guard !replaced.isEmpty, !replacement.isEmpty else { return false }
         if joiningKey(replaced) == joiningKey(replacement) {
             return edgeSymbols(replaced).isSubset(of: edgeSymbols(replacement))
         }
+        // Only the punctuation around the whole run is carried over, so a change in the number of
+        // words may not cross punctuation inside it: "Kay, Mana", "Kay— Mana" and "Kay—+ Mana"
+        // stay even when neither word is settled. Symbols next to the punctuation do not hide it.
+        if replaced.count > 1, replaced.count != replacement.count {
+            let isEdge: (Character) -> Bool = { $0.isPunctuation || $0.isSymbol }
+            let inner = replaced.dropLast().contains { word in
+                word.reversed().prefix(while: isEdge).contains(where: \.isPunctuation)
+            } || replaced.dropFirst().contains { word in
+                word.prefix(while: isEdge).contains(where: \.isPunctuation)
+            }
+            guard !inner else { return false }
+        }
         let term = letters(replacement.joined())
-        let known = replaced.map { word in
-            let word = bare(word)
-            return !word.contains(where: \.isLetter) || isKnownWord(word)
+        let settled = replaced.map { isSettled(bare($0), personalNames: personalNames, isKnownWord: isKnownWord) }
+        let joinsPieces = replaced.count > replacement.count
+            && term.count * 5 >= letters(replaced.joined()).count * 4
+            && replaced.dropLast().allSatisfy { $0.last.map { $0.isLetter || $0.isNumber } ?? false }
+        return settled.contains(false) && zip(replaced, settled).allSatisfy { word, isSettled in
+            let spelled = letters(word)
+            return !isSettled || joinsPieces || (spelled.count > 2 && term.contains(spelled))
         }
-        return known.contains(false) && zip(replaced, known).allSatisfy { word, isKnown in
-            !isKnown || term.contains(letters(word))
+    }
+
+    /// A word the rescoring may not take on its own: one without letters, or one the spell
+    /// checker knows that is short ("I"), among the most frequent words (`ParakeetCommonWords`:
+    /// "morgen", "keine", "soon"), starts in lower case ("maximalen") or is no name of a person
+    /// in the sentence (`personalNames`: "Die Rendite", "Postgres"). A rare known name stays
+    /// open, because the model often hears a rare name as another name ("Kristof" for
+    /// "Krzysztof", "Annalise" for "Anneliese"), and the CTC model has already compared both on
+    /// the audio. Without the word list every known word is settled.
+    ///
+    /// The iOS app leaves every rare known word open for Cohere. Here that rule turned 10 instead
+    /// of 2 of 3,140 benchmark clips of ordinary speech into worse text with a dictionary of
+    /// names ("Parameter" -> "Parakeet", "in die Knie, Die Mutter" -> "in Dietlinde Mutter").
+    static func isSettled(_ word: String, personalNames: Set<String> = [], isKnownWord: (String) -> Bool) -> Bool {
+        guard word.contains(where: \.isLetter) else { return true }
+        guard isKnownWord(word) else { return false }
+        return word.count <= 2
+            || word.first?.isLowercase == true
+            || ParakeetCommonWords.isEmpty
+            || ParakeetCommonWords.contains(word)
+            || !personalNames.contains(word)
+    }
+
+    /// The words of `text` that the system's name tagger takes for names of people in their
+    /// sentence ("Thanks, Kristof." but not "Die Rendite stieg."), in the dictation `language`
+    /// or, when it is detected, in the language the tagger recognizes.
+    static func personalNames(in text: String, language: String?) -> Set<String> {
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = text
+        let code = language?.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init)
+        if let code, !["", "auto", "und"].contains(code) {
+            tagger.setLanguage(NLLanguage(rawValue: code), range: text.startIndex..<text.endIndex)
         }
+        var names = Set<String>()
+        tagger.enumerateTags(
+            in: text.startIndex..<text.endIndex,
+            unit: .word,
+            scheme: .nameType,
+            options: [.omitPunctuation, .omitWhitespace]
+        ) { tag, range in
+            if tag == .personalName { names.insert(String(text[range])) }
+            return true
+        }
+        return names
+    }
+
+    /// The word without the sentence punctuation around it.
+    private static func withoutDelimiters(_ word: String) -> String {
+        String(word.drop { openingDelimiters.contains($0) }
+            .reversed().drop { trailingDelimiters.contains($0) }.reversed())
     }
 
     /// Symbols such as "+" and "#" belong to terms ("C++", "C#"), so only sentence punctuation
@@ -2678,12 +2858,16 @@ enum ParakeetVocabularyGuard {
         return Set(leading).union(trailing)
     }
 
-    /// The dictation language, or the user's languages when it is detected, plus English,
-    /// which users mix into every language.
+    /// The dictation language, or the user's languages when it is detected ("auto" or "und"
+    /// name none, as an API request may send), plus English, which users mix into every language.
     @MainActor
-    static func spellCheckLanguages(for language: String?) -> [String] {
+    static func spellCheckLanguages(
+        for language: String?,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> [String] {
         let available = NSSpellChecker.shared.availableLanguages
-        let requested = (language.map { [$0] } ?? Locale.preferredLanguages) + ["en"]
+        let named = language.flatMap { ["", "auto", "und"].contains($0.lowercased()) ? nil : $0 }
+        let requested = (named.map { [$0] } ?? preferredLanguages) + ["en"]
         var languages: [String] = []
         for code in requested {
             let primary = code.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
@@ -3072,7 +3256,7 @@ private struct ParakeetSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(version.modelDef.displayName)
                     .font(.body)
-                Text("\(version.modelDef.sizeDescription) - RAM: \(version.modelDef.ramRequirement)")
+                Text("\(version.modelDef.sizeDescription) - RAM: \(version.modelDef.ramRequirement)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(version.settingsDescription(bundle: bundle))

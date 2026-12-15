@@ -539,6 +539,80 @@ protocol CalendarMeetingEventProviding: Sendable {
         calendarIDs: Set<String>
     ) async throws -> [CalendarMeetingOccurrence]
     func changes() async -> AsyncStream<Void>
+    /// The timed events of all calendars in `interval`, to link a recording to:
+    /// also events without a call link or that were declined. Requires full access.
+    func eventsForRecording(in interval: DateInterval) async throws -> [CalendarMeetingTranscriptMetadata]
+}
+
+extension CalendarMeetingEventProviding {
+    func eventsForRecording(in interval: DateInterval) async throws -> [CalendarMeetingTranscriptMetadata] {
+        let calendarIDs = Set(try await calendars().map(\.id))
+        return try await occurrences(in: interval, calendarIDs: calendarIDs)
+            .filter { !$0.isAdHoc }
+            .map(\.transcriptMetadata)
+    }
+}
+
+/// What a recording can be linked to, for the meeting picker of the Recorder.
+enum RecordingMeetingCandidates: Equatable, Sendable {
+    /// Events of the recording's day, the most likely first.
+    case events([CalendarMeetingTranscriptMetadata])
+    case needsPremium
+    /// Calendar access is missing; `canAsk` when macOS can still ask for it.
+    case needsCalendarAccess(canAsk: Bool)
+    case unavailable
+}
+
+enum RecordingMeetingMatching {
+    /// The days the recording touches, from the start of its first to the end of its last.
+    static func searchInterval(for recording: DateInterval, calendar: Calendar = .current) -> DateInterval {
+        let start = calendar.startOfDay(for: recording.start)
+        let lastDay = calendar.startOfDay(for: recording.end)
+        let end = calendar.date(byAdding: .day, value: 1, to: lastDay) ?? lastDay.addingTimeInterval(24 * 60 * 60)
+        return DateInterval(start: start, end: end)
+    }
+
+    /// Events that overlap the recording come first, the one that covers the most of
+    /// it in relation to both lengths before the others, so of two meetings back to
+    /// back the one the recording mostly falls into wins, and a long block that only
+    /// contains it comes later. Then the others, the closest in time first. Each event
+    /// appears once.
+    static func sorted(
+        _ events: [CalendarMeetingTranscriptMetadata],
+        recording: DateInterval
+    ) -> [CalendarMeetingTranscriptMetadata] {
+        var seen = Set<String>()
+        let unique = events.filter { seen.insert("\($0.eventIdentifier)\u{0}\($0.startDate.timeIntervalSince1970)").inserted }
+        func overlap(_ event: CalendarMeetingTranscriptMetadata) -> Double {
+            let shared = min(event.endDate, recording.end).timeIntervalSince(max(event.startDate, recording.start))
+            let union = max(event.endDate, recording.end).timeIntervalSince(min(event.startDate, recording.start))
+            return shared > 0 && union > 0 ? shared / union : 0
+        }
+        func gap(_ event: CalendarMeetingTranscriptMetadata) -> TimeInterval {
+            max(0, event.startDate.timeIntervalSince(recording.end), recording.start.timeIntervalSince(event.endDate))
+        }
+        return unique.sorted { lhs, rhs in
+            let (lhsOverlap, rhsOverlap) = (overlap(lhs), overlap(rhs))
+            if lhsOverlap != rhsOverlap { return lhsOverlap > rhsOverlap }
+            let (lhsGap, rhsGap) = (gap(lhs), gap(rhs))
+            if lhsGap != rhsGap { return lhsGap < rhsGap }
+            if lhs.startDate != rhs.startDate { return lhs.startDate < rhs.startDate }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        }
+    }
+
+    /// Whether the event overlaps the recording at all.
+    static func overlaps(_ event: CalendarMeetingTranscriptMetadata, recording: DateInterval) -> Bool {
+        event.startDate < recording.end && event.endDate > recording.start
+    }
+}
+
+extension CalendarMeetingTranscriptMetadata {
+    /// The same occurrence of the same event; a recurring event has one per day.
+    func isSameEvent(as other: CalendarMeetingTranscriptMetadata) -> Bool {
+        eventIdentifier == other.eventIdentifier
+            && abs(startDate.timeIntervalSince(other.startDate)) < 1
+    }
 }
 
 protocol MeetingAudioActivityCollecting: Sendable {
@@ -650,5 +724,17 @@ enum BrowserAudioProcessAttribution {
         return SupportedMeetingBrowser.supportsAutomaticURLResolution(hostAppBundleIdentifier)
             ? hostAppBundleIdentifier
             : nil
+    }
+}
+
+extension RecordingTranscriptDocument {
+    /// `<recording>.transcript.json` beside a recording, or nil when it has none.
+    /// Reads a file, so call it off the main actor.
+    static func load(besideAudio audioURL: URL) -> RecordingTranscriptDocument? {
+        let url = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(RecordingTranscriptDocument.self, from: data)
     }
 }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Verify the translations in the bundled string catalogs.
 
-Every key needs a non-empty Simplified Chinese and Spanish value, including each plural
-variation. Every translation, in any language, has to use the format specifiers of its
+Every key needs a non-empty Simplified Chinese, Spanish, and Russian value, including
+each plural variation. Russian plural translations need one, few, many, and other.
+Every translation, in any language, has to use the format specifiers of its
 English text: a missing or different specifier drops an argument or crashes when the
 string is formatted. Keys marked "shouldTranslate": false are skipped.
 """
@@ -18,7 +19,8 @@ from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-REQUIRED_LANGUAGES = ("zh-Hans", "es")
+REQUIRED_LANGUAGES = ("zh-Hans", "es", "ru")
+RUSSIAN_PLURAL_CATEGORIES = {"one", "few", "many", "other"}
 SOURCE_LANGUAGE = "en"
 
 # printf-style specifiers as Foundation reads them, e.g. %@, %lld, %1$@, %.1f, %%.
@@ -35,6 +37,7 @@ def catalog_paths(repo_root: Path = REPO_ROOT) -> list[Path]:
     return [
         repo_root / "TypeWhisper/Resources/Localizable.xcstrings",
         repo_root / "TypeWhisperTranscribeAction/InfoPlist.xcstrings",
+        repo_root / "TypeWhisperWidgetExtension/Localizable.xcstrings",
         *sorted((repo_root / "TypeWhisperPluginSDK/Plugins").glob("*/Localizable.xcstrings")),
     ]
 
@@ -113,9 +116,15 @@ def check_catalog(catalog: dict, required_languages=REQUIRED_LANGUAGES) -> tuple
         english = english_forms(key, entry)
 
         for language in required_languages:
-            forms = localized_forms(localizations.get(language))
+            node = localizations.get(language)
+            forms = localized_forms(node)
             if not forms or any(not value for value in forms.values()):
                 missing.append(f"{language}: {key}")
+            elif language == "ru" and "plural" in node.get("variations", {}):
+                categories = node["variations"]["plural"]
+                absent = ", ".join(sorted(RUSSIAN_PLURAL_CATEGORIES - categories.keys()))
+                if absent:
+                    missing.append(f"{language}: {key} (missing plural categories: {absent})")
 
         for language, node in localizations.items():
             if language == SOURCE_LANGUAGE:
@@ -143,8 +152,7 @@ def main() -> int:
     failed = False
     if all_missing:
         failed = True
-        languages = " and ".join(REQUIRED_LANGUAGES)
-        print(f"error: {len(all_missing)} strings are missing complete {languages} localizations")
+        print(f"error: {len(all_missing)} missing required translations")
         for catalog_path, item in all_missing:
             print(f"  {catalog_path.relative_to(REPO_ROOT)}: {item}")
     if all_mismatches:

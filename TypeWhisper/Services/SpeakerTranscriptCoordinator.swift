@@ -188,6 +188,8 @@ struct SpeakerRecordingInput {
     /// When the microphone carried the user's own speech, from a Recorder
     /// recording with microphone and system audio.
     var ownSpeech: [ClosedRange<TimeInterval>] = []
+    /// When the system audio carried the others' speech, with `ownSpeech`.
+    var othersSpeech: [ClosedRange<TimeInterval>] = []
     /// The Recorder's `recording_id` for the audio file this record came from.
     var recorderRecordingID: UUID?
 }
@@ -436,6 +438,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             granularity: timedText.isEmpty ? .none : .segment,
             words: input.result.words,
             ownSpeech: input.ownSpeech,
+            othersSpeech: input.othersSpeech,
             recorderRecordingID: input.recorderRecordingID,
             transcript: providerTranscript,
             capturedInClearGeneration: clearGeneration
@@ -550,6 +553,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         var words = record.speakerWordsAreFromSecondPass == true ? [] : record.speakerWords
         var hasWordTiming = !record.speakerWords.isEmpty
         let ownSpeech = record.speakerOwnSpeech
+        let othersSpeech = record.speakerOthersSpeech
         let duration = record.durationSeconds
         let language = record.language
 
@@ -627,7 +631,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             let result: PluginDiarizationResult
             if speakerCount == nil,
                let provider = provider as? any SpeakerDiarizationMinimumCountProviding,
-               SpeakerChannelAttribution.othersSpeak(in: speech, besides: ownSpeech) {
+               SpeakerChannelAttribution.othersSpeak(in: speech, besides: ownSpeech, othersSpeech: othersSpeech) {
                 result = try await provider.diarize(request, minimumSpeakerCount: 2, onProgress: onProgress)
             } else {
                 result = try await provider.diarize(request, onProgress: onProgress)
@@ -647,7 +651,11 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             }
 
             // With a microphone channel the user's own speech is taken from it.
-            let rawTurns = SpeakerChannelAttribution.combining(result.turns, ownSpeech: ownSpeech)
+            let rawTurns = SpeakerChannelAttribution.combining(
+                result.turns,
+                ownSpeech: ownSpeech,
+                othersSpeech: othersSpeech
+            )
                 .map { SpeakerTurn(speakerID: $0.speakerLabel, start: $0.start, end: $0.end) }
             let numbering = SpeakerAlignment.speakerNumbering(rawTurns)
             let engine = ownSpeech.isEmpty ? result.engine : result.engine + "+microphone-channel"
@@ -755,13 +763,17 @@ enum RecorderSpeakerSnapshot {
         defaults: UserDefaults = .standard
     ) -> RecorderTranscriptReadyPayload {
         var payload = payload
-        guard let record, !record.isDeleted, let state = record.speakerTranscriptState else { return payload }
+        guard let record, !record.isDeleted, let state = record.speakerTranscriptState,
+              // A new transcription of a recording keeps its earlier speaker record
+              // (`addRecording`), whose speakers belong to the earlier text.
+              transcribedText(record.rawText) == transcribedText(payload.text) else { return payload }
         payload.speakerState = state.rawValue
         guard let transcript = record.speakerTranscript else { return payload }
         let names = record.speakerNames
         let microphoneSpeaker = SpeakerWorkspaceModel.microphoneSpeaker(
             of: SpeakerTranscriptPresentation.turns(of: transcript),
-            ownSpeech: record.speakerOwnSpeech
+            ownSpeech: record.speakerOwnSpeech,
+            othersSpeech: record.speakerOthersSpeech
         )
         payload.speakers = transcript.speakerIDs.map { speakerID in
             // A name only suggested by a voice profile is a guess, never the speaker's name.
@@ -786,5 +798,59 @@ enum RecorderSpeakerSnapshot {
             RecorderSpeakerSegment(start: $0.start, end: $0.end, speaker: $0.speakerID, text: $0.text)
         }
         return payload
+    }
+
+    /// The engine's text as the Recorder saves it and as History stores it, which
+    /// trims it and drops NUL characters respectively.
+    private static func transcribedText(_ text: String) -> String {
+        String(text.unicodeScalars.filter { $0 != "\0" }).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// A Recorder transcript with its speakers, for the files beside the recording: a
+/// paragraph per turn with the speaker's name and start time, as History's speaker
+/// export writes it. Like the completion, it leaves out names a voice profile only
+/// suggested.
+struct RecorderSpeakerTranscriptText: Equatable {
+    /// `[0:12] Anna: text` paragraphs, as the plain text export.
+    let plainText: String
+    /// `**Anna** (0:12)` paragraphs, as the Markdown export.
+    let markdown: String
+
+    /// Nil unless speaker detection finished with at least one turn.
+    init?(_ payload: RecorderTranscriptReadyPayload) {
+        guard payload.speakerState == SpeakerTranscriptState.ready.rawValue,
+              let segments = payload.speakerSegments else { return nil }
+        // Consecutive passages of a speaker form one turn; a passage without a speaker
+        // joins the turn before it, as in the Speakers view.
+        var turns: [(speakerID: String, start: Double, text: String)] = []
+        for segment in segments {
+            let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            if let last = turns.last, segment.speaker == nil || segment.speaker == last.speakerID {
+                turns[turns.count - 1].text += " " + text
+            } else {
+                turns.append((segment.speaker ?? SpeakerTranscript.speakerID(number: 1), segment.start, text))
+            }
+        }
+        guard !turns.isEmpty else { return nil }
+        let speakers = payload.speakers ?? []
+        func name(_ speakerID: String) -> String {
+            let name = speakers.first { $0.id == speakerID }?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            // The completion calls unnamed speakers `Speaker N` in English for scripts;
+            // the files use the app's language, as the export does.
+            return name.isEmpty || name == SpeakerTranscriptBuilder.outputLabel(for: speakerID)
+                ? SpeakerTranscriptPresentation.defaultName(for: speakerID)
+                : name
+        }
+        func time(_ seconds: Double) -> String {
+            SpeakerTranscriptPresentation.timestamp(seconds.isFinite ? seconds : 0)
+        }
+        plainText = turns
+            .map { "[\(time($0.start))] \(name($0.speakerID)): \($0.text)" }
+            .joined(separator: "\n\n")
+        markdown = turns
+            .map { "**\(name($0.speakerID))** (\(time($0.start)))\n\n\($0.text)" }
+            .joined(separator: "\n\n")
     }
 }

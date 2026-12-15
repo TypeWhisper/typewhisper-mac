@@ -1,6 +1,8 @@
 import AppKit
 import Combine
 import Foundation
+import TypeWhisperModuleKit
+import TypeWhisperPluginSDK
 
 /// State of the speaker workspace of one History record: the transcript by
 /// speaker, what is selected, which speakers play, and the corrections with
@@ -55,6 +57,7 @@ final class SpeakerWorkspaceModel: ObservableObject {
     private let recordID: UUID
     private let historyService: HistoryService
     private let voices: SpeakerVoiceProfileService?
+    private let nameSuggestionSources: [ModuleSpeakerNameSuggestionSource]
     private let defaults: UserDefaults
     private var cancellables = Set<AnyCancellable>()
     private var lastSelectedTurn: Int?
@@ -66,11 +69,13 @@ final class SpeakerWorkspaceModel: ObservableObject {
         recordID: UUID,
         historyService: HistoryService,
         voices: SpeakerVoiceProfileService? = nil,
+        nameSuggestionSources: [ModuleSpeakerNameSuggestionSource] = [],
         defaults: UserDefaults = .standard
     ) {
         self.recordID = recordID
         self.historyService = historyService
         self.voices = voices
+        self.nameSuggestionSources = nameSuggestionSources
         self.defaults = defaults
         playback.clock.$time
             .sink { [weak self] time in self?.updateActivePosition(at: time) }
@@ -120,12 +125,21 @@ final class SpeakerWorkspaceModel: ObservableObject {
     }
 
     /// The speaker whose turns are mostly where the microphone carried the
-    /// user's speech; nil without a microphone channel.
+    /// user's speech; nil without a microphone channel. The user's short
+    /// replies under the others' speech are left out first, as when the
+    /// speakers were detected. Of several such speakers, the one with the
+    /// most of it.
     static func microphoneSpeaker(
         of turns: [SpeakerTranscriptTurn],
-        ownSpeech: [ClosedRange<TimeInterval>]
+        ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>] = []
     ) -> String? {
         guard !ownSpeech.isEmpty else { return nil }
+        let ownSpeech = SpeakerChannelAttribution.withoutBackchannels(
+            ownSpeech.sorted { $0.lowerBound < $1.lowerBound },
+            others: othersSpeech,
+            turns: turns.map { PluginSpeakerTurn(speakerLabel: $0.speakerID, start: $0.start, end: $0.end) }
+        )
         var spoken: [String: TimeInterval] = [:]
         var onMicrophone: [String: TimeInterval] = [:]
         for turn in turns {
@@ -135,10 +149,9 @@ final class SpeakerWorkspaceModel: ObservableObject {
                 if overlap > 0 { onMicrophone[turn.speakerID, default: 0] += overlap }
             }
         }
-        guard let best = onMicrophone.max(by: { $0.value < $1.value }),
-              let total = spoken[best.key], total > 0,
-              best.value >= total / 2 else { return nil }
-        return best.key
+        return onMicrophone
+            .filter { speaker in spoken[speaker.key].map { $0 > 0 && speaker.value >= $0 / 2 } ?? false }
+            .max(by: { $0.value < $1.value })?.key
     }
 
     /// Reads the record again after it changed.
@@ -154,8 +167,14 @@ final class SpeakerWorkspaceModel: ObservableObject {
         self.names = names
         self.words = words
         wordTokens = [:]
+        // A name given here is an earlier name for the next recording.
+        earlierNames = nil
         let turns = transcript.map(SpeakerTranscriptPresentation.turns(of:)) ?? []
-        microphoneSpeakerID = Self.microphoneSpeaker(of: turns, ownSpeech: record.speakerOwnSpeech)
+        microphoneSpeakerID = Self.microphoneSpeaker(
+            of: turns,
+            ownSpeech: record.speakerOwnSpeech,
+            othersSpeech: record.speakerOthersSpeech
+        )
         self.turns = turns
         rows = turns.flatMap { turn in
             SpeakerTranscriptPresentation.paragraphs(of: turn, in: transcript!).enumerated().map {
@@ -416,6 +435,50 @@ final class SpeakerWorkspaceModel: ObservableObject {
         undoManager?.registerUndo(withTarget: self) { model in
             model.setOwnName(previous, undoManager: undoManager)
         }
+    }
+
+    // MARK: - Suggested names
+
+    /// Names modules suggest for a speaker, best first, without the name the
+    /// speaker already has and without repeats.
+    func nameSuggestions(for speakerID: String) -> [ModuleSpeakerNameSuggestion] {
+        guard transcript != nil, !nameSuggestionSources.isEmpty else { return [] }
+        var seen = Set<String>()
+        if let names, !names.isSuggestion(for: speakerID), let name = names.displayName(for: speakerID) {
+            seen.insert(SpeakerTranscriptPresentation.nameKey(name))
+        }
+        return nameSuggestionSources
+            .flatMap { $0.suggestions(recordID, speakerID) }
+            .filter { suggestion in
+                let key = SpeakerTranscriptPresentation.nameKey(suggestion.name)
+                return !key.isEmpty && seen.insert(key).inserted
+            }
+    }
+
+    // MARK: - Name candidates
+
+    /// The calendar meeting of the recording, once the view found it beside the recording.
+    @Published var meeting: CalendarMeetingTranscriptMetadata?
+    /// Names from earlier recordings, read when the name field first needs them.
+    private var earlierNames: [String]?
+
+    /// Names the name field offers for a speaker: the meeting's attendees, people
+    /// with a voice profile and names from earlier recordings, without the names
+    /// this recording's speakers already have. The user's own attendee entry offers
+    /// the user's name for recordings unless another speaker is the user already.
+    func nameCandidates(for speakerID: String, matching typed: String = "") -> [SpeakerNameCandidate] {
+        guard transcript != nil else { return [] }
+        if earlierNames == nil { earlierNames = historyService.speakerNameHistory() }
+        let others = speakerIDs.filter { $0 != speakerID }
+        return SpeakerNameCandidate.candidates(
+            organizer: meeting?.organizer,
+            attendees: meeting?.attendees ?? [],
+            people: voices?.store.profiles.map(\.name) ?? [],
+            earlierNames: earlierNames ?? [],
+            ownName: others.contains(where: isOwnSpeaker) ? nil : SpeakerOwnName.current(defaults: defaults),
+            taken: speakerIDs.compactMap { names?.displayName(for: $0) },
+            matching: typed
+        )
     }
 
     // MARK: - Voice profiles

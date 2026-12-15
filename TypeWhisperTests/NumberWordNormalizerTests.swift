@@ -429,7 +429,32 @@ final class NumberWordNormalizerTests: XCTestCase {
         // The Han parser cannot represent fractional unit scaling, so leave
         // the decimal text unchanged instead of producing a wrong value.
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.5万元", language: "zh"), "1.5万元")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.五万元", language: "zh"), "1.五万元")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.五万", language: "zh"), "1.五万")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.二五萬億", language: "zh"), "1.二五萬億")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.2千円", language: "ja"), "1.2千円")
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "2.3亿", language: "zh"), "2.3亿")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "2.三亿", language: "zh"), "2.三亿")
+    }
+
+    func testHanNumberedListPrefixDoesNotBlockUnitFirstNumerals() {
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.十个人", language: "zh"), "1.10个人")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.十個人", language: "zh"), "1.10個人")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "2.百名參與者", language: "zh"), "2.100名參與者")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.十人", language: "ja"), "1.10人")
+    }
+
+    func testHanNumberedListPrefixDoesNotBlockDigitFirstNumerals() {
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.二十個人", language: "zh"), "1.20個人")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "2.兩百名參與者", language: "zh"), "2.200名參與者")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "3.一萬二千人", language: "zh"), "3.12000人")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.二十人", language: "ja"), "1.20人")
+    }
+
+    func testHanDecimalAfterPeriodDoesNotCreateAnExtraDecimalPoint() {
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.二點五公尺", language: "zh"), "1.二點五公尺")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1.十点五公尺", language: "zh"), "1.十点五公尺")
+        XCTAssertEqual(NumberWordNormalizer.normalize(text: "1. 二點五公尺", language: "zh"), "1. 2.5公尺")
     }
 
     func testChineseUnitCharactersInsideWordsArePreserved() {
@@ -481,5 +506,52 @@ final class NumberWordNormalizerTests: XCTestCase {
     func testGermanArticleOneIsPreservedOutsideClearNumberConstructs() {
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "ich habe ein Problem", language: "de"), "ich habe ein Problem")
         XCTAssertEqual(NumberWordNormalizer.normalize(text: "ein hundert Euro", language: "de"), "100 Euro")
+    }
+
+    func testGermanNormalizeWordFoldsCaseUmlautsSharpSAndLigatures() {
+        for (word, expected) in [
+            ("ZWANZIG", "zwanzig"),
+            ("Zwölf", "zwolf"),
+            ("FÜNF", "funf"),
+            ("fu\u{308}nf", "funf"),
+            ("Dreißig", "dreissig"),
+            ("DREIẞIG", "dreissig"),
+            ("DREISSIG", "dreissig"),
+            ("İ", "i"),
+            ("ı", "ı"),
+            ("ﬁ", "fi")
+        ] {
+            XCTAssertEqual(GermanNumberWordParser.normalizeWord(word), expected, word)
+        }
+    }
+
+    func testEnglishNormalizeWordFoldsCaseDiacriticsAndLigatures() {
+        for (word, expected) in [
+            ("TWENTY", "twenty"),
+            ("Twenty", "twenty"),
+            ("naïve", "naive"),
+            ("İ", "i"),
+            ("ı", "ı"),
+            ("ﬁ", "fi"),
+            ("ﬀ", "ff")
+        ] {
+            XCTAssertEqual(EnglishNumberWordParser.normalizeWord(word), expected, word)
+        }
+    }
+
+    func testUppercaseAndNonASCIINumberWordsNormalize() {
+        for (language, spoken, expected) in [
+            ("de", "ZWÖLF Stühle", "12 Stühle"),
+            ("de", "Dreißig Tage und DREISSIG Nächte", "30 Tage und 30 Nächte"),
+            ("de", "fünfundzwanzig Äpfel", "25 Äpfel"),
+            ("de", "fu\u{308}nf Euro", "5 Euro"),
+            ("de", "Einhundert\r\nDateien", "100\r\nDateien"),
+            ("de", "İch habe zwei Fragen", "İch habe 2 Fragen"),
+            ("en", "TWENTY FIVE chairs", "25 chairs"),
+            ("en", "ﬁve hundred", "500"),
+            ("en", "naïve twenty one", "naïve 21")
+        ] {
+            XCTAssertEqual(NumberWordNormalizer.normalize(text: spoken, language: language), expected, spoken)
+        }
     }
 }

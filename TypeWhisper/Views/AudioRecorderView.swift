@@ -21,16 +21,12 @@ struct AudioRecorderView: View {
     @ViewBuilder
     private func enginePickerLabel(for engine: TranscriptionEnginePlugin) -> some View {
         let authStatus = modelManager.transcriptionAuthStatus(for: engine)
-        HStack {
-            Text(engine.providerDisplayName)
-            if !authStatus.isAvailable {
-                Text("(\(String(localized: "unavailable")))")
-                    .foregroundStyle(.secondary)
-            } else if !engine.isConfigured {
-                Text("(\(String(localized: "not ready")))")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        EngineNameLabel(
+            engine: engine,
+            note: !authStatus.isAvailable
+                ? String(localized: "unavailable")
+                : (!engine.isConfigured ? String(localized: "not ready") : nil)
+        )
     }
 
     var body: some View {
@@ -120,18 +116,11 @@ struct AudioRecorderView: View {
                 }
 
                 if let warning = viewModel.systemAudioWarningMessage {
-                    Label(warning, systemImage: "speaker.slash")
-                        .foregroundStyle(.orange)
-                        .font(.callout)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityAddTraits(.isStaticText)
-                        .accessibilityLabel(localizedAppText(
-                            "Warning: \(warning)",
-                            de: "Warnung: \(warning)",
-                            ja: "警告: \(warning)",
-                            zh: "警告：\(warning)",
-                            es: "Advertencia: \(warning)"
-                        ))
+                    warningLabel(warning, systemImage: "speaker.slash")
+                }
+
+                if let warning = viewModel.microphoneWarningMessage {
+                    warningLabel(warning, systemImage: "mic.slash")
                 }
             }
 
@@ -422,6 +411,22 @@ struct AudioRecorderView: View {
         pluginManager.loadedPlugins.contains { $0.manifest.id == "com.typewhisper.livetranscript" && $0.isEnabled }
     }
 
+    private func warningLabel(_ warning: String, systemImage: String) -> some View {
+        Label(warning, systemImage: systemImage)
+            .foregroundStyle(.orange)
+            .font(.callout)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel(localizedAppText(
+                "Warning: \(warning)",
+                de: "Warnung: \(warning)",
+                ja: "警告: \(warning)",
+                zh: "警告：\(warning)",
+                es: "Advertencia: \(warning)",
+                ru: "Предупреждение: \(warning)"
+            ))
+    }
+
     private func recorderSummaryRow(title: String, value: String) -> some View {
         HStack(spacing: 8) {
             Text(title)
@@ -507,7 +512,8 @@ private struct LevelMeterRow: View {
             de: "Eingangspegel \(label)",
             ja: "\(label)の入力レベル",
             zh: "\(label)输入电平",
-            es: "Nivel de entrada de \(label)"
+            es: "Nivel de entrada de \(label)",
+            ru: "Уровень входного сигнала: \(label)"
         ))
         .accessibilityValue(accessibilityLevelValue)
         .accessibilityAddTraits(.updatesFrequently)
@@ -598,6 +604,7 @@ private struct RecordingRow: View {
     @State private var showTranscript = false
     @State private var showRetranscriptionConfirmation = false
     @State private var showDeletionConfirmation = false
+    @State private var showsMeetingPicker = false
 
     /// The transcript is being made, or waits in the queue.
     private var transcriptionStatus: AudioRecorderViewModel.PendingTranscription.Status? {
@@ -620,7 +627,8 @@ private struct RecordingRow: View {
                                 de: "Dauer \(recorderSpokenDuration(item.duration))",
                                 ja: "長さ \(recorderSpokenDuration(item.duration))",
                                 zh: "时长 \(recorderSpokenDuration(item.duration))",
-                                es: "Duración \(recorderSpokenDuration(item.duration))"
+                                es: "Duración \(recorderSpokenDuration(item.duration))",
+                                ru: "Длительность: \(recorderSpokenDuration(item.duration))"
                             ))
                         Label(viewModel.formattedFileSize(item.fileSize), systemImage: "doc")
                         if item.transcript != nil {
@@ -633,6 +641,21 @@ private struct RecordingRow: View {
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                    if let meeting = item.calendarEvent {
+                        Label(recordingMeetingTitle(meeting), systemImage: "person.2")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .accessibilityLabel(localizedAppText(
+                                "Meeting: \(recordingMeetingTitle(meeting))",
+                                de: "Meeting: \(recordingMeetingTitle(meeting))",
+                                ja: "会議: \(recordingMeetingTitle(meeting))",
+                                zh: "会议：\(recordingMeetingTitle(meeting))",
+                                es: "Reunión: \(recordingMeetingTitle(meeting))",
+                                ru: "Встреча: \(recordingMeetingTitle(meeting))"
+                            ))
+                    }
                 }
                 .accessibilityElement(children: .combine)
 
@@ -654,14 +677,16 @@ private struct RecordingRow: View {
                                 de: "Transkript von \(item.fileName) ausblenden",
                                 ja: "\(item.fileName)の文字起こしを非表示",
                                 zh: "隐藏\(item.fileName)的转录",
-                                es: "Ocultar la transcripción de \(item.fileName)"
+                                es: "Ocultar la transcripción de \(item.fileName)",
+                                ru: "Скрыть расшифровку «\(item.fileName)»"
                             )
                             : localizedAppText(
                                 "Show transcript of \(item.fileName)",
                                 de: "Transkript von \(item.fileName) anzeigen",
                                 ja: "\(item.fileName)の文字起こしを表示",
                                 zh: "显示\(item.fileName)的转录",
-                                es: "Mostrar la transcripción de \(item.fileName)"
+                                es: "Mostrar la transcripción de \(item.fileName)",
+                                ru: "Показать расшифровку «\(item.fileName)»"
                             ))
 
                         Button {
@@ -677,7 +702,8 @@ private struct RecordingRow: View {
                             de: "Transkript von \(item.fileName) kopieren",
                             ja: "\(item.fileName)の文字起こしをコピー",
                             zh: "复制\(item.fileName)的转录",
-                            es: "Copiar la transcripción de \(item.fileName)"
+                            es: "Copiar la transcripción de \(item.fileName)",
+                            ru: "Скопировать расшифровку «\(item.fileName)»"
                         ))
                         .accessibilityIdentifier("recorder.recording.copyTranscript")
                     }
@@ -732,8 +758,40 @@ private struct RecordingRow: View {
                             de: "\(item.fileName) erneut transkribieren",
                             ja: "\(item.fileName)を再文字起こし",
                             zh: "重新转录\(item.fileName)",
-                            es: "Volver a transcribir \(item.fileName)"
+                            es: "Volver a transcribir \(item.fileName)",
+                            ru: "Повторно расшифровать «\(item.fileName)»"
                         ))
+                    }
+
+                    if offersMeetingChoice {
+                        Button {
+                            showsMeetingPicker = true
+                        } label: {
+                            Image(systemName: item.calendarEvent == nil ? "calendar.badge.plus" : "calendar.badge.checkmark")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(meetingActionTitle)
+                        .disabled(!viewModel.canChangeMeeting(of: item))
+                        .accessibilityLabel(item.calendarEvent == nil
+                            ? localizedAppText(
+                                "Choose meeting of \(item.fileName)",
+                                de: "Meeting von \(item.fileName) auswählen",
+                                ja: "\(item.fileName)の会議を選択",
+                                zh: "选择\(item.fileName)的会议",
+                                es: "Elegir la reunión de \(item.fileName)",
+                                ru: "Выбрать встречу для «\(item.fileName)»"
+                            )
+                            : localizedAppText(
+                                "Change meeting of \(item.fileName)",
+                                de: "Meeting von \(item.fileName) ändern",
+                                ja: "\(item.fileName)の会議を変更",
+                                zh: "更改\(item.fileName)的会议",
+                                es: "Cambiar la reunión de \(item.fileName)",
+                                ru: "Изменить встречу для «\(item.fileName)»"
+                            ))
+                        .popover(isPresented: $showsMeetingPicker, arrowEdge: .bottom) {
+                            meetingPicker
+                        }
                     }
 
                     Button {
@@ -749,7 +807,8 @@ private struct RecordingRow: View {
                         de: "\(item.fileName) im Finder anzeigen",
                         ja: "\(item.fileName)をFinderで表示",
                         zh: "在访达中显示\(item.fileName)",
-                        es: "Mostrar \(item.fileName) en el Finder"
+                        es: "Mostrar \(item.fileName) en el Finder",
+                        ru: "Показать «\(item.fileName)» в Finder"
                     ))
 
                     Button(role: .destructive) {
@@ -766,7 +825,8 @@ private struct RecordingRow: View {
                         de: "\(item.fileName) löschen",
                         ja: "\(item.fileName)を削除",
                         zh: "删除\(item.fileName)",
-                        es: "Eliminar \(item.fileName)"
+                        es: "Eliminar \(item.fileName)",
+                        ru: "Удалить «\(item.fileName)»"
                     ))
                 }
             }
@@ -819,6 +879,19 @@ private struct RecordingRow: View {
                 viewModel.revealInFinder(item)
             }
             .disabled(viewModel.isRetranscribing(item))
+            if offersMeetingChoice {
+                Divider()
+                Button(meetingActionTitle + "…") {
+                    showsMeetingPicker = true
+                }
+                .disabled(!viewModel.canChangeMeeting(of: item))
+                if item.calendarEvent != nil {
+                    Button(recordingMeetingRemoveTitle) {
+                        _ = viewModel.setMeeting(nil, for: item)
+                    }
+                    .disabled(!viewModel.canChangeMeeting(of: item))
+                }
+            }
             Divider()
             Button(String(localized: "recorder.delete"), role: .destructive) {
                 showDeletionConfirmation = true
@@ -856,6 +929,44 @@ private struct RecordingRow: View {
         }
     }
 
+    /// Calendar recordings with Premium; a linked meeting can always be removed.
+    private var offersMeetingChoice: Bool {
+        item.calendarEvent != nil || ServiceContainer.shared.calendarMeetingAutomationController.hasPremiumAccess
+    }
+
+    private var meetingActionTitle: String {
+        item.calendarEvent == nil
+            ? localizedAppText(
+                "Choose Meeting",
+                de: "Meeting auswählen",
+                ja: "会議を選択",
+                zh: "选择会议",
+                es: "Elegir reunión",
+                ru: "Выбрать встречу"
+            )
+            : localizedAppText(
+                "Change Meeting",
+                de: "Meeting ändern",
+                ja: "会議を変更",
+                zh: "更改会议",
+                es: "Cambiar reunión",
+                ru: "Изменить встречу"
+            )
+    }
+
+    private var meetingPicker: some View {
+        let controller = ServiceContainer.shared.calendarMeetingAutomationController
+        let recording = DateInterval(start: item.startedAt, duration: max(0, item.duration))
+        return RecordingMeetingPicker(
+            current: item.calendarEvent,
+            recording: recording,
+            load: { await controller.meetingCandidates(forRecordingFrom: recording.start, duration: recording.duration) },
+            requestAccess: { await controller.requestCalendarAccessForRecordings() },
+            openCalendarSettings: { controller.openCalendarPrivacySettings() },
+            choose: { _ = viewModel.setMeeting($0, for: item) }
+        )
+    }
+
     private var transcriptionActionTitle: String {
         item.transcript == nil
             ? String(localized: "recorder.transcribe")
@@ -884,4 +995,247 @@ private func recorderSpokenDuration(_ duration: TimeInterval) -> String {
         .units(allowed: [.hours, .minutes, .seconds], width: .wide)
             .locale(Locale(identifier: preferredAppLanguageCode()))
     )
+}
+
+// MARK: - Meeting of a recording
+
+private func recordingMeetingTitle(_ meeting: CalendarMeetingTranscriptMetadata) -> String {
+    let title = meeting.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    return title.isEmpty
+        ? localizedAppText(
+            "Untitled Event",
+            de: "Termin ohne Titel",
+            ja: "無題のイベント",
+            zh: "无标题事件",
+            es: "Evento sin título",
+            ru: "Событие без названия"
+        )
+        : title
+}
+
+private var recordingMeetingRemoveTitle: String {
+    localizedAppText(
+        "Remove Meeting",
+        de: "Meeting entfernen",
+        ja: "会議を解除",
+        zh: "移除会议",
+        es: "Quitar reunión",
+        ru: "Убрать встречу"
+    )
+}
+
+/// Lists the calendar events of the recording's day to link it to, those during the
+/// recording first, with the linked one checked and a way to remove the link.
+struct RecordingMeetingPicker: View {
+    let current: CalendarMeetingTranscriptMetadata?
+    let recording: DateInterval
+    let load: () async -> RecordingMeetingCandidates
+    let requestAccess: () async -> Void
+    let openCalendarSettings: () -> Void
+    let choose: (CalendarMeetingTranscriptMetadata?) -> Void
+    @State private var candidates: RecordingMeetingCandidates?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(localizedAppText(
+                "Meeting of This Recording",
+                de: "Meeting dieser Aufnahme",
+                ja: "この録音の会議",
+                zh: "此录音的会议",
+                es: "Reunión de esta grabación",
+                ru: "Встреча этой записи"
+            ))
+            .font(.headline)
+
+            content
+
+            if current != nil {
+                Divider()
+                Button(role: .destructive) {
+                    choose(nil)
+                    dismiss()
+                } label: {
+                    Label(recordingMeetingRemoveTitle, systemImage: "calendar.badge.minus")
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(12)
+        .frame(width: 320, alignment: .leading)
+        .task { candidates = await load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch candidates {
+        case nil:
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity)
+        case .needsPremium:
+            if let current { eventList([current]) }
+            note(localizedAppText(
+                "Choosing a meeting requires TypeWhisper Premium.",
+                de: "Ein Meeting auszuwählen erfordert TypeWhisper Premium.",
+                ja: "会議を選択するには TypeWhisper Premium が必要です。",
+                zh: "选择会议需要 TypeWhisper Premium。",
+                es: "Elegir una reunión requiere TypeWhisper Premium.",
+                ru: "Чтобы выбрать встречу, нужен TypeWhisper Premium."
+            ))
+        case let .needsCalendarAccess(canAsk):
+            if let current { eventList([current]) }
+            note(localizedAppText(
+                "TypeWhisper needs access to your calendars to list their events.",
+                de: "TypeWhisper braucht Zugriff auf deine Kalender, um ihre Termine anzuzeigen.",
+                ja: "予定を表示するには、TypeWhisper にカレンダーへのアクセスを許可してください。",
+                zh: "TypeWhisper 需要访问你的日历才能列出其中的事件。",
+                es: "TypeWhisper necesita acceso a tus calendarios para mostrar sus eventos.",
+                ru: "Чтобы показать события, TypeWhisper нужен доступ к вашим календарям."
+            ))
+            if canAsk {
+                Button(String(localized: "calendarMeeting.settings.requestCalendarAccess")) {
+                    Task {
+                        await requestAccess()
+                        candidates = await load()
+                    }
+                }
+            } else {
+                Button(String(localized: "calendarMeeting.settings.openCalendarSettings")) {
+                    openCalendarSettings()
+                }
+            }
+        case .unavailable:
+            if let current { eventList([current]) }
+            note(localizedAppText(
+                "The calendar events could not be read.",
+                de: "Die Kalendertermine konnten nicht gelesen werden.",
+                ja: "カレンダーのイベントを読み込めませんでした。",
+                zh: "无法读取日历事件。",
+                es: "No se pudieron leer los eventos del calendario.",
+                ru: "Не удалось прочитать события календаря."
+            ))
+        case let .events(events):
+            let all = current.map { current in
+                events.contains { $0.isSameEvent(as: current) } ? events : [current] + events
+            } ?? events
+            if all.isEmpty {
+                note(localizedAppText(
+                    "No calendar events on this day.",
+                    de: "An diesem Tag gibt es keine Kalendertermine.",
+                    ja: "この日のカレンダーイベントはありません。",
+                    zh: "这一天没有日历事件。",
+                    es: "No hay eventos de calendario ese día.",
+                    ru: "В этот день нет событий в календаре."
+                ))
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        let during = all.filter { RecordingMeetingMatching.overlaps($0, recording: recording) }
+                        let others = all.filter { !RecordingMeetingMatching.overlaps($0, recording: recording) }
+                        if !during.isEmpty {
+                            section(localizedAppText(
+                                "During the Recording",
+                                de: "Während der Aufnahme",
+                                ja: "録音中",
+                                zh: "录音期间",
+                                es: "Durante la grabación",
+                                ru: "Во время записи"
+                            ), during)
+                        }
+                        if !others.isEmpty {
+                            section(localizedAppText(
+                                "Same Day",
+                                de: "Am selben Tag",
+                                ja: "同じ日",
+                                zh: "同一天",
+                                es: "El mismo día",
+                                ru: "В тот же день"
+                            ), others)
+                        }
+                    }
+                }
+                .frame(maxHeight: 320)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func section(_ title: String, _ events: [CalendarMeetingTranscriptMetadata]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            eventList(events)
+        }
+    }
+
+    private func eventList(_ events: [CalendarMeetingTranscriptMetadata]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(events, id: \.eventKey) { event in
+                RecordingMeetingRow(
+                    event: event,
+                    time: timeRange(of: event),
+                    isCurrent: current?.isSameEvent(as: event) == true
+                ) {
+                    choose(event)
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    private func timeRange(of event: CalendarMeetingTranscriptMetadata) -> String {
+        let formatter = DateIntervalFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = Calendar.current.isDate(event.startDate, inSameDayAs: recording.start) ? .none : .medium
+        return formatter.string(from: event.startDate, to: event.endDate)
+    }
+}
+
+private struct RecordingMeetingRow: View {
+    let event: CalendarMeetingTranscriptMetadata
+    let time: String
+    let isCurrent: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.semibold))
+                    .opacity(isCurrent ? 1 : 0)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(recordingMeetingTitle(event))
+                        .lineLimit(2)
+                    Text(time)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.primary.opacity(isHovered ? 0.08 : 0))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+private extension CalendarMeetingTranscriptMetadata {
+    var eventKey: String { "\(eventIdentifier)\u{0}\(startDate.timeIntervalSince1970)" }
 }

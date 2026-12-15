@@ -19,6 +19,16 @@ final class APIHandlers: @unchecked Sendable {
     private let speakerVoices: SpeakerVoiceProfileService?
     private let speakerCoordinator: SpeakerTranscriptCoordinator?
     private let browserExtensionContext: BrowserExtensionContextStore
+    private let transcriptionLimiter: TextProcessingLimiter
+    private let maxAudioDuration: TimeInterval
+
+    /// Longest audio the transcription routes decode. The samples are held
+    /// in memory, and a small compressed file can contain many hours.
+    static let maxAudioDuration: TimeInterval = 4 * 60 * 60
+    /// Transcriptions one client may run at a time: a paired device, or all
+    /// local tools together.
+    static let maxTranscriptionsPerClient = 4
+    static let maxTranscriptions = 8
 
     init(
         modelManager: ModelManagerService,
@@ -33,7 +43,13 @@ final class APIHandlers: @unchecked Sendable {
         settingsBackupService: SettingsBackupAutomationService,
         speakerCoordinator: SpeakerTranscriptCoordinator? = nil,
         speakerVoices: SpeakerVoiceProfileService? = nil,
-        browserExtensionContext: BrowserExtensionContextStore = .shared
+        browserExtensionContext: BrowserExtensionContextStore = .shared,
+        maxAudioDuration: TimeInterval = APIHandlers.maxAudioDuration,
+        transcriptionLimiter: TextProcessingLimiter = TextProcessingLimiter(
+            perClient: APIHandlers.maxTranscriptionsPerClient,
+            overall: APIHandlers.maxTranscriptions,
+            perMinute: .max
+        )
     ) {
         self.modelManager = modelManager
         self.audioFileService = audioFileService
@@ -48,6 +64,8 @@ final class APIHandlers: @unchecked Sendable {
         self.speakerVoices = speakerVoices
         self.speakerCoordinator = speakerCoordinator
         self.browserExtensionContext = browserExtensionContext
+        self.maxAudioDuration = maxAudioDuration
+        self.transcriptionLimiter = transcriptionLimiter
     }
 
     func register(on router: APIRouter) {
@@ -244,6 +262,42 @@ final class APIHandlers: @unchecked Sendable {
     }
 
     private func handleTranscribe(_ request: HTTPRequest) async -> HTTPResponse {
+        await limitingTranscriptions(for: request) { await self.transcribeUpload(request) }
+    }
+
+    private func handleTranscribeLocalFile(_ request: HTTPRequest) async -> HTTPResponse {
+        await limitingTranscriptions(for: request) { await self.transcribeLocalFile(request) }
+    }
+
+    /// Each transcription holds its decoded audio in memory, so a client
+    /// gets only a few at a time.
+    private func limitingTranscriptions(
+        for request: HTTPRequest,
+        _ transcribe: () async -> HTTPResponse
+    ) async -> HTTPResponse {
+        let client = TextProcessingAPI.remoteDeviceID(of: request) ?? "local"
+        guard await transcriptionLimiter.acquire(client: client) == nil else {
+            return .error(
+                status: 429,
+                message: "Too many transcriptions are running. Try again when one has finished.",
+                code: "busy"
+            )
+        }
+        let response = await transcribe()
+        await transcriptionLimiter.release(client: client)
+        return response
+    }
+
+    private func audioTooLongResponse() -> HTTPResponse {
+        let limit = Duration.seconds(maxAudioDuration).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        return .error(
+            status: 413,
+            message: "Audio is longer than \(limit). Split it, or transcribe it in the app.",
+            code: "audio_too_long"
+        )
+    }
+
+    private func transcribeUpload(_ request: HTTPRequest) async -> HTTPResponse {
         let audioData: Data
         var fileExtension = "wav"
         var options = TranscribeOptions(awaitDownload: request.queryParams["await_download"] == "1")
@@ -430,14 +484,18 @@ final class APIHandlers: @unchecked Sendable {
         do {
             try audioData.write(to: tempURL)
             defer { try? FileManager.default.removeItem(at: tempURL) }
-            let samples = try await audioFileService.loadAudioSamples(from: tempURL)
+            let samples = try await audioFileService.loadAudioSamples(from: tempURL, maxDuration: maxAudioDuration)
             return await transcribeLoadedSamples(samples, options: options)
+        } catch AudioFileService.AudioFileError.tooLong {
+            return audioTooLongResponse()
         } catch {
             return .error(status: 500, message: "Transcription failed: \(error.localizedDescription)")
         }
     }
 
-    private func handleTranscribeLocalFile(_ request: HTTPRequest) async -> HTTPResponse {
+    static let localFileUnavailableMessage = "File not found or not a supported audio format"
+
+    private func transcribeLocalFile(_ request: HTTPRequest) async -> HTTPResponse {
         guard !request.body.isEmpty else {
             return .error(status: 400, message: "Missing JSON body")
         }
@@ -452,13 +510,12 @@ final class APIHandlers: @unchecked Sendable {
             return .error(status: 400, message: "Invalid JSON body")
         }
 
+        // The extension is checked first and both cases answer alike, so the
+        // endpoint does not tell whether a path that is not audio exists.
         let fileURL = URL(fileURLWithPath: payload.path)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            return .error(status: 400, message: "File not found")
-        }
-
-        guard AudioFileService.supportedExtensions.contains(fileURL.pathExtension.lowercased()) else {
-            return .error(status: 400, message: "Unsupported audio format")
+        guard AudioFileService.supportedExtensions.contains(fileURL.pathExtension.lowercased()),
+              FileManager.default.fileExists(atPath: fileURL.path) else {
+            return .error(status: 400, message: Self.localFileUnavailableMessage)
         }
 
         var options = TranscribeOptions(awaitDownload: request.queryParams["await_download"] == "1")
@@ -484,8 +541,10 @@ final class APIHandlers: @unchecked Sendable {
         options.timestampGranularities = granularities
 
         do {
-            let samples = try await audioFileService.loadAudioSamples(from: fileURL)
+            let samples = try await audioFileService.loadAudioSamples(from: fileURL, maxDuration: maxAudioDuration)
             return await transcribeLoadedSamples(samples, options: options)
+        } catch AudioFileService.AudioFileError.tooLong {
+            return audioTooLongResponse()
         } catch {
             return .error(status: 500, message: "Transcription failed: \(error.localizedDescription)")
         }
@@ -628,11 +687,15 @@ final class APIHandlers: @unchecked Sendable {
 
             if options.applyCorrections {
                 // Correct the text and the returned segments in one pass so each
-                // correction is counted once per request.
+                // correction is counted once per request. Dictated dictionary addresses
+                // are written first, as in the dictation pipeline.
                 let correctsSegments = options.responseFormat == "verbose_json"
                 let segmentTexts = correctsSegments ? responseSegments.map(\.text) : []
                 let correctedTexts = await MainActor.run {
-                    dictionaryService.applyCorrections(to: [finalText] + segmentTexts)
+                    dictionaryService.applyCorrections(
+                        to: [dictionaryService.rewriteSpokenEmailAddresses(in: finalText)]
+                            + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segmentTexts)
+                    )
                 }
                 finalText = correctedTexts.first ?? finalText
                 if correctsSegments {

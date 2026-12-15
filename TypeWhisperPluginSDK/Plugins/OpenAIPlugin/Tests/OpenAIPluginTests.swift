@@ -1,5 +1,5 @@
 import XCTest
-import TypeWhisperPluginSDK
+@_spi(Testing) import TypeWhisperPluginSDK
 @_spi(Testing) import TypeWhisperPluginSDKTesting
 @testable import OpenAIPlugin
 import os
@@ -731,10 +731,24 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertFalse(plugin.authStatus(for: .tts).isAvailable)
     }
 
-    func testOpenAIUsesResponsesAPIForGPT5ModelsOnly() {
+    func testOpenAIUsesResponsesAPIForGPT5AndGPT6ModelsOnly() {
         XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-5.5"))
         XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-5.4-mini"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6-luna"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6.2-sol"))
+        XCTAssertTrue(OpenAIPlugin.usesResponsesAPI(for: "gpt-6-astra-healthcare"))
         XCTAssertFalse(OpenAIPlugin.usesResponsesAPI(for: "gpt-4o"))
+    }
+
+    func testOpenAIChatCompletionsSendMaxTokensOnlyToLegacyChatModels() {
+        for model in ["gpt-4o", "gpt-4.1-mini", "gpt-3.5-turbo", "chatgpt-4o-latest", "ft:gpt-4o-mini:org::abc"] {
+            XCTAssertEqual(OpenAIPlugin.outputTokenParameter(for: model), "max_tokens", model)
+        }
+        // Reasoning models, GPT-6 and families the plugin does not know yet reject max_tokens.
+        for model in ["o3", "o4-mini", "gpt-5.5", "gpt-6-astra", "gpt-7"] {
+            XCTAssertEqual(OpenAIPlugin.outputTokenParameter(for: model), "max_completion_tokens", model)
+        }
     }
 
     func testOpenAIReasoningEffortsMatchModelCapabilities() {
@@ -768,6 +782,68 @@ final class OpenAIPluginTests: XCTestCase {
         )
         XCTAssertEqual(OpenAIPlugin.supportedReasoningEfforts(for: "gpt-5-chat-latest"), [])
         XCTAssertEqual(OpenAIPlugin.supportedReasoningEfforts(for: "gpt-4.1"), [])
+    }
+
+    func testOpenAIGPT6ReasoningEffortsMatchTheLevelsTheAPIAccepts() {
+        for model in ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra"] {
+            XCTAssertEqual(
+                OpenAIPlugin.supportedReasoningEfforts(for: model),
+                [.none, .low, .medium, .high, .xhigh, .max],
+                model
+            )
+        }
+        for model in ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol-healthcare", "gpt-6"] {
+            XCTAssertEqual(
+                OpenAIPlugin.supportedReasoningEfforts(for: model),
+                [.low, .medium, .high, .xhigh, .max],
+                model
+            )
+        }
+
+        // A saved "none" falls back to Medium where the model rejects it.
+        XCTAssertEqual(
+            OpenAIPlugin.effectiveReasoningEffort(.none, for: "gpt-6-luna"),
+            OpenAIReasoningEffort.none
+        )
+        XCTAssertEqual(OpenAIPlugin.effectiveReasoningEffort(.none, for: "gpt-6-astra"), .medium)
+        XCTAssertEqual(OpenAIPlugin.effectiveReasoningEffort(.none, for: "gpt-6.2-sol"), .medium)
+        XCTAssertEqual(OpenAIPlugin.effectiveReasoningEffort(.minimal, for: "gpt-6-luna"), .medium)
+    }
+
+    func testOpenAIGPT6RequestUsesResponsesAPIWithAcceptedEffortAndNoTemperature() async throws {
+        let catalog = try JSONEncoder().encode([
+            OpenAIFetchedModel(id: "gpt-6-astra", owned_by: "system"),
+            OpenAIFetchedModel(id: "gpt-6-luna", owned_by: "system"),
+        ])
+        let plugin = try Self.activatedPlugin(defaults: [
+            "fetchedLLMModels": catalog,
+            "selectedLLMModel": "gpt-6-astra",
+            "reasoningEffort": "none",
+            "llmTemperatureMode": PluginLLMTemperatureMode.custom.rawValue,
+            "llmTemperatureValue": 0.3,
+        ])
+
+        let astra = try await processedRequest(
+            plugin: plugin,
+            model: nil,
+            effort: nil,
+            responseURL: "https://api.openai.com/v1/responses"
+        )
+        let luna = try await processedRequest(
+            plugin: plugin,
+            model: "gpt-6-luna",
+            effort: nil,
+            responseURL: "https://api.openai.com/v1/responses"
+        )
+
+        XCTAssertEqual(astra.url?.path, "/v1/responses")
+        XCTAssertEqual(astra.body["model"] as? String, "gpt-6-astra")
+        XCTAssertEqual(Self.reasoningEffort(in: astra.body), "medium")
+        XCTAssertNil(astra.body["temperature"])
+        XCTAssertNil(astra.body["max_tokens"])
+        XCTAssertEqual(luna.url?.path, "/v1/responses")
+        XCTAssertEqual(Self.reasoningEffort(in: luna.body), "none")
+        XCTAssertNil(luna.body["temperature"])
     }
 
     func testOpenAIReasoningEffortFallsBackToModelDefault() {
@@ -1586,6 +1662,39 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertEqual(try OpenAIResponsesClient.parseResponse(data), "Cleaned transcript")
     }
 
+    func testOpenAIResponsesParserRejectsAnIncompleteReply() throws {
+        let reply = #"{"status":"%@",%@"output":[{"type":"message","content":[{"type":"output_text","text":"He went to"}]}]}"#
+        let cutOff = Data(String(format: reply, "incomplete", #""incomplete_details":{"reason":"max_output_tokens"},"#).utf8)
+        let completed = Data(String(format: reply, "completed", "").utf8)
+
+        XCTAssertThrowsError(try OpenAIResponsesClient.parseResponse(cutOff)) { error in
+            guard case PluginChatError.apiError(let message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertTrue(message.contains("cut off"), message)
+        }
+        XCTAssertEqual(try OpenAIResponsesClient.parseResponse(completed), "He went to")
+    }
+
+    func testOpenAIResponsesRequestEndsAtTheFirstTimeoutInsteadOfWaitingForTheRetry() async throws {
+        // The first attempt times out at once; the client's immediate retry then stalls.
+        let session = StalledRetrySession()
+        PluginHTTPClient.configureForTesting { _ in session }
+        PluginHTTPClient.configureRetryForTesting(sleeper: { _ in })
+        let request = URLRequest(url: try XCTUnwrap(URL(string: "https://api.openai.com/v1/responses")))
+        let start = ContinuousClock.now
+
+        do {
+            _ = try await OpenAIResponsesClient.data(for: request, endingAfter: .milliseconds(300))
+            XCTFail("Expected a timeout")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .timedOut)
+        }
+
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(10))
+        XCTAssertEqual(session.requestCount, 2)
+    }
+
     func testOpenAIRefreshFetchedLLMModelsQueriesModelsEndpointAndPersistsCurrentChatModels() async throws {
         let host = try PluginTestHostServices(
             defaults: ["selectedLLMModel": "stale-model"],
@@ -2094,4 +2203,27 @@ private final class MockOpenAITTSAudioPlayback: OpenAITTSAudioPlayback, @uncheck
     func stop() {
         lock.withLock { $0 += 1 }
     }
+}
+
+/// Times out the first request at once and leaves every later one hanging until
+/// it is cancelled, like a stalled connection and the client's immediate retry.
+private final class StalledRetrySession: PluginHTTPClientSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var requestCount: Int { lock.withLock { count } }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let attempt = lock.withLock {
+            count += 1
+            return count
+        }
+        if attempt == 1 {
+            throw URLError(.timedOut)
+        }
+        try await Task.sleep(for: .seconds(60))
+        throw URLError(.timedOut)
+    }
+
+    func finishTasksAndInvalidate() {}
 }

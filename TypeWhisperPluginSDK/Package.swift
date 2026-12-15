@@ -13,9 +13,10 @@ let package = Package(
         .library(name: "TypeWhisperFluidAudio", targets: ["TypeWhisperFluidAudio"]),
     ],
     dependencies: [
-        // No NemoTextProcessing trait: its text normalization is only used by FluidAudio's TTS
-        // and adds about 8 MB per architecture to every plugin that links FluidAudio.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.5", traits: []),
+        // Only the Diarizer trait, for Speaker Diarization. NemoTextProcessing (text normalization
+        // for TTS, about 8 MB per architecture) and TTS are left out of every plugin that links
+        // FluidAudio.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["Diarizer"]),
         // TypeWhisper's fork (branch seofood/sov-transcribe-on-0.31): upstream 01dec7c9 plus the
         // Granite Speech 5.0 and SOV-Transcribe-1 backports, kept on mlx-swift 0.31 (see the
         // mlx-swift pin below).
@@ -211,6 +212,8 @@ let package = Package(
             path: "Plugins/ParakeetPlugin",
             exclude: ["Tests"],
             resources: [
+                .copy("common-words.txt"),
+                .copy("THIRD_PARTY_LICENSE.txt"),
                 .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
@@ -224,6 +227,7 @@ let package = Package(
             path: "Plugins/SpeakerDiarizationPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -232,10 +236,13 @@ let package = Package(
             dependencies: [
                 "TypeWhisperPluginSDK",
                 .product(name: "HuggingFace", package: "swift-huggingface"),
+                .product(name: "FluidAudio", package: "FluidAudio"),
             ],
             path: "Plugins/CohereLocalPlugin",
             exclude: ["Tests"],
             resources: [
+                .copy("common-words.txt"),
+                .copy("THIRD_PARTY_LICENSE.txt"),
                 .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
@@ -322,6 +329,7 @@ let package = Package(
             path: "Plugins/ContributorPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -331,6 +339,7 @@ let package = Package(
             path: "Plugins/SystemTTSPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -378,6 +387,7 @@ let package = Package(
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/MemPalacePlugin",
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -405,6 +415,16 @@ let package = Package(
             name: "SpeechmaticsPlugin",
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/SpeechmaticsPlugin",
+            exclude: ["Tests"],
+            resources: [
+                .process("Localizable.xcstrings"),
+                .process("manifest.json"),
+            ]
+        ),
+        .target(
+            name: "CoherePlugin",
+            dependencies: ["TypeWhisperPluginSDK"],
+            path: "Plugins/CoherePlugin",
             exclude: ["Tests"],
             resources: [
                 .process("Localizable.xcstrings"),
@@ -453,6 +473,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "FishAudioPlugin",
+            dependencies: ["TypeWhisperPluginSDK"],
+            path: "Plugins/FishAudioPlugin",
+            exclude: ["Tests"],
+            resources: [
+                .process("Localizable.xcstrings"),
+                .process("manifest.json"),
+            ]
+        ),
+        .target(
             name: "SmallestAIPlugin",
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/SmallestAIPlugin",
@@ -469,6 +499,7 @@ let package = Package(
             path: "Plugins/SaluteSpeechPlugin",
             exclude: ["Tests"],
             resources: [
+                .process("Localizable.xcstrings"),
                 .process("manifest.json"),
             ]
         ),
@@ -832,6 +863,15 @@ let package = Package(
             path: "Plugins/SpeechmaticsPlugin/Tests"
         ),
         .testTarget(
+            name: "CoherePluginTests",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+                "TypeWhisperPluginSDKTesting",
+                "CoherePlugin",
+            ],
+            path: "Plugins/CoherePlugin/Tests"
+        ),
+        .testTarget(
             name: "AssemblyAIPluginTests",
             dependencies: [
                 "TypeWhisperPluginSDK",
@@ -866,6 +906,15 @@ let package = Package(
                 "ZoomPlugin",
             ],
             path: "Plugins/ZoomPlugin/Tests"
+        ),
+        .testTarget(
+            name: "FishAudioPluginTests",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+                "TypeWhisperPluginSDKTesting",
+                "FishAudioPlugin",
+            ],
+            path: "Plugins/FishAudioPlugin/Tests"
         ),
         .testTarget(
             name: "SmallestAIPluginTests",

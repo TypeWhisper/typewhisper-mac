@@ -1163,11 +1163,12 @@ final class IndicatorPresentationStateTests: XCTestCase {
     }
 
     private func makeRecordingPresentation(
+        source: IndicatorPresentationState.Source = .dictation,
         isInputReady: Bool,
         isModelLoading: Bool = false
     ) -> IndicatorPresentationData {
         IndicatorPresentationData(
-            source: .dictation,
+            source: source,
             state: .recording,
             recordingDuration: 0,
             levelMeter: IndicatorLevelMeter(),
@@ -1431,6 +1432,18 @@ final class IndicatorPresentationStateTests: XCTestCase {
         XCTAssertNil(
             makeRecordingPresentation(isInputReady: true)
                 .actionFeedbackRemainingFraction
+        )
+    }
+
+    func testOnlyARecordingRecorderShowsItsStopButton() {
+        XCTAssertTrue(
+            makeRecordingPresentation(source: .recorder, isInputReady: true).showsRecorderStop,
+            "The Recorder shows Stop for the whole recording, without hover"
+        )
+        XCTAssertFalse(makeRecordingPresentation(source: .dictation, isInputReady: true).showsRecorderStop)
+        XCTAssertFalse(makeRecordingPresentation(source: .preview, isInputReady: true).showsRecorderStop)
+        XCTAssertFalse(
+            makeFeedbackPresentation(remainingFraction: 1, isPaused: false).showsRecorderStop
         )
     }
 }
@@ -2550,7 +2563,8 @@ final class LanguageLocalizationTests: XCTestCase {
             ("en", ["de-DE"], "de", "Erweiterungen"),
             ("de", ["xx", "en"], "en", "Plugins"),
             ("de", ["xx"], "en", "Plugins"),
-            ("en", ["zh-Hans"], "zh-Hans", "插件")
+            ("en", ["zh-Hans"], "zh-Hans", "插件"),
+            ("en", ["ru-RU"], "ru", "Плагины")
         ] {
             defaults.setPersistentDomain([
                 UserDefaultsKeys.preferredAppLanguage: saved,
@@ -2563,6 +2577,22 @@ final class LanguageLocalizationTests: XCTestCase {
                 XCTAssertEqual(localizedAppText("Plugins", de: "Erweiterungen", zh: "插件"), label)
             }
         }
+    }
+
+    @MainActor
+    func testRussianQuickSelectionAndPermissionText() async {
+        UserDefaults.standard.set("ru", forKey: UserDefaultsKeys.preferredAppLanguage)
+
+        XCTAssertEqual(
+            DictationQuickSelection.languageSummary(for: .auto, supportedCodes: ["ru", "en"]),
+            "Автоопределение"
+        )
+        XCTAssertEqual(
+            AccessibilityPermissionPane.neededToPasteText(
+                osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+            ),
+            "Для автоматической вставки нужен доступ в разделе «Управление устройством и доступ к данным»"
+        )
     }
 
     func testLaunchLanguageOverrideDoesNotPersistOrReplaceUnrelatedArguments() {
@@ -2857,5 +2887,101 @@ final class IndicatorCoordinatorRefreshTests: XCTestCase {
         coordinator.scheduleActiveScreenRefreshes()
 
         XCTAssertFalse(coordinator.hasPendingActiveScreenRefresh)
+    }
+}
+
+@MainActor
+final class IndicatorLevelGlowViewTests: XCTestCase {
+    private func makeGlow(
+        level: Float = 0,
+        animatesLevel: Bool = true
+    ) -> (view: IndicatorLevelGlowView, meter: IndicatorLevelMeter, window: NSWindow) {
+        let meter = IndicatorLevelMeter()
+        meter.update(level)
+        let view = IndicatorLevelGlowView()
+        view.frame = CGRect(x: 0, y: 0, width: 50, height: 50)
+        view.diameter = 14
+        view.animatesLevel = animatesLevel
+        view.meter = meter
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView?.addSubview(view)
+        return (view, meter, window)
+    }
+
+    func testGlowMatchesTheShadowItReplaces() {
+        XCTAssertEqual(IndicatorLevelGlowView.glow(for: 0).opacity, 0.25)
+        XCTAssertEqual(IndicatorLevelGlowView.glow(for: 0).radius, 1)
+        XCTAssertEqual(IndicatorLevelGlowView.glow(for: 1).opacity, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(IndicatorLevelGlowView.glow(for: 1).radius, 6)
+        XCTAssertEqual(IndicatorLevelGlowView.glow(for: 2).radius, 6, "The level is clamped")
+        XCTAssertEqual(IndicatorLevelGlowView.glow(for: -1).radius, 1)
+    }
+
+    func testGlowJoinsWithTheCurrentLevelAroundTheCenteredCircle() {
+        let glow = makeGlow(level: 0.5)
+        let layer = glow.view.glowLayer
+
+        withExtendedLifetime(glow.window) {
+            XCTAssertEqual(layer.shadowOpacity, 0.525, accuracy: 0.0001)
+            XCTAssertEqual(layer.shadowRadius, 3.5)
+            XCTAssertEqual(layer.shadowOffset, .zero)
+            XCTAssertEqual(layer.shadowPath?.boundingBox, CGRect(x: 18, y: 18, width: 14, height: 14))
+            XCTAssertNil(layer.animationKeys(), "A glow that joins shows the level without a glide")
+        }
+    }
+
+    func testLevelUpdatesGlideInCoreAnimation() {
+        let glow = makeGlow()
+        let layer = glow.view.glowLayer
+
+        withExtendedLifetime(glow.window) {
+            glow.meter.update(1)
+
+            XCTAssertEqual(layer.shadowOpacity, 0.8, accuracy: 0.0001)
+            XCTAssertEqual(layer.shadowRadius, 6)
+            let opacity = layer.animation(forKey: "shadowOpacity") as? CABasicAnimation
+            let radius = layer.animation(forKey: "shadowRadius") as? CABasicAnimation
+            XCTAssertEqual(opacity?.duration, IndicatorLevelGlowView.glideDuration)
+            XCTAssertEqual((opacity?.fromValue as? NSNumber)?.floatValue ?? 0, 0.25, accuracy: 0.0001)
+            XCTAssertEqual((opacity?.toValue as? NSNumber)?.floatValue ?? 0, 0.8, accuracy: 0.0001)
+            XCTAssertEqual(radius?.duration, IndicatorLevelGlowView.glideDuration)
+            XCTAssertEqual((radius?.fromValue as? NSNumber)?.doubleValue, 1)
+            XCTAssertEqual((radius?.toValue as? NSNumber)?.doubleValue, 6)
+        }
+    }
+
+    func testGlowWithoutLevelAnimationFollowsWithoutGlide() {
+        let glow = makeGlow(animatesLevel: false)
+
+        withExtendedLifetime(glow.window) {
+            glow.meter.update(1)
+
+            XCTAssertEqual(glow.view.glowLayer.shadowRadius, 6)
+            XCTAssertNil(glow.view.glowLayer.animationKeys())
+        }
+    }
+
+    func testGlowStopsFollowingTheMeterOutsideAWindow() {
+        let glow = makeGlow()
+
+        withExtendedLifetime(glow.window) {
+            glow.view.removeFromSuperview()
+            glow.meter.update(1)
+
+            XCTAssertEqual(glow.view.glowLayer.shadowRadius, 1)
+        }
+    }
+
+    func testGlowNeverTakesThePointer() {
+        let glow = makeGlow()
+
+        withExtendedLifetime(glow.window) {
+            XCTAssertNil(glow.view.hitTest(CGPoint(x: 25, y: 25)))
+        }
     }
 }

@@ -937,6 +937,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaultsKeys.dockIconBehaviorWhenMenuBarHidden: DockIconBehavior.keepVisible.rawValue,
             UserDefaultsKeys.appFormattingEnabled: true,
             UserDefaultsKeys.stripFinalPeriodFromStandaloneValuesEnabled: true,
+            UserDefaultsKeys.greetingCommaRemovalEnabled: true,
+            UserDefaultsKeys.greetingLineBreaksEnabled: GreetingLineBreaker.isEnabledByDefault,
             UserDefaultsKeys.transcriptionNumberNormalizationEnabled: true,
             UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue: TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue,
             UserDefaultsKeys.targetAppCorrectionLearningEnabled: false,
@@ -1149,6 +1151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         guard !AppConstants.isRunningTests else { return }
+        // Removes the discovery files, so no tool sends the API token to
+        // the port once this app no longer listens there.
+        ServiceContainer.shared.apiServerViewModel.stopServer()
         WhatsNewCoordinator.shared?.acknowledgePresentation()
         DictationViewModel._shared?.flushPendingPostInsertionPersistence()
         ServiceContainer.shared.audioRecordingService.waitForPendingRecoveryPreservation()
@@ -1257,9 +1262,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// and opens the pairing sheet with its QR code, so it can be shown
     /// without clicking. The secret stays in memory like a normal pairing.
     private func openRemoteLinkPairingForDebugging() {
-        // `--debug-premium` grants Premium in memory for this run, like the
-        // screenshot fixtures, so a dev build without an account can pair.
-        if ProcessInfo.processInfo.arguments.contains("--debug-premium") {
+        // `--debug-premium` grants Premium for this run (see
+        // `PremiumAccountService.debugGrantsPremium`); the screenshot fixture
+        // adds a signed-in account, so a dev build without one can pair.
+        if PremiumAccountService.debugGrantsPremium {
             ServiceContainer.shared.premiumAccountService.prepareScreenshotFixture(hasPremiumAccess: true)
         }
         let remoteLink = ServiceContainer.shared.remoteLinkViewModel

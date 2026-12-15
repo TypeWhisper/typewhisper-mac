@@ -195,11 +195,11 @@ final class PluginManifestValidationTests: XCTestCase {
 
     func testMLXStoragePluginReleasesRequireCompatibleHost() throws {
         let manifestExpectations = [
-            ("TypeWhisperPluginSDK/Plugins/Qwen3Plugin/manifest.json", "1.3.0", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/Qwen3Plugin/manifest.json", "1.3.1", "1.8.0"),
             ("TypeWhisperPluginSDK/Plugins/CanaryPlugin/manifest.json", "1.1.2", "1.8.1"),
             ("TypeWhisperPluginSDK/Plugins/VoxtralPlugin/manifest.json", "1.0.21", "1.8.0"),
             ("TypeWhisperPluginSDK/Plugins/GranitePlugin/manifest.json", "1.2.2", "1.8.0"),
-            ("TypeWhisperPluginSDK/Plugins/LocalLLMPlugin/manifest.json", "1.0.8", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/LocalLLMPlugin/manifest.json", "1.1.0", "1.8.0"),
         ]
 
         for (relativePath, expectedVersion, expectedMinHostVersion) in manifestExpectations {
@@ -211,37 +211,37 @@ final class PluginManifestValidationTests: XCTestCase {
         }
     }
 
-    func testCohereLocalPlugin110RequiresHost181ForHostLanguageDetection() throws {
+    func testCohereLocalPlugin134RequiresHost181ForHostLanguageDetection() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/CohereLocalPlugin/manifest.json"
         )
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.1.0")
+        XCTAssertEqual(manifest.version, "1.3.4")
         XCTAssertEqual(manifest.minHostVersion, "1.8.1")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
         XCTAssertEqual(manifest.supportedArchitectures, ["arm64"])
     }
 
-    func testCoherePlugin110RequiresHost181ForHostLanguageDetection() throws {
+    func testCoherePlugin120RequiresHost181ForHostLanguageDetection() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/CoherePlugin/manifest.json"
         )
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.1.0")
+        XCTAssertEqual(manifest.version, "1.2.0")
         XCTAssertEqual(manifest.minHostVersion, "1.8.1")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
     }
 
-    func testOpenAIPlugin150RequiresHost183AndDeclaresCloudHosting() throws {
+    func testOpenAIPlugin151RequiresHost183AndDeclaresCloudHosting() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins/OpenAIPlugin/manifest.json")
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.5.0")
+        XCTAssertEqual(manifest.version, "1.5.1")
         XCTAssertEqual(manifest.minHostVersion, "1.8.3")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
         XCTAssertEqual(manifest.hosting, .cloud)
@@ -1212,7 +1212,7 @@ final class LocalLLMPluginModelPolicyTests: XCTestCase {
 
         XCTAssertEqual(
             experimentalModels.map(\.id),
-            ["gemma-4-26b-a4b-it-4bit", "qwen3.5-2b-4bit", "lfm2.5-2.6b-4bit"]
+            ["gemma-4-26b-a4b-it-4bit", "qwen3.5-2b-4bit", "qwen3.5-0.8b-6bit", "lfm2.5-2.6b-4bit"]
         )
         XCTAssertTrue(experimentalModels.allSatisfy { ($0.experimentalWarning ?? "").isEmpty == false })
     }
@@ -2281,6 +2281,29 @@ final class PluginDictionaryGuardTests: XCTestCase {
         XCTAssertFalse(plugin is any LiveTranscriptionProgressModeProviding)
     }
 
+    func testDeepgramSendsMultiForTwoSelectedLanguages() throws {
+        let plugin = DeepgramPlugin()
+        XCTAssertTrue(plugin.acceptsLanguageHints)
+        XCTAssertTrue((plugin as Any) is any LiveLanguageHintTranscriptionCapablePlugin)
+
+        func requestLanguage(_ selection: PluginLanguageSelection) throws -> [String] {
+            let url = try DeepgramPlugin.restRequestURL(
+                baseURL: "https://api.deepgram.com",
+                modelId: "nova-3",
+                language: DeepgramPlugin.requestLanguage(for: selection),
+                prompt: nil
+            )
+            return (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+                .filter { $0.name == "language" }
+                .compactMap(\.value)
+        }
+
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection(languageHints: ["en", "fr"])), ["multi"])
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection(languageHints: ["fr"])), ["fr"])
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection(requestedLanguage: "de")), ["de"])
+        XCTAssertEqual(try requestLanguage(PluginLanguageSelection()), ["multi"])
+    }
+
     func testDeepgramRemainsLoadableByDeclaredTypeWhisper16Host() throws {
         let sourceURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/DeepgramPlugin/DeepgramPlugin.swift"
@@ -2604,6 +2627,25 @@ final class SpeechAnalyzerSelectionPersistenceTests: XCTestCase {
             "speechanalyzer-en_US"
         )
     }
+
+    /// The Recorder's model override loads and saves its model. When the host asks for the
+    /// dictation's model again, that one is saved before it loads, so a failed load can't bring
+    /// the override's model back for the next dictation (#2144).
+    func testRestoreRequestSavesTheRequestedModelBeforeItLoads() {
+        let host = TestHostServices(
+            userDefaults: ["loadedModel": "speechanalyzer-de_DE"],
+            restoresLoadedModelsPassively: false
+        )
+        let plugin = SpeechAnalyzerPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        // A model the system doesn't offer, so the test loads no speech assets.
+        plugin.triggerRestoreModel(forModel: "speechanalyzer-xx_TEST" as NSString)
+
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, "speechanalyzer-xx_TEST")
+        XCTAssertEqual(plugin.selectedModelId, "speechanalyzer-xx_TEST")
+    }
 }
 
 private final class CatalogBackedTranscriptionPlugin: NSObject, TranscriptionModelCatalogProviding, @unchecked Sendable {
@@ -2671,8 +2713,9 @@ private final class CatalogBackedTranscriptionPlugin: NSObject, TranscriptionMod
     }
 }
 
-private final class TestHostServices: HostServices, @unchecked Sendable {
+private final class TestHostServices: HostServices, HostModelLifecyclePolicyProviding, @unchecked Sendable {
     private var userDefaults: [String: Any]
+    let shouldRestoreLoadedModelsPassively: Bool
 
     let pluginDataDirectory: URL
     let eventBus: EventBusProtocol = TestEventBus()
@@ -2681,8 +2724,9 @@ private final class TestHostServices: HostServices, @unchecked Sendable {
     let availableRuleNames: [String] = []
     let availableWorkflows: [PluginWorkflowInfo] = []
 
-    init(userDefaults: [String: Any] = [:]) {
+    init(userDefaults: [String: Any] = [:], restoresLoadedModelsPassively: Bool = true) {
         self.userDefaults = userDefaults
+        self.shouldRestoreLoadedModelsPassively = restoresLoadedModelsPassively
         self.pluginDataDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("TypeWhisperTests-\(UUID().uuidString)", isDirectory: true)
     }

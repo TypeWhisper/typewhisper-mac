@@ -174,7 +174,8 @@ final class UsageStatisticsService: ObservableObject, UsageStatisticsRecording {
         }
 
         do {
-            for record in records {
+            // Text typed on iOS was not dictated, so it stays out of the statistics, as on iOS.
+            for record in records where record.source != .textInput {
                 let wordsCount = record.wordsCount > 0
                     ? record.wordsCount
                     : WordCount.count(in: record.finalText)
@@ -221,7 +222,8 @@ final class UsageStatisticsService: ObservableObject, UsageStatisticsRecording {
         guard !detailBackfillCompleted else { return }
 
         do {
-            for record in records {
+            // Text typed on iOS was not dictated, so it stays out of the statistics, as on iOS.
+            for record in records where record.source != .textInput {
                 let wordsCount = record.wordsCount > 0
                     ? record.wordsCount
                     : WordCount.count(in: record.finalText)

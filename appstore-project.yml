@@ -120,6 +120,7 @@ targets:
       - path: TypeWhisperWidgetShared/WidgetData.swift
       - path: TypeWhisperSafariExtension/SafariExtensionConnection.swift
       - path: TypeWhisperICloudBridge/PremiumICloudBridgeShared.swift
+      - path: TypeWhisperICloudBridge/SharedAPIKeyKeychain.swift
       - path: AppStore/Sources
       - path: AppStore/Resources/AppStorePluginCatalog.json
         buildPhase: resources
@@ -168,6 +169,10 @@ targets:
         copy:
           destination: plugins
       - target: FireworksPlugin
+        embed: true
+        copy:
+          destination: plugins
+      - target: FishAudioPlugin
         embed: true
         copy:
           destination: plugins
@@ -224,6 +229,10 @@ targets:
         copy:
           destination: plugins
       - target: XAIPlugin
+        embed: true
+        copy:
+          destination: plugins
+      - target: ZoomPlugin
         embed: true
         copy:
           destination: plugins
@@ -384,6 +393,10 @@ targets:
     templates: [AppStorePlugin]
     templateAttributes:
       bundleId: com.typewhisper.fireworks
+  FishAudioPlugin:
+    templates: [AppStorePlugin]
+    templateAttributes:
+      bundleId: com.typewhisper.fish-audio
   GeminiPlugin:
     templates: [AppStorePlugin]
     templateAttributes:
@@ -440,6 +453,10 @@ targets:
     templates: [AppStorePlugin]
     templateAttributes:
       bundleId: com.typewhisper.xai
+  ZoomPlugin:
+    templates: [AppStorePlugin]
+    templateAttributes:
+      bundleId: com.typewhisper.zoom
   WhisperKitPlugin:
     templates: [AppStorePlugin]
     templateAttributes:

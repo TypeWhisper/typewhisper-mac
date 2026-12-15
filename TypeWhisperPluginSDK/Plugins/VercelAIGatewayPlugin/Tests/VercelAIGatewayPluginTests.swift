@@ -6,6 +6,8 @@ import XCTest
 @testable import VercelAIGatewayPlugin
 
 final class VercelAIGatewayPluginTests: XCTestCase {
+    private let localizationBundle = Bundle(for: VercelAIGatewayPlugin.self)
+
     override func tearDown() {
         PluginHTTPClientTestHarness.reset()
         super.tearDown()
@@ -234,7 +236,8 @@ final class VercelAIGatewayPluginTests: XCTestCase {
 
         XCTAssertEqual(catalog.llmModels.map(\.id), ["anthropic/claude-sonnet-5", "openai/gpt-4o-mini"])
         XCTAssertEqual(catalog.transcriptionModels.map(\.id), ["spacexai/grok-stt", "openai/whisper-1"])
-        XCTAssertEqual(catalog.llmModels[0].formattedPricing, "$2.00/$10.00 per 1M")
+        let priceFormat = String(localized: "$%.2f/$%.2f per 1M", bundle: localizationBundle)
+        XCTAssertEqual(catalog.llmModels[0].formattedPricing, String(format: priceFormat, locale: .current, 2.0, 10.0))
         XCTAssertEqual(plugin.supportedModels.map(\.id), ["anthropic/claude-sonnet-5", "openai/gpt-4o-mini"])
         XCTAssertEqual(plugin.transcriptionModels.map(\.id), ["spacexai/grok-stt", "openai/whisper-1"])
 
@@ -272,16 +275,17 @@ final class VercelAIGatewayPluginTests: XCTestCase {
 
     func testPricingLabelsDistinguishFreeFromUnknown() {
         let free = VercelAIGatewayFetchedModel(id: "x/free", name: "Free", inputPrice: "0", outputPrice: "0")
-        XCTAssertEqual(free.formattedPricing, "Free")
+        XCTAssertEqual(free.formattedPricing, String(localized: "Free", bundle: localizationBundle))
 
         let paid = VercelAIGatewayFetchedModel(id: "x/paid", name: "Paid", inputPrice: "0.00000015", outputPrice: "0.0000006")
-        XCTAssertEqual(paid.formattedPricing, "$0.15/$0.60 per 1M")
+        let priceFormat = String(localized: "$%.2f/$%.2f per 1M", bundle: localizationBundle)
+        XCTAssertEqual(paid.formattedPricing, String(format: priceFormat, locale: .current, 0.15, 0.60))
 
         let unknown = VercelAIGatewayFetchedModel(id: "x/unknown", name: "Unknown")
-        XCTAssertEqual(unknown.formattedPricing, "Pricing unavailable")
+        XCTAssertEqual(unknown.formattedPricing, String(localized: "Pricing unavailable", bundle: localizationBundle))
 
         let partial = VercelAIGatewayFetchedModel(id: "x/partial", name: "Partial", inputPrice: "0.000001", outputPrice: nil)
-        XCTAssertEqual(partial.formattedPricing, "Pricing unavailable")
+        XCTAssertEqual(partial.formattedPricing, String(localized: "Pricing unavailable", bundle: localizationBundle))
     }
 
     func testFallbackModelsNeverClaimToBeFree() throws {
@@ -294,7 +298,7 @@ final class VercelAIGatewayPluginTests: XCTestCase {
         for model in VercelAIGatewayPlugin.fallbackLLMModels + VercelAIGatewayPlugin.fallbackTranscriptionModels {
             XCTAssertNil(model.inputPrice, model.id)
             XCTAssertNil(model.outputPrice, model.id)
-            XCTAssertEqual(model.formattedPricing, "Pricing unavailable", model.id)
+            XCTAssertEqual(model.formattedPricing, String(localized: "Pricing unavailable", bundle: localizationBundle), model.id)
         }
     }
 
@@ -302,7 +306,11 @@ final class VercelAIGatewayPluginTests: XCTestCase {
         let catalog = try VercelAIGatewayPlugin.parseModelCatalog(Data(
             #"{"data":[{"id":"x/no-price","name":"No Price","type":"language"},{"id":"x/zero","name":"Zero","type":"language","pricing":{"input":"0","output":"0"}}]}"#.utf8
         ))
-        XCTAssertEqual(catalog.llmModels.map(\.formattedPricing), ["Pricing unavailable", "Free"])
+        let expected = [
+            String(localized: "Pricing unavailable", bundle: localizationBundle),
+            String(localized: "Free", bundle: localizationBundle),
+        ]
+        XCTAssertEqual(catalog.llmModels.map(\.formattedPricing), expected)
     }
 
     // MARK: - Credits and key validation
@@ -485,6 +493,36 @@ final class VercelAIGatewayPluginTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "ai-model-id"), "openai/whisper-1")
         let body = try Self.jsonBody(from: request)
         XCTAssertEqual(body["mediaType"] as? String, "audio/mp4")
+    }
+
+    func testTranscribeRemovesFishAudioSpeakerTagsAndCues() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "vck_test"])
+        let plugin = VercelAIGatewayPlugin()
+        plugin.activate(host: host)
+        plugin.selectModel("fish-audio/transcribe-2-pro")
+
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(
+                        #"{"text":"<|speaker:0|>Ich tippe [typing sound] gerade ［笑］  etwas\n【Stimme aus dem Lautsprecher】 ab.","segments":[{"text":"<|speaker:0|>Ich tippe [typing sound] gerade","startSecond":0.0,"endSecond":1.5},{"text":"[composed]","startSecond":1.5,"endSecond":2.0},{"text":"etwas ab.","startSecond":2.0,"endSecond":3.0}],"warnings":[]}"#.utf8
+                    ),
+                    Self.httpResponse(url: "https://ai-gateway.vercel.sh/v4/ai/transcription-model", statusCode: 200)
+                ),
+            ])
+        }
+
+        let result = try await plugin.transcribe(audio: Self.audio(), language: nil, translate: false, prompt: nil)
+
+        XCTAssertEqual(result.text, "Ich tippe gerade etwas ab.")
+        XCTAssertEqual(result.segments.map(\.text), ["Ich tippe gerade", "etwas ab."])
+        XCTAssertEqual(result.segments.map(\.start), [0.0, 2.0])
+        let otherModel = VercelAIGatewayPlugin.removingFishAudioTags(
+            from: PluginTranscriptionResult(text: "<|speaker:0|>[Music] hello"),
+            modelId: "openai/whisper-1"
+        )
+        XCTAssertEqual(otherModel.text, "<|speaker:0|>[Music] hello")
     }
 
     func testTranscribeRetriesWithWavWhenM4AIsRejected() async throws {

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @preconcurrency import AVFoundation
 import CryptoKit
@@ -551,6 +552,39 @@ final class ParakeetPluginTests: XCTestCase {
         }
     }
 
+    /// On the Neural Engine, the CTC MelSpectrogram makes every CTC frame blank on macOS 27 on Macs
+    /// such as those with an M1 Pro or M4 Max, and Vocabulary Boosting decides by spelling alone
+    /// (FluidAudio #1074). FluidAudio 0.18.1 and later load it on the CPU, where the frames follow
+    /// the speech.
+    func testInstalledCtcModelHearsSpeech() async throws {
+        let audio = try regressionAudio()
+        guard CtcModels.modelsExist(at: CtcModels.defaultCacheDirectory(for: .ctc110m)) else {
+            throw XCTSkip("Install the Vocabulary Boosting model to run Core ML inference")
+        }
+        let host = try PluginTestHostServices(
+            defaults: ["vocabularyBoostingEnabled": true],
+            modelDownloadRefusal: "Tests use the installed model"
+        )
+        let plugin = makePlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        await plugin.downloadCtcModel()
+        let models = try XCTUnwrap(plugin.ctcModels, "\(plugin.ctcModelState)")
+        XCTAssertEqual(models.melSpectrogram.configuration.computeUnits, .cpuOnly)
+
+        let blankId = models.vocabulary.count
+        let result = try await CtcKeywordSpotter(models: models, blankId: blankId).spotKeywordsWithLogProbs(
+            audioSamples: audio.samples,
+            customVocabulary: CustomVocabularyContext(terms: []),
+            minScore: nil
+        )
+        let spokenFrames = result.logProbs.filter { frame in
+            frame.indices.max { frame[$0] < frame[$1] } != blankId
+        }
+        XCTAssertGreaterThan(spokenFrames.count, result.logProbs.count / 10, "Every CTC frame was blank")
+    }
+
     func testInstalledV3ModelPreservesTextWithUnrelatedDictionaryTerms() async throws {
         let audio = try regressionAudio()
         let host = try PluginTestHostServices(defaults: [
@@ -736,6 +770,114 @@ final class ParakeetPluginTests: XCTestCase {
         XCTAssertEqual(guarded("Please forward the invoice.", "Please forward Tasmeen the invoice."), "Please forward the invoice.")
     }
 
+    private static let settledCaseKnownWords: Set<String> = [
+        "thanks", "i", "will", "send", "it", "tonight", "sent", "guten", "morgen", "wie", "geht", "es",
+        "mit", "maximalen", "verbindungen", "hi", "my", "name", "is", "annalise", "kristof", "talked", "to",
+        "soon", "about", "ask", "a", "friend",
+    ]
+
+    private func guardedIgnoringCase(_ original: String, _ rescored: String, names: Set<String> = []) -> String {
+        ParakeetVocabularyGuard.filter(original: original, rescored: rescored, personalNames: names) {
+            Self.settledCaseKnownWords.contains($0.lowercased())
+        }
+    }
+
+    /// With "Evander Media" in the dictionary, the rescoring wrote "Thanks Evander Media will":
+    /// the name only lost its comma, so it may not vouch for the word after it.
+    func testVocabularyGuardKeepsTheWordAfterANameThatOnlyLostItsComma() {
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks Evander, I will send it tonight.", "Thanks Evander Media will send it tonight"),
+            "Thanks Evander, I will send it tonight."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks, Nayam. I will send it tonight.", "Thanks, Niamh I will send it tonight"),
+            "Thanks, Niamh. I will send it tonight."
+        )
+    }
+
+    /// "Tasmeen" spells the "a" that follows the name, but so would almost any term.
+    func testVocabularyGuardDoesNotLetAShortWordVouchForAChange() {
+        XCTAssertEqual(guardedIgnoringCase("Ask Tasmine, a friend.", "Ask Tasmeen friend."), "Ask Tasmine, a friend.")
+        XCTAssertEqual(guardedIgnoringCase("Ask Tasmine, a friend.", "Ask Tasmeen, a friend."), "Ask Tasmeen, a friend.")
+    }
+
+    func testVocabularyGuardKeepsFrequentAndLowerCaseWords() {
+        XCTAssertTrue(ParakeetCommonWords.contains("Morgen."))
+        XCTAssertEqual(
+            guardedIgnoringCase("Guten Morgen. Wie geht es?", "Guten Jürgen Wie geht es?", names: ["Morgen"]),
+            "Guten Morgen. Wie geht es?"
+        )
+        // A rare known word that names no person in its sentence stays too.
+        XCTAssertEqual(
+            ParakeetVocabularyGuard.filter(original: "Die Rendite stieg.", rescored: "Die Henrike stieg.") { _ in true },
+            "Die Rendite stieg."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("mit maximalen Verbindungen", "mit Maximilian Verbindungen"),
+            "mit maximalen Verbindungen"
+        )
+    }
+
+    /// The model often hears a rare name as another name the spell checker knows, so a rare known
+    /// word stays open when it names a person in its sentence.
+    func testVocabularyGuardLetsARareKnownNameBecomeTheTerm() {
+        XCTAssertFalse(ParakeetCommonWords.isEmpty)
+        XCTAssertFalse(ParakeetCommonWords.contains("Annalise"))
+        XCTAssertEqual(
+            guardedIgnoringCase("Hi, my name is Annalise.", "Hi, my name is Anneliese", names: ["Annalise"]),
+            "Hi, my name is Anneliese."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks, Kristof. I will", "Thanks, Krzysztof I will", names: ["Kristof"]),
+            "Thanks, Krzysztof. I will"
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("Thanks, Kristof. I will", "Thanks, Krzysztof I will"),
+            "Thanks, Kristof. I will"
+        )
+    }
+
+    func testVocabularyGuardTakesPersonalNamesFromTheSentence() {
+        XCTAssertTrue(
+            ParakeetVocabularyGuard.personalNames(in: "Thanks, Kristof. I will call you.", language: "en").contains("Kristof")
+        )
+        XCTAssertEqual(ParakeetVocabularyGuard.personalNames(in: "Die Miete kostet 850 Euro pro Monat.", language: "de"), [])
+    }
+
+    func testVocabularyGuardJoinsANameHeardInPiecesOnlyWithoutPunctuationBetween() {
+        XCTAssertTrue(ParakeetCommonWords.contains("soon"))
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Aluwa soon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Oluwaseun about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Aluwa, soon about it.", "I talked to Oluwaseun about it"),
+            "I talked to Aluwa, soon about it."
+        )
+        // Only the punctuation around the replaced words is carried over, so the comma between
+        // two unknown words would be lost.
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay, Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay, Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay— Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay— Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay—+ Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay—+ Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay +—Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kay +—Mana about it."
+        )
+        XCTAssertEqual(
+            guardedIgnoringCase("I talked to Kay Mana about it.", "I talked to Kaimana about it"),
+            "I talked to Kaimana about it."
+        )
+    }
+
     @MainActor
     func testVocabularyGuardUsesTheSystemSpellChecker() {
         let languages = ParakeetVocabularyGuard.spellCheckLanguages(for: "de-DE")
@@ -743,6 +885,15 @@ final class ParakeetPluginTests: XCTestCase {
         XCTAssertTrue(languages.contains("en"))
         XCTAssertTrue(ParakeetVocabularyGuard.isKnownWord("house", languages: ["en"]))
         XCTAssertFalse(ParakeetVocabularyGuard.isKnownWord("superbase", languages: ["en"]))
+    }
+
+    @MainActor
+    func testVocabularyGuardUsesTheUsersLanguagesWhenTheLanguageIsAuto() throws {
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("de"))
+        let auto = ParakeetVocabularyGuard.spellCheckLanguages(for: "auto", preferredLanguages: ["de-DE"])
+        XCTAssertEqual(auto.first, "de")
+        XCTAssertEqual(auto, ParakeetVocabularyGuard.spellCheckLanguages(for: "und", preferredLanguages: ["de-DE"]))
+        XCTAssertEqual(auto, ParakeetVocabularyGuard.spellCheckLanguages(for: nil, preferredLanguages: ["de-DE"]))
     }
 
     private func regressionAudio() throws -> AudioData {
@@ -977,6 +1128,53 @@ final class ParakeetPluginTests: XCTestCase {
         for (input, expected) in cases {
             XCTAssertEqual(ParakeetPlugin.removingUnknownTokens(from: input), expected, input)
         }
+    }
+
+    /// The rename rebuilds `AsrModels`, so everything but the unknown token's name has to come
+    /// through unchanged. A field a newer FluidAudio adds would be lost and fails the last check.
+    func testInstalledV3ModelsKeepEverythingButTheUnknownTokenName() async throws {
+        let directory = AsrModels.defaultCacheDirectory(for: .v3)
+        guard AsrModels.modelsExist(at: directory, version: .v3) else {
+            throw XCTSkip("Install Parakeet v3 to load its models")
+        }
+        let models = try await AsrModels.load(from: directory, version: .v3)
+        let kept = ParakeetPlugin.keepingUnknownTokens(models)
+
+        let unknownIds = Set(models.vocabulary.filter { $0.value == ASRConstants.sentencePieceUnknownToken }.keys)
+        XCTAssertFalse(unknownIds.isEmpty)
+        for (id, token) in models.vocabulary {
+            XCTAssertEqual(kept.vocabulary[id], unknownIds.contains(id) ? ParakeetPlugin.keptUnknownToken : token)
+        }
+        XCTAssertEqual(kept.vocabulary.count, models.vocabulary.count)
+        XCTAssertTrue(kept.encoder === models.encoder)
+        XCTAssertTrue(kept.preprocessor === models.preprocessor)
+        XCTAssertTrue(kept.decoder === models.decoder)
+        XCTAssertTrue(kept.joint === models.joint)
+        XCTAssertTrue(kept.ctcHead === models.ctcHead)
+        XCTAssertEqual(
+            kept.encoderLadder.map { ObjectIdentifier($0.model) },
+            models.encoderLadder.map { ObjectIdentifier($0.model) }
+        )
+        XCTAssertTrue(kept.configuration === models.configuration)
+        XCTAssertEqual(kept.version, models.version)
+        XCTAssertEqual(
+            Mirror(reflecting: kept).children.compactMap(\.label),
+            ["encoder", "preprocessor", "decoder", "joint", "ctcHead", "encoderLadder", "configuration", "vocabulary", "version"]
+        )
+    }
+
+    /// FluidAudio 0.18 drops "<unk>" from its results, so the plugin renames the token in the
+    /// vocabulary it hands FluidAudio and cleans the renamed token like the marker.
+    func testUnknownTokenKeptUnderAnotherNameIsCleanedLikeTheMarker() {
+        let kept = ParakeetPlugin.keptUnknownToken
+        XCTAssertEqual(ParakeetPlugin.keepingUnknownTokens([0: "<unk>", 1: "▁M", 2: "A"]), [0: kept, 1: "▁M", 2: "A"])
+        XCTAssertEqual(ParakeetPlugin.removingUnknownTokens(from: "an M\(kept)A deal"), "an M&A deal")
+        XCTAssertEqual(ParakeetPlugin.removingUnknownTokens(from: "nach \(kept) 280 BGB"), "nach 280 BGB")
+
+        let timings = ["▁an", "▁M", kept, "A", "▁film", kept, "Il"].enumerated().map { index, token in
+            TokenTiming(token: token, tokenId: index, startTime: Double(index) * 0.1, endTime: Double(index) * 0.1 + 0.1, confidence: 1)
+        }
+        XCTAssertEqual(ParakeetPlugin.groupTokensIntoWords(timings).map(\.text), ["an", "M&A", "film", "Il"])
     }
 
     func testTranscriptIsTrimmedWithAndWithoutUnknownTokens() async throws {

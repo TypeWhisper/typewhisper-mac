@@ -236,7 +236,7 @@ struct SpeakersView: View {
                     .tag(nil as String?)
                 Divider()
                 ForEach(viewModel.availableEngines, id: \.providerId) { engine in
-                    Text(engine.providerDisplayName)
+                    EngineNameLabel(engine: engine)
                         .tag(engine.providerId as String?)
                         .disabled(!viewModel.canUseForTranscription(engine))
                 }
@@ -251,7 +251,7 @@ struct SpeakersView: View {
             }
             .accessibilityHint(DefaultEngineChoice.changeAccessibilityHint)
         } label: {
-            Text(verbatim: "\(String(localized: "Engine")): \(viewModel.resolvedEngine?.providerDisplayName ?? DefaultEngineChoice.title(engineName: nil))")
+            Text("Engine: \(viewModel.resolvedEngine?.providerDisplayName ?? DefaultEngineChoice.title(engineName: nil))")
         }
         .menuStyle(.borderlessButton)
         .controlSize(.small)

@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription über die Reson8-Speech-to-Text-API mit Echtzeit-WebSocket-Streaming. Erfordert API-Key.",
         "es": "Transcripción en la nube con la API de voz a texto de Reson8 y streaming en tiempo real por WebSocket. Requiere una clave de API.",
-        "ja": "Reson8音声認識APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。"
+        "ja": "Reson8音声認識APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。",
+        "ru": "Облачное распознавание речи через API Reson8 с потоковой передачей по WebSocket. Требуется ключ API."
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",

@@ -1183,6 +1183,63 @@ final class PluginRegistryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testInstallingABundleWithAModuleEngineIdentifierKeepsTheEngine() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginModuleCollision")
+        let incomingDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginModuleCollisionIncoming")
+        let cacheDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginModuleCollisionCache")
+        defer {
+            TestSupport.remove(appSupportDirectory)
+            TestSupport.remove(incomingDirectory)
+            TestSupport.remove(cacheDirectory)
+        }
+
+        let previousPluginManager = PluginManager.shared
+        let pluginManager = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared = pluginManager
+        defer { PluginManager.shared = previousPluginManager }
+
+        let pluginId = "com.typewhisper.runtime-update"
+        pluginManager.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(id: pluginId, name: "Module Engine", version: "1.0.0", principalClass: "ModuleEngine"),
+                instance: MockRuntimeUpdatePlugin(),
+                bundle: .main,
+                sourceURL: Bundle.main.bundleURL,
+                isEnabled: true,
+                origin: .module
+            ),
+        ]
+
+        let incomingURL = incomingDirectory
+            .appendingPathComponent("RuntimeUpdatePlugin.bundle", isDirectory: true)
+        try Self.makePluginBundle(
+            at: incomingURL,
+            pluginId: pluginId,
+            pluginName: "Runtime Update Plugin",
+            version: "1.0.1"
+        )
+
+        let service = PluginRegistryService(
+            registryBaseURL: URL(string: "https://example.com")!,
+            cacheDirectory: cacheDirectory,
+            fetchData: { _ in throw URLError(.badServerResponse) }
+        )
+
+        do {
+            _ = try await service.installFromFile(incomingURL)
+            XCTFail("Expected the install to be refused")
+        } catch let error as NSError {
+            XCTAssertEqual(error.domain, "PluginRegistry")
+            XCTAssertEqual(error.code, 7)
+        }
+
+        let registered = try XCTUnwrap(pluginManager.loadedPlugins.first { $0.manifest.id == pluginId })
+        XCTAssertEqual(registered.origin, .module)
+        XCTAssertTrue(registered.isEnabled)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: pluginManager.pluginsDirectory.path), [])
+    }
+
+    @MainActor
     func testFailedUpdateRestoresExistingBundleInPlace() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginFailedUpdate")
         let incomingDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginFailedUpdateIncoming")

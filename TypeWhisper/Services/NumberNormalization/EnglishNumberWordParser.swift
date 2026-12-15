@@ -257,7 +257,11 @@ enum EnglishNumberWordParser {
     private static let wordLocale = Locale(identifier: "en_US")
 
     static func normalizeWord(_ word: String) -> String {
-        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: wordLocale)
+        // ASCII has no diacritics, so folding it only lowercases.
+        if word.utf8.allSatisfy({ $0 < 0x80 }) {
+            return word.lowercased()
+        }
+        return word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: wordLocale)
             .lowercased()
     }
 }

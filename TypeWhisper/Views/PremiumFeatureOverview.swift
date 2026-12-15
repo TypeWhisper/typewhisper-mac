@@ -383,7 +383,8 @@ enum PairedDevicesPremiumCopy {
             de: "iPhone, iPad und Android",
             ja: "iPhone、iPad、Android",
             zh: "iPhone、iPad 和 Android",
-            es: "iPhone, iPad y Android"
+            es: "iPhone, iPad y Android",
+            ru: "iPhone, iPad и Android"
         )
     }
 
@@ -393,7 +394,8 @@ enum PairedDevicesPremiumCopy {
             de: "Transkribiere und schreibe auf deinem Smartphone oder Tablet mit den Modellen und Workflows dieses Macs.",
             ja: "この Mac のモデルとワークフローを使って、スマートフォンやタブレットで文字起こしや文章作成ができます。",
             zh: "在手机或平板电脑上使用这台 Mac 的模型和工作流进行转写和写作。",
-            es: "Transcribe y escribe en tu teléfono o tablet con los modelos y flujos de trabajo de este Mac."
+            es: "Transcribe y escribe en tu teléfono o tablet con los modelos y flujos de trabajo de este Mac.",
+            ru: "Расшифровывайте речь и обрабатывайте текст на телефоне или планшете с помощью моделей и сценариев этого Mac."
         )
     }
 
@@ -414,7 +416,8 @@ enum PairedDevicesPremiumCopy {
                 de: "1 gekoppelt",
                 ja: "1 台ペアリング済み",
                 zh: "已配对 1 台",
-                es: "1 vinculado"
+                es: "1 vinculado",
+                ru: "Подключено 1 устройство"
             )
         }
         return localizedAppText(
@@ -422,7 +425,8 @@ enum PairedDevicesPremiumCopy {
             de: "\(count) gekoppelt",
             ja: "\(count) 台ペアリング済み",
             zh: "已配对 \(count) 台",
-            es: "\(count) vinculados"
+            es: "\(count) vinculados",
+            ru: "Подключено устройств: \(count)"
         )
     }
 }
@@ -1281,7 +1285,8 @@ struct PremiumCorrectionExampleRow: View {
             de: "\(before), korrigiert zu \(after)",
             ja: "\(before) を \(after) に修正",
             zh: "\(before) 更正为 \(after)",
-            es: "\(before), corregido a \(after)"
+            es: "\(before), corregido a \(after)",
+            ru: "«\(before)», исправлено на «\(after)»"
         ))
     }
 }

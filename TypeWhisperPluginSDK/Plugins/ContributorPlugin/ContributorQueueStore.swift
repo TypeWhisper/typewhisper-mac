@@ -151,7 +151,7 @@ enum ContributorQueueError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidCorrection:
-            "The correction is incomplete or unchanged."
+            String(localized: "The correction is incomplete or unchanged.", bundle: contributorBundle)
         }
     }
 }

@@ -1131,6 +1131,15 @@ final class ClaudePlugin: NSObject, LLMProviderPlugin, LLMTemperatureAndEffortCo
     ) -> String {
         let envelope = try? JSONDecoder().decode(ClaudeAPIErrorEnvelope.self, from: data)
         let errorType = envelope?.error?.type
+        let requestId = response.value(forHTTPHeaderField: "request-id") ?? envelope?.requestId
+        if isKeyWithoutWorkspaceError(statusCode: statusCode, errorType: errorType, message: envelope?.error?.message) {
+            return keyWithoutWorkspaceMessage + " " + detailSuffix(
+                statusCode: statusCode,
+                errorType: errorType,
+                context: context,
+                requestId: requestId
+            )
+        }
         let providerMessage: String
         if let message = envelope?.error?.message?.trimmingCharacters(in: .whitespacesAndNewlines),
            !message.isEmpty {
@@ -1139,7 +1148,6 @@ final class ClaudePlugin: NSObject, LLMProviderPlugin, LLMTemperatureAndEffortCo
             let body = PluginHTTPErrorBodyFormatter.summary(from: data, response: response)
             providerMessage = body == "{}" || body == "[]" ? "the response carried no error details" : body
         }
-        let requestId = response.value(forHTTPHeaderField: "request-id") ?? envelope?.requestId
 
         let headline: String
         var advice: String?
@@ -1201,6 +1209,27 @@ final class ClaudePlugin: NSObject, LLMProviderPlugin, LLMTemperatureAndEffortCo
             errorType: errorType,
             context: context,
             requestId: requestId
+        )
+    }
+
+    /// Organization-scoped keys from the Claude Console (`sk-ant-usr-…`) belong
+    /// to no workspace, so Anthropic rejects every request that lacks the
+    /// `anthropic-workspace-id` header. TypeWhisper doesn't send it; the user
+    /// needs a key created in a workspace instead.
+    nonisolated private static func isKeyWithoutWorkspaceError(
+        statusCode: Int,
+        errorType: String?,
+        message: String?
+    ) -> Bool {
+        guard statusCode == 400, errorType == "invalid_request_error", let message else { return false }
+        return message.localizedCaseInsensitiveContains("anthropic-workspace-id")
+            || message.localizedCaseInsensitiveContains("not scoped to a workspace")
+    }
+
+    nonisolated private static var keyWithoutWorkspaceMessage: String {
+        String(
+            localized: "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.",
+            bundle: localizationBundle
         )
     }
 

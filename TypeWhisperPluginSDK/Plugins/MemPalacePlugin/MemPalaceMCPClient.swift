@@ -11,18 +11,18 @@ enum MemPalaceMCPError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey: return "Missing MemPalace API key"
+        case .missingAPIKey: return String(localized: "Missing MemPalace API key", bundle: memPalaceLocalizationBundle)
         case .http(let status, let detail):
-            if let detail, !detail.isEmpty { return "HTTP \(status): \(detail)" }
-            return "HTTP \(status)"
+            if let detail, !detail.isEmpty { return String(localized: "HTTP \(status): \(detail)", bundle: memPalaceLocalizationBundle) }
+            return String(localized: "HTTP \(status)", bundle: memPalaceLocalizationBundle)
         case .rpc(let code, let message):
-            return "MemPalace error \(code): \(message)"
+            return String(localized: "MemPalace error \(code): \(message)", bundle: memPalaceLocalizationBundle)
         case .decoding(let reason):
-            return "Decoding failed: \(reason)"
+            return String(localized: "Decoding failed: \(reason)", bundle: memPalaceLocalizationBundle)
         case .missingContent:
-            return "Tool response missing content field"
+            return String(localized: "Tool response missing content field", bundle: memPalaceLocalizationBundle)
         case .toolError(let detail):
-            return "MemPalace tool error: \(detail)"
+            return String(localized: "MemPalace tool error: \(detail)", bundle: memPalaceLocalizationBundle)
         }
     }
 }

@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud-Transkription und LLM über Fireworks AI. Streaming-Transkription, schnelle Inferenz, erfordert API-Key.",
         "es": "Transcripción y LLM en la nube con Fireworks AI. Transcripción en tiempo real e inferencia rápida; requiere una clave de API.",
-        "ja": "Fireworks AIによるクラウド文字起こしとLLMです。ストリーミング文字起こしと高速推論に対応し、APIキーが必要です。"
+        "ja": "Fireworks AIによるクラウド文字起こしとLLMです。ストリーミング文字起こしと高速推論に対応し、APIキーが必要です。",
+        "ru": "Облачное распознавание речи и языковые модели через Fireworks AI. Поддерживает потоковое распознавание и быструю обработку текста. Требуется ключ API."
     },
     "category": "transcription",
     "categories": [

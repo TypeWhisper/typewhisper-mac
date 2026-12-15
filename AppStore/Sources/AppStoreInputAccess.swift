@@ -71,7 +71,8 @@ enum AppStoreInputAccess {
             return localizedAppText(
                 "Copied to clipboard. Press ⌘V to paste, or allow TypeWhisper under \u{201C}\(postEventSettingsName)\u{201D} to paste automatically.",
                 de: "In die Zwischenablage kopiert. Füge den Text mit ⌘V ein oder erlaube TypeWhisper unter „\(postEventSettingsName)“, um automatisch einzufügen.",
-                es: "Copiado en el portapapeles. Presiona ⌘V para pegar o permite TypeWhisper en “\(postEventSettingsName)” para pegar automáticamente."
+                es: "Copiado en el portapapeles. Presiona ⌘V para pegar o permite TypeWhisper en “\(postEventSettingsName)” para pegar automáticamente.",
+                ru: "Текст скопирован. Нажмите ⌘V для вставки. Чтобы вставлять текст автоматически, разрешите доступ для TypeWhisper в разделе «\(postEventSettingsName)»."
             )
         }
         return localizedAppText(
@@ -96,14 +97,17 @@ enum AppStoreInputAccess {
         hasRequestedListenEventAccess && !CGPreflightListenEventAccess()
     }
 
-    /// Asks for PostEvent access. macOS 27 neither prompts for it nor lists a
-    /// sandboxed app, so System Settings opens with a guide to drag the app in.
+    /// Asks for PostEvent access. macOS 27 does not prompt inside the app. It may
+    /// show its own alert and list the app with the switch off, or leave the app
+    /// out of the list, so System Settings opens with a guide that also offers
+    /// the icon to drag in. The guide cannot see the grant and offers a restart.
     @MainActor
     static func requestPostEventAccess() {
         guard isAutoPasteEnabled else { return }
         hasRequestedPostEventAccess = true
         guard !CGRequestPostEventAccess() else { return }
         openSettings(accessibilitySettingsURL)
+        PermissionGuideController.shared.begin(kind: .accessibility, isGranted: nil)
         offerRestartOnReturn { postEventAccessPending }
     }
 
@@ -114,6 +118,7 @@ enum AppStoreInputAccess {
         hasRequestedListenEventAccess = true
         guard !CGRequestListenEventAccess() else { return }
         openSettings(inputMonitoringSettingsURL)
+        PermissionGuideController.shared.begin(kind: .inputMonitoring, isGranted: nil)
         offerRestartOnReturn { listenEventAccessPending }
     }
 

@@ -566,6 +566,35 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertEqual(Self.elevenLabsNoVerbatim(in: body), false)
     }
 
+    func testTranscribeRemovesFishAudioSpeakerTagsAndCues() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "openrouter-key"])
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+        plugin.setFetchedTranscriptionModels([
+            OpenRouterFetchedModel(id: "fish-audio/transcribe-2-pro:free", name: "Fish Audio: Transcribe 2 Pro", promptPrice: "0", completionPrice: "0"),
+        ])
+        plugin.selectModel("fish-audio/transcribe-2-pro:free")
+
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(#"{"text":"<|speaker:0|>Ich tippe [typing sound] gerade ［笑］  etwas\n【Stimme aus dem Lautsprecher】 ab. <|speaker:1|>Gut."}"#.utf8),
+                    Self.httpResponse(url: "https://openrouter.ai/api/v1/audio/transcriptions", statusCode: 200)
+                ),
+            ])
+        }
+
+        let result = try await plugin.transcribe(audio: Self.audio(), language: nil, translate: false, prompt: nil)
+
+        XCTAssertEqual(result.text, "Ich tippe gerade etwas ab. Gut.")
+        let otherModel = OpenRouterPlugin.removingFishAudioTags(
+            from: PluginTranscriptionResult(text: "<|speaker:0|>[Music] hello"),
+            modelId: "openai/whisper-1"
+        )
+        XCTAssertEqual(otherModel.text, "<|speaker:0|>[Music] hello")
+    }
+
     func testTranscribeRequestsAndParsesTimedSegments() async throws {
         let host = try PluginTestHostServices(
             defaults: ["selectedModel": "openai/whisper-1"],

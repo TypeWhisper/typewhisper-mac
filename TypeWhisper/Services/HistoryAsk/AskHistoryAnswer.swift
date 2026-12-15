@@ -148,6 +148,7 @@ extension AskHistorySource {
         case .shortcut: "Shortcut"
         case .windows: "Windows"
         case .recorder: "Recorder"
+        case .textInput: "Typed text"
         case .other, nil: nil
         }
     }

@@ -131,11 +131,11 @@ enum ContributorAPIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingToken:
-            "No contributor session is available."
+            String(localized: "No contributor session is available.", bundle: contributorBundle)
         case .invalidResponse:
-            "The contributor service returned an invalid response."
+            String(localized: "The contributor service returned an invalid response.", bundle: contributorBundle)
         case .server(let status, let message):
-            "Contributor service error \(status): \(message)"
+            String(localized: "Contributor service error \(status): \(message)", bundle: contributorBundle)
         }
     }
 }

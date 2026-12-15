@@ -32,11 +32,12 @@ class FormatSpecifierTests(unittest.TestCase):
 class CheckCatalogTests(unittest.TestCase):
     def test_complete_catalog_passes(self):
         missing, mismatches, checked = check_catalog(catalog(**{
-            "Save": {"localizations": {"zh-Hans": unit("保存"), "es": unit("Guardar")}},
+            "Save": {"localizations": {"zh-Hans": unit("保存"), "es": unit("Guardar"), "ru": unit("Сохранить")}},
             "%lld words": {"localizations": {
                 "en": plural(one="%lld word", other="%lld words"),
                 "zh-Hans": unit("%lld 个词"),
                 "es": plural(one="%lld palabra", other="%lld palabras"),
+                "ru": plural(one="%lld слово", few="%lld слова", many="%lld слов", other="%lld слова"),
             }},
         }))
         self.assertEqual((missing, mismatches, checked), ([], [], 2))
@@ -50,7 +51,17 @@ class CheckCatalogTests(unittest.TestCase):
                 "es": {"variations": {"plural": {"one": unit("palabra"), "other": unit("")}}},
             }},
         }))
-        self.assertEqual(missing, ["es: Save", "es: Open", "es: Words"])
+        self.assertEqual(missing, ["es: Save", "ru: Save", "es: Open", "ru: Open", "es: Words", "ru: Words"])
+
+    def test_reports_missing_russian_plural_categories(self):
+        source = catalog(**{"%lld words": {"localizations": {
+            "ru": plural(one="%lld слово", other="%lld слова"),
+        }}})
+
+        missing, mismatches, _ = check_catalog(source, required_languages=("ru",))
+
+        self.assertEqual(missing, ["ru: %lld words (missing plural categories: few, many)"])
+        self.assertEqual(mismatches, [])
 
     def test_skips_empty_key_and_untranslatable_keys(self):
         missing, _, checked = check_catalog(catalog(**{
@@ -88,6 +99,12 @@ class CheckCatalogTests(unittest.TestCase):
             **source,
             "zh-Hans": plural(one="已同步 %lld 项更改。", other="已同步 %lld 项更改。"),
             "es": plural(one="1 cambio sincronizado.", other="%lld cambios sincronizados."),
+            "ru": plural(
+                one="Синхронизировано %lld изменение.",
+                few="Синхронизировано %lld изменения.",
+                many="Синхронизировано %lld изменений.",
+                other="Синхронизировано %lld изменения.",
+            ),
         }}}))
         self.assertEqual(ok[:2], ([], []))
 

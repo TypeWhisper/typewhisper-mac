@@ -2,6 +2,10 @@ import Foundation
 import SwiftUI
 import TypeWhisperPluginSDK
 
+private let openAIVectorMemoryLocalizationBundle: Bundle = {
+    Bundle(for: OpenAIVectorMemoryPlugin.self)
+}()
+
 // MARK: - Plugin Entry Point
 
 @objc(OpenAIVectorMemoryPlugin)
@@ -9,7 +13,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     static let pluginId = "com.typewhisper.memory.openai-vector"
     static let pluginName = "OpenAI Vector Memory"
 
-    var storageName: String { "OpenAI Vector Store" }
+    var storageName: String { String(localized: "OpenAI Vector Store", bundle: openAIVectorMemoryLocalizationBundle) }
     var isReady: Bool { apiKey != nil && vectorStoreId != nil }
     var memoryCount: Int { localEntries.count }
 
@@ -309,8 +313,6 @@ private struct OpenAIVectorMemorySettingsView: View {
     @State private var isKeyVisible = false
     @State private var searchText = ""
 
-    private var apiKeyTitle: String { String(localized: "API Key") }
-
     var filteredMemories: [MemoryEntry] {
         if searchText.isEmpty { return memories }
         return memories.filter { $0.content.localizedCaseInsensitiveContains(searchText) }
@@ -321,24 +323,24 @@ private struct OpenAIVectorMemorySettingsView: View {
             HStack(spacing: 8) {
                 if isKeyVisible {
                     TextField("sk-...", text: $apiKey).textFieldStyle(.roundedBorder)
-                        .accessibilityLabel(Text("API Key"))
+                        .accessibilityLabel(Text("API Key", bundle: openAIVectorMemoryLocalizationBundle))
                 } else {
                     SecureField("sk-...", text: $apiKey).textFieldStyle(.roundedBorder)
-                        .accessibilityLabel(Text("API Key"))
+                        .accessibilityLabel(Text("API Key", bundle: openAIVectorMemoryLocalizationBundle))
                 }
                 Button { isKeyVisible.toggle() } label: {
                     Image(systemName: isKeyVisible ? "eye.slash" : "eye")
                 }.buttonStyle(.borderless)
-                    .accessibilityLabel(isKeyVisible ? Text("Hide \(apiKeyTitle)") : Text("Show \(apiKeyTitle)"))
-                Button(String(localized: "Save")) { plugin.setApiKey(apiKey) }
-                    .accessibilityLabel(Text("Save \(apiKeyTitle)"))
+                    .accessibilityLabel(isKeyVisible ? Text("Hide API key", bundle: openAIVectorMemoryLocalizationBundle) : Text("Show API key", bundle: openAIVectorMemoryLocalizationBundle))
+                Button(String(localized: "Save", bundle: openAIVectorMemoryLocalizationBundle)) { plugin.setApiKey(apiKey) }
+                    .accessibilityLabel(Text("Save API key", bundle: openAIVectorMemoryLocalizationBundle))
             }
 
             HStack {
                 Image(systemName: plugin.isReady ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .foregroundStyle(plugin.isReady ? .green : .red).font(.caption)
                     .accessibilityHidden(true)
-                Text(plugin.isReady ? String(localized: "Connected") : String(localized: "Not configured")).font(.caption)
+                Text(plugin.isReady ? String(localized: "Connected", bundle: openAIVectorMemoryLocalizationBundle) : String(localized: "Not configured", bundle: openAIVectorMemoryLocalizationBundle)).font(.caption)
                 if let storeId = plugin.getStoreId() {
                     Text("(\(storeId.prefix(12))...)").font(.caption).foregroundStyle(.tertiary)
                 }
@@ -347,19 +349,19 @@ private struct OpenAIVectorMemorySettingsView: View {
                 Button(role: .destructive) { plugin.clearAllSync(); memories = [] } label: {
                     Image(systemName: "trash").font(.caption)
                 }.buttonStyle(.borderless).disabled(memories.isEmpty)
-                    .accessibilityLabel(Text("Clear All"))
+                    .accessibilityLabel(Text("Clear All", bundle: openAIVectorMemoryLocalizationBundle))
             }
 
-            TextField(String(localized: "Search memories..."), text: $searchText).textFieldStyle(.roundedBorder)
-                .accessibilityLabel(Text("Search memories..."))
+            TextField(String(localized: "Search memories...", bundle: openAIVectorMemoryLocalizationBundle), text: $searchText).textFieldStyle(.roundedBorder)
+                .accessibilityLabel(Text("Search memories...", bundle: openAIVectorMemoryLocalizationBundle))
 
             if filteredMemories.isEmpty {
                 ContentUnavailableView {
-                    Label(String(localized: "No Memories"), systemImage: "brain")
+                    Label(String(localized: "No Memories", bundle: openAIVectorMemoryLocalizationBundle), systemImage: "brain")
                 } description: {
                     Text(searchText.isEmpty
-                         ? String(localized: "Memories will appear here after transcriptions are processed.")
-                         : String(localized: "No memories match your search."))
+                         ? String(localized: "Memories will appear here after transcriptions are processed.", bundle: openAIVectorMemoryLocalizationBundle)
+                         : String(localized: "No memories match your search.", bundle: openAIVectorMemoryLocalizationBundle))
                 }.frame(maxHeight: .infinity)
             } else {
                 List {

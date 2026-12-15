@@ -121,13 +121,10 @@ struct AppearanceSettingsView: View {
                             Text(String(localized: "Match dictation engine")).tag(nil as String?)
                             Divider()
                             ForEach(previewEngineOptions, id: \.providerId) { engine in
-                                HStack {
-                                    Text(engine.providerDisplayName)
-                                    if !dictation.canUseEngineForPreview(engine) {
-                                        Text("(\(String(localized: "not ready")))")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
+                                EngineNameLabel(
+                                    engine: engine,
+                                    note: dictation.canUseEngineForPreview(engine) ? nil : String(localized: "not ready")
+                                )
                                 .tag(engine.providerId as String?)
                                 .disabled(!dictation.canUseEngineForPreview(engine))
                             }

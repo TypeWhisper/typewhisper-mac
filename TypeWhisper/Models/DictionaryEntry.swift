@@ -23,6 +23,9 @@ enum DictionaryEntryType: String, Codable, CaseIterable {
 enum DictionaryEntrySource: String, Codable, CaseIterable, Sendable {
     case manual
     case autoLearned
+    /// A term imported from the user's contacts. Synced as `"contacts"`; apps that predate
+    /// it read the term as a manual one. Editing the term makes it manual.
+    case contacts
 
     static func source(for rawValue: String?) -> DictionaryEntrySource {
         guard let rawValue else { return .manual }

@@ -10,7 +10,8 @@
     "descriptions": {
         "de": "Cloud Speech-to-Text und Text-to-Speech über Soniox APIs mit regionaler Endpunkt-Auswahl. Erfordert API-Key.",
         "es": "Voz a texto y texto a voz en la nube con las API de Soniox, con endpoints regionales. Requiere una clave de API.",
-        "ja": "Soniox APIによるクラウド音声認識と音声合成です。リージョン別エンドポイントに対応し、APIキーが必要です。"
+        "ja": "Soniox APIによるクラウド音声認識と音声合成です。リージョン別エンドポイントに対応し、APIキーが必要です。",
+        "ru": "Облачное распознавание и синтез речи через API Soniox с поддержкой региональных адресов подключения. Требуется ключ API."
     },
     "category": "transcription",
     "categories": [

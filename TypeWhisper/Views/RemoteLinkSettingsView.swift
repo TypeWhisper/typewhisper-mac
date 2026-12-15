@@ -18,7 +18,8 @@ struct RemoteLinkSettingsView: View {
                     de: "Gekoppelte Smartphones und Tablets transkribieren und schreiben über das lokale Netzwerk mit den Modellen und Workflows dieses Macs.",
                     ja: "ペアリング済みのスマートフォンとタブレットは、ローカルネットワーク経由でこの Mac のモデルとワークフローを使って文字起こしや文章作成を行えます。",
                     zh: "已配对的手机和平板电脑可以通过本地网络使用这台 Mac 的模型和工作流进行转写和写作。",
-                    es: "Los teléfonos y tablets vinculados transcriben y escriben con los modelos y flujos de trabajo de este Mac a través de la red local."
+                    es: "Los teléfonos y tablets vinculados transcriben y escriben con los modelos y flujos de trabajo de este Mac a través de la red local.",
+                    ru: "Подключённые телефоны и планшеты могут расшифровывать речь и обрабатывать текст по локальной сети с помощью моделей и сценариев этого Mac."
                 ),
                 status: viewModel.isEnabled ? statusText : String(localized: "premium.hub.status.off"),
                 statusColor: viewModel.isEnabled && viewModel.isAdvertised ? .green : .secondary
@@ -39,7 +40,8 @@ struct RemoteLinkSettingsView: View {
                                 de: "Gekoppelte Smartphones und Tablets im selben Netzwerk können Aufnahmen an diesen Mac senden und mit seinen Modellen transkribieren lassen. Nur gekoppelte Geräte werden angenommen, und jede Verbindung ist verschlüsselt. Die lokale API und ihr Token bleiben davon unberührt.",
                                 ja: "同じネットワーク上のペアリング済みスマートフォンとタブレットは、録音をこの Mac に送信し、この Mac のモデルで文字起こしできます。ペアリング済みのデバイスのみが受け入れられ、すべての接続は暗号化されます。ローカル API とそのトークンは公開されません。",
                                 zh: "同一网络上的已配对手机和平板电脑可以将录音发送到这台 Mac，并使用它的模型进行转写。只接受已配对的设备，所有连接均经过加密。本地 API 及其令牌不会被公开。",
-                                es: "Los teléfonos y tablets vinculados en la misma red pueden enviar grabaciones a este Mac y transcribirlas con sus modelos. Solo se aceptan dispositivos vinculados y todas las conexiones están cifradas. La API local y su token no quedan expuestos."
+                                es: "Los teléfonos y tablets vinculados en la misma red pueden enviar grabaciones a este Mac y transcribirlas con sus modelos. Solo se aceptan dispositivos vinculados y todas las conexiones están cifradas. La API local y su token no quedan expuestos.",
+                                ru: "Подключённые телефоны и планшеты могут отправлять записи на этот Mac и расшифровывать их с помощью его моделей. Связь доступна только в локальной сети для подключённых устройств. Все соединения шифруются, а локальный API и его ключ остаются закрытыми."
                             )
                         )
                     }
@@ -149,7 +151,8 @@ private extension RemoteLinkSettingsView {
                 de: "Sichtbar als „\(viewModel.computerName)“",
                 ja: "「\(viewModel.computerName)」として表示中",
                 zh: "显示为“\(viewModel.computerName)”",
-                es: "Visible como “\(viewModel.computerName)”"
+                es: "Visible como “\(viewModel.computerName)”",
+                ru: "Отображается как «\(viewModel.computerName)»"
             )
         }
         if viewModel.isRunning {
@@ -188,7 +191,8 @@ private struct RemoteLinkDeviceRow: View {
                     de: "\(device.name) entfernen",
                     ja: "\(device.name) を削除",
                     zh: "移除 \(device.name)",
-                    es: "Quitar \(device.name)"
+                    es: "Quitar \(device.name)",
+                    ru: "Удалить «\(device.name)»"
                 ))
         }
     }
@@ -196,15 +200,31 @@ private struct RemoteLinkDeviceRow: View {
     private var lastUsedText: String {
         guard let lastSeenAt = device.lastSeenAt else {
             let paired = device.pairedAt.formatted(date: .abbreviated, time: .omitted)
-            return localizedAppText("Paired \(paired)", de: "Gekoppelt am \(paired)", ja: "\(paired) にペアリング", zh: "配对于 \(paired)", es: "Vinculado: \(paired)")
+            return localizedAppText(
+                "Paired \(paired)",
+                de: "Gekoppelt am \(paired)",
+                ja: "\(paired) にペアリング",
+                zh: "配对于 \(paired)",
+                es: "Vinculado: \(paired)",
+                ru: "Подключено: \(paired)"
+            )
         }
         let used = lastSeenAt.formatted(.relative(presentation: .named))
-        return localizedAppText("Last used \(used)", de: "Zuletzt verwendet \(used)", ja: "最終使用: \(used)", zh: "上次使用：\(used)", es: "Último uso: \(used)")
+        return localizedAppText(
+            "Last used \(used)",
+            de: "Zuletzt verwendet \(used)",
+            ja: "最終使用: \(used)",
+            zh: "上次使用：\(used)",
+            es: "Último uso: \(used)",
+            ru: "Последнее использование: \(used)"
+        )
     }
 }
 
 private struct RemoteLinkPairingSheet: View {
     @ObservedObject var viewModel: RemoteLinkViewModel
+    @State private var enteredCode = ""
+    @FocusState private var isCodeFieldFocused: Bool
 
     var body: some View {
         VStack(spacing: 16) {
@@ -213,7 +233,8 @@ private struct RemoteLinkPairingSheet: View {
                 de: "Smartphone oder Tablet koppeln",
                 ja: "スマートフォンまたはタブレットをペアリング",
                 zh: "配对手机或平板电脑",
-                es: "Vincular un teléfono o tablet"
+                es: "Vincular un teléfono o tablet",
+                ru: "Подключить телефон или планшет"
             ))
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
@@ -230,11 +251,17 @@ private struct RemoteLinkPairingSheet: View {
         .padding(20)
         .frame(width: showsQRCode ? 600 : 420)
         // The pairing request arrives from the other device, so VoiceOver
-        // users hear it, including the code to compare, and the outcome.
+        // users hear it, what to do with it, and the outcome.
+        .onChange(of: viewModel.pairingCodeMismatches) { _, mismatches in
+            guard mismatches > 0 else { return }
+            announce(Self.codeMismatchText)
+        }
         .onChange(of: viewModel.pairingState) { _, state in
             switch state {
             case .confirming(let request):
-                announce(Self.pairingRequestText(request) + " " + Self.spokenCode(request.code))
+                enteredCode = ""
+                isCodeFieldFocused = true
+                announce(Self.pairingRequestText(request) + " " + Self.enterCodeText)
             case .paired(let name):
                 announce(Self.pairedText(name))
             case .failed:
@@ -265,17 +292,53 @@ private struct RemoteLinkPairingSheet: View {
             de: "„\(request.deviceName)“ möchte sich mit diesem Mac koppeln.",
             ja: "「\(request.deviceName)」がこの Mac とのペアリングを求めています。",
             zh: "“\(request.deviceName)”想要与这台 Mac 配对。",
-            es: "“\(request.deviceName)” quiere vincularse con este Mac."
+            es: "“\(request.deviceName)” quiere vincularse con este Mac.",
+            ru: "Устройство «\(request.deviceName)» запрашивает подключение к этому Mac."
         )
     }
 
-    static func spokenCode(_ code: String) -> String {
-        let digits = code.map(String.init).joined(separator: " ")
-        return localizedAppText("Code \(digits)", de: "Code \(digits)", ja: "コード \(digits)", zh: "代码 \(digits)", es: "Código \(digits)")
+    static var enterCodeText: String {
+        localizedAppText(
+            "Enter the code shown on the device and confirm it there.",
+            de: "Gib den Code ein, den das Gerät anzeigt, und bestätige ihn dort.",
+            ja: "デバイスに表示されているコードを入力し、デバイス側でも確認してください。",
+            zh: "输入设备上显示的代码，并在设备上确认。",
+            es: "Introduce el código que muestra el dispositivo y confírmalo allí.",
+            ru: "Введите код, который показывает устройство, и подтвердите его там."
+        )
+    }
+
+    static var codeMismatchText: String {
+        localizedAppText(
+            "That is not the code on the device. Check it and try again.",
+            de: "Das ist nicht der Code auf dem Gerät. Prüfe ihn und versuche es erneut.",
+            ja: "デバイスのコードと一致しません。確認してもう一度お試しください。",
+            zh: "与设备上的代码不一致。请核对后重试。",
+            es: "Ese no es el código del dispositivo. Compruébalo e inténtalo de nuevo.",
+            ru: "Это не тот код, что на устройстве. Проверьте его и попробуйте ещё раз."
+        )
+    }
+
+    static var codeFieldLabel: String {
+        localizedAppText(
+            "Pairing code",
+            de: "Kopplungscode",
+            ja: "ペアリングコード",
+            zh: "配对代码",
+            es: "Código de vinculación",
+            ru: "Код подключения"
+        )
     }
 
     static func pairedText(_ name: String) -> String {
-        localizedAppText("Paired with “\(name)”.", de: "Mit „\(name)“ gekoppelt.", ja: "「\(name)」とペアリングしました。", zh: "已与“\(name)”配对。", es: "Vinculado con “\(name)”.")
+        localizedAppText(
+            "Paired with “\(name)”.",
+            de: "Mit „\(name)“ gekoppelt.",
+            ja: "「\(name)」とペアリングしました。",
+            zh: "已与“\(name)”配对。",
+            es: "Vinculado con “\(name)”.",
+            ru: "Устройство «\(name)» подключено."
+        )
     }
 
     static var failedText: String {
@@ -293,17 +356,19 @@ private struct RemoteLinkPairingSheet: View {
             de: "Gehe in TypeWhisper auf deinem Smartphone oder Tablet zu Einstellungen → Mac → QR-Code scannen und richte die Kamera auf diesen Code.",
             ja: "スマートフォンまたはタブレットの TypeWhisper で、設定 → Mac → QR コードをスキャン を開き、カメラをこのコードに向けてください。",
             zh: "在手机或平板电脑上的 TypeWhisper 中，前往“设置”→“Mac”→“扫描二维码”，然后将相机对准此二维码。",
-            es: "En TypeWhisper en tu teléfono o tablet, ve a Ajustes → Mac → Escanear código QR y apunta la cámara a este código."
+            es: "En TypeWhisper en tu teléfono o tablet, ve a Ajustes → Mac → Escanear código QR y apunta la cámara a este código.",
+            ru: "Откройте в TypeWhisper на телефоне или планшете «Настройки → Mac → Сканировать QR-код» и наведите камеру на этот код."
         )
     }
 
     static func listFallbackText(_ computerName: String) -> String {
         localizedAppText(
-            "Can’t scan the code? In TypeWhisper on your device, choose “\(computerName)” under Settings → Mac and compare the code.",
-            de: "Du kannst den Code nicht scannen? Wähle in TypeWhisper auf deinem Gerät unter Einstellungen → Mac „\(computerName)“ und vergleiche den Code.",
-            ja: "コードをスキャンできない場合は、デバイスの TypeWhisper で設定 → Mac から「\(computerName)」を選び、コードを照合してください。",
-            zh: "无法扫描此二维码？请在设备上的 TypeWhisper 中，于“设置”→“Mac”中选择“\(computerName)”，然后核对代码。",
-            es: "¿No puedes escanear el código? En TypeWhisper en tu dispositivo, elige “\(computerName)” en Ajustes → Mac y compara el código."
+            "Can’t scan the code? In TypeWhisper on your device, choose “\(computerName)” under Settings → Mac and enter the code it shows here.",
+            de: "Du kannst den Code nicht scannen? Wähle in TypeWhisper auf deinem Gerät unter Einstellungen → Mac „\(computerName)“ und gib den angezeigten Code hier ein.",
+            ja: "コードをスキャンできない場合は、デバイスの TypeWhisper で設定 → Mac から「\(computerName)」を選び、表示されたコードをここに入力してください。",
+            zh: "无法扫描此二维码？请在设备上的 TypeWhisper 中，于“设置”→“Mac”中选择“\(computerName)”，然后在此输入设备显示的代码。",
+            es: "¿No puedes escanear el código? En TypeWhisper en tu dispositivo, elige “\(computerName)” en Ajustes → Mac e introduce aquí el código que muestra.",
+            ru: "Если код не сканируется, в TypeWhisper на устройстве откройте «Настройки → Mac», выберите «\(computerName)» и введите здесь показанный код."
         )
     }
 
@@ -393,19 +458,27 @@ private struct RemoteLinkPairingSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(Self.pairingRequestText(request))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(Self.formattedCode(request.code))
-                .font(.system(size: 36, weight: .semibold, design: .monospaced))
-                .textSelection(.disabled)
-                .accessibilityLabel(Self.spokenCode(request.code))
-            Text(localizedAppText(
-                "Approve only if the device shows the same code.",
-                de: "Bestätige nur, wenn das Gerät denselben Code anzeigt.",
-                ja: "デバイスに同じコードが表示されている場合のみ承認してください。",
-                zh: "仅当设备显示相同的代码时才批准。"
-            ))
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            // The code is typed in, not shown: approving takes a look at
+            // the device that is being paired.
+            TextField("000000", text: $enteredCode)
+                .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 180)
+                .focused($isCodeFieldFocused)
+                .accessibilityLabel(Self.codeFieldLabel)
+                .onChange(of: enteredCode) { _, value in
+                    let digits = String(value.filter(\.isNumber).prefix(Self.codeLength))
+                    if digits != value { enteredCode = digits }
+                }
+                .onSubmit(approve)
+            Text(viewModel.pairingCodeMismatches > 0 ? Self.codeMismatchText : Self.enterCodeText)
+                .font(.callout)
+                .foregroundStyle(viewModel.pairingCodeMismatches > 0 ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear {
+            enteredCode = ""
+            isCodeFieldFocused = true
         }
     }
 
@@ -416,10 +489,12 @@ private struct RemoteLinkPairingSheet: View {
             Button(localizedAppText("Deny", de: "Ablehnen", ja: "拒否", zh: "拒绝")) {
                 viewModel.denyPairing()
             }
-            Button(localizedAppText("Approve", de: "Bestätigen", ja: "承認", zh: "批准")) {
-                viewModel.approvePairing()
-            }
-            .keyboardShortcut(.defaultAction)
+            Button(
+                localizedAppText("Pair", de: "Koppeln", ja: "ペアリング", zh: "配对", es: "Vincular", ru: "Подключить"),
+                action: approve
+            )
+                .keyboardShortcut(.defaultAction)
+                .disabled(enteredCode.count != Self.codeLength)
         case .paired:
             // A new QR code with a new secret; the one just used is burnt.
             Button(localizedAppText(
@@ -427,7 +502,8 @@ private struct RemoteLinkPairingSheet: View {
                 de: "Weiteres Gerät koppeln",
                 ja: "別のデバイスをペアリング",
                 zh: "配对其他设备",
-                es: "Vincular otro dispositivo"
+                es: "Vincular otro dispositivo",
+                ru: "Подключить ещё одно устройство"
             )) {
                 viewModel.beginPairing()
             }
@@ -451,9 +527,15 @@ private struct RemoteLinkPairingSheet: View {
         }
     }
 
-    static func formattedCode(_ code: String) -> String {
-        guard code.count == 6 else { return code }
-        return "\(code.prefix(3)) \(code.suffix(3))"
+    private static let codeLength = 6
+
+    /// Return in the field and the default button can both end up here for
+    /// one key press; emptying the field first makes the second call a no-op.
+    private func approve() {
+        guard enteredCode.count == Self.codeLength else { return }
+        let code = enteredCode
+        enteredCode = ""
+        viewModel.approvePairing(enteredCode: code)
     }
 }
 
@@ -487,7 +569,8 @@ private struct RemoteLinkPairingQRCode: View {
                     de: "Der QR-Code kann nicht angezeigt werden.",
                     ja: "QR コードを表示できません。",
                     zh: "无法显示二维码。",
-                    es: "No se puede mostrar el código QR."
+                    es: "No se puede mostrar el código QR.",
+                    ru: "Не удалось показать QR-код."
                 ))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -505,7 +588,8 @@ private struct RemoteLinkPairingQRCode: View {
             de: "QR-Code zum Koppeln. Scanne ihn mit TypeWhisper auf deinem Smartphone oder Tablet unter Einstellungen → Mac → QR-Code scannen.",
             ja: "ペアリング用 QR コード。スマートフォンまたはタブレットの TypeWhisper で、設定 → Mac → QR コードをスキャン からスキャンしてください。",
             zh: "配对二维码。请在手机或平板电脑上的 TypeWhisper 中，通过“设置”→“Mac”→“扫描二维码”扫描它。",
-            es: "Código QR de vinculación. Escanéalo con TypeWhisper en tu teléfono o tablet en Ajustes → Mac → Escanear código QR."
+            es: "Código QR de vinculación. Escanéalo con TypeWhisper en tu teléfono o tablet en Ajustes → Mac → Escanear código QR.",
+            ru: "QR-код для подключения. Отсканируйте его в TypeWhisper на телефоне или планшете в разделе «Настройки → Mac → Сканировать QR-код»."
         )
     }
 

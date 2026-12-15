@@ -408,7 +408,8 @@ struct LanguageChip: View {
                     de: "\(title), Position \(priority)",
                     ja: "\(title)、\(priority)番目",
                     zh: "\(title)，第 \(priority) 位",
-                    es: "\(title), posición \(priority)"
+                    es: "\(title), posición \(priority)",
+                    ru: "\(title), позиция \(priority)"
                 ))
                 .accessibilityActions {
                     if canMoveEarlier {
@@ -431,7 +432,8 @@ struct LanguageChip: View {
                 de: "\(title) nach vorne verschieben",
                 ja: "\(title)を前に移動",
                 zh: "将 \(title) 前移",
-                es: "Mover \(title) antes"
+                es: "Mover \(title) antes",
+                ru: "Переместить «\(title)» выше"
             ))
 
             Button(action: moveLaterAction) {
@@ -446,7 +448,8 @@ struct LanguageChip: View {
                 de: "\(title) nach hinten verschieben",
                 ja: "\(title)を後ろに移動",
                 zh: "将 \(title) 后移",
-                es: "Mover \(title) después"
+                es: "Mover \(title) después",
+                ru: "Переместить «\(title)» ниже"
             ))
 
             Button(action: removeAction) {

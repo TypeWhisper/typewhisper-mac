@@ -21,6 +21,12 @@
             "value": "%@を削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを非表示にする"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть ключ API"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "モデルを更新"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить список моделей"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить ключ API"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "%@を保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーを表示"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ключ API"
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "Temperaturmodus"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим температуры"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil hinzufügen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить профиль"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "Benutzerdefiniert"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пользовательская"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Löschen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "Profilname"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название профиля"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profilname"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название профиля"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "Profile"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профили"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil auswählen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите профиль"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "Temperatur"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Температура"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "APIバージョン"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Версия API"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "APIキーはセキュアにキーチェーンに保存されます"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи API надёжно хранятся в Связке ключей"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "自動"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動では、既知のリアルタイムモデル ID（gpt-live-transcribe、gpt-realtime-whisper）のみリアルタイムストリーミングを使用し、それ以外はバッチアップロードを使用します。/v1/realtime WebSocket API をサポートする任意の OpenAI 互換サーバーでストリーミングを強制するには、リアルタイムを選択します。これには、カスタムデプロイ名（Azure OpenAI または Microsoft Foundry の gpt-live-transcribe デプロイなど）も含まれます。Azure など一部のプロバイダーでは、リアルタイム文字起こしにプレビュー API バージョンが必要です。選択したバッチ文字起こしエンドポイントを使用するには、バッチを選択します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме «Авто» потоковое распознавание используется только для известных идентификаторов моделей (gpt-live-transcribe, gpt-realtime-whisper). В остальных случаях аудио отправляется целиком. Выберите «В реальном времени», чтобы включить потоковое распознавание на любом совместимом с OpenAI сервере с API /v1/realtime по WebSocket, в том числе с произвольным именем развёртывания (например, gpt-live-transcribe в Azure OpenAI или Microsoft Foundry). Некоторым поставщикам, включая Azure, для потокового распознавания нужна предварительная версия API. Выберите «Пакетный режим», чтобы отправлять аудио на выбранный адрес пакетного распознавания."
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "一部のサーバーでは API バージョンが必要です。デプロイスコープのバッチエンドポイントには日付付きバージョン、リアルタイムエンドポイントにはプレビューバージョンが必要な場合があります。サーバーがバージョンを必要としない場合は空欄にします。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторым серверам нужно указать версию API. Для пакетных запросов к конкретному развёртыванию требуется версия с датой. Для потоковых запросов может потребоваться предварительная версия. Если серверу версия не нужна, оставьте поле пустым."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "バッチ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакетный режим"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "バッチ文字起こしエンドポイント"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес пакетного распознавания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -663,6 +801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "接続済み"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключено"
           }
         },
         "zh-Hans": {
@@ -693,6 +837,12 @@
             "value": "接続失敗"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подключиться"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -719,6 +869,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "例: http://localhost:11434"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например, http://localhost:11434"
           }
         },
         "zh-Hans": {
@@ -749,6 +905,12 @@
             "value": "LLMモデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковая модель"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "LLMリクエストのタイムアウト"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время ожидания ответа языковой модели"
           }
         },
         "zh-Hans": {
@@ -811,6 +979,12 @@
             "value": "思考モード"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим рассуждения"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -837,6 +1011,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデル名"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название модели"
           }
         },
         "zh-Hans": {
@@ -867,6 +1047,12 @@
             "value": "モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -893,6 +1079,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "モデルが見つかりません。モデル名を手動で入力してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели не найдены. Введите название модели вручную."
           }
         },
         "zh-Hans": {
@@ -923,6 +1115,12 @@
             "value": "なし"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -949,6 +1147,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "OllamaやLM Studioなどのローカルサーバー用にオプションで使用可能"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно для локальных серверов, таких как Ollama или LM Studio"
           }
         },
         "zh-Hans": {
@@ -979,6 +1183,12 @@
             "value": "任意（例: preview）"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Необязательно, например preview"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1005,6 +1215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить"
           }
         },
         "zh-Hans": {
@@ -1035,6 +1251,12 @@
             "value": "リアルタイム"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В реальном времени"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1061,6 +1283,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
           }
         },
         "zh-Hans": {
@@ -1091,6 +1319,12 @@
             "value": "保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1117,6 +1351,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "秒"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Секунды"
           }
         },
         "zh-Hans": {
@@ -1147,6 +1387,12 @@
             "value": "LLMの応答を待つ秒数。大きなプロンプトで処理に時間がかかるローカルサーバー（LM Studio、Ollama）では値を増やすことを推奨します。値が大きいほど、リクエストが失敗するまで待つ時間が長くなります。デフォルトは30秒です。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время ожидания ответа языковой модели в секундах. Увеличьте его для локальных серверов (LM Studio, Ollama), которым нужно больше времени на длинные запросы. По умолчанию — 30 секунд."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1173,6 +1419,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "サーバーURL"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL сервера"
           }
         },
         "zh-Hans": {
@@ -1203,6 +1455,12 @@
             "value": "接続テスト"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить подключение"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1229,6 +1487,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "テスト中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
           }
         },
         "zh-Hans": {
@@ -1259,6 +1523,12 @@
             "value": "音声認識モデル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель распознавания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1285,6 +1555,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字起こし方式"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Способ передачи аудио"
           }
         },
         "zh-Hans": {
@@ -1315,6 +1591,12 @@
             "value": "有効な場合にのみ、非標準の Chat Completions thinking フィールドを追加します。プロバイダーが対応を明記していない限り、オフのままにしてください。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включает нестандартное поле thinking в запросах Chat Completions. Включайте только в том случае, если поставщик указывает, что поддерживает это поле."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1338,6 +1620,12 @@
           }
         },
         "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat Completions"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Chat Completions"
@@ -1371,6 +1659,12 @@
             "value": "デプロイスコープ"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для конкретного развёртывания"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1397,6 +1691,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "標準 v1"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стандартный v1"
           }
         },
         "zh-Hans": {
@@ -1427,6 +1727,12 @@
             "value": "標準 v1 は /v1/audio/transcriptions を使用します。デプロイスコープは /deployments/{model}/audio/transcriptions を使用し、日付付き API バージョンが必要です。リアルタイム文字起こしは引き続き /v1/realtime を使用します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стандартный v1 использует путь /v1/audio/transcriptions. Режим для конкретного развёртывания использует путь /deployments/{model}/audio/transcriptions и требует версии API с датой. Распознавание в реальном времени по-прежнему использует /v1/realtime."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1453,6 +1759,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "高"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Высокий"
           }
         },
         "zh-Hans": {
@@ -1483,6 +1795,12 @@
             "value": "LLM API"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API языковой модели"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1509,6 +1827,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "低"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Низкий"
           }
         },
         "zh-Hans": {
@@ -1539,6 +1863,12 @@
             "value": "最大"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Максимальный"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1565,6 +1895,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний"
           }
         },
         "zh-Hans": {
@@ -1595,6 +1931,12 @@
             "value": "プロバイダーのデフォルト"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию у поставщика"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1621,6 +1963,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "「プロバイダーのデフォルト」では reasoning を省略します。その他の値では reasoning: { effort: ... } を /v1/responses に送信します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим по умолчанию у поставщика не передаёт поле reasoning. Другие значения передают reasoning: { effort: ... } в /v1/responses."
           }
         },
         "zh-Hans": {
@@ -1651,6 +1999,12 @@
             "value": "プロバイダーの Thinking 拡張"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширение рассуждений поставщика"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1679,6 +2033,12 @@
             "value": "推論エフォート"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень рассуждения"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1702,6 +2062,12 @@
           }
         },
         "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responses"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Responses"
@@ -1735,6 +2101,12 @@
             "value": "Responses の推論エフォートが設定されている場合、温度の上書きは送信されません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если для Responses задан уровень рассуждения, пользовательская температура не применяется."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1761,6 +2133,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "既存のプロバイダーとの幅広い互換性のために /v1/chat/completions を使用します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использует /v1/chat/completions для совместимости с большинством поставщиков."
           }
         },
         "zh-Hans": {
@@ -1791,6 +2169,12 @@
             "value": "OpenAI 互換の入力、出力、reasoning フィールドで /v1/responses を使用します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использует /v1/responses с полями ввода, вывода и рассуждения, совместимыми с OpenAI."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1817,6 +2201,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最高"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очень высокий"
           }
         },
         "zh-Hans": {
@@ -1853,6 +2243,12 @@
             "value": "Server Kind"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тип сервера"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1881,6 +2277,12 @@
             "value": "Generic"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Универсальный"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1898,6 +2300,12 @@
           }
         },
         "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Ollama"
@@ -1937,6 +2345,12 @@
             "value": "Choose Ollama to discover installed models through the server's native /api/tags endpoint. Generic servers only use the OpenAI-compatible /v1/models endpoint."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите Ollama, чтобы найти установленные модели через собственный API сервера по пути /api/tags. Для универсальных серверов используется только совместимый с OpenAI путь /v1/models."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1963,6 +2377,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server URL is invalid."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некорректный URL сервера."
           }
         },
         "zh-Hans": {
@@ -1999,6 +2419,12 @@
             "value": "Could not reach the Ollama server. Check that it is running and the URL is correct."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подключиться к серверу Ollama. Убедитесь, что он запущен и URL указан правильно."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2025,6 +2451,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server rejected the request (unauthorized). Check the API key."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер отклонил запрос из-за ошибки авторизации. Проверьте ключ API."
           }
         },
         "zh-Hans": {
@@ -2055,6 +2487,12 @@
             "value": "The server returned an unexpected error."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер вернул непредвиденную ошибку."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2081,6 +2519,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server reported no installed models. Pull a model with `ollama pull <model>` first."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер не нашёл установленных моделей. Сначала загрузите модель командой `ollama pull <model>`."
           }
         },
         "zh-Hans": {
@@ -2117,6 +2561,12 @@
             "value": "The server response was not a valid Ollama /api/tags payload."
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ сервера не соответствует формату Ollama /api/tags."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2145,6 +2595,12 @@
             "value": "アップロード形式"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат отправки аудио"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -2168,6 +2624,12 @@
           }
         },
         "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WAV"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "WAV"
@@ -2199,6 +2661,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "AutoではバッチアップロードをM4Aに圧縮し、必要に応じてWAVで再試行します。M4Aに対応していないサーバーには、WAVで直接アップロードできます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме «Авто» аудио для пакетных запросов сжимается в M4A. При необходимости отправка повторяется в WAV. Выберите WAV, если сервер не принимает M4A."
           }
         },
         "zh-Hans": {

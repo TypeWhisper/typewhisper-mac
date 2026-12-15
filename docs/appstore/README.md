@@ -183,7 +183,7 @@ is managed on the Speakers page and is not listed in the marketplace.
 
 | Status | Plugins |
 |---|---|
-| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechmatics, Vercel AI Gateway, xAI, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
+| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
 | Not included by policy | Community plugins (MemPalace, R2T2), SaluteSpeech (sanctions) and the niche local models Canary, Granite, Voxtral and SOV-Transcribe (each adds its own MLX copy, about 46 MB; SOV-Transcribe also needs 32 GB of memory) |
 | Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Cohere Transcribe (Local), Local LLM (llama.cpp): they run external programs or downloaded binaries |
 
@@ -265,7 +265,7 @@ commercial term packs) and cloud sync follow it.
 | Updates | No Sparkle; updates come from the App Store. |
 | Media pause | MediaRemote is private API and stays disabled (`MediaPlaybackService`). |
 | CLI | Not shipped; the local HTTP API stays available (`network.server`). |
-| Keychain | Own service names (`com.typewhisper.typewhisper-app.*`), never the direct app's items. |
+| Keychain | Own service names (`com.typewhisper.typewhisper-app.*`), never the direct app's items. API key sync uses the access group `2D8ALY3LCL.com.typewhisper.writing-services` itself (`keychain-access-groups` in `TypeWhisperAppStore.entitlements`), shared with TypeWhisper for iOS and the direct app's iCloud bridge. Builds from `build-dev.sh` lack the entitlement and show the switch as unavailable. |
 | Licensing | StoreKit Premium instead of license key entry and supporter tiers. An existing Polar license connects through the TypeWhisper account web page. |
 | iCloud | The app uses the iCloud container directly instead of the iCloud bridge XPC service. |
 | Browser URL | No AppleScript or `osascript`: browsers report no URL and no open tabs, so the Website workflow trigger is hidden and meeting detection relies on native apps. |

@@ -50,6 +50,9 @@ public struct ModuleHistoryRecord: Identifiable, Equatable, Sendable {
     public var text: String
     /// A document made from the recording, such as an email or meeting notes.
     public var document: String?
+    /// The Recorder recording the record was made from, as in
+    /// `ModuleRecordingSession.id`. Nil for other records. Since ModuleKit 2.4.
+    public var recordingID: UUID?
 
     public init(
         id: UUID,
@@ -62,7 +65,8 @@ public struct ModuleHistoryRecord: Identifiable, Equatable, Sendable {
         bundleID: String? = nil,
         domain: String? = nil,
         text: String,
-        document: String? = nil
+        document: String? = nil,
+        recordingID: UUID? = nil
     ) {
         self.id = id
         self.recordedAt = recordedAt
@@ -75,5 +79,6 @@ public struct ModuleHistoryRecord: Identifiable, Equatable, Sendable {
         self.domain = domain
         self.text = text
         self.document = document
+        self.recordingID = recordingID
     }
 }

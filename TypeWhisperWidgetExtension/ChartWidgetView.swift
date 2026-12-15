@@ -43,9 +43,9 @@ struct ChartWidgetView: View {
 
             // Stats sidebar
             VStack(alignment: .leading, spacing: 10) {
-                StatItem(label: "This Week", value: "\(stats.wordsThisWeek)")
-                StatItem(label: "Avg WPM", value: stats.averageWPM)
-                StatItem(label: "Apps", value: "\(stats.appsUsed)")
+                StatItem(label: String(localized: "This Week"), value: "\(stats.wordsThisWeek)")
+                StatItem(label: String(localized: "Avg WPM"), value: stats.averageWPM)
+                StatItem(label: String(localized: "Apps"), value: "\(stats.appsUsed)")
             }
             .frame(width: 80)
         }

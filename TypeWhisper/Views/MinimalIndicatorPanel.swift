@@ -21,7 +21,9 @@ class MinimalIndicatorPanel: NSPanel {
     private var isActionFeedbackInteractive = false
     private var actionFeedbackMessage: String?
     private var actionFeedbackActionTitle: String?
-    private var isMeetingCountdownPresented = false
+    private var isMeetingCountdownPresented: Bool {
+        countdownModel.presentation != nil
+    }
 
     private var isFeedbackInteractive: Bool {
         isActionFeedbackInteractive || isMeetingCountdownPresented
@@ -229,15 +231,13 @@ class MinimalIndicatorPanel: NSPanel {
             }
             .store(in: &cancellables)
 
+        // A change between the start and the auto-stop countdown can also
+        // change which style shows it.
         countdownModel.$presentation
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] presentation in
-                self?.updateMeetingCountdownPresentation(
-                    isPresented: presentation != nil,
-                    vm: vm,
-                    recorder: recorder
-                )
+            .sink { [weak self] _ in
+                self?.updateVisibility(vm: vm, recorder: recorder)
             }
             .store(in: &cancellables)
     }
@@ -248,7 +248,7 @@ class MinimalIndicatorPanel: NSPanel {
     ) {
         guard CalendarMeetingCountdownIndicatorPolicy.activeStyle(
             preferredStyle: vm.indicatorStyle,
-            countdownPresented: countdownModel.presentation != nil
+            countdownKind: countdownModel.presentation?.kind
         ) == .minimal else {
             dismiss()
             styleActivation?.setActive(false)
@@ -309,6 +309,7 @@ class MinimalIndicatorPanel: NSPanel {
         let panelSize = IndicatorFeedbackPanelLayout.panelSize(
             for: .minimal,
             isFeedbackInteractive: isFeedbackInteractive,
+            countdown: countdownModel.presentation,
             feedbackMessage: actionFeedbackMessage,
             feedbackActionTitle: actionFeedbackActionTitle
         )
@@ -368,16 +369,6 @@ class MinimalIndicatorPanel: NSPanel {
         if isVisible {
             show()
         }
-    }
-
-    private func updateMeetingCountdownPresentation(
-        isPresented: Bool,
-        vm: DictationViewModel,
-        recorder: AudioRecorderViewModel
-    ) {
-        guard isMeetingCountdownPresented != isPresented else { return }
-        isMeetingCountdownPresented = isPresented
-        updateVisibility(vm: vm, recorder: recorder)
     }
 
     /// Takes the mouse only for feedback, the countdown, or while the pointer

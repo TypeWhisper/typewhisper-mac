@@ -69,6 +69,54 @@ public protocol HostManagedPolicyProviding: Sendable {
     var modelDownloadRefusal: String? { get }
 }
 
+/// Hosts with Premium report the access, so a plugin that needs Premium can check it.
+///
+/// Read it on any thread. The host posts `Notification.Name.typeWhisperPremiumAccessDidChange`
+/// on the main thread after any of these values changed.
+public protocol HostPremiumAccessProviding: Sendable {
+    /// True with a commercial license or a Premium account.
+    var hasPremiumAccess: Bool { get }
+
+    /// True with a commercial license the host verified itself.
+    var hasCommercialLicense: Bool { get }
+
+    /// The Premium account entitlement exactly as the server signed it: the claims as
+    /// JSON and their P-256 signature (SHA-256, raw 64 bytes), both base64url without
+    /// padding, joined by a dot. Nil while no account is signed in or it holds no
+    /// entitlement. A plugin verifies the signature with the key it trusts.
+    var signedPremiumAccountEntitlement: String? { get }
+
+    /// Opens the settings where the user gets or manages Premium.
+    func showPremiumAccess()
+}
+
+public extension Notification.Name {
+    /// Posted by the host on the main thread after Premium access changed.
+    static let typeWhisperPremiumAccessDidChange = Notification.Name("com.typewhisper.premiumAccessDidChange")
+}
+
+public extension HostServices {
+    /// False on hosts without Premium.
+    var hasPremiumAccess: Bool {
+        (self as? any HostPremiumAccessProviding)?.hasPremiumAccess ?? false
+    }
+
+    /// False on hosts without Premium.
+    var hasCommercialLicense: Bool {
+        (self as? any HostPremiumAccessProviding)?.hasCommercialLicense ?? false
+    }
+
+    /// Nil on hosts without Premium.
+    var signedPremiumAccountEntitlement: String? {
+        (self as? any HostPremiumAccessProviding)?.signedPremiumAccountEntitlement
+    }
+
+    /// Does nothing on hosts without Premium.
+    func showPremiumAccess() {
+        (self as? any HostPremiumAccessProviding)?.showPremiumAccess()
+    }
+}
+
 /// Thrown by `HostServices.requireModelDownloadAllowed()`; the description is the host's localized reason.
 public struct PluginModelDownloadRefusedError: LocalizedError, Equatable, Sendable {
     public let reason: String
@@ -266,6 +314,26 @@ public enum PluginHTTPClient {
         )
     }
 
+    /// Like `data(for:resourceTimeout:)`, for a request the user waits on while the
+    /// caller has a fallback, such as the chat completion that cleans up a dictation.
+    /// After a timeout it is not sent again: the immediate retry doubled a wait that
+    /// had already reached the request's timeout, and the caller's next provider or
+    /// the unprocessed text answers sooner (#1769). The stalled pooled connection is
+    /// still dropped, and every other transient failure, such as a stale connection
+    /// lost at once, keeps the one immediate retry.
+    static func dataFailingOverAfterTimeout(
+        for request: URLRequest,
+        resourceTimeout: TimeInterval?
+    ) async throws -> (Data, URLResponse) {
+        try ensureNetworkAccessIsAllowed()
+        return try await dataWithRetries(
+            for: request,
+            policy: .default,
+            dedicatedConfiguration: dedicatedConfiguration(forResourceTimeout: resourceTimeout),
+            retriesAfterTimeout: false
+        )
+    }
+
     /// Uploads that may take longer than the shared session's 600 s get their own session.
     private static func dedicatedConfiguration(forResourceTimeout resourceTimeout: TimeInterval?) -> URLSessionConfiguration? {
         guard let resourceTimeout, resourceTimeout > longRunningResourceTimeout else { return nil }
@@ -396,7 +464,8 @@ public enum PluginHTTPClient {
         for request: URLRequest,
         policy: PluginHTTPRetryPolicy,
         dedicatedConfiguration: URLSessionConfiguration? = nil,
-        sendsOnce: Bool = false
+        sendsOnce: Bool = false,
+        retriesAfterTimeout: Bool = true
     ) async throws -> (Data, URLResponse) {
         let deadline = ContinuousClock.now + retrySchedulingBudget
         let method = request.httpMethod ?? "GET"
@@ -521,6 +590,11 @@ public enum PluginHTTPClient {
                 if stopsOnDedicatedSession || (sendsOnce && mayHaveReachedServer) {
                     logger.error("\(method) \(url) failed after \(elapsed), may have reached the server, not retrying: \(error.localizedDescription)")
                     throw describingRejectedLargeUpload(error, request: request)
+                }
+
+                if !retriesAfterTimeout && code == .timedOut {
+                    logger.error("\(method) \(url) timed out after \(elapsed), not retrying so the caller can fall back: \(error.localizedDescription)")
+                    throw error
                 }
 
                 // Compatibility, and it applies under BOTH policies: one immediate
@@ -1080,7 +1154,7 @@ public enum PluginAudioUploadEncoder {
             channels: 1,
             interleaved: false
         ) else {
-            throw PluginTranscriptionError.apiError("Failed to create compressed upload format")
+            throw PluginTranscriptionError.apiError(String(localized: "Failed to create compressed upload format"))
         }
 
         do {
@@ -1098,7 +1172,7 @@ public enum PluginAudioUploadEncoder {
                     pcmFormat: format,
                     frameCapacity: AVAudioFrameCount(count)
                 ) else {
-                    throw PluginTranscriptionError.apiError("Failed to create compressed upload buffer")
+                    throw PluginTranscriptionError.apiError(String(localized: "Failed to create compressed upload buffer"))
                 }
                 buffer.frameLength = AVAudioFrameCount(count)
                 samples.withUnsafeBufferPointer { pointer in
@@ -1127,19 +1201,19 @@ public enum PluginTranscriptionError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .notConfigured:
-            "Cloud provider not configured. Please set an API key."
+            String(localized: "Cloud provider not configured. Please set an API key.")
         case .noModelSelected:
-            "No cloud model selected."
+            String(localized: "No cloud model selected.")
         case .invalidApiKey:
-            "Invalid API key. Please check your API key and try again."
+            String(localized: "Invalid API key. Please check your API key and try again.")
         case .rateLimited:
-            "Rate limit or quota exceeded. Check your provider's usage limits and credit balance, or wait and try again."
+            String(localized: "Rate limit or quota exceeded. Check your provider's usage limits and credit balance, or wait and try again.")
         case .fileTooLarge:
-            "Audio file too large for the API."
+            String(localized: "Audio file too large for the API.")
         case .apiError(let message):
-            "API error: \(message)"
+            String(localized: "API error: \(message)")
         case .networkError(let message):
-            "Network error: \(message)"
+            String(localized: "Network error: \(message)")
         }
     }
 }
@@ -1920,7 +1994,12 @@ public struct PluginOpenAIChatHelper: Sendable {
         request.timeoutInterval = requestTimeout
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 
-        let (data, response) = try await PluginHTTPClient.data(for: request, resourceTimeout: requestTimeout)
+        // A dictation waits on this reply and falls back to the next LLM provider or
+        // to its raw text, so a timeout ends the attempt instead of sending again.
+        let (data, response) = try await PluginHTTPClient.dataFailingOverAfterTimeout(
+            for: request,
+            resourceTimeout: requestTimeout
+        )
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw PluginChatError.networkError("Invalid response")

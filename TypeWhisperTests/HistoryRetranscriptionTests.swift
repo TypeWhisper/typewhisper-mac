@@ -1122,6 +1122,21 @@ final class HistoryRetranscriptionTests: XCTestCase {
         }
     }
 
+    func testHistoryRetranscriptionWritesDictatedDictionaryAddresses() async throws {
+        let engine = HistoryComparisonTestEngine()
+        engine.resultOverride = PluginTranscriptionResult(text: "Mail Anna at Example Labs dot com")
+        let environment = try makeEnvironment(plugins: [engine])
+        environment.dictionary.addEntry(type: .term, original: "anna@examplelabs.com")
+
+        let plan = try HistoryRetranscriptionEnvironment.plan(.init(engineID: engine.providerId),
+            manager: environment.manager, dictionary: environment.dictionary, workflows: [], promptProcessing: environment.promptProcessing)
+        let version = try await plan.run([0.1])
+
+        XCTAssertEqual(version.finalText, "Mail anna@examplelabs.com")
+        let steps = try JSONDecoder().decode([String].self, from: Data(try XCTUnwrap(version.pipelineSteps).utf8))
+        XCTAssertEqual(steps, ["Email Addresses"])
+    }
+
     func testHistoryWorkflowAppliesRegexOnlyAfterFinalOutput() async throws {
         let engine = HistoryComparisonTestEngine()
         let raw = (0..<75).map { "Sentence \($0) keeps teh Dr and token together." }.joined(separator: " ")

@@ -715,6 +715,29 @@ final class LlamaCppPluginModelManagementTests: XCTestCase {
         }
     }
 
+    func testPassiveRestoreKeepsADownloadedModelWhoseRuntimeIsMissing() async throws {
+        let source = try LlamaCppCatalogTests.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: source) }
+        let file = source.appendingPathComponent("Kept.gguf")
+        try Data("GGUF-test-weights".utf8).write(to: file)
+        let model = try await plugin.importModelFile(file)
+        plugin.deactivate()
+
+        host.shouldRestoreLoadedModelsPassively = true
+        host.setUserDefault(model.id, forKey: "loadedModel")
+        plugin.activate(host: host)
+        XCTAssertFalse(plugin.runtime.isInstalled)
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, model.id)
+        XCTAssertEqual(plugin.modelState, .notLoaded)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plugin.runtime.directory.path))
+
+        try plugin.removeModel(model, keepCustomEntry: true)
+        plugin.deactivate()
+        host.setUserDefault(model.id, forKey: "loadedModel")
+        plugin.activate(host: host)
+        XCTAssertNil(host.userDefault(forKey: "loadedModel"))
+    }
+
     func testRestoreWithoutAPersistedModelStaysIdle() {
         plugin.triggerRestoreModel()
         XCTAssertEqual(plugin.modelState, .notLoaded)

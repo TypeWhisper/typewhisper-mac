@@ -204,7 +204,8 @@ private struct MyWorkflowsPage: View {
                         "This removes “\(workflow.name)” from the active workflow list.",
                         de: "Dadurch wird „\(workflow.name)“ aus der aktiven Workflow-Liste entfernt.",
                         ja: "「\(workflow.name)」を有効なワークフロー一覧から削除します。",
-                        es: "Esto quita “\(workflow.name)” de la lista de flujos de trabajo activos."
+                        es: "Esto quita “\(workflow.name)” de la lista de flujos de trabajo activos.",
+                        ru: "Сценарий «\(workflow.name)» будет удалён из списка активных."
                     )
                 )
             }
@@ -608,7 +609,8 @@ private struct LLMFallbackPriorityRow: View {
             de: "Fallback \(position) von \(count): \(providerName)",
             ja: "フォールバック \(count)件中\(position)件目: \(providerName)",
             zh: "第 \(position) 个备用项（共 \(count) 个）：\(providerName)",
-            es: "Respaldo \(position) de \(count): \(providerName)"
+            es: "Respaldo \(position) de \(count): \(providerName)",
+            ru: "Резервный вариант \(position) из \(count): \(providerName)"
         )
         var parts = [name, statusText]
         // The list is disabled under an enforced LLM pair; a hint on this container
@@ -817,7 +819,8 @@ private struct LLMFallbackPriorityRow: View {
         return localizedAppText(
             "Provider Default (\(displayName))",
             de: "Provider-Standard (\(displayName))",
-            es: "Predeterminado del proveedor (\(displayName))"
+            es: "Predeterminado del proveedor (\(displayName))",
+            ru: "По умолчанию у сервиса (\(displayName))"
         )
     }
 
@@ -1144,14 +1147,16 @@ private struct WorkflowRow: View {
                         de: "\(workflow.name) nach oben bewegen",
                         ja: "\(workflow.name)を上へ移動",
                         zh: "上移 \(workflow.name)",
-                        es: "Subir \(workflow.name)"
+                        es: "Subir \(workflow.name)",
+                        ru: "Переместить «\(workflow.name)» выше"
                     ),
                     downLabel: localizedAppText(
                         "Move \(workflow.name) down",
                         de: "\(workflow.name) nach unten bewegen",
                         ja: "\(workflow.name)を下へ移動",
                         zh: "下移 \(workflow.name)",
-                        es: "Bajar \(workflow.name)"
+                        es: "Bajar \(workflow.name)",
+                        ru: "Переместить «\(workflow.name)» ниже"
                     ),
                     focus: arrowFocus,
                     moveUp: onMoveUp,
@@ -1485,7 +1490,8 @@ private struct WorkflowEditorPage: View {
             description: localizedAppText(
                 "Name the workflow and describe what it should do with your dictation.",
                 de: "Benenne den Workflow und beschreibe, was er mit deinem Diktat machen soll.",
-                es: "Ponle nombre al flujo de trabajo y describe qué debe hacer con tu dictado."
+                es: "Ponle nombre al flujo de trabajo y describe qué debe hacer con tu dictado.",
+                ru: "Назовите сценарий и опишите, как он должен обработать продиктованный текст."
             )
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -1505,6 +1511,10 @@ private struct WorkflowEditorPage: View {
                     translationProcessorSection
                 }
 
+                if draft.template.supportsWritingTone {
+                    writingToneSection
+                }
+
                 if draft.template == .custom {
                     customInstructionEditor
                 } else if draft.usesLLMProcessing {
@@ -1515,6 +1525,29 @@ private struct WorkflowEditorPage: View {
                     workflowScreenContextSection
                 }
             }
+        }
+    }
+
+    private var writingToneSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localizedAppText("Tone", de: "Ton", ja: "トーン", zh: "语气", es: "Tono"))
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Picker(
+                localizedAppText("Tone", de: "Ton", ja: "トーン", zh: "语气", es: "Tono"),
+                selection: $draft.writingTone
+            ) {
+                ForEach(WorkflowWritingTone.allCases, id: \.self) { tone in
+                    Text(tone.label).tag(tone)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("workflow.writingTone")
+            Text(draft.writingTone.example)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1555,16 +1588,23 @@ private struct WorkflowEditorPage: View {
             description: localizedAppText(
                 "Type or paste a sample dictation and run the workflow with the current settings. Nothing is saved or inserted. The test uses the workflow's AI provider.",
                 de: "Gib ein Beispiel-Diktat ein und führe den Workflow mit den aktuellen Einstellungen aus. Nichts wird gespeichert oder eingefügt. Der Test nutzt den KI-Anbieter des Workflows.",
-                es: "Escribe o pega un dictado de ejemplo y ejecuta el flujo de trabajo con los ajustes actuales. No se guarda ni se inserta nada. La prueba usa el proveedor de IA del flujo de trabajo."
+                es: "Escribe o pega un dictado de ejemplo y ejecuta el flujo de trabajo con los ajustes actuales. No se guarda ni se inserta nada. La prueba usa el proveedor de IA del flujo de trabajo.",
+                ru: "Введите или вставьте пример диктовки и запустите сценарий с текущими настройками. При проверке текст не сохраняется и не вставляется в другие приложения. Проверка использует сервис ИИ, выбранный для сценария."
             )
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 WorkflowTextEditorField(
-                    title: localizedAppText("Sample dictation", de: "Beispiel-Diktat", es: "Dictado de ejemplo"),
+                    title: localizedAppText(
+                        "Sample dictation",
+                        de: "Beispiel-Diktat",
+                        es: "Dictado de ejemplo",
+                        ru: "Пример диктовки"
+                    ),
                     placeholder: localizedAppText(
                         "What you would say, including filler words and corrections.",
                         de: "Was du sagen würdest, mit Füllwörtern und Korrekturen.",
-                        es: "Lo que dirías, con muletillas y correcciones."
+                        es: "Lo que dirías, con muletillas y correcciones.",
+                        ru: "Напишите так, как говорите, включая слова-паразиты и оговорки."
                     ),
                     text: $testInput,
                     minHeight: 72
@@ -1581,13 +1621,23 @@ private struct WorkflowEditorPage: View {
                             } else {
                                 Image(systemName: "play.fill")
                             }
-                            Text(localizedAppText("Run Test", de: "Test starten", es: "Ejecutar prueba"))
+                            Text(localizedAppText(
+                                "Run Test",
+                                de: "Test starten",
+                                es: "Ejecutar prueba",
+                                ru: "Запустить проверку"
+                            ))
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(isRunningTest || testInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .help(localizedAppText("Run the test (⌘↩)", de: "Test starten (⌘↩)", es: "Ejecutar la prueba (⌘↩)"))
+                    .help(localizedAppText(
+                        "Run the test (⌘↩)",
+                        de: "Test starten (⌘↩)",
+                        es: "Ejecutar la prueba (⌘↩)",
+                        ru: "Запустить проверку (⌘↩)"
+                    ))
 
                     if isRunningTest {
                         Button(localizedAppText("Cancel", de: "Abbrechen")) {
@@ -1595,7 +1645,12 @@ private struct WorkflowEditorPage: View {
                         }
                         .buttonStyle(.bordered)
                     } else {
-                        Button(localizedAppText("Insert Example", de: "Beispiel einfügen", es: "Insertar ejemplo")) {
+                        Button(localizedAppText(
+                            "Insert Example",
+                            de: "Beispiel einfügen",
+                            es: "Insertar ejemplo",
+                            ru: "Вставить пример"
+                        )) {
                             testInput = Self.exampleDictation
                         }
                         .buttonStyle(.bordered)
@@ -1611,8 +1666,18 @@ private struct WorkflowEditorPage: View {
                         } label: {
                             Label(
                                 isShowingTestPrompt
-                                    ? localizedAppText("Hide Prompt", de: "Prompt ausblenden", es: "Ocultar prompt")
-                                    : localizedAppText("Show Prompt", de: "Prompt anzeigen", es: "Mostrar prompt"),
+                                    ? localizedAppText(
+                                        "Hide Prompt",
+                                        de: "Prompt ausblenden",
+                                        es: "Ocultar prompt",
+                                        ru: "Скрыть промпт"
+                                    )
+                                    : localizedAppText(
+                                        "Show Prompt",
+                                        de: "Prompt anzeigen",
+                                        es: "Mostrar prompt",
+                                        ru: "Показать промпт"
+                                    ),
                                 systemImage: "text.alignleft"
                             )
                         }
@@ -1626,7 +1691,8 @@ private struct WorkflowEditorPage: View {
                         localizedAppText(
                             "A real dictation this short is inserted without AI processing. The test still runs it.",
                             de: "Ein so kurzes echtes Diktat wird ohne KI-Verarbeitung eingefügt. Der Test führt es trotzdem aus.",
-                            es: "Un dictado real tan corto se inserta sin procesamiento de IA. La prueba lo ejecuta de todos modos."
+                            es: "Un dictado real tan corto se inserta sin procesamiento de IA. La prueba lo ejecuta de todos modos.",
+                            ru: "При диктовке такой короткий текст вставляется без обработки ИИ. Во время проверки он всё равно обрабатывается."
                         )
                     )
                     .font(.caption)
@@ -1639,7 +1705,8 @@ private struct WorkflowEditorPage: View {
                         localizedAppText(
                             "The test runs without screen context. It is added when you dictate.",
                             de: "Der Test läuft ohne Bildschirminhalt. Er kommt beim Diktieren dazu.",
-                            es: "La prueba se ejecuta sin el contenido de la pantalla. Se añade al dictar."
+                            es: "La prueba se ejecuta sin el contenido de la pantalla. Se añade al dictar.",
+                            ru: "Проверка проходит без контекста с экрана. Этот контекст добавляется во время диктовки."
                         )
                     )
                     .font(.caption)
@@ -1649,7 +1716,12 @@ private struct WorkflowEditorPage: View {
 
                 if isShowingTestPrompt, let testSystemPrompt {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(localizedAppText("System prompt", de: "System-Prompt", es: "Prompt del sistema"))
+                        Text(localizedAppText(
+                            "System prompt",
+                            de: "System-Prompt",
+                            es: "Prompt del sistema",
+                            ru: "Системный промпт"
+                        ))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
@@ -1681,7 +1753,7 @@ private struct WorkflowEditorPage: View {
                 if let testOutput {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(localizedAppText("Result", de: "Ergebnis", es: "Resultado"))
+                            Text(localizedAppText("Result", de: "Ergebnis", es: "Resultado", ru: "Результат"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
 
@@ -1692,7 +1764,8 @@ private struct WorkflowEditorPage: View {
                                     localizedAppText(
                                         "\(testDurationSeconds) s",
                                         de: "\(testDurationSeconds) s",
-                                        es: "\(testDurationSeconds) s"
+                                        es: "\(testDurationSeconds) s",
+                                        ru: "\(testDurationSeconds) с"
                                     )
                                 )
                                 .font(.caption)
@@ -1731,7 +1804,8 @@ private struct WorkflowEditorPage: View {
         localizedAppText(
             "um so i think we should move the meeting to thursday at three, no wait, at four, and can you ask anna to bring the slides. thanks",
             de: "ähm also ich denke wir sollten das Meeting auf Donnerstag um drei verschieben, nee warte, um vier, und kannst du Anna bitten die Folien mitzubringen. danke",
-            es: "eh bueno creo que deberíamos mover la reunión al jueves a las tres, no espera, a las cuatro, y puedes pedirle a Anna que traiga las diapositivas. gracias"
+            es: "eh bueno creo que deberíamos mover la reunión al jueves a las tres, no espera, a las cuatro, y puedes pedirle a Anna que traiga las diapositivas. gracias",
+            ru: "эм, думаю, надо перенести встречу на четверг на три, нет, погоди, на четыре. и попроси анну принести слайды, спасибо"
         )
     }
 
@@ -1923,7 +1997,8 @@ private struct WorkflowEditorPage: View {
                 localizedAppText(
                     "Microphone gain: \(title)",
                     de: "Mikrofonverstärkung: \(title)",
-                    es: "Ganancia del micrófono: \(title)"
+                    es: "Ganancia del micrófono: \(title)",
+                    ru: "Усиление микрофона: \(title)"
                 )
             )
         }
@@ -1954,7 +2029,8 @@ private struct WorkflowEditorPage: View {
                 localizedAppText(
                     "Numbers: \(draft.numberNormalizationMode.displayName)",
                     de: "Zahlen: \(draft.numberNormalizationMode.displayName)",
-                    es: "Números: \(draft.numberNormalizationMode.displayName)"
+                    es: "Números: \(draft.numberNormalizationMode.displayName)",
+                    ru: "Числа: \(draft.numberNormalizationMode.displayName)"
                 )
             )
         }
@@ -1963,7 +2039,8 @@ private struct WorkflowEditorPage: View {
                 localizedAppText(
                     "Enter: \(draft.autoEnterMode.displayName)",
                     de: "Enter: \(draft.autoEnterMode.displayName)",
-                    es: "Intro: \(draft.autoEnterMode.displayName)"
+                    es: "Intro: \(draft.autoEnterMode.displayName)",
+                    ru: "Действие по Enter: \(draft.autoEnterMode.displayName)"
                 )
             )
         }
@@ -1972,7 +2049,8 @@ private struct WorkflowEditorPage: View {
             return localizedAppText(
                 "Language, engine, provider, and output settings. The defaults work for most workflows.",
                 de: "Sprache, Engine, Provider und Ausgabe. Die Standardwerte passen für die meisten Workflows.",
-                es: "Idioma, motor, proveedor y salida. Los valores predeterminados sirven para la mayoría de los flujos de trabajo."
+                es: "Idioma, motor, proveedor y salida. Los valores predeterminados sirven para la mayoría de los flujos de trabajo.",
+                ru: "Настройки языка, движка, сервиса и вывода. Настройки по умолчанию подходят для большинства сценариев."
             )
         }
         return items.joined(separator: " · ")
@@ -2063,7 +2141,8 @@ private struct WorkflowEditorPage: View {
                             "Unavailable Action Target (\(targetActionPluginId))",
                             de: "Nicht verfügbares Action-Ziel (\(targetActionPluginId))",
                             ja: "利用できないアクション対象（\(targetActionPluginId)）",
-                            es: "Destino de acción no disponible (\(targetActionPluginId))"
+                            es: "Destino de acción no disponible (\(targetActionPluginId))",
+                            ru: "Недоступное действие (\(targetActionPluginId))"
                         )
                     )
                     .tag(targetActionPluginId as String?)
@@ -2119,7 +2198,7 @@ private struct WorkflowEditorPage: View {
                     Text(localizedAppText("Use Global Engine", de: "Globale Engine verwenden"))
                         .tag(nil as String?)
                     ForEach(engines, id: \.providerId) { engine in
-                        Text(engine.providerDisplayName).tag(engine.providerId as String?)
+                        EngineNameLabel(engine: engine).tag(engine.providerId as String?)
                     }
                 }
                 .disabled(PluginManager.shared.selectionPolicy.enforcesTranscription)
@@ -2181,12 +2260,22 @@ private struct WorkflowEditorPage: View {
 
     private var workflowMicrophoneGainSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(localizedAppText("Microphone Gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"))
+            Text(localizedAppText(
+                "Microphone Gain",
+                de: "Mikrofonverstärkung",
+                es: "Ganancia del micrófono",
+                ru: "Усиление микрофона"
+            ))
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
 
             Picker(
-                localizedAppText("Microphone Gain", de: "Mikrofonverstärkung", es: "Ganancia del micrófono"),
+                localizedAppText(
+                    "Microphone Gain",
+                    de: "Mikrofonverstärkung",
+                    es: "Ganancia del micrófono",
+                    ru: "Усиление микрофона"
+                ),
                 selection: workflowMicrophoneGainBinding
             ) {
                 ForEach(WorkflowMicrophoneGainOverride.allCases) { option in
@@ -2199,12 +2288,14 @@ private struct WorkflowEditorPage: View {
                     ? localizedAppText(
                         "This workflow follows the global microphone gain setting.",
                         de: "Dieser Workflow folgt der globalen Einstellung für die Mikrofonverstärkung.",
-                        es: "Este flujo de trabajo sigue el ajuste global de ganancia del micrófono."
+                        es: "Este flujo de trabajo sigue el ajuste global de ganancia del micrófono.",
+                        ru: "Сценарий использует общую настройку усиления микрофона."
                     )
                     : localizedAppText(
                         "This workflow overrides the microphone gain while it records.",
                         de: "Dieser Workflow überschreibt die Mikrofonverstärkung während der Aufnahme.",
-                        es: "Este flujo de trabajo cambia la ganancia del micrófono mientras graba."
+                        es: "Este flujo de trabajo cambia la ganancia del micrófono mientras graba.",
+                        ru: "Во время записи сценарий применяет своё усиление микрофона."
                     )
             )
             .font(.caption)
@@ -2255,7 +2346,8 @@ private struct WorkflowEditorPage: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(
                 localizedAppText("Use screen context", de: "Bildschirminhalt verwenden",
-                    es: "Usar el contenido de la pantalla"),
+                    es: "Usar el contenido de la pantalla",
+                    ru: "Использовать контекст с экрана"),
                 isOn: workflowScreenContextBinding
             )
 
@@ -2263,7 +2355,8 @@ private struct WorkflowEditorPage: View {
                 localizedAppText(
                     "When recording starts, TypeWhisper reads the text in the front window on your Mac and gives it to the AI as reference, for example the email you are replying to. The screenshot is never saved. The text is sent to the workflow's AI provider.",
                     de: "Beim Start der Aufnahme liest TypeWhisper den Text im vordersten Fenster direkt auf deinem Mac und gibt ihn der KI als Referenz, zum Beispiel die E-Mail, auf die du antwortest. Das Bildschirmfoto wird nie gespeichert. Der Text geht an den KI-Anbieter des Workflows.",
-                    es: "Al empezar a grabar, TypeWhisper lee en tu Mac el texto de la ventana delantera y se lo da a la IA como referencia, por ejemplo el correo al que respondes. La captura nunca se guarda. El texto se envía al proveedor de IA del flujo de trabajo."
+                    es: "Al empezar a grabar, TypeWhisper lee en tu Mac el texto de la ventana delantera y se lo da a la IA como referencia, por ejemplo el correo al que respondes. La captura nunca se guarda. El texto se envía al proveedor de IA del flujo de trabajo.",
+                    ru: "Когда начинается запись, TypeWhisper считывает текст из активного окна Mac и передаёт его ИИ для контекста. Например, это может быть письмо, на которое вы отвечаете. Снимок экрана не сохраняется. Текст отправляется в сервис ИИ, выбранный для сценария."
                 )
             )
             .font(.caption)
@@ -2275,7 +2368,8 @@ private struct WorkflowEditorPage: View {
                     localizedAppText(
                         "Small on-device models such as Gemma E2B or E4B make little use of the screen context. It works best with cloud providers or large local models.",
                         de: "Kleine lokale Modelle wie Gemma E2B oder E4B nutzen den Bildschirminhalt kaum. Am besten funktioniert er mit Cloud-Anbietern oder großen lokalen Modellen.",
-                        es: "Los modelos locales pequeños como Gemma E2B o E4B apenas aprovechan el contenido de la pantalla. Funciona mejor con proveedores en la nube o modelos locales grandes."
+                        es: "Los modelos locales pequeños como Gemma E2B o E4B apenas aprovechan el contenido de la pantalla. Funciona mejor con proveedores en la nube o modelos locales grandes.",
+                        ru: "Небольшие локальные модели вроде Gemma E2B и E4B слабо учитывают контекст с экрана. Лучше всего с ним работают облачные сервисы и крупные локальные модели."
                     )
                 )
                 .font(.caption)
@@ -2289,7 +2383,8 @@ private struct WorkflowEditorPage: View {
                         localizedAppText(
                             "Needs Screen Recording permission. After allowing it, quit and reopen TypeWhisper.",
                             de: "Benötigt die Berechtigung „Bildschirmaufnahme“. Beende TypeWhisper danach und öffne es erneut.",
-                            es: "Necesita el permiso de Grabación de pantalla. Después de permitirlo, cierra TypeWhisper y vuelve a abrirlo."
+                            es: "Necesita el permiso de Grabación de pantalla. Después de permitirlo, cierra TypeWhisper y vuelve a abrirlo.",
+                            ru: "Требуется разрешение на запись экрана. Предоставьте доступ и перезапустите TypeWhisper."
                         )
                     )
                     .font(.caption)
@@ -2571,7 +2666,8 @@ private struct WorkflowEditorPage: View {
             "Use Global Fallback List (starts with \(providerName))",
             de: "Globale Fallback-Liste verwenden (beginnt mit \(providerName))",
             ja: "グローバルフォールバックリストを使用（最初: \(providerName)）",
-            es: "Usar la lista global de respaldos (empieza por \(providerName))"
+            es: "Usar la lista global de respaldos (empieza por \(providerName))",
+            ru: "Использовать общий список резервных движков (первый — \(providerName))"
         )
     }
 
@@ -2590,7 +2686,8 @@ private struct WorkflowEditorPage: View {
         return localizedAppText(
             "Provider Default (\(displayName))",
             de: "Provider-Standard (\(displayName))",
-            es: "Predeterminado del proveedor (\(displayName))"
+            es: "Predeterminado del proveedor (\(displayName))",
+            ru: "По умолчанию у сервиса (\(displayName))"
         )
     }
 
@@ -2901,6 +2998,30 @@ private struct WorkflowEditorPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if draft.hotkeyBehavior == .startDictation {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(localizedAppText("Recording Mode", de: "Aufnahmemodus"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    Picker(
+                        localizedAppText("Recording Mode", de: "Aufnahmemodus"),
+                        selection: $draft.hotkeyRecordingMode
+                    ) {
+                        ForEach(WorkflowHotkeyRecordingMode.allCases, id: \.self) { mode in
+                            Text(mode.editorLabel).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+
+                    Text(draft.hotkeyRecordingMode.editorDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             if draft.hotkeys.isEmpty {
                 Text(localizedAppText("No shortcuts recorded yet.", de: "Noch keine Shortcuts aufgenommen."))
                     .font(.subheadline)
@@ -3117,7 +3238,8 @@ private struct WorkflowEditorPage: View {
                 "This hotkey is already used by workflow “\(conflictWorkflow.name)”.",
                 de: "Dieser Hotkey wird bereits vom Workflow „\(conflictWorkflow.name)“ verwendet.",
                 ja: "このホットキーはすでにワークフロー「\(conflictWorkflow.name)」で使用されています。",
-                es: "El flujo de trabajo “\(conflictWorkflow.name)” ya usa este atajo de teclado."
+                es: "El flujo de trabajo “\(conflictWorkflow.name)” ya usa este atajo de teclado.",
+                ru: "Это сочетание уже назначено сценарию «\(conflictWorkflow.name)»."
             ))
             return
         }
@@ -3127,7 +3249,8 @@ private struct WorkflowEditorPage: View {
                 "This hotkey is already used by the global slot “\(slot.rawValue)”.",
                 de: "Dieser Hotkey wird bereits vom globalen Slot „\(slot.rawValue)“ verwendet.",
                 ja: "このホットキーはすでにグローバルスロット「\(slot.rawValue)」で使用されています。",
-                es: "El espacio global “\(slot.rawValue)” ya usa este atajo de teclado."
+                es: "El espacio global “\(slot.rawValue)” ya usa este atajo de teclado.",
+                ru: "Это сочетание уже назначено общему действию «\(slot.rawValue)»."
             ))
             return
         }
@@ -3697,11 +3820,21 @@ enum WorkflowMicrophoneGainOverride: String, CaseIterable, Hashable, Identifiabl
     var title: String {
         switch self {
         case .inherit:
-            localizedAppText("Use Global Setting", de: "Globale Einstellung verwenden", es: "Usar ajuste global")
+            localizedAppText(
+                "Use Global Setting",
+                de: "Globale Einstellung verwenden",
+                es: "Usar ajuste global",
+                ru: "Использовать общую настройку"
+            )
         case .off, .automatic:
             value?.title ?? ""
         case .manual:
-            localizedAppText("Manual (global dB value)", de: "Manuell (globaler dB-Wert)", es: "Manual (valor global en dB)")
+            localizedAppText(
+                "Manual (global dB value)",
+                de: "Manuell (globaler dB-Wert)",
+                es: "Manual (valor global en dB)",
+                ru: "Вручную (общее значение в дБ)"
+            )
         }
     }
 }
@@ -3764,6 +3897,7 @@ struct WorkflowDraft {
     var websitePatterns: [String]
     var hotkeys: [UnifiedHotkey]
     var hotkeyBehavior: WorkflowHotkeyBehavior
+    var hotkeyRecordingMode: WorkflowHotkeyRecordingMode
     /// Exclusions of the Always trigger. Like the automatic trigger components, a list
     /// is only saved while its checkbox is on.
     var isAppExclusionEnabled: Bool
@@ -3774,6 +3908,7 @@ struct WorkflowDraft {
     var inputLanguageSelection: LanguageSelection
     var translationTargetLanguage: String
     var translationProcessor: WorkflowTranslationProcessor
+    var writingTone: WorkflowWritingTone
     var customInstruction: String
     var outputFormat: String
     var autoEnterMode: WorkflowAutoEnterMode
@@ -3805,6 +3940,7 @@ struct WorkflowDraft {
         self.websitePatterns = []
         self.hotkeys = []
         self.hotkeyBehavior = .startDictation
+        self.hotkeyRecordingMode = .hybrid
         self.isAppExclusionEnabled = false
         self.isWebsiteExclusionEnabled = false
         self.excludedAppBundleIdentifiers = []
@@ -3815,6 +3951,7 @@ struct WorkflowDraft {
         self.translationTargetLanguage = template == .translation
             ? Self.defaultTranslationTargetLanguage(for: translationProcessor)
             : ""
+        self.writingTone = .automatic
         self.customInstruction = ""
         self.outputFormat = ""
         self.autoEnterMode = .never
@@ -3851,6 +3988,7 @@ struct WorkflowDraft {
         } else {
             self.translationTargetLanguage = rawTranslationTargetLanguage
         }
+        self.writingTone = workflow.writingTone
         self.customInstruction = behavior.settings["instruction"] ?? behavior.settings["goal"] ?? behavior.settings["prompt"] ?? ""
         self.outputFormat = output.format ?? ""
         self.autoEnterMode = output.autoEnterMode
@@ -3862,6 +4000,7 @@ struct WorkflowDraft {
         self.segmentedPostProcessingEnabled = behavior.segmentedPostProcessingEnabled
         self.screenContextEnabled = behavior.screenContextEnabled
         self.hotkeyBehavior = .startDictation
+        self.hotkeyRecordingMode = .hybrid
         self.preservedBehaviorSettings = behavior.settings
         self.providerId = behavior.providerId
         self.cloudModel = behavior.cloudModel
@@ -3875,6 +4014,7 @@ struct WorkflowDraft {
             self.websitePatterns = trigger.websitePatterns
             self.hotkeys = trigger.hotkeys
             self.hotkeyBehavior = trigger.hotkeyBehavior
+            self.hotkeyRecordingMode = trigger.hotkeyRecordingMode
             self.excludedAppBundleIdentifiers = trigger.excludedAppBundleIdentifiers
             self.excludedWebsitePatterns = trigger.excludedWebsitePatterns
             // Only Always uses exclusions, so other kinds open with them off and drop them on save.
@@ -3950,7 +4090,8 @@ struct WorkflowDraft {
             " Spoken language: \(workflowInputLanguageSummary(for: inputLanguageSelection)).",
             de: " Gesprochene Sprache: \(workflowInputLanguageSummary(for: inputLanguageSelection)).",
             ja: " 話す言語: \(workflowInputLanguageSummary(for: inputLanguageSelection))。",
-            es: " Idioma hablado: \(workflowInputLanguageSummary(for: inputLanguageSelection))."
+            es: " Idioma hablado: \(workflowInputLanguageSummary(for: inputLanguageSelection)).",
+            ru: " Язык речи: \(workflowInputLanguageSummary(for: inputLanguageSelection))."
         )
         let outputRouteSentence = workflowOutputRouteSentence(targetActionPluginId: targetActionPluginId)
 
@@ -3959,7 +4100,8 @@ struct WorkflowDraft {
                 "\(resolvedName) is available as \(template.definition.name) from the Workflow Palette.\(languageSentence)\(outputRouteSentence)",
                 de: "\(resolvedName) ist als \(template.definition.name) über die Workflow-Palette verfügbar.\(languageSentence)\(outputRouteSentence)",
                 ja: "\(resolvedName)はワークフローパレットから\(template.definition.name)として利用できます。\(languageSentence)\(outputRouteSentence)",
-                es: "\(resolvedName) está disponible como \(template.definition.name) desde la paleta de flujos de trabajo.\(languageSentence)\(outputRouteSentence)"
+                es: "\(resolvedName) está disponible como \(template.definition.name) desde la paleta de flujos de trabajo.\(languageSentence)\(outputRouteSentence)",
+                ru: "Сценарий «\(resolvedName)» доступен в палитре сценариев как «\(template.definition.name)».\(languageSentence)\(outputRouteSentence)"
             )
         }
 
@@ -3969,13 +4111,15 @@ struct WorkflowDraft {
                 " \(exclusions).",
                 de: " \(exclusions).",
                 ja: " \(exclusions)。",
-                es: " \(exclusions)."
+                es: " \(exclusions).",
+                ru: " \(exclusions)."
             )
             return localizedAppText(
                 "\(resolvedName) runs always as \(template.definition.name).\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
                 de: "\(resolvedName) läuft immer als \(template.definition.name).\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
                 ja: "\(resolvedName)は常に\(template.definition.name)として実行されます。\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
-                es: "\(resolvedName) se ejecuta siempre como \(template.definition.name).\(exclusionSentence)\(languageSentence)\(outputRouteSentence)"
+                es: "\(resolvedName) se ejecuta siempre como \(template.definition.name).\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
+                ru: "Сценарий «\(resolvedName)» всегда запускается в режиме «\(template.definition.name)».\(exclusionSentence)\(languageSentence)\(outputRouteSentence)"
             )
         }
 
@@ -3983,7 +4127,8 @@ struct WorkflowDraft {
             "\(resolvedName) runs as \(template.definition.name) via \(triggerReviewText).\(languageSentence)\(outputRouteSentence)",
             de: "\(resolvedName) läuft als \(template.definition.name) über \(triggerReviewText).\(languageSentence)\(outputRouteSentence)",
             ja: "\(resolvedName)は\(triggerReviewText)により\(template.definition.name)として実行されます。\(languageSentence)\(outputRouteSentence)",
-            es: "\(resolvedName) se ejecuta como \(template.definition.name) mediante \(triggerReviewText).\(languageSentence)\(outputRouteSentence)"
+            es: "\(resolvedName) se ejecuta como \(template.definition.name) mediante \(triggerReviewText).\(languageSentence)\(outputRouteSentence)",
+            ru: "Сценарий «\(resolvedName)» запускается в режиме «\(template.definition.name)», способ запуска: \(triggerReviewText).\(languageSentence)\(outputRouteSentence)"
         )
     }
 
@@ -4127,7 +4272,8 @@ struct WorkflowDraft {
                             "This hotkey is already used by workflow “\(conflictWorkflow.name)”.",
                             de: "Dieser Hotkey wird bereits vom Workflow „\(conflictWorkflow.name)“ verwendet.",
                             ja: "このホットキーはすでにワークフロー「\(conflictWorkflow.name)」で使用されています。",
-                            es: "El flujo de trabajo “\(conflictWorkflow.name)” ya usa este atajo de teclado."
+                            es: "El flujo de trabajo “\(conflictWorkflow.name)” ya usa este atajo de teclado.",
+                            ru: "Это сочетание уже назначено сценарию «\(conflictWorkflow.name)»."
                         )
                     }
 
@@ -4136,7 +4282,8 @@ struct WorkflowDraft {
                             "This hotkey is already used by the global slot “\(conflictSlot.rawValue)”.",
                             de: "Dieser Hotkey wird bereits vom globalen Slot „\(conflictSlot.rawValue)“ verwendet.",
                             ja: "このホットキーはすでにグローバルスロット「\(conflictSlot.rawValue)」で使用されています。",
-                            es: "El espacio global “\(conflictSlot.rawValue)” ya usa este atajo de teclado."
+                            es: "El espacio global “\(conflictSlot.rawValue)” ya usa este atajo de teclado.",
+                            ru: "Это сочетание уже назначено общему действию «\(conflictSlot.rawValue)»."
                         )
                     }
                 }
@@ -4207,7 +4354,8 @@ struct WorkflowDraft {
                 appBundleIdentifiers: resolvedApps,
                 websitePatterns: resolvedWebsites,
                 hotkeys: resolvedHotkeys,
-                hotkeyBehavior: hotkeyBehavior
+                hotkeyBehavior: hotkeyBehavior,
+                hotkeyRecordingMode: hotkeyRecordingMode
             )
         case .global:
             return .global(
@@ -4225,6 +4373,7 @@ struct WorkflowDraft {
         settings.removeValue(forKey: "target")
         settings.removeValue(forKey: WorkflowBehavior.translationProcessorSettingKey)
         settings.removeValue(forKey: WorkflowBehavior.inputLanguageSettingKey)
+        settings.removeValue(forKey: WorkflowBehavior.writingToneSettingKey)
         settings.removeValue(forKey: "instruction")
         settings.removeValue(forKey: "goal")
         settings.removeValue(forKey: "prompt")
@@ -4237,6 +4386,10 @@ struct WorkflowDraft {
         if template == .translation && !trimmedTargetLanguage.isEmpty {
             settings[WorkflowBehavior.targetLanguageSettingKey] = trimmedTargetLanguage
             settings[WorkflowBehavior.translationProcessorSettingKey] = translationProcessor.rawValue
+        }
+
+        if template.supportsWritingTone && writingTone != .automatic {
+            settings[WorkflowBehavior.writingToneSettingKey] = writingTone.rawValue
         }
 
         let trimmedInstruction = customInstruction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4320,7 +4473,8 @@ struct WorkflowDraft {
                         "the apps \(workflowCompactList(appBundleIdentifiers.map(workflowAppDisplayName(for:)), conjunction: localizedAppText("and", de: "und")))",
                         de: "die Apps \(workflowCompactList(appBundleIdentifiers.map(workflowAppDisplayName(for:)), conjunction: "und"))",
                         ja: "アプリ \(workflowCompactList(appBundleIdentifiers.map(workflowAppDisplayName(for:)), conjunction: "と"))",
-                        es: "las apps \(workflowCompactList(appBundleIdentifiers.map(workflowAppDisplayName(for:)), conjunction: localizedAppText("and", de: "und")))"
+                        es: "las apps \(workflowCompactList(appBundleIdentifiers.map(workflowAppDisplayName(for:)), conjunction: localizedAppText("and", de: "und")))",
+                        ru: "приложения \(workflowCompactList(appBundleIdentifiers.map(workflowAppDisplayName(for:)), conjunction: localizedAppText("and", de: "und")))"
                     ))
                 }
             }
@@ -4333,7 +4487,8 @@ struct WorkflowDraft {
                         "the websites \(workflowCompactList(websitePatterns, conjunction: localizedAppText("and", de: "und")))",
                         de: "die Websites \(workflowCompactList(websitePatterns, conjunction: "und"))",
                         ja: "Webサイト \(workflowCompactList(websitePatterns, conjunction: "と"))",
-                        es: "los sitios web \(workflowCompactList(websitePatterns, conjunction: localizedAppText("and", de: "und")))"
+                        es: "los sitios web \(workflowCompactList(websitePatterns, conjunction: localizedAppText("and", de: "und")))",
+                        ru: "сайты \(workflowCompactList(websitePatterns, conjunction: localizedAppText("and", de: "und")))"
                     ))
                 }
             }
@@ -4352,14 +4507,16 @@ struct WorkflowDraft {
                             "the shortcuts \(shortcuts) to start dictation",
                             de: "die Shortcuts \(shortcuts) zum Starten des Diktats",
                             ja: "音声入力を開始するショートカット \(shortcuts)",
-                            es: "los atajos \(shortcuts) para iniciar el dictado"
+                            es: "los atajos \(shortcuts) para iniciar el dictado",
+                            ru: "сочетания \(shortcuts) для начала диктовки"
                         ))
                     case .processSelectedText:
                         parts.append(localizedAppText(
                             "the shortcuts \(shortcuts) to process selected text",
                             de: "die Shortcuts \(shortcuts) zum Verarbeiten markierten Texts",
                             ja: "選択テキストを処理するショートカット \(shortcuts)",
-                            es: "los atajos \(shortcuts) para procesar el texto seleccionado"
+                            es: "los atajos \(shortcuts) para procesar el texto seleccionado",
+                            ru: "сочетания \(shortcuts) для обработки выделенного текста"
                         ))
                     }
                 }
@@ -4454,14 +4611,16 @@ private func workflowSummaryText(for workflow: Workflow) -> String {
                     "Apple Translate to \(localizedAppLanguageName(for: targetLanguage))",
                     de: "Apple Translate nach \(localizedAppLanguageName(for: targetLanguage))",
                     ja: "\(localizedAppLanguageName(for: targetLanguage))へのApple Translate",
-                    es: "Apple Translate al \(localizedAppLanguageName(for: targetLanguage))"
+                    es: "Apple Translate al \(localizedAppLanguageName(for: targetLanguage))",
+                    ru: "Перевод Apple на язык: \(localizedAppLanguageName(for: targetLanguage))"
                 )
             }
             return localizedAppText(
                 "\(templateName) to \(targetLanguage)",
                 de: "\(templateName) nach \(targetLanguage)",
                 ja: "\(targetLanguage)への\(templateName)",
-                es: "\(templateName) a \(targetLanguage)"
+                es: "\(templateName) a \(targetLanguage)",
+                ru: "\(templateName), язык перевода: \(targetLanguage)"
             )
         }
         return templateName
@@ -4504,7 +4663,8 @@ func workflowInputLanguageSummary(for selection: LanguageSelection) -> String {
             "Auto-detect between \(workflowLanguageNameList(normalizedCodes))",
             de: "Automatische Erkennung zwischen \(workflowLanguageNameList(normalizedCodes))",
             ja: "\(workflowLanguageNameList(normalizedCodes))間で自動検出",
-            es: "Detección automática entre \(workflowLanguageNameList(normalizedCodes))"
+            es: "Detección automática entre \(workflowLanguageNameList(normalizedCodes))",
+            ru: "Автоопределение языка: \(workflowLanguageNameList(normalizedCodes))"
         )
     }
 }
@@ -4521,7 +4681,8 @@ private func workflowLanguageNameList(_ codes: [String]) -> String {
             "\(names[0]) and \(names[1])",
             de: "\(names[0]) und \(names[1])",
             ja: "\(names[0])と\(names[1])",
-            es: "\(names[0]) y \(names[1])"
+            es: "\(names[0]) y \(names[1])",
+            ru: "\(names[0]) и \(names[1])"
         )
     default:
         let allButLast = names.dropLast().joined(separator: ", ")
@@ -4529,7 +4690,8 @@ private func workflowLanguageNameList(_ codes: [String]) -> String {
             "\(allButLast), and \(names[names.count - 1])",
             de: "\(allButLast) und \(names[names.count - 1])",
             ja: "\(allButLast)、\(names[names.count - 1])",
-            es: "\(allButLast) y \(names[names.count - 1])"
+            es: "\(allButLast) y \(names[names.count - 1])",
+            ru: "\(allButLast) и \(names[names.count - 1])"
         )
     }
 }
@@ -4575,7 +4737,8 @@ private func workflowExclusionSummary(for trigger: WorkflowTrigger?) -> String {
         de: "Ausgeschlossen: \(list)",
         ja: "除外: \(list)",
         zh: "排除：\(list)",
-        es: "Excluidos: \(list)"
+        es: "Excluidos: \(list)",
+        ru: "Исключено: \(list)"
     )
 }
 
@@ -4622,7 +4785,8 @@ private func workflowReviewText(for workflow: Workflow) -> String {
         ". Spoken language: \(workflowInputLanguageSummary(for: workflow.inputLanguageSelection))",
         de: ". Gesprochene Sprache: \(workflowInputLanguageSummary(for: workflow.inputLanguageSelection))",
         ja: "。話す言語: \(workflowInputLanguageSummary(for: workflow.inputLanguageSelection))",
-        es: ". Idioma hablado: \(workflowInputLanguageSummary(for: workflow.inputLanguageSelection))"
+        es: ". Idioma hablado: \(workflowInputLanguageSummary(for: workflow.inputLanguageSelection))",
+        ru: ". Язык речи: \(workflowInputLanguageSummary(for: workflow.inputLanguageSelection))"
     )
     let outputRouteSentence = workflowOutputRouteSentence(targetActionPluginId: workflow.output.targetActionPluginId)
 
@@ -4631,13 +4795,15 @@ private func workflowReviewText(for workflow: Workflow) -> String {
             ". \(triggerDetail)",
             de: ". \(triggerDetail)",
             ja: "。\(triggerDetail)",
-            es: ". \(triggerDetail)"
+            es: ". \(triggerDetail)",
+            ru: ". \(triggerDetail)"
         )
         return localizedAppText(
             "\(summary) runs always\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
             de: "\(summary) läuft immer\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
             ja: "\(summary)は常に実行されます\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
-            es: "\(summary) se ejecuta siempre\(exclusionSentence)\(languageSentence)\(outputRouteSentence)"
+            es: "\(summary) se ejecuta siempre\(exclusionSentence)\(languageSentence)\(outputRouteSentence)",
+            ru: "Сценарий «\(summary)» запускается всегда\(exclusionSentence)\(languageSentence)\(outputRouteSentence)"
         )
     }
 
@@ -4646,7 +4812,8 @@ private func workflowReviewText(for workflow: Workflow) -> String {
             "\(summary) is available from the Workflow Palette\(languageSentence)\(outputRouteSentence)",
             de: "\(summary) ist über die Workflow-Palette verfügbar\(languageSentence)\(outputRouteSentence)",
             ja: "\(summary)はワークフローパレットから利用できます\(languageSentence)\(outputRouteSentence)",
-            es: "\(summary) está disponible desde la paleta de flujos de trabajo\(languageSentence)\(outputRouteSentence)"
+            es: "\(summary) está disponible desde la paleta de flujos de trabajo\(languageSentence)\(outputRouteSentence)",
+            ru: "Сценарий «\(summary)» доступен в палитре сценариев\(languageSentence)\(outputRouteSentence)"
         )
     }
 
@@ -4655,7 +4822,8 @@ private func workflowReviewText(for workflow: Workflow) -> String {
             "\(summary) via \(triggerSummary)\(languageSentence)\(outputRouteSentence)",
             de: "\(summary) über \(triggerSummary)\(languageSentence)\(outputRouteSentence)",
             ja: "\(summary)は\(triggerSummary)で実行されます\(languageSentence)\(outputRouteSentence)",
-            es: "\(summary) mediante \(triggerSummary)\(languageSentence)\(outputRouteSentence)"
+            es: "\(summary) mediante \(triggerSummary)\(languageSentence)\(outputRouteSentence)",
+            ru: "Сценарий «\(summary)», способ запуска: \(triggerSummary)\(languageSentence)\(outputRouteSentence)"
         )
     }
 
@@ -4663,7 +4831,8 @@ private func workflowReviewText(for workflow: Workflow) -> String {
         "\(summary) via \(triggerSummary): \(triggerDetail)\(languageSentence)\(outputRouteSentence)",
         de: "\(summary) über \(triggerSummary): \(triggerDetail)\(languageSentence)\(outputRouteSentence)",
         ja: "\(summary)は\(triggerSummary): \(triggerDetail)で実行されます\(languageSentence)\(outputRouteSentence)",
-        es: "\(summary) mediante \(triggerSummary): \(triggerDetail)\(languageSentence)\(outputRouteSentence)"
+        es: "\(summary) mediante \(triggerSummary): \(triggerDetail)\(languageSentence)\(outputRouteSentence)",
+        ru: "Сценарий «\(summary)», способ запуска: \(triggerSummary) (\(triggerDetail))\(languageSentence)\(outputRouteSentence)"
     )
 }
 

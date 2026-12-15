@@ -12,6 +12,8 @@ enum TranscriptionEngineError: LocalizedError {
     case transcriptionFailed(String)
     case modelLoadFailed(String)
     case modelDownloadFailed(String)
+    /// The saved spoken language is one the engine doesn't offer (#2012). Both lists hold codes.
+    case languageNotOffered(engineName: String, languages: [String], engineLanguages: [String])
 
     // These reach the indicator and the menu bar, so they are localized and name the
     // pages as the sidebar does: "Dictation" and "Discover plugins", plus each engine's
@@ -45,7 +47,21 @@ enum TranscriptionEngineError: LocalizedError {
         case .modelDownloadFailed(let detail):
             [String(localized: "Failed to download the model."), Self.sentence(detail), String(localized: "Check your connection and try again.")]
                 .compactMap { $0 }.joined(separator: " ")
+        case .languageNotOffered(let engineName, let languages, let engineLanguages):
+            String(localized: "\(engineName) can't transcribe \(Self.languageNames(languages)). Choose one of its languages or automatic detection instead: \(Self.languageNames(engineLanguages, limit: 12)).")
         }
+    }
+
+    /// Language names in the app language, such as "Russian" or "Russian and Ukrainian". Past
+    /// `limit` names the list ends with "…".
+    private static func languageNames(_ codes: [String], limit: Int = .max) -> String {
+        let names = codes.map(localizedAppLanguageName(for:))
+        guard names.count <= limit else {
+            return (names.prefix(limit) + ["…"]).joined(separator: ", ")
+        }
+        let formatter = ListFormatter()
+        formatter.locale = Locale(identifier: preferredAppLanguageCode())
+        return formatter.string(from: names) ?? names.joined(separator: ", ")
     }
 
     private static var defaultEngineName: String {
@@ -391,7 +407,21 @@ final class ModelManagerService: ObservableObject {
     var preferredLanguages: () -> [String] = { Locale.preferredLanguages }
 
     private var passiveRestoreSelection: (providerId: String, instance: ObjectIdentifier)?
-    private var dictationPrewarm: (key: ObjectIdentifier, plugin: any TranscriptionEnginePlugin)?
+    private var dictationPrewarm: (key: ObjectIdentifier, plugin: any TranscriptionEnginePlugin)? {
+        didSet { dictationEngineId.send(dictationPrewarm?.plugin.providerId) }
+    }
+    /// The engine of the dictation that records or transcribes, from its start until its
+    /// transcript is done. Not published, so a dictation does not redraw views of this object.
+    private let dictationEngineId = CurrentValueSubject<String?, Never>(nil)
+    /// The model override of that dictation, if it has one.
+    private var dictationModelOverride: String?
+    /// Keeps a local engine on one model while a transcription uses it; see `EngineModelUseLock`.
+    private let engineModelUse = EngineModelUseLock()
+    /// The latest model picked per engine and how many picks there were, so a restore after a
+    /// switch asks for a model picked since instead of the previous one.
+    private var modelSelections: [String: (count: Int, modelId: String)] = [:]
+    /// The switches that holds keep, by hold; see `EngineModelHold`.
+    private var heldSwitches: [ObjectIdentifier: HeldSwitch] = [:]
     private var dictationModelLoadMonitor: Task<Void, Never>?
     private let providerKey = UserDefaultsKeys.selectedEngine
     private let modelKey = UserDefaultsKeys.selectedModelId
@@ -578,12 +608,14 @@ final class ModelManagerService: ObservableObject {
 
     func selectModel(_ providerId: String, modelId: String) {
         selectProvider(providerId)
+        noteModelSelection(modelId, of: providerId)
         PluginManager.shared.transcriptionEngine(for: providerId)?.selectModel(modelId)
     }
 
     /// Picks a model for an engine without making that engine the saved
     /// choice, for the engine that is in use, which may be a temporary fallback.
     func selectModel(_ modelId: String, of providerId: String) {
+        noteModelSelection(modelId, of: providerId)
         PluginManager.shared.transcriptionEngine(for: providerId)?.selectModel(modelId)
         objectWillChange.send()
     }
@@ -596,6 +628,7 @@ final class ModelManagerService: ObservableObject {
         guard catalog.isEmpty || catalog.contains(where: { $0.id == modelId }) else {
             throw ModelLifecycleError.modelNotFound(engineId: providerId, modelId: modelId)
         }
+        noteModelSelection(modelId, of: providerId)
 
         // A configured runtime can coexist with an import. Still deliver an
         // explicit request so the plugin can supersede that pending operation.
@@ -1400,12 +1433,19 @@ final class ModelManagerService: ObservableObject {
               canUseForTranscription(plugin), !lacksDownloadedModel(plugin) else {
             throw transcriptionReadinessError(providerId: providerId) ?? TranscriptionEngineError.noEngineSelected
         }
+        // Ends after the override below is restored: the defers run in reverse order.
+        let engineUse = try await beginEngineModelUse(
+            providerId: providerId,
+            plugin: plugin,
+            modelOverride: cloudModelOverride
+        )
+        defer { endEngineModelUse(engineUse, plugin: plugin) }
         // Dictionary terms are text: under a cloud text restriction they stay off engines that are not local.
         let promptTextAllowed = PluginManager.shared.allowsPromptText(forTranscriptionProviderId: providerId)
         let prompt = promptTextAllowed ? prompt : nil
         let dictionaryTermHints = promptTextAllowed ? dictionaryTermHints : []
         let requestedLanguageSelection = languageSelection
-        let languagesBeforePreparation = plugin.supportedLanguages
+        let languagesBeforePreparation = Self.languageLists(of: plugin)
         var languageSelection = await spokenLanguageSelection(
             for: requestedLanguageSelection,
             plugin: plugin,
@@ -1425,13 +1465,16 @@ final class ModelManagerService: ObservableObject {
             runtimeSelection: preparationSelection,
             plugin: plugin
         )
-        overrideRestoreId = try await prepareEngineForTranscription(
+        let restoreId = try await prepareEngineForTranscription(
             plugin,
             requestedLanguage: preparationLanguage,
             cloudModelOverride: cloudModelOverride
         )
-        if plugin.supportedLanguages != languagesBeforePreparation {
-            // The override model speaks other languages; pick among the ones that will transcribe.
+        // A hold keeps the engine on the override's model for its next transcription.
+        overrideRestoreId = engineUse?.isHeld == true ? nil : restoreId
+        if Self.languageLists(of: plugin) != languagesBeforePreparation {
+            // The override model speaks other languages, or detects the language itself while the
+            // selected model doesn't (or the other way round); pick for the model that will transcribe.
             languageSelection = await spokenLanguageSelection(
                 for: requestedLanguageSelection,
                 plugin: plugin,
@@ -1442,6 +1485,8 @@ final class ModelManagerService: ObservableObject {
         guard plugin.isConfigured else {
             throw modelNotLoadedError(for: plugin)
         }
+        // Checked against the model that will transcribe: an override model may offer the language.
+        try throwIfSavedLanguageIsNotOffered(requestedLanguageSelection, by: plugin)
 
         // A cloud model override can change the supported languages, so normalize
         // against the model that will actually transcribe.
@@ -1589,12 +1634,19 @@ final class ModelManagerService: ObservableObject {
               canUseForTranscription(plugin), !lacksDownloadedModel(plugin) else {
             throw transcriptionReadinessError(providerId: providerId) ?? TranscriptionEngineError.noEngineSelected
         }
+        // Ends after the override below is restored: the defers run in reverse order.
+        let engineUse = try await beginEngineModelUse(
+            providerId: providerId,
+            plugin: plugin,
+            modelOverride: cloudModelOverride
+        )
+        defer { endEngineModelUse(engineUse, plugin: plugin) }
         // Dictionary terms are text: under a cloud text restriction they stay off engines that are not local.
         let promptTextAllowed = PluginManager.shared.allowsPromptText(forTranscriptionProviderId: providerId)
         let prompt = promptTextAllowed ? prompt : nil
         let dictionaryTermHints = promptTextAllowed ? dictionaryTermHints : []
         let requestedLanguageSelection = languageSelection
-        let languagesBeforePreparation = plugin.supportedLanguages
+        let languagesBeforePreparation = Self.languageLists(of: plugin)
         var languageSelection = await spokenLanguageSelection(
             for: requestedLanguageSelection,
             plugin: plugin,
@@ -1614,13 +1666,16 @@ final class ModelManagerService: ObservableObject {
             runtimeSelection: preparationSelection,
             plugin: plugin
         )
-        overrideRestoreId = try await prepareEngineForTranscription(
+        let restoreId = try await prepareEngineForTranscription(
             plugin,
             requestedLanguage: preparationLanguage,
             cloudModelOverride: cloudModelOverride
         )
-        if plugin.supportedLanguages != languagesBeforePreparation {
-            // The override model speaks other languages; pick among the ones that will transcribe.
+        // A hold keeps the engine on the override's model for its next transcription.
+        overrideRestoreId = engineUse?.isHeld == true ? nil : restoreId
+        if Self.languageLists(of: plugin) != languagesBeforePreparation {
+            // The override model speaks other languages, or detects the language itself while the
+            // selected model doesn't (or the other way round); pick for the model that will transcribe.
             languageSelection = await spokenLanguageSelection(
                 for: requestedLanguageSelection,
                 plugin: plugin,
@@ -1631,6 +1686,8 @@ final class ModelManagerService: ObservableObject {
         guard plugin.isConfigured else {
             throw modelNotLoadedError(for: plugin)
         }
+        // Checked against the model that will transcribe: an override model may offer the language.
+        try throwIfSavedLanguageIsNotOffered(requestedLanguageSelection, by: plugin)
 
         // A cloud model override can change the supported languages, so normalize
         // against the model that will actually transcribe.
@@ -1694,11 +1751,21 @@ final class ModelManagerService: ObservableObject {
             return
         }
         let key = ObjectIdentifier(nsPlugin)
-        guard dictationPrewarm?.key != key else { return }
+        guard dictationPrewarm?.key != key else {
+            guard dictationModelOverride != cloudModelOverride else { return }
+            dictationModelOverride = cloudModelOverride
+            // A workflow can change the dictation's model on the same engine; see
+            // `waitUntilDictationNeedsEngine(of:)`.
+            dictationEngineId.send(dictationEngineId.value)
+            return
+        }
         endDictationModelPrewarm()
 
         beginAutoUnloadProtectedUse(of: plugin)
+        dictationModelOverride = cloudModelOverride
         dictationPrewarm = (key, plugin)
+        // The dictation's model loads while the dictation records.
+        yieldIdleEngineModelHold(on: plugin.providerId)
 
         // A model override goes through selectModel() at transcription time, and Apple
         // Speech prepares per language; both keep their existing on-demand path.
@@ -1735,8 +1802,264 @@ final class ModelManagerService: ObservableObject {
         dictationModelLoadMonitor = nil
         isDictationModelLoading = false
         guard let prewarm = dictationPrewarm else { return }
+        dictationModelOverride = nil
         dictationPrewarm = nil
         endAutoUnloadProtectedUse(of: prewarm.plugin)
+    }
+
+    /// Whether a dictation records or transcribes with this engine right now.
+    func dictationUsesEngine(_ providerId: String) -> Bool {
+        dictationEngineId.value == providerId
+    }
+
+    /// Returns once no dictation records or transcribes with the engine. A long Recorder
+    /// transcription waits here between its parts, so a dictation on the same local engine
+    /// goes first instead of waiting for the whole recording (#2144).
+    func waitWhileDictationUsesEngine(_ providerId: String) async throws {
+        for await _ in dictationEngineId.values {
+            try Task.checkCancellation()
+            // The current value decides: one sent while this task was busy may be skipped.
+            if dictationEngineId.value != providerId { return }
+        }
+        try Task.checkCancellation()
+    }
+
+    /// Returns once a dictation on the hold's engine uses a model other than the hold's, from its
+    /// start or after a workflow changed it. The dictation's model then has to load, which ends the
+    /// hold's running transcription anyway. On the dictation's own model a stopped transcription
+    /// would not free the engine sooner: Cohere's server finishes a request whose client has gone.
+    func waitUntilDictationNeedsEngine(of hold: EngineModelHold) async throws {
+        let key = ObjectIdentifier(hold)
+        for await _ in dictationEngineId.values {
+            try Task.checkCancellation()
+            guard dictationEngineId.value == hold.providerId, let plugin = dictationPrewarm?.plugin else { continue }
+            // Without a switch of its own the hold runs on the model the engine has selected.
+            let engineModelId = if let held = heldSwitches[key] {
+                restoreModelId(of: held)
+            } else {
+                plugin.selectedModelId
+            }
+            // A saved ID of a renamed model stands for its replacement, on either side.
+            let holdModelId = plugin.currentModelId(for: hold.modelId)
+            let usesHoldModel = (dictationModelOverride ?? engineModelId).map {
+                plugin.currentModelId(for: $0).caseInsensitiveCompare(holdModelId) == .orderedSame
+            } ?? false
+            if !usesHoldModel { return }
+        }
+        try Task.checkCancellation()
+    }
+
+    /// One transcription's hold on a local engine; see `beginEngineModelUse`.
+    private struct EngineModelUse {
+        let providerId: String
+        let switchesModel: Bool
+        /// The model selected before the switch, which the transcription selects again at its end.
+        let previousModelId: String?
+        /// Runs in a hold, which keeps the switch: the transcription neither selects the previous
+        /// model again nor ends the switch.
+        var isHeld = false
+    }
+
+    /// The switch of a hold that keeps the engine on its model; see `EngineModelHold`.
+    private struct HeldSwitch {
+        /// Kept alive while it has a switch, so its identifier names no other hold.
+        let hold: EngineModelHold
+        let plugin: any TranscriptionEnginePlugin
+        /// The model selected before the switch.
+        let previousModelId: String?
+        /// The number of model picks for the engine at the switch, to tell a pick made since.
+        let selectionCount: Int
+    }
+
+    /// Takes a local engine for one transcription; nil for other engines. A transcription with a
+    /// model override that switches the engine to another model has it to itself until it
+    /// switches back, so another transcription never runs on that model or finds it unloaded.
+    private func beginEngineModelUse(
+        providerId: String,
+        plugin: any TranscriptionEnginePlugin,
+        modelOverride: String?
+    ) async throws -> EngineModelUse? {
+        guard isLocalTranscriptionEngine(providerId) else { return nil }
+        if let hold = EngineModelHold.current, hold.holds(modelOverride, of: providerId) {
+            return try await beginHeldEngineModelUse(hold, plugin: plugin)
+        }
+        yieldIdleEngineModelHold(on: providerId)
+        // While another switch holds or awaits the engine, the selection may be that switch's
+        // model and not the user's, so any override then counts as a switch.
+        let switchesModel = modelOverride.map { modelOverride in
+            engineModelUse.hasSwitch(providerId)
+                || !Self.pluginSelects(plugin, modelOverride)
+        } ?? false
+        try await engineModelUse.acquire(providerId, switchesModel: switchesModel)
+        return EngineModelUse(
+            providerId: providerId,
+            switchesModel: switchesModel,
+            previousModelId: switchesModel ? plugin.selectedModelId : nil
+        )
+    }
+
+    /// Takes the engine for a transcription in a hold. The hold's first transcription that needs
+    /// the switch makes it; the ones after it find the engine on the hold's model.
+    private func beginHeldEngineModelUse(
+        _ hold: EngineModelHold,
+        plugin: any TranscriptionEnginePlugin
+    ) async throws -> EngineModelUse {
+        let providerId = hold.providerId
+        let key = ObjectIdentifier(hold)
+        // Another transcription waits for the engine, or a dictation records on it: the engine
+        // switches back before the hold goes on, so the dictation's model loads while it records.
+        if heldSwitches[key] != nil,
+           dictationUsesEngine(providerId) || engineModelUse.hasWaiters(providerId) {
+            switchBackEngineModel(of: hold)
+        }
+        if heldSwitches[key] == nil {
+            yieldIdleEngineModelHold(on: providerId, except: hold)
+            let switchesModel = engineModelUse.hasSwitch(providerId)
+                || !Self.pluginSelects(plugin, hold.modelId)
+            guard switchesModel else {
+                try await engineModelUse.acquire(providerId, switchesModel: false)
+                return EngineModelUse(providerId: providerId, switchesModel: false, previousModelId: nil)
+            }
+            // A switch now would unload the model of the dictation, also of one that started
+            // while this transcription waited for the engine.
+            while true {
+                if dictationUsesEngine(providerId) {
+                    try await waitWhileDictationUsesEngine(providerId)
+                }
+                try await engineModelUse.acquire(providerId, switchesModel: true, hold: key)
+                guard dictationUsesEngine(providerId) else { break }
+                engineModelUse.release(providerId, switchesModel: true)
+            }
+            heldSwitches[key] = HeldSwitch(
+                hold: hold,
+                plugin: plugin,
+                previousModelId: plugin.selectedModelId,
+                selectionCount: modelSelections[providerId]?.count ?? 0
+            )
+            // Between two transcriptions the model would otherwise unload after its idle time.
+            beginAutoUnloadProtectedUse(of: plugin)
+        }
+        // Admitted at once: the hold's switch lets its transcriptions in.
+        try await engineModelUse.acquire(providerId, switchesModel: false, hold: key)
+        return EngineModelUse(providerId: providerId, switchesModel: false, previousModelId: nil, isHeld: true)
+    }
+
+    /// Starts a hold for transcriptions with this model override; see `EngineModelHold`. Nil when
+    /// they would not switch a local engine's model. End it with `switchBackEngineModel(of:)`.
+    func beginEngineModelHold(engineOverrideId: String?, cloudModelOverride: String?) -> EngineModelHold? {
+        guard let modelId = effectiveModelOverride(cloudModelOverride),
+              let providerId = effectiveEngineId(engineOverrideId),
+              isLocalTranscriptionEngine(providerId) else { return nil }
+        return EngineModelHold(providerId: providerId, modelId: modelId)
+    }
+
+    /// The model the engine goes back to after the hold: one picked since the switch, or the one
+    /// selected before it.
+    private func restoreModelId(of held: HeldSwitch) -> String? {
+        let pickedModelId = modelSelections[held.hold.providerId].flatMap {
+            $0.count != held.selectionCount ? $0.modelId : nil
+        }
+        return pickedModelId ?? held.previousModelId
+    }
+
+    /// Switches the engine back from a hold that keeps its model selected while none of the hold's
+    /// transcriptions runs, so other work on the engine does not wait for the hold's next one. The
+    /// Recorder's live preview skips its transcriptions for as long as nobody speaks.
+    private func yieldIdleEngineModelHold(on providerId: String, except hold: EngineModelHold? = nil) {
+        guard engineModelUse.isIdleHold(providerId),
+              let held = heldSwitches.values.first(where: {
+                  $0.hold.providerId == providerId && $0.hold !== hold
+              }) else { return }
+        switchBackEngineModel(of: held.hold)
+    }
+
+    /// Selects the model the engine had before the hold switched it, or a model picked since,
+    /// and lets other transcriptions use the engine again. A later transcription in the hold
+    /// switches again. Does nothing while the hold has no switch.
+    func switchBackEngineModel(of hold: EngineModelHold?) {
+        guard let hold, let held = heldSwitches.removeValue(forKey: ObjectIdentifier(hold)) else { return }
+        let plugin = held.plugin
+        let wantedModelId = restoreModelId(of: held)
+        if let wantedModelId, !Self.pluginSelects(plugin, wantedModelId) {
+            plugin.selectModel(wantedModelId)
+        }
+        endEngineModelUse(
+            EngineModelUse(providerId: hold.providerId, switchesModel: true, previousModelId: wantedModelId),
+            plugin: plugin
+        )
+        endAutoUnloadProtectedUse(of: plugin)
+    }
+
+    /// Releases the engine. After a switch it first waits until the plugin reports the previous
+    /// model again, within the usual model wait: Apple Speech keeps reporting the switch's model
+    /// until the previous one has loaded, and a transcription let in before would run on it. If the
+    /// previous model doesn't come back in time, it asks for it explicitly, which makes Apple
+    /// Speech unload the switch's model first; the next transcription then loads or fails itself.
+    /// A model picked in the meantime replaces the previous one there: the engine waits for that
+    /// model and asks for it at the end of the wait, so a pick that failed to load leaves neither
+    /// the switch's model nor the previous one in use.
+    private func endEngineModelUse(_ use: EngineModelUse?, plugin: any TranscriptionEnginePlugin) {
+        guard let use else { return }
+        let lock = engineModelUse
+        guard !use.isHeld else {
+            lock.release(use.providerId, switchesModel: false)
+            if dictationUsesEngine(use.providerId) || lock.hasWaiters(use.providerId) {
+                yieldIdleEngineModelHold(on: use.providerId)
+            }
+            return
+        }
+        guard use.switchesModel, let previousModelId = use.previousModelId,
+              !Self.pluginSelects(plugin, previousModelId) else {
+            lock.release(use.providerId, switchesModel: use.switchesModel)
+            return
+        }
+        let switchedModelId = plugin.selectedModelId
+        let selectionCount = modelSelections[use.providerId]?.count ?? 0
+        let attempts = pluginConfiguredWaitAttempts
+        let pollInterval = pluginConfiguredPollInterval
+        Task { @MainActor [weak self] in
+            @MainActor func pickedModelId() -> String? {
+                guard let selection = self?.modelSelections[use.providerId],
+                      selection.count != selectionCount else { return nil }
+                return selection.modelId
+            }
+            @MainActor func wantedModelId() -> String {
+                pickedModelId() ?? previousModelId
+            }
+            // A picked model must come back itself. Without a pick, a model other than the
+            // switch's was picked elsewhere and counts as well.
+            @MainActor func awaitsWantedModel() -> Bool {
+                !Self.pluginSelects(plugin, wantedModelId())
+                    && (pickedModelId() != nil
+                        || Self.pluginReportsSwitchOrNone(plugin, switchedModelId: switchedModelId))
+            }
+            var attempt = 0
+            while attempt < attempts, awaitsWantedModel() {
+                attempt += 1
+                try? await Task.sleep(for: pollInterval)
+            }
+            if awaitsWantedModel(), let nsPlugin = plugin as? NSObject {
+                _ = Self.performRestore(nsPlugin, preferredModelId: wantedModelId())
+            }
+            lock.release(use.providerId, switchesModel: true)
+        }
+    }
+
+    private func noteModelSelection(_ modelId: String, of providerId: String) {
+        modelSelections[providerId] = ((modelSelections[providerId]?.count ?? 0) + 1, modelId)
+    }
+
+    /// Whether the plugin still reports the switch's model, or none.
+    private static func pluginReportsSwitchOrNone(
+        _ plugin: any TranscriptionEnginePlugin,
+        switchedModelId: String?
+    ) -> Bool {
+        guard let selectedModelId = plugin.selectedModelId, let switchedModelId else { return true }
+        return selectedModelId.caseInsensitiveCompare(switchedModelId) == .orderedSame
+    }
+
+    private static func pluginSelects(_ plugin: any TranscriptionEnginePlugin, _ modelId: String) -> Bool {
+        plugin.selectedModelId?.caseInsensitiveCompare(modelId) == .orderedSame
     }
 
     /// Follows the protected engine until its model is ready. A load can start with the
@@ -1788,6 +2111,29 @@ final class ModelManagerService: ObservableObject {
             return false
         }
         return !activity.isError
+    }
+
+    /// Waits until the dictation engine's auto-unloaded model is loaded again, joining the
+    /// restore that the recording started. A cold reload can take longer than the final
+    /// transcription's deadline, so the dictation waits here first and the deadline then
+    /// bounds only the transcription. Returns right away when the model is ready or the
+    /// transcription prepares its model itself (a model override, Apple Speech).
+    func waitForDictationModelLoad(engineOverrideId: String?, cloudModelOverride: String?) async throws {
+        guard effectiveModelOverride(cloudModelOverride) == nil,
+              let providerId = effectiveEngineId(engineOverrideId),
+              providerId != AppleSpeechModelSelection.providerId,
+              let plugin = PluginManager.shared?.transcriptionEngine(for: providerId),
+              !plugin.isConfigured,
+              canPrepareForTranscription(plugin) else {
+            return
+        }
+        let restoreResult = await triggerRestoreModel(
+            plugin,
+            joiningInFlightRestore: isDictationPrewarmInFlight(for: plugin)
+        )
+        if case .failed(let message) = restoreResult {
+            throw TranscriptionEngineError.modelLoadFailed(message)
+        }
     }
 
     // MARK: - Auto-Unload
@@ -1992,6 +2338,16 @@ final class ModelManagerService: ObservableObject {
 
     /// Whether an engine that cannot detect languages gets the user's preferred macOS language
     /// when nothing else picks one. Engines with a default language of their own keep it.
+    /// The lists the spoken-language selection depends on. A model override that changes either
+    /// one needs a new selection, as when Cohere Transcribe 2, which detects the language itself,
+    /// is overridden by 03-2026, which needs one.
+    private static func languageLists(of plugin: TranscriptionEnginePlugin) -> [[String]] {
+        [
+            plugin.supportedLanguages,
+            (plugin as? HostLanguageDetectionEnginePlugin)?.languagesForHostDetection ?? [],
+        ]
+    }
+
     static func fallsBackToPreferredLanguage(_ engine: TranscriptionEnginePlugin) -> Bool {
         PluginManager.shared?.loadedTranscriptionPlugin(for: engine.providerId)?
             .manifest.supportsCapability(.defaultSpokenLanguage) != true
@@ -2018,6 +2374,31 @@ final class ModelManagerService: ObservableObject {
         let lowered = code.lowercased()
         let base = lowered.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? lowered
         return languageCodeAliases[base] ?? base
+    }
+
+    /// An engine that relies on TypeWhisper's language detection gets one of the user's macOS
+    /// languages when detection is unclear. A saved language the engine doesn't offer took the
+    /// same path, so Russian speech reached the engine as English without an error (#2012). It
+    /// fails instead, naming the engine's languages: exactly when the normalization would turn
+    /// the saved selection into automatic detection. A language the engine lists under another
+    /// spelling or region, such as "de" for "de-DE", is sent in the engine's spelling; automatic
+    /// detection is unchanged.
+    private func throwIfSavedLanguageIsNotOffered(
+        _ selection: LanguageSelection,
+        by plugin: TranscriptionEnginePlugin
+    ) throws {
+        guard let engine = plugin as? HostLanguageDetectionEnginePlugin,
+              !engine.languagesForHostDetection.isEmpty else { return }
+        let savedLanguages = selection.selectedCodes
+        guard !savedLanguages.isEmpty, !plugin.supportedLanguages.isEmpty,
+              selection.normalizedForSupportedLanguages(plugin.supportedLanguages) == .auto else {
+            return
+        }
+        throw TranscriptionEngineError.languageNotOffered(
+            engineName: plugin.providerDisplayName,
+            languages: savedLanguages,
+            engineLanguages: engine.languagesForHostDetection
+        )
     }
 
     /// A language detection plugin, when enabled, picks the spoken language for engines that would
@@ -2612,16 +2993,9 @@ final class ModelManagerService: ObservableObject {
             return .unavailable
         }
 
-        if !joiningInFlightRestore {
-            let preferredRestoreSelector = NSSelectorFromString("triggerRestoreModelForModel:")
-            let genericRestoreSelector = NSSelectorFromString("triggerRestoreModel")
-            if let preferredModelId, nsPlugin.responds(to: preferredRestoreSelector) {
-                _ = nsPlugin.perform(preferredRestoreSelector, with: preferredModelId as NSString)
-            } else if nsPlugin.responds(to: genericRestoreSelector) {
-                _ = nsPlugin.perform(genericRestoreSelector)
-            } else {
-                return .unavailable
-            }
+        if !joiningInFlightRestore,
+           !Self.performRestore(nsPlugin, preferredModelId: preferredModelId) {
+            return .unavailable
         }
 
         let identityCheckModelId = plugin.selectedModelId == nil ? nil : preferredModelId
@@ -2637,6 +3011,21 @@ final class ModelManagerService: ObservableObject {
             guard let activity else { return .unavailable }
             return .failed(Self.restoreTimeoutMessage(activity: activity))
         }
+    }
+
+    /// Asks the plugin to load `preferredModelId`, or its selection without a model-specific
+    /// restore. Returns false when the plugin has no restore at all.
+    private static func performRestore(_ nsPlugin: NSObject, preferredModelId: String?) -> Bool {
+        let preferredRestoreSelector = NSSelectorFromString("triggerRestoreModelForModel:")
+        let genericRestoreSelector = NSSelectorFromString("triggerRestoreModel")
+        if let preferredModelId, nsPlugin.responds(to: preferredRestoreSelector) {
+            _ = nsPlugin.perform(preferredRestoreSelector, with: preferredModelId as NSString)
+        } else if nsPlugin.responds(to: genericRestoreSelector) {
+            _ = nsPlugin.perform(genericRestoreSelector)
+        } else {
+            return false
+        }
+        return true
     }
 
     private func waitForPluginConfigured(
@@ -2763,5 +3152,159 @@ final class ModelManagerService: ObservableObject {
             return "The plugin restored a different model than requested."
         }
         return "The plugin restored a different model than the requested model \"\(selectedModelId)\"."
+    }
+}
+
+/// Keeps a local engine on one model while a transcription uses it (#2144). The Recorder
+/// transcribes with its own model through a model override, which switches the engine to that
+/// model and back for each part. Parakeet unloads a model as soon as another is selected, so a
+/// dictation that queued behind a part ran on the Recorder's model, or failed with no model
+/// loaded when the Recorder switched back. A transcription that switches the model now has the
+/// engine to itself from the switch until it switches back: earlier transcriptions finish first
+/// and later ones wait. Transcriptions that keep the model share the engine as before, so
+/// engines that transcribe in parallel keep doing so. Waiters go in order of arrival.
+@MainActor
+final class EngineModelUseLock {
+    private struct Waiter {
+        let id: UUID
+        let switchesModel: Bool
+        let hold: ObjectIdentifier?
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private struct EngineUse {
+        var users = 0
+        var switching = false
+        /// The hold whose switch this is; its transcriptions share the engine during the switch.
+        var hold: ObjectIdentifier?
+        var waiters: [Waiter] = []
+    }
+
+    private var engines: [String: EngineUse] = [:]
+
+    /// Whether a transcription that switches the engine's model holds it or waits for it.
+    func hasSwitch(_ providerId: String) -> Bool {
+        guard let use = engines[providerId] else { return false }
+        return use.switching || use.waiters.contains(where: \.switchesModel)
+    }
+
+    /// Whether a transcription waits for the engine.
+    func hasWaiters(_ providerId: String) -> Bool {
+        engines[providerId]?.waiters.isEmpty == false
+    }
+
+    /// Whether a hold's switch has the engine while none of the hold's transcriptions runs.
+    func isIdleHold(_ providerId: String) -> Bool {
+        guard let use = engines[providerId] else { return false }
+        return use.switching && use.hold != nil && use.users == 1
+    }
+
+    /// Returns once the transcription may use the engine. Pair it with `release`. A task
+    /// cancelled while it waits leaves the queue and gets a `CancellationError`. A switch with a
+    /// hold lets the hold's transcriptions in until it is released; see `EngineModelHold`.
+    func acquire(_ providerId: String, switchesModel: Bool, hold: ObjectIdentifier? = nil) async throws {
+        var use = engines[providerId] ?? EngineUse()
+        // The hold's own transcriptions don't queue: the transcriptions waiting behind its switch
+        // could never go first.
+        let isHoldsTranscription = hold != nil && use.hold == hold && !switchesModel
+        if use.waiters.isEmpty || isHoldsTranscription,
+           Self.admits(use, switchesModel: switchesModel, hold: hold) {
+            Self.enter(&use, switchesModel: switchesModel, hold: hold)
+            engines[providerId] = use
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                engines[providerId, default: EngineUse()].waiters.append(
+                    Waiter(id: id, switchesModel: switchesModel, hold: hold, continuation: continuation)
+                )
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancelWaiter(id, of: providerId) }
+        }
+        // A release can let this waiter in before the cancellation above reaches the queue.
+        if Task.isCancelled {
+            release(providerId, switchesModel: switchesModel)
+            throw CancellationError()
+        }
+    }
+
+    func release(_ providerId: String, switchesModel: Bool) {
+        guard var use = engines[providerId] else { return }
+        use.users -= 1
+        if switchesModel {
+            use.switching = false
+            use.hold = nil
+        }
+        admitWaiters(&use)
+        store(use, for: providerId)
+    }
+
+    private func cancelWaiter(_ id: UUID, of providerId: String) {
+        // A waiter let in before the cancellation arrived keeps the engine; its caller releases it.
+        guard var use = engines[providerId],
+              let index = use.waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = use.waiters.remove(at: index)
+        // A switch that waited at the head may have held back the transcriptions behind it.
+        admitWaiters(&use)
+        store(use, for: providerId)
+        waiter.continuation.resume(throwing: CancellationError())
+    }
+
+    private func admitWaiters(_ use: inout EngineUse) {
+        while let next = use.waiters.first,
+              Self.admits(use, switchesModel: next.switchesModel, hold: next.hold) {
+            use.waiters.removeFirst()
+            Self.enter(&use, switchesModel: next.switchesModel, hold: next.hold)
+            next.continuation.resume()
+        }
+    }
+
+    private func store(_ use: EngineUse, for providerId: String) {
+        engines[providerId] = use.users == 0 && use.waiters.isEmpty ? nil : use
+    }
+
+    private static func admits(_ use: EngineUse, switchesModel: Bool, hold: ObjectIdentifier?) -> Bool {
+        if switchesModel { return use.users == 0 }
+        return !use.switching || (hold != nil && use.hold == hold)
+    }
+
+    private static func enter(_ use: inout EngineUse, switchesModel: Bool, hold: ObjectIdentifier?) {
+        use.users += 1
+        if switchesModel {
+            use.switching = true
+            use.hold = hold
+        }
+    }
+}
+
+/// Keeps a local engine on the model of a model override across the transcriptions that run in
+/// it, one after another. The Recorder transcribes a long recording in parts with its own model
+/// (#2147), and each part switched the engine to that model and back. Cohere Transcribe (Local)
+/// and Parakeet load a model again whenever another one is selected, so every part loaded the
+/// Recorder's model and then the dictation's model in the background, and a dictation in between
+/// often found its model still loading. In a hold the first transcription that needs the switch
+/// makes it, and the engine stays on the hold's model until `switchBackEngineModel(of:)`. Other
+/// transcriptions wait during that time as during one switch. When one waits, or a dictation
+/// records on the engine, the engine switches back as soon as none of the hold's transcriptions
+/// runs, so they go first.
+/// Transcriptions run in the hold through `EngineModelHold.$current`.
+final class EngineModelHold: Sendable {
+    /// The hold the transcriptions of the current task run in.
+    @TaskLocal static var current: EngineModelHold?
+
+    let providerId: String
+    let modelId: String
+
+    fileprivate init(providerId: String, modelId: String) {
+        self.providerId = providerId
+        self.modelId = modelId
+    }
+
+    func holds(_ modelId: String?, of providerId: String) -> Bool {
+        guard let modelId else { return false }
+        return providerId == self.providerId
+            && modelId.caseInsensitiveCompare(self.modelId) == .orderedSame
     }
 }

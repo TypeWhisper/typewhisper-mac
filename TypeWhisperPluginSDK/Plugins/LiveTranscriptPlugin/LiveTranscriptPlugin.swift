@@ -768,7 +768,7 @@ private struct LiveTranscriptSettingsView: View {
                                 plugin.updateFontSizePreference(newValue)
                             }
                             .accessibilityLabel(Text("Font size", bundle: bundle))
-                        Text("\(Int(fontSize))pt")
+                        Text("\(Int(fontSize))pt", bundle: bundle)
                             .monospacedDigit()
                             .frame(width: 40, alignment: .trailing)
                     }

@@ -2,7 +2,7 @@
 
 Date: 2026-08-02
 
-Last updated: 2026-10-17
+Last updated: 2026-12-04
 
 ## Scope
 
@@ -77,15 +77,15 @@ CoreAudio attributes browser audio to the browser process, not to an individual 
 
 ## Stop semantics
 
-Auto-stop is separately disabled by default and applies only to the exact calendar handle created while the option was enabled. Its setting and in-app countdown work independently of macOS notification authorization. Permission denial, revocation, or notification delivery failure does not reset the preference or dismiss the warning. The bottom countdown overlay retains the validated Continue recording action.
+Auto-stop is separately disabled by default and applies only to the exact calendar handle created while the option was enabled. Its setting and in-app countdown work independently of macOS notification authorization. Permission denial, revocation, or notification delivery failure does not reset the preference or dismiss the warning. The recording indicator retains the validated Continue recording action.
 
 For browser recordings, a successful tab snapshot without the recorded meeting identity is evidence that the identity is absent; it starts the normal auto-stop warning path. Only a genuinely unavailable URL resolution, such as denied automation access or a resolver timeout, fails closed and detaches auto-stop rather than risking an unintended stop.
 
-For calendar recordings, the first snapshot without input or output for the matched identity immediately shows a bottom overlay with “Meeting seems to have ended”, the live 15-second countdown, progress, and “Continue recording”. Start and stop use the same system font metrics throughout the shared countdown surface. The warning temporarily overrides the user's Never visibility setting and normal fullscreen suppression, but does not activate TypeWhisper or create a separate window. Start and stop countdowns temporarily use the bottom overlay regardless of the preferred Notch, Overlay, or Minimal style. The original indicator style, visibility, placement, and capture settings resume as soon as the countdown ends.
+For calendar recordings, the first snapshot without input or output for the matched identity immediately expands the recording indicator in the preferred Notch, Overlay, or Minimal style and at its preferred position with “Meeting seems to have ended”, the live 15-second countdown, progress, and “Continue recording”. The surface widens until both lines and the action fit without truncation. Start and stop use the same system font metrics throughout the shared countdown surface. The warning temporarily overrides the user's Never visibility setting and normal fullscreen suppression, but does not activate TypeWhisper or create a separate window. Only the start countdown, which takes over from a notification before any recording indicator is up, temporarily uses the bottom overlay regardless of the preferred style. The original indicator visibility and capture settings resume as soon as the countdown ends.
 
 Countdown buttons and background notification actions suppress the corresponding transient AppKit reopen event. They perform their calendar action without opening or flashing the Settings window; an explicit notification default click for non-auto-stop reminders opens Recorder without arming or starting a recording.
 
-When macOS allows it, TypeWhisper also publishes the same warning as a time-sensitive native notification. macOS can still suppress its banner while the display is shared, so this notification is an additional surface and the bottom countdown overlay is the reliable warning surface. The indicator button, notification action, and notification default click all enter the same validated sticky-veto path. Explicitly dismissing the notification does not veto the stop. A returned meeting signal must remain present for three uninterrupted seconds before both warning surfaces are removed. This prevents brief post-call CoreAudio activity from dismissing and immediately restarting the countdown, while a genuine rejoin still cancels the stop. Continue responses are accepted only while the occurrence digest and calendar recording handle match the currently presented warning; the presentation model rejects actions from replaced generations.
+When macOS allows it, TypeWhisper also publishes the same warning as a time-sensitive native notification. macOS can still suppress its banner while the display is shared, so this notification is an additional surface and the recording indicator is the reliable warning surface. The indicator button, notification action, and notification default click all enter the same validated sticky-veto path. Explicitly dismissing the notification does not veto the stop. A returned meeting signal must remain present for three uninterrupted seconds before both warning surfaces are removed. This prevents brief post-call CoreAudio activity from dismissing and immediately restarting the countdown, while a genuine rejoin still cancels the stop. Continue responses are accepted only while the occurrence digest and calendar recording handle match the currently presented warning; the presentation model rejects actions from replaced generations.
 
 Without a veto, the existing pure policy requests exactly one stop when the same 15-second warning deadline passes. The indicator and notification are presentation only and do not own or pause the timer; hover and focus do not extend it. Focus modes, display sharing, and other system policy may delay or hide the native notification. Calendar end is never a stop signal. Gate or setting loss removes both warning surfaces, lets the recording continue, and permanently detaches auto-stop for that recording.
 
@@ -106,7 +106,7 @@ The meeting automation window explains that notifications are optional for autom
 - Notification categories include a dedicated auto-stop category and a non-foreground “Continue recording” action.
 - Only the auto-stop notification uses the time-sensitive interruption level; foreground presentation requests banner, list, and sound.
 - The notification payload contains only the occurrence digest and action kind; it contains no title, URL, participant, recorder path, or public handle.
-- Start and stop countdowns share one warning view and one MainActor presentation model in the bottom overlay. The preferred Notch, Overlay, or Minimal style resumes afterward.
+- Start and stop countdowns share one warning view and one MainActor presentation model. The start countdown uses the bottom overlay and the preferred style resumes afterward; the stop warning expands the preferred Notch, Overlay, or Minimal indicator at its position.
 - The warning temporarily overrides Never visibility and fullscreen suppression, accepts first-mouse interaction, and remains a nonactivating panel that cannot become key or main.
 - Default click and “Continue recording” veto only the matching active occurrence.
 - Dismissal leaves the 15-second stop deadline active.

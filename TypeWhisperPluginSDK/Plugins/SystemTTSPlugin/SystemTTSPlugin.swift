@@ -4,6 +4,14 @@ import SwiftUI
 import TypeWhisperPluginSDK
 import os
 
+private let systemTTSLocalizationBundle: Bundle = {
+#if SWIFT_PACKAGE
+    .module
+#else
+    Bundle(for: SystemTTSPlugin.self)
+#endif
+}()
+
 private enum SystemTTSPluginDefaultsKey {
     static let voiceId = "voiceId"
     static let rateWPM = "rateWPM"
@@ -16,9 +24,9 @@ private enum SystemTTSPluginError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            return "System voice is unavailable."
+            return String(localized: "System voice is unavailable.", bundle: systemTTSLocalizationBundle)
         case .processLaunchFailed:
-            return "System voice playback could not be started."
+            return String(localized: "System voice playback could not be started.", bundle: systemTTSLocalizationBundle)
         }
     }
 }
@@ -156,7 +164,7 @@ final class SystemTTSPlugin: NSObject, TTSProviderPlugin, @unchecked Sendable {
     }
 
     var providerId: String { "systemTTS" }
-    var providerDisplayName: String { String(localized: "System Voice") }
+    var providerDisplayName: String { String(localized: "System Voice", bundle: systemTTSLocalizationBundle) }
     var isConfigured: Bool { host != nil }
 
     var availableVoices: [PluginVoiceInfo] {
@@ -188,16 +196,16 @@ final class SystemTTSPlugin: NSObject, TTSProviderPlugin, @unchecked Sendable {
         let voiceLabel = if let voice = selectedVoice {
             voice.displayName
         } else {
-            String(localized: "System Default")
+            String(localized: "System Default", bundle: systemTTSLocalizationBundle)
         }
 
         let rateLabel = if let rate = selectedRateWPM {
-            String(localized: "\(rate) WPM")
+            String(localized: "\(rate) WPM", bundle: systemTTSLocalizationBundle)
         } else {
-            String(localized: "System Default")
+            String(localized: "System Default", bundle: systemTTSLocalizationBundle)
         }
 
-        return String(localized: "Voice: \(voiceLabel) • Speed: \(rateLabel)")
+        return String(localized: "Voice: \(voiceLabel) • Speed: \(rateLabel)", bundle: systemTTSLocalizationBundle)
     }
 
     nonisolated var settingsView: AnyView? {
@@ -298,14 +306,14 @@ private struct SystemTTSSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker(String(localized: "Voice"), selection: Binding(
+                Picker(String(localized: "Voice", bundle: systemTTSLocalizationBundle), selection: Binding(
                     get: { selectedVoiceId },
                     set: { newValue in
                         selectedVoiceId = newValue
                         plugin.selectVoice(newValue)
                     }
                 )) {
-                    Text(String(localized: "System Default")).tag(Optional<String>.none)
+                    Text(String(localized: "System Default", bundle: systemTTSLocalizationBundle)).tag(Optional<String>.none)
                     ForEach(plugin.availableVoices, id: \.id) { voice in
                         Text(voice.displayName).tag(Optional(voice.id))
                     }
@@ -313,13 +321,13 @@ private struct SystemTTSSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text(String(localized: "Speed"))
+                        Text(String(localized: "Speed", bundle: systemTTSLocalizationBundle))
                         Spacer()
                         if plugin.selectedRateWPM == nil {
-                            Text(String(localized: "System Default"))
+                            Text(String(localized: "System Default", bundle: systemTTSLocalizationBundle))
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text("\(Int(rateWPM)) WPM")
+                            Text("\(Int(rateWPM)) WPM", bundle: systemTTSLocalizationBundle)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
@@ -337,17 +345,17 @@ private struct SystemTTSSettingsView: View {
                         in: 100...300,
                         step: 5
                     )
-                        .accessibilityLabel(Text("Speed"))
-                        .accessibilityValue(plugin.selectedRateWPM == nil ? Text(String(localized: "System Default")) : Text("\(Int(rateWPM)) WPM"))
+                        .accessibilityLabel(Text("Speed", bundle: systemTTSLocalizationBundle))
+                        .accessibilityValue(plugin.selectedRateWPM == nil ? Text(String(localized: "System Default", bundle: systemTTSLocalizationBundle)) : Text("\(Int(rateWPM)) WPM", bundle: systemTTSLocalizationBundle))
 
-                    Button(String(localized: "Use System Default Speed")) {
+                    Button(String(localized: "Use System Default Speed", bundle: systemTTSLocalizationBundle)) {
                         rateWPM = 175
                         plugin.selectRate(nil)
                     }
                     .font(.caption)
                 }
             } footer: {
-                Text(String(localized: "Uses macOS text-to-speech via the built-in system voice."))
+                Text(String(localized: "Uses macOS text-to-speech via the built-in system voice.", bundle: systemTTSLocalizationBundle))
             }
         }
         .formStyle(.grouped)

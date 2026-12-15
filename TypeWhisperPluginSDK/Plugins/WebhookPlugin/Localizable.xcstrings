@@ -21,6 +21,12 @@
             "value": "%@を削除"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +53,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を編集"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить %@"
           }
         },
         "zh-Hans": {
@@ -77,6 +89,12 @@
             "value": "%@を有効にする"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить %@"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -103,6 +121,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "失敗"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
           }
         },
         "zh-Hans": {
@@ -133,6 +157,12 @@
             "value": "成功"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Успешно"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Webhookを追加して、文字起こしデータを外部サービスに送信します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте вебхук, чтобы отправлять данные расшифровки во внешние сервисы."
           }
         },
         "zh-Hans": {
@@ -189,6 +225,12 @@
             "value": "Webhookを追加"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить вебхук"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +257,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "すべての文字起こし"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все расшифровки"
           }
         },
         "zh-Hans": {
@@ -245,6 +293,12 @@
             "value": "キャンセル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -271,6 +325,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "配信履歴"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Журнал отправки"
           }
         },
         "zh-Hans": {
@@ -301,6 +361,12 @@
             "value": "完了"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -327,6 +393,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Webhookを編集"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить вебхук"
           }
         },
         "zh-Hans": {
@@ -357,6 +429,12 @@
             "value": "一般"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основные"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -383,6 +461,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "メソッド"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метод"
           }
         },
         "zh-Hans": {
@@ -413,6 +497,12 @@
             "value": "名前"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -439,6 +529,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Webhookなし"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет вебхуков"
           }
         },
         "zh-Hans": {
@@ -469,6 +565,12 @@
             "value": "ワークフローが設定されていません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарии не настроены."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -495,6 +597,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "利用できなくなりました"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше недоступно"
           }
         },
         "zh-Hans": {
@@ -525,6 +633,12 @@
             "value": "保存"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -551,6 +665,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "1つ以上のワークフローを選択してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите хотя бы один сценарий."
           }
         },
         "zh-Hans": {
@@ -581,6 +701,12 @@
             "value": "選択したワークフロー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранные сценарии"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -607,6 +733,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Webhookの送信対象"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда отправлять вебхук"
           }
         },
         "zh-Hans": {
@@ -637,6 +769,12 @@
             "value": "ワークフローを使用しない場合も含め、すべての文字起こし後にWebhookを送信します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вебхук отправляется после каждой расшифровки, в том числе без сценария."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -665,6 +803,12 @@
             "value": "選択したワークフローに対してのみWebhookを送信します。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вебхук отправляется только для выбранных сценариев."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -688,6 +832,12 @@
           }
         },
         "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "URL"
@@ -721,6 +871,12 @@
             "value": "Webhook通知"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления через вебхуки"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -749,6 +905,12 @@
             "value": "ワークフロー"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарии"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -775,6 +937,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ワークフロー：%@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарии: %@"
           }
         },
         "zh-Hans": {
@@ -806,6 +974,12 @@
             "value": "レコーダーの完成した文字起こしも送信"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также отправлять готовые расшифровки диктофона"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -833,6 +1007,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "録音"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записи"
           }
         },
         "zh-Hans": {
@@ -864,6 +1044,12 @@
             "value": "手動・カレンダー・APIによる録音の保存済み文字起こしを送信します。再文字起こしも対象です。ワークフローフィルターとは独立しています。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляет сохранённые расшифровки записей, запущенных вручную, из календаря и через API, в том числе после повторной расшифровки. Фильтры сценариев не применяются."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -890,6 +1076,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "音声入力を除く"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без диктовок"
           }
         },
         "zh-Hans": {
@@ -920,6 +1112,12 @@
             "value": "ファイル"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -946,6 +1144,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "ファイルの文字起こしも送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также отправлять расшифровки файлов"
           }
         },
         "zh-Hans": {
@@ -976,6 +1180,12 @@
             "value": "上でレコーダーまたはファイルの文字起こしをオンにしてください。オフのままでは、このWebhookは送信されません。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите отправку расшифровок диктофона или файлов выше, чтобы этот вебхук отправлялся."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1004,6 +1214,12 @@
             "value": "音声入力ではこのWebhookは送信されません。上でオンにしたレコーダーとファイルの文字起こしのみ送信されます。"
           }
         },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вебхук отправляет только выбранные выше расшифровки диктофона и файлов."
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -1030,6 +1246,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "監視フォルダーのファイルの文字起こしを送信します。TypeWhisper 1.9以降はファイル文字起こしのファイルも対象です。ワークフローフィルターとは独立しています。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправляет расшифровки файлов из отслеживаемой папки, а начиная с TypeWhisper 1.9 — и из раздела «Расшифровка файлов». Фильтры сценариев не применяются."
           }
         },
         "zh-Hans": {

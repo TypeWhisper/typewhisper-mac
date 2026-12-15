@@ -186,8 +186,12 @@ enum HistoryRetranscriptionEnvironment {
                 try Task.checkCancellation()
                 let raw = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !raw.isEmpty else { throw HistoryRetranscriptionError.emptyResult }
-                var final = dictionary.previewCorrections(to: raw, includeRegex: frozenWorkflow == nil)
-                var steps = final == raw ? [] : ["Corrections"]
+                // Dictated dictionary addresses are written before the corrections and the
+                // workflow, as in the dictation pipeline.
+                let withAddresses = dictionary.rewriteSpokenEmailAddresses(in: raw)
+                var final = dictionary.previewCorrections(to: withAddresses, includeRegex: frozenWorkflow == nil)
+                var steps: [String] = withAddresses == raw ? [] : ["Email Addresses"]
+                if final != withAddresses { steps.append("Corrections") }
                 // The run's own LLM requests; promoting the version makes them the entry's usage.
                 let llmUsage = LLMUsageLedger()
                 var workflowSeconds: Double?

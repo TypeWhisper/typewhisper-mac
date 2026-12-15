@@ -3,6 +3,14 @@ import SwiftUI
 import TypeWhisperPluginSDK
 import os
 
+let memPalaceLocalizationBundle: Bundle = {
+#if SWIFT_PACKAGE
+    .module
+#else
+    Bundle(for: MemPalacePlugin.self)
+#endif
+}()
+
 private let logger = Logger(subsystem: "com.mempalace.memory", category: "plugin")
 
 @objc(MemPalacePlugin)
@@ -14,7 +22,7 @@ public final class MemPalacePlugin: NSObject, @preconcurrency TypeWhisperPlugin,
     public var storageName: String {
         switch config.deployment {
         case .cloud: return "MemPalace Cloud"
-        case .selfHosted: return "MemPalace (Self-Hosted)"
+        case .selfHosted: return String(localized: "MemPalace (Self-Hosted)", bundle: memPalaceLocalizationBundle)
         }
     }
 

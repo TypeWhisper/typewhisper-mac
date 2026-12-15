@@ -21,6 +21,12 @@
             "value" : "APIキーを非表示にする"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47,6 +53,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "APIキーを削除"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ключ API"
           }
         },
         "zh-Hans" : {
@@ -77,6 +89,12 @@
             "value" : "APIキーを表示"
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ключ API"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95,6 +113,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "APIキー" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ключ API" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "API 密钥" } }
       }
     },
@@ -108,6 +127,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "接続済み" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключено" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已连接" } }
       }
     },
@@ -121,6 +141,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "接続に失敗しました" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Не удалось подключиться" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接失败" } }
       }
     },
@@ -134,6 +155,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "Contributorモデルでは、将来のMetaモデルの学習にプロンプトと応答が使用される場合があります。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "При использовании моделей Contributor запросы и ответы могут использоваться для обучения будущих моделей Meta." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Contributor 模型可能会使用提示词和生成内容来训练未来的 Meta 模型。" } }
       }
     },
@@ -147,6 +169,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "Meta Model API" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "API моделей Meta" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Meta Model API" } }
       }
     },
@@ -160,6 +183,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "モデルはMetaから動的に取得され、オフライン設定用にキャッシュされます。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Модели загружаются с серверов Meta и сохраняются в кэше, чтобы их можно было выбирать без подключения к сети." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型从 Meta 动态加载，并会缓存，以便离线访问设置。" } }
       }
     },
@@ -173,6 +197,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "プロンプトモデル" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Модель для обработки запросов" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "提示词模型" } }
       }
     },
@@ -186,6 +211,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "削除" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移除" } }
       }
     },
@@ -199,6 +225,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "リアルタイム文字起こしはMetaのWebSocket APIを通じて16 kHz PCMをストリーミングします。話者分離はリアルタイム音声とアップロード音声の両方に適用されます。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "При распознавании в реальном времени звук передаётся по API Meta через WebSocket в формате PCM 16 кГц. Разделение по говорящим работает и в реальном времени, и для загруженных аудиозаписей." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "实时转录通过 Meta 的 WebSocket API 流式传输 16 kHz PCM 音频。说话人分离同时适用于实时音频和上传的音频。" } }
       }
     },
@@ -212,6 +239,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "保存してモデルを更新" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сохранить и обновить список моделей" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保存并刷新模型" } }
       }
     },
@@ -225,6 +253,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "APIキーはmacOSキーチェーンに安全に保存されます。" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ключ API надёжно хранится в Связке ключей macOS." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "API 密钥安全存储在 macOS 钥匙串中。" } }
       }
     },
@@ -238,6 +267,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "話者分離" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Разделение по говорящим" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "说话人分离" } }
       }
     },
@@ -251,6 +281,7 @@
           }
         },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "文字起こしモデル" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Модель распознавания" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "转录模型" } }
       }
     }

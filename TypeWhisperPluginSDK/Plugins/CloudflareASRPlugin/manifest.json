@@ -16,6 +16,7 @@
     "descriptions": {
         "de": "OpenAI-kompatible Transkription über einen Cloudflare-Tunnel mit Service-Token-Authentifizierung. Zugangsdaten werden im macOS-Schlüsselbund gespeichert.",
         "es": "Transcripción compatible con OpenAI a través de un túnel de Cloudflare con autenticación por token de servicio. Las credenciales se guardan en el llavero de macOS.",
-        "ja": "サービストークン認証付きのCloudflareトンネル経由でOpenAI互換の文字起こしを行います。認証情報はmacOSキーチェーンに保存されます。"
+        "ja": "サービストークン認証付きのCloudflareトンネル経由でOpenAI互換の文字起こしを行います。認証情報はmacOSキーチェーンに保存されます。",
+        "ru": "Распознавание речи через OpenAI-совместимый API с подключением по туннелю Cloudflare и авторизацией служебным токеном. Учётные данные хранятся в Связке ключей macOS."
     }
 }

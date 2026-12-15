@@ -158,6 +158,11 @@ jobs:
               exit 0
             fi
             echo "Package resolution failed, retrying in 10s..."
+            # A package cache restored from an older Package.resolved keeps its checkouts, and
+            # Xcode checks the traits a package enables against them before it moves to the
+            # pinned versions (FluidAudio 0.17 has no Diarizer trait). Without the workspace
+            # state, the retry checks out the pinned versions from the cached repositories.
+            rm -f "$RUNNER_TEMP/SourcePackages/workspace-state.json"
             sleep 10
           done
           exit 1
@@ -365,6 +370,11 @@ jobs:
               exit 0
             fi
             echo "Package resolution failed, retrying in 10s..."
+            # A package cache restored from an older Package.resolved keeps its checkouts, and
+            # Xcode checks the traits a package enables against them before it moves to the
+            # pinned versions (FluidAudio 0.17 has no Diarizer trait). Without the workspace
+            # state, the retry checks out the pinned versions from the cached repositories.
+            rm -f "$RUNNER_TEMP/SourcePackages/workspace-state.json"
             sleep 10
           done
           exit 1

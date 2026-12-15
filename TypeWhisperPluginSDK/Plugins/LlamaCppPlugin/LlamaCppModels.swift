@@ -81,6 +81,7 @@ enum LlamaCppModelCatalog {
     static let qwen35Warning = "Experimental. Uses less memory than Gemma 4 but translates and restructures text less reliably."
     static let lfm25Warning = "Experimental. Reasons before answering, so results take several seconds. LFM Open License: commercial use is free only below USD 10M annual revenue."
     static let largeModelWarning = "Experimental. A large download that answers more slowly than the smaller models."
+    static let veryLargeModelWarning = "Experimental. A very large download that uses most of the Mac's memory while it is loaded."
 
     /// The same GGUF files, revisions and checksums as the Local LLM plugin for Windows.
     static let models: [LlamaCppModelDefinition] = [
@@ -129,6 +130,17 @@ enum LlamaCppModelCatalog {
             sha256: "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f",
             minimumMemoryGB: 32,
             experimentalWarning: largeModelWarning
+        ),
+        catalogModel(
+            id: "qwen4-35b-a3b-q4",
+            displayName: "Qwen4 35B-A3B (Q4_K_M, MoE)",
+            repositoryId: "lmstudio-community/Qwen4-35B-A3B-GGUF",
+            revision: "bfb8d610311d828f233e15a756c7e99210ec1bf2",
+            path: "Qwen4-35B-A3B-Q4_K_M.gguf",
+            size: 36_078_191_840,
+            sha256: "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b",
+            minimumMemoryGB: 48,
+            experimentalWarning: veryLargeModelWarning
         ),
         catalogModel(
             id: "qwen3.5-2b-q4",

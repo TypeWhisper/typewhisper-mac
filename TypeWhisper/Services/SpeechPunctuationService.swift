@@ -36,6 +36,19 @@ final class SpeechPunctuationService {
             return text
         }
 
+        // A written email address is a value, not dictation: `anna@my-hashtag.com` keeps its
+        // `hashtag`, while commands around the address still apply.
+        return SpokenEmailAddressRewriter.preservingWrittenAddresses(in: text) { text in
+            normalize(text: text, languageCode: languageCode, ruleSet: ruleSet, mode: mode)
+        }
+    }
+
+    private func normalize(
+        text: String,
+        languageCode: String,
+        ruleSet: PunctuationRuleSet,
+        mode: PunctuationApplicationMode
+    ) -> String {
         var result = text
         var replacementApplied = false
 

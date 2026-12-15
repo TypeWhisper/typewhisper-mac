@@ -33,9 +33,9 @@ struct MemPalaceSettingsView: View {
 
     private var connectionSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "Connection")).font(.headline)
+            Text(String(localized: "Connection", bundle: memPalaceLocalizationBundle)).font(.headline)
 
-            Picker(String(localized: "Deployment"), selection: $deployment) {
+            Picker(String(localized: "Deployment", bundle: memPalaceLocalizationBundle), selection: $deployment) {
                 ForEach(MemPalaceDeployment.allCases) { d in
                     Text(d.displayName).tag(d)
                 }
@@ -48,7 +48,7 @@ struct MemPalaceSettingsView: View {
             }
 
             HStack {
-                Text(String(localized: "Base URL"))
+                Text(String(localized: "Base URL", bundle: memPalaceLocalizationBundle))
                     .frame(width: 90, alignment: .leading)
                 TextField("https://api.mempalace.cloud", text: $baseURL)
                     .textFieldStyle(.roundedBorder)
@@ -56,14 +56,14 @@ struct MemPalaceSettingsView: View {
             }
 
             HStack {
-                Text(String(localized: "API Key"))
+                Text(String(localized: "API Key", bundle: memPalaceLocalizationBundle))
                     .frame(width: 90, alignment: .leading)
-                SecureField(String(localized: "Paste API key"), text: $apiKey)
+                SecureField(String(localized: "Paste API key", bundle: memPalaceLocalizationBundle), text: $apiKey)
                     .textFieldStyle(.roundedBorder)
             }
 
             HStack {
-                Button(String(localized: "Save & Test")) { Task { await saveAndTest() } }
+                Button(String(localized: "Save & Test", bundle: memPalaceLocalizationBundle)) { Task { await saveAndTest() } }
                     .keyboardShortcut(.return, modifiers: [.command])
             }
         }
@@ -71,13 +71,13 @@ struct MemPalaceSettingsView: View {
 
     private var wingRoomSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "Filing Location")).font(.headline)
+            Text(String(localized: "Filing Location", bundle: memPalaceLocalizationBundle)).font(.headline)
 
             HStack {
-                Text(String(localized: "Wing")).frame(width: 60, alignment: .leading)
+                Text(String(localized: "Wing", bundle: memPalaceLocalizationBundle)).frame(width: 60, alignment: .leading)
                 TextField("wing_typewhisper", text: $wing)
                     .textFieldStyle(.roundedBorder)
-                Menu(String(localized: "Pick")) {
+                Menu(String(localized: "Pick", bundle: memPalaceLocalizationBundle)) {
                     ForEach(availableWings, id: \.self) { w in
                         Button(w) { wing = w; Task { await loadRooms(for: w) } }
                     }
@@ -85,10 +85,10 @@ struct MemPalaceSettingsView: View {
             }
 
             HStack {
-                Text(String(localized: "Room")).frame(width: 60, alignment: .leading)
+                Text(String(localized: "Room", bundle: memPalaceLocalizationBundle)).frame(width: 60, alignment: .leading)
                 TextField("captures", text: $room)
                     .textFieldStyle(.roundedBorder)
-                Menu(String(localized: "Pick")) {
+                Menu(String(localized: "Pick", bundle: memPalaceLocalizationBundle)) {
                     ForEach(availableRooms, id: \.self) { r in
                         Button(r) { room = r }
                     }
@@ -96,8 +96,8 @@ struct MemPalaceSettingsView: View {
             }
 
             HStack {
-                Button(String(localized: "Refresh Wings/Rooms")) { Task { await refreshTaxonomy() } }
-                Button(String(localized: "Apply Filing")) { applyConfig() }
+                Button(String(localized: "Refresh Wings/Rooms", bundle: memPalaceLocalizationBundle)) { Task { await refreshTaxonomy() } }
+                Button(String(localized: "Apply Filing", bundle: memPalaceLocalizationBundle)) { applyConfig() }
             }
         }
     }
@@ -115,24 +115,24 @@ struct MemPalaceSettingsView: View {
     private var memoryBrowserSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("\(memories.count) " + String(localized: "memories"), systemImage: "brain.head.profile")
+                Label(String(localized: "\(memories.count) memories", bundle: memPalaceLocalizationBundle), systemImage: "brain.head.profile")
                     .font(.headline)
                 Spacer()
                 Button(role: .destructive) { Task { await clearAll() } } label: {
-                    Label(String(localized: "Clear All"), systemImage: "trash")
+                    Label(String(localized: "Clear All", bundle: memPalaceLocalizationBundle), systemImage: "trash")
                 }.disabled(memories.isEmpty)
             }
 
-            TextField(String(localized: "Filter memories..."), text: $searchText)
+            TextField(String(localized: "Filter memories...", bundle: memPalaceLocalizationBundle), text: $searchText)
                 .textFieldStyle(.roundedBorder)
 
             if filteredMemories.isEmpty {
                 ContentUnavailableView {
-                    Label(String(localized: "No Memories"), systemImage: "brain")
+                    Label(String(localized: "No Memories", bundle: memPalaceLocalizationBundle), systemImage: "brain")
                 } description: {
                     Text(searchText.isEmpty
-                         ? String(localized: "Stored memories appear here after transcriptions.")
-                         : String(localized: "No memories match your filter."))
+                         ? String(localized: "Stored memories appear here after transcriptions.", bundle: memPalaceLocalizationBundle)
+                         : String(localized: "No memories match your filter.", bundle: memPalaceLocalizationBundle))
                 }
                 .frame(maxHeight: .infinity)
             } else {
@@ -179,12 +179,12 @@ struct MemPalaceSettingsView: View {
     private func applyConfig() {
         let cfg = candidateConfig()
         guard cfg.isValid else {
-            statusMessage = String(localized: "Wing, Room, and base URL must be set.")
+            statusMessage = String(localized: "Wing, Room, and base URL must be set.", bundle: memPalaceLocalizationBundle)
             statusIsError = true
             return
         }
         _ = plugin.updateConfig(cfg)
-        statusMessage = String(localized: "Filing saved.")
+        statusMessage = String(localized: "Filing saved.", bundle: memPalaceLocalizationBundle)
         statusIsError = false
     }
 
@@ -192,12 +192,12 @@ struct MemPalaceSettingsView: View {
         plugin.updateAPIKey(apiKey)
         let cfg = candidateConfig()
         guard cfg.isValid else {
-            statusMessage = String(localized: "Wing, Room, and base URL must be set.")
+            statusMessage = String(localized: "Wing, Room, and base URL must be set.", bundle: memPalaceLocalizationBundle)
             statusIsError = true
             return
         }
         guard plugin.updateConfig(cfg) else {
-            statusMessage = String(localized: "Could not apply configuration.")
+            statusMessage = String(localized: "Could not apply configuration.", bundle: memPalaceLocalizationBundle)
             statusIsError = true
             return
         }
@@ -207,7 +207,7 @@ struct MemPalaceSettingsView: View {
     private func refreshTaxonomy(silent: Bool = true) async {
         guard plugin.isReady else {
             if !silent {
-                statusMessage = String(localized: "Configure API key, URL, wing, and room first.")
+                statusMessage = String(localized: "Configure API key, URL, wing, and room first.", bundle: memPalaceLocalizationBundle)
                 statusIsError = true
             }
             return
@@ -215,7 +215,7 @@ struct MemPalaceSettingsView: View {
         do {
             availableWings = try await fetchWings()
             availableRooms = try await fetchRooms(wing: wing)
-            statusMessage = String(localized: "Connection OK")
+            statusMessage = String(localized: "Connection OK", bundle: memPalaceLocalizationBundle)
             statusIsError = false
         } catch {
             statusMessage = error.localizedDescription
@@ -241,7 +241,7 @@ struct MemPalaceSettingsView: View {
             statusMessage = ""
             statusIsError = false
         } catch {
-            statusMessage = String(localized: "Delete failed: ") + error.localizedDescription
+            statusMessage = String(localized: "Delete failed: \(error.localizedDescription)", bundle: memPalaceLocalizationBundle)
             statusIsError = true
         }
         memories = await plugin.listAllSidecarEntries()
@@ -255,7 +255,7 @@ struct MemPalaceSettingsView: View {
             statusMessage = ""
             statusIsError = false
         } catch {
-            statusMessage = String(localized: "Update failed: ") + error.localizedDescription
+            statusMessage = String(localized: "Update failed: \(error.localizedDescription)", bundle: memPalaceLocalizationBundle)
             statusIsError = true
         }
         memories = await plugin.listAllSidecarEntries()
@@ -271,7 +271,7 @@ struct MemPalaceSettingsView: View {
             // Partial-failure case: some drawers stayed on server.
             // Refresh from sidecar to show what's actually left.
             memories = await plugin.listAllSidecarEntries()
-            statusMessage = String(localized: "Some deletions failed: ") + error.localizedDescription
+            statusMessage = String(localized: "Some deletions failed: \(error.localizedDescription)", bundle: memPalaceLocalizationBundle)
             statusIsError = true
         }
     }
