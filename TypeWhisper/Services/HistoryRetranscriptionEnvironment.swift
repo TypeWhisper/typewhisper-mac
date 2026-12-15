@@ -189,7 +189,13 @@ enum HistoryRetranscriptionEnvironment {
                 // Dictated dictionary addresses are written before the corrections and the
                 // workflow, as in the dictation pipeline.
                 let withAddresses = dictionary.rewriteSpokenEmailAddresses(in: raw)
-                var final = dictionary.previewCorrections(to: withAddresses, includeRegex: frozenWorkflow == nil)
+                // The spoken language, as the dictation pipeline uses for both correction passes.
+                let language = result.detectedLanguage ?? request.language
+                var final = dictionary.previewCorrections(
+                    to: withAddresses,
+                    includeRegex: frozenWorkflow == nil,
+                    language: language
+                )
                 var steps: [String] = withAddresses == raw ? [] : ["Email Addresses"]
                 if final != withAddresses { steps.append("Corrections") }
                 // The run's own LLM requests; promoting the version makes them the entry's usage.
@@ -247,7 +253,7 @@ enum HistoryRetranscriptionEnvironment {
                     workflowSeconds = seconds(ContinuousClock.now - workflowStart)
                     if final != beforeWorkflow { steps.append(frozenWorkflow.name) }
                     let beforeCorrections = final
-                    final = dictionary.previewCorrections(to: final)
+                    final = dictionary.previewCorrections(to: final, language: language)
                     if final != beforeCorrections { steps.append("Corrections") }
                 }
                 try Task.checkCancellation()
@@ -256,7 +262,7 @@ enum HistoryRetranscriptionEnvironment {
                 var version = HistoryTranscriptionVersion(
                     rawText: raw, finalText: final, engineID: result.engineUsed,
                     engineName: engineName, modelID: modelID, modelName: modelName,
-                    language: result.detectedLanguage ?? request.language, requestedLanguage: request.language,
+                    language: language, requestedLanguage: request.language,
                     workflowID: frozenWorkflow?.id, workflowName: frozenWorkflow?.name,
                     workflowConfiguration: configuration, workflowRecorded: true,
                     pipelineSteps: steps.isEmpty ? nil : String(data: try JSONEncoder().encode(steps), encoding: .utf8)

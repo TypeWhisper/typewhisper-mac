@@ -215,7 +215,8 @@ final class PostProcessingPipeline {
         )
     }
 
-    private func greetingLinesLanguage(
+    /// The dictation's language for Greeting Lines and the dictionary corrections.
+    private func dictationLanguage(
         context: PostProcessingContext,
         dictationContext: DictationRuntimeContext?
     ) -> String? {
@@ -231,7 +232,7 @@ final class PostProcessingPipeline {
         dictationContext: DictationRuntimeContext?,
         outputFormat: String?
     ) -> String {
-        let language = greetingLinesLanguage(context: context, dictationContext: dictationContext)
+        let language = dictationLanguage(context: context, dictationContext: dictationContext)
         let breakLines = { (text: String) in
             self.dictionaryService.breakGreetingLines(in: text, language: language)
         }
@@ -442,13 +443,15 @@ final class PostProcessingPipeline {
             return dictionaryService.previewCorrections(
                 to: text,
                 appliedCorrectionIDs: &correctionUsage.provisionalIDs,
-                includeRegex: false
+                includeRegex: false,
+                language: dictationLanguage(context: context, dictationContext: dictationContext)
             )
         case -3:
             return dictionaryService.applyCorrections(
                 to: text,
                 deferUsageCountSave: deferUsageCountSave,
-                countedCorrectionIDs: &correctionUsage.countedIDs
+                countedCorrectionIDs: &correctionUsage.countedIDs,
+                language: dictationLanguage(context: context, dictationContext: dictationContext)
             )
         default:
             return text

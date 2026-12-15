@@ -920,8 +920,11 @@ final class DictionaryService: ObservableObject {
     ///
     /// With `deferUsageCountSave`, usage counters stay unsaved until `saveDeferredUsageCounts()`
     /// so the dictation pipeline does not block insertion on a SwiftData save.
-    func applyCorrections(to text: String, deferUsageCountSave: Bool = false) -> String {
-        applyCorrections(to: [text], deferUsageCountSave: deferUsageCountSave).first ?? text
+    ///
+    /// `language` is the text's language code, if known. With Japanese, Han text without kana
+    /// keeps the strict boundary rule; otherwise it is read as Chinese (see `isBoundaryMatch`).
+    func applyCorrections(to text: String, deferUsageCountSave: Bool = false, language: String? = nil) -> String {
+        applyCorrections(to: [text], deferUsageCountSave: deferUsageCountSave, language: language).first ?? text
     }
 
     /// Applies all enabled corrections, counting a correction's usage only if its id is not
@@ -930,12 +933,14 @@ final class DictionaryService: ObservableObject {
     func applyCorrections(
         to text: String,
         deferUsageCountSave: Bool,
-        countedCorrectionIDs: inout Set<UUID>
+        countedCorrectionIDs: inout Set<UUID>,
+        language: String? = nil
     ) -> String {
         applyCorrections(
             to: [text],
             deferUsageCountSave: deferUsageCountSave,
-            countedCorrectionIDs: &countedCorrectionIDs
+            countedCorrectionIDs: &countedCorrectionIDs,
+            language: language
         ).first ?? text
     }
 
@@ -1047,23 +1052,26 @@ final class DictionaryService: ObservableObject {
     }
 
     /// Apply all enabled corrections to related text fields while counting each correction once.
-    func applyCorrections(to texts: [String], deferUsageCountSave: Bool = false) -> [String] {
+    func applyCorrections(to texts: [String], deferUsageCountSave: Bool = false, language: String? = nil) -> [String] {
         var countedCorrectionIDs = Set<UUID>()
         return applyCorrections(
             to: texts,
             deferUsageCountSave: deferUsageCountSave,
-            countedCorrectionIDs: &countedCorrectionIDs
+            countedCorrectionIDs: &countedCorrectionIDs,
+            language: language
         )
     }
 
     private func applyCorrections(
         to texts: [String],
         deferUsageCountSave: Bool,
-        countedCorrectionIDs: inout Set<UUID>
+        countedCorrectionIDs: inout Set<UUID>,
+        language: String?
     ) -> [String] {
         var results = texts.map(CorrectionTarget.init)
         var needsSave = false
         var regexBudget = RegexCorrectionBudget()
+        let hanScript = HanScriptReading(language: language)
 
         for correction in preparedCorrections {
             guard let replacement = correction.replacement else { continue }
@@ -1074,7 +1082,7 @@ final class DictionaryService: ObservableObject {
             for index in results.indices {
                 let before = results[index]
                 guard let application = applyCorrection(
-                    correction, to: before, replacement: replacement, regexBudget: &regexBudget
+                    correction, to: before, replacement: replacement, hanScript: hanScript, regexBudget: &regexBudget
                 ) else {
                     interrupted = true
                     break
@@ -1112,22 +1120,33 @@ final class DictionaryService: ObservableObject {
 
     /// Applies all enabled corrections without touching usage counters, for text that is
     /// prepared repeatedly while recording and will be corrected again when dictation stops.
-    func previewCorrections(to text: String, includeRegex: Bool = true) -> String {
+    func previewCorrections(to text: String, includeRegex: Bool = true, language: String? = nil) -> String {
         var appliedCorrectionIDs = Set<UUID>()
-        return previewCorrections(to: text, appliedCorrectionIDs: &appliedCorrectionIDs, includeRegex: includeRegex)
+        return previewCorrections(
+            to: text,
+            appliedCorrectionIDs: &appliedCorrectionIDs,
+            includeRegex: includeRegex,
+            language: language
+        )
     }
 
     /// Like `previewCorrections(to:)`, and adds the id of every correction that changed the
     /// text to `appliedCorrectionIDs`, so a caller can count their usage later with
     /// `recordUsage(ofCorrectionIDs:deferUsageCountSave:)` once the result is actually used.
-    func previewCorrections(to text: String, appliedCorrectionIDs: inout Set<UUID>, includeRegex: Bool = true) -> String {
+    func previewCorrections(
+        to text: String,
+        appliedCorrectionIDs: inout Set<UUID>,
+        includeRegex: Bool = true,
+        language: String? = nil
+    ) -> String {
         var result = CorrectionTarget(text)
         var regexBudget = RegexCorrectionBudget()
+        let hanScript = HanScriptReading(language: language)
         for correction in preparedCorrections {
             guard includeRegex || !correction.isRegex else { continue }
             guard let replacement = correction.replacement else { continue }
             guard let application = applyCorrection(
-                correction, to: result, replacement: replacement, regexBudget: &regexBudget
+                correction, to: result, replacement: replacement, hanScript: hanScript, regexBudget: &regexBudget
             ) else {
                 logger.notice("Regex correction interrupted; skipped rule \(correction.id, privacy: .public)")
                 continue
@@ -1235,6 +1254,7 @@ final class DictionaryService: ObservableObject {
         _ correction: PreparedCorrection,
         to target: CorrectionTarget,
         replacement: String,
+        hanScript: HanScriptReading,
         regexBudget: inout RegexCorrectionBudget
     ) -> (text: String, ran: Bool)? {
         let text = target.text
@@ -1258,7 +1278,8 @@ final class DictionaryService: ObservableObject {
                 of: original,
                 in: text,
                 with: replacement,
-                caseSensitive: caseSensitive
+                caseSensitive: caseSensitive,
+                hanScript: hanScript
             ), true)
         case .substring:
             let options: String.CompareOptions = correction.caseSensitive ? [] : [.caseInsensitive]
@@ -1449,7 +1470,8 @@ final class DictionaryService: ObservableObject {
         of original: String,
         in text: String,
         with replacement: String,
-        caseSensitive: Bool
+        caseSensitive: Bool,
+        hanScript: HanScriptReading
     ) -> String {
         let boundaryOriginal = original.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !original.isEmpty, !boundaryOriginal.isEmpty else { return text }
@@ -1467,7 +1489,13 @@ final class DictionaryService: ObservableObject {
 
             if boundaryRange.lowerBound < boundaryRange.upperBound,
                !Self.isWithinExistingReplacement(range, in: text, contexts: contexts, options: options, locale: .current),
-               isBoundaryMatch(boundaryRange, in: text, original: boundaryOriginal, textContainsKana: &textContainsKana) {
+               isBoundaryMatch(
+                   boundaryRange,
+                   in: text,
+                   original: boundaryOriginal,
+                   hanScript: hanScript,
+                   textContainsKana: &textContainsKana
+               ) {
                 let resolvedReplacement = boundaryReplacement(
                     for: range,
                     in: text,
@@ -1564,6 +1592,7 @@ final class DictionaryService: ObservableObject {
         _ range: Range<String.Index>,
         in text: String,
         original: String,
+        hanScript: HanScriptReading,
         textContainsKana: inout Bool?
     ) -> Bool {
         let previous = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : nil
@@ -1579,9 +1608,10 @@ final class DictionaryService: ObservableObject {
 
         // Chinese writes words without spaces or particles between them, so a Han neighbour
         // does not mean the match sits inside a longer word. Text without kana is read as
-        // Chinese; Japanese text keeps the rule below, which protects kanji compounds. A
-        // single Han character stays on that rule too: it occurs inside countless words.
-        if original.count > 1, original.isAllHan,
+        // Chinese unless the dictation's language is Japanese; Japanese text keeps the rule
+        // below, which protects kanji compounds such as `東京駅`. A single Han character stays
+        // on that rule too: it occurs inside countless words.
+        if hanScript == .chineseWithoutKana, original.count > 1, original.isAllHan,
            previous?.isWordLike == true || next?.isWordLike == true {
             let containsKana = textContainsKana ?? text.containsKana
             textContainsKana = containsKana
@@ -1595,6 +1625,20 @@ final class DictionaryService: ObservableObject {
             next?.isJapaneseParticleBoundary == true ||
             (original.count > 1 && String(text[range.upperBound...]).startsWithJapaneseParticleBoundary)
         return startsAtBoundary && endsAtBoundary
+    }
+
+    /// How a correction reads Han text without kana, decided by the text's language.
+    private enum HanScriptReading {
+        /// The language is unknown or not Japanese: Han text without kana is read as Chinese,
+        /// and a Han original matches where word segmentation finds whole words.
+        case chineseWithoutKana
+        /// The language is Japanese: kanji compounds stay whole also without kana, so `東京`
+        /// does not match in `東京駅`.
+        case japanese
+
+        init(language: String?) {
+            self = PunctuationLanguageNormalizer.normalize(language) == "ja" ? .japanese : .chineseWithoutKana
+        }
     }
 
     /// Characters of context on each side of a match that Chinese word segmentation sees.
@@ -1630,11 +1674,13 @@ final class DictionaryService: ObservableObject {
 
         let tokenizer = chineseWordTokenizer ?? {
             let tokenizer = NLTokenizer(unit: .word)
+            // Set before the first string. Set after it, the first segmentation ignores the
+            // language and splits `東京都` as `東京/都` instead of `東/京都`.
+            tokenizer.setLanguage(.simplifiedChinese)
             chineseWordTokenizer = tokenizer
             return tokenizer
         }()
         tokenizer.string = run
-        tokenizer.setLanguage(.simplifiedChinese)
 
         // A match end is a boundary unless a word extends across it.
         var isWordMatch = true

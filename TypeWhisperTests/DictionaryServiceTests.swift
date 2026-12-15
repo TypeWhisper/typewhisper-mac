@@ -1273,6 +1273,75 @@ final class DictionaryServiceTests: XCTestCase {
         XCTAssertEqual(service.applyCorrections(to: "在"), "再")
     }
 
+    /// A Japanese dictation keeps kanji compounds whole also without kana. Without a language,
+    /// or in Chinese, Han text without kana is read as Chinese, where `東京駅` segments as
+    /// `東/京/駅`, so `東京` is replaced there.
+    @MainActor
+    func testJapaneseLanguageKeepsKanjiCompoundsWithoutKanaWhole() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.addEntry(type: .correction, original: "東京", replacement: "Tokyo")
+        service.addEntry(type: .correction, original: "章伟", replacement: "张伟")
+
+        XCTAssertEqual(service.applyCorrections(to: "東京駅", language: "ja"), "東京駅")
+        XCTAssertEqual(service.applyCorrections(to: "東京駅", language: "ja-JP"), "東京駅")
+        XCTAssertEqual(service.previewCorrections(to: "東京駅", language: "ja"), "東京駅")
+        XCTAssertEqual(service.applyCorrections(to: "東京", language: "ja"), "Tokyo")
+
+        // Chinese segmentation reads `東京都` as `東/京都`, also at the service's first
+        // segmentation, so this compound stays whole in every language.
+        XCTAssertEqual(service.applyCorrections(to: "東京都"), "東京都")
+        XCTAssertEqual(service.applyCorrections(to: "東京都", language: "zh"), "東京都")
+        XCTAssertEqual(service.applyCorrections(to: "東京都", language: "ja"), "東京都")
+
+        XCTAssertEqual(service.applyCorrections(to: "東京駅", language: "zh"), "Tokyo駅")
+        XCTAssertEqual(service.applyCorrections(to: "東京駅"), "Tokyo駅")
+        XCTAssertEqual(service.applyCorrections(to: "今天找章伟确认一下需求", language: "zh"), "今天找张伟确认一下需求")
+        XCTAssertEqual(service.applyCorrections(to: "今天找章伟确认一下需求", language: "zh-Hans"), "今天找张伟确认一下需求")
+    }
+
+    @MainActor
+    func testPipelinePassesTheDictationLanguageToCorrections() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let previousPluginManager = PluginManager.shared
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        defer { PluginManager.shared = previousPluginManager }
+        let defaultsName = "DictionaryServiceTests-\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: defaultsName) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.addEntry(type: .correction, original: "東京", replacement: "Tokyo")
+        let pipeline = PostProcessingPipeline(
+            snippetService: SnippetService(),
+            dictionaryService: service,
+            speechPunctuationService: SpeechPunctuationService(rulesLoader: PunctuationRulesLoader { _ in nil }),
+            punctuationStrategyResolver: PunctuationStrategyResolver(
+                profileStore: DictationPunctuationProfileStore(
+                    defaults: UserDefaults(suiteName: defaultsName)!,
+                    storageKey: defaultsName
+                )
+            )
+        )
+
+        let japanese = try await pipeline.process(
+            text: "東京駅",
+            context: PostProcessingContext(),
+            dictationContext: DictationRuntimeContext(
+                engineId: "whisper",
+                modelId: "large-v3",
+                configuredLanguage: nil,
+                detectedLanguage: "ja"
+            )
+        )
+        XCTAssertFalse(japanese.text.contains("Tokyo"), japanese.text)
+
+        let unknown = try await pipeline.process(text: "東京駅", context: PostProcessingContext())
+        XCTAssertTrue(unknown.text.contains("Tokyo駅"), unknown.text)
+    }
+
     @MainActor
     func testAPITermHelpersDeleteSingleTermWithoutClearingOthers() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
