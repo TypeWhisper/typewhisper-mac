@@ -1264,6 +1264,21 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertEqual(ranges.last?.upperBound ?? -1, 12.5, accuracy: 0.06)
     }
 
+    /// Loudspeakers leave the remote voice on the microphone a moment after
+    /// the system audio has it. That echo must not pass for the user's voice
+    /// on the system audio: in a long monologue with a single "yes" it hid
+    /// the others, and the "yes" stayed own speech.
+    func testAShortReplyDuringAMonologueOnLoudspeakersIsNotOwnSpeech() {
+        let remote = words(from: 1, count: 60, variant: 1)
+        let duration = (remote.last?.0.upperBound ?? 0) + 1
+        let system = track(duration: duration, words: remote, level: 0.2)
+        let reply = track(duration: duration, words: words(from: 15, count: 1, variant: 3), level: 0.08)
+        let echo = track(duration: duration, words: remote, level: 0.012, delay: 0.24, noise: 0)
+        let microphone = zip(reply, echo).map { $0 + $1 }
+
+        XCTAssertEqual(SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system), [])
+    }
+
     func testSilentMicrophoneAndShortBlipsGiveNoOwnSpeech() {
         let system = track(duration: 5, speech: [1...4], level: 0.3)
 

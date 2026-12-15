@@ -61,11 +61,15 @@ enum SpeakerChannelAttribution {
         // The same rules with the tracks swapped tell where the others talk.
         // The user's voice coming back on the system audio, as the far end's
         // echo, stays out of it like the loudspeakers' echo on the microphone.
+        // Only the user's own speech can come back that way: the remote voice
+        // the loudspeakers leave on the microphone lines up with the system
+        // audio too, and as an echo source it would hide the others.
         let others = speechRanges(
             on: system,
             besides: microphone,
             sampleRate: sampleRate,
-            earliestEcho: -maximumEchoLead
+            earliestEcho: -maximumEchoLead,
+            echoSourceOnlyIn: own
         )
         return withoutBackchannels(own, others: others)
     }
@@ -115,11 +119,14 @@ enum SpeakerChannelAttribution {
 
     /// Stretches where `microphone` carries speech of its own, besides what
     /// `system` leaves on it. With the tracks swapped, where the others talk.
+    /// With `echoSourceOnlyIn`, only `system` in those stretches can leave
+    /// an echo on `microphone`.
     private static func speechRanges(
         on microphone: [Float],
         besides system: [Float],
         sampleRate: Double,
-        earliestEcho: TimeInterval = 0
+        earliestEcho: TimeInterval = 0,
+        echoSourceOnlyIn echoSourceRanges: [ClosedRange<TimeInterval>]? = nil
     ) -> [ClosedRange<TimeInterval>] {
         let frameLength = max(1, Int(frameDuration * sampleRate))
         let microphoneLevels = levels(of: microphone, frameLength: frameLength)
@@ -129,7 +136,8 @@ enum SpeakerChannelAttribution {
         let microphoneReference = percentile(microphoneLevels, 0.95)
         let threshold = activityThreshold(microphoneLevels)
         guard microphoneReference > threshold else { return [] }
-        let echo = expectedEcho(microphone: microphoneLevels, system: systemLevels, earliest: earliestEcho)
+        let echoSource = echoSourceRanges.map { silenced(systemLevels, outside: $0) } ?? systemLevels
+        let echo = expectedEcho(microphone: microphoneLevels, system: echoSource, earliest: earliestEcho)
         let systemReference = max(percentile(systemLevels, 0.95), minimumLevel)
         func standsOutFromSystemAudio(_ index: Int, _ level: Float) -> Bool {
             let systemLevel = index < systemLevels.count ? systemLevels[index] : 0
@@ -153,6 +161,21 @@ enum SpeakerChannelAttribution {
         return ranges
             .filter { $0.end - $0.start >= minimumDuration }
             .map { max(0, $0.start - padding)...min(duration, $0.end + padding) }
+    }
+
+    /// `levels` with every frame outside `ranges` set to silence.
+    private static func silenced(_ levels: [Float], outside ranges: [ClosedRange<TimeInterval>]) -> [Float] {
+        let ranges = ranges.sorted { $0.lowerBound < $1.lowerBound }
+        var result = levels
+        var next = 0
+        for index in result.indices {
+            let time = (Double(index) + 0.5) * frameDuration
+            while next < ranges.count, ranges[next].upperBound < time { next += 1 }
+            if next == ranges.count || !ranges[next].contains(time) {
+                result[index] = 0
+            }
+        }
+        return result
     }
 
     /// An echo this much quieter than the system audio isn't heard twice in a mix.
