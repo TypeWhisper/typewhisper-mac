@@ -871,6 +871,26 @@ final class AudioRecorderViewModelTests: XCTestCase {
         try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent == nil }
     }
 
+    /// The Recorder writes the file once the recording stops, so its creation
+    /// date is the end. The meeting search starts where the recording began.
+    func testARecordingStartsItsLengthBeforeItsFileWasWritten() async throws {
+        let directory = makeTemporaryDirectory()
+        let audioURL = directory.appendingPathComponent("Standup.wav")
+        try writePCMFile(at: audioURL, frameCount: 60 * 8_000, sampleRate: 8_000, channelCount: 1, sample: 0)
+        let stopped = Date(timeIntervalSince1970: 1_800_000_000)
+        try FileManager.default.setAttributes([.creationDate: stopped, .modificationDate: stopped], ofItemAtPath: audioURL.path)
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            recorderService: makeRecorderService(recordingsDirectory: directory)
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+
+        let item = try XCTUnwrap(viewModel.recordings.first)
+        XCTAssertEqual(item.duration, 60, accuracy: 0.1)
+        XCTAssertEqual(item.startedAt.timeIntervalSince1970, stopped.timeIntervalSince1970 - 60, accuracy: 0.1)
+    }
+
     /// A recording from before completion receipts has only its `.txt`. Its meeting
     /// files carry that transcript.
     func testChoosingAMeetingForAnOlderRecordingKeepsItsTranscript() async throws {

@@ -956,7 +956,7 @@ private struct RecordingRow: View {
 
     private var meetingPicker: some View {
         let controller = ServiceContainer.shared.calendarMeetingAutomationController
-        let recording = DateInterval(start: item.date, duration: max(0, item.duration))
+        let recording = DateInterval(start: item.startedAt, duration: max(0, item.duration))
         return RecordingMeetingPicker(
             current: item.calendarEvent,
             recording: recording,

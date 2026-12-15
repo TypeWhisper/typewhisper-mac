@@ -340,6 +340,9 @@ final class AudioRecorderViewModel: ObservableObject {
         let id = UUID()
         let url: URL
         let date: Date
+        /// When the recording began. The Recorder writes its file once the
+        /// recording stops, so `date`, the file's creation, can be its end.
+        let startedAt: Date
         let duration: TimeInterval
         let fileSize: Int64
         let transcript: String?
@@ -354,10 +357,12 @@ final class AudioRecorderViewModel: ObservableObject {
             fileSize: Int64,
             transcript: String?,
             transcriptionFailure: RecordingTranscriptionFailure?,
-            calendarEvent: CalendarMeetingTranscriptMetadata? = nil
+            calendarEvent: CalendarMeetingTranscriptMetadata? = nil,
+            startedAt: Date? = nil
         ) {
             self.url = url
             self.date = date
+            self.startedAt = startedAt ?? date
             self.duration = duration
             self.fileSize = fileSize
             self.transcript = transcript
@@ -1699,6 +1704,9 @@ final class AudioRecorderViewModel: ObservableObject {
                 let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
                 let size = (attrs[.size] as? Int64) ?? 0
                 let duration = audioDuration(for: url)
+                // The last write, at the stop, less the length is when the recording began.
+                let startedAt = (attrs[.modificationDate] as? Date)
+                    .map { min(date, $0.addingTimeInterval(-duration)) } ?? date
                 let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
                 let transcriptDocumentURL = url
                     .deletingPathExtension()
@@ -1722,7 +1730,8 @@ final class AudioRecorderViewModel: ObservableObject {
                     fileSize: size,
                     transcript: transcript,
                     transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
-                    calendarEvent: transcriptDocument?.calendarEvent
+                    calendarEvent: transcriptDocument?.calendarEvent,
+                    startedAt: startedAt
                 )
             }
             .sorted { $0.date > $1.date }
