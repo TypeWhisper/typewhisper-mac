@@ -1356,20 +1356,22 @@ final class TextInsertionService {
     nonisolated static func terminalTextShowsPaste(of text: String, before: String, after: String) -> Bool {
         let pasted = text.filter { !$0.isWhitespace }
         guard pasted.count >= terminalPasteMatchLength else { return false }
-        let fragments = Set([
-            String(pasted.prefix(terminalPasteMatchLength)),
-            String(pasted.suffix(terminalPasteMatchLength))
-        ])
+        let start = String(pasted.prefix(terminalPasteMatchLength))
+        let end = String(pasted.suffix(terminalPasteMatchLength))
         // The text both share up to the first difference holds the same matches, so only the
         // rest is compared. A terminal that appends output keeps that rest short.
         let (beforeRest, afterRest) = textsFromFirstDifference(before, after)
         let before = beforeRest.filter { !$0.isWhitespace }
         let after = afterRest.filter { !$0.isWhitespace }
         // Both the start and the end must be new, so unrelated output that happens to repeat
-        // one of them is not enough.
-        return fragments.allSatisfy { fragment in
+        // one of them is not enough, and the start must come first. A wrap or border may sit
+        // between them.
+        guard [start, end].allSatisfy({ fragment in
             occurrences(of: fragment, in: after) > occurrences(of: fragment, in: before)
-        }
+        }),
+            let firstStart = after.range(of: start, options: .literal),
+            let lastEnd = after.range(of: end, options: [.literal, .backwards]) else { return false }
+        return firstStart.lowerBound <= lastEnd.lowerBound
     }
 
     /// Both texts from `terminalPasteComparisonMargin` bytes before their first difference.

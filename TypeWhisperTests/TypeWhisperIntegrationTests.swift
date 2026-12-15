@@ -8542,6 +8542,10 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             before: "│ >                          │",
             after: "│ > Please rename the build  │\n│   script and run the tests │\n│   again                    │"
         ))
+        // The end before the start is no proof either.
+        XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
+            of: text, before: "$ ", after: "$ run the tests again\n$ Please rename the build"
+        ))
         // Unrelated output that repeats only the start is no proof either.
         XCTAssertFalse(TextInsertionService.terminalTextShowsPaste(
             of: text, before: "$ ", after: "$ echo Please rename it\n"
