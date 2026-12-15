@@ -73706,37 +73706,37 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если звонка нет в календаре, обратный отсчёт начинается через 90 секунд тишины. Так короткие паузы не прерывают запись."
+            "value" : "Если звонка нет в календаре, обратный отсчёт начинается сразу, когда приложение для звонков одновременно отключает микрофон и звук звонка, например когда вы завершаете звонок или пропадает связь. Если звонок возобновится, отсчёт исчезнет. Если микрофон уже был выключен, например если вы отключили его во время звонка, отсчёт начинается через 90 секунд тишины. Так короткие паузы не прерывают запись."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei Anrufen ohne Kalendertermin beginnt der Stopp-Countdown erst nach 90 Sekunden ohne Meeting-Audio. Kurze Unterbrechungen beenden die Aufnahme dadurch nicht."
+            "value" : "Bei Anrufen ohne Kalendertermin beginnt der Stopp-Countdown sofort, wenn die Anruf-App Mikrofon und Anruf-Audio gleichzeitig beendet, etwa beim Auflegen oder bei einem Verbindungsabbruch. Kommt der Anruf zurück, verschwindet der Countdown. War das Mikrofon schon aus, etwa nach dem Stummschalten, beginnt der Countdown erst nach 90 Sekunden ohne Meeting-Audio. Kurze Unterbrechungen beenden die Aufnahme dadurch nicht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calls without a calendar event allow 90 seconds without meeting audio before the stop countdown begins, so brief interruptions do not end the recording."
+            "value" : "For calls without a calendar event, the stop countdown begins at once when the call app stops the microphone and the call audio together, as when you hang up or the connection drops, and goes away if the call comes back. If the microphone was already off, for example because you muted it, the countdown waits for 90 seconds without meeting audio, so brief interruptions do not end the recording."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En las llamadas sin evento en el calendario se permiten 90 segundos sin audio de la reunión antes de que empiece la cuenta atrás para detener la grabación, así las interrupciones breves no la terminan."
+            "value" : "En las llamadas sin evento en el calendario, la cuenta atrás para detener la grabación empieza de inmediato cuando la app de llamadas detiene a la vez el micrófono y el audio de la llamada, como al colgar o si se corta la conexión, y desaparece si la llamada vuelve. Si el micrófono ya estaba apagado, por ejemplo después de silenciarlo, la cuenta atrás empieza tras 90 segundos sin audio de la reunión, así las interrupciones breves no terminan la grabación."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カレンダーにない通話では、ミーティング音声が90秒間使用されなくなってから停止カウントダウンが始まるため、短い中断で録音が終了することはありません。"
+            "value" : "カレンダーにない通話では、通話を終えたときや接続が切れたときなど、通話アプリがマイクと通話音声を同時に停止すると、停止カウントダウンがすぐに始まり、通話が戻ると消えます。ミュートなどでマイクがすでにオフだった場合は、ミーティング音声が90秒間途切れてからカウントダウンが始まるため、短い中断で録音が終了することはありません。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对于没有日历事件的通话，连续 90 秒未检测到会议音频活动后，才会开始停止录音的倒计时，避免短暂中断导致录音结束。"
+            "value" : "对于没有日历事件的通话，如果通话应用同时停止麦克风和通话音频（例如挂断或连接中断时），停止录音的倒计时会立即开始；如果通话恢复，倒计时会消失。如果麦克风此前已关闭（例如静音后），则连续 90 秒没有会议音频后才会开始倒计时，避免短暂中断导致录音结束。"
           }
         }
       }
