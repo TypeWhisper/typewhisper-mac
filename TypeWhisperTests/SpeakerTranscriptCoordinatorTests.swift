@@ -1439,7 +1439,7 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         // (start, talking, cough)
         let windows = [
             (0.0, 0.01, 0.0), (0.5, 0.8, 0.1), (1, 0.6, 0.3), (1.5, 0.05, 0), // a short reply
-            (3, 0.41, 0), // typing
+            (3, 0.41, 0), (3, 0.41, 0), // typing, twice as at a boundary of the classifier's parts
             (5, 0.18, 1), (5.5, 0.52, 1), // a cough
             (8, 0.9, 0), (8.5, 0.95, 0), (9, 0.7, 0), // a sentence
         ].map {

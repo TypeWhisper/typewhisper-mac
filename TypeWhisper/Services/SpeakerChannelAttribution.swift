@@ -128,19 +128,25 @@ enum SpeakerChannelAttribution {
     static let minimumSpeechWindows = 2
 
     /// The stretches of at least `minimumSpeechWindows` overlapping windows
-    /// with the user's speech, see `minimumSpeechConfidence`.
+    /// with the user's speech, see `minimumSpeechConfidence`. A window counts
+    /// once: the classifier's parts of a long recording overlap by one window,
+    /// so the window at a part boundary comes twice.
     static func speechStretches(of windows: [SpeechActivityWindow]) -> [ClosedRange<TimeInterval>] {
-        var stretches: [(range: ClosedRange<TimeInterval>, windows: Int)] = []
+        let sameStart = SoundAnalysisSpeechRegionDetector.windowDuration
+            * (1 - SoundAnalysisSpeechRegionDetector.overlapFactor) / 2
+        var stretches: [(range: ClosedRange<TimeInterval>, windows: Int, lastStart: TimeInterval)] = []
         for window in windows.sorted(by: { $0.start < $1.start }) where window.end > window.start
             && window.talkingConfidence >= minimumSpeechConfidence
             && window.talkingConfidence >= window.bodySoundConfidence {
             if let last = stretches.last, window.start <= last.range.upperBound {
+                let isNew = window.start - last.lastStart >= sameStart
                 stretches[stretches.count - 1] = (
                     last.range.lowerBound...max(last.range.upperBound, window.end),
-                    last.windows + 1
+                    last.windows + (isNew ? 1 : 0),
+                    isNew ? window.start : last.lastStart
                 )
             } else {
-                stretches.append((window.start...window.end, 1))
+                stretches.append((window.start...window.end, 1, window.start))
             }
         }
         return stretches.filter { $0.windows >= minimumSpeechWindows }.map(\.range)
