@@ -188,6 +188,8 @@ struct SpeakerRecordingInput {
     /// When the microphone carried the user's own speech, from a Recorder
     /// recording with microphone and system audio.
     var ownSpeech: [ClosedRange<TimeInterval>] = []
+    /// When the system audio carried the others' speech, with `ownSpeech`.
+    var othersSpeech: [ClosedRange<TimeInterval>] = []
     /// The Recorder's `recording_id` for the audio file this record came from.
     var recorderRecordingID: UUID?
 }
@@ -436,6 +438,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             granularity: timedText.isEmpty ? .none : .segment,
             words: input.result.words,
             ownSpeech: input.ownSpeech,
+            othersSpeech: input.othersSpeech,
             recorderRecordingID: input.recorderRecordingID,
             transcript: providerTranscript,
             capturedInClearGeneration: clearGeneration
@@ -550,6 +553,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         var words = record.speakerWordsAreFromSecondPass == true ? [] : record.speakerWords
         var hasWordTiming = !record.speakerWords.isEmpty
         let ownSpeech = record.speakerOwnSpeech
+        let othersSpeech = record.speakerOthersSpeech
         let duration = record.durationSeconds
         let language = record.language
 
@@ -647,7 +651,11 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             }
 
             // With a microphone channel the user's own speech is taken from it.
-            let rawTurns = SpeakerChannelAttribution.combining(result.turns, ownSpeech: ownSpeech)
+            let rawTurns = SpeakerChannelAttribution.combining(
+                result.turns,
+                ownSpeech: ownSpeech,
+                othersSpeech: othersSpeech
+            )
                 .map { SpeakerTurn(speakerID: $0.speakerLabel, start: $0.start, end: $0.end) }
             let numbering = SpeakerAlignment.speakerNumbering(rawTurns)
             let engine = ownSpeech.isEmpty ? result.engine : result.engine + "+microphone-channel"

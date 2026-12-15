@@ -627,6 +627,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         /// When the microphone carried the user's own speech; empty unless
         /// microphone and system audio were both captured.
         var ownSpeech: [ClosedRange<TimeInterval>] = []
+        /// When the system audio carried the others' speech, with `ownSpeech`.
+        var othersSpeech: [ClosedRange<TimeInterval>] = []
         /// Frames of the mic file that repeated the audio of a frozen capture; the finished
         /// recording has silence there.
         var micSilencedFrameRanges: [Range<AVAudioFramePosition>] = []
@@ -1048,15 +1050,15 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let transcriptionSamples = includeTranscriptionSamples
             ? currentBuffer(micDuckingMode: stoppedMicDuckingMode)
             : []
-        let ownSpeech = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
+        let channelSpeech = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
             ? transcriptionBufferLock.withLock { buffer in
-                SpeakerChannelAttribution.ownSpeechRanges(
+                SpeakerChannelAttribution.channelSpeech(
                     microphone: buffer.micSamples,
                     system: buffer.systemSamples,
                     sampleRate: Self.transcriptionSampleRate
                 )
             }
-            : []
+            : SpeakerChannelAttribution.ChannelSpeech(own: [], others: [])
 
         micTempURL = nil
         systemTempURL = nil
@@ -1086,7 +1088,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             micDuckingMode: stoppedMicDuckingMode,
             transcriptionSamples: transcriptionSamples,
             usesFinalizationOverride: usesFinalizationOverride,
-            ownSpeech: ownSpeech,
+            ownSpeech: channelSpeech.own,
+            othersSpeech: channelSpeech.others,
             micSilencedFrameRanges: micSilencedFrameRanges
         )
     }
