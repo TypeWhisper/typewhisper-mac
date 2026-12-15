@@ -797,3 +797,51 @@ enum RecorderSpeakerSnapshot {
         String(text.unicodeScalars.filter { $0 != "\0" }).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+/// A Recorder transcript with its speakers, for the files beside the recording: a
+/// paragraph per turn with the speaker's name and start time, as History's speaker
+/// export writes it. Like the completion, it leaves out names a voice profile only
+/// suggested.
+struct RecorderSpeakerTranscriptText: Equatable {
+    /// `[0:12] Anna: text` paragraphs, as the plain text export.
+    let plainText: String
+    /// `**Anna** (0:12)` paragraphs, as the Markdown export.
+    let markdown: String
+
+    /// Nil unless speaker detection finished with at least one turn.
+    init?(_ payload: RecorderTranscriptReadyPayload) {
+        guard payload.speakerState == SpeakerTranscriptState.ready.rawValue,
+              let segments = payload.speakerSegments else { return nil }
+        // Consecutive passages of a speaker form one turn; a passage without a speaker
+        // joins the turn before it, as in the Speakers view.
+        var turns: [(speakerID: String, start: Double, text: String)] = []
+        for segment in segments {
+            let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            if let last = turns.last, segment.speaker == nil || segment.speaker == last.speakerID {
+                turns[turns.count - 1].text += " " + text
+            } else {
+                turns.append((segment.speaker ?? SpeakerTranscript.speakerID(number: 1), segment.start, text))
+            }
+        }
+        guard !turns.isEmpty else { return nil }
+        let speakers = payload.speakers ?? []
+        func name(_ speakerID: String) -> String {
+            let name = speakers.first { $0.id == speakerID }?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            // The completion calls unnamed speakers `Speaker N` in English for scripts;
+            // the files use the app's language, as the export does.
+            return name.isEmpty || name == SpeakerTranscriptBuilder.outputLabel(for: speakerID)
+                ? SpeakerTranscriptPresentation.defaultName(for: speakerID)
+                : name
+        }
+        func time(_ seconds: Double) -> String {
+            SpeakerTranscriptPresentation.timestamp(seconds.isFinite ? seconds : 0)
+        }
+        plainText = turns
+            .map { "[\(time($0.start))] \(name($0.speakerID)): \($0.text)" }
+            .joined(separator: "\n\n")
+        markdown = turns
+            .map { "**\(name($0.speakerID))** (\(time($0.start)))\n\n\($0.text)" }
+            .joined(separator: "\n\n")
+    }
+}

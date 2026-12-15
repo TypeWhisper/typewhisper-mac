@@ -89,31 +89,42 @@ private func readRecorderTranscriptCompletions(
     }
     return try files.filter { $0.lastPathComponent.hasSuffix(".transcript-ready.json") }
         .compactMap { receiptURL -> RecorderTranscriptReadyPayload? in
-            let saved = try JSONDecoder().decode(
-                RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL)
-            )
-            if let since, saved.completedAt < since { return nil }
-            // Derive current paths from the receipt rather than retaining obsolete absolute paths
-            // when a user moves the recordings folder together with its sidecars.
-            let audioURL = receiptURL.deletingPathExtension().deletingPathExtension().resolvingSymlinksInPath()
-            let txtURL = audioURL.deletingPathExtension().appendingPathExtension("txt")
-            guard try isRegularRecorderAutomationFile(audioURL), try isRegularRecorderAutomationFile(txtURL) else { return nil }
-            let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
-            let hasMarkdown = try saved.markdownFilePath != nil && isRegularRecorderAutomationFile(markdownURL)
-            return RecorderTranscriptReadyPayload(
-                recordingID: saved.recordingID,
-                completionID: saved.completionID,
-                completedAt: saved.completedAt,
-                text: saved.text,
-                audioFilePath: audioURL.path,
-                transcriptFilePath: txtURL.path,
-                markdownFilePath: hasMarkdown ? markdownURL.path : nil,
-                recordedAt: saved.recordedAt,
-                durationSeconds: saved.durationSeconds,
-                calendarEvent: saved.calendarEvent
-            )
+            try readRecorderTranscriptCompletion(receiptURL: receiptURL) { saved in
+                since.map { saved.completedAt < $0 } ?? false
+            }
         }
         .sorted(by: recorderCompletionPrecedes)
+}
+
+/// The completion a receipt holds, with the paths of the files beside it now. Nil when
+/// `skips` rejects it or the recording or its transcript is gone.
+private func readRecorderTranscriptCompletion(
+    receiptURL: URL,
+    skipping skips: (RecorderTranscriptReadyPayload) -> Bool = { _ in false }
+) throws -> RecorderTranscriptReadyPayload? {
+    let saved = try JSONDecoder().decode(
+        RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL)
+    )
+    if skips(saved) { return nil }
+    // Derive current paths from the receipt rather than retaining obsolete absolute paths
+    // when a user moves the recordings folder together with its sidecars.
+    let audioURL = receiptURL.deletingPathExtension().deletingPathExtension().resolvingSymlinksInPath()
+    let txtURL = audioURL.deletingPathExtension().appendingPathExtension("txt")
+    guard try isRegularRecorderAutomationFile(audioURL), try isRegularRecorderAutomationFile(txtURL) else { return nil }
+    let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
+    let hasMarkdown = try saved.markdownFilePath != nil && isRegularRecorderAutomationFile(markdownURL)
+    return RecorderTranscriptReadyPayload(
+        recordingID: saved.recordingID,
+        completionID: saved.completionID,
+        completedAt: saved.completedAt,
+        text: saved.text,
+        audioFilePath: audioURL.path,
+        transcriptFilePath: txtURL.path,
+        markdownFilePath: hasMarkdown ? markdownURL.path : nil,
+        recordedAt: saved.recordedAt,
+        durationSeconds: saved.durationSeconds,
+        calendarEvent: saved.calendarEvent
+    )
 }
 
 private func recorderCompletionPrecedes(_ lhs: RecorderTranscriptReadyPayload, _ rhs: RecorderTranscriptReadyPayload) -> Bool {
@@ -2812,16 +2823,138 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     /// Emits a saved completion. With a speaker record it waits for the record's
-    /// speakers, without holding up the next recording's transcription.
+    /// speakers, without holding up the next recording's transcription, and writes
+    /// them into the transcript files first.
     private func announce(_ payload: RecorderTranscriptReadyPayload?, waitingForSpeakers: Bool) {
         guard let payload else { return }
         guard waitingForSpeakers, let addingRecorderSpeakers else {
             EventBus.shared.emit(.recorderTranscriptReady(payload))
             return
         }
+        recordingsAwaitingSpeakers[payload.recordingID, default: 0] += 1
         Task { @MainActor in
-            EventBus.shared.emit(.recorderTranscriptReady(await addingRecorderSpeakers(payload, true)))
+            let withSpeakers = await addingRecorderSpeakers(payload, true)
+            recordingsAwaitingSpeakers[payload.recordingID, default: 1] -= 1
+            if recordingsAwaitingSpeakers[payload.recordingID] == 0 {
+                recordingsAwaitingSpeakers[payload.recordingID] = nil
+            }
+            // A newer transcript saved meanwhile has files of its own.
+            if savedCompletion(forAudio: URL(fileURLWithPath: withSpeakers.audioFilePath))?.completionID
+                == withSpeakers.completionID,
+               writeSpeakerTranscriptFiles(withSpeakers) {
+                loadRecordings()
+            }
+            EventBus.shared.emit(.recorderTranscriptReady(withSpeakers))
         }
+    }
+
+    // MARK: - Speakers in the transcript files
+
+    /// Recordings whose completion waits for speaker detection, with how many wait;
+    /// `announce` writes their speakers into the files before the completion goes out.
+    private var recordingsAwaitingSpeakers: [UUID: Int] = [:]
+    /// Recordings whose files get their speakers again, with the file name of each.
+    private var speakerFileRefreshes: [(recordingID: UUID, title: String?)] = []
+    private var speakerFileRefreshTask: Task<Void, Never>?
+
+    /// Writes the transcript files beside a recording again with the speakers History
+    /// holds for it, after they were detected again, named, merged or confirmed, and
+    /// sends `recorderTranscriptUpdated` when a file changed. `title` is the
+    /// recording's file name without its extension, which finds it sooner.
+    func refreshSpeakerTranscriptFiles(ofRecordingID recordingID: UUID, title: String?) {
+        if !speakerFileRefreshes.contains(where: { $0.recordingID == recordingID }) {
+            speakerFileRefreshes.append((recordingID, title))
+        }
+        guard speakerFileRefreshTask == nil else { return }
+        speakerFileRefreshTask = Task { [weak self] in
+            while let self, !self.speakerFileRefreshes.isEmpty {
+                let next = self.speakerFileRefreshes.removeFirst()
+                await self.refreshSpeakerFiles(ofRecordingID: next.recordingID, title: next.title)
+            }
+            self?.speakerFileRefreshTask = nil
+        }
+    }
+
+    #if DEBUG
+    /// Waits until the files of every changed recording are written again, for tests.
+    func waitForSpeakerTranscriptFiles() async {
+        while let task = speakerFileRefreshTask { await task.value }
+    }
+    #endif
+
+    private func refreshSpeakerFiles(ofRecordingID recordingID: UUID, title: String?) async {
+        guard recordingsAwaitingSpeakers[recordingID] == nil, let addingRecorderSpeakers else { return }
+        let directories = recorderService.recordingsDirectories
+        let audioURL = await Task.detached(priority: .utility) {
+            AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: directories)
+        }.value
+        // A transcript that is being made writes the files and announces itself.
+        guard let audioURL, !isTranscribing(audioURL: audioURL),
+              let saved = savedCompletion(forAudio: audioURL), saved.recordingID == recordingID else { return }
+        let payload = await addingRecorderSpeakers(saved, false)
+        guard recordingsAwaitingSpeakers[recordingID] == nil, !isTranscribing(audioURL: audioURL),
+              savedCompletion(forAudio: audioURL)?.completionID == saved.completionID,
+              writeSpeakerTranscriptFiles(payload) else { return }
+        loadRecordings()
+        // Each change is a delivery of its own, so a receiver can keep the newest.
+        EventBus.shared.emit(.recorderTranscriptUpdated(RecorderTranscriptReadyPayload(
+            recordingID: payload.recordingID,
+            text: payload.text,
+            audioFilePath: payload.audioFilePath,
+            transcriptFilePath: payload.transcriptFilePath,
+            markdownFilePath: payload.markdownFilePath,
+            recordedAt: payload.recordedAt,
+            durationSeconds: payload.durationSeconds,
+            calendarEvent: payload.calendarEvent,
+            speakerState: payload.speakerState,
+            speakers: payload.speakers,
+            speakerSegments: payload.speakerSegments
+        )))
+    }
+
+    private func isTranscribing(audioURL: URL) -> Bool {
+        let path = audioURL.resolvingSymlinksInPath().path
+        return retranscribingRecordingURL?.resolvingSymlinksInPath().path == path
+            || pendingTranscriptions.contains { $0.url.path == path }
+    }
+
+    /// The completion saved beside the recording, or nil when it has none.
+    private func savedCompletion(forAudio audioURL: URL) -> RecorderTranscriptReadyPayload? {
+        try? readRecorderTranscriptCompletion(receiptURL: transcriptReadyURL(for: audioURL.resolvingSymlinksInPath()))
+    }
+
+    /// Writes `<recording>.txt` and, for a calendar recording, `<recording>.transcript.md`
+    /// with the speakers of `payload`, a paragraph per turn. The receipt and
+    /// `<recording>.transcript.json` keep the engine's text. Returns true when a file changed.
+    private func writeSpeakerTranscriptFiles(_ payload: RecorderTranscriptReadyPayload) -> Bool {
+        guard let speakerText = RecorderSpeakerTranscriptText(payload) else { return false }
+        let audioURL = URL(fileURLWithPath: payload.audioFilePath)
+        var writes = [RecordingFileWrite(url: transcriptURL(for: audioURL), data: Data(speakerText.plainText.utf8))]
+        if let document = loadTranscriptDocument(for: audioURL) {
+            let markdown = RecordingTranscriptMarkdownRenderer.render(RecordingTranscriptDocument(
+                schemaVersion: document.schemaVersion,
+                text: speakerText.markdown,
+                calendarEvent: document.calendarEvent
+            ))
+            writes.append(RecordingFileWrite(url: transcriptMarkdownURL(for: audioURL), data: Data(markdown.utf8)))
+        }
+        let changed = writes.filter { (try? Data(contentsOf: $0.url)) != $0.data }
+        guard !changed.isEmpty else { return false }
+        defer { recorderTranscriptGeneration &+= 1 }
+        do {
+            try writeRecordingFilesTransactionally(changed)
+            return true
+        } catch {
+            logger.error("Failed to write the speakers into the transcript files: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    private func loadTranscriptDocument(for audioURL: URL) -> RecordingTranscriptDocument? {
+        guard let data = try? Data(contentsOf: transcriptDocumentURL(for: audioURL)) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(RecordingTranscriptDocument.self, from: data)
     }
 
     /// Saves the transcript without emitting its completion, which is returned.

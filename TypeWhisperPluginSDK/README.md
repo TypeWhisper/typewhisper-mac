@@ -550,6 +550,8 @@ func activate(host: HostServices) {
         case .recorderTranscriptReady(let payload):
             print("Saved Recorder transcript: \(payload.transcriptFilePath)")
             print("Completion: \(payload.completionID)")
+        case .recorderTranscriptUpdated(let payload):
+            print("Speakers changed: \(payload.speakers?.map(\.name) ?? [])")
         case .textInserted(let payload):
             print("Inserted: \(payload.text)")
         case .actionCompleted(let payload):
@@ -577,6 +579,15 @@ seconds for `completed_at`, `recorded_at` and the calendar times.
 Delivery is best effort; `/v1/recorder/recordings?since=...` provides the latest durable
 completion per recording for catch-up. Retain the subscription ID and unsubscribe
 when deactivating your plugin.
+
+`recorderTranscriptUpdated` carries the same payload when a transcript that
+`recorderTranscriptReady` announced changes afterwards: the user named, merged or
+confirmed its speakers, or speaker detection ran again. It holds the whole current
+state, and its `completionID` and `completedAt` identify the change, so a plugin that
+keeps a copy, such as a note, can replace it and skip a late, older delivery.
+Automations that act once per transcript can ignore it. TypeWhisper 1.9.0 and later
+send it; before the event, TypeWhisper writes the speakers into `transcriptFilePath`
+and, for calendar recordings, `markdownFilePath`.
 
 ---
 

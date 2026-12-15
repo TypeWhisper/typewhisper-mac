@@ -176,6 +176,7 @@ final class ServiceContainer: ObservableObject {
     /// Premium access as modules read it; plugins get a copy through `PremiumAccessSnapshotStore`.
     private let premiumAccessReading: AppPremiumAccessReading
     private var premiumAccessSubscription: AnyCancellable?
+    private var recorderSpeakerFilesSubscription: AnyCancellable?
 
     private init() {
         // Managed preferences are read before any service that may consult them.
@@ -535,6 +536,18 @@ final class ServiceContainer: ObservableObject {
         }
         audioRecorderViewModel.addingRecorderSpeakers = { [speakerCoordinator] payload, waits in
             await speakerCoordinator.addingSpeakers(to: payload, waitsForDetection: waits)
+        }
+        // Speakers named, merged, confirmed or detected again reach the files beside
+        // the recording and plugins that keep a copy of its transcript.
+        recorderSpeakerFilesSubscription = historyService.changes.sink {
+            [historyService, audioRecorderViewModel] change in
+            guard case .upserted(let ids) = change else { return }
+            for id in ids {
+                guard let record = historyService.record(withID: id), record.source == .recorder,
+                      let recordingID = record.recorderRecordingID,
+                      record.speakerTranscriptState == .ready else { continue }
+                audioRecorderViewModel.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
+            }
         }
         calendarMeetingCountdownModel = CalendarMeetingCountdownModel(
             hotkeyService: hotkeyService,

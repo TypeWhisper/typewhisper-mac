@@ -653,6 +653,66 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(events.first?.speakers?.first?.isMe, true)
     }
 
+    /// The transcript file beside a recording shows who said what once speakers are
+    /// detected, and a later rename writes it again and tells plugins.
+    func testSpeakerNamesReachTheTranscriptFileAndPlugins() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Hello. Hi."))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        viewModel.detectSpeakers = true
+        viewModel.speakerRecordIntake = { _ in UUID() }
+        let secondName = OSAllocatedUnfairLock(initialState: "Speaker 2")
+        viewModel.addingRecorderSpeakers = { payload, _ in
+            var payload = payload
+            payload.speakerState = "ready"
+            payload.speakers = [RecorderSpeaker(id: "S1", name: "Anna", isMe: true), RecorderSpeaker(id: "S2", name: secondName.withLock { $0 })]
+            payload.speakerSegments = [
+                RecorderSpeakerSegment(start: 0, end: 1, speaker: "S1", text: "Hello."),
+                RecorderSpeakerSegment(start: 61, end: 62, speaker: "S2", text: "Hi."),
+            ]
+            return payload
+        }
+        var completions: [RecorderTranscriptReadyPayload] = []
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        try await waitUntil("the completion is emitted") { completions.count == 1 }
+        let completion = try XCTUnwrap(completions.first)
+        let speaker2 = SpeakerTranscriptPresentation.defaultName(for: "S2")
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8),
+            "[0:00] Anna: Hello.\n\n[1:01] \(speaker2): Hi.",
+            "The file has the speakers before the completion goes out"
+        )
+        XCTAssertEqual(completion.text, "Hello. Hi.")
+        XCTAssertTrue(updates.isEmpty)
+
+        secondName.withLock { $0 = "Ben" }
+        for _ in 0..<2 {
+            viewModel.refreshSpeakerTranscriptFiles(ofRecordingID: completion.recordingID, title: nil)
+            await viewModel.waitForSpeakerTranscriptFiles()
+        }
+
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8),
+            "[0:00] Anna: Hello.\n\n[1:01] Ben: Hi."
+        )
+        XCTAssertEqual(updates.count, 1, "Only a change that alters the files is announced")
+        let update = try XCTUnwrap(updates.first)
+        XCTAssertEqual(update.recordingID, completion.recordingID)
+        XCTAssertNotEqual(update.completionID, completion.completionID)
+        XCTAssertEqual(update.text, "Hello. Hi.")
+        XCTAssertEqual(update.speakers?.map(\.name), ["Anna", "Ben"])
+    }
+
     /// Issue #1558: a recording transcribed while Detect Speakers was off has a
     /// `.txt` but no speaker record; transcribing it again must add one.
     func testTranscribingAgainAddsTheSpeakerRecordARecordingDoesNotHaveYet() async throws {
