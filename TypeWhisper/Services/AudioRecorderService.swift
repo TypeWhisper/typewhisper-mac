@@ -1050,15 +1050,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let transcriptionSamples = includeTranscriptionSamples
             ? currentBuffer(micDuckingMode: stoppedMicDuckingMode)
             : []
-        let channelSpeech = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
-            ? transcriptionBufferLock.withLock { buffer in
-                SpeakerChannelAttribution.channelSpeech(
-                    microphone: buffer.micSamples,
-                    system: buffer.systemSamples,
-                    sampleRate: Self.transcriptionSampleRate
-                )
-            }
-            : SpeakerChannelAttribution.ChannelSpeech(own: [], others: [])
+        let channelTracks = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
+            ? transcriptionBufferLock.withLock { ($0.micSamples, $0.systemSamples) }
+            : nil
 
         micTempURL = nil
         systemTempURL = nil
@@ -1077,6 +1071,22 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             self.duration = 0
             self.micLevel = 0
             self.systemLevel = 0
+        }
+
+        // Classified after the reset above, on copies of the tracks: the
+        // classifier takes about a second for five minutes of audio, and
+        // runs longer recordings in parallel parts.
+        var channelSpeech = SpeakerChannelAttribution.ChannelSpeech(own: [], others: [])
+        if let (microphone, system) = channelTracks {
+            channelSpeech = SpeakerChannelAttribution.channelSpeech(
+                microphone: microphone,
+                system: system,
+                sampleRate: Self.transcriptionSampleRate,
+                microphoneSpeech: await SpeakerChannelAttribution.microphoneSpeech(
+                    in: microphone,
+                    sampleRate: Self.transcriptionSampleRate
+                )
+            )
         }
 
         return StoppedRecording(

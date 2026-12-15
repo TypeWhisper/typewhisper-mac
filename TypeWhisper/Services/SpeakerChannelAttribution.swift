@@ -57,14 +57,20 @@ enum SpeakerChannelAttribution {
     /// without a measurable echo, and it keeps an echo measured at the wrong
     /// delay from adding own speech.
     ///
+    /// With `microphoneSpeech`, where the microphone holds speech at all
+    /// (see `microphoneSpeech(in:sampleRate:)`), only frames inside it count
+    /// as own speech. By level alone, typing, clicks or a chair counted as
+    /// the user talking and took those moments from the others.
+    ///
     /// The same rules with the tracks swapped tell where the others talk.
     /// Without own speech there is nothing to tell apart, and both are empty.
     static func channelSpeech(
         microphone: [Float],
         system: [Float],
-        sampleRate: Double = 16_000
+        sampleRate: Double = 16_000,
+        microphoneSpeech: [ClosedRange<TimeInterval>]? = nil
     ) -> ChannelSpeech {
-        let own = speechRanges(on: microphone, besides: system, sampleRate: sampleRate)
+        let own = speechRanges(on: microphone, besides: system, sampleRate: sampleRate, onlyIn: microphoneSpeech)
         guard !own.isEmpty else { return ChannelSpeech(own: [], others: []) }
         // The user's voice coming back on the system audio, as the far end's
         // echo, stays out of the others' speech like the loudspeakers' echo
@@ -80,6 +86,33 @@ enum SpeakerChannelAttribution {
             echoSourceOnlyIn: own
         )
         return ChannelSpeech(own: own, others: others)
+    }
+
+    /// A classifier window from this speech confidence on holds speech.
+    /// Recorded typing and office noise, mouse clicks and a chair stayed
+    /// below 0.04 on the microphone, at any level, and spoken words mostly
+    /// reach 0.5 and more. A word half covered by a breath or a laugh can
+    /// stay below; there the diarizer's turns stay as they are.
+    static let minimumSpeechConfidence = 0.1
+
+    /// Where `microphone` holds speech at all, by the sound classifier built
+    /// into macOS, whatever its level. Nil when the classifier gives no
+    /// verdict, such as for audio shorter than one window; own speech then
+    /// comes from the levels alone.
+    static func microphoneSpeech(in microphone: [Float], sampleRate: Double = 16_000) async -> [ClosedRange<TimeInterval>]? {
+        do {
+            let windows = try await SoundAnalysisSpeechRegionDetector.windows(in: microphone, sampleRate: sampleRate)
+            guard !windows.isEmpty else { return nil }
+            return speechStretches(of: windows)
+        } catch {
+            return nil
+        }
+    }
+
+    /// The windows from `minimumSpeechConfidence` on, overlapping ones joined.
+    static func speechStretches(of windows: [SpeechActivityWindow]) -> [ClosedRange<TimeInterval>] {
+        merged(windows.filter { $0.speechConfidence >= minimumSpeechConfidence && $0.end > $0.start }
+            .map { $0.start...$0.end })
     }
 
     /// How much earlier than the microphone the system audio may carry the
@@ -202,13 +235,15 @@ enum SpeakerChannelAttribution {
     /// Stretches where `microphone` carries speech of its own, besides what
     /// `system` leaves on it. With the tracks swapped, where the others talk.
     /// With `echoSourceOnlyIn`, only `system` in those stretches can leave
-    /// an echo on `microphone`.
+    /// an echo on `microphone`. With `onlyIn`, only frames of `microphone`
+    /// in those stretches count.
     private static func speechRanges(
         on microphone: [Float],
         besides system: [Float],
         sampleRate: Double,
         earliestEcho: TimeInterval = 0,
-        echoSourceOnlyIn echoSourceRanges: [ClosedRange<TimeInterval>]? = nil
+        echoSourceOnlyIn echoSourceRanges: [ClosedRange<TimeInterval>]? = nil,
+        onlyIn allowedRanges: [ClosedRange<TimeInterval>]? = nil
     ) -> [ClosedRange<TimeInterval>] {
         let frameLength = max(1, Int(frameDuration * sampleRate))
         let microphoneLevels = levels(of: microphone, frameLength: frameLength)
@@ -227,8 +262,10 @@ enum SpeakerChannelAttribution {
             return echo.map { level >= echoMargin * $0[index] } ?? true
         }
 
+        // The noise floor and the echo come from all frames, sound or not.
+        let candidates = allowedRanges.map { silenced(microphoneLevels, outside: $0) } ?? microphoneLevels
         var ranges: [(start: TimeInterval, end: TimeInterval)] = []
-        for (index, level) in microphoneLevels.enumerated() {
+        for (index, level) in candidates.enumerated() {
             guard level > threshold, standsOutFromSystemAudio(index, level) else { continue }
             let start = Double(index) * frameDuration
             let end = start + frameDuration
