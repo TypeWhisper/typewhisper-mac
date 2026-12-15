@@ -918,6 +918,53 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(plugin.selections, ["meeting-model", "gated-model", "meeting-model", "gated-model"])
     }
 
+    // A part on the dictation's own model would not free the engine sooner, so it keeps running.
+    func testDictationOnTheRecordersModelLetsThePartFinish() async throws {
+        try preserveStandardDefaults()
+        let gate = RecorderTranscriptionGate()
+        setupGatedPluginManager(gate: gate, providerIds: ["local-engine"], locality: "local")
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("local-engine")
+        addTeardownBlock { @MainActor in
+            modelManager.endDictationModelPrewarm()
+        }
+        let sampleRate = AudioRecorderService.transcriptionSampleRate
+        // Five minutes with a quiet second after 100 and 200 seconds: three parts.
+        var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
+        for quietStart in [100.0, 200.0] {
+            let start = Int(quietStart * sampleRate)
+            samples.replaceSubrange(start..<(start + Int(sampleRate)), with: repeatElement(0, count: Int(sampleRate)))
+        }
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            samples: samples
+        )
+        viewModel.selectedModel = "meeting-model"
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        try await waitUntil("the first part started") { await gate.waitingCount == 1 }
+
+        // A workflow dictation with the Recorder's model starts during the first part.
+        modelManager.beginDictationModelPrewarm(engineOverrideId: "local-engine", cloudModelOverride: "meeting-model")
+        try await Task.sleep(for: .milliseconds(300))
+        let cancelledDuringDictation = await gate.cancelledCount
+        XCTAssertEqual(cancelledDuringDictation, 0)
+        await gate.finishNext(.text("Part."))
+
+        modelManager.endDictationModelPrewarm()
+        for part in ["second", "third"] {
+            try await waitUntil("the \(part) part started") { await gate.waitingCount == 1 }
+            await gate.finishNext(.text("Part."))
+        }
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+
+        XCTAssertEqual(session.text, "Part. Part. Part.")
+        let startedParts = await gate.startedMarkers.count
+        XCTAssertEqual(startedParts, 3)
+    }
+
     // A meeting in parts switched the engine to the Recorder's model and back for every part, so
     // Cohere Transcribe (Local) and Parakeet loaded both models again for each part.
     func testRecorderKeepsItsModelForAllPartsOfARecording() async throws {

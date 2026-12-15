@@ -413,6 +413,8 @@ final class ModelManagerService: ObservableObject {
     /// The engine of the dictation that records or transcribes, from its start until its
     /// transcript is done. Not published, so a dictation does not redraw views of this object.
     private let dictationEngineId = CurrentValueSubject<String?, Never>(nil)
+    /// The model override of that dictation, if it has one.
+    private var dictationModelOverride: String?
     /// Keeps a local engine on one model while a transcription uses it; see `EngineModelUseLock`.
     private let engineModelUse = EngineModelUseLock()
     /// The latest model picked per engine and how many picks there were, so a restore after a
@@ -1749,10 +1751,14 @@ final class ModelManagerService: ObservableObject {
             return
         }
         let key = ObjectIdentifier(nsPlugin)
-        guard dictationPrewarm?.key != key else { return }
+        guard dictationPrewarm?.key != key else {
+            dictationModelOverride = cloudModelOverride
+            return
+        }
         endDictationModelPrewarm()
 
         beginAutoUnloadProtectedUse(of: plugin)
+        dictationModelOverride = cloudModelOverride
         dictationPrewarm = (key, plugin)
         // The dictation's model loads while the dictation records.
         yieldIdleEngineModelHold(on: plugin.providerId)
@@ -1792,6 +1798,7 @@ final class ModelManagerService: ObservableObject {
         dictationModelLoadMonitor = nil
         isDictationModelLoading = false
         guard let prewarm = dictationPrewarm else { return }
+        dictationModelOverride = nil
         dictationPrewarm = nil
         endAutoUnloadProtectedUse(of: prewarm.plugin)
     }
@@ -1813,15 +1820,19 @@ final class ModelManagerService: ObservableObject {
         try Task.checkCancellation()
     }
 
-    /// Returns once a dictation starts on the hold's engine while the hold keeps its own model
-    /// selected there. The dictation's model then has to load, which ends the hold's running
-    /// transcription anyway. On the dictation's own model a stopped transcription would not free
-    /// the engine sooner: Cohere's server finishes a request whose client has gone.
+    /// Returns once a dictation starts on the hold's engine with a model other than the hold's,
+    /// while the hold keeps its own model selected there. The dictation's model then has to load,
+    /// which ends the hold's running transcription anyway. On the dictation's own model a stopped
+    /// transcription would not free the engine sooner: Cohere's server finishes a request whose
+    /// client has gone.
     func waitUntilDictationNeedsEngine(of hold: EngineModelHold) async throws {
         let key = ObjectIdentifier(hold)
         for await _ in dictationEngineId.values {
             try Task.checkCancellation()
-            if dictationEngineId.value == hold.providerId, heldSwitches[key] != nil { return }
+            if dictationEngineId.value == hold.providerId, let held = heldSwitches[key],
+               !hold.holds(dictationModelOverride ?? restoreModelId(of: held), of: hold.providerId) {
+                return
+            }
         }
         try Task.checkCancellation()
     }
@@ -1930,6 +1941,15 @@ final class ModelManagerService: ObservableObject {
         return EngineModelHold(providerId: providerId, modelId: modelId)
     }
 
+    /// The model the engine goes back to after the hold: one picked since the switch, or the one
+    /// selected before it.
+    private func restoreModelId(of held: HeldSwitch) -> String? {
+        let pickedModelId = modelSelections[held.hold.providerId].flatMap {
+            $0.count != held.selectionCount ? $0.modelId : nil
+        }
+        return pickedModelId ?? held.previousModelId
+    }
+
     /// Switches the engine back from a hold that keeps its model selected while none of the hold's
     /// transcriptions runs, so other work on the engine does not wait for the hold's next one. The
     /// Recorder's live preview skips its transcriptions for as long as nobody speaks.
@@ -1947,10 +1967,7 @@ final class ModelManagerService: ObservableObject {
     func switchBackEngineModel(of hold: EngineModelHold?) {
         guard let hold, let held = heldSwitches.removeValue(forKey: ObjectIdentifier(hold)) else { return }
         let plugin = held.plugin
-        let pickedModelId = modelSelections[hold.providerId].flatMap {
-            $0.count != held.selectionCount ? $0.modelId : nil
-        }
-        let wantedModelId = pickedModelId ?? held.previousModelId
+        let wantedModelId = restoreModelId(of: held)
         if let wantedModelId, !Self.pluginSelects(plugin, wantedModelId) {
             plugin.selectModel(wantedModelId)
         }
