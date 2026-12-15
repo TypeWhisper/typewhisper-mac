@@ -215,6 +215,13 @@ final class TextInsertionService {
     /// responsiveness, so this only keeps an app that stopped answering from holding the
     /// verification and the clipboard restore for the system default of six seconds a read.
     private nonisolated static let pasteVerificationMessagingTimeout: Float = 0.5
+    /// Reads of a terminal after its paste verification, see `waitForTerminalToShowPaste`.
+    /// The restore stops waiting for them at its deadline, so a terminal that stopped answering
+    /// may still hold this queue; on its own queue that cannot delay the next verification.
+    private nonisolated static let terminalPasteReadQueue = DispatchQueue(
+        label: "com.typewhisper.terminal-paste-reads",
+        qos: .userInitiated
+    )
 
     private let browserURLResolver: BrowserURLResolver
     private let chromiumAccessibilityObservationController: ChromiumAccessibilityObservationController
@@ -311,6 +318,8 @@ final class TextInsertionService {
     var accessibilityInsertionVerificationPollingDelay: Duration = .milliseconds(25)
     var defaultPasteFallbackRestoreDelay: Duration = .milliseconds(350)
     var richTextPasteFallbackRestoreDelay: Duration = .milliseconds(1500)
+    /// How long a terminal keeps the payload after the paste when its text never shows the
+    /// pasted text, see `waitForTerminalToShowPaste(of:using:pastedAt:)`.
     var terminalPasteFallbackRestoreDelay: Duration = .milliseconds(900)
     var verifiedRestoreGraceDelay: Duration = .milliseconds(150)
     var autoEnterDelay: Duration = .milliseconds(50)
@@ -1171,6 +1180,7 @@ final class TextInsertionService {
         verificationState: PasteVerificationState,
         isTerminalApp: Bool,
         requiresPasteboardInsertion: Bool,
+        pastedText: String,
         bundleId: String?
     ) {
         let verification = Task { @MainActor [weak self] () -> PasteVerification in
@@ -1190,6 +1200,16 @@ final class TextInsertionService {
         let task = Task { @MainActor [weak self] () -> ClipboardRestoreOutcome in
             guard let self else { return ClipboardRestoreOutcome(verification: .notAwaited, restored: false) }
             let verification = await verification.value
+            // A terminal that shows the pasted text has read the pasteboard, so the clipboard
+            // can come back right away instead of after the fixed terminal delay (#2182).
+            if isTerminalApp,
+               await waitForTerminalToShowPaste(of: pastedText, using: verificationState, pastedAt: pastedAt) {
+                logger.info(
+                    "insertText terminal shows the pasted text: bundle=\(bundleId ?? "nil", privacy: .public), afterPasteMs=\(Self.milliseconds(pastedAt.duration(to: .now)), privacy: .public)"
+                )
+                let restored = finishPendingClipboardRestore(id: id)
+                return ClipboardRestoreOutcome(verification: verification, restored: restored)
+            }
             let restoreDelay = clipboardRestoreDelay(
                 after: verification,
                 isTerminalApp: isTerminalApp,
@@ -1238,13 +1258,175 @@ final class TextInsertionService {
         return true
     }
 
+    /// Polls the focused field of a terminal until it shows the pasted text more often than
+    /// before the paste, or until `terminalPasteFallbackRestoreDelay` after the paste.
+    ///
+    /// A terminal shows pasted text only after it read the pasteboard and the shell or program
+    /// echoed it, so that text proves the read that a changed caret or redraw cannot (#677).
+    /// Reads of the pasteboard itself prove nothing: a lazy data provider learns only of the
+    /// first reader, and clipboard sync tools read every new clipboard within milliseconds,
+    /// transient markers or not. `NSPasteboard.changeCount` does not change on reads.
+    ///
+    /// - Returns: False when the terminal exposes no readable text, the text stays hidden (an
+    ///   echo-less prompt, a program that shows a placeholder for pasted text) or the wait was
+    ///   cancelled. The caller then waits out the rest of the fixed delay. Returns at the
+    ///   deadline even while a read of an unresponsive terminal is still running.
+    private func waitForTerminalToShowPaste(
+        of text: String,
+        using state: PasteVerificationState,
+        pastedAt: ContinuousClock.Instant
+    ) async -> Bool {
+        // Text too short to prove anything is not worth reading the terminal for.
+        guard text.lazy.filter({ !$0.isWhitespace }).count >= Self.terminalPasteMatchLength,
+              let initialState = state.focusedTextState,
+              let initialValue = initialState.value else { return false }
+        let deadline = pastedAt + terminalPasteFallbackRestoreDelay
+        let race = TerminalPasteRace()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                race.continuation = continuation
+                race.poll = Task { @MainActor [weak self] in
+                    let shown = await self?.pollTerminalUntilItShowsPaste(
+                        of: text,
+                        element: initialState.element,
+                        initialValue: initialValue,
+                        deadline: deadline
+                    ) ?? false
+                    race.finish(shown)
+                }
+                race.deadline = Task { @MainActor in
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    race.finish(false)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in race.finish(false) }
+        }
+    }
+
+    /// Settles `waitForTerminalToShowPaste` once, by the poll or by the deadline.
+    @MainActor
+    private final class TerminalPasteRace {
+        var continuation: CheckedContinuation<Bool, Never>?
+        var poll: Task<Void, Never>?
+        var deadline: Task<Void, Never>?
+
+        func finish(_ shown: Bool) {
+            guard let continuation else { return }
+            self.continuation = nil
+            poll?.cancel()
+            deadline?.cancel()
+            continuation.resume(returning: shown)
+        }
+    }
+
+    private func pollTerminalUntilItShowsPaste(
+        of text: String,
+        element: AXUIElement,
+        initialValue: String,
+        deadline: ContinuousClock.Instant
+    ) async -> Bool {
+        // No read starts after the deadline; the restore runs then anyway.
+        while !Task.isCancelled, ContinuousClock.now < deadline {
+            if let currentValue = await readFocusedTextState(for: element, on: Self.terminalPasteReadQueue)?.value,
+               // A scrollback of several megabytes takes tens of milliseconds to compare.
+               await Task.detached(priority: .userInitiated, operation: {
+                   Self.terminalTextShowsPaste(of: text, before: initialValue, after: currentValue)
+               }).value {
+                return true
+            }
+            try? await Task.sleep(for: pasteVerificationPollingDelay)
+        }
+        return false
+    }
+
+    /// Length of the start and end of the pasted text that are looked for. A terminal or a
+    /// program inside it may wrap long text with borders or indentation, which only breaks a
+    /// match that spans the wrap. Shorter text keeps the fixed delay: with whitespace ignored,
+    /// it can turn up in unrelated output, such as "git" in "digital".
+    nonisolated static let terminalPasteMatchLength = 12
+    /// How far before the first difference between the texts before and after the paste the
+    /// comparison starts, in UTF-8 bytes. Covers a match that begins in the shared text and
+    /// runs through padding or line breaks.
+    nonisolated static let terminalPasteComparisonMargin = 4096
+
+    /// Whether a terminal's text `after` the paste shows both the start and the end of `text`
+    /// more often than `before`. Whitespace is ignored because terminals wrap lines, pad them and turn
+    /// tabs into spaces.
+    nonisolated static func terminalTextShowsPaste(of text: String, before: String, after: String) -> Bool {
+        let pasted = text.filter { !$0.isWhitespace }
+        guard pasted.count >= terminalPasteMatchLength else { return false }
+        let start = String(pasted.prefix(terminalPasteMatchLength))
+        let end = String(pasted.suffix(terminalPasteMatchLength))
+        // The text both share up to the first difference holds the same matches, so only the
+        // rest is compared. A terminal that appends output keeps that rest short.
+        let (beforeRest, afterRest) = textsFromFirstDifference(before, after)
+        let before = beforeRest.filter { !$0.isWhitespace }
+        let after = afterRest.filter { !$0.isWhitespace }
+        // Both the start and the end must be new, so unrelated output that happens to repeat
+        // one of them is not enough, and the start must come first. A wrap or border may sit
+        // between them.
+        guard [start, end].allSatisfy({ fragment in
+            occurrences(of: fragment, in: after) > occurrences(of: fragment, in: before)
+        }),
+            let firstStart = after.range(of: start, options: .literal),
+            let lastEnd = after.range(of: end, options: [.literal, .backwards]) else { return false }
+        return firstStart.lowerBound <= lastEnd.lowerBound
+    }
+
+    /// Both texts from `terminalPasteComparisonMargin` bytes before their first difference.
+    /// Both start at the same byte, so a scalar the cut splits decodes the same in both.
+    private nonisolated static func textsFromFirstDifference(
+        _ before: String,
+        _ after: String
+    ) -> (String, String) {
+        var before = before
+        var after = after
+        // Text from Accessibility is bridged and slow to walk byte by byte.
+        before.makeContiguousUTF8()
+        after.makeContiguousUTF8()
+        let beforeBytes = before.utf8
+        let afterBytes = after.utf8
+        var sharedLength = 0
+        var beforeIndex = beforeBytes.startIndex
+        var afterIndex = afterBytes.startIndex
+        while beforeIndex != beforeBytes.endIndex, afterIndex != afterBytes.endIndex,
+              beforeBytes[beforeIndex] == afterBytes[afterIndex] {
+            sharedLength += 1
+            beforeBytes.formIndex(after: &beforeIndex)
+            afterBytes.formIndex(after: &afterIndex)
+        }
+        let start = max(0, sharedLength - terminalPasteComparisonMargin)
+        guard start > 0 else { return (before, after) }
+        return (
+            String(decoding: beforeBytes.dropFirst(start), as: UTF8.self),
+            String(decoding: afterBytes.dropFirst(start), as: UTF8.self)
+        )
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        let components = duration.components
+        return Int(components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000)
+    }
+
+    private nonisolated static func occurrences(of fragment: String, in text: String) -> Int {
+        var count = 0
+        var searchRange = text.startIndex..<text.endIndex
+        while let match = text.range(of: fragment, options: .literal, range: searchRange) {
+            count += 1
+            searchRange = match.upperBound..<text.endIndex
+        }
+        return count
+    }
+
     /// How long to wait, counted from `now`, before the saved clipboard is restored.
     ///
-    /// A terminal keeps the payload until `terminalPasteFallbackRestoreDelay` after the paste
-    /// was posted, so the time the verification took is not waited twice (#2108). Its
-    /// Accessibility state proves neither that it read `NSPasteboard` (#677) nor that the paste
-    /// missed (#1974), so the hold counts from the paste whatever the verification found, as
-    /// it already did when no state could be read and the verification returned at once.
+    /// A terminal whose text never showed the paste keeps the payload until
+    /// `terminalPasteFallbackRestoreDelay` after the paste was posted, so the time the
+    /// verification took is not waited twice (#2108). A changed caret or redraw proves neither
+    /// that it read `NSPasteboard` (#677) nor that the paste missed (#1974), so the hold counts
+    /// from the paste whatever the verification found, as it already did when no state could
+    /// be read and the verification returned at once.
     /// Other apps wait after the verification: the grace after a verified paste must not
     /// shrink to a restore right after the field changed (#677), and the fallbacks after an
     /// unverified paste are all the time a slow target gets.
@@ -1897,6 +2079,8 @@ final class TextInsertionService {
                 verificationState: pasteVerificationState,
                 isTerminalApp: isTerminalApp,
                 requiresPasteboardInsertion: requiresPasteboardInsertion,
+                // Rich text output strips Markdown from the plain text the terminal pastes.
+                pastedText: generatedPayload.plainText,
                 bundleId: bundleId
             )
         }
@@ -2566,11 +2750,12 @@ final class TextInsertionService {
     /// Runs `read` on `pasteVerificationReadQueue`, off the main actor.
     private func readOffMainActor<Value: Sendable>(
         _ element: AXUIElement,
+        on queue: DispatchQueue = TextInsertionService.pasteVerificationReadQueue,
         _ read: @escaping @Sendable (TextInsertionService, AXUIElement) -> Value
     ) async -> Value {
         let reference = AccessibilityElementReference(element: element)
         return await withCheckedContinuation { continuation in
-            Self.pasteVerificationReadQueue.async { [self] in
+            queue.async { [self] in
                 continuation.resume(returning: read(self, reference.element))
             }
         }
@@ -2578,11 +2763,14 @@ final class TextInsertionService {
 
     /// `captureFocusedTextState(for:)` for the paste verification, read off the main actor
     /// (#2181). Test overrides answer on the main actor as before.
-    private func readFocusedTextState(for element: AXUIElement) async -> FocusedTextState? {
+    private func readFocusedTextState(
+        for element: AXUIElement,
+        on queue: DispatchQueue = TextInsertionService.pasteVerificationReadQueue
+    ) async -> FocusedTextState? {
         if focusedTextStateOverride != nil || setMessagingTimeoutOverride != nil {
             return captureFocusedTextState(for: element)
         }
-        let reading = await readOffMainActor(element) { service, element in
+        let reading = await readOffMainActor(element, on: queue) { service, element in
             _ = AXUIElementSetMessagingTimeout(element, Self.pasteVerificationMessagingTimeout)
             return FocusedTextReading(
                 value: service.stringAttribute(kAXValueAttribute as CFString, from: element),
