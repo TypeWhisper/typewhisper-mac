@@ -1784,6 +1784,8 @@ final class AudioRecorderViewModel: ObservableObject {
                 task: task,
                 cloudModelOverride: engine.modelId,
                 allowLiveTranscription: true,
+                // Yields to a dictation on the engine; a dictation's own preview must not.
+                holdsModelOverride: true,
                 stateCheck: { [weak self] in self?.state == .recording }
             )
         }
@@ -2309,14 +2311,25 @@ final class AudioRecorderViewModel: ObservableObject {
             )
         }
 
+        // The Recorder's own model stays selected for all parts instead of being switched to and
+        // back for each one.
+        let hold = modelManager.beginEngineModelHold(
+            engineOverrideId: request.providerId,
+            cloudModelOverride: request.modelOverrideId
+        )
+        defer { modelManager.switchBackEngineModel(of: hold) }
         var parts: [(start: TimeInterval, result: TranscriptionResult)] = []
         for range in ranges {
             if modelManager.dictationUsesEngine(providerId) {
                 logger.info("Recorder transcription waits for a dictation on providerId=\(providerId, privacy: .public)")
+                // The dictation's model loads while the dictation records.
+                modelManager.switchBackEngineModel(of: hold)
                 try await modelManager.waitWhileDictationUsesEngine(providerId)
             }
             let partSamples = ranges.count == 1 ? samples : Array(samples[range])
-            let result = try await transcribeFinalRecording(request, samples: partSamples, task: task)
+            let result = try await EngineModelHold.$current.withValue(hold) {
+                try await transcribeFinalRecording(request, samples: partSamples, task: task)
+            }
             parts.append((Double(range.lowerBound) / sampleRate, result))
         }
         // The ranges are never empty; a single part is the whole recording's result.
