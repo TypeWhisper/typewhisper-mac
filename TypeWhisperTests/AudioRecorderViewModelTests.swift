@@ -713,6 +713,80 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(update.speakers?.map(\.name), ["Anna", "Ben"])
     }
 
+    /// A rename while the recording is transcribed again waits for it, and still
+    /// reaches the files when that transcription fails.
+    func testSpeakerRenameDuringAFailedRetranscriptionReachesTheFiles() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Hello. Hi."))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let directory = makeTemporaryDirectory()
+        let defaults = try makeDefaults()
+        let secondName = OSAllocatedUnfairLock(initialState: "Speaker 2")
+        let addingSpeakers: @MainActor (RecorderTranscriptReadyPayload, Bool) async -> RecorderTranscriptReadyPayload = { payload, _ in
+            var payload = payload
+            payload.speakerState = "ready"
+            payload.speakers = [RecorderSpeaker(id: "S1", name: "Anna", isMe: true), RecorderSpeaker(id: "S2", name: secondName.withLock { $0 })]
+            payload.speakerSegments = [
+                RecorderSpeakerSegment(start: 0, end: 1, speaker: "S1", text: "Hello."),
+                RecorderSpeakerSegment(start: 61, end: 62, speaker: "S2", text: "Hi."),
+            ]
+            return payload
+        }
+        let first = makeFinalTranscriptionViewModel(defaults: defaults, modelManager: modelManager, recordingsDirectory: directory)
+        first.detectSpeakers = true
+        first.speakerRecordIntake = { _ in UUID() }
+        first.addingRecorderSpeakers = addingSpeakers
+        var completions: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+        }
+        let sessionID = try await first.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try first.apiStopRecording()
+        _ = try await waitForRecorderSession(first, id: sessionID, status: .completed)
+        try await waitUntil("the completion is emitted") { completions.count == 1 }
+        let completion = try XCTUnwrap(completions.first)
+        let before = try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8)
+
+        let gate = AsyncStream<Void>.makeStream()
+        let reloaded = makeViewModel(
+            defaults: defaults, modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: directory),
+            audioSamplesLoader: { _ in
+                for await _ in gate.stream { break }
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        )
+        reloaded.detectSpeakers = true
+        reloaded.speakerRecordIntake = { _ in UUID() }
+        reloaded.addingRecorderSpeakers = addingSpeakers
+        // The second view model comes with an event bus of its own.
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+        try await waitForRecordingsToLoad(reloaded, count: 1)
+        reloaded.transcribeRecording(try XCTUnwrap(reloaded.recordings.first))
+
+        secondName.withLock { $0 = "Ben" }
+        reloaded.refreshSpeakerTranscriptFiles(ofRecordingID: completion.recordingID, title: nil)
+        await reloaded.waitForSpeakerTranscriptFiles()
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), before,
+            "The rename waits for the transcription"
+        )
+
+        gate.continuation.yield()
+        try await waitForRetranscriptionToFinish(reloaded)
+        await reloaded.waitForSpeakerTranscriptFiles()
+
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8),
+            "[0:00] Anna: Hello.\n\n[1:01] Ben: Hi."
+        )
+        XCTAssertEqual(updates.map(\.speakers?.last?.name), ["Ben"])
+    }
+
     /// Issue #1558: a recording transcribed while Detect Speakers was off has a
     /// `.txt` but no speaker record; transcribing it again must add one.
     func testTranscribingAgainAddsTheSpeakerRecordARecordingDoesNotHaveYet() async throws {

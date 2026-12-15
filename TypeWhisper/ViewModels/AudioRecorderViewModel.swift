@@ -1577,6 +1577,7 @@ final class AudioRecorderViewModel: ObservableObject {
             guard let self else { return }
             defer {
                 self.retranscribingRecordingURL = nil
+                self.resumeDeferredSpeakerFileRefreshes()
                 self.loadRecordings()
             }
 
@@ -1957,6 +1958,7 @@ final class AudioRecorderViewModel: ObservableObject {
         }
         if pendingTranscriptions != pending {
             pendingTranscriptions = pending
+            resumeDeferredSpeakerFileRefreshes()
         }
         let transcribing = isLivePreviewStreaming || !finalTranscriptionJobs.isEmpty
         if isTranscribing != transcribing {
@@ -2838,6 +2840,7 @@ final class AudioRecorderViewModel: ObservableObject {
             if recordingsAwaitingSpeakers[payload.recordingID] == 0 {
                 recordingsAwaitingSpeakers[payload.recordingID] = nil
             }
+            defer { resumeDeferredSpeakerFileRefreshes() }
             // A newer transcript saved meanwhile has files of its own.
             if savedCompletion(forAudio: URL(fileURLWithPath: withSpeakers.audioFilePath))?.completionID
                 == withSpeakers.completionID,
@@ -2856,6 +2859,10 @@ final class AudioRecorderViewModel: ObservableObject {
     /// Recordings whose files get their speakers again, with the file name of each.
     private var speakerFileRefreshes: [(recordingID: UUID, title: String?)] = []
     private var speakerFileRefreshTask: Task<Void, Never>?
+    /// Refreshes that came while their recording was being transcribed or waited
+    /// for its speakers. They run once that is over, also after a transcription
+    /// that failed and wrote no files.
+    private var deferredSpeakerFileRefreshes: [(recordingID: UUID, title: String?)] = []
 
     /// Writes the transcript files beside a recording again with the speakers History
     /// holds for it, after they were detected again, named, merged or confirmed, and
@@ -2883,16 +2890,26 @@ final class AudioRecorderViewModel: ObservableObject {
     #endif
 
     private func refreshSpeakerFiles(ofRecordingID recordingID: UUID, title: String?) async {
-        guard recordingsAwaitingSpeakers[recordingID] == nil, let addingRecorderSpeakers else { return }
+        guard let addingRecorderSpeakers else { return }
+        // A transcript that is being made writes the files and announces itself.
+        // If it fails, the refresh runs afterwards.
+        func isBusy(_ audioURL: URL?) -> Bool {
+            guard recordingsAwaitingSpeakers[recordingID] != nil || audioURL.map({ isTranscribing(audioURL: $0) }) == true else {
+                return false
+            }
+            if !deferredSpeakerFileRefreshes.contains(where: { $0.recordingID == recordingID }) {
+                deferredSpeakerFileRefreshes.append((recordingID, title))
+            }
+            return true
+        }
         let directories = recorderService.recordingsDirectories
         let audioURL = await Task.detached(priority: .utility) {
             AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: directories)
         }.value
-        // A transcript that is being made writes the files and announces itself.
-        guard let audioURL, !isTranscribing(audioURL: audioURL),
+        guard let audioURL, !isBusy(audioURL),
               let saved = savedCompletion(forAudio: audioURL), saved.recordingID == recordingID else { return }
         let payload = await addingRecorderSpeakers(saved, false)
-        guard recordingsAwaitingSpeakers[recordingID] == nil, !isTranscribing(audioURL: audioURL),
+        guard !isBusy(audioURL),
               savedCompletion(forAudio: audioURL)?.completionID == saved.completionID,
               writeSpeakerTranscriptFiles(payload) else { return }
         loadRecordings()
@@ -2910,6 +2927,15 @@ final class AudioRecorderViewModel: ObservableObject {
             speakers: payload.speakers,
             speakerSegments: payload.speakerSegments
         )))
+    }
+
+    private func resumeDeferredSpeakerFileRefreshes() {
+        guard !deferredSpeakerFileRefreshes.isEmpty else { return }
+        let deferred = deferredSpeakerFileRefreshes
+        deferredSpeakerFileRefreshes.removeAll()
+        for refresh in deferred {
+            refreshSpeakerTranscriptFiles(ofRecordingID: refresh.recordingID, title: refresh.title)
+        }
     }
 
     private func isTranscribing(audioURL: URL) -> Bool {
