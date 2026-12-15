@@ -1287,6 +1287,26 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         ])
     }
 
+    /// With music, replies under another speaker's long turn can add up to
+    /// more own speech than the user's own turn. The user still keeps theirs.
+    func testRepliesUnderALongTurnWithMusicLeaveTheUserTheirTurn() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 2, end: 12),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(
+            turns,
+            ownSpeech: [0...1, 3...3.7, 6...6.7],
+            othersSpeech: [0...20]
+        )
+
+        XCTAssertEqual(combined, [
+            PluginSpeakerTurn(speakerLabel: SpeakerChannelAttribution.ownSpeakerLabel, start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 2, end: 12),
+        ])
+    }
+
     func testTalkingOverTheOthersForLongerStaysOwnSpeech() {
         let turns = [
             PluginSpeakerTurn(speakerLabel: "user", start: 1, end: 3),

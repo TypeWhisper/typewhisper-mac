@@ -138,9 +138,9 @@ enum SpeakerChannelAttribution {
     /// A reply under another speaker's short turn can cover most of it, and
     /// that speaker would then count as the user, with the reply kept. So a
     /// speaker counts by own speech beyond its short overlaps with the
-    /// others' speech. The speaker with the most own speech counts by all of
-    /// it: with music on the system audio, the user's short sentences
-    /// overlap the others' speech as well.
+    /// others' speech. Of the speakers mostly on the microphone, the one with
+    /// the most own speech counts by all of it: with music on the system
+    /// audio, the user's short sentences overlap the others' speech as well.
     private static func userLabels(
         _ turns: [PluginSpeakerTurn],
         ownSpeech: [ClosedRange<TimeInterval>],
@@ -149,7 +149,8 @@ enum SpeakerChannelAttribution {
         let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
         let beyondShortOverlaps = cuttingShortOverlaps(from: ownSpeech, with: othersSpeech) { _ in true }
         var labels = labelsMostlyOnMicrophone(turns, ownSpeech: beyondShortOverlaps)
-        if let most = onMicrophone.max(by: { $0.value < $1.value }), most.value >= spoken[most.key, default: 0] / 2 {
+        let mostlyOnMicrophone = onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }
+        if let most = mostlyOnMicrophone.max(by: { $0.value < $1.value }) {
             labels.insert(most.key)
         }
         return labels
