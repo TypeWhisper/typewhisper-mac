@@ -239,6 +239,8 @@ final class AudioRecorderViewModel: ObservableObject {
         let calendarEvent: CalendarMeetingTranscriptMetadata?
         /// When the microphone carried the user's own speech, for speaker detection.
         var ownSpeech: [ClosedRange<TimeInterval>] = []
+        /// When the system audio carried the others' speech, with `ownSpeech`.
+        var othersSpeech: [ClosedRange<TimeInterval>] = []
         /// The live preview when the recording stopped.
         var livePreviewText = ""
         /// Whether a speaker record follows, decided when the request is made.
@@ -1235,6 +1237,7 @@ final class AudioRecorderViewModel: ObservableObject {
                         liveSessionFailed: liveSessionFailed || !keepsLiveSession,
                         calendarEvent: calendarEvent,
                         ownSpeech: stoppedRecording.ownSpeech,
+                        othersSpeech: stoppedRecording.othersSpeech,
                         livePreviewText: partialText,
                         detectsSpeakers: detectsSpeakers,
                         capturedSampleCount: stoppedRecording.transcriptionSamples.count,
@@ -2138,6 +2141,7 @@ final class AudioRecorderViewModel: ObservableObject {
             source: .recorder,
             modelUsed: request.modelOverrideId,
             ownSpeech: request.ownSpeech,
+            othersSpeech: request.othersSpeech,
             recorderRecordingID: recordingID
         ))
     }

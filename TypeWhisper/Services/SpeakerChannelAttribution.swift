@@ -35,13 +35,21 @@ enum SpeakerChannelAttribution {
     /// audio at any delay, and there is no echo to measure.
     static let minimumEchoCorrelation = 0.05
 
-    /// Stretches where the microphone carries the user's own speech.
+    /// Where the microphone carried the user's own speech, and where the
+    /// system audio carried the others'.
+    struct ChannelSpeech: Equatable {
+        var own: [ClosedRange<TimeInterval>]
+        var others: [ClosedRange<TimeInterval>]
+    }
+
+    /// Stretches where the microphone carries the user's own speech, and
+    /// those where the system audio carries the others' speech.
     ///
-    /// A frame counts when the microphone is clearly above its noise floor
-    /// and clearly above the echo the system audio leaves on it. Calls on
-    /// loudspeakers reach the microphone as loud as the user, and a few
-    /// hundred milliseconds after the system audio has them, so the echo is
-    /// measured from the recording itself: its delay, and how loud the
+    /// A frame counts as own speech when the microphone is clearly above its
+    /// noise floor and clearly above the echo the system audio leaves on it.
+    /// Calls on loudspeakers reach the microphone as loud as the user, and a
+    /// few hundred milliseconds after the system audio has them, so the echo
+    /// is measured from the recording itself: its delay, and how loud the
     /// system audio comes back on the microphone.
     ///
     /// The microphone also has to be at least as present as the system
@@ -49,21 +57,21 @@ enum SpeakerChannelAttribution {
     /// without a measurable echo, and it keeps an echo measured at the wrong
     /// delay from adding own speech.
     ///
-    /// A short stretch while the others talk too is left out, see
-    /// `withoutBackchannels`.
-    static func ownSpeechRanges(
+    /// The same rules with the tracks swapped tell where the others talk.
+    /// Without own speech there is nothing to tell apart, and both are empty.
+    static func channelSpeech(
         microphone: [Float],
         system: [Float],
         sampleRate: Double = 16_000
-    ) -> [ClosedRange<TimeInterval>] {
+    ) -> ChannelSpeech {
         let own = speechRanges(on: microphone, besides: system, sampleRate: sampleRate)
-        guard !own.isEmpty else { return [] }
-        // The same rules with the tracks swapped tell where the others talk.
+        guard !own.isEmpty else { return ChannelSpeech(own: [], others: []) }
         // The user's voice coming back on the system audio, as the far end's
-        // echo, stays out of it like the loudspeakers' echo on the microphone.
-        // Only the user's own speech can come back that way: the remote voice
-        // the loudspeakers leave on the microphone lines up with the system
-        // audio too, and as an echo source it would hide the others.
+        // echo, stays out of the others' speech like the loudspeakers' echo
+        // stays out of the user's. Only the user's own speech can come back
+        // that way: the remote voice the loudspeakers leave on the microphone
+        // lines up with the system audio too, and as an echo source it would
+        // hide the others.
         let others = speechRanges(
             on: system,
             besides: microphone,
@@ -71,7 +79,7 @@ enum SpeakerChannelAttribution {
             earliestEcho: -maximumEchoLead,
             echoSourceOnlyIn: own
         )
-        return withoutBackchannels(own, others: others)
+        return ChannelSpeech(own: own, others: others)
     }
 
     /// How much earlier than the microphone the system audio may carry the
@@ -83,6 +91,12 @@ enum SpeakerChannelAttribution {
     /// Own speech that overlaps the others' speech for less than this is a
     /// listener's "yes" or "mm-hmm" under someone else's sentence.
     static let maximumBackchannel: TimeInterval = 1.5
+    /// Share of the others' speech on the system audio the diarizer has to
+    /// hear as other speakers for that audio to be taken as speech.
+    static let minimumHeardShare = 0.85
+    /// Share of an overlap with another speaker's turn the system audio has
+    /// to sound for, when it carries more than speech.
+    static let minimumSystemShare = 0.5
 
     /// `own` without the short stretches where the others talk as well.
     ///
@@ -93,25 +107,93 @@ enum SpeakerChannelAttribution {
     /// with the user, and pieces of their sentences showed up under the
     /// user's name. Overlaps from `maximumBackchannel` on, where both really
     /// talk, stay own speech.
+    ///
+    /// Where the others talk comes from the system audio when the diarizer
+    /// hears other speakers in nearly all of it. Otherwise the system audio
+    /// also carries sound that isn't speech, such as music, which would take
+    /// the user's own short sentences away. Then a stretch is left out only
+    /// where the diarizer hears another speaker and the system audio sounds
+    /// as well.
     static func withoutBackchannels(
         _ own: [ClosedRange<TimeInterval>],
-        others: [ClosedRange<TimeInterval>]
+        others: [ClosedRange<TimeInterval>],
+        turns: [PluginSpeakerTurn]
     ) -> [ClosedRange<TimeInterval>] {
-        let others = others.sorted { $0.lowerBound < $1.lowerBound }
+        guard !own.isEmpty, !others.isEmpty else { return own }
+        let ownLabels = userLabels(turns, ownSpeech: own, othersSpeech: others)
+        let otherTurns = merged(turns.filter { !ownLabels.contains($0.speakerLabel) && $0.end > $0.start }
+            .map { $0.start...$0.end })
+        let othersLength = others.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
+        let heard = others.reduce(0) { $0 + covered($1, by: otherTurns) }
+        if othersLength > 0, heard >= minimumHeardShare * othersLength {
+            return cuttingShortOverlaps(from: own, with: others) { _ in true }
+        }
+        return cuttingShortOverlaps(from: own, with: otherTurns) { overlap in
+            covered(overlap, by: others) >= minimumSystemShare * (overlap.upperBound - overlap.lowerBound)
+        }
+    }
+
+    /// The diarizer speakers `withoutBackchannels` takes as the user.
+    ///
+    /// A reply under another speaker's short turn can cover most of it, and
+    /// that speaker would then count as the user, with the reply kept. So a
+    /// speaker counts by own speech beyond its short overlaps with the
+    /// others' speech. When no speaker counts that way and the others' speech
+    /// lies under most of own speech, as music on the system audio does under
+    /// the user's short sentences, the one with the most own speech of the
+    /// speakers mostly on the microphone counts by all of it.
+    private static func userLabels(
+        _ turns: [PluginSpeakerTurn],
+        ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>]
+    ) -> Set<String> {
+        let beyondShortOverlaps = cuttingShortOverlaps(from: ownSpeech, with: othersSpeech) { _ in true }
+        let labels = labelsMostlyOnMicrophone(turns, ownSpeech: beyondShortOverlaps)
+        guard labels.isEmpty, othersLieUnderMost(of: ownSpeech, others: othersSpeech) else { return labels }
+        let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
+        let mostlyOnMicrophone = onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }
+        return Set(mostlyOnMicrophone.max(by: { $0.value < $1.value }).map { [$0.key] } ?? [])
+    }
+
+    /// `own` without its overlaps with `ranges` that are shorter than
+    /// `maximumBackchannel` and that `cuts` accepts.
+    private static func cuttingShortOverlaps(
+        from own: [ClosedRange<TimeInterval>],
+        with ranges: [ClosedRange<TimeInterval>],
+        where cuts: (ClosedRange<TimeInterval>) -> Bool
+    ) -> [ClosedRange<TimeInterval>] {
+        let ranges = ranges.sorted { $0.lowerBound < $1.lowerBound }
         var result: [ClosedRange<TimeInterval>] = []
         for range in own {
             var start = range.lowerBound
-            for other in others where other.upperBound > range.lowerBound && other.lowerBound < range.upperBound {
-                let overlapStart = max(range.lowerBound, other.lowerBound)
-                let overlapEnd = min(range.upperBound, other.upperBound)
-                guard overlapEnd - overlapStart < maximumBackchannel else { continue }
-                if overlapStart - start >= minimumDuration {
-                    result.append(start...overlapStart)
+            for other in ranges where other.upperBound > range.lowerBound && other.lowerBound < range.upperBound {
+                let overlap = max(range.lowerBound, other.lowerBound)...min(range.upperBound, other.upperBound)
+                guard overlap.upperBound - overlap.lowerBound < maximumBackchannel, cuts(overlap) else { continue }
+                if overlap.lowerBound - start >= minimumDuration {
+                    result.append(start...overlap.lowerBound)
                 }
-                start = max(start, overlapEnd)
+                start = max(start, overlap.upperBound)
             }
             if range.upperBound - start >= minimumDuration {
                 result.append(start...range.upperBound)
+            }
+        }
+        return result
+    }
+
+    /// How long `ranges`, sorted and apart, cover of `range`.
+    private static func covered(_ range: ClosedRange<TimeInterval>, by ranges: [ClosedRange<TimeInterval>]) -> TimeInterval {
+        ranges.reduce(0) { $0 + max(0, min(range.upperBound, $1.upperBound) - max(range.lowerBound, $1.lowerBound)) }
+    }
+
+    /// `ranges` sorted, with overlapping ones joined.
+    private static func merged(_ ranges: [ClosedRange<TimeInterval>]) -> [ClosedRange<TimeInterval>] {
+        var result: [ClosedRange<TimeInterval>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = result.last, range.lowerBound <= last.upperBound {
+                result[result.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+            } else {
+                result.append(range)
             }
         }
         return result
@@ -226,16 +308,43 @@ enum SpeakerChannelAttribution {
     /// which others are taken to speak in the recording as well.
     static let otherSpeechShare = 0.2
 
+    /// Share of own speech the others' speech may lie under for it to count as
+    /// speech without the diarizer's turns. Music on the system audio usually
+    /// lies under more than half of it, the others' speech under less.
+    static let maximumOwnSpeechUnderOthers = 0.5
+
+    /// Whether `others` lies under at least `maximumOwnSpeechUnderOthers` of
+    /// `own`, as music on the system audio does.
+    private static func othersLieUnderMost(
+        of own: [ClosedRange<TimeInterval>],
+        others: [ClosedRange<TimeInterval>]
+    ) -> Bool {
+        let others = merged(others)
+        let ownLength = own.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
+        let underOthers = own.reduce(0) { $0 + covered($1, by: others) }
+        return !others.isEmpty && ownLength > 0 && underOthers >= maximumOwnSpeechUnderOthers * ownLength
+    }
+
     /// Whether people other than the user speak in the recording: at least
     /// `otherSpeechShare` of `speech`, the transcribed words, lies outside
     /// `ownSpeech`. A recording of the user alone leaves only what the
     /// microphone missed of them outside it. False without own speech.
+    ///
+    /// The user's short replies under the others' sentences count as the
+    /// others' speech, as in `withoutBackchannels`: the engine writes the
+    /// sentence that goes on there. Without diarizer turns yet, `othersSpeech`
+    /// counts as speech only while it lies under less than
+    /// `maximumOwnSpeechUnderOthers` of own speech.
     static func othersSpeak(
         in speech: [ClosedRange<TimeInterval>],
-        besides ownSpeech: [ClosedRange<TimeInterval>]
+        besides ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>] = []
     ) -> Bool {
         guard !ownSpeech.isEmpty else { return false }
-        let own = ownSpeech.sorted { $0.lowerBound < $1.lowerBound }
+        var own = ownSpeech.sorted { $0.lowerBound < $1.lowerBound }
+        if !othersSpeech.isEmpty, !othersLieUnderMost(of: own, others: othersSpeech) {
+            own = cuttingShortOverlaps(from: own, with: othersSpeech) { _ in true }
+        }
         var total: TimeInterval = 0
         var outside: TimeInterval = 0
         for range in speech {
@@ -259,12 +368,21 @@ enum SpeakerChannelAttribution {
     /// user is the user too. What the microphone missed of them (soft words,
     /// overlap) goes to `ownSpeakerLabel` as well, so the user doesn't show
     /// up a second time, or under the name of their own voice profile.
+    ///
+    /// `othersSpeech`, where the system audio carried the others, leaves the
+    /// user's short replies under their sentences out of own speech, see
+    /// `withoutBackchannels`. Recordings from before it was kept have none.
     static func combining(
         _ turns: [PluginSpeakerTurn],
-        ownSpeech: [ClosedRange<TimeInterval>]
+        ownSpeech: [ClosedRange<TimeInterval>],
+        othersSpeech: [ClosedRange<TimeInterval>] = []
     ) -> [PluginSpeakerTurn] {
-        guard !ownSpeech.isEmpty else { return turns }
-        let own = ownSpeech.sorted { $0.lowerBound < $1.lowerBound }
+        let own = withoutBackchannels(
+            ownSpeech.sorted { $0.lowerBound < $1.lowerBound },
+            others: othersSpeech,
+            turns: turns
+        )
+        guard !own.isEmpty else { return turns }
         let ownLabels = labelsMostlyOnMicrophone(turns, ownSpeech: own)
         var combined: [PluginSpeakerTurn] = []
         for turn in turns {
@@ -292,6 +410,15 @@ enum SpeakerChannelAttribution {
         _ turns: [PluginSpeakerTurn],
         ownSpeech: [ClosedRange<TimeInterval>]
     ) -> Set<String> {
+        let (spoken, onMicrophone) = microphoneTimes(turns, ownSpeech: ownSpeech)
+        return Set(onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }.keys)
+    }
+
+    /// How long each diarizer speaker talks, and how much of it lies inside own speech.
+    private static func microphoneTimes(
+        _ turns: [PluginSpeakerTurn],
+        ownSpeech: [ClosedRange<TimeInterval>]
+    ) -> (spoken: [String: TimeInterval], onMicrophone: [String: TimeInterval]) {
         var spoken: [String: TimeInterval] = [:]
         var onMicrophone: [String: TimeInterval] = [:]
         for turn in turns {
@@ -300,7 +427,7 @@ enum SpeakerChannelAttribution {
                 onMicrophone[turn.speakerLabel, default: 0] += min(turn.end, range.upperBound) - max(turn.start, range.lowerBound)
             }
         }
-        return Set(onMicrophone.filter { $0.value >= spoken[$0.key, default: 0] / 2 }.keys)
+        return (spoken, onMicrophone)
     }
 
     /// What is left of a diarizer turn around own speech only counts from this length.

@@ -506,6 +506,7 @@ final class HistoryService: ObservableObject {
         granularity: TimedTextGranularity,
         words: [TranscriptionWord] = [],
         ownSpeech: [ClosedRange<TimeInterval>] = [],
+        othersSpeech: [ClosedRange<TimeInterval>] = [],
         recorderRecordingID: UUID? = nil,
         transcript: SpeakerTranscript? = nil,
         capturedInClearGeneration: Int? = nil
@@ -542,6 +543,7 @@ final class HistoryService: ObservableObject {
         record.timedTextGranularity = granularity
         record.speakerWords = words
         record.speakerOwnSpeech = ownSpeech
+        record.speakerOthersSpeech = othersSpeech
         record.recorderRecordingID = recorderRecordingID
         record.speakerTranscript = transcript
         record.speakerTranscriptState = transcript == nil ? .pending : .ready
