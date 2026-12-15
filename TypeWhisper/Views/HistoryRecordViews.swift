@@ -288,6 +288,10 @@ struct HistoryRecordDetailView: View {
         )) {
             recorderAudioURL = await viewModel.recorderAudioURL(for: record)
         }
+        // The meeting's attendees are offered as names for the speakers.
+        .task(id: record.id) {
+            speakers.meeting = await viewModel.recorderMeeting(for: record)
+        }
         .onChange(of: viewModel.recordTimeRequest) { revealRequestedTime() }
         .onDisappear { speakers.playback.unload() }
         .onChange(of: audioURL) { _, url in

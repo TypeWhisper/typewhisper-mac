@@ -158,6 +158,8 @@ final class SpeakerWorkspaceModel: ObservableObject {
         self.names = names
         self.words = words
         wordTokens = [:]
+        // A name given here is an earlier name for the next recording.
+        earlierNames = nil
         let turns = transcript.map(SpeakerTranscriptPresentation.turns(of:)) ?? []
         microphoneSpeakerID = Self.microphoneSpeaker(of: turns, ownSpeech: record.speakerOwnSpeech)
         self.turns = turns
@@ -438,6 +440,32 @@ final class SpeakerWorkspaceModel: ObservableObject {
                 let key = SpeakerTranscriptPresentation.nameKey(suggestion.name)
                 return !key.isEmpty && seen.insert(key).inserted
             }
+    }
+
+    // MARK: - Name candidates
+
+    /// The calendar meeting of the recording, once the view found it beside the recording.
+    @Published var meeting: CalendarMeetingTranscriptMetadata?
+    /// Names from earlier recordings, read when the name field first needs them.
+    private var earlierNames: [String]?
+
+    /// Names the name field offers for a speaker: the meeting's attendees, people
+    /// with a voice profile and names from earlier recordings, without the names
+    /// this recording's speakers already have. The user's own attendee entry offers
+    /// the user's name for recordings unless another speaker is the user already.
+    func nameCandidates(for speakerID: String, matching typed: String = "") -> [SpeakerNameCandidate] {
+        guard transcript != nil else { return [] }
+        if earlierNames == nil { earlierNames = historyService.speakerNameHistory() }
+        let others = speakerIDs.filter { $0 != speakerID }
+        return SpeakerNameCandidate.candidates(
+            organizer: meeting?.organizer,
+            attendees: meeting?.attendees ?? [],
+            people: voices?.store.profiles.map(\.name) ?? [],
+            earlierNames: earlierNames ?? [],
+            ownName: others.contains(where: isOwnSpeaker) ? nil : SpeakerOwnName.current(defaults: defaults),
+            taken: speakerIDs.compactMap { names?.displayName(for: $0) },
+            matching: typed
+        )
     }
 
     // MARK: - Voice profiles

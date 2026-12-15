@@ -314,3 +314,72 @@ enum SpeakerTranscriptExporter {
         let segments: [Segment]
     }
 }
+
+/// A name the name field of a speaker offers, with where it comes from.
+struct SpeakerNameCandidate: Equatable, Identifiable, Sendable {
+    enum Source: Equatable, Sendable {
+        /// An attendee of the recording's calendar meeting.
+        case meeting
+        /// A person with a voice profile.
+        case person
+        /// A name a speaker got in an earlier recording.
+        case earlierRecording
+    }
+
+    let name: String
+    let source: Source
+
+    var id: String { SpeakerTranscriptPresentation.nameKey(name) }
+
+    /// The names to offer, each once: the meeting's organizer and attendees first,
+    /// then people with a voice profile, then names from earlier recordings. Attendees
+    /// who declined are left out, and the user's own entry offers `ownName`, the name
+    /// the user has in recordings, or nothing when it is nil. Names in `taken` are
+    /// left out. With `typed`, only names that contain it regardless of case and
+    /// accents remain, and attendees whose address contains it; the typed name itself
+    /// is left out, but a spelling that only differs in case or accents stays.
+    static func candidates(
+        organizer: CalendarMeetingParticipant?,
+        attendees: [CalendarMeetingParticipant],
+        people: [String],
+        earlierNames: [String],
+        ownName: String?,
+        taken: [String],
+        matching typed: String = ""
+    ) -> [SpeakerNameCandidate] {
+        let typedName = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = SpeakerTranscriptPresentation.nameKey(typedName)
+        var seen = Set(taken.map(SpeakerTranscriptPresentation.nameKey))
+        var result: [SpeakerNameCandidate] = []
+        func add(_ name: String?, _ source: Source, address: String? = nil) {
+            guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, name != typedName else { return }
+            let key = SpeakerTranscriptPresentation.nameKey(name)
+            let matches = query.isEmpty || key.contains(query)
+                || (address.map(SpeakerTranscriptPresentation.nameKey)?.contains(query) ?? false)
+            guard matches, seen.insert(key).inserted else { return }
+            result.append(SpeakerNameCandidate(name: name, source: source))
+        }
+        for participant in [organizer].compactMap({ $0 }) + attendees where participant.status != .declined {
+            add(participant.isCurrentUser ? ownName : name(of: participant), .meeting, address: participant.emailAddress)
+        }
+        people.forEach { add($0, .person) }
+        earlierNames.forEach { add($0, .earlierRecording) }
+        return result
+    }
+
+    /// An attendee's name from the calendar, or one made from the address when the
+    /// calendar has none: "anna.berg@example.com" gives "Anna Berg".
+    static func name(of participant: CalendarMeetingParticipant) -> String? {
+        if let name = participant.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty, !name.contains("@") {
+            return name
+        }
+        guard let localPart = participant.emailAddress?.split(separator: "@").first else { return nil }
+        let words = localPart
+            .split(whereSeparator: { ".-_+".contains($0) })
+            .filter { !$0.allSatisfy(\.isNumber) }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+}
