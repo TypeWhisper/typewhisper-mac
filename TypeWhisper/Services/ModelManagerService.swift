@@ -1813,6 +1813,19 @@ final class ModelManagerService: ObservableObject {
         try Task.checkCancellation()
     }
 
+    /// Returns once a dictation starts on the hold's engine while the hold keeps its own model
+    /// selected there. The dictation's model then has to load, which ends the hold's running
+    /// transcription anyway. On the dictation's own model a stopped transcription would not free
+    /// the engine sooner: Cohere's server finishes a request whose client has gone.
+    func waitUntilDictationNeedsEngine(of hold: EngineModelHold) async throws {
+        let key = ObjectIdentifier(hold)
+        for await _ in dictationEngineId.values {
+            try Task.checkCancellation()
+            if dictationEngineId.value == hold.providerId, heldSwitches[key] != nil { return }
+        }
+        try Task.checkCancellation()
+    }
+
     /// One transcription's hold on a local engine; see `beginEngineModelUse`.
     private struct EngineModelUse {
         let providerId: String
@@ -1884,11 +1897,16 @@ final class ModelManagerService: ObservableObject {
                 try await engineModelUse.acquire(providerId, switchesModel: false)
                 return EngineModelUse(providerId: providerId, switchesModel: false, previousModelId: nil)
             }
-            // A switch now would unload the model of the dictation.
-            if dictationUsesEngine(providerId) {
-                try await waitWhileDictationUsesEngine(providerId)
+            // A switch now would unload the model of the dictation, also of one that started
+            // while this transcription waited for the engine.
+            while true {
+                if dictationUsesEngine(providerId) {
+                    try await waitWhileDictationUsesEngine(providerId)
+                }
+                try await engineModelUse.acquire(providerId, switchesModel: true, hold: key)
+                guard dictationUsesEngine(providerId) else { break }
+                engineModelUse.release(providerId, switchesModel: true)
             }
-            try await engineModelUse.acquire(providerId, switchesModel: true, hold: key)
             heldSwitches[key] = HeldSwitch(
                 hold: hold,
                 plugin: plugin,

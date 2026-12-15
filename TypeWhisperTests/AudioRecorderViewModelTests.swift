@@ -862,6 +862,62 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(startedParts, 3)
     }
 
+    // With its own model the Recorder kept the engine until the running part ended, so the
+    // dictation's model only started loading then (#2193 follow-up).
+    func testDictationStopsAPartOnTheRecordersOwnModelAndThePartRunsAgainAfterIt() async throws {
+        try preserveStandardDefaults()
+        let gate = RecorderTranscriptionGate()
+        setupGatedPluginManager(gate: gate, providerIds: ["local-engine"], locality: "local")
+        let plugin = try XCTUnwrap(
+            PluginManager.shared.transcriptionEngine(for: "local-engine") as? RecorderGatedTranscriptionPlugin
+        )
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("local-engine")
+        addTeardownBlock { @MainActor in
+            modelManager.endDictationModelPrewarm()
+        }
+        let sampleRate = AudioRecorderService.transcriptionSampleRate
+        // Five minutes with a quiet second after 100 and 200 seconds: three parts.
+        var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
+        for quietStart in [100.0, 200.0] {
+            let start = Int(quietStart * sampleRate)
+            samples.replaceSubrange(start..<(start + Int(sampleRate)), with: repeatElement(0, count: Int(sampleRate)))
+        }
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            samples: samples
+        )
+        viewModel.selectedModel = "meeting-model"
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        try await waitUntil("the first part started") { await gate.waitingCount == 1 }
+        XCTAssertEqual(plugin.selectedModelId, "meeting-model")
+
+        // The dictation starts during the first part: the part stops and the dictation's model
+        // comes back at once.
+        modelManager.beginDictationModelPrewarm(engineOverrideId: "local-engine")
+        try await waitUntil("the first part stopped") { await gate.cancelledCount == 1 }
+        try await waitUntil("the dictation's model is back") { plugin.selectedModelId == "gated-model" }
+        try await Task.sleep(for: .milliseconds(200))
+        let startedDuringDictation = await gate.startedMarkers.count
+        XCTAssertEqual(startedDuringDictation, 1)
+
+        // After the dictation the first part runs again, then the others.
+        modelManager.endDictationModelPrewarm()
+        for part in ["first", "second", "third"] {
+            try await waitUntil("the \(part) part started") { await gate.waitingCount == 1 }
+            await gate.finishNext(.text("Part."))
+        }
+        let session = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+
+        XCTAssertEqual(session.text, "Part. Part. Part.")
+        let startedParts = await gate.startedMarkers.count
+        XCTAssertEqual(startedParts, 4)
+        XCTAssertEqual(plugin.selections, ["meeting-model", "gated-model", "meeting-model", "gated-model"])
+    }
+
     // A meeting in parts switched the engine to the Recorder's model and back for every part, so
     // Cohere Transcribe (Local) and Parakeet loaded both models again for each part.
     func testRecorderKeepsItsModelForAllPartsOfARecording() async throws {
@@ -4976,28 +5032,49 @@ private actor RecorderTranscriptionGate {
     enum Outcome: Sendable {
         case text(String)
         case failure(String)
+        case cancelled
     }
 
-    private var waiting: [CheckedContinuation<Outcome, Never>] = []
+    private var waiting: [(id: UUID, continuation: CheckedContinuation<Outcome, Never>)] = []
     /// The first audio sample of each transcription, in the order they started.
     private(set) var startedMarkers: [Float] = []
+    private(set) var cancelledCount = 0
 
     var waitingCount: Int { waiting.count }
 
+    /// A cancelled transcription stops waiting, as an engine stops a cancelled request.
     func transcribe(marker: Float) async -> Outcome {
         startedMarkers.append(marker)
-        return await withCheckedContinuation { waiting.append($0) }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    cancelledCount += 1
+                    continuation.resume(returning: .cancelled)
+                } else {
+                    waiting.append((id, continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+        cancelledCount += 1
+        waiting.remove(at: index).continuation.resume(returning: .cancelled)
     }
 
     func finishNext(_ outcome: Outcome) {
         guard !waiting.isEmpty else { return }
-        waiting.removeFirst().resume(returning: outcome)
+        waiting.removeFirst().continuation.resume(returning: outcome)
     }
 
     func finishAll(_ outcome: Outcome) {
         let all = waiting
         waiting.removeAll()
-        all.forEach { $0.resume(returning: outcome) }
+        all.forEach { $0.continuation.resume(returning: outcome) }
     }
 }
 
@@ -5007,8 +5084,12 @@ private final class RecorderGatedTranscriptionPlugin: NSObject, TranscriptionEng
 
     let providerId: String
     var providerDisplayName: String { providerId }
-    let transcriptionModels = [PluginModelInfo(id: "gated-model", displayName: "Gated Model")]
+    let transcriptionModels = [
+        PluginModelInfo(id: "gated-model", displayName: "Gated Model"),
+        PluginModelInfo(id: "meeting-model", displayName: "Meeting Model"),
+    ]
     var selectedModelId: String? = "gated-model"
+    private(set) var selections: [String] = []
     var isConfigured: Bool { true }
     var supportsTranslation: Bool { true }
     private let gate: RecorderTranscriptionGate?
@@ -5030,6 +5111,7 @@ private final class RecorderGatedTranscriptionPlugin: NSObject, TranscriptionEng
 
     func selectModel(_ modelId: String) {
         selectedModelId = modelId
+        selections.append(modelId)
     }
 
     func transcribe(
@@ -5044,6 +5126,8 @@ private final class RecorderGatedTranscriptionPlugin: NSObject, TranscriptionEng
             return PluginTranscriptionResult(text: text)
         case .failure(let message):
             throw PluginTranscriptionError.apiError(message)
+        case .cancelled:
+            throw CancellationError()
         }
     }
 }
