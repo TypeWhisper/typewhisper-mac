@@ -1754,6 +1754,8 @@ final class ModelManagerService: ObservableObject {
 
         beginAutoUnloadProtectedUse(of: plugin)
         dictationPrewarm = (key, plugin)
+        // The dictation's model loads while the dictation records.
+        yieldIdleEngineModelHold(on: plugin.providerId)
 
         // A model override goes through selectModel() at transcription time, and Apple
         // Speech prepares per language; both keep their existing on-demand path.
@@ -1845,6 +1847,7 @@ final class ModelManagerService: ObservableObject {
         if let hold = EngineModelHold.current, hold.holds(modelOverride, of: providerId) {
             return try await beginHeldEngineModelUse(hold, plugin: plugin)
         }
+        yieldIdleEngineModelHold(on: providerId)
         // While another switch holds or awaits the engine, the selection may be that switch's
         // model and not the user's, so any override then counts as a switch.
         let switchesModel = modelOverride.map { modelOverride in
@@ -1874,6 +1877,7 @@ final class ModelManagerService: ObservableObject {
             switchBackEngineModel(of: hold)
         }
         if heldSwitches[key] == nil {
+            yieldIdleEngineModelHold(on: providerId, except: hold)
             let switchesModel = engineModelUse.hasSwitch(providerId)
                 || !Self.pluginSelects(plugin, hold.modelId)
             guard switchesModel else {
@@ -1906,6 +1910,17 @@ final class ModelManagerService: ObservableObject {
               let providerId = effectiveEngineId(engineOverrideId),
               isLocalTranscriptionEngine(providerId) else { return nil }
         return EngineModelHold(providerId: providerId, modelId: modelId)
+    }
+
+    /// Switches the engine back from a hold that keeps its model selected while none of the hold's
+    /// transcriptions runs, so other work on the engine does not wait for the hold's next one. The
+    /// Recorder's live preview skips its transcriptions for as long as nobody speaks.
+    private func yieldIdleEngineModelHold(on providerId: String, except hold: EngineModelHold? = nil) {
+        guard engineModelUse.isIdleHold(providerId),
+              let held = heldSwitches.values.first(where: {
+                  $0.hold.providerId == providerId && $0.hold !== hold
+              }) else { return }
+        switchBackEngineModel(of: held.hold)
     }
 
     /// Selects the model the engine had before the hold switched it, or a model picked since,
@@ -1941,6 +1956,9 @@ final class ModelManagerService: ObservableObject {
         let lock = engineModelUse
         guard !use.isHeld else {
             lock.release(use.providerId, switchesModel: false)
+            if dictationUsesEngine(use.providerId) || lock.hasWaiters(use.providerId) {
+                yieldIdleEngineModelHold(on: use.providerId)
+            }
             return
         }
         guard use.switchesModel, let previousModelId = use.previousModelId,
@@ -3128,6 +3146,12 @@ final class EngineModelUseLock {
         engines[providerId]?.waiters.isEmpty == false
     }
 
+    /// Whether a hold's switch has the engine while none of the hold's transcriptions runs.
+    func isIdleHold(_ providerId: String) -> Bool {
+        guard let use = engines[providerId] else { return false }
+        return use.switching && use.hold != nil && use.users == 1
+    }
+
     /// Returns once the transcription may use the engine. Pair it with `release`. A task
     /// cancelled while it waits leaves the queue and gets a `CancellationError`. A switch with a
     /// hold lets the hold's transcriptions in until it is released; see `EngineModelHold`.
@@ -3216,7 +3240,8 @@ final class EngineModelUseLock {
 /// often found its model still loading. In a hold the first transcription that needs the switch
 /// makes it, and the engine stays on the hold's model until `switchBackEngineModel(of:)`. Other
 /// transcriptions wait during that time as during one switch. When one waits, or a dictation
-/// records on the engine, the hold's next transcription switches back first, so they go first.
+/// records on the engine, the engine switches back as soon as none of the hold's transcriptions
+/// runs, so they go first.
 /// Transcriptions run in the hold through `EngineModelHold.$current`.
 final class EngineModelHold: Sendable {
     /// The hold the transcriptions of the current task run in.
