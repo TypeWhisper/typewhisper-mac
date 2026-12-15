@@ -209,6 +209,8 @@ final class CrispAsrServer: @unchecked Sendable {
 
     /// One verbose_json request per chunk, read here rather than by `PluginOpenAITranscriptionHelper`:
     /// CrispASR puts word times into `segments[].words`, the helper reads only top-level `words`.
+    /// Only Transcribe 2 and Nano come here. Each request starts 50 ms before the voice
+    /// (`CohereSpeechLead`), and its times are moved back to count from the start of the chunk.
     private func transcribeWithWordTimes(
         audio: AudioData,
         language: String,
@@ -220,6 +222,10 @@ final class CrispAsrServer: @unchecked Sendable {
             throw CohereLocalPluginError.invalidLocalServerURL
         }
         return try await PluginAudioChunking.transcribe(audio) { chunk in
+            let upload = Self.requestAudio(for: chunk)
+            if upload.lead > 0 {
+                Self.logger.debug("Skipped \(upload.lead * 1000, format: .fixed(precision: 0), privacy: .public) ms of quiet lead")
+            }
             let boundary = UUID().uuidString
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
@@ -230,7 +236,7 @@ final class CrispAsrServer: @unchecked Sendable {
                 boundary: boundary,
                 modelId: modelId,
                 language: language,
-                wavData: chunk.wavData
+                wavData: upload.wavData
             )
 
             let (data, response) = try await PluginHTTPClient.data(for: request)
@@ -244,9 +250,41 @@ final class CrispAsrServer: @unchecked Sendable {
             guard let parsed = Self.parseVerboseResponse(data) else {
                 throw PluginTranscriptionError.apiError("Failed to parse the CrispASR response")
             }
-            PluginWordTimings.report(parsed.words)
-            return parsed.result
+            let timed = Self.shifted(parsed, by: upload.lead)
+            PluginWordTimings.report(timed.words)
+            return timed.result
         }
+    }
+
+    /// The WAV to send for `chunk` and the seconds of quiet lead it leaves out
+    /// (`CohereSpeechLead`). The chunk's own WAV when there is nothing to leave out.
+    static func requestAudio(for chunk: AudioData) -> (wavData: Data, lead: TimeInterval) {
+        let drop = CohereSpeechLead.samplesToDrop(chunk.samples)
+        guard drop > 0 else { return (chunk.wavData, 0) }
+        return (
+            PluginWavEncoder.encode(Array(chunk.samples[drop...]), sampleRate: CohereSpeechLead.sampleRate),
+            Double(drop) / Double(CohereSpeechLead.sampleRate)
+        )
+    }
+
+    /// `parsed` with its segment and word times moved `offset` seconds later, for audio that
+    /// started `offset` seconds into the chunk.
+    static func shifted(
+        _ parsed: (result: PluginTranscriptionResult, words: [PluginWordTiming]),
+        by offset: TimeInterval
+    ) -> (result: PluginTranscriptionResult, words: [PluginWordTiming]) {
+        guard offset != 0 else { return parsed }
+        let result = PluginTranscriptionResult(
+            text: parsed.result.text,
+            detectedLanguage: parsed.result.detectedLanguage,
+            segments: parsed.result.segments.map {
+                PluginTranscriptionSegment(text: $0.text, start: $0.start + offset, end: $0.end + offset)
+            }
+        )
+        let words = parsed.words.map {
+            PluginWordTiming(text: $0.text, start: $0.start + offset, end: $0.end + offset)
+        }
+        return (result, words)
     }
 
     static func wordTimesFormBody(
