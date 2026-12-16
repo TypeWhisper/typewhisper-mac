@@ -648,6 +648,53 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         XCTAssertEqual(translated.text, "good morning hello again")
     }
 
+    /// The turns of a workflow-backed recording hold the transcribed words, and a
+    /// paragraph edit of them reaches plugins in the text as well as the segments.
+    func testRecorderPayloadOfAWorkflowsOutputCarriesAParagraphEditOfTheTurns() throws {
+        let recordingID = UUID()
+        let id = UUID()
+        let transcript = SpeakerTranscript(source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: "Good morning.", start: 0, end: 1, speakerID: "S1"),
+            SpeakerTranscriptSegment(text: "Hello again.", start: 1, end: 2, speakerID: "S2"),
+        ])
+        XCTAssertTrue(history.addSpeakerRecord(
+            id: id,
+            text: transcript.joinedText,
+            title: "Standup",
+            source: .recorder,
+            durationSeconds: 2,
+            language: "en",
+            engineUsed: "test",
+            timedText: [],
+            granularity: .segment,
+            recorderRecordingID: recordingID,
+            transcript: transcript
+        ))
+        let payload = RecorderTranscriptReadyPayload(
+            recordingID: recordingID,
+            text: "Good morning. Hello again.",
+            audioFilePath: "/tmp/a.m4a",
+            transcriptFilePath: "/tmp/a.txt"
+        )
+        let record = try XCTUnwrap(history.record(withID: id))
+        record.pipelineStepList = ["Translate to German"]
+        history.updateRecord(record, finalText: "Guten Morgen. Hallo nochmal.")
+        XCTAssertEqual(
+            RecorderSpeakerSnapshot.adding(history.record(withID: id), to: payload).text,
+            "Good morning. Hello again."
+        )
+
+        XCTAssertTrue(history.updateSpeakerTranscript(
+            transcript.replacingText(ofSegmentsIn: 0..<1, with: "Good morning, Anna."),
+            names: nil,
+            forRecordID: id,
+            updatesText: true
+        ))
+        let edited = RecorderSpeakerSnapshot.adding(history.record(withID: id), to: payload)
+        XCTAssertEqual(edited.text, "Good morning, Anna. Hello again.")
+        XCTAssertEqual(edited.speakerSegments?.map(\.text), ["Good morning, Anna.", "Hello again."])
+    }
+
     /// With speakers, the files show the turns, so the text plugins get is theirs and
     /// never words the files do not show.
     func testRecorderPayloadWithSpeakersCarriesTheTextOfTheTurns() throws {

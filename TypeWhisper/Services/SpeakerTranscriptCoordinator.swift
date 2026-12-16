@@ -812,17 +812,21 @@ enum RecorderSpeakerSnapshot {
               // A new transcription of a recording keeps its earlier speaker record
               // (`addRecording`), whose text and speakers belong to the earlier text.
               transcribedText(record.rawText) == transcribedText(payload.text) else { return payload }
-        // History trims the text it saves, so only an edit replaces the engine's. A
-        // workflow's output, such as a translation, stays in History: the files hold
-        // what was said and the user's own edits of it.
-        if record.pipelineStepList.isEmpty,
-           transcribedText(record.finalText) != transcribedText(record.rawText) {
-            // With speakers, the files show the turns, so plugins get their text too:
-            // the edited one after a paragraph edit. A text edited as a whole after
-            // the turns were found differs from them until the speakers are detected
-            // again, which carries the edit into the turns.
-            let turns = record.speakerTranscriptState == .ready ? record.speakerTranscript : nil
-            payload = payload.replacingText(with: turns.map(\.joinedText) ?? record.finalText)
+        // History trims the text it saves, so only an edit replaces the engine's. The
+        // files hold what was said and the user's own edits of it.
+        let turns = record.speakerTranscriptState == .ready ? record.speakerTranscript : nil
+        if transcribedText(record.finalText) != transcribedText(record.rawText) {
+            if let turns {
+                // With speakers, the files show the turns, so plugins get their text
+                // too: the engine's words with any paragraph edit, never a workflow's
+                // output. A text edited as a whole after the turns were found differs
+                // from them until the speakers are detected again, which carries the
+                // edit into the turns, unless the text is a workflow's output.
+                payload = payload.replacingText(with: turns.joinedText)
+            } else if record.pipelineStepList.isEmpty {
+                // A workflow's output, such as a translation, stays in History.
+                payload = payload.replacingText(with: record.finalText)
+            }
         }
         guard let state = record.speakerTranscriptState else { return payload }
         payload.speakerState = state.rawValue
