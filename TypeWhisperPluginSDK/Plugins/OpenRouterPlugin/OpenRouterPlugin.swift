@@ -33,6 +33,16 @@ final class OpenRouterPlugin: NSObject,
         set { fetchedLLMModelsLock.withLock { fetchedLLMModelsStorage = newValue } }
     }
     fileprivate var _fetchedTranscriptionModels: [OpenRouterFetchedModel] = []
+    /// LLM model IDs typed into the settings, such as a model with a routing
+    /// variant (`openai/gpt-oss-120b:nitro`) that OpenRouter's list never
+    /// contains. The settings write them on the main thread while requests
+    /// read `supportedModels`, so every access goes through the lock.
+    private let customLLMModelIdsLock = NSLock()
+    private var customLLMModelIdsStorage: [String] = []
+    fileprivate var _customLLMModelIds: [String] {
+        get { customLLMModelIdsLock.withLock { customLLMModelIdsStorage } }
+        set { customLLMModelIdsLock.withLock { customLLMModelIdsStorage = newValue } }
+    }
     fileprivate var _elevenLabsCleanTranscript = true
     /// The Reasoning Effort picked in the plugin settings, per model ID. The
     /// settings write it on the main thread while requests read it, so every
@@ -53,6 +63,7 @@ final class OpenRouterPlugin: NSObject,
         static let llmTemperatureValue = "llmTemperatureValue"
         static let fetchedModels = "fetchedModels"
         static let fetchedTranscriptionModels = "fetchedTranscriptionModels"
+        static let customLLMModels = "customLLMModels"
         static let elevenLabsCleanTranscript = "elevenLabsCleanTranscript"
         static let reasoningEfforts = "reasoningEfforts"
         /// Set once the cached LLM list carries each model's reasoning levels.
@@ -74,6 +85,9 @@ final class OpenRouterPlugin: NSObject,
            let models = try? JSONDecoder().decode([OpenRouterFetchedModel].self, from: data) {
             _fetchedTranscriptionModels = models
         }
+        // Loaded before the selection is checked, so a custom model stays selected.
+        _customLLMModelIds = (host.userDefault(forKey: Self.StorageKeys.customLLMModels) as? [String] ?? [])
+            .compactMap(Self.normalizedCustomModelId)
         _selectedModelId = Self.resolvedStoredModelId(
             host.userDefault(forKey: Self.StorageKeys.selectedModel) as? String,
             availableModels: transcriptionModels,
@@ -534,11 +548,78 @@ final class OpenRouterPlugin: NSObject,
         OpenRouterFetchedModel(id: "meta-llama/llama-3.3-70b-instruct", name: "Meta: Llama 3.3 70B", promptPrice: "0", completionPrice: "0"),
     ]
 
+    /// The models OpenRouter lists, or the built-in ones before the first fetch.
+    fileprivate var llmCatalog: [OpenRouterFetchedModel] {
+        let models = _fetchedLLMModels
+        return models.isEmpty ? Self.fallbackLLMModels : models
+    }
+
+    /// Custom models first, under their ID, then the catalog. A custom ID that
+    /// the catalog has since gained appears once, under the catalog's name.
     var supportedModels: [PluginModelInfo] {
-        let models = _fetchedLLMModels.isEmpty ? Self.fallbackLLMModels : _fetchedLLMModels
-        return models.map {
+        let catalog = llmCatalog
+        let customModels = Self.customModelIds(_customLLMModelIds, notIn: catalog).map {
+            PluginModelInfo(id: $0, displayName: $0)
+        }
+        return customModels + catalog.map {
             PluginModelInfo(id: $0.id, displayName: $0.name)
         }
+    }
+
+    /// The custom model IDs the catalog does not have, as the settings list them.
+    var customLLMModelIds: [String] {
+        Self.customModelIds(_customLLMModelIds, notIn: llmCatalog)
+    }
+
+    private static func customModelIds(_ ids: [String], notIn catalog: [OpenRouterFetchedModel]) -> [String] {
+        let catalogIds = Set(catalog.map(\.id))
+        return ids.filter { !catalogIds.contains($0) }
+    }
+
+    /// A typed model ID without surrounding whitespace, or nil when it is empty
+    /// or contains whitespace, which no OpenRouter model ID does.
+    static func normalizedCustomModelId(_ modelId: String) -> String? {
+        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        return trimmed
+    }
+
+    /// Selects a model ID typed into the settings. An ID the catalog lacks is
+    /// kept as a custom model, so it stays selectable after a restart and in
+    /// workflows. Returns the stored ID, or nil when the text is no model ID.
+    @discardableResult
+    func addCustomLLMModel(_ modelId: String) -> String? {
+        guard let modelId = Self.normalizedCustomModelId(modelId) else { return nil }
+        if !llmCatalog.contains(where: { $0.id == modelId }) {
+            let ids = _customLLMModelIds
+            if !ids.contains(modelId) {
+                _customLLMModelIds = ids + [modelId]
+                host?.setUserDefault(_customLLMModelIds, forKey: Self.StorageKeys.customLLMModels)
+            }
+        }
+        selectLLMModel(modelId)
+        host?.notifyCapabilitiesChanged()
+        return modelId
+    }
+
+    /// Removes a custom model and its Reasoning Effort. When it was selected,
+    /// the model it is a variant of takes its place, else the first model.
+    func removeCustomLLMModel(_ modelId: String) {
+        _customLLMModelIds = _customLLMModelIds.filter { $0 != modelId }
+        host?.setUserDefault(_customLLMModelIds, forKey: Self.StorageKeys.customLLMModels)
+        let efforts = reasoningEffortsLock.withLock {
+            _reasoningEfforts[modelId] = nil
+            return _reasoningEfforts
+        }
+        host?.setUserDefault(efforts, forKey: Self.StorageKeys.reasoningEfforts)
+        if _selectedLLMModelId == modelId {
+            let catalogId = Self.catalogModelId(for: modelId)
+            let replacement = llmCatalog.contains(where: { $0.id == catalogId })
+                ? catalogId
+                : supportedModels.first!.id
+            selectLLMModel(replacement)
+        }
+        host?.notifyCapabilitiesChanged()
     }
 
     func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
@@ -614,9 +695,32 @@ final class OpenRouterPlugin: NSObject,
         llmModelInfo(forId: modelId)?.reasoningEffortLevels ?? []
     }
 
+    /// The catalog entry a model ID's metadata comes from. A routing variant
+    /// such as `:nitro` is not in the catalog and uses its base model's entry.
     private func llmModelInfo(forId modelId: String) -> OpenRouterFetchedModel? {
-        let models = _fetchedLLMModels.isEmpty ? Self.fallbackLLMModels : _fetchedLLMModels
-        return models.first(where: { $0.id == modelId })
+        let models = llmCatalog
+        if let model = models.first(where: { $0.id == modelId }) {
+            return model
+        }
+        let catalogId = Self.catalogModelId(for: modelId)
+        guard catalogId != modelId else { return nil }
+        return models.first(where: { $0.id == catalogId })
+    }
+
+    /// Suffixes OpenRouter accepts on any model ID. They change only which
+    /// providers serve a request, so the model's metadata is the base model's.
+    static let routingVariants: Set<String> = ["nitro", "floor", "exacto", "online"]
+
+    /// The catalog ID for a requested model ID, as OpenRouter resolves it: the
+    /// routing variants are dropped and a catalog variant such as `:free` stays,
+    /// because it is its own entry with its own metadata.
+    /// `openai/gpt-oss-120b:nitro` becomes `openai/gpt-oss-120b`, and
+    /// `vendor/model:free:nitro` becomes `vendor/model:free`.
+    static func catalogModelId(for modelId: String) -> String {
+        let parts = modelId.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count > 1 else { return modelId }
+        let suffixes = parts.dropFirst().filter { !routingVariants.contains($0.lowercased()) }
+        return ([parts[0]] + suffixes).joined(separator: ":")
     }
 
     func supportedEfforts(for model: String?) -> [PluginLLMEffortInfo] {
@@ -1036,6 +1140,8 @@ private struct OpenRouterSettingsView: View {
     @State private var transcriptionSearchText = ""
     @State private var remainingCredits: Double?
     @State private var reasoningEffort: String = ""
+    @State private var customLLMModelIds: [String] = []
+    @State private var customLLMModelInput = ""
     private let bundle = Bundle(for: OpenRouterPlugin.self)
 
     private var llmModels: [OpenRouterFetchedModel] {
@@ -1050,6 +1156,24 @@ private struct OpenRouterSettingsView: View {
 
     private var filteredLLMModels: [OpenRouterFetchedModel] {
         filtered(models: llmModels, searchText: llmSearchText)
+    }
+
+    /// Custom models the catalog lacks, matched by the search like the others.
+    private var filteredCustomLLMModelIds: [String] {
+        let catalogIds = Set(llmModels.map(\.id))
+        let ids = customLLMModelIds.filter { !catalogIds.contains($0) }
+        guard !llmSearchText.isEmpty else { return ids }
+        let query = llmSearchText.lowercased()
+        return ids.filter { $0.lowercased().contains(query) }
+    }
+
+    private var isCustomLLMModelSelected: Bool {
+        customLLMModelIds.contains(selectedLLMModel)
+            && !llmModels.contains(where: { $0.id == selectedLLMModel })
+    }
+
+    private var customLLMModelInputIsValid: Bool {
+        OpenRouterPlugin.normalizedCustomModelId(customLLMModelInput) != nil
     }
 
     private var filteredTranscriptionModels: [OpenRouterFetchedModel] {
@@ -1227,17 +1351,54 @@ private struct OpenRouterSettingsView: View {
                         .accessibilityLabel(Text("Search LLM models", bundle: bundle))
 
                     let models = filteredLLMModels
-                    Picker(String(localized: "LLM Model", bundle: bundle), selection: $selectedLLMModel) {
-                        ForEach(models, id: \.id) { model in
-                            Text("\(model.name) - \(model.formattedPricing)").tag(model.id)
+                    let customModelIds = filteredCustomLLMModelIds
+                    HStack(spacing: 8) {
+                        Picker(String(localized: "LLM Model", bundle: bundle), selection: $selectedLLMModel) {
+                            // A variant can cost more than the base model's listed price, so custom models show none.
+                            ForEach(customModelIds, id: \.self) { modelId in
+                                Text(modelId).tag(modelId)
+                            }
+                            if !customModelIds.isEmpty, !models.isEmpty {
+                                Divider()
+                            }
+                            ForEach(models, id: \.id) { model in
+                                Text("\(model.name) - \(model.formattedPricing)").tag(model.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .onChange(of: selectedLLMModel) {
+                            showReasoningEffort()
+                            guard !selectedLLMModel.isEmpty else { return }
+                            plugin.selectLLMModel(selectedLLMModel)
+                        }
+
+                        if isCustomLLMModelSelected {
+                            Button(String(localized: "Remove", bundle: bundle)) {
+                                removeCustomLLMModel(selectedLLMModel)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(Text("Remove custom model ID", bundle: bundle))
                         }
                     }
-                    .labelsHidden()
-                    .onChange(of: selectedLLMModel) {
-                        showReasoningEffort()
-                        guard !selectedLLMModel.isEmpty else { return }
-                        plugin.selectLLMModel(selectedLLMModel)
+
+                    HStack(spacing: 8) {
+                        TextField(String(localized: "Custom model ID", bundle: bundle), text: $customLLMModelInput)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(Text("Custom model ID", bundle: bundle))
+                            .onSubmit(addCustomLLMModel)
+
+                        Button(String(localized: "Use", bundle: bundle), action: addCustomLLMModel)
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(!customLLMModelInputIsValid)
+                            .accessibilityLabel(Text("Use custom model ID", bundle: bundle))
                     }
+
+                    Text("Type a model ID that is not in the list, or a variant such as openai/gpt-oss-120b:nitro, which OpenRouter routes to the fastest providers.", bundle: bundle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     if fetchedLLMModels.isEmpty {
                         Text("Using default models. Press Refresh to fetch all available models.", bundle: bundle)
@@ -1322,6 +1483,7 @@ private struct OpenRouterSettingsView: View {
             }
             fetchedLLMModels = plugin._fetchedLLMModels
             fetchedTranscriptionModels = plugin._fetchedTranscriptionModels
+            customLLMModelIds = plugin.customLLMModelIds
             selectedLLMModel = plugin.selectedLLMModelId ?? plugin.supportedModels.first?.id ?? ""
             selectedTranscriptionModel = plugin.selectedModelId ?? plugin.transcriptionModels.first?.id ?? ""
             elevenLabsCleanTranscript = plugin.elevenLabsCleanTranscript
@@ -1398,11 +1560,30 @@ private struct OpenRouterSettingsView: View {
         guard !models.isEmpty else { return }
         fetchedLLMModels = models
         plugin.setFetchedLLMModels(models)
+        customLLMModelIds = plugin.customLLMModelIds
         if !models.contains(where: { $0.id == selectedLLMModel }),
+           !customLLMModelIds.contains(selectedLLMModel),
            let first = models.first {
             selectedLLMModel = first.id
             plugin.selectLLMModel(first.id)
         }
+        showReasoningEffort()
+    }
+
+    private func addCustomLLMModel() {
+        guard let modelId = plugin.addCustomLLMModel(customLLMModelInput) else { return }
+        customLLMModelIds = plugin.customLLMModelIds
+        customLLMModelInput = ""
+        // The new model would be hidden by a search it does not match.
+        llmSearchText = ""
+        selectedLLMModel = modelId
+        showReasoningEffort()
+    }
+
+    private func removeCustomLLMModel(_ modelId: String) {
+        plugin.removeCustomLLMModel(modelId)
+        customLLMModelIds = plugin.customLLMModelIds
+        selectedLLMModel = plugin.selectedLLMModelId ?? plugin.supportedModels.first?.id ?? ""
         showReasoningEffort()
     }
 
