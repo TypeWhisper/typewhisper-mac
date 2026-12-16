@@ -948,6 +948,9 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
                     // changes; a changed template alone renames nothing. A note the user
                     // renamed or moved in Obsidian is not at that path: as before, an update
                     // leaves it alone and a new transcription saves a new note.
+                    // The content goes in before the move, so a write that fails leaves the
+                    // note where its entry says it is.
+                    try content.write(toFile: existing.path, atomically: true, encoding: .utf8)
                     var entry = RecorderNoteEntry(
                         path: existing.path,
                         completedAt: payload.completedAt,
@@ -958,7 +961,6 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
                        let path = renameRecordingNote(at: existing.path, for: payload) {
                         entry = RecorderNoteEntry(path: path, completedAt: payload.completedAt, meetingTitle: meetingTitle)
                     }
-                    try content.write(toFile: entry.path, atomically: true, encoding: .utf8)
                     notes[key] = entry
                 } else {
                     guard createsNote else { return }
@@ -1043,11 +1045,12 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
 
     /// File names hold at most 255 bytes, counted here in the decomposed form macOS passes
     /// to the file system; this leaves room for `.md` and a number that tells notes of the
-    /// same name apart.
+    /// same name apart. Leading dots go: Obsidian hides such a file and does not open it as a
+    /// note, so a meeting called `.NET planning` gets `NET planning`.
     static func cappedNoteName(_ name: String) -> String {
         var result = ""
         var byteCount = 0
-        for character in name {
+        for character in name.drop(while: { $0 == "." || $0.isWhitespace }) {
             byteCount += String(character).decomposedStringWithCanonicalMapping.utf8.count
             guard byteCount <= 240 else { break }
             result.append(character)

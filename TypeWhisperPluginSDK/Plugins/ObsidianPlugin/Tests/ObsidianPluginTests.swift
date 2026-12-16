@@ -890,6 +890,27 @@ final class ObsidianPluginTests: XCTestCase {
         XCTAssertLessThanOrEqual(longName.decomposedStringWithCanonicalMapping.utf8.count, 255)
     }
 
+    /// Obsidian hides a file whose name starts with a dot and does not open it as a note.
+    func testRecordingNoteNameDropsLeadingDots() async throws {
+        let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultRecordingDots")
+        defer { try? FileManager.default.removeItem(at: vaultURL) }
+        let (plugin, eventBus) = try Self.activateRecorderExport(
+            vaultURL: vaultURL,
+            defaults: ["recordingFilenameTemplate": "{{TITLE}}"]
+        )
+        defer { plugin.deactivate() }
+
+        await eventBus.emit(.recorderTranscriptReady(Self.recordingPayload(
+            audioName: "20261216 - NET planning",
+            recordedAt: Self.localDate(hour: 11, minute: 0),
+            meetingTitle: "..NET planning"
+        )))
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: vaultURL.path)
+        XCTAssertEqual(names, ["NET planning.md"])
+        XCTAssertEqual(ObsidianPlugin.cappedNoteName(". .hidden"), "hidden")
+    }
+
     func testWorkflowActionLiveSyncPersistsMappingWithoutDuplicateAutoExport() async throws {
         let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultWorkflowLiveSync")
         defer { try? FileManager.default.removeItem(at: vaultURL) }
