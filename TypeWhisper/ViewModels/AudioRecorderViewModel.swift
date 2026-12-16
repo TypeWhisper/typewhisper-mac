@@ -2971,9 +2971,7 @@ final class AudioRecorderViewModel: ObservableObject {
         let text: String
         /// The content of `<recording>.timestamps.json`, nil without word timestamps.
         let timestamps: Data?
-        /// A completion the Recorder saved after this is newer and stays. The completion
-        /// this writes counts as made at this time, so a version chosen later in History
-        /// is not taken for a newer transcript, also when this one is written after it.
+        /// A completion the Recorder saved after this is newer and stays.
         let requestedAt: Date
     }
 
@@ -2991,6 +2989,11 @@ final class AudioRecorderViewModel: ObservableObject {
             historyTranscript = other.historyTranscript ?? historyTranscript
         }
     }
+
+    /// When the versions behind the completions this session wrote from History were
+    /// chosen, by completion ID. Such a completion is written after its version was
+    /// chosen, so a version chosen later is newer than it, also when it was written first.
+    private var historyCompletionRequestTimes: [UUID: Date] = [:]
 
     private var speakerFileRefreshes: [SpeakerFileRefresh] = []
     private var speakerFileRefreshTask: Task<Void, Never>?
@@ -3232,12 +3235,12 @@ final class AudioRecorderViewModel: ObservableObject {
         besideAudio audioURL: URL
     ) async -> Bool {
         guard let saved = savedReceipt(besideAudio: audioURL), saved.recordingID == recordingID,
-              saved.completedAt <= transcript.requestedAt, saved.text != transcript.text else { return false }
+              (historyCompletionRequestTimes[saved.completionID] ?? saved.completedAt) <= transcript.requestedAt,
+              saved.text != transcript.text else { return false }
         // The meeting saved beside the recording stays, as for a new transcription in the Recorder.
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
         let payload = RecorderTranscriptReadyPayload(
             recordingID: recordingID,
-            completedAt: transcript.requestedAt,
             text: transcript.text,
             audioFilePath: audioURL.path,
             transcriptFilePath: transcriptURL(for: audioURL).path,
@@ -3254,6 +3257,7 @@ final class AudioRecorderViewModel: ObservableObject {
             errorMessage = error.localizedDescription
             return true
         }
+        historyCompletionRequestTimes[payload.completionID] = transcript.requestedAt
         loadRecordings()
         let withSpeakers = await addingRecorderSpeakers?(payload, false) ?? payload
         // A newer transcript saved meanwhile has files of its own.

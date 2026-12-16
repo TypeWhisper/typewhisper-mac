@@ -1070,14 +1070,19 @@ final class AudioRecorderViewModelTests: XCTestCase {
 
     /// A version chosen in History while the one chosen before it still looks for the
     /// recording's audio becomes the recording's transcript, although the earlier one
-    /// is written after it was chosen.
+    /// is written after it was chosen. Each completion keeps the time it was saved, so
+    /// a client that asks for completions since the last one it got misses none.
     func testVersionChosenLastInHistoryWinsOverOneWrittenAfterIt() async throws {
         let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
         await viewModel.waitForSpeakerTranscriptFiles()
-        var choseLaterVersion = false
+        var ready: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { ready.append(payload) }
+        }
+        var choseLaterVersion: Date?
         viewModel.audioLookupFinishedForTesting = { [self] in
-            guard !choseLaterVersion else { return }
-            choseLaterVersion = true
+            guard choseLaterVersion == nil else { return }
+            choseLaterVersion = Date()
             do {
                 try promote("Good evening. Bye.", in: record, of: history)
             } catch {
@@ -1089,14 +1094,18 @@ final class AudioRecorderViewModelTests: XCTestCase {
         try promote("Good morning. Hello again.", in: record, of: history)
         await viewModel.waitForSpeakerTranscriptFiles()
 
-        XCTAssertTrue(choseLaterVersion)
+        let laterVersionChosenAt = try XCTUnwrap(choseLaterVersion)
         XCTAssertEqual(history.record(withID: record.id)?.rawText, "Good evening. Bye.")
+        XCTAssertEqual(ready.map(\.text), ["Good morning. Hello again.", "Good evening. Bye."])
+        let earlierWritten = try XCTUnwrap(ready.first).completedAt.timeIntervalSince1970
+        XCTAssertGreaterThan(earlierWritten, laterVersionChosenAt.timeIntervalSince1970, "Saved after the later choice")
         let receipt = try JSONDecoder().decode(
             RecorderTranscriptReadyPayload.self,
             from: Data(contentsOf: URL(fileURLWithPath: completion.audioFilePath).appendingPathExtension("transcript-ready.json"))
         )
         XCTAssertEqual(receipt.text, "Good evening. Bye.")
         XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Good evening. Bye.")
+        EventBus.shared.emissionObserverForTesting = nil
     }
 
     /// A dictation transcribed again in History leaves the Recorder's files and
