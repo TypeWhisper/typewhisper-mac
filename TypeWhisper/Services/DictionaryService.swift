@@ -1071,7 +1071,7 @@ final class DictionaryService: ObservableObject {
         var results = texts.map(CorrectionTarget.init)
         var needsSave = false
         var regexBudget = RegexCorrectionBudget()
-        let hanScript = HanScriptReading(language: language)
+        let hanScript = HanScriptReading(language: language, texts: texts)
 
         for correction in preparedCorrections {
             guard let replacement = correction.replacement else { continue }
@@ -1141,7 +1141,7 @@ final class DictionaryService: ObservableObject {
     ) -> String {
         var result = CorrectionTarget(text)
         var regexBudget = RegexCorrectionBudget()
-        let hanScript = HanScriptReading(language: language)
+        let hanScript = HanScriptReading(language: language, texts: [text])
         for correction in preparedCorrections {
             guard includeRegex || !correction.isRegex else { continue }
             guard let replacement = correction.replacement else { continue }
@@ -1480,8 +1480,6 @@ final class DictionaryService: ObservableObject {
         var searchStart = text.startIndex
         let options: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
         let contexts = Self.reexpansionContexts(of: original, in: replacement, options: options, locale: .current)
-        // Whether the text contains kana, checked at the first match that needs it.
-        var textContainsKana: Bool?
 
         while let range = text.range(of: original, options: options, range: searchStart..<text.endIndex, locale: .current) {
             guard range.lowerBound < range.upperBound else { break }
@@ -1489,13 +1487,7 @@ final class DictionaryService: ObservableObject {
 
             if boundaryRange.lowerBound < boundaryRange.upperBound,
                !Self.isWithinExistingReplacement(range, in: text, contexts: contexts, options: options, locale: .current),
-               isBoundaryMatch(
-                   boundaryRange,
-                   in: text,
-                   original: boundaryOriginal,
-                   hanScript: hanScript,
-                   textContainsKana: &textContainsKana
-               ) {
+               isBoundaryMatch(boundaryRange, in: text, original: boundaryOriginal, hanScript: hanScript) {
                 let resolvedReplacement = boundaryReplacement(
                     for: range,
                     in: text,
@@ -1592,8 +1584,7 @@ final class DictionaryService: ObservableObject {
         _ range: Range<String.Index>,
         in text: String,
         original: String,
-        hanScript: HanScriptReading,
-        textContainsKana: inout Bool?
+        hanScript: HanScriptReading
     ) -> Bool {
         let previous = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : nil
         let next = range.upperBound < text.endIndex ? text[range.upperBound] : nil
@@ -1611,13 +1602,10 @@ final class DictionaryService: ObservableObject {
         // Chinese unless the dictation's language is Japanese; Japanese text keeps the rule
         // below, which protects kanji compounds such as `東京駅`. A single Han character stays
         // on that rule too: it occurs inside countless words.
-        if hanScript == .chineseWithoutKana, original.count > 1, original.isAllHan,
-           previous?.isWordLike == true || next?.isWordLike == true {
-            let containsKana = textContainsKana ?? text.containsKana
-            textContainsKana = containsKana
-            if !containsKana {
-                return isChineseWordMatch(range, in: text)
-            }
+        if original.count > 1, original.isAllHan,
+           previous?.isWordLike == true || next?.isWordLike == true,
+           hanScript.readsHanAsChinese {
+            return isChineseWordMatch(range, in: text)
         }
 
         let startsAtBoundary = previous?.isWordLike != true || previous?.isJapaneseParticleBoundary == true
@@ -1627,17 +1615,28 @@ final class DictionaryService: ObservableObject {
         return startsAtBoundary && endsAtBoundary
     }
 
-    /// How a correction reads Han text without kana, decided by the text's language.
-    private enum HanScriptReading {
-        /// The language is unknown or not Japanese: Han text without kana is read as Chinese,
-        /// and a Han original matches where word segmentation finds whole words.
-        case chineseWithoutKana
-        /// The language is Japanese: kanji compounds stay whole also without kana, so `東京`
-        /// does not match in `東京駅`.
-        case japanese
+    /// How corrections read Han text without kana. Decided once for the related texts of one
+    /// call, a transcript and its segments, so they all get the same spelling.
+    private final class HanScriptReading {
+        private let isJapanese: Bool
+        private let texts: [String]
+        private var textsContainKana: Bool?
 
-        init(language: String?) {
-            self = PunctuationLanguageNormalizer.normalize(language) == "ja" ? .japanese : .chineseWithoutKana
+        init(language: String?, texts: [String]) {
+            isJapanese = PunctuationLanguageNormalizer.normalize(language) == "ja"
+            self.texts = texts
+        }
+
+        /// Whether a Han original matches where Chinese word segmentation finds whole words:
+        /// the language is unknown or not Japanese, and none of the texts holds kana. With
+        /// Japanese, kanji compounds stay whole also without kana, so `東京` does not match in
+        /// `東京駅`. The texts are searched for kana at the first match that needs it.
+        var readsHanAsChinese: Bool {
+            if isJapanese { return false }
+            if let textsContainKana { return !textsContainKana }
+            let containsKana = texts.contains(where: \.containsKana)
+            textsContainKana = containsKana
+            return !containsKana
         }
     }
 

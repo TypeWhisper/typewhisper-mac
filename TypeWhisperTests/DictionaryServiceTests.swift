@@ -1302,6 +1302,26 @@ final class DictionaryServiceTests: XCTestCase {
         XCTAssertEqual(service.applyCorrections(to: "今天找章伟确认一下需求", language: "zh-Hans"), "今天找张伟确认一下需求")
     }
 
+    /// A transcript and its segments get the same spelling: kana in any of them keep the
+    /// strict rule for all.
+    @MainActor
+    func testRelatedTextsShareOneKanaDecision() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.addEntry(type: .correction, original: "章伟", replacement: "张伟")
+
+        XCTAssertEqual(
+            service.applyCorrections(to: ["今天找章伟确认一下需求。こんにちは", "今天找章伟确认一下需求"]),
+            ["今天找章伟确认一下需求。こんにちは", "今天找章伟确认一下需求"]
+        )
+        XCTAssertEqual(
+            service.applyCorrections(to: ["今天找章伟确认一下需求。", "今天找章伟确认一下需求"]),
+            ["今天找张伟确认一下需求。", "今天找张伟确认一下需求"]
+        )
+    }
+
     @MainActor
     func testPipelinePassesTheDictationLanguageToCorrections() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -1340,6 +1360,31 @@ final class DictionaryServiceTests: XCTestCase {
 
         let unknown = try await pipeline.process(text: "東京駅", context: PostProcessingContext())
         XCTAssertTrue(unknown.text.contains("Tokyo駅"), unknown.text)
+
+        // A Translation workflow into Japanese: the final pass reads its result as Japanese,
+        // not as the spoken English.
+        let english = DictationRuntimeContext(
+            engineId: "whisper",
+            modelId: "large-v3",
+            configuredLanguage: nil,
+            detectedLanguage: "en"
+        )
+        let translated = try await pipeline.process(
+            text: "Tokyo Station",
+            context: PostProcessingContext(),
+            dictationContext: english,
+            llmHandler: { _ in "東京駅" },
+            llmOutputLanguage: "ja"
+        )
+        XCTAssertTrue(translated.text.contains("東京駅"), translated.text)
+
+        let rewritten = try await pipeline.process(
+            text: "Tokyo Station",
+            context: PostProcessingContext(),
+            dictationContext: english,
+            llmHandler: { _ in "東京駅" }
+        )
+        XCTAssertTrue(rewritten.text.contains("Tokyo駅"), rewritten.text)
     }
 
     @MainActor

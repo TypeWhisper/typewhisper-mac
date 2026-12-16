@@ -253,7 +253,9 @@ enum HistoryRetranscriptionEnvironment {
                     workflowSeconds = seconds(ContinuousClock.now - workflowStart)
                     if final != beforeWorkflow { steps.append(frozenWorkflow.name) }
                     let beforeCorrections = final
-                    final = dictionary.previewCorrections(to: final, language: language)
+                    // A Translation workflow writes its target language.
+                    let workflowLanguage = final != beforeWorkflow ? frozenWorkflow.outputLanguage : nil
+                    final = dictionary.previewCorrections(to: final, language: workflowLanguage ?? language)
                     if final != beforeCorrections { steps.append("Corrections") }
                 }
                 try Task.checkCancellation()

@@ -58,7 +58,8 @@ final class PostProcessingPipeline {
         normalizeNumbers: Bool? = nil,
         llmFailureFallbackText: String? = nil,
         deferUsageCountSaves: Bool = false,
-        pendingBrowserURL: (() async -> String?)? = nil
+        pendingBrowserURL: (() async -> String?)? = nil,
+        llmOutputLanguage: String? = nil
     ) async throws -> PostProcessingResult {
         // Collect plugin processors with their priorities
         let plugins = PluginManager.shared.postProcessors
@@ -74,6 +75,9 @@ final class PostProcessingPipeline {
         // counted at most once per dictation, and the pre-LLM pass counts only if processing
         // succeeds (a fallback or cancellation inserts text without its corrections).
         var correctionUsage = CorrectionUsageLedger()
+        // The language of the text once the LLM step changed it, such as a translation's
+        // target; the final correction pass reads Han text by it.
+        var languageAfterLLM: String?
 
         func stepName(for id: Int) -> String {
             switch id {
@@ -102,6 +106,9 @@ final class PostProcessingPipeline {
                     // Lines) must not start the model.
                     if Task.isCancelled { throw CancellationError() }
                     result = try await llmHandler!(result)
+                    if result != before, let llmOutputLanguage {
+                        languageAfterLLM = llmOutputLanguage
+                    }
                 case -11:
                     let stepContext = await greetingLinesContext(
                         for: result,
@@ -129,6 +136,7 @@ final class PostProcessingPipeline {
                         outputFormat: outputFormat,
                         normalizeNumbers: normalizeNumbers,
                         deferUsageCountSave: deferUsageCountSaves,
+                        languageAfterLLM: languageAfterLLM,
                         correctionUsage: &correctionUsage
                     )
                 default:
@@ -370,6 +378,7 @@ final class PostProcessingPipeline {
         outputFormat: String?,
         normalizeNumbers: Bool?,
         deferUsageCountSave: Bool = false,
+        languageAfterLLM: String? = nil,
         correctionUsage: inout CorrectionUsageLedger
     ) -> String {
         switch id {
@@ -451,7 +460,7 @@ final class PostProcessingPipeline {
                 to: text,
                 deferUsageCountSave: deferUsageCountSave,
                 countedCorrectionIDs: &correctionUsage.countedIDs,
-                language: dictationLanguage(context: context, dictationContext: dictationContext)
+                language: languageAfterLLM ?? dictationLanguage(context: context, dictationContext: dictationContext)
             )
         default:
             return text
