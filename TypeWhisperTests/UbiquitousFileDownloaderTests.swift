@@ -142,6 +142,17 @@ final class UbiquitousFileDownloaderTests: XCTestCase {
     }
 
     func testDescriptionsSayTheFileIsInICloudDrive() {
+        let key = UserDefaultsKeys.preferredAppLanguage
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previous {
+                UserDefaults.standard.set(previous, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        UserDefaults.standard.set("en", forKey: key)
+
         XCTAssertNotEqual(
             UbiquitousFileDownloader.DownloadError.timedOut(fileName: "Meeting.m4a").errorDescription,
             UbiquitousFileDownloader.DownloadError.failed(fileName: "Meeting.m4a", reason: "x").errorDescription
@@ -193,15 +204,24 @@ final class UbiquitousFileDownloaderTests: XCTestCase {
     func testRecordingInCloudTakesItsLengthFromTheTranscriptReceipt() throws {
         let directory = try makeDirectory()
         let audioURL = try makeWAV(seconds: 1, in: directory, name: "Call.wav")
-        let receipt = RecorderTranscriptReadyPayload(
-            recordingID: UUID(),
-            text: "Hello",
-            audioFilePath: audioURL.path,
-            transcriptFilePath: audioURL.deletingPathExtension().appendingPathExtension("txt").path,
-            durationSeconds: 1_474
+        try writeReceipt(for: audioURL, durationSeconds: 1_474)
+
+        let items = AudioRecorderViewModel.readRecordings(
+            from: directory,
+            transientFailures: [:],
+            downloader: onlyAudioInCloud()
         )
-        try JSONEncoder().encode(receipt)
-            .write(to: audioURL.appendingPathExtension("transcript-ready.json"))
+
+        let item = try XCTUnwrap(items.first)
+        XCTAssertTrue(item.isAudioInCloud)
+        XCTAssertTrue(item.isDurationKnown)
+        XCTAssertEqual(item.duration, 1_474)
+    }
+
+    func testReceiptThatIsAlsoInCloudIsNotRead() throws {
+        let directory = try makeDirectory()
+        let audioURL = try makeWAV(seconds: 1, in: directory, name: "Call.wav")
+        try writeReceipt(for: audioURL, durationSeconds: 1_474)
 
         let items = AudioRecorderViewModel.readRecordings(
             from: directory,
@@ -211,8 +231,7 @@ final class UbiquitousFileDownloaderTests: XCTestCase {
 
         let item = try XCTUnwrap(items.first)
         XCTAssertTrue(item.isAudioInCloud)
-        XCTAssertTrue(item.isDurationKnown)
-        XCTAssertEqual(item.duration, 1_474)
+        XCTAssertFalse(item.isDurationKnown)
     }
 
     func testRecordingInCloudWithoutReceiptHasNoKnownLength() throws {
@@ -247,6 +266,27 @@ final class UbiquitousFileDownloaderTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// The audio is only in the cloud; its sidecar files are on this Mac.
+    private func onlyAudioInCloud() -> UbiquitousFileDownloader {
+        UbiquitousFileDownloader(
+            status: { $0.pathExtension == "wav" ? .notDownloaded : .local },
+            startDownload: { _ in },
+            sleep: { _ in }
+        )
+    }
+
+    private func writeReceipt(for audioURL: URL, durationSeconds: Double) throws {
+        let receipt = RecorderTranscriptReadyPayload(
+            recordingID: UUID(),
+            text: "Hello",
+            audioFilePath: audioURL.path,
+            transcriptFilePath: audioURL.deletingPathExtension().appendingPathExtension("txt").path,
+            durationSeconds: durationSeconds
+        )
+        try JSONEncoder().encode(receipt)
+            .write(to: audioURL.appendingPathExtension("transcript-ready.json"))
+    }
 
     private func makeDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory

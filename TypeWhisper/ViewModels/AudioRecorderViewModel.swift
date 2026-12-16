@@ -1727,7 +1727,7 @@ final class AudioRecorderViewModel: ObservableObject {
                 // would fail or download it; the transcript's receipt has its length.
                 let isAudioInCloud = !downloader.isLocal(url)
                 let duration = isAudioInCloud
-                    ? savedTranscriptDuration(for: url) ?? 0
+                    ? savedTranscriptDuration(for: url, downloader: downloader) ?? 0
                     : audioDuration(for: url)
                 // The last write, at the stop, less the length is when the recording began.
                 let startedAt = (attrs[.modificationDate] as? Date)
@@ -1763,10 +1763,15 @@ final class AudioRecorderViewModel: ObservableObject {
             .sorted { $0.date > $1.date }
     }
 
-    /// The length saved in the recording's `.transcript-ready.json`, if any.
-    nonisolated private static func savedTranscriptDuration(for audioURL: URL) -> TimeInterval? {
+    /// The length saved in the recording's `.transcript-ready.json`, if any. A
+    /// receipt that is itself only in iCloud Drive is not read, which would download it.
+    nonisolated private static func savedTranscriptDuration(
+        for audioURL: URL,
+        downloader: UbiquitousFileDownloader
+    ) -> TimeInterval? {
         let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
-        guard let data = try? Data(contentsOf: receiptURL),
+        guard downloader.isLocal(receiptURL),
+              let data = try? Data(contentsOf: receiptURL),
               let receipt = try? JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: data),
               let duration = receipt.durationSeconds,
               duration.isFinite, duration > 0 else {
