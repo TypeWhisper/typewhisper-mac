@@ -1583,6 +1583,8 @@ private struct OpenRouterSettingsView: View {
     private func removeCustomLLMModel(_ modelId: String) {
         plugin.removeCustomLLMModel(modelId)
         customLLMModelIds = plugin.customLLMModelIds
+        // The model that takes its place would be hidden by a search it does not match.
+        llmSearchText = ""
         selectedLLMModel = plugin.selectedLLMModelId ?? plugin.supportedModels.first?.id ?? ""
         showReasoningEffort()
     }
