@@ -814,7 +814,12 @@ enum RecorderSpeakerSnapshot {
               transcribedText(record.rawText) == transcribedText(payload.text) else { return payload }
         // History trims the text it saves, so only an edit replaces the engine's.
         if transcribedText(record.finalText) != transcribedText(record.rawText) {
-            payload = payload.replacingText(with: record.finalText)
+            // With speakers, the files show the turns, so plugins get their text too:
+            // the edited one after a paragraph edit. A text edited as a whole after
+            // the turns were found differs from them until the speakers are detected
+            // again, which carries the edit into the turns.
+            let turns = record.speakerTranscriptState == .ready ? record.speakerTranscript : nil
+            payload = payload.replacingText(with: turns.map(\.joinedText) ?? record.finalText)
         }
         guard let state = record.speakerTranscriptState else { return payload }
         payload.speakerState = state.rawValue
