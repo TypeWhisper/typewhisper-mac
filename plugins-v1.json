@@ -11,7 +11,7 @@
         "ja": "Apple Speech\u30d5\u30ec\u30fc\u30e0\u30ef\u30fc\u30af\u3092\u4f7f\u3046\u30aa\u30f3\u30c7\u30d0\u30a4\u30b9\u97f3\u58f0\u8a8d\u8b58\u3067\u3059\u3002macOS 26\u4ee5\u964d\u304c\u5fc5\u8981\u3067\u3001\u30b9\u30c8\u30ea\u30fc\u30df\u30f3\u30b0\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 9515,
+      "downloadCount": 9516,
       "iconSystemName": "apple.logo",
       "detailsURL": "https://www.typewhisper.com/addons/apple-speech/",
       "releases": [
@@ -22,7 +22,7 @@
           "size": 245274,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-speechanalyzer-v1.0.16/SpeechAnalyzerPlugin.zip",
           "minOSVersion": "26.0",
-          "downloadCount": 15
+          "downloadCount": 16
         },
         {
           "version": "1.0.15",
@@ -73,7 +73,7 @@
         "ja": "WhisperKit\u306b\u3088\u308b\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3067\u3059\u30028\u7a2e\u985e\u306e\u30e2\u30c7\u30eb\u30b5\u30a4\u30ba\u300199\u8a00\u8a9e\u3001\u30b9\u30c8\u30ea\u30fc\u30df\u30f3\u30b0\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 17339,
+      "downloadCount": 17362,
       "iconSystemName": "waveform",
       "detailsURL": "https://www.typewhisper.com/addons/whisperkit/",
       "releases": [
@@ -87,7 +87,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 1318
+          "downloadCount": 1340
         },
         {
           "version": "1.2.1",
@@ -99,7 +99,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 760
+          "downloadCount": 761
         },
         {
           "version": "1.2.0",
@@ -283,7 +283,7 @@
         "ja": "NVIDIA Parakeet TDT\u306b\u3088\u308b\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3067\u3059\u3002\u9ad8\u901f\u304b\u3064\u9ad8\u7cbe\u5ea6\u3067\u300125\u8a00\u8a9e\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 45204,
+      "downloadCount": 45274,
       "iconSystemName": "bird",
       "detailsURL": "https://www.typewhisper.com/addons/parakeet/",
       "releases": [
@@ -309,7 +309,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 654
+          "downloadCount": 655
         },
         {
           "version": "1.4.2",
@@ -357,7 +357,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 2108
+          "downloadCount": 2109
         },
         {
           "version": "1.3.4",
@@ -429,7 +429,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 8108
+          "downloadCount": 8109
         },
         {
           "version": "1.2.14",
@@ -541,7 +541,7 @@
         "ja": "Groq API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9\u6587\u5b57\u8d77\u3053\u3057\u3068LLM\u3067\u3059\u3002\u9ad8\u901f\u63a8\u8ad6\u306b\u5bfe\u5fdc\u3057\u3001API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 9938,
+      "downloadCount": 9940,
       "iconSystemName": "bolt.fill",
       "iconURL": "https://www.typewhisper.com/brand-logos/groq/logo.svg",
       "requiresAPIKey": true,
@@ -554,7 +554,7 @@
           "size": 242292,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-groq-v1.1.0/GroqPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 197
+          "downloadCount": 199
         },
         {
           "version": "1.0.27",
@@ -664,7 +664,7 @@
         "ja": "\u30af\u30e9\u30a6\u30c9\u6587\u5b57\u8d77\u3053\u3057\u3001OpenAI/ChatGPT\u30d7\u30ed\u30f3\u30d7\u30c8\u3001\u97f3\u58f0\u5408\u6210\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002\u97f3\u58f0\u8a8d\u8b58/\u97f3\u58f0\u5408\u6210\u306b\u306fAPI\u30ad\u30fc\u3001\u30d7\u30ed\u30f3\u30d7\u30c8\u306b\u306fChatGPT\u30ed\u30b0\u30a4\u30f3\u3092\u4f7f\u7528\u3067\u304d\u307e\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 3953,
+      "downloadCount": 3957,
       "iconSystemName": "brain",
       "iconURL": "https://www.typewhisper.com/brand-logos/openai/logo-light.svg",
       "iconDarkURL": "https://www.typewhisper.com/brand-logos/openai/logo-dark.svg",
@@ -678,7 +678,7 @@
           "size": 749226,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openai-v1.5.1/OpenAIPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 86
+          "downloadCount": 90
         },
         {
           "version": "1.5.0",
@@ -826,7 +826,7 @@
         "ja": "\u6587\u5b57\u8d77\u3053\u3057\u3068LLM\u7528\u306b\u4efb\u610f\u306eOpenAI\u4e92\u63dbAPI\u30b5\u30fc\u30d0\u30fc\u3078\u63a5\u7d9a\u3057\u307e\u3059\u3002Ollama\u3001LM Studio\u3001vLLM\u306a\u3069\u3067\u52d5\u4f5c\u3057\u307e\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 3953,
+      "downloadCount": 3957,
       "iconSystemName": "server.rack",
       "detailsURL": "https://www.typewhisper.com/addons/openai-compatible/",
       "releases": [
@@ -1009,7 +1009,7 @@
         "ja": "Apple Silicon\u4e0a\u306eMLX\u3067\u52d5\u4f5c\u3059\u308b\u30ed\u30fc\u30ab\u30ebQwen3-ASR\u97f3\u58f0\u8a8d\u8b58\u3067\u3059\u300230\u8a00\u8a9e\u3068\u4e2d\u56fd\u8a9e\u65b9\u8a00\u306b\u5bfe\u5fdc\u3057\u3001API\u30ad\u30fc\u306f\u4e0d\u8981\u3067\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 6365,
+      "downloadCount": 6374,
       "iconSystemName": "cpu",
       "detailsURL": "https://www.typewhisper.com/addons/qwen3-asr/",
       "releases": [
@@ -1182,7 +1182,7 @@
         "ja": "Anthropic Claude API\u306b\u3088\u308bLLM\u30d7\u30ed\u30d0\u30a4\u30c0\u30fc\u3067\u3059\u3002API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "llm",
-      "downloadCount": 1595,
+      "downloadCount": 1596,
       "iconSystemName": "brain.head.profile",
       "iconURL": "https://www.typewhisper.com/brand-logos/claude-ai/logo.svg",
       "requiresAPIKey": true,
@@ -1195,7 +1195,7 @@
           "size": 476237,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-claude-v1.2.0/ClaudePlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 28
+          "downloadCount": 29
         },
         {
           "version": "1.1.2",
@@ -1456,7 +1456,7 @@
         "ja": "Cohere Transcribe API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9\u6587\u5b57\u8d77\u3053\u3057\u3067\u3059\u300214\u8a00\u8a9e\u3067\u9ad8\u7cbe\u5ea6\u306b\u5bfe\u5fdc\u3057\u3001API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 200,
+      "downloadCount": 201,
       "iconSystemName": "waveform.badge.mic",
       "iconURL": "https://www.typewhisper.com/brand-logos/cohere/logo.svg",
       "requiresAPIKey": true,
@@ -1469,7 +1469,7 @@
           "size": 149864,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-cohere-v1.2.0/CoherePlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 16
+          "downloadCount": 17
         },
         {
           "version": "1.0.6",
@@ -1593,7 +1593,7 @@
         "ja": "ElevenLabs Scribe API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9\u6587\u5b57\u8d77\u3053\u3057\u3067\u3059\u3002\u30ea\u30a2\u30eb\u30bf\u30a4\u30e0WebSocket\u30b9\u30c8\u30ea\u30fc\u30df\u30f3\u30b0\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 844,
+      "downloadCount": 846,
       "iconSystemName": "waveform.badge.mic",
       "requiresAPIKey": true,
       "detailsURL": "https://www.typewhisper.com/addons/elevenlabs/",
@@ -1605,7 +1605,7 @@
           "size": 376543,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-elevenlabs-v1.4.0/ElevenLabsPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 69
+          "downloadCount": 71
         },
         {
           "version": "1.3.0",
@@ -1748,7 +1748,7 @@
         "ru": "\u041e\u0431\u043b\u0430\u0447\u043d\u043e\u0435 \u0440\u0430\u0441\u043f\u043e\u0437\u043d\u0430\u0432\u0430\u043d\u0438\u0435 \u0440\u0435\u0447\u0438 \u0447\u0435\u0440\u0435\u0437 API Deepgram \u0441 \u043f\u043e\u0442\u043e\u043a\u043e\u0432\u043e\u0439 \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0435\u0439 \u043f\u043e WebSocket. \u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043a\u043b\u044e\u0447 API."
       },
       "category": "transcription",
-      "downloadCount": 361,
+      "downloadCount": 366,
       "iconSystemName": "waveform.badge.mic",
       "requiresAPIKey": true,
       "detailsURL": "https://www.typewhisper.com/addons/deepgram/",
@@ -1759,7 +1759,8 @@
           "sdkCompatibilityVersion": "v1",
           "size": 289869,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-deepgram-v1.0.22/DeepgramPlugin.zip",
-          "minOSVersion": "14.0"
+          "minOSVersion": "14.0",
+          "downloadCount": 4
         },
         {
           "version": "1.0.21",
@@ -1768,7 +1769,7 @@
           "size": 287045,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-deepgram-v1.0.21/DeepgramPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 35
+          "downloadCount": 36
         },
         {
           "version": "1.0.18",
@@ -1891,7 +1892,7 @@
         "ja": "Google Gemini API\u306b\u3088\u308bLLM\u30d7\u30ed\u30d0\u30a4\u30c0\u30fc\u3068\u30af\u30e9\u30a6\u30c9\u97f3\u58f0\u6587\u5b57\u8d77\u3053\u3057\u3067\u3059\u3002API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 2251,
+      "downloadCount": 2254,
       "iconSystemName": "sparkles",
       "iconURL": "https://www.typewhisper.com/brand-logos/gemini/logo.svg",
       "requiresAPIKey": true,
@@ -1904,7 +1905,7 @@
           "size": 463510,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-gemini-v1.1.7/GeminiPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 225
+          "downloadCount": 228
         },
         {
           "version": "1.1.6",
@@ -2294,7 +2295,7 @@
         "ja": "\u9332\u97f3\u4e2d\u306e\u6587\u5b57\u8d77\u3053\u3057\u3092\u3001\u4ed6\u306e\u30a6\u30a3\u30f3\u30c9\u30a6\u306b\u91cd\u306d\u3066\u8868\u793a\u3057\u307e\u3059\u3002"
       },
       "category": "utility",
-      "downloadCount": 1231,
+      "downloadCount": 1234,
       "iconSystemName": "text.bubble",
       "detailsURL": "https://www.typewhisper.com/addons/live-transcript/",
       "releases": [
@@ -2448,7 +2449,7 @@
         "ru": "\u0421\u043e\u0445\u0440\u0430\u043d\u044f\u0439\u0442\u0435 \u0440\u0430\u0441\u0448\u0438\u0444\u0440\u043e\u0432\u043a\u0438 \u043a\u0430\u043a \u0437\u0430\u043c\u0435\u0442\u043a\u0438 Markdown \u0432 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 Obsidian. \u041f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u044e\u0442\u0441\u044f \u0448\u0430\u0431\u043b\u043e\u043d\u044b, \u043c\u0435\u0442\u0430\u0434\u0430\u043d\u043d\u044b\u0435 YAML \u0432 \u043d\u0430\u0447\u0430\u043b\u0435 \u0444\u0430\u0439\u043b\u0430, \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u044d\u043a\u0441\u043f\u043e\u0440\u0442 \u0438 \u0441\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0430\u0446\u0438\u044f \u0432 \u0440\u0435\u0430\u043b\u044c\u043d\u043e\u043c \u0432\u0440\u0435\u043c\u0435\u043d\u0438."
       },
       "category": "action",
-      "downloadCount": 2687,
+      "downloadCount": 2692,
       "iconSystemName": "doc.text",
       "iconURL": "https://www.typewhisper.com/brand-logos/obsidian/logo.svg",
       "detailsURL": "https://www.typewhisper.com/addons/obsidian/",
@@ -2459,7 +2460,8 @@
           "sdkCompatibilityVersion": "v1",
           "size": 381733,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-obsidian-v1.5.0/ObsidianPlugin.zip",
-          "minOSVersion": "14.0"
+          "minOSVersion": "14.0",
+          "downloadCount": 5
         },
         {
           "version": "1.4.0",
@@ -2566,7 +2568,7 @@
         "ru": "\u041c\u043e\u0434\u0435\u043b\u0438 \u0440\u0430\u0441\u043f\u043e\u0437\u043d\u0430\u0432\u0430\u043d\u0438\u044f \u0440\u0435\u0447\u0438 \u0438 \u0431\u043e\u043b\u0435\u0435 300 \u044f\u0437\u044b\u043a\u043e\u0432\u044b\u0445 \u043c\u043e\u0434\u0435\u043b\u0435\u0439 \u043e\u0442 OpenAI, Anthropic, Meta, Google \u0438 \u0434\u0440\u0443\u0433\u0438\u0445 \u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442\u0447\u0438\u043a\u043e\u0432 \u0447\u0435\u0440\u0435\u0437 OpenRouter. \u041f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u0446\u0435\u043d\u044b \u043c\u043e\u0434\u0435\u043b\u0435\u0439 \u0438 \u0431\u0430\u043b\u0430\u043d\u0441. \u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043a\u043b\u044e\u0447 API."
       },
       "category": "transcription",
-      "downloadCount": 1462,
+      "downloadCount": 1470,
       "iconSystemName": "globe",
       "iconURL": "https://www.typewhisper.com/brand-logos/openrouter/logo-light.svg",
       "iconDarkURL": "https://www.typewhisper.com/brand-logos/openrouter/logo-dark.svg",
@@ -2579,7 +2581,8 @@
           "sdkCompatibilityVersion": "v1",
           "size": 390663,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openrouter-v1.4.0/OpenRouterPlugin.zip",
-          "minOSVersion": "14.0"
+          "minOSVersion": "14.0",
+          "downloadCount": 7
         },
         {
           "version": "1.3.1",
@@ -2588,7 +2591,7 @@
           "size": 346334,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openrouter-v1.3.1/OpenRouterPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 45
+          "downloadCount": 46
         },
         {
           "version": "1.3.0",
@@ -2724,7 +2727,7 @@
         "ja": "OpenAI Vector Store API\u3068\u30bb\u30de\u30f3\u30c6\u30a3\u30c3\u30af\u57cb\u3081\u8fbc\u307f\u3092\u4f7f\u3063\u3066\u30e1\u30e2\u30ea\u3092\u4fdd\u5b58\u30fb\u691c\u7d22\u3057\u307e\u3059\u3002"
       },
       "category": "memory",
-      "downloadCount": 3953,
+      "downloadCount": 3957,
       "iconSystemName": "brain",
       "detailsURL": "https://www.typewhisper.com/addons/openai-vector-memory/",
       "releases": [
@@ -2767,7 +2770,7 @@
         "ja": "\u30ab\u30b9\u30bf\u30e0\u30b7\u30a7\u30eb\u30b9\u30af\u30ea\u30d7\u30c8\u3067\u6587\u5b57\u8d77\u3053\u3057\u30c6\u30ad\u30b9\u30c8\u3092\u5f8c\u51e6\u7406\u3057\u307e\u3059\u3002stdin\u3067\u30c6\u30ad\u30b9\u30c8\u3092\u6e21\u3057\u3001stdout\u304b\u3089\u7d50\u679c\u3092\u53d7\u3051\u53d6\u308a\u307e\u3059\u3002"
       },
       "category": "post-processor",
-      "downloadCount": 1231,
+      "downloadCount": 1234,
       "iconSystemName": "terminal",
       "detailsURL": "https://www.typewhisper.com/addons/script-runner/",
       "releases": [
@@ -2778,7 +2781,7 @@
           "size": 275749,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-script-v1.3.0/ScriptPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 132
+          "downloadCount": 133
         },
         {
           "version": "1.2.1",
@@ -2805,7 +2808,7 @@
           "size": 226942,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-script-v1.1.6/ScriptPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 85
+          "downloadCount": 86
         },
         {
           "version": "1.1.5",
@@ -2848,7 +2851,7 @@
         "ja": "Soniox API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9\u97f3\u58f0\u8a8d\u8b58\u3068\u97f3\u58f0\u5408\u6210\u3067\u3059\u3002\u30ea\u30fc\u30b8\u30e7\u30f3\u5225\u30a8\u30f3\u30c9\u30dd\u30a4\u30f3\u30c8\u306b\u5bfe\u5fdc\u3057\u3001API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "transcription",
-      "downloadCount": 408,
+      "downloadCount": 409,
       "iconSystemName": "waveform.badge.mic",
       "requiresAPIKey": true,
       "detailsURL": "https://www.typewhisper.com/addons/soniox/",
@@ -2860,7 +2863,7 @@
           "size": 469746,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-soniox-v1.2.15/SonioxPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 76
+          "downloadCount": 77
         },
         {
           "version": "1.2.12",
@@ -3429,7 +3432,7 @@
         "ja": "\u6587\u5b57\u8d77\u3053\u3057\u7d50\u679c\u304b\u3089\u300cum\u300d\u300cuh\u300d\u306a\u3069\u306e\u3064\u306a\u304e\u8a00\u8449\u3092\u53d6\u308a\u9664\u304d\u307e\u3059\u3002"
       },
       "category": "post-processor",
-      "downloadCount": 5628,
+      "downloadCount": 5642,
       "iconSystemName": "text.badge.minus",
       "requiresAPIKey": false,
       "detailsURL": "https://www.typewhisper.com/addons/filler-words/",
@@ -3441,7 +3444,7 @@
           "size": 132215,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-filler-words-v1.0.3/FillerWordsPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 1047
+          "downloadCount": 1061
         },
         {
           "version": "1.0.2",
@@ -3483,7 +3486,7 @@
         "ja": "Supertonic 3 ONNX\u30e2\u30c7\u30eb\u306b\u3088\u308b\u5b9f\u9a13\u7684\u306a\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u5408\u6210\u3067\u3059\u3002\u30e2\u30c7\u30eb\u30a2\u30bb\u30c3\u30c8\u306e\u30c0\u30a6\u30f3\u30ed\u30fc\u30c9\u524d\u306bOpenRAIL-M\u30e2\u30c7\u30eb\u30e9\u30a4\u30bb\u30f3\u30b9\u3078\u306e\u540c\u610f\u304c\u5fc5\u8981\u3067\u3059\u3002"
       },
       "category": "tts",
-      "downloadCount": 292,
+      "downloadCount": 293,
       "iconSystemName": "waveform.circle.fill",
       "requiresAPIKey": false,
       "hosting": "local",
@@ -3499,7 +3502,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 54
+          "downloadCount": 55
         },
         {
           "version": "1.0.1",
@@ -4020,7 +4023,7 @@
       "author": "TypeWhisper",
       "description": "Local GGUF and Metal speech-to-text powered by Cohere Transcribe 2 and 03-2026 in 14 languages. Transcribe 2 detects the language and returns word timestamps.",
       "category": "transcription",
-      "downloadCount": 537,
+      "downloadCount": 549,
       "descriptions": {
         "de": "Lokale GGUF- und Metal-Spracherkennung mit Cohere Transcribe 2 und 03-2026 in 14 Sprachen. Transcribe 2 erkennt die Sprache und liefert Wortzeitstempel.",
         "es": "Voz a texto local con GGUF y Metal basado en Cohere Transcribe 2 y 03-2026 en 14 idiomas. Transcribe 2 detecta el idioma y devuelve marcas de tiempo por palabra.",
@@ -4040,7 +4043,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 7
+          "downloadCount": 19
         },
         {
           "version": "1.3.3",
@@ -4207,7 +4210,7 @@
       "author": "TypeWhisper",
       "description": "Connect TypeWhisper workflows to local or remote MCP tools over stdio or Streamable HTTP.",
       "category": "action",
-      "downloadCount": 171,
+      "downloadCount": 173,
       "descriptions": {
         "de": "TypeWhisper-Workflows \u00fcber stdio oder Streamable HTTP mit lokalen oder entfernten MCP-Tools verbinden.",
         "ja": "TypeWhisper\u306e\u30ef\u30fc\u30af\u30d5\u30ed\u30fc\u3092stdio\u307e\u305f\u306fStreamable HTTP\u7d4c\u7531\u3067\u30ed\u30fc\u30ab\u30eb\u307e\u305f\u306f\u30ea\u30e2\u30fc\u30c8\u306eMCP\u30c4\u30fc\u30eb\u306b\u63a5\u7d9a\u3057\u307e\u3059\u3002",
@@ -4223,7 +4226,7 @@
           "size": 3341604,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-mcp-client-v0.2.2/MCPClientPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 75
+          "downloadCount": 77
         },
         {
           "version": "0.2.1",
@@ -4356,7 +4359,7 @@
       "author": "TypeWhisper",
       "description": "Use existing signed-in Codex, Claude, OpenCode, and Antigravity CLIs as LLM providers without separate API keys.",
       "category": "llm",
-      "downloadCount": 132,
+      "downloadCount": 133,
       "descriptions": {
         "de": "Bereits angemeldete Codex-, Claude-, OpenCode- und Antigravity-CLIs ohne separate API-Keys als LLM-Anbieter verwenden.",
         "ja": "\u30b5\u30a4\u30f3\u30a4\u30f3\u6e08\u307f\u306eCodex\u3001Claude\u3001OpenCode\u3001Antigravity CLI\u3092\u3001\u5225\u306eAPI\u30ad\u30fc\u306a\u3057\u3067LLM\u30d7\u30ed\u30d0\u30a4\u30c0\u30fc\u3068\u3057\u3066\u4f7f\u7528\u3057\u307e\u3059\u3002"
@@ -4373,7 +4376,7 @@
           "size": 582379,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-authenticated-cli-v1.1.1/AuthenticatedCLIPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 75
+          "downloadCount": 76
         },
         {
           "version": "1.1.0",
@@ -4402,7 +4405,7 @@
       "author": "TypeWhisper",
       "description": "Fast cloud transcription with Microsoft MAI Transcribe, language detection, terminology biasing, transcript styles, and optional speaker diarization. Requires an Azure Speech endpoint and API key.",
       "category": "transcription",
-      "downloadCount": 90,
+      "downloadCount": 91,
       "descriptions": {
         "de": "Schnelle Cloud-Transkription mit Microsoft MAI Transcribe, Spracherkennung, Fachbegriffs-Biasing, Transkriptionsstilen und optionaler Sprechererkennung. Erfordert Azure-Speech-Endpunkt und API-Schl\u00fcssel.",
         "es": "Transcripci\u00f3n r\u00e1pida en la nube con Microsoft MAI Transcribe, detecci\u00f3n de idioma, priorizaci\u00f3n de terminolog\u00eda, estilos de transcripci\u00f3n y detecci\u00f3n de hablantes opcional. Requiere un endpoint y una clave de API de Azure Speech.",
@@ -4420,7 +4423,7 @@
           "size": 346416,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-microsoft-ai-v1.2.0/MicrosoftAIPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 18
+          "downloadCount": 19
         },
         {
           "version": "1.1.0",
@@ -4467,7 +4470,7 @@
       "author": "TypeWhisper",
       "description": "Access speech-to-text models and hundreds of LLMs from OpenAI, Anthropic, Google, xAI and more through Vercel AI Gateway with a single API key. Shows model pricing and credit balance.",
       "category": "transcription",
-      "downloadCount": 46,
+      "downloadCount": 47,
       "descriptions": {
         "de": "Zugriff auf Spracherkennungsmodelle und Hunderte LLMs von OpenAI, Anthropic, Google, xAI und mehr \u00fcber Vercel AI Gateway mit einem einzigen API-Schl\u00fcssel. Zeigt Modellpreise und Guthaben.",
         "es": "Accede a modelos de voz a texto y a cientos de LLM de OpenAI, Anthropic, Google, xAI y m\u00e1s a trav\u00e9s de Vercel AI Gateway con una sola clave de API. Muestra los precios de los modelos y el saldo de cr\u00e9ditos.",
@@ -4490,7 +4493,7 @@
           "size": 299496,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-vercel-ai-gateway-v1.0.6/VercelAIGatewayPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 7
+          "downloadCount": 8
         },
         {
           "version": "1.0.4",
@@ -4546,7 +4549,7 @@
       "author": "TypeWhisper",
       "description": "Local LLM on Apple Silicon via MLX with Gemma 4, Qwen3.5, and LFM2.5 models. No API key required.",
       "category": "llm",
-      "downloadCount": 654,
+      "downloadCount": 660,
       "descriptions": {
         "de": "Lokales LLM auf Apple Silicon via MLX mit Gemma-4-, Qwen3.5- und LFM2.5-Modellen. Kein API-Key erforderlich.",
         "es": "LLM local en Apple Silicon con MLX y modelos Gemma 4, Qwen3.5 y LFM2.5. No necesita clave de API.",
@@ -4565,7 +4568,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 104
+          "downloadCount": 110
         },
         {
           "version": "1.0.8",
@@ -4648,7 +4651,7 @@
       "author": "TypeWhisper",
       "description": "Local speech-to-text with GigaAM by Sber: v3 for Russian, v4 for Russian and English, and Multilingual v2 for 21 languages. Adds punctuation and capitalization.",
       "category": "transcription",
-      "downloadCount": 327,
+      "downloadCount": 328,
       "descriptions": {
         "de": "Lokale Spracherkennung mit GigaAM von Sber: v3 f\u00fcr Russisch, v4 f\u00fcr Russisch und Englisch und Multilingual v2 f\u00fcr 21 Sprachen. Setzt Satzzeichen und Gro\u00dfschreibung.",
         "es": "Transcripci\u00f3n local con GigaAM de Sber: v3 para ruso, v4 para ruso e ingl\u00e9s y Multilingual v2 para 21 idiomas. A\u00f1ade puntuaci\u00f3n y may\u00fasculas.",
@@ -4669,7 +4672,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 173
+          "downloadCount": 174
         },
         {
           "version": "1.0.0",
@@ -4691,7 +4694,7 @@
       "author": "TypeWhisper",
       "description": "Detects which of your selected languages you are speaking, so engines that take a single language still follow a multi-language selection. Runs on your Mac; the audio never leaves it.",
       "category": "utility",
-      "downloadCount": 112,
+      "downloadCount": 114,
       "descriptions": {
         "de": "Erkennt, welche deiner ausgew\u00e4hlten Sprachen du sprichst, damit auch Engines mit nur einer Sprache einer Auswahl mehrerer Sprachen folgen. L\u00e4uft auf deinem Mac; das Audio verl\u00e4sst ihn nicht.",
         "ja": "\u9078\u629e\u3057\u305f\u8a00\u8a9e\u306e\u3046\u3061\u3069\u308c\u3092\u8a71\u3057\u3066\u3044\u308b\u304b\u3092\u5224\u5225\u3057\u30011\u3064\u306e\u8a00\u8a9e\u3057\u304b\u53d7\u3051\u4ed8\u3051\u306a\u3044\u30a8\u30f3\u30b8\u30f3\u3067\u3082\u8907\u6570\u8a00\u8a9e\u306e\u9078\u629e\u306b\u5f93\u3048\u308b\u3088\u3046\u306b\u3057\u307e\u3059\u3002Mac\u4e0a\u3067\u52d5\u4f5c\u3057\u3001\u97f3\u58f0\u304c\u5916\u90e8\u306b\u9001\u4fe1\u3055\u308c\u308b\u3053\u3068\u306f\u3042\u308a\u307e\u305b\u3093\u3002"
@@ -4710,7 +4713,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 58
+          "downloadCount": 60
         },
         {
           "version": "1.0.1",
@@ -4744,7 +4747,7 @@
       "author": "TypeWhisper",
       "description": "Run GGUF models on your Mac with llama.cpp and Metal: Gemma 4, Qwen4, Qwen3.5, LFM2.5, any single-file GGUF model from Hugging Face, or your own .gguf file. No API key required.",
       "category": "llm",
-      "downloadCount": 70,
+      "downloadCount": 72,
       "descriptions": {
         "de": "F\u00fchrt GGUF-Modelle mit llama.cpp und Metal auf dem Mac aus: Gemma 4, Qwen4, Qwen3.5, LFM2.5, jedes GGUF-Modell aus einer einzelnen Datei von Hugging Face oder eine eigene .gguf-Datei. Kein API-Key erforderlich.",
         "es": "Ejecuta modelos GGUF en tu Mac con llama.cpp y Metal: Gemma 4, Qwen4, Qwen3.5, LFM2.5, cualquier modelo GGUF de un solo archivo de Hugging Face o tu propio archivo .gguf. No necesita clave de API.",
@@ -4764,7 +4767,7 @@
           "supportedArchitectures": [
             "arm64"
           ],
-          "downloadCount": 24
+          "downloadCount": 26
         },
         {
           "version": "1.0.0",
@@ -4816,7 +4819,7 @@
       "author": "TypeWhisper",
       "description": "Run shell scripts for files from the Watch Folder and, from TypeWhisper 1.9, File Transcription. Scripts can send transcripts elsewhere or replace the saved file.",
       "category": "file-automation",
-      "downloadCount": 11,
+      "downloadCount": 12,
       "descriptions": {
         "de": "Shell-Skripte f\u00fcr Dateien aus dem \u00fcberwachten Ordner und ab TypeWhisper 1.9 aus der Datei-Transkription ausf\u00fchren. Skripte k\u00f6nnen Transkripte weitergeben oder die gespeicherte Datei ersetzen.",
         "es": "Ejecuta scripts de shell para los archivos de la carpeta vigilada y, desde TypeWhisper 1.9, de Transcripci\u00f3n de archivos. Los scripts pueden enviar las transcripciones a otro lugar o reemplazar el archivo guardado.",
@@ -4832,7 +4835,7 @@
           "size": 196361,
           "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-file-job-script-v1.1.0/FileJobScriptPlugin.zip",
           "minOSVersion": "14.0",
-          "downloadCount": 11
+          "downloadCount": 12
         }
       ]
     },
