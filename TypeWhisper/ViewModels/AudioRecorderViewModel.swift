@@ -1173,6 +1173,7 @@ final class AudioRecorderViewModel: ObservableObject {
             let (liveSessionFinish, url) = await (liveSessionFinishTask, finalizedURLTask)
             if let url, let session {
                 keepRecordingID(session.id, startedAt: session.startedAt, for: url)
+                dateRecording(url, startedAt: session.startedAt)
             }
             let liveResultFromStart = liveSessionFinish.result
             let liveSessionFailed = if case .failed = liveSessionFinish { true } else { false }
@@ -2784,6 +2785,20 @@ final class AudioRecorderViewModel: ObservableObject {
         } catch {
             unsavedRecordingIDs[audioURL.path] = id
             logger.error("Failed to save the recording ID: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Gives the finished file the recording's start as its creation date, so the
+    /// Recorder list and Finder show when it was recorded: a recording of microphone
+    /// and system audio is written to its file only after the stop.
+    private func dateRecording(_ audioURL: URL, startedAt: Date) {
+        do {
+            try FileManager.default.setAttributes(
+                [.creationDate: startedAt],
+                ofItemAtPath: audioURL.resolvingSymlinksInPath().path
+            )
+        } catch {
+            logger.warning("Failed to date the recording by its start: \(error.localizedDescription, privacy: .public)")
         }
     }
 

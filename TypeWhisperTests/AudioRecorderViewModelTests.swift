@@ -922,8 +922,9 @@ final class AudioRecorderViewModelTests: XCTestCase {
     }
 
     /// A recording the Recorder made keeps the start of its session, also when its file
-    /// was written long after the stop, as mixing a long recording can take a while,
-    /// and also when it is transcribed again.
+    /// was written long after the stop, as mixing a long recording can take a while:
+    /// the file gets it as its creation date, and its transcripts keep it also after a
+    /// copy of the file lost that date.
     func testTranscriptKeepsTheStartOfTheRecordingSession() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("saved transcript"))
@@ -960,11 +961,16 @@ final class AudioRecorderViewModelTests: XCTestCase {
         try await waitUntil("the transcript was saved") { events.count == 1 }
         try await waitForRecorderState(viewModel, .idle)
         try await waitForRecordingsToLoad(viewModel, count: 1)
+        let audioPath = try XCTUnwrap(events.first).audioFilePath
+        let created = try FileManager.default.attributesOfItem(atPath: audioPath)[.creationDate] as? Date
+        XCTAssertEqual(try XCTUnwrap(created).timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.01)
+        // A copy of the file can lose that date; the start the Recorder saved stays.
+        try FileManager.default.setAttributes([.creationDate: written, .modificationDate: written], ofItemAtPath: audioPath)
         viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
         try await waitForRetranscriptionToFinish(viewModel)
         // With a damaged ID file the receipt still holds the start, and the ID file
         // written again without it does not lose it either.
-        let identityURL = URL(fileURLWithPath: try XCTUnwrap(events.first).audioFilePath + ".recording-id.json")
+        let identityURL = URL(fileURLWithPath: audioPath + ".recording-id.json")
         try Data("{truncated".utf8).write(to: identityURL)
         for _ in 0..<2 {
             viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
