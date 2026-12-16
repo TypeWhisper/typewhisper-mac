@@ -5388,6 +5388,14 @@
       "iconSystemName": "waveform.badge.mic",
       "releases": [
         {
+          "version": "0.2.3",
+          "minHostVersion": "1.7.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 507887,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-r2t2-v0.2.3/R2T2Plugin.zip",
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "0.2.1",
           "minHostVersion": "1.7.0",
           "sdkCompatibilityVersion": "v1",
