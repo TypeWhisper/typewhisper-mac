@@ -632,10 +632,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         /// Frames of the mic file that repeated the audio of a frozen capture; the finished
         /// recording has silence there.
         var micSilencedFrameRanges: [Range<AVAudioFramePosition>] = []
-        /// When the recording started. The finished file gets it as its creation date, which the
-        /// Recorder list and transcript exports read as the recording's date; a file written
-        /// only after the stop would otherwise carry the stop time.
-        var startedAt: Date?
     }
 
     @Published private(set) var isRecording = false
@@ -1035,7 +1031,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let stoppedFinalOutputURL = finalOutputURL
         let stoppedOutputFormat = outputFormat
         let stoppedTrackMode = trackMode
-        let stoppedStartTime = startTime
 
         // Test overrides own their capture lifecycle. Production capture must be fully
         // stopped before any live-session or file finalization work begins.
@@ -1122,8 +1117,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             usesFinalizationOverride: usesFinalizationOverride,
             ownSpeech: channelSpeech.own,
             othersSpeech: channelSpeech.others,
-            micSilencedFrameRanges: micSilencedFrameRanges,
-            startedAt: stoppedStartTime
+            micSilencedFrameRanges: micSilencedFrameRanges
         )
     }
 
@@ -1139,9 +1133,6 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             }
         }
         if let completedURL {
-            if let startedAt = stoppedRecording.startedAt {
-                try? FileManager.default.setAttributes([.creationDate: startedAt], ofItemAtPath: completedURL.path)
-            }
             folderStore?.noteRecordingSaved(at: completedURL)
         }
 

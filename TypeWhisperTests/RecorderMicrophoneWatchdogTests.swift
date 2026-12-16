@@ -255,38 +255,6 @@ final class RecorderMicrophoneSilencedFinalizationTests: XCTestCase {
         }
     }
 
-    /// A recording mixed after the stop still carries its start as its creation date, which
-    /// `{{DATE}}` and `{{TIME}}` of exports and the Recorder list read.
-    func testFinishedRecordingIsDatedByItsStart() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("RecorderStartDateTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-
-        let micURL = directory.appendingPathComponent("mic.wav")
-        let systemURL = directory.appendingPathComponent("system.wav")
-        let outputURL = directory.appendingPathComponent("Recording.m4a")
-        try writeConstantWAV(to: micURL, value: 0.5, channels: 1, frameCount: 48_000)
-        try writeConstantWAV(to: systemURL, value: 0.25, channels: 2, frameCount: 48_000)
-        let startedAt = Date(timeIntervalSince1970: 1_797_418_800)
-
-        let finishedURL = await AudioRecorderService().finalizeRecording(AudioRecorderService.StoppedRecording(
-            finalOutputURL: outputURL,
-            micTempURL: micURL,
-            systemTempURL: systemURL,
-            outputFormat: .m4a,
-            trackMode: .mixed,
-            micDuckingMode: .off,
-            transcriptionSamples: [],
-            usesFinalizationOverride: false,
-            startedAt: startedAt
-        ))
-
-        XCTAssertEqual(finishedURL, outputURL)
-        let created = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.creationDate] as? Date
-        XCTAssertEqual(try XCTUnwrap(created).timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 1)
-    }
-
     private func writeConstantWAV(to url: URL, value: Float, channels: AVAudioChannelCount, frameCount: Int) throws {
         let file = try AVAudioFile(forWriting: url, settings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
