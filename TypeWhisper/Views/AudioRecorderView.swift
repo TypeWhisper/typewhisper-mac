@@ -620,7 +620,7 @@ private struct RecordingRow: View {
                         .lineLimit(1)
 
                     HStack(spacing: 12) {
-                        Label(formattedDate(item.date), systemImage: "calendar")
+                        Label(formattedDate(item.startedAt), systemImage: "calendar")
                         Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
                             .accessibilityLabel(localizedAppText(
                                 "Duration \(recorderSpokenDuration(item.duration))",

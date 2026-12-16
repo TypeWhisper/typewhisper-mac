@@ -951,8 +951,23 @@ final class AudioRecorderViewModelTests: XCTestCase {
         viewModel.transcriptionEnabled = true
         viewModel.livePreviewEnabled = false
         var events: [RecorderTranscriptReadyPayload] = []
-        EventBus.shared.emissionObserverForTesting = { event in
-            if case .recorderTranscriptReady(let payload) = event { events.append(payload) }
+        func observeEvents() {
+            EventBus.shared.emissionObserverForTesting = { event in
+                if case .recorderTranscriptReady(let payload) = event { events.append(payload) }
+            }
+        }
+        observeEvents()
+        // The start a view model that reads the folder anew lists, as after a relaunch.
+        func listedStart() async throws -> Date {
+            let reloaded = makeViewModel(
+                defaults: try makeDefaults(),
+                recorderService: makeRecorderService(recordingsDirectory: directory)
+            )
+            reloaded.loadRecordings()
+            try await waitForRecordingsToLoad(reloaded, count: 1)
+            // A new view model starts with a new event bus.
+            observeEvents()
+            return try XCTUnwrap(reloaded.recordings.first).startedAt
         }
 
         _ = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
@@ -967,23 +982,16 @@ final class AudioRecorderViewModelTests: XCTestCase {
         // A copy of the file can lose that date; the start the Recorder saved stays, in
         // the list too.
         try FileManager.default.setAttributes([.creationDate: written, .modificationDate: written], ofItemAtPath: audioPath)
-        let reloaded = makeViewModel(
-            defaults: try makeDefaults(),
-            recorderService: makeRecorderService(recordingsDirectory: directory)
-        )
-        reloaded.loadRecordings()
-        try await waitForRecordingsToLoad(reloaded, count: 1)
-        let listed = try XCTUnwrap(reloaded.recordings.first)
-        XCTAssertEqual(listed.startedAt.timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.01)
-        // A new view model starts with a new event bus.
-        EventBus.shared.emissionObserverForTesting = { event in
-            if case .recorderTranscriptReady(let payload) = event { events.append(payload) }
-        }
+        let listedWithID = try await listedStart()
+        XCTAssertEqual(listedWithID.timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.01)
         viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
         try await waitForRetranscriptionToFinish(viewModel)
-        // With a damaged ID file the receipt still holds the start, and the ID file
-        // written again keeps it, so a receipt damaged afterwards does not lose it either.
+        // With a damaged ID file the receipt still holds the start, in the list as well,
+        // and the ID file written again keeps it, so a receipt damaged afterwards does
+        // not lose it either.
         try Data("{truncated".utf8).write(to: URL(fileURLWithPath: audioPath + ".recording-id.json"))
+        let listedWithReceipt = try await listedStart()
+        XCTAssertEqual(listedWithReceipt.timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.01)
         viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
         try await waitForRetranscriptionToFinish(viewModel)
         try Data("{truncated".utf8).write(to: URL(fileURLWithPath: audioPath + ".transcript-ready.json"))
