@@ -4,8 +4,11 @@ TypeWhisper 1.9.0 responde preguntas sobre tu historial, añade Cohere Transcrib
 • Nuevos motores y modelos: Cohere Transcribe 2 y 2 Nano, Fish Audio y Zoom Scribe en la nube, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 y MAI-Transcribe-2.5. En el Mac: GigaAM v4 y Multilingual v2, Rumble-2-Flash en Qwen3 ASR y Fluid Speech Pro en Parakeet.
 • Las claves API se pueden sincronizar con TypeWhisper en tu iPhone, iPad y otros Mac mediante el Llavero de iCloud (Ajustes > General > Claves API).
 • Diccionario: importa los nombres de tus contactos para que el dictado los escriba bien.
+• Dictado: el saludo y la despedida de un mensaje van en líneas propias, y las direcciones de correo de tu diccionario se escriben como direcciones cuando las dictas en inglés o alemán. Cada atajo de un flujo de trabajo puede grabar en modo Híbrido, Presionar para hablar o Alternar.
 • Incluye la extensión de TypeWhisper para Safari.
+• TypeWhisper ya está disponible en ruso.
 • La transcripción de archivos guarda las transcripciones como texto o Markdown, también de forma automática.
 • Las estadísticas muestran tu tiempo de grabación. El historial compara versiones con su tiempo de procesamiento y las diferencias resaltadas, y reproduce grabaciones de la Grabadora sin detección de hablantes.
 • Ganancia del micrófono con un refuerzo manual, un control de volumen para los sonidos, un tono para la respuesta de correo y la traducción como flujo de trabajo con Apple Translate como alternativa.
+• Grabadora: vincula una grabación a un evento del calendario después de grabarla (Premium), elige los nombres de los hablantes entre los asistentes de la reunión y consulta quién dijo qué en los archivos de transcripción. Tras una llamada sin evento de calendario, el aviso de parada aparece en cuanto cuelgas.
 • Grabadora: el botón Detener se ve durante toda la grabación, un micrófono bloqueado se reinicia solo y la detección de hablantes distingue mejor a las personas en las llamadas. Una guía junto a Ajustes del Sistema te ayuda a permitir Accesibilidad y Monitorización de entrada.
