@@ -64973,6 +64973,40 @@
         }
       }
     },
+    "These plugins could not be updated: %@. Restart TypeWhisper to finish the other updates." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Plugins konnten nicht aktualisiert werden: %1$@. Starte TypeWhisper neu, um die anderen Updates abzuschließen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron actualizar estos plugins: %@. Reinicia TypeWhisper para terminar las demás actualizaciones."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のプラグインを更新できませんでした：%1$@。TypeWhisperを再起動して、ほかのアップデートを完了してください。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось обновить плагины: %@. Перезапустите TypeWhisper, чтобы завершить остальные обновления."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下插件无法更新：%1$@。重新启动 TypeWhisper 以完成其他更新。"
+          }
+        }
+      }
+    },
     "These plugins could not be updated: %@. Successful updates remain installed. TypeWhisper was not restarted." : {
       "comment" : "An alert message listing failed plugin updates and explaining why the app did not restart. The argument is a comma-separated list of plugin names.",
       "localizations" : {

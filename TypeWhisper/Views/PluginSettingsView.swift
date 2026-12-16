@@ -592,7 +592,10 @@ struct PluginSettingsView: View {
                 set: { if !$0 { bulkUpdateFailures = [] } }
             )
         ) {
-            Button(String(localized: "OK")) { bulkUpdateFailures = [] }
+            if pluginUpdatesAwaitRestart {
+                Button(String(localized: "Restart Now")) { restartAfterBulkUpdateFailures() }
+            }
+            Button(String(localized: "OK"), role: .cancel) { bulkUpdateFailures = [] }
         } message: {
             Text(bulkUpdateFailureMessage)
         }
@@ -1786,9 +1789,26 @@ struct PluginSettingsView: View {
 
     private var bulkUpdateFailureMessage: String {
         let pluginNames = bulkUpdateFailures.map(\.pluginName).joined(separator: ", ")
+        // Update All restarts only when every update succeeded, so the others still wait.
+        if pluginUpdatesAwaitRestart {
+            return String(
+                localized: "These plugins could not be updated: \(pluginNames). Restart TypeWhisper to finish the other updates."
+            )
+        }
         return String(
             localized: "These plugins could not be updated: \(pluginNames). Successful updates remain installed. TypeWhisper was not restarted."
         )
+    }
+
+    private var pluginUpdatesAwaitRestart: Bool {
+        registryService.installStates.values.contains(where: \.requiresRestart)
+    }
+
+    private func restartAfterBulkUpdateFailures() {
+        bulkUpdateFailures = []
+        guard !PluginUpdateRestart.restartIfIdle() else { return }
+        // The confirmation can only show once the failure alert has closed.
+        Task { @MainActor in confirmsBulkUpdateRestart = true }
     }
 
     @MainActor
