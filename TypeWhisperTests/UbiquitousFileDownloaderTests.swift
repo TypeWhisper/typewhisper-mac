@@ -218,6 +218,22 @@ final class UbiquitousFileDownloaderTests: XCTestCase {
         XCTAssertEqual(item.duration, 1_474)
     }
 
+    func testReceiptLengthBeyondWholeSecondsIsUnknown() throws {
+        let directory = try makeDirectory()
+        let audioURL = try makeWAV(seconds: 1, in: directory, name: "Call.wav")
+        try writeReceipt(for: audioURL, durationSeconds: 1e20)
+
+        let items = AudioRecorderViewModel.readRecordings(
+            from: directory,
+            transientFailures: [:],
+            downloader: onlyAudioInCloud()
+        )
+
+        let item = try XCTUnwrap(items.first)
+        XCTAssertTrue(item.isAudioInCloud)
+        XCTAssertFalse(item.isDurationKnown)
+    }
+
     func testReceiptThatIsAlsoInCloudIsNotRead() throws {
         let directory = try makeDirectory()
         let audioURL = try makeWAV(seconds: 1, in: directory, name: "Call.wav")

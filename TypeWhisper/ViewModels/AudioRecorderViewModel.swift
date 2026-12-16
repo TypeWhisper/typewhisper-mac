@@ -1764,7 +1764,8 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     /// The length saved in the recording's `.transcript-ready.json`, if any. A
-    /// receipt that is itself only in iCloud Drive is not read, which would download it.
+    /// receipt that is itself only in iCloud Drive is not read, which would download it. A
+    /// length the list could not show as whole seconds in an `Int` counts as unknown.
     nonisolated private static func savedTranscriptDuration(
         for audioURL: URL,
         downloader: UbiquitousFileDownloader
@@ -1774,7 +1775,7 @@ final class AudioRecorderViewModel: ObservableObject {
               let data = try? Data(contentsOf: receiptURL),
               let receipt = try? JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: data),
               let duration = receipt.durationSeconds,
-              duration.isFinite, duration > 0 else {
+              duration.isFinite, duration > 0, duration.rounded() < Double(Int.max) else {
             return nil
         }
         return duration
