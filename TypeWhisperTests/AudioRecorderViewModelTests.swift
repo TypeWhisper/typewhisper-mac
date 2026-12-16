@@ -5750,10 +5750,10 @@ final class RecordingMeetingPickerTests: XCTestCase {
     private var closes = 0
     private var window: NSWindow?
 
-    override func tearDown() {
+    override func tearDown() async throws {
         window?.orderOut(nil)
         window = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// Choosing an event used to call `dismiss`, which does not close a popover on
