@@ -1460,6 +1460,176 @@
           }
         }
       }
+    },
+    "Note name:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizname:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la nota:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ノート名:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя заметки:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔记名称："
+          }
+        }
+      }
+    },
+    "Name of the audio file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Audiodatei"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del archivo de audio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声ファイルの名前"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя аудиофайла"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频文件的名称"
+          }
+        }
+      }
+    },
+    "Placeholders: {{DATE}}, {{TIME}}, {{TITLE}}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platzhalter: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcadores: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレースホルダー: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подстановки: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占位符：{{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        }
+      }
+    },
+    "Weekly sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wöchentliches Meeting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reunión semanal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週次ミーティング"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Еженедельная встреча"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周例会"
+          }
+        }
+      }
+    },
+    "Empty names the note like the audio file. {{DATE}} and {{TIME}} are when the recording started, {{TITLE}} is the meeting's title or else the audio file's name without its date. Notes already exported keep their name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer erhält die Notiz den Namen der Audiodatei. {{DATE}} und {{TIME}} sind der Beginn der Aufnahme, {{TITLE}} ist der Titel des Meetings oder sonst der Name der Audiodatei ohne Datum. Bereits exportierte Notizen behalten ihren Namen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si está vacío, la nota se llama como el archivo de audio. {{DATE}} y {{TIME}} indican cuándo empezó la grabación; {{TITLE}} es el título de la reunión o, si no hay, el nombre del archivo de audio sin la fecha. Las notas ya exportadas conservan su nombre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空欄の場合、ノートには音声ファイルと同じ名前が付きます。{{DATE}} と {{TIME}} は録音の開始日時、{{TITLE}} は会議のタイトル、会議がない場合は日付を除いた音声ファイル名です。エクスポート済みのノートの名前は変わりません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если поле пустое, заметка называется как аудиофайл. {{DATE}} и {{TIME}} — время начала записи, {{TITLE}} — название встречи, а без неё — имя аудиофайла без даты. Уже экспортированные заметки сохраняют своё имя."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空时，笔记与音频文件同名。{{DATE}} 和 {{TIME}} 为录音开始的时间，{{TITLE}} 为会议标题，没有会议时为去掉日期的音频文件名。已导出的笔记保留原名称。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

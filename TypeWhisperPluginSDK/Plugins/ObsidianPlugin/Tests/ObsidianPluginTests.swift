@@ -51,7 +51,7 @@ final class ObsidianPluginTests: XCTestCase {
         )
 
         XCTAssertEqual(manifest.id, "com.typewhisper.obsidian")
-        XCTAssertEqual(manifest.version, "1.5.0")
+        XCTAssertEqual(manifest.version, "1.6.0")
         // Reads RecorderTranscriptReadyPayload fields added in 1.8.1 (#1868); 1.9.0 leaves out the
         // speakers of an earlier transcription after a new one.
         XCTAssertEqual(manifest.minHostVersion, "1.9.0")
@@ -572,6 +572,123 @@ final class ObsidianPluginTests: XCTestCase {
         """)
     }
 
+    /// Without a template of its own, a recording's note is named like its audio file.
+    func testRecordingNoteNameDefaultsToTheAudioFileName() async throws {
+        for template in [nil, "", "  "] as [String?] {
+            let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultRecordingName")
+            defer { try? FileManager.default.removeItem(at: vaultURL) }
+            let (plugin, eventBus) = try Self.activateRecorderExport(
+                vaultURL: vaultURL,
+                defaults: template.map { ["recordingFilenameTemplate": $0] } ?? [:]
+            )
+            defer { plugin.deactivate() }
+
+            await eventBus.emit(.recorderTranscriptReady(Self.recordingPayload(
+                audioName: "20261216 - Weekly sync",
+                recordedAt: Self.localDate(hour: 11, minute: 0),
+                meetingTitle: "Weekly sync"
+            )))
+
+            XCTAssertEqual(
+                try FileManager.default.contentsOfDirectory(atPath: vaultURL.path),
+                ["20261216 - Weekly sync.md"],
+                "Template \(String(describing: template))"
+            )
+        }
+    }
+
+    /// With date, time and title in the template, two meetings of the same title on one
+    /// day get notes that tell them apart.
+    func testRecordingNoteTemplateNamesNotesByStartTimeAndTitle() async throws {
+        let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultRecordingTemplate")
+        defer { try? FileManager.default.removeItem(at: vaultURL) }
+        let (plugin, eventBus) = try Self.activateRecorderExport(
+            vaultURL: vaultURL,
+            defaults: ["recordingFilenameTemplate": "{{DATE}} {{TIME}} - {{TITLE}}"]
+        )
+        defer { plugin.deactivate() }
+
+        await eventBus.emit(.recorderTranscriptReady(Self.recordingPayload(
+            audioName: "20261216 - Weekly sync",
+            recordedAt: Self.localDate(hour: 11, minute: 0),
+            meetingTitle: "Weekly  sync"
+        )))
+        await eventBus.emit(.recorderTranscriptReady(Self.recordingPayload(
+            audioName: "20261216 - Weekly sync 2",
+            recordedAt: Self.localDate(hour: 14, minute: 30),
+            meetingTitle: "Weekly sync"
+        )))
+        // Without a meeting, the title is the audio file's name without its date.
+        await eventBus.emit(.recorderTranscriptReady(Self.recordingPayload(
+            audioName: "20261216 - Recording",
+            recordedAt: Self.localDate(hour: 16, minute: 5)
+        )))
+
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: vaultURL.path).sorted(),
+            [
+                "2026-12-16 11-00-00 - Weekly sync.md",
+                "2026-12-16 14-30-00 - Weekly sync.md",
+                "2026-12-16 16-05-00 - Recording.md",
+            ]
+        )
+    }
+
+    /// The name is chosen when the note is created: with Live Sync, a new transcription
+    /// or a speaker change after the template changed keeps updating the same note.
+    func testLiveSyncKeepsTheRecordingNotePathAfterTheTemplateChanges() async throws {
+        let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultRecordingRename")
+        defer { try? FileManager.default.removeItem(at: vaultURL) }
+        let eventBus = PluginTestEventBus()
+        let host = try PluginTestHostServices(
+            defaults: [
+                "vaultPath": vaultURL.path,
+                "subfolder": "",
+                "frontmatterEnabled": false,
+                "autoExportEnabled": true,
+                "exportDictations": false,
+                "exportRecordings": true,
+                "liveSyncEnabled": true,
+                "recordingFilenameTemplate": "{{DATE}} {{TIME}} - {{TITLE}}",
+            ],
+            eventBus: eventBus
+        )
+        let plugin = ObsidianPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let recordingID = UUID()
+        let start = Self.localDate(hour: 11, minute: 0)
+        func payload(_ text: String, completedAfter seconds: TimeInterval) -> RecorderTranscriptReadyPayload {
+            Self.recordingPayload(
+                recordingID: recordingID,
+                completedAt: start.addingTimeInterval(3600 + seconds),
+                text: text,
+                audioName: "20261216 - Weekly sync",
+                recordedAt: start,
+                meetingTitle: "Weekly sync"
+            )
+        }
+
+        await eventBus.emit(.recorderTranscriptReady(payload("First take", completedAfter: 0)))
+        plugin.deactivate()
+        host.setUserDefault("{{TITLE}} {{TIME}}", forKey: "recordingFilenameTemplate")
+        plugin.activate(host: host)
+        await eventBus.emit(.recorderTranscriptReady(payload("Second take", completedAfter: 60)))
+        await eventBus.emit(.recorderTranscriptUpdated(payload("Third take", completedAfter: 120)))
+
+        let noteName = "2026-12-16 11-00-00 - Weekly sync.md"
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vaultURL.path), [noteName])
+        XCTAssertTrue(
+            try String(contentsOf: vaultURL.appendingPathComponent(noteName), encoding: .utf8).contains("Third take")
+        )
+    }
+
+    func testRecorderDatePrefixIsRemovedOnlyInFrontOfAName() {
+        XCTAssertEqual(ObsidianPlugin.removingRecorderDatePrefix(from: "20261216 - Weekly sync"), "Weekly sync")
+        XCTAssertEqual(ObsidianPlugin.removingRecorderDatePrefix(from: "20261216 - "), "20261216 - ")
+        XCTAssertEqual(ObsidianPlugin.removingRecorderDatePrefix(from: "Call 20261216 - x"), "Call 20261216 - x")
+    }
+
     func testWorkflowActionLiveSyncPersistsMappingWithoutDuplicateAutoExport() async throws {
         let vaultURL = try Self.makeTemporaryDirectory(prefix: "ObsidianVaultWorkflowLiveSync")
         defer { try? FileManager.default.removeItem(at: vaultURL) }
@@ -1053,6 +1170,35 @@ final class ObsidianPluginTests: XCTestCase {
         let plugin = ObsidianPlugin()
         plugin.activate(host: host)
         return (plugin, eventBus)
+    }
+
+    /// A recording of `/Recordings/<audioName>.m4a`, from the calendar when it has a meeting title.
+    private static func recordingPayload(
+        recordingID: UUID = UUID(),
+        completedAt: Date = Date(),
+        text: String = "Hello",
+        audioName: String,
+        recordedAt: Date,
+        meetingTitle: String? = nil
+    ) -> RecorderTranscriptReadyPayload {
+        RecorderTranscriptReadyPayload(
+            recordingID: recordingID,
+            completedAt: completedAt,
+            text: text,
+            audioFilePath: "/Recordings/\(audioName).m4a",
+            transcriptFilePath: "/Recordings/\(audioName).txt",
+            recordedAt: recordedAt,
+            calendarEvent: meetingTitle.map {
+                RecorderCalendarEvent(title: $0, start: recordedAt, end: recordedAt.addingTimeInterval(1800))
+            }
+        )
+    }
+
+    /// 16 December 2026 at the given time in the Mac's time zone, which the note names use.
+    private static func localDate(hour: Int, minute: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: hour, minute: minute))!
     }
 
     private static func makeTemporaryDirectory(prefix: String) throws -> URL {
