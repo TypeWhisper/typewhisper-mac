@@ -675,6 +675,75 @@ extension CalendarMeetingTranscriptMetadata {
         eventIdentifier == other.eventIdentifier
             && abs(startDate.timeIntervalSince(other.startDate)) < 1
     }
+
+    private static let manualIdentifierPrefix = "manual:"
+
+    /// A meeting entered by hand for a recording that is in no calendar, with the
+    /// recording's start and end as its time. Nil without a title. Entered again,
+    /// it keeps `identifier`, so it stays the same meeting.
+    static func manual(
+        title: String,
+        attendees: [CalendarMeetingParticipant],
+        recording: DateInterval,
+        identifier: String? = nil
+    ) -> CalendarMeetingTranscriptMetadata? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        return CalendarMeetingTranscriptMetadata(
+            eventIdentifier: identifier ?? "\(manualIdentifierPrefix)\(UUID().uuidString)",
+            title: title,
+            startDate: recording.start,
+            endDate: recording.end,
+            location: nil,
+            organizer: nil,
+            attendees: attendees
+        )
+    }
+
+    /// Entered by hand rather than taken from a calendar.
+    var isManual: Bool { eventIdentifier.hasPrefix(Self.manualIdentifierPrefix) }
+}
+
+/// The attendees of a meeting entered by hand, typed as names or email addresses
+/// separated by commas, semicolons or new lines: `Anna Berg, ben@example.com,
+/// Carla Diaz <carla@example.com>`.
+enum ManualMeetingAttendees {
+    static func parse(_ text: String) -> [CalendarMeetingParticipant] {
+        var seen = Set<String>()
+        return text
+            .split(whereSeparator: { $0.isNewline || ",;".contains($0) })
+            .compactMap { entry -> CalendarMeetingParticipant? in
+                let entry = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !entry.isEmpty else { return nil }
+                var name: String? = entry
+                var email: String?
+                if let open = entry.lastIndex(of: "<"), entry.hasSuffix(">") {
+                    let address = entry[entry.index(after: open)..<entry.index(before: entry.endIndex)]
+                        .trimmingCharacters(in: .whitespaces)
+                    name = String(entry[..<open]).trimmingCharacters(in: .whitespaces)
+                    email = address.isEmpty ? nil : address
+                } else if entry.contains("@"), !entry.contains(where: \.isWhitespace) {
+                    (name, email) = (nil, entry)
+                }
+                if name?.isEmpty == true { name = nil }
+                guard name != nil || email != nil,
+                      seen.insert((email ?? name ?? "").lowercased()).inserted else { return nil }
+                return CalendarMeetingParticipant(name: name, emailAddress: email, status: .unknown, isCurrentUser: false)
+            }
+    }
+
+    /// The attendees as `parse` reads them, to edit them again.
+    static func text(of attendees: [CalendarMeetingParticipant]) -> String {
+        attendees.compactMap { attendee in
+            switch (attendee.name, attendee.emailAddress) {
+            case let (name?, email?): "\(name) <\(email)>"
+            case let (name?, nil): name
+            case let (nil, email?): email
+            case (nil, nil): nil
+            }
+        }
+        .joined(separator: ", ")
+    }
 }
 
 protocol MeetingAudioActivityCollecting: Sendable {

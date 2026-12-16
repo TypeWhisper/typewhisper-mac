@@ -1711,42 +1711,42 @@ final class AudioRecorderViewModel: ObservableObject {
         let audioExtensions: Set<String> = ["wav", "m4a", "mp3", "aac", "caf"]
         return files
             .filter { audioExtensions.contains($0.pathExtension.lowercased()) }
-            .compactMap { url in
-                guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
-                let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
-                let size = (attrs[.size] as? Int64) ?? 0
-                let duration = audioDuration(for: url)
-                // The last write, at the stop, less the length is when the recording began.
-                let startedAt = (attrs[.modificationDate] as? Date)
-                    .map { min(date, $0.addingTimeInterval(-duration)) } ?? date
-                let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
-                let transcriptDocumentURL = url
-                    .deletingPathExtension()
-                    .appendingPathExtension("transcript.json")
-                let transcriptDocument = (try? Data(contentsOf: transcriptDocumentURL))
-                    .flatMap { data -> RecordingTranscriptDocument? in
-                        let decoder = JSONDecoder()
-                        decoder.dateDecodingStrategy = .iso8601
-                        return try? decoder.decode(RecordingTranscriptDocument.self, from: data)
-                    }
-                let transcript = (try? String(contentsOf: transcriptURL, encoding: .utf8))
-                    ?? transcriptDocument?.text
-                let failureURL = url.appendingPathExtension("transcription-failure.json")
-                let persistedFailure = (try? Data(contentsOf: failureURL))
-                    .flatMap { try? JSONDecoder().decode(RecordingTranscriptionFailure.self, from: $0) }
-                let failureKey = url.resolvingSymlinksInPath().path
-                return RecordingItem(
-                    url: url,
-                    date: date,
-                    duration: duration,
-                    fileSize: size,
-                    transcript: transcript,
-                    transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
-                    calendarEvent: transcriptDocument?.calendarEvent,
-                    startedAt: startedAt
-                )
-            }
+            .compactMap { recordingItem(at: $0, transientFailures: transientFailures) }
             .sorted { $0.date > $1.date }
+    }
+
+    /// The recording at `url` as the Recorder lists it, with its start, length,
+    /// transcript and meeting, or nil when the file is gone. Reads files, so call it
+    /// off the main actor.
+    nonisolated static func recordingItem(
+        at url: URL,
+        transientFailures: [String: RecordingTranscriptionFailure] = [:]
+    ) -> RecordingItem? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
+        let size = (attrs[.size] as? Int64) ?? 0
+        let duration = audioDuration(for: url)
+        // The last write, at the stop, less the length is when the recording began.
+        let startedAt = (attrs[.modificationDate] as? Date)
+            .map { min(date, $0.addingTimeInterval(-duration)) } ?? date
+        let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
+        let transcriptDocument = RecordingTranscriptDocument.load(besideAudio: url)
+        let transcript = (try? String(contentsOf: transcriptURL, encoding: .utf8))
+            ?? transcriptDocument?.text
+        let failureURL = url.appendingPathExtension("transcription-failure.json")
+        let persistedFailure = (try? Data(contentsOf: failureURL))
+            .flatMap { try? JSONDecoder().decode(RecordingTranscriptionFailure.self, from: $0) }
+        let failureKey = url.resolvingSymlinksInPath().path
+        return RecordingItem(
+            url: url,
+            date: date,
+            duration: duration,
+            fileSize: size,
+            transcript: transcript,
+            transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
+            calendarEvent: transcriptDocument?.calendarEvent,
+            startedAt: startedAt
+        )
     }
 
     nonisolated private static func audioDuration(for url: URL) -> TimeInterval {
