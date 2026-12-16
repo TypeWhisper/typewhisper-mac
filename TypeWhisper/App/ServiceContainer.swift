@@ -537,6 +537,11 @@ final class ServiceContainer: ObservableObject {
         audioRecorderViewModel.addingRecorderSpeakers = { [speakerCoordinator] payload, waits in
             await speakerCoordinator.addingSpeakers(to: payload, waitsForDetection: waits)
         }
+        // A transcript made again in History becomes the recording's own, so that
+        // the speakers detected for it reach its files too.
+        historyService.onTranscriptionVersionPromoted = { [weak audioRecorderViewModel] record in
+            audioRecorderViewModel?.useHistoryTranscript(of: record)
+        }
         // Speakers named, merged, confirmed or detected again reach the files beside
         // the recording and plugins that keep a copy of its transcript.
         recorderSpeakerFilesSubscription = historyService.changes.sink {
