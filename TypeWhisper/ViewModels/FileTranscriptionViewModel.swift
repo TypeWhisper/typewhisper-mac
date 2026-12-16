@@ -590,9 +590,13 @@ final class FileTranscriptionViewModel: ObservableObject {
                 resolvedEngine?.supportsTranslation(forModel: modelManager.effectiveModelOverride(modelOverride)) == false
                     ? .transcribe : selectedTask
             // The picker stays enabled while a file transcribes; the corrections use the
-            // language this request was made with.
+            // language this request was made with. A translation is in the language the
+            // model translates into: the requested target when it offers it, else English.
             let requestedLanguage = languageSelection.requestedLanguage
-            let requestedTranslationTarget = TranscriptionTranslationTarget.requested
+            let translationLanguage = resolvedEngine?.translationTarget(
+                for: TranscriptionTranslationTarget.requested,
+                forModel: modelManager.effectiveModelOverride(modelOverride)
+            ) ?? "en"
             let result = try await transcriptionRunner(
                 samples,
                 languageSelection,
@@ -646,10 +650,8 @@ final class FileTranscriptionViewModel: ObservableObject {
                 throw CancellationError()
             }
 
-            // A translation is in the requested target language. An engine without that
-            // target writes English, which the language does not affect.
             let correctionLanguage = task == .translate
-                ? requestedTranslationTarget ?? "en"
+                ? translationLanguage
                 : result.detectedLanguage ?? requestedLanguage
             let corrected = result.applyingCorrections(using: dictionaryService, language: correctionLanguage)
             files[index].result = corrected
