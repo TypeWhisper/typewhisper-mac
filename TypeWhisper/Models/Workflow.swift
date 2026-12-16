@@ -950,9 +950,11 @@ extension Workflow {
         return trimmed?.isEmpty == false ? trimmed : nil
     }
 
-    /// The language this workflow writes when it sets one: a Translation workflow's target.
+    /// The language code this workflow writes in when it sets one: a Translation workflow's
+    /// target. A target entered as a name, such as `Japanese`, gives its code.
     var outputLanguage: String? {
-        template == .translation ? translationTargetLanguage : nil
+        guard template == .translation else { return nil }
+        return WorkflowTranslationLanguageNormalizer.normalizedLanguageIdentifier(from: translationTargetLanguage)
     }
 
     var usesAppleTranslate: Bool {

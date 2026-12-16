@@ -1302,6 +1302,20 @@ final class DictionaryServiceTests: XCTestCase {
         XCTAssertEqual(service.applyCorrections(to: "今天找章伟确认一下需求", language: "zh-Hans"), "今天找张伟确认一下需求")
     }
 
+    /// The final corrections read a translation by its target, which an LLM Translation
+    /// workflow may hold as a language name.
+    @MainActor
+    func testTranslationWorkflowOutputLanguageIsALanguageCode() {
+        func translation(into target: String) -> Workflow {
+            Workflow(
+                name: "Translate", template: .translation, trigger: .manual(),
+                behavior: WorkflowBehavior(settings: ["targetLanguage": target])
+            )
+        }
+        XCTAssertEqual(translation(into: "Japanese").outputLanguage, "ja")
+        XCTAssertEqual(translation(into: "ja-JP").outputLanguage, "ja")
+    }
+
     /// A transcript and its segments get the same spelling: kana in any of them keep the
     /// strict rule for all.
     @MainActor
