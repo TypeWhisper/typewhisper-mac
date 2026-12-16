@@ -907,7 +907,9 @@ final class AudioRecorderViewModelTests: XCTestCase {
             for id in ids {
                 guard let record = history.record(withID: id), record.source == .recorder,
                       let recordingID = record.recorderRecordingID,
-                      record.speakerTranscriptState == .ready else { continue }
+                      record.speakerTranscriptState != .pending,
+                      record.speakerTranscriptState == .ready || record.audioFileName != nil
+                        || record.recorderAudioAvailable else { continue }
                 viewModel?.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
             }
         }
