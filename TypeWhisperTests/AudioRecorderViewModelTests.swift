@@ -962,8 +962,16 @@ final class AudioRecorderViewModelTests: XCTestCase {
         try await waitForRecordingsToLoad(viewModel, count: 1)
         viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
         try await waitForRetranscriptionToFinish(viewModel)
+        // With a damaged ID file the receipt still holds the start, and the ID file
+        // written again without it does not lose it either.
+        let identityURL = URL(fileURLWithPath: try XCTUnwrap(events.first).audioFilePath + ".recording-id.json")
+        try Data("{truncated".utf8).write(to: identityURL)
+        for _ in 0..<2 {
+            viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+            try await waitForRetranscriptionToFinish(viewModel)
+        }
 
-        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events.count, 4)
         for event in events {
             let recordedAt = try XCTUnwrap(event.recordedAt)
             XCTAssertEqual(recordedAt.timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.001)

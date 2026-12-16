@@ -2680,11 +2680,15 @@ final class AudioRecorderViewModel: ObservableObject {
         let duration = (try? AVAudioFile(forReading: audioURL)).map {
             Double($0.length) / $0.fileFormat.sampleRate
         } ?? 0
-        // The start the Recorder saved; for an older recording, an estimate from the file.
+        // The start the Recorder saved with the ID. Without it, the start the last receipt
+        // passed on, unless the file tells an earlier one: a receipt from an earlier
+        // version holds the file's creation, which can be the stop.
         let attributes = try? FileManager.default.attributesOfItem(atPath: audioURL.path)
-        let recordedAt = identity.startedAt ?? (attributes?[.creationDate] as? Date).map {
+        let estimatedStart = (attributes?[.creationDate] as? Date).map {
             Self.recordingStart(created: $0, modified: attributes?[.modificationDate] as? Date, duration: duration)
         }
+        let recordedAt = identity.startedAt
+            ?? [Self.receiptRecordedAt(receiptURL), estimatedStart].compactMap { $0 }.min()
         let payload = RecorderTranscriptReadyPayload(
             recordingID: identity.recordingID,
             text: text,
@@ -2719,6 +2723,20 @@ final class AudioRecorderViewModel: ObservableObject {
 
     private func transcriptReadyURL(for audioURL: URL) -> URL {
         audioURL.appendingPathExtension("transcript-ready.json")
+    }
+
+    /// `recorded_at` of the receipt, also when other fields of it are damaged.
+    private static func receiptRecordedAt(_ receiptURL: URL) -> Date? {
+        struct Receipt: Decodable {
+            let recordedAt: Double?
+
+            private enum CodingKeys: String, CodingKey {
+                case recordedAt = "recorded_at"
+            }
+        }
+        guard let data = try? Data(contentsOf: receiptURL),
+              let seconds = (try? JSONDecoder().decode(Receipt.self, from: data))?.recordedAt else { return nil }
+        return Date(timeIntervalSince1970: seconds)
     }
 
     private struct RecordingIdentity: Codable {
