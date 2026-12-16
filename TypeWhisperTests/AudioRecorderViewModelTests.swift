@@ -964,18 +964,31 @@ final class AudioRecorderViewModelTests: XCTestCase {
         let audioPath = try XCTUnwrap(events.first).audioFilePath
         let created = try FileManager.default.attributesOfItem(atPath: audioPath)[.creationDate] as? Date
         XCTAssertEqual(try XCTUnwrap(created).timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.01)
-        // A copy of the file can lose that date; the start the Recorder saved stays.
+        // A copy of the file can lose that date; the start the Recorder saved stays, in
+        // the list too.
         try FileManager.default.setAttributes([.creationDate: written, .modificationDate: written], ofItemAtPath: audioPath)
+        let reloaded = makeViewModel(
+            defaults: try makeDefaults(),
+            recorderService: makeRecorderService(recordingsDirectory: directory)
+        )
+        reloaded.loadRecordings()
+        try await waitForRecordingsToLoad(reloaded, count: 1)
+        let listed = try XCTUnwrap(reloaded.recordings.first)
+        XCTAssertEqual(listed.startedAt.timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.01)
+        // A new view model starts with a new event bus.
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { events.append(payload) }
+        }
         viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
         try await waitForRetranscriptionToFinish(viewModel)
         // With a damaged ID file the receipt still holds the start, and the ID file
-        // written again without it does not lose it either.
-        let identityURL = URL(fileURLWithPath: audioPath + ".recording-id.json")
-        try Data("{truncated".utf8).write(to: identityURL)
-        for _ in 0..<2 {
-            viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
-            try await waitForRetranscriptionToFinish(viewModel)
-        }
+        // written again keeps it, so a receipt damaged afterwards does not lose it either.
+        try Data("{truncated".utf8).write(to: URL(fileURLWithPath: audioPath + ".recording-id.json"))
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(viewModel)
+        try Data("{truncated".utf8).write(to: URL(fileURLWithPath: audioPath + ".transcript-ready.json"))
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(viewModel)
 
         XCTAssertEqual(events.count, 4)
         for event in events {

@@ -1717,7 +1717,11 @@ final class AudioRecorderViewModel: ObservableObject {
                 let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
                 let size = (attrs[.size] as? Int64) ?? 0
                 let duration = audioDuration(for: url)
-                let startedAt = recordingStart(
+                // The start the Recorder saved with the ID; else an estimate from the file.
+                let savedStart = (try? Data(contentsOf: url.appendingPathExtension("recording-id.json")))
+                    .flatMap { try? JSONDecoder().decode(RecordingIdentity.self, from: $0) }?
+                    .startedAt
+                let startedAt = savedStart ?? recordingStart(
                     created: date,
                     modified: attrs[.modificationDate] as? Date,
                     duration: duration
@@ -2676,7 +2680,7 @@ final class AudioRecorderViewModel: ObservableObject {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: audioURL.path])
         }
         let receiptURL = transcriptReadyURL(for: audioURL)
-        let identity = try recordingIdentity(for: audioURL, newID: recordingID)
+        var identity = try recordingIdentity(for: audioURL, newID: recordingID)
         // The header holds the length; the samples are not read.
         let duration = (try? AVAudioFile(forReading: audioURL)).map {
             Double($0.length) / $0.fileFormat.sampleRate
@@ -2688,8 +2692,12 @@ final class AudioRecorderViewModel: ObservableObject {
         let estimatedStart = (attributes?[.creationDate] as? Date).map {
             Self.recordingStart(created: $0, modified: attributes?[.modificationDate] as? Date, duration: duration)
         }
-        let recordedAt = identity.startedAt
-            ?? [Self.receiptRecordedAt(receiptURL), estimatedStart].compactMap { $0 }.min()
+        let receiptStart = Self.receiptRecordedAt(receiptURL)
+        let recordedAt = identity.startedAt ?? [receiptStart, estimatedStart].compactMap { $0 }.min()
+        // A start the receipt kept goes back into the ID file, so it outlasts a damaged receipt.
+        if identity.startedAt == nil, let receiptStart, recordedAt == receiptStart {
+            identity.startedAtSeconds = receiptStart.timeIntervalSince1970
+        }
         let payload = RecorderTranscriptReadyPayload(
             recordingID: identity.recordingID,
             text: text,
