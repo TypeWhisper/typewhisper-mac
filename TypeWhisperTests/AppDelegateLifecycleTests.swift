@@ -36,7 +36,7 @@ final class AppDelegateLifecycleTests: XCTestCase {
     }
 
     /// Restart Now after a plugin update asks first only while the restart would stop work.
-    func testRestartAsksFirstOnlyWhileARecordingOrTranscriptionRuns() {
+    func testRestartAsksFirstOnlyWhileWorkRuns() {
         XCTAssertFalse(RestartInterruption().stopsRunningWork)
         XCTAssertFalse(RestartInterruption(dictationState: .error("Microphone unavailable")).stopsRunningWork)
 
@@ -46,6 +46,7 @@ final class AppDelegateLifecycleTests: XCTestCase {
             RestartInterruption(recorderState: .finalizing),
             RestartInterruption(recorderIsTranscribing: true),
             RestartInterruption(otherTranscriptionIsRunning: true),
+            RestartInterruption(pluginInstallIsRunning: true),
         ]
         for interruption in running {
             XCTAssertTrue(interruption.stopsRunningWork, "\(interruption)")

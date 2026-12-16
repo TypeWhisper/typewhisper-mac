@@ -57437,36 +57437,36 @@
         }
       }
     },
-    "TypeWhisper is still recording or transcribing. Restarting now stops it." : {
+    "TypeWhisper is still recording, transcribing or downloading a plugin. Restarting now stops it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper nimmt noch auf oder transkribiert. Ein Neustart jetzt bricht das ab."
+            "value" : "TypeWhisper nimmt noch auf, transkribiert oder lädt ein Plugin. Ein Neustart jetzt bricht das ab."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper todavía está grabando o transcribiendo. Si reinicias ahora, se detendrá."
+            "value" : "TypeWhisper todavía está grabando, transcribiendo o descargando un plugin. Si reinicias ahora, se detendrá."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisperはまだ録音中または文字起こし中です。今すぐ再起動すると中断されます。"
+            "value" : "TypeWhisperはまだ録音、文字起こし、またはプラグインのダウンロード中です。今すぐ再起動すると中断されます。"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper ещё записывает или распознаёт речь. Перезапуск сейчас прервёт эту работу."
+            "value" : "TypeWhisper ещё записывает, распознаёт речь или скачивает плагин. Перезапуск сейчас прервёт эту работу."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TypeWhisper 仍在录音或转录。现在重启会中断这项工作。"
+            "value" : "TypeWhisper 仍在录音、转录或下载插件。现在重启会中断这项工作。"
           }
         }
       }

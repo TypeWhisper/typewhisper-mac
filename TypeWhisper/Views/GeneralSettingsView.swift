@@ -185,6 +185,8 @@ struct RestartInterruption: Equatable {
     var recorderIsTranscribing = false
     /// A file, watch folder or History transcription, or a prompt running on a model.
     var otherTranscriptionIsRunning = false
+    /// A plugin download or install, which a restart would leave unfinished.
+    var pluginInstallIsRunning = false
 
     var stopsRunningWork: Bool {
         let dictationIsRunning = switch dictationState {
@@ -192,7 +194,8 @@ struct RestartInterruption: Equatable {
         // A dictation waiting for its prompt still has text to insert.
         case .recording, .processing, .inserting, .promptSelection, .promptProcessing: true
         }
-        return dictationIsRunning || recorderState != .idle || recorderIsTranscribing || otherTranscriptionIsRunning
+        return dictationIsRunning || recorderState != .idle || recorderIsTranscribing
+            || otherTranscriptionIsRunning || pluginInstallIsRunning
     }
 
     @MainActor
@@ -208,7 +211,8 @@ struct RestartInterruption: Equatable {
                 || HistoryRetranscriptionEnvironment.isBackgroundTranscriptionBusy(
                     manager: container.modelManagerService,
                     watchFolder: container.watchFolderService
-                )
+                ),
+            pluginInstallIsRunning: PluginRegistryService.shared?.hasInstallInProgress == true
         )
     }
 }

@@ -3141,7 +3141,6 @@ private struct IncompatibleBundleRow: View {
 private struct PluginInstallStateView: View {
     let state: PluginRegistryService.InstallState
     let name: String
-    @ObservedObject private var registryService = PluginRegistryService.shared
     @State private var confirmsRestart = false
 
     // Errors and restart notices are announced by PluginRegistryService, which keeps
@@ -3202,8 +3201,6 @@ private struct PluginInstallStateView: View {
                 }
                 .controlSize(.small)
                 .help(String(localized: "Restarts TypeWhisper to finish all plugin updates."))
-                // A restart now would cut off the other plugin's download.
-                .disabled(registryService.hasInstallInProgress)
             }
         case .error(let message):
             HStack(spacing: 6) {
@@ -3225,8 +3222,8 @@ private struct PluginInstallStateView: View {
 /// The restart that loads updated plugins. Settings opens again on Discover afterwards.
 @MainActor
 private enum PluginUpdateRestart {
-    /// Restarts TypeWhisper unless that would stop a dictation, a recording or a transcription.
-    /// Returns false then, so the caller can ask first.
+    /// Restarts TypeWhisper unless that would stop a dictation, a recording, a transcription or a
+    /// plugin download. Returns false then, so the caller can ask first.
     static func restartIfIdle() -> Bool {
         guard !RestartInterruption.current().stopsRunningWork else { return false }
         restart()
@@ -3247,7 +3244,7 @@ private extension View {
             }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
-            Text(String(localized: "TypeWhisper is still recording or transcribing. Restarting now stops it."))
+            Text(String(localized: "TypeWhisper is still recording, transcribing or downloading a plugin. Restarting now stops it."))
         }
     }
 }
