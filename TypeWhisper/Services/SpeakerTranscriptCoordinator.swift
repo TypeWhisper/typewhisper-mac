@@ -78,6 +78,36 @@ enum SpeakerTranscriptBuilder {
         return edited.isEmpty ? nil : edited
     }
 
+    /// The sentences of a text that was edited as a whole, as in History's text
+    /// field before the speakers were detected, as timed text for a detection run,
+    /// so the speaker transcript holds the edit. The sentences get the times of
+    /// the words they share with the transcription. Nil while the text is the
+    /// transcribed one, and when post-processing changed it: a cleanup or a
+    /// translation is not what was said.
+    static func editedTimedText(
+        ofText finalText: String,
+        transcribedText: String,
+        isPostProcessed: Bool,
+        transcribedTiming: [TimedTextEntry],
+        words: [TranscriptionWord],
+        duration: TimeInterval
+    ) -> [TimedTextEntry]? {
+        let edited = finalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isPostProcessed, !edited.isEmpty,
+              edited != transcribedText.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        let timing = TranscriptionResult(
+            text: transcribedText,
+            detectedLanguage: nil,
+            duration: duration,
+            processingTime: 0,
+            engineUsed: "",
+            segments: transcribedTiming.map { TranscriptionSegment(text: $0.text, start: $0.start, end: $0.end) },
+            words: words
+        )
+        let sentences = SpeakerTranscriptPresentation.timedSentences(of: edited, duration: duration, timing: timing)
+        return sentences.isEmpty ? nil : sentences
+    }
+
     /// Segment timing of a transcription, for aligning with speaker turns later.
     static func timedText(from segments: [TranscriptionSegment]) -> [TimedTextEntry] {
         var location = 0
@@ -648,6 +678,19 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             ) {
                 timedText = edited
                 granularity = .segment
+            } else if let edited = SpeakerTranscriptBuilder.editedTimedText(
+                ofText: record.finalText,
+                transcribedText: text,
+                isPostProcessed: !record.pipelineStepList.isEmpty,
+                transcribedTiming: timedText,
+                words: record.speakerWords,
+                duration: duration
+            ) {
+                // So is an edit of the whole text, also one made while the run was
+                // detecting: the files beside a recording and plugins get the
+                // transcript by speaker, which then holds the edit.
+                timedText = edited
+                granularity = .segment
             }
 
             // With a microphone channel the user's own speech is taken from it.
@@ -754,7 +797,9 @@ extension SpeakerTranscriptCoordinator {
     }
 }
 
-/// The speaker fields of a Recorder completion, in the shape `GET /v1/history` uses.
+/// The text and the speaker fields History holds for a Recorder completion, the
+/// speakers in the shape `GET /v1/history` uses. The text is the one edited in
+/// History, or the engine's while nobody edited it.
 @MainActor
 enum RecorderSpeakerSnapshot {
     static func adding(
@@ -763,10 +808,15 @@ enum RecorderSpeakerSnapshot {
         defaults: UserDefaults = .standard
     ) -> RecorderTranscriptReadyPayload {
         var payload = payload
-        guard let record, !record.isDeleted, let state = record.speakerTranscriptState,
+        guard let record, !record.isDeleted,
               // A new transcription of a recording keeps its earlier speaker record
-              // (`addRecording`), whose speakers belong to the earlier text.
+              // (`addRecording`), whose text and speakers belong to the earlier text.
               transcribedText(record.rawText) == transcribedText(payload.text) else { return payload }
+        // History trims the text it saves, so only an edit replaces the engine's.
+        if transcribedText(record.finalText) != transcribedText(record.rawText) {
+            payload = payload.replacingText(with: record.finalText)
+        }
+        guard let state = record.speakerTranscriptState else { return payload }
         payload.speakerState = state.rawValue
         guard let transcript = record.speakerTranscript else { return payload }
         let names = record.speakerNames
@@ -804,6 +854,28 @@ enum RecorderSpeakerSnapshot {
     /// trims it and drops NUL characters respectively.
     private static func transcribedText(_ text: String) -> String {
         String(text.unicodeScalars.filter { $0 != "\0" }).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private extension RecorderTranscriptReadyPayload {
+    /// This completion with another text, such as the one edited in History.
+    func replacingText(with text: String) -> RecorderTranscriptReadyPayload {
+        var payload = RecorderTranscriptReadyPayload(
+            recordingID: recordingID,
+            completionID: completionID,
+            completedAt: completedAt,
+            text: text,
+            audioFilePath: audioFilePath,
+            transcriptFilePath: transcriptFilePath,
+            markdownFilePath: markdownFilePath,
+            recordedAt: recordedAt,
+            durationSeconds: durationSeconds,
+            calendarEvent: calendarEvent
+        )
+        payload.speakerState = speakerState
+        payload.speakers = speakers
+        payload.speakerSegments = speakerSegments
+        return payload
     }
 }
 

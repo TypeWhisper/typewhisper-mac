@@ -595,6 +595,34 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         XCTAssertEqual(sameText.speakerSegments?.count, 3)
     }
 
+    /// Issue #2211: a text edited in History replaces the engine's text of a Recorder
+    /// completion, also for a recording without speakers. History trims the text it
+    /// saves, which is no edit.
+    func testRecorderPayloadCarriesTheTextEditedInHistory() throws {
+        let recordingID = UUID()
+        let id = try XCTUnwrap(history.saveRecorderTranscript(RecorderTranscript(
+            recordingID: recordingID,
+            text: "Hello there. ",
+            title: "Standup",
+            recordedAt: nil,
+            durationSeconds: 3
+        )))
+        let payload = RecorderTranscriptReadyPayload(
+            recordingID: recordingID,
+            text: "Hello there. ",
+            audioFilePath: "/tmp/a.m4a",
+            transcriptFilePath: "/tmp/a.txt"
+        )
+        XCTAssertEqual(RecorderSpeakerSnapshot.adding(history.record(withID: id), to: payload), payload)
+
+        history.updateRecord(try XCTUnwrap(history.record(withID: id)), finalText: "Hello there, Anna.")
+
+        let edited = RecorderSpeakerSnapshot.adding(history.record(withID: id), to: payload)
+        XCTAssertEqual(edited.text, "Hello there, Anna.")
+        XCTAssertEqual(edited.completionID, payload.completionID)
+        XCTAssertNil(edited.speakerState)
+    }
+
     /// Renaming the microphone speaker names the user in later recordings too;
     /// "Me" goes back to the default.
     func testRenamingTheMicrophoneSpeakerKeepsTheNameForNewRecordings() throws {

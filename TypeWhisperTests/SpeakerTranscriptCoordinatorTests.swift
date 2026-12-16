@@ -707,6 +707,35 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(record.timedText.map(\.text), ["Good morning.", "Morning.", "Let's start."])
     }
 
+    /// Issue #2211: text edited as a whole before the speakers were detected, here
+    /// after a failed run, is distributed onto the speaker turns instead of the
+    /// transcribed text, so the files beside a recording and Obsidian keep it.
+    func testDetectingSpeakersAfterAWholeTextEditKeepsTheEdit() async throws {
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let coordinator = makeCoordinator()
+        let addedID = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+        let editedText = "Good morning. Morning to you. Let's start."
+        history.updateRecord(try XCTUnwrap(history.record(withID: id)), finalText: editedText)
+
+        provider.error = nil
+        provider.turns = [
+            PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "y", start: 1, end: 2),
+            PluginSpeakerTurn(speakerLabel: "x", start: 2, end: 3),
+        ]
+        XCTAssertNil(coordinator.start(recordID: id))
+        try await waitUntilIdle(coordinator)
+
+        let record = try XCTUnwrap(history.record(withID: id))
+        let transcript = try XCTUnwrap(record.speakerTranscript)
+        XCTAssertEqual(transcript.segments.map(\.text), ["Good morning.", "Morning to you.", "Let's start."])
+        XCTAssertEqual(transcript.segments.map(\.speakerID), ["S1", "S2", "S1"])
+        XCTAssertEqual(record.finalText, editedText)
+        XCTAssertEqual(record.rawText, "Good morning. Morning. Let's start.")
+    }
+
     func testRecordingWithoutWordTimingGetsItFromTheSecondPass() async throws {
         provider.turns = [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 3)]
         let coordinator = makeCoordinator()

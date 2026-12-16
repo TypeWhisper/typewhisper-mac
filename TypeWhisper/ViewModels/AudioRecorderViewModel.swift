@@ -2958,10 +2958,11 @@ final class AudioRecorderViewModel: ObservableObject {
     /// that failed and wrote no files.
     private var deferredSpeakerFileRefreshes: [(recordingID: UUID, title: String?, announces: Bool)] = []
 
-    /// Writes the transcript files beside a recording again with the speakers History
-    /// holds for it, after they were detected again, named, merged or confirmed, and
-    /// sends `recorderTranscriptUpdated` when a file changed. `title` is the
-    /// recording's file name without its extension, which finds it sooner.
+    /// Writes the transcript files beside a recording again with the text and the
+    /// speakers History holds for it, after its text was edited or its speakers were
+    /// detected again, named, merged or confirmed, and sends `recorderTranscriptUpdated`
+    /// when a file changed. `title` is the recording's file name without its
+    /// extension, which finds it sooner.
     func refreshSpeakerTranscriptFiles(ofRecordingID recordingID: UUID, title: String?) {
         queueSpeakerFileRefresh(ofRecordingID: recordingID, title: title, announces: false)
     }
@@ -3132,17 +3133,22 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     /// Writes `<recording>.txt` and, for a calendar recording, `<recording>.transcript.md`
-    /// with the speakers of `payload`, a paragraph per turn. The receipt and
-    /// `<recording>.transcript.json` keep the engine's text. A failed write leaves the
-    /// files as they were and shows its error.
+    /// with the speakers of `payload`, a paragraph per turn, or without speakers with
+    /// its text, which History's edits replace. Speakers that are being detected keep
+    /// the files as they are. The receipt and `<recording>.transcript.json` keep the
+    /// engine's text. A failed write leaves the files as they were and shows its error.
     private func writeSpeakerTranscriptFiles(_ payload: RecorderTranscriptReadyPayload) -> SpeakerFileWrite {
-        guard let speakerText = RecorderSpeakerTranscriptText(payload) else { return .unchanged }
+        let speakerText = RecorderSpeakerTranscriptText(payload)
+        guard speakerText != nil || payload.speakerState != SpeakerTranscriptState.pending.rawValue else {
+            return .unchanged
+        }
         let audioURL = URL(fileURLWithPath: payload.audioFilePath)
-        var writes = [RecordingFileWrite(url: transcriptURL(for: audioURL), data: Data(speakerText.plainText.utf8))]
+        let plainText = speakerText?.plainText ?? payload.text
+        var writes = [RecordingFileWrite(url: transcriptURL(for: audioURL), data: Data(plainText.utf8))]
         if let document = loadTranscriptDocument(for: audioURL) {
             let markdown = RecordingTranscriptMarkdownRenderer.render(RecordingTranscriptDocument(
                 schemaVersion: document.schemaVersion,
-                text: speakerText.markdown,
+                text: speakerText?.markdown ?? payload.text,
                 calendarEvent: document.calendarEvent
             ))
             writes.append(RecordingFileWrite(url: transcriptMarkdownURL(for: audioURL), data: Data(markdown.utf8)))
