@@ -272,6 +272,29 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(provider.requests.last?.speakerCount, 2)
     }
 
+    /// The files beside a Recorder recording wait while speakers are detected, so a
+    /// text edited meanwhile reaches them once a run ends without speakers.
+    func testDetectionThatEndsWithoutSpeakersAnnouncesTheRecordAgain() async throws {
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let coordinator = makeCoordinator()
+        let addedID = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .failed)
+
+        var announced: [UUID] = []
+        let subscription = history.changes.sink { change in
+            if case .upserted(let ids) = change { announced += ids }
+        }
+        defer { subscription.cancel() }
+        XCTAssertNil(coordinator.start(recordID: id))
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .pending)
+        try await waitUntilIdle(coordinator)
+
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .failed)
+        XCTAssertEqual(announced, [id])
+    }
+
     func testRerunWithoutPremiumKeepsTheExistingTranscript() async throws {
         provider.turns = [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 3)]
         let coordinator = makeCoordinator()
@@ -705,6 +728,45 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(record.finalText, editedText)
         XCTAssertEqual(record.rawText, "Good morning. Morning. Let's start.")
         XCTAssertEqual(record.timedText.map(\.text), ["Good morning.", "Morning.", "Let's start."])
+    }
+
+    /// Issue #2211: text edited as a whole before the speakers were detected, here
+    /// after a failed run, is distributed onto the speaker turns instead of the
+    /// transcribed text, so the files beside a recording and Obsidian keep it.
+    func testDetectingSpeakersAfterAWholeTextEditKeepsTheEdit() async throws {
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let coordinator = makeCoordinator()
+        let addedID = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+        let editedText = "Good morning. Morning to you. Let's start."
+        history.updateRecord(try XCTUnwrap(history.record(withID: id)), finalText: editedText)
+
+        provider.error = nil
+        provider.turns = [
+            PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "y", start: 1, end: 2),
+            PluginSpeakerTurn(speakerLabel: "x", start: 2, end: 3),
+        ]
+        XCTAssertNil(coordinator.start(recordID: id))
+        try await waitUntilIdle(coordinator)
+
+        let record = try XCTUnwrap(history.record(withID: id))
+        let transcript = try XCTUnwrap(record.speakerTranscript)
+        XCTAssertEqual(transcript.segments.map(\.text), ["Good morning.", "Morning to you.", "Let's start."])
+        XCTAssertEqual(transcript.segments.map(\.speakerID), ["S1", "S2", "S1"])
+        XCTAssertEqual(record.finalText, editedText)
+        XCTAssertEqual(record.rawText, "Good morning. Morning. Let's start.")
+
+        // A newer edit of the whole text wins over the turns of the earlier one.
+        let newerText = "Good morning. Morning to you all. Let's start."
+        history.updateRecord(record, finalText: newerText)
+        XCTAssertNil(coordinator.start(recordID: id))
+        try await waitUntilIdle(coordinator)
+
+        let detectedAgain = try XCTUnwrap(history.record(withID: id)?.speakerTranscript)
+        XCTAssertEqual(detectedAgain.segments.map(\.text), ["Good morning.", "Morning to you all.", "Let's start."])
+        XCTAssertEqual(detectedAgain.segments.map(\.speakerID), ["S1", "S2", "S1"])
     }
 
     func testRecordingWithoutWordTimingGetsItFromTheSecondPass() async throws {

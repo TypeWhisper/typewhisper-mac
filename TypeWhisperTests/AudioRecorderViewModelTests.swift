@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
 import Combine
+import SwiftUI
 import XCTest
 import os
 import TypeWhisperPluginSDK
@@ -785,6 +786,77 @@ final class AudioRecorderViewModelTests: XCTestCase {
             "[0:00] Anna: Hello.\n\n[1:01] Ben: Hi."
         )
         XCTAssertEqual(updates.map(\.speakers?.last?.name), ["Ben"])
+    }
+
+    /// Issue #2211: text edited in History reaches the files beside a recording
+    /// without speakers and plugins, also once it has a meeting. The receipt and the
+    /// meeting's JSON keep the engine's text.
+    func testATextEditedInHistoryReachesTheFilesAndPlugins() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Hello. Hi."))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        // The text History holds for the recording, as `RecorderSpeakerSnapshot` adds it.
+        let historyText = OSAllocatedUnfairLock<String?>(initialState: nil)
+        viewModel.addingRecorderSpeakers = { payload, _ in
+            guard let text = historyText.withLock({ $0 }) else { return payload }
+            return RecorderTranscriptReadyPayload(
+                recordingID: payload.recordingID,
+                completionID: payload.completionID,
+                completedAt: payload.completedAt,
+                text: text,
+                audioFilePath: payload.audioFilePath,
+                transcriptFilePath: payload.transcriptFilePath,
+                markdownFilePath: payload.markdownFilePath,
+                recordedAt: payload.recordedAt,
+                durationSeconds: payload.durationSeconds,
+                calendarEvent: payload.calendarEvent
+            )
+        }
+        var completions: [RecorderTranscriptReadyPayload] = []
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        try await waitUntil("the completion is emitted") { completions.count == 1 }
+        let completion = try XCTUnwrap(completions.first)
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        let documentURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
+
+        historyText.withLock { $0 = "Hello, Ben. Hi." }
+        for _ in 0..<2 {
+            viewModel.refreshSpeakerTranscriptFiles(ofRecordingID: completion.recordingID, title: nil)
+            await viewModel.waitForSpeakerTranscriptFiles()
+        }
+
+        XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Hello, Ben. Hi.")
+        XCTAssertEqual(updates.map(\.text), ["Hello, Ben. Hi."], "Only a change that alters the files is announced")
+        XCTAssertEqual(
+            try JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL)).text,
+            "Hello. Hi."
+        )
+
+        viewModel.loadRecordingsIfNeeded()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Weekly sync")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let markdown = try String(contentsOf: markdownURL, encoding: .utf8)
+        XCTAssertTrue(markdown.hasSuffix("# Weekly sync\n\nHello, Ben. Hi.\n"), markdown)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        XCTAssertEqual(try decoder.decode(RecordingTranscriptDocument.self, from: Data(contentsOf: documentURL)).text, "Hello. Hi.")
+        XCTAssertEqual(updates.count, 2)
+        XCTAssertEqual(updates.last?.text, "Hello, Ben. Hi.")
+        XCTAssertEqual(updates.last?.calendarEvent?.title, "Weekly sync")
     }
 
     /// A recorded recording without speakers, with its History record holding the
@@ -5967,5 +6039,142 @@ private final class RecorderAnnouncementLog {
         service.post = { [unowned self] message, _ in
             self.messages.append(message)
         }
+    }
+}
+
+/// The meeting picker of a recording row, in a window off screen, driven through
+/// its accessibility elements as VoiceOver would.
+@MainActor
+final class RecordingMeetingPickerTests: XCTestCase {
+    private let review = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "review", title: "Design review")
+    private let standup = makeCalendarMeetingTranscriptMetadata(
+        eventIdentifier: "standup",
+        title: "Standup",
+        startDate: Date(timeIntervalSince1970: 2_000_003_600),
+        endDate: Date(timeIntervalSince1970: 2_000_004_500)
+    )
+    private var chosen: [CalendarMeetingTranscriptMetadata?] = []
+    private var closes = 0
+    private var window: NSWindow?
+
+    override func tearDown() async throws {
+        window?.orderOut(nil)
+        window = nil
+        try await super.tearDown()
+    }
+
+    /// Choosing an event used to call `dismiss`, which does not close a popover on
+    /// macOS, and the checkmark stayed on the old meeting.
+    func testChoosingAnEventClosesThePickerAndChecksTheEvent() async throws {
+        let root = try await showPicker(current: review)
+        XCTAssertTrue(try isSelected("Design review", in: root))
+        XCTAssertFalse(try isSelected("Standup", in: root))
+
+        try press("Standup", in: root)
+
+        XCTAssertEqual(chosen, [standup])
+        XCTAssertEqual(closes, 1)
+        try await waitUntil("the chosen event is checked") { (try? self.isSelected("Standup", in: root)) == true }
+        XCTAssertFalse(try isSelected("Design review", in: root))
+    }
+
+    func testRemovingTheMeetingClosesThePickerAndHidesRemove() async throws {
+        let root = try await showPicker(current: review)
+
+        try press(recordingMeetingRemoveTitle, in: root)
+
+        XCTAssertEqual(chosen, [nil])
+        XCTAssertEqual(closes, 1)
+        try await waitUntil("Remove Meeting disappears") { self.button(recordingMeetingRemoveTitle, in: root) == nil }
+        XCTAssertFalse(try isSelected("Design review", in: root))
+    }
+
+    /// A change that could not be saved still closes the picker, and the old meeting stays checked.
+    func testAFailedChoiceKeepsTheOldMeetingChecked() async throws {
+        let root = try await showPicker(current: review, saves: false)
+
+        try press("Standup", in: root)
+
+        XCTAssertEqual(chosen, [standup])
+        XCTAssertEqual(closes, 1)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(try isSelected("Design review", in: root))
+        XCTAssertFalse(try isSelected("Standup", in: root))
+    }
+
+    private func showPicker(current: CalendarMeetingTranscriptMetadata?, saves: Bool = true) async throws -> NSView {
+        let events = [review, standup]
+        let picker = RecordingMeetingPicker(
+            current: current,
+            recording: DateInterval(start: review.startDate, duration: 1_800),
+            load: { .events(events) },
+            requestAccess: {},
+            openCalendarSettings: {},
+            choose: { [unowned self] in
+                chosen.append($0)
+                return saves
+            },
+            close: { [unowned self] in closes += 1 }
+        )
+        let host = NSHostingView(rootView: picker)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 320, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = host
+        window.orderFront(nil)
+        self.window = window
+        startAccessibilityTree()
+        try await waitUntil("the events are listed") { self.button("Standup", in: host) != nil }
+        return host
+    }
+
+    /// SwiftUI fills in a hosting view's accessibility children only once an
+    /// accessibility client has asked the process for them. Without one, as on a CI
+    /// runner, the view stays a single group without children. Asking our own
+    /// process needs no accessibility permission.
+    private func startAccessibilityTree() {
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
+    }
+
+    private func press(_ label: String, in root: NSView) throws {
+        let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
+        XCTAssertEqual(element.accessibilityPerformPress?(), true)
+    }
+
+    private func isSelected(_ label: String, in root: NSView) throws -> Bool {
+        let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
+        return element.isAccessibilitySelected?() == true
+    }
+
+    /// The first button whose label starts with `label`. SwiftUI's accessibility
+    /// nodes answer the NSAccessibility methods without declaring the protocol.
+    private func button(_ label: String, in node: Any) -> AnyObject? {
+        let element = node as AnyObject
+        if element.accessibilityRole?() == .button,
+           element.accessibilityLabel?()?.hasPrefix(label) == true {
+            return element
+        }
+        for child in (element.accessibilityChildren?() ?? nil) ?? [] {
+            if let match = button(label, in: child) { return match }
+        }
+        return nil
+    }
+
+    private func waitUntil(
+        _ description: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: () -> Bool
+    ) async throws {
+        for _ in 0..<300 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting until \(description)", file: file, line: line)
     }
 }
