@@ -8,6 +8,7 @@ final class DictationSettingsHandler {
     private let profileService: ProfileService
     private let workflowService: WorkflowService
     private var permissionPollTask: Task<Void, Never>?
+    private var undeterminedMicPermissionRequest: Task<Void, Never>?
 
     var onObjectWillChange: (() -> Void)?
     var onHotkeyLabelsChanged: (() -> Void)?
@@ -33,6 +34,18 @@ final class DictationSettingsHandler {
                 self.onObjectWillChange?()
             }
             pollPermissionStatus()
+        }
+    }
+
+    /// Called when a view that asks for microphone access appears. See
+    /// `AudioRecordingService.requestMicrophonePermissionIfUndetermined()` (#2057).
+    func requestMicPermissionIfUndetermined() {
+        guard undeterminedMicPermissionRequest == nil else { return }
+        undeterminedMicPermissionRequest = Task { [weak self] in
+            guard let self else { return }
+            _ = await audioRecordingService.requestMicrophonePermissionIfUndetermined()
+            undeterminedMicPermissionRequest = nil
+            onObjectWillChange?()
         }
     }
 

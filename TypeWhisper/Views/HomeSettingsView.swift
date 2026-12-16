@@ -432,6 +432,7 @@ struct HomeSettingsView: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "Microphone access required"))
+                .onAppear { dictation.requestMicPermissionIfUndetermined() }
             }
 #if APPSTORE
             if dictation.needsAccessibilityPermission {

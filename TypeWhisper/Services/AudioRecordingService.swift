@@ -109,6 +109,17 @@ extension MicrophonePrerollInputPolicy {
     }
 }
 
+/// The AVAudioApplication calls that read and request the microphone permission.
+struct MicrophonePermissionAccess: Sendable {
+    var recordPermission: @Sendable () -> AVAudioApplication.recordPermission
+    var requestRecordPermission: @Sendable () async -> Bool
+
+    static let system = MicrophonePermissionAccess(
+        recordPermission: { AVAudioApplication.shared.recordPermission },
+        requestRecordPermission: { await AVAudioApplication.requestRecordPermission() }
+    )
+}
+
 enum BluetoothRecordingInputPreparationPolicy {
     static func isEligible(
         hasMicrophonePermission: Bool,
@@ -721,6 +732,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     @Published private(set) var recoverableRecordingURLs: [URL]
     @Published private(set) var recoverableRecordingURL: URL?
     var hasMicrophonePermissionOverride: Bool?
+    /// Replaced in tests, which must never ask macOS for the microphone.
+    var microphonePermissionAccess: MicrophonePermissionAccess = .system
     var inputAvailabilityOverride: ((AudioDeviceID?) -> Bool)?
     var startRecordingOverride: (() throws -> Void)?
     var stopRecordingOverride: ((StopPolicy) async -> [Float])?
@@ -1047,30 +1060,50 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         if let hasMicrophonePermissionOverride {
             return hasMicrophonePermissionOverride
         }
-        return AVAudioApplication.shared.recordPermission == .granted
+        return microphonePermissionAccess.recordPermission() == .granted
     }
 
     func requestMicrophonePermission() async -> Bool {
-        let permission = AVAudioApplication.shared.recordPermission
+        let permission = microphonePermissionAccess.recordPermission()
         if permission == .granted {
             prepareRecordingInputIfEligible()
             return true
         }
         if permission == .undetermined {
-            // Request permission via the official AVAudioApplication API
-            let granted = await withCheckedContinuation { continuation in
-                AVAudioApplication.requestRecordPermission { granted in
-                    continuation.resume(returning: granted)
-                }
-            }
-            if granted { prepareRecordingInputIfEligible() }
-            return granted
+            return await requestUndeterminedMicrophonePermission()
         }
         // .denied — open System Settings so user can grant manually
         DispatchQueue.main.async {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
         }
         return false
+    }
+
+    /// Asks macOS for the microphone when TypeWhisper has no answer of its own yet (#2057).
+    ///
+    /// AVAudioApplication keeps the permission it read first, and so does AVCaptureDevice. When
+    /// macOS shows the prompt on its own, as coreaudiod does at launch on macOS 27.3, allowing it
+    /// does not change `recordPermission` until TypeWhisper asks itself. Once access is decided,
+    /// macOS answers that request at once and without a prompt; until then it shows its prompt.
+    /// A denial is left alone: macOS applies a change in System Settings only after a relaunch.
+    func requestMicrophonePermissionIfUndetermined() async -> Bool {
+        if let hasMicrophonePermissionOverride {
+            return hasMicrophonePermissionOverride
+        }
+        switch microphonePermissionAccess.recordPermission() {
+        case .granted:
+            return true
+        case .undetermined:
+            return await requestUndeterminedMicrophonePermission()
+        default:
+            return false
+        }
+    }
+
+    private func requestUndeterminedMicrophonePermission() async -> Bool {
+        let granted = await microphonePermissionAccess.requestRecordPermission()
+        if granted { prepareRecordingInputIfEligible() }
+        return granted
     }
 
     /// Prepares the automatic built-in microphone or explicitly selected USB input
