@@ -2591,7 +2591,9 @@
       "description": "Create Linear issues from transcribed or processed text. Requires a Linear API key.",
       "descriptions": {
         "de": "Linear-Issues aus transkribiertem oder verarbeitetem Text erstellen. Erfordert einen Linear-API-Key.",
-        "ja": "\u6587\u5b57\u8d77\u3053\u3057\u6e08\u307f\u307e\u305f\u306f\u51e6\u7406\u6e08\u307f\u306e\u30c6\u30ad\u30b9\u30c8\u304b\u3089Linear\u306eIssue\u3092\u4f5c\u6210\u3057\u307e\u3059\u3002Linear API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002"
+        "es": "Crea incidencias de Linear a partir de texto transcrito o procesado. Requiere una clave de API de Linear.",
+        "ja": "\u6587\u5b57\u8d77\u3053\u3057\u6e08\u307f\u307e\u305f\u306f\u51e6\u7406\u6e08\u307f\u306e\u30c6\u30ad\u30b9\u30c8\u304b\u3089Linear\u306eIssue\u3092\u4f5c\u6210\u3057\u307e\u3059\u3002Linear API\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002",
+        "ru": "\u0421\u043e\u0437\u0434\u0430\u0432\u0430\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u0447\u0438 \u0432 Linear \u0438\u0437 \u0440\u0430\u0441\u0448\u0438\u0444\u0440\u043e\u0432\u0430\u043d\u043d\u043e\u0433\u043e \u0438\u043b\u0438 \u043e\u0431\u0440\u0430\u0431\u043e\u0442\u0430\u043d\u043d\u043e\u0433\u043e \u0442\u0435\u043a\u0441\u0442\u0430. \u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043a\u043b\u044e\u0447 API Linear."
       },
       "category": "action",
       "downloadCount": 469,
@@ -2600,6 +2602,14 @@
       "requiresAPIKey": true,
       "detailsURL": "https://www.typewhisper.com/addons/linear/",
       "releases": [
+        {
+          "version": "1.0.17",
+          "minHostVersion": "1.7.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 250244,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-linear-v1.0.17/LinearPlugin.zip",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "1.0.15",
           "minHostVersion": "1.7.0",
