@@ -1172,7 +1172,7 @@ final class AudioRecorderViewModel: ObservableObject {
             async let finalizedURLTask = recorderService.finalizeRecording(stoppedRecording)
             let (liveSessionFinish, url) = await (liveSessionFinishTask, finalizedURLTask)
             if let url, let session {
-                keepRecordingID(session.id, for: url)
+                keepRecordingID(session.id, startedAt: session.startedAt, for: url)
             }
             let liveResultFromStart = liveSessionFinish.result
             let liveSessionFailed = if case .failed = liveSessionFinish { true } else { false }
@@ -2680,8 +2680,9 @@ final class AudioRecorderViewModel: ObservableObject {
         let duration = (try? AVAudioFile(forReading: audioURL)).map {
             Double($0.length) / $0.fileFormat.sampleRate
         } ?? 0
+        // The start the Recorder saved; for an older recording, an estimate from the file.
         let attributes = try? FileManager.default.attributesOfItem(atPath: audioURL.path)
-        let recordedAt = (attributes?[.creationDate] as? Date).map {
+        let recordedAt = identity.startedAt ?? (attributes?[.creationDate] as? Date).map {
             Self.recordingStart(created: $0, modified: attributes?[.modificationDate] as? Date, duration: duration)
         }
         let payload = RecorderTranscriptReadyPayload(
@@ -2722,9 +2723,20 @@ final class AudioRecorderViewModel: ObservableObject {
 
     private struct RecordingIdentity: Codable {
         let recordingID: UUID
+        /// When the recording's session began, in seconds since 1970; nil for a recording
+        /// from an earlier version or one that was not recorded by the Recorder.
+        var startedAtSeconds: Double?
+
+        var startedAt: Date? { startedAtSeconds.map(Date.init(timeIntervalSince1970:)) }
+
+        init(recordingID: UUID, startedAt: Date? = nil) {
+            self.recordingID = recordingID
+            startedAtSeconds = startedAt?.timeIntervalSince1970
+        }
 
         private enum CodingKeys: String, CodingKey {
             case recordingID = "recording_id"
+            case startedAtSeconds = "started_at"
         }
     }
 
@@ -2733,9 +2745,10 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     /// Writes the ID the recording got at its start beside the finished file, so a
-    /// transcript made later, also after a failed or skipped first one, keeps it.
-    /// An ID already there stays.
-    private func keepRecordingID(_ id: UUID, for audioURL: URL) {
+    /// transcript made later, also after a failed or skipped first one, keeps it, and
+    /// with it when the recording began: the file is written after the stop, so its
+    /// dates do not tell. An ID already there stays.
+    private func keepRecordingID(_ id: UUID, startedAt: Date, for audioURL: URL) {
         let audioURL = audioURL.resolvingSymlinksInPath()
         let identityURL = recordingIdentityURL(for: audioURL)
         guard !FileManager.default.fileExists(atPath: identityURL.path) else { return }
@@ -2745,7 +2758,8 @@ final class AudioRecorderViewModel: ObservableObject {
             .appendingPathComponent(".\(identityURL.lastPathComponent).\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: draftURL) }
         do {
-            try JSONEncoder().encode(RecordingIdentity(recordingID: id)).write(to: draftURL, options: .atomic)
+            try JSONEncoder().encode(RecordingIdentity(recordingID: id, startedAt: startedAt))
+                .write(to: draftURL, options: .atomic)
             try FileManager.default.linkItem(at: draftURL, to: identityURL)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
             return

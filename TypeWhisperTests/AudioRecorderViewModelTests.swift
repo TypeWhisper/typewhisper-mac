@@ -921,6 +921,55 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(recordedAt.timeIntervalSince1970, stopped.timeIntervalSince1970 - 60, accuracy: 0.1)
     }
 
+    /// A recording the Recorder made keeps the start of its session, also when its file
+    /// was written long after the stop, as mixing a long recording can take a while,
+    /// and also when it is transcribed again.
+    func testTranscriptKeepsTheStartOfTheRecordingSession() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("saved transcript"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let directory = makeTemporaryDirectory()
+        let mixedURL = makeTemporaryDirectory().appendingPathComponent("mixed.wav")
+        try writePCMFile(at: mixedURL, frameCount: 60 * 8_000, sampleRate: 8_000, channelCount: 1, sample: 0.25)
+        let written = Date().addingTimeInterval(3_600)
+        let recorderService = makeRecorderService(recordingsDirectory: directory)
+        recorderService.stopRecordingOverride = { outputURL in
+            try FileManager.default.removeItem(at: outputURL)
+            try FileManager.default.copyItem(at: mixedURL, to: outputURL)
+            try FileManager.default.setAttributes(
+                [.creationDate: written, .modificationDate: written], ofItemAtPath: outputURL.path
+            )
+            return outputURL
+        }
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: recorderService
+        )
+        viewModel.transcriptionEnabled = true
+        viewModel.livePreviewEnabled = false
+        var events: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { events.append(payload) }
+        }
+
+        _ = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        let startedAt = try XCTUnwrap(viewModel.currentSession?.startedAt)
+        _ = try viewModel.apiStopRecording()
+        try await waitUntil("the transcript was saved") { events.count == 1 }
+        try await waitForRecorderState(viewModel, .idle)
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(viewModel)
+
+        XCTAssertEqual(events.count, 2)
+        for event in events {
+            let recordedAt = try XCTUnwrap(event.recordedAt)
+            XCTAssertEqual(recordedAt.timeIntervalSince1970, startedAt.timeIntervalSince1970, accuracy: 0.001)
+        }
+    }
+
     /// A recording from before completion receipts has only its `.txt`. Its meeting
     /// files carry that transcript.
     func testChoosingAMeetingForAnOlderRecordingKeepsItsTranscript() async throws {
@@ -1758,8 +1807,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
             let persisted = try await reloaded.apiRecorderRecordings()
             XCTAssertEqual(persisted, [repaired])
             let identity = try JSONSerialization.jsonObject(with: Data(contentsOf:
-                URL(fileURLWithPath: repaired.audioFilePath + ".recording-id.json"))) as? [String: String]
-            XCTAssertEqual(identity?["recording_id"], original.recordingID.uuidString)
+                URL(fileURLWithPath: repaired.audioFilePath + ".recording-id.json"))) as? [String: Any]
+            XCTAssertEqual(identity?["recording_id"] as? String, original.recordingID.uuidString)
             previousCompletionID = repaired.completionID
         }
 
