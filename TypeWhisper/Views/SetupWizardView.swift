@@ -537,6 +537,7 @@ struct SetupWizardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
         }
+        .onAppear { dictation.requestMicPermissionIfUndetermined() }
     }
 
     private func permissionCard(
