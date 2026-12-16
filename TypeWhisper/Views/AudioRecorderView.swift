@@ -621,15 +621,38 @@ private struct RecordingRow: View {
 
                     HStack(spacing: 12) {
                         Label(formattedDate(item.date), systemImage: "calendar")
-                        Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
-                            .accessibilityLabel(localizedAppText(
-                                "Duration \(recorderSpokenDuration(item.duration))",
-                                de: "Dauer \(recorderSpokenDuration(item.duration))",
-                                ja: "長さ \(recorderSpokenDuration(item.duration))",
-                                zh: "时长 \(recorderSpokenDuration(item.duration))",
-                                es: "Duración \(recorderSpokenDuration(item.duration))",
-                                ru: "Длительность: \(recorderSpokenDuration(item.duration))"
+                        if item.isDurationKnown {
+                            Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
+                                .accessibilityLabel(localizedAppText(
+                                    "Duration \(recorderSpokenDuration(item.duration))",
+                                    de: "Dauer \(recorderSpokenDuration(item.duration))",
+                                    ja: "長さ \(recorderSpokenDuration(item.duration))",
+                                    zh: "时长 \(recorderSpokenDuration(item.duration))",
+                                    es: "Duración \(recorderSpokenDuration(item.duration))",
+                                    ru: "Длительность: \(recorderSpokenDuration(item.duration))"
+                                ))
+                        } else {
+                            // The length is read from the audio, which iCloud Drive keeps in the cloud.
+                            Label(
+                                localizedAppText(
+                                    "In iCloud",
+                                    de: "In iCloud",
+                                    ja: "iCloud内",
+                                    zh: "在 iCloud 中",
+                                    es: "En iCloud",
+                                    ru: "В iCloud"
+                                ),
+                                systemImage: "icloud"
+                            )
+                            .help(localizedAppText(
+                                "The audio is in iCloud Drive and downloads when you transcribe the recording.",
+                                de: "Die Audiodatei liegt in iCloud Drive und wird geladen, wenn du die Aufnahme transkribierst.",
+                                ja: "音声はiCloud Driveにあり、録音を文字起こしするときにダウンロードされます。",
+                                zh: "音频位于 iCloud 云盘中，转录录音时会下载。",
+                                es: "El audio está en iCloud Drive y se descarga al transcribir la grabación.",
+                                ru: "Аудио находится в iCloud Drive и загрузится, когда вы расшифруете запись."
                             ))
+                        }
                         Label(viewModel.formattedFileSize(item.fileSize), systemImage: "doc")
                         if item.transcript != nil {
                             Label(String(localized: "recorder.hasTranscript"), systemImage: "text.quote")

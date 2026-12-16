@@ -357,7 +357,12 @@ final class AudioRecorderViewModel: ObservableObject {
         let transcript: String?
         let transcriptionFailure: RecordingTranscriptionFailure?
         let calendarEvent: CalendarMeetingTranscriptMetadata?
+        /// The audio is in iCloud Drive and not on this Mac. `duration` is then
+        /// the one saved with the transcript, or 0 when there is none.
+        let isAudioInCloud: Bool
         var fileName: String { url.lastPathComponent }
+        /// False for audio in iCloud Drive whose length nothing on this Mac records.
+        var isDurationKnown: Bool { !isAudioInCloud || duration > 0 }
 
         init(
             url: URL,
@@ -367,7 +372,8 @@ final class AudioRecorderViewModel: ObservableObject {
             transcript: String?,
             transcriptionFailure: RecordingTranscriptionFailure?,
             calendarEvent: CalendarMeetingTranscriptMetadata? = nil,
-            startedAt: Date? = nil
+            startedAt: Date? = nil,
+            isAudioInCloud: Bool = false
         ) {
             self.url = url
             self.date = date
@@ -377,6 +383,7 @@ final class AudioRecorderViewModel: ObservableObject {
             self.transcript = transcript
             self.transcriptionFailure = transcriptionFailure
             self.calendarEvent = calendarEvent
+            self.isAudioInCloud = isAudioInCloud
         }
     }
 
@@ -1695,9 +1702,10 @@ final class AudioRecorderViewModel: ObservableObject {
         }
     }
 
-    nonisolated private static func readRecordings(
+    nonisolated static func readRecordings(
         from directory: URL,
-        transientFailures: [String: RecordingTranscriptionFailure]
+        transientFailures: [String: RecordingTranscriptionFailure],
+        downloader: UbiquitousFileDownloader = .live
     ) -> [RecordingItem] {
         guard FileManager.default.fileExists(atPath: directory.path),
               let files = try? FileManager.default.contentsOfDirectory(
@@ -1715,7 +1723,12 @@ final class AudioRecorderViewModel: ObservableObject {
                 guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
                 let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
                 let size = (attrs[.size] as? Int64) ?? 0
-                let duration = audioDuration(for: url)
+                // Audio that iCloud Drive keeps only in the cloud is not read, which
+                // would fail or download it; the transcript's receipt has its length.
+                let isAudioInCloud = !downloader.isLocal(url)
+                let duration = isAudioInCloud
+                    ? savedTranscriptDuration(for: url, downloader: downloader) ?? 0
+                    : audioDuration(for: url)
                 // The last write, at the stop, less the length is when the recording began.
                 let startedAt = (attrs[.modificationDate] as? Date)
                     .map { min(date, $0.addingTimeInterval(-duration)) } ?? date
@@ -1743,10 +1756,29 @@ final class AudioRecorderViewModel: ObservableObject {
                     transcript: transcript,
                     transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
                     calendarEvent: transcriptDocument?.calendarEvent,
-                    startedAt: startedAt
+                    startedAt: startedAt,
+                    isAudioInCloud: isAudioInCloud
                 )
             }
             .sorted { $0.date > $1.date }
+    }
+
+    /// The length saved in the recording's `.transcript-ready.json`, if any. A
+    /// receipt that is itself only in iCloud Drive is not read, which would download it. A
+    /// length the list could not show as whole seconds in an `Int` counts as unknown.
+    nonisolated private static func savedTranscriptDuration(
+        for audioURL: URL,
+        downloader: UbiquitousFileDownloader
+    ) -> TimeInterval? {
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        guard downloader.isLocal(receiptURL),
+              let data = try? Data(contentsOf: receiptURL),
+              let receipt = try? JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: data),
+              let duration = receipt.durationSeconds,
+              duration.isFinite, duration > 0, duration.rounded() < Double(Int.max) else {
+            return nil
+        }
+        return duration
     }
 
     nonisolated private static func audioDuration(for url: URL) -> TimeInterval {
