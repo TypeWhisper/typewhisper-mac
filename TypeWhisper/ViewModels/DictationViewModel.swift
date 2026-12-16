@@ -3554,6 +3554,9 @@ final class DictationViewModel: ObservableObject {
                     stopTimingStart: stopStart,
                     modelPostProcessingRan: modelPostProcessingRan
                 )
+                // A Translation workflow writes its target language; the final corrections
+                // read Han text by it.
+                let llmOutputLanguage = self.matchedWorkflow?.outputLanguage
 
                 guard !Task.isCancelled else { return }
 
@@ -3606,7 +3609,8 @@ final class DictationViewModel: ObservableObject {
                                 #endif
                                 return await lookup.value
                             }
-                        }
+                        },
+                        llmOutputLanguage: llmOutputLanguage
                     )
                 }
                 // A cancel during a step that waits (the browser URL for Greeting Lines) ends the
