@@ -1,4 +1,5 @@
 import Combine
+import Speech
 import SwiftUI
 import XCTest
 import TypeWhisperPluginSDK
@@ -2543,6 +2544,17 @@ final class PluginDictionaryGuardTests: XCTestCase {
         XCTAssertEqual(terms.count, 100)
         XCTAssertEqual(terms.first, "Term1-xxxx")
         XCTAssertEqual(terms.last, "Term100-xx")
+    }
+
+    /// Without fastResults, Apple Speech sends its first live result only after the recording
+    /// stops, so the live preview stays empty (#2204).
+    @available(macOS 26, *)
+    func testSpeechAnalyzerLiveSessionUsesApplesLiveAudioReportingOptions() {
+        XCTAssertTrue(SpeechAnalyzerPlugin.liveSessionReportingOptions.contains(.fastResults))
+        XCTAssertEqual(
+            SpeechAnalyzerPlugin.liveSessionReportingOptions,
+            SpeechTranscriber.Preset.progressiveTranscription.reportingOptions
+        )
     }
 
     private func makeLongTerms(count: Int, length: Int) -> [String] {

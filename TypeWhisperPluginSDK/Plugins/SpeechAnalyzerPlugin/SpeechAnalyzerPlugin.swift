@@ -15,6 +15,13 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
     static let pluginName = "Apple Speech"
     private static let logger = Logger(subsystem: "com.typewhisper.speechanalyzer", category: "Plugin")
     private static let maxContextualTerms = 100
+    /// Apple's preset for live audio (`progressiveTranscription`) uses these options. Without
+    /// `fastResults` the first volatile result only arrives once the input ends, so the live
+    /// preview stays empty for the whole recording (#2204).
+    static let liveSessionReportingOptions: Set<SpeechTranscriber.ReportingOption> = [
+        .volatileResults,
+        .fastResults,
+    ]
 
     fileprivate var host: HostServices?
     fileprivate var currentLocale: Locale?
@@ -568,7 +575,7 @@ private actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
         let transcriber = SpeechTranscriber(
             locale: locale,
             transcriptionOptions: [],
-            reportingOptions: [.volatileResults],
+            reportingOptions: SpeechAnalyzerPlugin.liveSessionReportingOptions,
             attributeOptions: []
         )
         self.transcriber = transcriber
