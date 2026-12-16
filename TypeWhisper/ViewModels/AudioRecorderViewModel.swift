@@ -2986,7 +2986,12 @@ final class AudioRecorderViewModel: ObservableObject {
 
         mutating func merge(_ other: SpeakerFileRefresh) {
             announces = announces || other.announces
-            historyTranscript = other.historyTranscript ?? historyTranscript
+            // The version chosen last in History stays, also when an earlier one
+            // comes back from waiting.
+            if let incoming = other.historyTranscript,
+               incoming.requestedAt >= (historyTranscript?.requestedAt ?? .distantPast) {
+                historyTranscript = incoming
+            }
         }
     }
 
