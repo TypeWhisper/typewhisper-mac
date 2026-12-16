@@ -1716,9 +1716,11 @@ final class AudioRecorderViewModel: ObservableObject {
                 let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
                 let size = (attrs[.size] as? Int64) ?? 0
                 let duration = audioDuration(for: url)
-                // The last write, at the stop, less the length is when the recording began.
-                let startedAt = (attrs[.modificationDate] as? Date)
-                    .map { min(date, $0.addingTimeInterval(-duration)) } ?? date
+                let startedAt = recordingStart(
+                    created: date,
+                    modified: attrs[.modificationDate] as? Date,
+                    duration: duration
+                )
                 let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
                 let transcriptDocumentURL = url
                     .deletingPathExtension()
@@ -1747,6 +1749,14 @@ final class AudioRecorderViewModel: ObservableObject {
                 )
             }
             .sorted { $0.date > $1.date }
+    }
+
+    /// When a recording began. The Recorder writes its file once the recording stops,
+    /// so the file's creation can be its end; the last write, at the stop, less the
+    /// length is the start.
+    nonisolated private static func recordingStart(created: Date, modified: Date?, duration: TimeInterval) -> Date {
+        guard let modified, duration.isFinite, duration > 0 else { return created }
+        return min(created, modified.addingTimeInterval(-duration))
     }
 
     nonisolated private static func audioDuration(for url: URL) -> TimeInterval {
@@ -2211,7 +2221,7 @@ final class AudioRecorderViewModel: ObservableObject {
                 recordingID: recordingID,
                 text: text,
                 title: audioURL.deletingPathExtension().lastPathComponent,
-                recordedAt: item.date == .distantPast ? nil : item.date,
+                recordedAt: item.date == .distantPast ? nil : item.startedAt,
                 durationSeconds: item.duration
             )
         }
@@ -2670,13 +2680,17 @@ final class AudioRecorderViewModel: ObservableObject {
         let duration = (try? AVAudioFile(forReading: audioURL)).map {
             Double($0.length) / $0.fileFormat.sampleRate
         } ?? 0
+        let attributes = try? FileManager.default.attributesOfItem(atPath: audioURL.path)
+        let recordedAt = (attributes?[.creationDate] as? Date).map {
+            Self.recordingStart(created: $0, modified: attributes?[.modificationDate] as? Date, duration: duration)
+        }
         let payload = RecorderTranscriptReadyPayload(
             recordingID: identity.recordingID,
             text: text,
             audioFilePath: audioURL.path,
             transcriptFilePath: txtURL.path,
             markdownFilePath: calendarEvent == nil ? nil : transcriptMarkdownURL(for: audioURL).path,
-            recordedAt: (try? FileManager.default.attributesOfItem(atPath: audioURL.path))?[.creationDate] as? Date,
+            recordedAt: recordedAt,
             durationSeconds: duration.isFinite && duration > 0 ? duration : nil,
             calendarEvent: calendarEvent?.recorderCalendarEvent
         )
