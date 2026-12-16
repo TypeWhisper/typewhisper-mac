@@ -371,6 +371,9 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
     private struct RecorderNoteEntry: Codable, Sendable {
         let path: String
         let completedAt: Date
+        /// Title of the meeting the note was named for, empty without one; nil for a note
+        /// saved before the plugin kept it, which is not renamed until the meeting is known.
+        var meetingTitle: String?
     }
 
     private struct WrittenNote {
@@ -393,7 +396,6 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         timeFormatter.locale = Locale(identifier: "en_US_POSIX")
         timeFormatter.dateFormat = timeFormat
 
-        var result = template
         let duration = context.durationSeconds.map {
             String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), $0)
         } ?? ""
@@ -415,11 +417,17 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
             "URL": context.url ?? "",
             "WORDS": String(context.finalText.split(whereSeparator: { $0.isWhitespace }).count),
         ]) { _, builtIn in builtIn }
-        for (key, value) in values {
-            result = result.replacingOccurrences(of: "{{\(key)}}", with: value)
-            result = result.replacingOccurrences(of: "{{\(key.lowercased())}}", with: value)
+        // One pass over the template, so a value that contains a placeholder, such as a
+        // meeting called "Review {{title}}", stays as it is. `{{DATE}}` and `{{date}}` work;
+        // other spellings stay as they are.
+        let placeholder = try! Regex(#"\{\{([A-Za-z_]+)\}\}"#)
+        return template.replacing(placeholder) { match in
+            let whole = String(template[match.range])
+            guard let name = match.output[1].substring.map(String.init),
+                  name == name.uppercased() || name == name.lowercased(),
+                  let value = values[name.uppercased()] else { return whole }
+            return value
         }
-        return result
     }
 
     private func resolveDailyNoteAppendTemplate(_ template: String, context: NoteContext) -> String {
@@ -702,9 +710,14 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         }
     }
 
-    private func uniquePath(for path: String) -> String {
+    /// `path`, or the first free `<name> 1.md`, `<name> 2.md`; the note at `ignoring`
+    /// counts as free, so a note being renamed does not take a number because of itself.
+    private func uniquePath(for path: String, ignoring ownPath: String? = nil) -> String {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: path) else { return path }
+        func isFree(_ candidate: String) -> Bool {
+            !fm.fileExists(atPath: candidate) || ownPath.map { Self.isSameFile(candidate, $0) } == true
+        }
+        guard !isFree(path) else { return path }
 
         let dir = (path as NSString).deletingLastPathComponent
         let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -713,11 +726,21 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         var counter = 1
         while true {
             let candidate = (dir as NSString).appendingPathComponent("\(name) \(counter).\(ext)")
-            if !fm.fileExists(atPath: candidate) {
+            if isFree(candidate) {
                 return candidate
             }
             counter += 1
         }
+    }
+
+    /// Also true for two spellings of one file, such as on a volume that ignores case.
+    private static func isSameFile(_ path: String, _ otherPath: String) -> Bool {
+        if path == otherPath { return true }
+        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let identifier = try? URL(fileURLWithPath: path).resourceValues(forKeys: key).fileResourceIdentifier,
+              let otherIdentifier = try? URL(fileURLWithPath: otherPath).resourceValues(forKeys: key).fileResourceIdentifier
+        else { return false }
+        return identifier.isEqual(otherIdentifier)
     }
 
     // MARK: - ActionPlugin
@@ -905,8 +928,8 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
     /// Saves a Recorder transcript as its own note, also in daily note mode. A
     /// calendar recording keeps the Markdown the Recorder wrote, with title and
     /// attendees in its frontmatter. With Live Sync, a retranscription or a change
-    /// of its speakers or its meeting replaces the note it exported before; with `createsNote`
-    /// false, a recording without such a note gets none.
+    /// of its speakers or its meeting replaces the note it exported before, and a changed
+    /// meeting renames it; with `createsNote` false, a recording without such a note gets none.
     private func exportRecording(payload: RecorderTranscriptReadyPayload, createsNote: Bool = true) async {
         guard isConfigured, !payload.text.isEmpty else { return }
         let content = recordingNoteContent(payload)
@@ -917,20 +940,37 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
                 let key = payload.recordingID.uuidString
                 // Events can arrive out of order; an older transcript never replaces a newer one.
                 if let existing = notes[key], existing.completedAt > payload.completedAt { return }
+                let meetingTitle = Self.meetingTitle(of: payload)
                 if _liveSyncEnabled, let existing = notes[key],
                    isInsideConfiguredVault(existing.path),
                    FileManager.default.fileExists(atPath: existing.path) {
-                    try content.write(toFile: existing.path, atomically: true, encoding: .utf8)
-                    notes[key] = RecorderNoteEntry(path: existing.path, completedAt: payload.completedAt)
+                    // A note still at the path saved for it is renamed when its meeting
+                    // changes; a changed template alone renames nothing. A note the user
+                    // renamed or moved in Obsidian is not at that path: as before, an update
+                    // leaves it alone and a new transcription saves a new note.
+                    var entry = RecorderNoteEntry(
+                        path: existing.path,
+                        completedAt: payload.completedAt,
+                        meetingTitle: existing.meetingTitle ?? meetingTitle
+                    )
+                    // After a failed move, the next update tries again.
+                    if let namedFor = existing.meetingTitle, namedFor != meetingTitle,
+                       let path = renameRecordingNote(at: existing.path, for: payload) {
+                        entry = RecorderNoteEntry(path: path, completedAt: payload.completedAt, meetingTitle: meetingTitle)
+                    }
+                    try content.write(toFile: entry.path, atomically: true, encoding: .utf8)
+                    notes[key] = entry
                 } else {
                     guard createsNote else { return }
                     let folderPath = try noteFolderPath()
-                    // The name is chosen once; later updates keep the note's path, so a
-                    // changed template never renames an exported note.
                     let name = recordingNoteName(for: payload, template: _recordingFilenameTemplate)
                     let filePath = uniquePath(for: (folderPath as NSString).appendingPathComponent("\(name).md"))
                     try content.write(toFile: filePath, atomically: true, encoding: .utf8)
-                    notes[key] = RecorderNoteEntry(path: filePath, completedAt: payload.completedAt)
+                    notes[key] = RecorderNoteEntry(
+                        path: filePath,
+                        completedAt: payload.completedAt,
+                        meetingTitle: meetingTitle
+                    )
                 }
                 persistRecorderNotes(&notes)
             }
@@ -947,17 +987,72 @@ final class ObsidianPlugin: NSObject, ActionPlugin, @unchecked Sendable {
         let audioName = sanitizeFilename(
             ((payload.audioFilePath as NSString).lastPathComponent as NSString).deletingPathExtension
         )
-        let fallback = audioName.isEmpty ? "Recording" : audioName
+        let fallback = audioName.isEmpty ? "Recording" : Self.cappedNoteName(audioName)
         guard !template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return fallback }
-        let meetingTitle = payload.calendarEvent?.title
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ") ?? ""
+        let meetingTitle = Self.meetingTitle(of: payload)
         let title = meetingTitle.isEmpty ? Self.removingRecorderDatePrefix(from: fallback) : meetingTitle
-        let name = sanitizeFilename(resolveTemplate(
+        let name = Self.cappedNoteName(sanitizeFilename(resolveTemplate(
             template,
             context: NoteContext(recording: payload, speakers: nil),
             additionalValues: ["TITLE": title]
-        ))
+        )))
         return name.isEmpty ? fallback : name
+    }
+
+    /// Moves the note of a recording whose meeting changed to the name it gets now: from
+    /// the template, or else `yyyyMMdd - <meeting>` as the Recorder names a meeting's
+    /// audio file, or the audio file's name when the meeting was removed. Returns the
+    /// note's path, unchanged when the name stays the same, or nil when the move failed.
+    private func renameRecordingNote(at path: String, for payload: RecorderTranscriptReadyPayload) -> String? {
+        let title = Self.meetingTitle(of: payload)
+        var name = recordingNoteName(for: payload, template: _recordingFilenameTemplate)
+        if _recordingFilenameTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !title.isEmpty {
+            let meetingName = Self.cappedNoteName(sanitizeFilename("\(Self.recorderDatePrefix(of: payload)) - \(title)"))
+            if !meetingName.isEmpty { name = meetingName }
+        }
+        let directory = (path as NSString).deletingLastPathComponent
+        let newPath = uniquePath(for: (directory as NSString).appendingPathComponent("\(name).md"), ignoring: path)
+        guard newPath != path else { return path }
+        do {
+            try FileManager.default.moveItem(atPath: path, toPath: newPath)
+            return newPath
+        } catch {
+            print("[ObsidianPlugin] Renaming the recording note failed: \(error)")
+            return nil
+        }
+    }
+
+    /// The meeting's title with its spaces collapsed, or empty for a recording without one.
+    private static func meetingTitle(of payload: RecorderTranscriptReadyPayload) -> String {
+        payload.calendarEvent?.title.split(whereSeparator: \.isWhitespace).joined(separator: " ") ?? ""
+    }
+
+    /// The date the Recorder put in front of the audio file's name, or else the day the
+    /// recording started.
+    private static func recorderDatePrefix(of payload: RecorderTranscriptReadyPayload) -> String {
+        let audioName = ((payload.audioFilePath as NSString).lastPathComponent as NSString).deletingPathExtension
+        if let range = audioName.range(of: #"^\d{8}(?= - )"#, options: .regularExpression) {
+            return String(audioName[range])
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd"
+        return formatter.string(from: payload.recordedAt ?? payload.completedAt)
+    }
+
+    /// File names hold at most 255 bytes, counted here in the decomposed form macOS passes
+    /// to the file system; this leaves room for `.md` and a number that tells notes of the
+    /// same name apart.
+    static func cappedNoteName(_ name: String) -> String {
+        var result = ""
+        var byteCount = 0
+        for character in name {
+            byteCount += String(character).decomposedStringWithCanonicalMapping.utf8.count
+            guard byteCount <= 240 else { break }
+            result.append(character)
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// `Weekly sync` of `20261216 - Weekly sync`, the Recorder's name for a recording.
@@ -1492,7 +1587,7 @@ private struct ObsidianSettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
 
-                            Text("Empty names the note like the audio file. {{DATE}} and {{TIME}} are when the recording started, {{TITLE}} is the meeting's title or else the audio file's name without its date. Notes already exported keep their name.", bundle: bundle)
+                            Text("Empty names the note like the audio file. {{DATE}} and {{TIME}} are when the recording started, {{TITLE}} is the meeting's title or else the audio file's name without its date. A changed template leaves notes already exported as they are. With Live Sync, setting or changing a recording's meeting later renames its note, unless you renamed or moved it in Obsidian. Obsidian does not update links to a note renamed this way.", bundle: bundle)
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                                 .fixedSize(horizontal: false, vertical: true)

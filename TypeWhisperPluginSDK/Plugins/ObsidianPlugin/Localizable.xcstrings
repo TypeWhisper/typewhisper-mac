@@ -1597,36 +1597,36 @@
         }
       }
     },
-    "Empty names the note like the audio file. {{DATE}} and {{TIME}} are when the recording started, {{TITLE}} is the meeting's title or else the audio file's name without its date. Notes already exported keep their name.": {
+    "Empty names the note like the audio file. {{DATE}} and {{TIME}} are when the recording started, {{TITLE}} is the meeting's title or else the audio file's name without its date. A changed template leaves notes already exported as they are. With Live Sync, setting or changing a recording's meeting later renames its note, unless you renamed or moved it in Obsidian. Obsidian does not update links to a note renamed this way.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leer erhält die Notiz den Namen der Audiodatei. {{DATE}} und {{TIME}} sind der Beginn der Aufnahme, {{TITLE}} ist der Titel des Meetings oder sonst der Name der Audiodatei ohne Datum. Bereits exportierte Notizen behalten ihren Namen."
+            "value": "Leer erhält die Notiz den Namen der Audiodatei. {{DATE}} und {{TIME}} sind der Beginn der Aufnahme, {{TITLE}} ist der Titel des Meetings oder sonst der Name der Audiodatei ohne Datum. Eine geänderte Vorlage lässt bereits exportierte Notizen unverändert. Mit Live-Sync wird die Notiz umbenannt, wenn du das Meeting einer Aufnahme später festlegst oder änderst, außer du hast sie in Obsidian umbenannt oder verschoben. Obsidian aktualisiert Links auf eine so umbenannte Notiz nicht."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si está vacío, la nota se llama como el archivo de audio. {{DATE}} y {{TIME}} indican cuándo empezó la grabación; {{TITLE}} es el título de la reunión o, si no hay, el nombre del archivo de audio sin la fecha. Las notas ya exportadas conservan su nombre."
+            "value": "Si está vacío, la nota se llama como el archivo de audio. {{DATE}} y {{TIME}} indican cuándo empezó la grabación; {{TITLE}} es el título de la reunión o, si no hay, el nombre del archivo de audio sin la fecha. Cambiar la plantilla no modifica las notas ya exportadas. Con la sincronización en vivo, si asignas o cambias más tarde la reunión de una grabación, su nota cambia de nombre, salvo que la hayas renombrado o movido en Obsidian. Obsidian no actualiza los enlaces a una nota renombrada así."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空欄の場合、ノートには音声ファイルと同じ名前が付きます。{{DATE}} と {{TIME}} は録音の開始日時、{{TITLE}} は会議のタイトル、会議がない場合は日付を除いた音声ファイル名です。エクスポート済みのノートの名前は変わりません。"
+            "value": "空欄の場合、ノートには音声ファイルと同じ名前が付きます。{{DATE}} と {{TIME}} は録音の開始日時、{{TITLE}} は会議のタイトル、会議がない場合は日付を除いた音声ファイル名です。テンプレートを変更しても、エクスポート済みのノートはそのままです。ライブ同期がオンの場合、録音の会議を後から設定または変更するとノートの名前が変わります。ただし、Obsidian でノートの名前を変更したり移動したりした場合は変わりません。この方法で名前が変わったノートへのリンクは、Obsidian では更新されません。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если поле пустое, заметка называется как аудиофайл. {{DATE}} и {{TIME}} — время начала записи, {{TITLE}} — название встречи, а без неё — имя аудиофайла без даты. Уже экспортированные заметки сохраняют своё имя."
+            "value": "Если поле пустое, заметка называется как аудиофайл. {{DATE}} и {{TIME}} — время начала записи, {{TITLE}} — название встречи, а без неё — имя аудиофайла без даты. Изменённый шаблон не затрагивает уже экспортированные заметки. При включённой синхронизации заметка переименовывается, если вы позже укажете или измените встречу записи, кроме случаев, когда вы сами переименовали или переместили её в Obsidian. Obsidian не обновляет ссылки на заметку, переименованную таким образом."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "留空时，笔记与音频文件同名。{{DATE}} 和 {{TIME}} 为录音开始的时间，{{TITLE}} 为会议标题，没有会议时为去掉日期的音频文件名。已导出的笔记保留原名称。"
+            "value": "留空时，笔记与音频文件同名。{{DATE}} 和 {{TIME}} 为录音开始的时间，{{TITLE}} 为会议标题，没有会议时为去掉日期的音频文件名。更改模板不会影响已导出的笔记。开启实时同步后，如果你之后为录音设置或更改会议，其笔记会随之重命名，除非你已在 Obsidian 中重命名或移动了该笔记。Obsidian 不会更新指向以这种方式重命名的笔记的链接。"
           }
         }
       }
