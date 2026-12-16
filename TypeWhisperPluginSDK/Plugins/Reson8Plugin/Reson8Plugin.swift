@@ -1345,19 +1345,23 @@ final class Reson8Plugin: NSObject,
     }
 
     /// The default selection keeps the sentinel ID so saved selections stay valid and
-    /// shows the model it transcribes with, Rumble-2 once Reson8 lists it. Then come the
-    /// other models Reson8 lists, the custom models, which run on the same model, and the
+    /// shows the model it transcribes with. Keep the explicit Rumble-2 entry so workflows
+    /// and API callers can still select it by ID. Then come the custom models and the
     /// pattern sets, which run on Reson8's default model. The custom model that holds the
     /// dictionary is left out.
     var transcriptionModels: [PluginModelInfo] {
         let baseModel = defaultSelectionModel
         let defaultName = baseModel?.displayName
             ?? String(localized: "Default model", bundle: Bundle(for: Reson8Plugin.self))
+        let usesRumble2 = baseModel?.id == Self.preferredModelId
+        let defaultDisplayName = usesRumble2
+            ? String(localized: "\(defaultName) (default)", bundle: Bundle(for: Reson8Plugin.self))
+            : defaultName
         let defaultLanguageCount = supportedLanguages(forModelId: Self.defaultModelSentinel).count
         var list: [PluginModelInfo] = [
-            PluginModelInfo(id: Self.defaultModelSentinel, displayName: defaultName, languageCount: defaultLanguageCount)
+            PluginModelInfo(id: Self.defaultModelSentinel, displayName: defaultDisplayName, languageCount: defaultLanguageCount)
         ]
-        list.append(contentsOf: _fetchedModels.filter { $0.id != baseModel?.id }.map {
+        list.append(contentsOf: _fetchedModels.filter { usesRumble2 || $0.id != baseModel?.id }.map {
             PluginModelInfo(id: $0.id, displayName: $0.displayName, languageCount: $0.languages?.count ?? 0)
         })
         list.append(contentsOf: customModels.map {

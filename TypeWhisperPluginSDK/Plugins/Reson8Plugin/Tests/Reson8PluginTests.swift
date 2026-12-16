@@ -372,18 +372,38 @@ final class Reson8PluginTests: XCTestCase {
 
     // MARK: - Default model
 
-    func testDefaultSelectionShowsRumble2AndListsResonant1Separately() throws {
+    func testDefaultSelectionShowsRumble2AndListsExplicitModelsSeparately() throws {
         let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
 
         let models = plugin.transcriptionModels
 
         XCTAssertEqual(models.first?.id, "__default__")
-        XCTAssertEqual(models.first?.displayName, "Rumble-2")
+        XCTAssertEqual(models.first?.displayName, "Rumble-2 (default)")
         XCTAssertEqual(models.first?.languageCount, 4)
         XCTAssertEqual(
             models.map(\.id),
-            ["__default__", "resonant-1", "rumble-2-flash", "custom-1"]
+            ["__default__", "resonant-1", "rumble-2", "rumble-2-flash", "custom-1"]
         )
+    }
+
+    func testSavedRumble2RemainsSelectableAndUsesTheExplicitModelID() async throws {
+        let plugin = try Self.pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data(Self.modelListWithRumble2JSON.utf8),
+            "selectedModel": "rumble-2",
+            "numberFormat": "words",
+        ])
+
+        let selectedID = try XCTUnwrap(plugin.selectedModelId)
+        XCTAssertEqual(selectedID, "rumble-2")
+        let model = try XCTUnwrap(plugin.transcriptionModels.first { $0.id == selectedID })
+        XCTAssertEqual(model.displayName, "Rumble-2")
+        XCTAssertEqual(model.languageCount, 4)
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertEqual(query["model"], selectedID)
+        XCTAssertNil(query["custom_model_id"])
+        XCTAssertEqual(query["number_format"], "words")
     }
 
     func testCustomModelsRunOnRumble2() async throws {
