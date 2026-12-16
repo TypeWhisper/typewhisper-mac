@@ -4533,12 +4533,22 @@
       "downloadCount": 173,
       "descriptions": {
         "de": "TypeWhisper-Workflows \u00fcber stdio oder Streamable HTTP mit lokalen oder entfernten MCP-Tools verbinden.",
+        "es": "Conecta los flujos de trabajo de TypeWhisper con herramientas MCP locales o remotas mediante stdio o Streamable HTTP.",
         "ja": "TypeWhisper\u306e\u30ef\u30fc\u30af\u30d5\u30ed\u30fc\u3092stdio\u307e\u305f\u306fStreamable HTTP\u7d4c\u7531\u3067\u30ed\u30fc\u30ab\u30eb\u307e\u305f\u306f\u30ea\u30e2\u30fc\u30c8\u306eMCP\u30c4\u30fc\u30eb\u306b\u63a5\u7d9a\u3057\u307e\u3059\u3002",
-        "zh-Hans": "\u901a\u8fc7 stdio \u6216 Streamable HTTP \u5c06 TypeWhisper \u5de5\u4f5c\u6d41\u8fde\u63a5\u5230\u672c\u5730\u6216\u8fdc\u7a0b MCP \u5de5\u5177\u3002"
+        "zh-Hans": "\u901a\u8fc7 stdio \u6216 Streamable HTTP \u5c06 TypeWhisper \u5de5\u4f5c\u6d41\u8fde\u63a5\u5230\u672c\u5730\u6216\u8fdc\u7a0b MCP \u5de5\u5177\u3002",
+        "ru": "\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0439\u0442\u0435 \u0441\u0446\u0435\u043d\u0430\u0440\u0438\u0438 TypeWhisper \u043a \u043b\u043e\u043a\u0430\u043b\u044c\u043d\u044b\u043c \u0438 \u0443\u0434\u0430\u043b\u0451\u043d\u043d\u044b\u043c \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u0430\u043c MCP \u0447\u0435\u0440\u0435\u0437 stdio \u0438\u043b\u0438 Streamable HTTP."
       },
       "iconSystemName": "point.3.connected.trianglepath.dotted",
       "requiresAPIKey": false,
       "releases": [
+        {
+          "version": "0.2.4",
+          "minHostVersion": "1.7.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 3357781,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-mcp-client-v0.2.4/MCPClientPlugin.zip",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "0.2.2",
           "minHostVersion": "1.7.0",
