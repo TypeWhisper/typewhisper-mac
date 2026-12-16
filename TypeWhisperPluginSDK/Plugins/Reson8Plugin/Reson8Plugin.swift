@@ -785,6 +785,13 @@ enum Reson8FillerMode: String, CaseIterable, Sendable {
     case verbatim
 }
 
+/// How the transcript writes numbers. `digits` sends no `number_format`, which is the
+/// API's default.
+enum Reson8NumberFormat: String, CaseIterable, Sendable {
+    case digits
+    case words
+}
+
 /// The endpoint for audio that is complete before it is sent: Recorder recordings,
 /// file transcriptions and dictations without a live session. Prerecorded costs 1
 /// credit per minute and finished 72 seconds of audio in 0.9 s in our tests; realtime
@@ -1208,6 +1215,9 @@ final class Reson8Plugin: NSObject,
     /// The settings fetch the models on their own once per activation.
     fileprivate var _didRefreshModelsOnAppear = false
     fileprivate var _fillerMode: Reson8FillerMode = .natural
+    fileprivate var _numberFormat: Reson8NumberFormat = .digits
+    /// Tests split recordings at a shorter length than four hours of samples.
+    var maximumChunkDuration: TimeInterval = Reson8Plugin.maximumRequestDuration
     /// Nil keeps Reson8's default.
     fileprivate var _biasStrength: Double?
     fileprivate static let defaultBiasStrength = 0.45
@@ -1236,9 +1246,10 @@ final class Reson8Plugin: NSObject,
     /// Query parameters a model rejects, as https://docs.reson8.dev/speech-to-text/models/
     /// lists them; `GET /v1/model` does not. Models not listed take every parameter.
     private static let unsupportedParameters: [String: Set<String>] = [
+        "resonant-1": ["number_format"],
         "rumble-2-flash": [
-            "diarize", "include_timestamps", "include_words", "phrases",
-            "custom_model_id", "patterns", "filler_mode",
+            "diarize", "include_timestamps", "include_words", "include_confidence", "phrases",
+            "custom_model_id", "patterns", "filler_mode", "number_format",
         ],
     ]
 
@@ -1255,6 +1266,8 @@ final class Reson8Plugin: NSObject,
         _customAuthHeader = host.userDefault(forKey: "customAuthHeader") as? String
         _fillerMode = (host.userDefault(forKey: "fillerMode") as? String)
             .flatMap(Reson8FillerMode.init(rawValue:)) ?? .natural
+        _numberFormat = (host.userDefault(forKey: "numberFormat") as? String)
+            .flatMap(Reson8NumberFormat.init(rawValue:)) ?? .digits
         _biasStrength = host.userDefault(forKey: "biasStrength") as? Double
         _diarizationEnabled = host.userDefault(forKey: "speakerDiarizationEnabled") as? Bool ?? false
         _maxSpeakers = (host.userDefault(forKey: "maxSpeakers") as? Int)
@@ -1567,6 +1580,15 @@ final class Reson8Plugin: NSObject,
         return URLQueryItem(name: "filler_mode", value: _fillerMode.rawValue)
     }
 
+    /// Digits are the API's default and are left out, as is a format for a model that rejects it.
+    private func numberFormatQueryItem() -> URLQueryItem? {
+        guard _numberFormat != .digits,
+              supportsParameter("number_format", forModelId: _selectedModelId) else {
+            return nil
+        }
+        return URLQueryItem(name: "number_format", value: _numberFormat.rawValue)
+    }
+
     /// Only phrases and custom models bias the transcription, so the strength goes
     /// along with them.
     private func biasStrengthQueryItem(for queryItems: [URLQueryItem]) -> URLQueryItem? {
@@ -1713,11 +1735,13 @@ final class Reson8Plugin: NSObject,
     }
 
     /// The realtime endpoint takes a recording as one stream and documents no
-    /// session length. Longer files go to the prerecorded endpoint, which takes
-    /// them in five-minute requests.
+    /// session length. Longer files go to the prerecorded endpoint.
     static func streamsAudio(ofDuration duration: TimeInterval) -> Bool {
-        duration <= maximumRequestDuration
+        duration <= maximumStreamDuration
     }
+
+    /// The longest recording sent to the realtime endpoint as one stream.
+    static let maximumStreamDuration: TimeInterval = 300
 
     /// A requested language pins the transcription. Several hints go as a comma-separated
     /// list, which restricts Reson8's per-utterance auto-detection to them.
@@ -1759,6 +1783,9 @@ final class Reson8Plugin: NSObject,
         }
         if let fillerModeItem = fillerModeQueryItem() {
             items.append(fillerModeItem)
+        }
+        if let numberFormatItem = numberFormatQueryItem() {
+            items.append(numberFormatItem)
         }
         if let patterns = patternSet(forModelId: _selectedModelId)?.queryValue,
            supportsParameter("patterns", forModelId: _selectedModelId) {
@@ -1851,7 +1878,7 @@ final class Reson8Plugin: NSObject,
         // longer recording keep their labels under numbers of their own.
         let result = try await PluginAudioChunking.transcribeStructured(
             audio,
-            maximumChunkDuration: Self.maximumRequestDuration
+            maximumChunkDuration: maximumChunkDuration
         ) { chunk in
             try await transcribeRESTRequest(url: url, samples: chunk.samples, language: language, apiKey: apiKey)
         }
@@ -1864,10 +1891,18 @@ final class Reson8Plugin: NSObject,
         )
     }
 
-    /// The prerecorded endpoint rejects bodies above an undocumented size with
-    /// 413 and has to answer within the 60-second request timeout; five
-    /// minutes are 9.6 MB as PCM.
-    static let maximumRequestDuration: TimeInterval = 300
+    /// The prerecorded endpoint takes up to 1 GB and 4 hours (Rumble-2-Flash) to
+    /// 12 hours per request (https://docs.reson8.dev/api/speech-to-text/prerecorded/).
+    /// Four hours, the shortest limit (Rumble-2-Flash), are 461 MB as PCM. Reson8
+    /// transcribed three hours with diarization in 140 seconds. Speakers are
+    /// numbered anew in every request, so this keeps almost every meeting in one.
+    static let maximumRequestDuration: TimeInterval = 14_400
+
+    /// How long a request may wait for Reson8's answer: it took about 0.8 seconds
+    /// per minute of speech, and this allows 2, from one to ten minutes.
+    static func requestTimeout(forAudioDuration duration: TimeInterval) -> TimeInterval {
+        min(max(60, duration / 60 * 2), 600)
+    }
 
     private func transcribeRESTRequest(
         url: URL,
@@ -1879,10 +1914,16 @@ final class Reson8Plugin: NSObject,
         request.httpMethod = "POST"
         request.setValue(authHeaderValue(apiKey: apiKey), forHTTPHeaderField: effectiveAuthHeader)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Self.floatToPCM16(samples)
-        request.timeoutInterval = 60
+        let body = Self.floatToPCM16(samples)
+        request.httpBody = body
+        request.timeoutInterval = Self.requestTimeout(forAudioDuration: Double(samples.count) / 16_000)
 
-        let (data, response) = try await PluginHTTPClient.data(for: request)
+        // The upload of a long chunk can outlast the shared session's 600 seconds
+        // on a slow uplink.
+        let (data, response) = try await PluginHTTPClient.data(
+            for: request,
+            resourceTimeout: PluginHTTPClient.resourceTimeout(forUploadOf: body.count)
+        )
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw PluginTranscriptionError.apiError("No HTTP response")
@@ -2327,6 +2368,11 @@ final class Reson8Plugin: NSObject,
         host?.setUserDefault(mode.rawValue, forKey: "fillerMode")
     }
 
+    fileprivate func setNumberFormat(_ format: Reson8NumberFormat) {
+        _numberFormat = format
+        host?.setUserDefault(format.rawValue, forKey: "numberFormat")
+    }
+
     fileprivate func setDiarizationEnabled(_ enabled: Bool) {
         _diarizationEnabled = enabled
         host?.setUserDefault(enabled, forKey: "speakerDiarizationEnabled")
@@ -2424,6 +2470,7 @@ private struct Reson8SettingsView: View {
     @State private var showApiKey = false
     @State private var selectedModel: String = ""
     @State private var fillerMode: Reson8FillerMode = .natural
+    @State private var numberFormat: Reson8NumberFormat = .digits
     @State private var biasStrength = Reson8Plugin.defaultBiasStrength
     @State private var diarizationEnabled = false
     @State private var maxSpeakers = Reson8Plugin.automaticSpeakerCount
@@ -2452,6 +2499,7 @@ private struct Reson8SettingsView: View {
     // Settings the selected model cannot use are hidden; their values stay saved for
     // the models that can.
     private var supportsFillerMode: Bool { plugin.supportsParameter("filler_mode", forModelId: selectedModel) }
+    private var supportsNumberFormat: Bool { plugin.supportsParameter("number_format", forModelId: selectedModel) }
     private var supportsDiarization: Bool { plugin.supportsParameter("diarize", forModelId: selectedModel) }
     private var supportsDictionaryTerms: Bool { plugin.takesDictionaryTerms(forModelId: selectedModel) }
     private var supportsDictionaryModel: Bool {
@@ -2473,6 +2521,9 @@ private struct Reson8SettingsView: View {
         var features: [String] = []
         if !supportsFillerMode {
             features.append(String(localized: "filler words", bundle: bundle))
+        }
+        if !supportsNumberFormat {
+            features.append(String(localized: "numbers in words", bundle: bundle))
         }
         if !supportsDiarization {
             features.append(String(localized: "speaker diarization", bundle: bundle))
@@ -2635,6 +2686,45 @@ private struct Reson8SettingsView: View {
                     }
                 }
 
+                if supportsNumberFormat {
+                    Divider()
+
+                    // Numbers
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Numbers", bundle: bundle)
+                            .font(.headline)
+
+                        Picker(String(localized: "Numbers", bundle: bundle), selection: $numberFormat) {
+                            ForEach(Reson8NumberFormat.allCases, id: \.self) { format in
+                                Text(format.displayName(bundle: bundle)).tag(format)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .onChange(of: numberFormat) {
+                            plugin.setNumberFormat(numberFormat)
+                        }
+
+                        Text(numberFormat.explanation(bundle: bundle))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        // The host normalizes numbers after transcription and does not tell
+                        // plugins, so words only survive when that setting is off.
+                        if numberFormat == .words {
+                            Label {
+                                Text("TypeWhisper changes spoken numbers back to digits while “Normalize spoken numbers to digits” is on. To keep words, turn it off in Settings › Dictation › Output Formatting, or set Number formatting to Off in a workflow.", bundle: bundle)
+                            } icon: {
+                                Image(systemName: "info.circle")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
                 if supportsDiarization {
                     Divider()
 
@@ -2658,7 +2748,7 @@ private struct Reson8SettingsView: View {
                             }
                         }
 
-                        Text("Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than five minutes are labelled in five-minute parts, so one person can appear under several numbers.", bundle: bundle)
+                        Text("Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than four hours are labelled in four-hour parts, so one person can appear under several numbers.", bundle: bundle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -2811,6 +2901,7 @@ private struct Reson8SettingsView: View {
             }
             selectedModel = plugin.selectedModelId ?? Reson8Plugin.defaultModelSentinel
             fillerMode = plugin._fillerMode
+            numberFormat = plugin._numberFormat
             biasStrength = plugin._biasStrength ?? Reson8Plugin.defaultBiasStrength
             diarizationEnabled = plugin._diarizationEnabled
             maxSpeakers = plugin._maxSpeakers ?? Reson8Plugin.automaticSpeakerCount
@@ -3015,6 +3106,25 @@ private extension Reson8FillerMode {
             return String(localized: "Leaves filler words such as “um” and “uh” out of the transcript. Suits dictation, notes and text that is processed further.", bundle: bundle)
         case .verbatim:
             return String(localized: "Transcribes filler words as they are spoken. Suits transcripts that must reflect exactly what was said, such as interviews.", bundle: bundle)
+        }
+    }
+}
+
+private extension Reson8NumberFormat {
+    func displayName(bundle: Bundle) -> String {
+        switch self {
+        case .digits: return String(localized: "Digits", bundle: bundle)
+        case .words: return String(localized: "Words", bundle: bundle)
+        }
+    }
+
+    // Follows https://docs.reson8.dev/api/speech-to-text/prerecorded/
+    func explanation(bundle: Bundle) -> String {
+        switch self {
+        case .digits:
+            return String(localized: "Default. Writes numbers as digits, such as “25”.", bundle: bundle)
+        case .words:
+            return String(localized: "Writes numbers as words, such as “twenty-five”.", bundle: bundle)
         }
     }
 }
