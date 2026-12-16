@@ -2758,7 +2758,12 @@ final class AudioRecorderViewModelTests: XCTestCase {
             stopFinished.withLock { $0 = true }
             return stoppedRecording
         }
-        try await Task.sleep(for: .milliseconds(200))
+        var stopQueued = recorderService.lifecycleWaiterCount == 1
+        for _ in 0..<1000 where !stopQueued && !stopFinished.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(10))
+            stopQueued = recorderService.lifecycleWaiterCount == 1
+        }
+        XCTAssertTrue(stopQueued, "The stop queues up behind the start")
         XCTAssertFalse(stopFinished.withLock { $0 }, "The stop waits while the capture starts")
 
         await startGate.resume()

@@ -712,6 +712,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
 
     /// Lets a start and a stop change the fields below one at a time.
     private let lifecycleLock = RecorderLifecycleLock()
+    /// How many starts or stops wait for the one that is running. Tests use it to
+    /// see a stop queue up behind a start.
+    var lifecycleWaiterCount: Int { lifecycleLock.waiterCount }
     private var micTempURL: URL?
     private var systemTempURL: URL?
     private var finalOutputURL: URL?
@@ -2604,6 +2607,8 @@ private final class RecorderLifecycleLock: Sendable {
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var waiterCount: Int { state.withLock { $0.waiters.count } }
 
     func lock() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
