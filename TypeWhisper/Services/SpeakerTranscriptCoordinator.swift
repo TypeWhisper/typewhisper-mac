@@ -812,8 +812,11 @@ enum RecorderSpeakerSnapshot {
               // A new transcription of a recording keeps its earlier speaker record
               // (`addRecording`), whose text and speakers belong to the earlier text.
               transcribedText(record.rawText) == transcribedText(payload.text) else { return payload }
-        // History trims the text it saves, so only an edit replaces the engine's.
-        if transcribedText(record.finalText) != transcribedText(record.rawText) {
+        // History trims the text it saves, so only an edit replaces the engine's. A
+        // workflow's output, such as a translation, stays in History: the files hold
+        // what was said and the user's own edits of it.
+        if record.pipelineStepList.isEmpty,
+           transcribedText(record.finalText) != transcribedText(record.rawText) {
             // With speakers, the files show the turns, so plugins get their text too:
             // the edited one after a paragraph edit. A text edited as a whole after
             // the turns were found differs from them until the speakers are detected

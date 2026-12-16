@@ -623,6 +623,31 @@ final class SpeakerWorkspaceModelTests: XCTestCase {
         XCTAssertNil(edited.speakerState)
     }
 
+    /// A workflow's output, such as a translation, stays in History; the recording's
+    /// files and plugins keep the transcribed text.
+    func testRecorderPayloadKeepsTheTranscribedTextOfAWorkflowsOutput() throws {
+        let recordingID = UUID()
+        let id = try XCTUnwrap(history.saveRecorderTranscript(RecorderTranscript(
+            recordingID: recordingID,
+            text: "good morning hello again",
+            title: "Standup",
+            recordedAt: nil,
+            durationSeconds: 3
+        )))
+        let payload = RecorderTranscriptReadyPayload(
+            recordingID: recordingID,
+            text: "good morning hello again",
+            audioFilePath: "/tmp/a.m4a",
+            transcriptFilePath: "/tmp/a.txt"
+        )
+        let record = try XCTUnwrap(history.record(withID: id))
+        record.pipelineStepList = ["Translate to German"]
+        history.updateRecord(record, finalText: "Guten Morgen. Hallo nochmal.")
+
+        let translated = RecorderSpeakerSnapshot.adding(history.record(withID: id), to: payload)
+        XCTAssertEqual(translated.text, "good morning hello again")
+    }
+
     /// With speakers, the files show the turns, so the text plugins get is theirs and
     /// never words the files do not show.
     func testRecorderPayloadWithSpeakersCarriesTheTextOfTheTurns() throws {
