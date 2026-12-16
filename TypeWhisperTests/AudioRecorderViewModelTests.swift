@@ -2707,11 +2707,19 @@ final class AudioRecorderViewModelTests: XCTestCase {
                 transcriptMetadata: metadata
             )
         }
-        for _ in 0..<100 where !(await startGate.hasStarted()) {
+        // A busy machine can take a while to reach the recorder. A stop before
+        // that would leave the start waiting at the gate for good.
+        var startupDidSuspend = await startGate.hasStarted()
+        for _ in 0..<1000 where !startupDidSuspend {
             try await Task.sleep(for: .milliseconds(10))
+            startupDidSuspend = await startGate.hasStarted()
         }
-        let startupDidSuspend = await startGate.hasStarted()
-        XCTAssertTrue(startupDidSuspend)
+        XCTAssertTrue(startupDidSuspend, "The start reached the recorder")
+        guard startupDidSuspend else {
+            await startGate.resume()
+            startTask.cancel()
+            return
+        }
         XCTAssertEqual(viewModel.state, .recording)
 
         viewModel.stopRecording()
