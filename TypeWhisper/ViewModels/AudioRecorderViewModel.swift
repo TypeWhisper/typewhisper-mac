@@ -2995,8 +2995,9 @@ final class AudioRecorderViewModel: ObservableObject {
         }
     }
 
-    /// When the versions behind the completions this session wrote from History were
-    /// chosen, by completion ID. Such a completion is written after its version was
+    /// When the version behind a completion was last chosen in History this session, by
+    /// completion ID: for completions written from History and for completions whose
+    /// text was chosen there again. Such a completion is written after its version was
     /// chosen, so a version chosen later is newer than it, also when it was written first.
     private var historyCompletionRequestTimes: [UUID: Date] = [:]
 
@@ -3240,8 +3241,14 @@ final class AudioRecorderViewModel: ObservableObject {
         besideAudio audioURL: URL
     ) async -> Bool {
         guard let saved = savedReceipt(besideAudio: audioURL), saved.recordingID == recordingID,
-              (historyCompletionRequestTimes[saved.completionID] ?? saved.completedAt) <= transcript.requestedAt,
-              saved.text != transcript.text else { return false }
+              (historyCompletionRequestTimes[saved.completionID] ?? saved.completedAt) <= transcript.requestedAt
+        else { return false }
+        // The version chosen last is already the completion. A version chosen before
+        // it that comes back from waiting must not replace it.
+        guard saved.text != transcript.text else {
+            historyCompletionRequestTimes[saved.completionID] = transcript.requestedAt
+            return false
+        }
         // The meeting saved beside the recording stays, as for a new transcription in the Recorder.
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
         let payload = RecorderTranscriptReadyPayload(
