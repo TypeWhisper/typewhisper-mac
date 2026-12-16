@@ -674,16 +674,21 @@ final class PluginRegistryService: ObservableObject {
     /// Announces each install that newly ended with an error or needs a restart.
     private func announceInstallOutcomes(previous: [String: InstallState]) {
         guard let accessibilityAnnouncementService else { return }
+        // Named, so two plugins failing alike are both heard and each says which one failed.
+        func displayName(of pluginId: String) -> String {
+            registry.first { $0.id == pluginId }?.name
+                ?? PluginManager.shared?.loadedPlugins.first { $0.manifest.id == pluginId }?.manifest.name
+                ?? pluginId
+        }
         for (pluginId, state) in installStates.sorted(by: { $0.key < $1.key }) where previous[pluginId] != state {
             switch state {
             case .error(let message):
-                // Named, so two plugins failing alike are both heard and each says which one failed.
-                let name = registry.first { $0.id == pluginId }?.name
-                    ?? PluginManager.shared?.loadedPlugins.first { $0.manifest.id == pluginId }?.manifest.name
-                    ?? pluginId
-                accessibilityAnnouncementService.announceError("\(name): \(message)")
+                accessibilityAnnouncementService.announceError("\(displayName(of: pluginId)): \(message)")
             case .restartRequired:
-                accessibilityAnnouncementService.announce(String(localized: "Restart TypeWhisper to finish updating."))
+                // Update All restarts TypeWhisper itself once every update is in.
+                guard !isBulkUpdating else { continue }
+                let name = displayName(of: pluginId)
+                accessibilityAnnouncementService.announce(String(localized: "Choose Restart Now to finish updating \(name)."))
             case .downloading, .extracting:
                 break
             }
