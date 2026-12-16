@@ -2712,10 +2712,8 @@ final class AudioRecorderViewModel: ObservableObject {
         let identity = RecordingIdentity(recordingID: payload.recordingID)
         writes.append(RecordingFileWrite(url: recordingIdentityURL(for: audioURL), data: try JSONEncoder().encode(identity)))
         writes.append(RecordingFileWrite(url: transcriptReadyURL(for: audioURL), data: try JSONEncoder().encode(payload)))
-        try writeRecordingFilesTransactionally(writes)
-        if timestamps == nil {
-            try? FileManager.default.removeItem(at: timestampsURL)
-        }
+        // Older word timestamps go with the same writes, so they never stay beside a new text.
+        try writeRecordingFilesTransactionally(writes, removing: timestamps == nil ? [timestampsURL] : [])
         clearTranscriptionFailure(for: audioURL)
     }
 
