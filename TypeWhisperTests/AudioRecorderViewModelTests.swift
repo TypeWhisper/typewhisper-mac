@@ -1068,6 +1068,37 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(completions.count, 1)
     }
 
+    /// A version chosen in History while the one chosen before it still looks for the
+    /// recording's audio becomes the recording's transcript, although the earlier one
+    /// is written after it was chosen.
+    func testVersionChosenLastInHistoryWinsOverOneWrittenAfterIt() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        await viewModel.waitForSpeakerTranscriptFiles()
+        var choseLaterVersion = false
+        viewModel.audioLookupFinishedForTesting = { [self] in
+            guard !choseLaterVersion else { return }
+            choseLaterVersion = true
+            do {
+                try promote("Good evening. Bye.", in: record, of: history)
+            } catch {
+                XCTFail("\(error)")
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        XCTAssertTrue(choseLaterVersion)
+        XCTAssertEqual(history.record(withID: record.id)?.rawText, "Good evening. Bye.")
+        let receipt = try JSONDecoder().decode(
+            RecorderTranscriptReadyPayload.self,
+            from: Data(contentsOf: URL(fileURLWithPath: completion.audioFilePath).appendingPathExtension("transcript-ready.json"))
+        )
+        XCTAssertEqual(receipt.text, "Good evening. Bye.")
+        XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Good evening. Bye.")
+    }
+
     /// A dictation transcribed again in History leaves the Recorder's files and
     /// plugins alone.
     func testDictationMadeAgainInHistoryLeavesRecordingsAlone() async throws {

@@ -2971,7 +2971,9 @@ final class AudioRecorderViewModel: ObservableObject {
         let text: String
         /// The content of `<recording>.timestamps.json`, nil without word timestamps.
         let timestamps: Data?
-        /// A completion the Recorder saved after this is newer and stays.
+        /// A completion the Recorder saved after this is newer and stays. The completion
+        /// this writes counts as made at this time, so a version chosen later in History
+        /// is not taken for a newer transcript, also when this one is written after it.
         let requestedAt: Date
     }
 
@@ -3141,6 +3143,9 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     #if DEBUG
+    /// Runs once a refresh found the recording's audio and before it writes, for tests.
+    var audioLookupFinishedForTesting: (@MainActor () async -> Void)?
+
     /// Waits until the files of every changed recording are written again, for tests.
     func waitForSpeakerTranscriptFiles() async {
         while let task = speakerFileRefreshTask { await task.value }
@@ -3175,6 +3180,9 @@ final class AudioRecorderViewModel: ObservableObject {
             )
         }.value
         guard let audioURL, !isBusy(audioURL) else { return }
+        #if DEBUG
+        await audioLookupFinishedForTesting?()
+        #endif
         if let historyTranscript = refresh.historyTranscript,
            await saveHistoryTranscript(historyTranscript, ofRecordingID: recordingID, besideAudio: audioURL) {
             return
@@ -3229,6 +3237,7 @@ final class AudioRecorderViewModel: ObservableObject {
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
         let payload = RecorderTranscriptReadyPayload(
             recordingID: recordingID,
+            completedAt: transcript.requestedAt,
             text: transcript.text,
             audioFilePath: audioURL.path,
             transcriptFilePath: transcriptURL(for: audioURL).path,
