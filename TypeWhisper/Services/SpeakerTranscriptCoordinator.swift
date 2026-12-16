@@ -78,6 +78,14 @@ enum SpeakerTranscriptBuilder {
         return edited.isEmpty ? nil : edited
     }
 
+    /// Whether the turns of a speaker transcript hold the words of a text, as after
+    /// a paragraph edit, which writes their text into History. Spaces do not count.
+    static func holdsWords(of text: String, _ transcript: SpeakerTranscript?) -> Bool {
+        guard let transcript else { return false }
+        func letters(_ string: String) -> String { String(string.filter { !$0.isWhitespace }) }
+        return letters(transcript.joinedText) == letters(text)
+    }
+
     /// The sentences of a text that was edited as a whole, as in History's text
     /// field before the speakers were detected, as timed text for a detection run,
     /// so the speaker transcript holds the edit. The sentences get the times of
@@ -669,26 +677,28 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
             try Task.checkCancellation()
             guard isCurrent() else { return }
 
-            // A paragraph edit is kept: the run starts from the edited text.
-            if let edited = SpeakerTranscriptBuilder.editedTimedText(
+            // An edit is kept: the run starts from the edited text. An edit of the
+            // whole text, also one made while the run was detecting, is newer than
+            // turns that do not hold it, and the files beside a recording and
+            // plugins get the transcript by speaker, which then holds the edit. A
+            // paragraph edit writes the turns' text into History, so it stays.
+            if !SpeakerTranscriptBuilder.holdsWords(of: record.finalText, record.speakerTranscript),
+               let edited = SpeakerTranscriptBuilder.editedTimedText(
+                   ofText: record.finalText,
+                   transcribedText: text,
+                   isPostProcessed: !record.pipelineStepList.isEmpty,
+                   transcribedTiming: timedText,
+                   words: record.speakerWords,
+                   duration: duration
+               ) {
+                timedText = edited
+                granularity = .segment
+            } else if let edited = SpeakerTranscriptBuilder.editedTimedText(
                 of: record.speakerTranscript,
                 insteadOf: timedText,
                 granularity: granularity,
                 text: text
             ) {
-                timedText = edited
-                granularity = .segment
-            } else if let edited = SpeakerTranscriptBuilder.editedTimedText(
-                ofText: record.finalText,
-                transcribedText: text,
-                isPostProcessed: !record.pipelineStepList.isEmpty,
-                transcribedTiming: timedText,
-                words: record.speakerWords,
-                duration: duration
-            ) {
-                // So is an edit of the whole text, also one made while the run was
-                // detecting: the files beside a recording and plugins get the
-                // transcript by speaker, which then holds the edit.
                 timedText = edited
                 granularity = .segment
             }

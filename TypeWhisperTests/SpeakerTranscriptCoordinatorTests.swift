@@ -757,6 +757,16 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(transcript.segments.map(\.speakerID), ["S1", "S2", "S1"])
         XCTAssertEqual(record.finalText, editedText)
         XCTAssertEqual(record.rawText, "Good morning. Morning. Let's start.")
+
+        // A newer edit of the whole text wins over the turns of the earlier one.
+        let newerText = "Good morning. Morning to you all. Let's start."
+        history.updateRecord(record, finalText: newerText)
+        XCTAssertNil(coordinator.start(recordID: id))
+        try await waitUntilIdle(coordinator)
+
+        let detectedAgain = try XCTUnwrap(history.record(withID: id)?.speakerTranscript)
+        XCTAssertEqual(detectedAgain.segments.map(\.text), ["Good morning.", "Morning to you all.", "Let's start."])
+        XCTAssertEqual(detectedAgain.segments.map(\.speakerID), ["S1", "S2", "S1"])
     }
 
     func testRecordingWithoutWordTimingGetsItFromTheSecondPass() async throws {
