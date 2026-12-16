@@ -2926,13 +2926,22 @@
       "description": "Store and search memories using the OpenAI Vector Store API with semantic embeddings.",
       "descriptions": {
         "de": "Speichert und durchsucht Erinnerungen \u00fcber die OpenAI Vector Store API mit semantischen Embeddings.",
-        "ja": "OpenAI Vector Store API\u3068\u30bb\u30de\u30f3\u30c6\u30a3\u30c3\u30af\u57cb\u3081\u8fbc\u307f\u3092\u4f7f\u3063\u3066\u30e1\u30e2\u30ea\u3092\u4fdd\u5b58\u30fb\u691c\u7d22\u3057\u307e\u3059\u3002"
+        "ja": "OpenAI Vector Store API\u3068\u30bb\u30de\u30f3\u30c6\u30a3\u30c3\u30af\u57cb\u3081\u8fbc\u307f\u3092\u4f7f\u3063\u3066\u30e1\u30e2\u30ea\u3092\u4fdd\u5b58\u30fb\u691c\u7d22\u3057\u307e\u3059\u3002",
+        "ru": "\u0425\u0440\u0430\u043d\u0438\u0442\u0435 \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u0438 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u0439\u0442\u0435 \u0441\u043c\u044b\u0441\u043b\u043e\u0432\u043e\u0439 \u043f\u043e\u0438\u0441\u043a \u0441 \u0432\u0435\u043a\u0442\u043e\u0440\u043d\u044b\u043c\u0438 \u043f\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043b\u0435\u043d\u0438\u044f\u043c\u0438 \u0447\u0435\u0440\u0435\u0437 API OpenAI Vector Store."
       },
       "category": "memory",
       "downloadCount": 3957,
       "iconSystemName": "brain",
       "detailsURL": "https://www.typewhisper.com/addons/openai-vector-memory/",
       "releases": [
+        {
+          "version": "1.0.5",
+          "minHostVersion": "1.7.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 208695,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openai-vector-memory-v1.0.5/OpenAIVectorMemoryPlugin.zip",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "1.0.4",
           "minHostVersion": "1.7.0",
