@@ -64973,36 +64973,36 @@
         }
       }
     },
-    "These plugins could not be updated: %@. Restart TypeWhisper to finish the other updates." : {
+    "These plugins could not be updated: %@. Restart TypeWhisper to finish updating %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Plugins konnten nicht aktualisiert werden: %1$@. Starte TypeWhisper neu, um die anderen Updates abzuschließen."
+            "value" : "Diese Plugins konnten nicht aktualisiert werden: %1$@. Starte TypeWhisper neu, um die Aktualisierung von %2$@ abzuschließen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudieron actualizar estos plugins: %@. Reinicia TypeWhisper para terminar las demás actualizaciones."
+            "value" : "No se pudieron actualizar estos plugins: %1$@. Reinicia TypeWhisper para terminar de actualizar %2$@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "次のプラグインを更新できませんでした：%1$@。TypeWhisperを再起動して、ほかのアップデートを完了してください。"
+            "value" : "次のプラグインを更新できませんでした：%1$@。TypeWhisperを再起動して、%2$@のアップデートを完了してください。"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось обновить плагины: %@. Перезапустите TypeWhisper, чтобы завершить остальные обновления."
+            "value" : "Не удалось обновить плагины: %1$@. Перезапустите TypeWhisper, чтобы завершить обновление: %2$@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以下插件无法更新：%1$@。重新启动 TypeWhisper 以完成其他更新。"
+            "value" : "以下插件无法更新：%1$@。重新启动 TypeWhisper 以完成 %2$@ 的更新。"
           }
         }
       }

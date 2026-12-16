@@ -1790,9 +1790,11 @@ struct PluginSettingsView: View {
     private var bulkUpdateFailureMessage: String {
         let pluginNames = bulkUpdateFailures.map(\.pluginName).joined(separator: ", ")
         // Update All restarts only when every update succeeded, so the others still wait.
-        if pluginUpdatesAwaitRestart {
+        let waitingNames = pluginNamesAwaitingRestart
+        if !waitingNames.isEmpty {
+            let waitingList = waitingNames.joined(separator: ", ")
             return String(
-                localized: "These plugins could not be updated: \(pluginNames). Restart TypeWhisper to finish the other updates."
+                localized: "These plugins could not be updated: \(pluginNames). Restart TypeWhisper to finish updating \(waitingList)."
             )
         }
         return String(
@@ -1802,6 +1804,17 @@ struct PluginSettingsView: View {
 
     private var pluginUpdatesAwaitRestart: Bool {
         registryService.installStates.values.contains(where: \.requiresRestart)
+    }
+
+    private var pluginNamesAwaitingRestart: [String] {
+        registryService.installStates
+            .filter { $0.value.requiresRestart }
+            .map { pluginId, _ in
+                registryService.registry.first { $0.id == pluginId }?.name
+                    ?? pluginManager.loadedPlugins.first { $0.id == pluginId }?.manifest.name
+                    ?? pluginId
+            }
+            .sorted { $0.localizedCompare($1) == .orderedAscending }
     }
 
     private func restartAfterBulkUpdateFailures() {
