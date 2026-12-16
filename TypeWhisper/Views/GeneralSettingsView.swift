@@ -176,3 +176,39 @@ enum ApplicationRelauncher {
         #endif
     }
 }
+
+/// The work a restart would stop. A restart the app offers asks first while any of it runs.
+struct RestartInterruption: Equatable {
+    var dictationState: DictationViewModel.State = .idle
+    var recorderState: AudioRecorderViewModel.RecorderState = .idle
+    /// A Recorder transcription or retranscription.
+    var recorderIsTranscribing = false
+    /// A file, watch folder or History transcription, or a prompt running on a model.
+    var otherTranscriptionIsRunning = false
+
+    var stopsRunningWork: Bool {
+        let dictationIsRunning = switch dictationState {
+        case .idle, .error: false
+        // A dictation waiting for its prompt still has text to insert.
+        case .recording, .processing, .inserting, .promptSelection, .promptProcessing: true
+        }
+        return dictationIsRunning || recorderState != .idle || recorderIsTranscribing || otherTranscriptionIsRunning
+    }
+
+    @MainActor
+    static func current(in container: ServiceContainer = .shared) -> RestartInterruption {
+        let recorder = container.audioRecorderViewModel
+        return RestartInterruption(
+            dictationState: container.dictationViewModel.state,
+            recorderState: recorder.state,
+            recorderIsTranscribing: recorder.isTranscribing || recorder.retranscribingRecordingURL != nil,
+            otherTranscriptionIsRunning: container.fileTranscriptionViewModel.batchState == .processing
+                || container.speakerTranscriptionViewModel.batchState == .processing
+                || HistoryRetranscriptionActivity.recordID != nil
+                || HistoryRetranscriptionEnvironment.isBackgroundTranscriptionBusy(
+                    manager: container.modelManagerService,
+                    watchFolder: container.watchFolderService
+                )
+        )
+    }
+}

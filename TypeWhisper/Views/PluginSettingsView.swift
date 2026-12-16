@@ -442,6 +442,7 @@ struct PluginSettingsView: View {
     @State private var uninstallError: String?
     @State private var incompatibleBundleRemovalError: String?
     @State private var bulkUpdateFailures: [PluginRegistryService.BulkUpdateFailure] = []
+    @State private var confirmsBulkUpdateRestart = false
     @State private var includeCommunityPlugins = true
     @State private var selectedCapabilityFilters: Set<PluginCategory> = []
     @State private var searchText = ""
@@ -595,6 +596,7 @@ struct PluginSettingsView: View {
         } message: {
             Text(bulkUpdateFailureMessage)
         }
+        .pluginUpdateRestartConfirmation(isPresented: $confirmsBulkUpdateRestart)
     }
 
     // MARK: - Header
@@ -1774,7 +1776,8 @@ struct PluginSettingsView: View {
         Task {
             let result = await registryService.updateAllAvailablePlugins()
             if result.shouldRelaunch {
-                ApplicationRelauncher.relaunch(reopening: .integrations)
+                // A recording may have started while the updates downloaded.
+                confirmsBulkUpdateRestart = !PluginUpdateRestart.restartIfIdle()
             } else if !result.failures.isEmpty {
                 bulkUpdateFailures = result.failures
             }
@@ -1791,6 +1794,10 @@ struct PluginSettingsView: View {
     @MainActor
     private func completeSuccessfulInstall(pluginId: String, registryPlugin: RegistryPlugin?) {
         if registryService.installStates[pluginId]?.requiresRestart == true {
+            // Restart Now waits on the plugin's page, which an install from a file starts away from.
+            if focusedPluginId != pluginId {
+                SettingsNavigationCoordinator.shared.navigate(to: .installedPlugin(pluginId: pluginId))
+            }
             return
         }
         enableInstalledPluginIfNeeded(pluginId)
@@ -3101,11 +3108,14 @@ private struct IncompatibleBundleRow: View {
 private struct PluginInstallStateView: View {
     let state: PluginRegistryService.InstallState
     let name: String
+    @ObservedObject private var registryService = PluginRegistryService.shared
+    @State private var confirmsRestart = false
 
     // Errors and restart notices are announced by PluginRegistryService, which keeps
     // observing an install after this view has gone away.
     var body: some View {
         stateContent
+            .pluginUpdateRestartConfirmation(isPresented: $confirmsRestart)
     }
 
     @ViewBuilder
@@ -3151,6 +3161,16 @@ private struct PluginInstallStateView: View {
                     .font(.caption2)
                     .foregroundStyle(.orange)
                     .lineLimit(1)
+                // One restart finishes every update that waits for it.
+                Button(String(localized: "Restart Now")) {
+                    if !PluginUpdateRestart.restartIfIdle() {
+                        confirmsRestart = true
+                    }
+                }
+                .controlSize(.small)
+                .help(String(localized: "Restarts TypeWhisper to finish all plugin updates."))
+                // A restart now would cut off the other plugin's download.
+                .disabled(registryService.hasInstallInProgress)
             }
         case .error(let message):
             HStack(spacing: 6) {
@@ -3165,6 +3185,36 @@ private struct PluginInstallStateView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(String(localized: "Error: \(message)"))
+        }
+    }
+}
+
+/// The restart that loads updated plugins. Settings opens again on Discover afterwards.
+@MainActor
+private enum PluginUpdateRestart {
+    /// Restarts TypeWhisper unless that would stop a dictation, a recording or a transcription.
+    /// Returns false then, so the caller can ask first.
+    static func restartIfIdle() -> Bool {
+        guard !RestartInterruption.current().stopsRunningWork else { return false }
+        restart()
+        return true
+    }
+
+    static func restart() {
+        ApplicationRelauncher.relaunch(reopening: .integrations)
+    }
+}
+
+private extension View {
+    /// Asks before a plugin update restart stops work that is running.
+    func pluginUpdateRestartConfirmation(isPresented: Binding<Bool>) -> some View {
+        alert(String(localized: "Restart TypeWhisper Now?"), isPresented: isPresented) {
+            Button(String(localized: "Restart Anyway"), role: .destructive) {
+                PluginUpdateRestart.restart()
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "TypeWhisper is still recording or transcribing. Restarting now stops it."))
         }
     }
 }

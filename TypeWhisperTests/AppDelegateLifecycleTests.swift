@@ -34,4 +34,21 @@ final class AppDelegateLifecycleTests: XCTestCase {
         ))
         XCTAssertNil(defaults.object(forKey: UserDefaultsKeys.relaunchSettingsPage))
     }
+
+    /// Restart Now after a plugin update asks first only while the restart would stop work.
+    func testRestartAsksFirstOnlyWhileARecordingOrTranscriptionRuns() {
+        XCTAssertFalse(RestartInterruption().stopsRunningWork)
+        XCTAssertFalse(RestartInterruption(dictationState: .error("Microphone unavailable")).stopsRunningWork)
+
+        let running = [
+            RestartInterruption(dictationState: .recording),
+            RestartInterruption(dictationState: .promptSelection("Text")),
+            RestartInterruption(recorderState: .finalizing),
+            RestartInterruption(recorderIsTranscribing: true),
+            RestartInterruption(otherTranscriptionIsRunning: true),
+        ]
+        for interruption in running {
+            XCTAssertTrue(interruption.stopsRunningWork, "\(interruption)")
+        }
+    }
 }
