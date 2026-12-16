@@ -4,7 +4,7 @@ TypeWhisper 1.9.0 répond à vos questions sur l’historique, ajoute Cohere Tra
 • Nouveaux moteurs et modèles : Cohere Transcribe 2 et 2 Nano, Fish Audio et Zoom Scribe dans le cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 et MAI-Transcribe-2.5. Sur le Mac : GigaAM v4 et Multilingual v2, Rumble-2-Flash dans Qwen3 ASR et Fluid Speech Pro dans Parakeet.
 • Les clés API peuvent se synchroniser avec TypeWhisper sur votre iPhone, votre iPad et vos autres Mac via le trousseau iCloud (Settings > General > API Keys).
 • Dictionnaire : importez les noms de vos contacts pour que la dictée les écrive correctement.
-• Dictée : la formule d’appel et la formule de politesse d’un message passent sur leurs propres lignes, et les adresses e-mail de votre dictionnaire s’écrivent comme des adresses. Chaque raccourci de workflow peut enregistrer en mode Hybrid, Push-to-Talk ou Toggle.
+• Dictée : la formule d’appel et la formule de politesse d’un message passent sur leurs propres lignes, et les adresses e-mail de votre dictionnaire s’écrivent comme des adresses quand vous les dictez en anglais ou en allemand. Chaque raccourci de workflow peut enregistrer en mode Hybrid, Push-to-Talk ou Toggle.
 • L’extension TypeWhisper pour Safari est incluse.
 • TypeWhisper est disponible en russe.
 • La transcription de fichiers enregistre les transcriptions en texte ou en Markdown, aussi automatiquement.
