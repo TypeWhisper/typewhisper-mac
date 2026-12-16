@@ -760,10 +760,14 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     /// the record is marked failed so it can be retried.
     private func finishWithoutResult(recordID: UUID) {
         guard let record = historyService.record(withID: recordID) else { return }
+        let wasPending = record.speakerTranscriptState == .pending
         historyService.setSpeakerTranscriptState(
             record.speakerTranscript == nil ? .failed : .ready,
             forRecordID: recordID
         )
+        // The files beside a Recorder recording wait for detection to end, so a
+        // text edited in History meanwhile reaches them now.
+        if wasPending { historyService.changes.send(.upserted([recordID])) }
     }
 }
 

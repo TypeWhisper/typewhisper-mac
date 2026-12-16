@@ -272,6 +272,29 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(provider.requests.last?.speakerCount, 2)
     }
 
+    /// The files beside a Recorder recording wait while speakers are detected, so a
+    /// text edited meanwhile reaches them once a run ends without speakers.
+    func testDetectionThatEndsWithoutSpeakersAnnouncesTheRecordAgain() async throws {
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let coordinator = makeCoordinator()
+        let addedID = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .failed)
+
+        var announced: [UUID] = []
+        let subscription = history.changes.sink { change in
+            if case .upserted(let ids) = change { announced += ids }
+        }
+        defer { subscription.cancel() }
+        XCTAssertNil(coordinator.start(recordID: id))
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .pending)
+        try await waitUntilIdle(coordinator)
+
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .failed)
+        XCTAssertEqual(announced, [id])
+    }
+
     func testRerunWithoutPremiumKeepsTheExistingTranscript() async throws {
         provider.turns = [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 3)]
         let coordinator = makeCoordinator()
