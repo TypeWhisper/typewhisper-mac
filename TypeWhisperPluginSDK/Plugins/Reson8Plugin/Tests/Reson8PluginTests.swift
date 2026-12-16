@@ -124,6 +124,52 @@ final class Reson8PluginTests: XCTestCase {
         XCTAssertEqual(Reson8Plugin.requestTimeout(forAudioDuration: 12 * 3_600), 600)
     }
 
+    // Rumble-2 returns Chinese and Japanese one character per word.
+    func testWordsOfScriptsWithoutSpacesAreJoinedWithoutSpaces() {
+        XCTAssertEqual(Reson8Transcript.joined(["今", "日", "は", "3", "時", "です。"]), "今日は3時です。")
+        XCTAssertEqual(Reson8Transcript.joined(["会议", "在", "三点", "开始。"]), "会议在三点开始。")
+        XCTAssertEqual(Reson8Transcript.joined(["The", "meeting", "starts", "at", "3."]), "The meeting starts at 3.")
+        XCTAssertEqual(Reson8Transcript.joined(["Reson8", "は", "OK"]), "Reson8はOK")
+        XCTAssertEqual(Reson8Transcript.joined(["", "a", "", "b"]), "a b")
+    }
+
+    func testUploadsMayTakeAsLongAs128KilobitsPerSecondNeed() {
+        XCTAssertEqual(Reson8Plugin.uploadTimeout(forByteCount: 32_000), 600)
+        // Four hours of 16 kHz 16-bit audio.
+        XCTAssertEqual(Reson8Plugin.uploadTimeout(forByteCount: 14_400 * 32_000), 29_100)
+    }
+
+    func testAWAVGoesAsItIsWithoutRawAudioParameters() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "reson8-key"])
+        let plugin = Reson8Plugin()
+        plugin.activate(host: host)
+
+        let url = "https://api.reson8.dev/v1/speech-to-text/prerecorded"
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(Data(#"{"text":"hallo"}"#.utf8), Self.httpResponse(url: url, statusCode: 200)),
+            ])
+        }
+        let samples = [Float](repeating: 0.3, count: 16_000)
+        let wav = PluginWavEncoder.encode(samples)
+
+        _ = try await plugin.transcribe(
+            audio: AudioData(samples: samples, wavData: wav, duration: 1),
+            language: "nl",
+            translate: false,
+            prompt: nil
+        )
+
+        let request = try XCTUnwrap(store.sessions.first?.requestedRequests.first)
+        XCTAssertEqual(request.httpBody, wav)
+        let query = Self.queryItems(of: request)
+        XCTAssertNil(query["encoding"])
+        XCTAssertNil(query["sample_rate"])
+        XCTAssertNil(query["channels"])
+        XCTAssertEqual(query["language"], "nl")
+    }
+
     func testListsTheDefaultModelFirstThenOtherModelsThenCustomModels() throws {
         let plugin = try Self.pluginWithFetchedModels()
 
@@ -271,7 +317,6 @@ final class Reson8PluginTests: XCTestCase {
 
     func testDigitsSendNoNumberFormat() async throws {
         let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
-        plugin.selectModel("rumble-2")
 
         let query = try await Self.queryItems(ofTranscriptionWith: plugin)
 
@@ -279,27 +324,93 @@ final class Reson8PluginTests: XCTestCase {
         XCTAssertNil(query["number_format"])
     }
 
+    // The default selection and custom models run on Rumble-2 once Reson8 lists it.
     func testNumbersInWordsAreSentToRumble2() async throws {
         let plugin = try Self.pluginWithRumble2(numberFormat: "words")
-        plugin.selectModel("rumble-2")
 
-        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
-
-        XCTAssertEqual(query["number_format"], "words")
-    }
-
-    // Resonant-1 and Rumble-2-Flash reject number_format with 400 invalid_query_parameter;
-    // custom models run on Resonant-1.
-    func testNumberFormatIsLeftOutForModelsThatRejectIt() async throws {
-        let plugin = try Self.pluginWithRumble2(numberFormat: "words")
-
-        for modelId in ["__default__", "rumble-2-flash", "custom-1"] {
+        for modelId in ["__default__", "custom-1"] {
             plugin.selectModel(modelId)
 
             let query = try await Self.queryItems(ofTranscriptionWith: plugin)
 
+            XCTAssertEqual(query["model"], "rumble-2", modelId)
+            XCTAssertEqual(query["number_format"], "words", modelId)
+        }
+    }
+
+    // Resonant-1 and Rumble-2-Flash reject number_format with 400 invalid_query_parameter.
+    func testNumberFormatIsLeftOutForModelsThatRejectIt() async throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "words")
+
+        for modelId in ["resonant-1", "rumble-2-flash"] {
+            plugin.selectModel(modelId)
+
+            let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+            XCTAssertEqual(query["model"], modelId)
             XCTAssertNil(query["number_format"], modelId)
         }
+    }
+
+    // Without a model list, for example after a failed fetch or with a server that has no
+    // /v1/model, requests name no model and run on Resonant-1, which rejects number_format.
+    func testNumberFormatIsLeftOutBeforeTheModelListLoaded() async throws {
+        let plugin = try Self.pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data("[]".utf8),
+            "numberFormat": "words",
+        ])
+
+        for modelId in ["__default__", "custom-1"] {
+            plugin.selectModel(modelId)
+
+            let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+            XCTAssertNil(query["model"], modelId)
+            XCTAssertNil(query["number_format"], modelId)
+        }
+    }
+
+    // MARK: - Default model
+
+    func testDefaultSelectionShowsRumble2AndListsResonant1Separately() throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
+
+        let models = plugin.transcriptionModels
+
+        XCTAssertEqual(models.first?.id, "__default__")
+        XCTAssertEqual(models.first?.displayName, "Rumble-2")
+        XCTAssertEqual(models.first?.languageCount, 4)
+        XCTAssertEqual(
+            models.map(\.id),
+            ["__default__", "resonant-1", "rumble-2-flash", "custom-1"]
+        )
+    }
+
+    func testCustomModelsRunOnRumble2() async throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
+        plugin.selectModel("custom-1")
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertEqual(query["model"], "rumble-2")
+        XCTAssertEqual(query["custom_model_id"], "custom-1")
+    }
+
+    // Reson8 answers "patterns is not supported by rumble-2 yet", so pattern sets run on
+    // Reson8's default model, Resonant-1.
+    func testPatternSetsNameNoModel() async throws {
+        let sets = #"[{"id":"orders","name":"Orders","patterns":["AMZ[0-9]{6}"]}]"#
+        let plugin = try Self.pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data(Self.modelListWithRumble2JSON.utf8),
+            "patternSets": Data(sets.utf8),
+        ])
+        plugin.selectModel("patterns:orders")
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertNil(query["model"])
+        XCTAssertEqual(query["patterns"], "AMZ[0-9]{6}")
+        XCTAssertEqual(plugin.transcriptionModels.last?.languageCount, 3)
     }
 
     func testBiasStrengthIsLeftOutWithoutCustomModelOrPhrases() async throws {

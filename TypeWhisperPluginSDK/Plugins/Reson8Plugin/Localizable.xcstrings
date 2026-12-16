@@ -1157,36 +1157,36 @@
         }
       }
     },
-    "Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than four hours are labelled in four-hour parts, so one person can appear under several numbers.": {
+    "Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than four hours are labelled in parts of up to four hours, so one person can appear under several numbers.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 kennzeichnet, wer wann gesprochen hat, bis zu acht Sprecher. Ist „Sprecher erkennen“ aktiv, verwenden Aufnahmen und Dateitranskriptionen diese Bezeichnungen, statt die Sprecher auf diesem Mac zu erkennen. Diktierter Text bleibt ohne Bezeichnungen. Solange diese Option aktiv ist, erscheinen Transkripte erst, wenn die ganze Aufnahme fertig ist. Aufnahmen über vier Stunden werden in Abschnitten von vier Stunden gekennzeichnet, daher kann eine Person unter mehreren Nummern erscheinen."
+            "value": "Reson8 kennzeichnet, wer wann gesprochen hat, bis zu acht Sprecher. Ist „Sprecher erkennen“ aktiv, verwenden Aufnahmen und Dateitranskriptionen diese Bezeichnungen, statt die Sprecher auf diesem Mac zu erkennen. Diktierter Text bleibt ohne Bezeichnungen. Solange diese Option aktiv ist, erscheinen Transkripte erst, wenn die ganze Aufnahme fertig ist. Aufnahmen über vier Stunden werden in Abschnitten von bis zu vier Stunden gekennzeichnet, daher kann eine Person unter mehreren Nummern erscheinen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 indica quién habló y cuándo, hasta ocho hablantes. Con «Detectar hablantes» activado, las grabaciones y las transcripciones de archivos usan estas etiquetas en lugar de detectar los hablantes en este Mac. El texto dictado queda sin etiquetas. Mientras esta opción está activada, las transcripciones aparecen cuando termina toda la grabación. Las grabaciones de más de cuatro horas se etiquetan en partes de cuatro horas, así que una persona puede aparecer con varios números."
+            "value": "Reson8 indica quién habló y cuándo, hasta ocho hablantes. Con «Detectar hablantes» activado, las grabaciones y las transcripciones de archivos usan estas etiquetas en lugar de detectar los hablantes en este Mac. El texto dictado queda sin etiquetas. Mientras esta opción está activada, las transcripciones aparecen cuando termina toda la grabación. Las grabaciones de más de cuatro horas se etiquetan en partes de hasta cuatro horas, así que una persona puede aparecer con varios números."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 が誰がいつ話したかを最大8人まで区別します。「話者を検出」がオンのとき、録音とファイル文字起こしはこのMacで話者を検出する代わりにこのラベルを使用します。口述筆記のテキストにはラベルを付けません。このオプションがオンの間は、録音全体の処理が終わってから文字起こしが表示されます。4時間を超える録音は4時間ごとに区別されるため、同じ人が複数の番号で表示されることがあります。"
+            "value": "Reson8 が誰がいつ話したかを最大8人まで区別します。「話者を検出」がオンのとき、録音とファイル文字起こしはこのMacで話者を検出する代わりにこのラベルを使用します。口述筆記のテキストにはラベルを付けません。このオプションがオンの間は、録音全体の処理が終わってから文字起こしが表示されます。4時間を超える録音は最長4時間の部分ごとに区別されるため、同じ人が複数の番号で表示されることがあります。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 определяет, кто и когда говорит, и различает до восьми человек. Если включена настройка «Определять говорящих», для записей и файлов используются метки Reson8, а распознавание говорящих на Mac отключается. В диктовках метки не появляются. Расшифровка с метками будет готова после окончания записи. Записи длиннее четырёх часов размечаются отдельными четырёхчасовыми отрезками, поэтому у одного говорящего могут быть разные номера."
+            "value": "Reson8 определяет, кто и когда говорит, и различает до восьми человек. Если включена настройка «Определять говорящих», для записей и файлов используются метки Reson8, а распознавание говорящих на Mac отключается. В диктовках метки не появляются. Расшифровка с метками будет готова после окончания записи. Записи длиннее четырёх часов размечаются отдельными отрезками длиной до четырёх часов, поэтому у одного говорящего могут быть разные номера."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 标注谁在何时发言，最多八位说话人。开启“检测说话人”时，录音和文件转写会使用这些标签，而不是在这台 Mac 上检测说话人。听写文本不带标签。此选项开启期间，转写结果会在整段录音处理完后显示。超过四小时的录音按四小时分段标注，因此同一个人可能以多个编号出现。"
+            "value": "Reson8 标注谁在何时发言，最多八位说话人。开启“检测说话人”时，录音和文件转写会使用这些标签，而不是在这台 Mac 上检测说话人。听写文本不带标签。此选项开启期间，转写结果会在整段录音处理完后显示。超过四小时的录音按最长四小时的分段标注，因此同一个人可能以多个编号出现。"
           }
         }
       }
@@ -2058,7 +2058,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "数字"
+            "value": "算用数字"
           }
         },
         "ru": {
@@ -2070,7 +2070,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数字"
+            "value": "阿拉伯数字"
           }
         }
       }
@@ -2092,7 +2092,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "数字"
+            "value": "数字の表記"
           }
         },
         "ru": {
@@ -2104,7 +2104,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数字"
+            "value": "数字写法"
           }
         }
       }
@@ -2126,7 +2126,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "文字"
+            "value": "漢数字"
           }
         },
         "ru": {
@@ -2138,7 +2138,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文字"
+            "value": "中文数字"
           }
         }
       }
@@ -2160,7 +2160,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "数字を「二十五」のように文字で書きます。"
+            "value": "数字を「二十五」のように漢数字で書きます。"
           }
         },
         "ru": {
@@ -2172,7 +2172,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用文字书写数字，例如“二十五”。"
+            "value": "用中文数字书写数字，例如“二十五”。"
           }
         }
       }
@@ -2228,19 +2228,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「話し言葉の数字を数値に変換」がオンの間、TypeWhisper は話し言葉の数字を数値に戻します。言葉のまま残すには、設定 › ディクテーション › 出力のフォーマット でオフにするか、ワークフローで数値の書式をオフにしてください。"
+            "value": "「話し言葉の数字を数値に変換」がオンの間、TypeWhisper は話し言葉の数字を数値に戻します。言葉のまま残すには、設定 › ディクテーション › 出力のフォーマット でオフにするか、ワークフローで「数値フォーマット」をオフにしてください。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пока включён параметр «Преобразовывать произнесённые числа в цифры», TypeWhisper снова превращает числа в цифры. Чтобы сохранить слова, отключите его в Настройки › Диктовка › Форматирование вывода или выключите форматирование чисел в рабочем процессе."
+            "value": "Пока включён параметр «Преобразовывать произнесённые числа в цифры», TypeWhisper снова превращает числа в цифры. Чтобы сохранить слова, отключите его в Настройки › Диктовка › Форматирование вывода или выключите «Форматирование чисел» в сценарии."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开启“将口述数字转换为阿拉伯数字”时，TypeWhisper 会把数字重新转换为阿拉伯数字。要保留文字形式，请在 设置 › 听写 › 输出格式化 中关闭此选项，或在工作流中将数字格式设为关闭。"
+            "value": "开启“将口述数字转换为阿拉伯数字”时，TypeWhisper 会把数字重新转换为阿拉伯数字。要保留文字形式，请在 设置 › 听写 › 输出格式化 中关闭此选项，或在工作流中将“数字格式化”设为关闭。"
           }
         }
       }
