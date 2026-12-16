@@ -2179,7 +2179,9 @@
       "description": "Cloud transcription via Gladia Solaria API with real-time WebSocket streaming.",
       "descriptions": {
         "de": "Cloud-Transkription \u00fcber die Gladia-Solaria-API mit Echtzeit-WebSocket-Streaming.",
-        "ja": "Gladia Solaria API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9\u6587\u5b57\u8d77\u3053\u3057\u3067\u3059\u3002\u30ea\u30a2\u30eb\u30bf\u30a4\u30e0WebSocket\u30b9\u30c8\u30ea\u30fc\u30df\u30f3\u30b0\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002"
+        "es": "Transcripci\u00f3n en la nube con la API Solaria de Gladia y streaming en tiempo real por WebSocket.",
+        "ja": "Gladia Solaria API\u306b\u3088\u308b\u30af\u30e9\u30a6\u30c9\u6587\u5b57\u8d77\u3053\u3057\u3067\u3059\u3002\u30ea\u30a2\u30eb\u30bf\u30a4\u30e0WebSocket\u30b9\u30c8\u30ea\u30fc\u30df\u30f3\u30b0\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002",
+        "ru": "\u041e\u0431\u043b\u0430\u0447\u043d\u043e\u0435 \u0440\u0430\u0441\u043f\u043e\u0437\u043d\u0430\u0432\u0430\u043d\u0438\u0435 \u0440\u0435\u0447\u0438 \u0447\u0435\u0440\u0435\u0437 API Gladia Solaria \u0441 \u043f\u043e\u0442\u043e\u043a\u043e\u0432\u043e\u0439 \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0435\u0439 \u043f\u043e WebSocket."
       },
       "category": "transcription",
       "downloadCount": 109,
@@ -2187,6 +2189,14 @@
       "requiresAPIKey": true,
       "detailsURL": "https://www.typewhisper.com/addons/gladia/",
       "releases": [
+        {
+          "version": "1.0.12",
+          "minHostVersion": "1.8.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 224184,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-gladia-v1.0.12/GladiaPlugin.zip",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "1.0.10",
           "minHostVersion": "1.8.0",
