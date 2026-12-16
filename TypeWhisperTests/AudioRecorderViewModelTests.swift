@@ -2731,6 +2731,47 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertNil(recording.transcript)
     }
 
+    /// A stop that came while the capture was starting changed the recording's
+    /// fields from another thread, which could crash when the service was released.
+    func testAStopWaitsForTheStartThatIsStillRunning() async throws {
+        let recorderService = AudioRecorderService()
+        recorderService.recordingsDirectoryOverride = makeTemporaryDirectory()
+        let startGate = RecorderStartGate()
+        recorderService.startRecordingOverride = { _, _, _, outputURL, _ in
+            await startGate.wait(outputURL: outputURL)
+        }
+        recorderService.stopRecordingOverride = { $0 }
+
+        let startTask = Task {
+            try await recorderService.startRecording(micEnabled: true, systemAudioEnabled: false, format: .wav)
+        }
+        var startReachedCapture = await startGate.hasStarted()
+        for _ in 0..<1000 where !startReachedCapture {
+            try await Task.sleep(for: .milliseconds(10))
+            startReachedCapture = await startGate.hasStarted()
+        }
+        XCTAssertTrue(startReachedCapture, "The start reached the capture")
+
+        let stopFinished = OSAllocatedUnfairLock(initialState: false)
+        let stopTask = Task {
+            let stoppedRecording = await recorderService.stopCapture()
+            stopFinished.withLock { $0 = true }
+            return stoppedRecording
+        }
+        var stopQueued = recorderService.lifecycleWaiterCount == 1
+        for _ in 0..<1000 where !stopQueued && !stopFinished.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(10))
+            stopQueued = recorderService.lifecycleWaiterCount == 1
+        }
+        XCTAssertTrue(stopQueued, "The stop queues up behind the start")
+        XCTAssertFalse(stopFinished.withLock { $0 }, "The stop waits while the capture starts")
+
+        await startGate.resume()
+        let startedURL = try await startTask.value
+        let stoppedRecording = await stopTask.value
+        XCTAssertEqual(stoppedRecording.finalOutputURL, startedURL)
+    }
+
     func testAStopDuringStartupReportsNoSession() async throws {
         try preserveStandardDefaults()
         let recorderService = AudioRecorderService()
