@@ -5774,11 +5774,11 @@ final class RecordingMeetingPickerTests: XCTestCase {
     func testRemovingTheMeetingClosesThePickerAndHidesRemove() async throws {
         let root = try await showPicker(current: review)
 
-        try press("Remove Meeting", in: root)
+        try press(recordingMeetingRemoveTitle, in: root)
 
         XCTAssertEqual(chosen, [nil])
         XCTAssertEqual(closes, 1)
-        try await waitUntil("Remove Meeting disappears") { self.button("Remove Meeting", in: root) == nil }
+        try await waitUntil("Remove Meeting disappears") { self.button(recordingMeetingRemoveTitle, in: root) == nil }
         XCTAssertFalse(try isSelected("Design review", in: root))
     }
 
@@ -5819,8 +5819,19 @@ final class RecordingMeetingPickerTests: XCTestCase {
         window.contentView = host
         window.orderFront(nil)
         self.window = window
+        startAccessibilityTree()
         try await waitUntil("the events are listed") { self.button("Standup", in: host) != nil }
         return host
+    }
+
+    /// SwiftUI fills in a hosting view's accessibility children only once an
+    /// accessibility client has asked the process for them. Without one, as on a CI
+    /// runner, the view stays a single group without children. Asking our own
+    /// process needs no accessibility permission.
+    private func startAccessibilityTree() {
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
     }
 
     private func press(_ label: String, in root: NSView) throws {

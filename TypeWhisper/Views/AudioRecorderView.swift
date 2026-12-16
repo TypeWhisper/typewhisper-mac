@@ -1015,7 +1015,7 @@ private func recordingMeetingTitle(_ meeting: CalendarMeetingTranscriptMetadata)
         : title
 }
 
-private var recordingMeetingRemoveTitle: String {
+var recordingMeetingRemoveTitle: String {
     localizedAppText(
         "Remove Meeting",
         de: "Meeting entfernen",
