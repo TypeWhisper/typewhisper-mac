@@ -1712,7 +1712,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
         let directory = makeTemporaryDirectory()
         let defaults = try makeDefaults()
         var emitted: [RecorderTranscriptReadyPayload] = []
-        for source in ["manual", "calendar", "api"] {
+        for (index, source) in ["manual", "calendar", "api"].enumerated() {
             let recorderService = makeRecorderService(
                 recordingsDirectory: directory, outputURL: directory.appendingPathComponent("\(source).wav")
             )
@@ -1737,6 +1737,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
                 _ = try viewModel.apiStopRecording()
             }
             try await waitForRecorderState(viewModel, .idle)
+            // The Recorder can be idle again before the transcript is saved and announced.
+            try await waitUntil("the \(source) recording's transcript is ready") { emitted.count == index + 1 }
         }
         XCTAssertEqual(emitted.count, 3)
         let calendar = try XCTUnwrap(emitted.first(where: { $0.audioFilePath.hasSuffix("calendar.wav") }))
