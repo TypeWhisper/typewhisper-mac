@@ -170,6 +170,13 @@ enum CalendarMeetingAutomationEffect: Equatable, Sendable {
 
 struct CalendarMeetingAutomationPolicy: Sendable {
     private static let autoStopSignalReturnDwell: TimeInterval = 3
+    /// Ad-hoc calls have no calendar event, so an audio gap after a mute waits this
+    /// long before the stop warning: a muted call whose audio pauses goes on.
+    private static let adHocAutoStopIdleGrace: TimeInterval = 90
+    /// Meeting audio that stops this soon after the call app last used the microphone
+    /// is a hang-up, not a mute (#1777). An ad-hoc recording then shows the stop warning
+    /// at once, as a calendar recording does.
+    static let autoStopHangUpInputWindow: TimeInterval = 5
 
     private struct DwellState: Equatable, Sendable {
         let identity: CalendarMeetingCanonicalLink
@@ -197,6 +204,11 @@ struct CalendarMeetingAutomationPolicy: Sendable {
         var missingSince: Date?
         var stopDeadline: Date?
         var signalReturnSince: Date?
+        var lastInputAt: Date?
+        /// The audio gap began right after the call app's last microphone use. Until the
+        /// warning is dismissed, speaker sound alone (a chat ping, the call-ended tone)
+        /// does not count as the call coming back; only the microphone does.
+        var hungUp = false
         var stickyVeto = false
         var stopRequested = false
         var hasObservedSignal = false
@@ -373,7 +385,7 @@ struct CalendarMeetingAutomationPolicy: Sendable {
                 occurrenceDigest: occurrenceDigest,
                 identity: identity,
                 autoStopArmed: autoStopArmed && configuration.autoStopEnabled,
-                idleGrace: occurrence(for: occurrenceDigest)?.isAdHoc == true ? 90 : 0,
+                idleGrace: occurrence(for: occurrenceDigest)?.isAdHoc == true ? Self.adHocAutoStopIdleGrace : 0,
                 missingSince: nil,
                 stopDeadline: nil,
                 signalReturnSince: nil,
@@ -895,11 +907,14 @@ struct CalendarMeetingAutomationPolicy: Sendable {
             return
         }
 
-        let signalPresent = signals.contains {
+        let matchingSignals = signals.filter {
             $0.occurrenceDigest == recording.occurrenceDigest
                 && $0.meetingIdentity == recording.identity
                 && $0.countsForAutoStop
         }
+        let inputRunning = matchingSignals.contains(where: \.isRunningInput)
+        if inputRunning { recording.lastInputAt = now }
+        let signalPresent = recording.hungUp ? inputRunning : !matchingSignals.isEmpty
         if signalPresent {
             recording.hasObservedSignal = true
             guard recording.stopDeadline != nil else {
@@ -924,6 +939,7 @@ struct CalendarMeetingAutomationPolicy: Sendable {
             recording.missingSince = nil
             recording.stopDeadline = nil
             recording.signalReturnSince = nil
+            recording.hungUp = false
             activeRecording = recording
             return
         }
@@ -936,10 +952,20 @@ struct CalendarMeetingAutomationPolicy: Sendable {
         }
 
         if recording.stopDeadline == nil {
-            if recording.missingSince == nil { recording.missingSince = now }
+            if recording.missingSince == nil {
+                recording.missingSince = now
+                // A call app stops the microphone and the meeting audio together when the
+                // call ends. Only a gap that follows an earlier mute waits through the grace.
+                if recording.idleGrace > 0,
+                   let lastInputAt = recording.lastInputAt,
+                   now.timeIntervalSince(lastInputAt) <= Self.autoStopHangUpInputWindow {
+                    recording.hungUp = true
+                }
+            }
             activeRecording = recording
+            let idleGrace = recording.hungUp ? 0 : recording.idleGrace
             guard let missingSince = recording.missingSince,
-                  now.timeIntervalSince(missingSince) >= recording.idleGrace else { return }
+                  now.timeIntervalSince(missingSince) >= idleGrace else { return }
             let deadline = now.addingTimeInterval(15)
             recording.stopDeadline = deadline
             activeRecording = recording

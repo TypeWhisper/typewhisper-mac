@@ -503,6 +503,68 @@ struct AdHocMeetingSessionTracker: Sendable {
     }
 }
 
+/// Finds the end of a native call at the process level (#1777). New Teams plays its
+/// call-ended tone from a helper process for about 11 seconds after the process that
+/// carried the call stopped the microphone and the speaker. Without this filter the
+/// tone counts as the call, so the hang-up looks like a mute and waits through the
+/// ad-hoc grace.
+///
+/// A call process is one that ran the microphone and the speaker together. It stays
+/// tracked while it runs either of them. When it stops both within the policy's
+/// hang-up window after its last microphone use, and no process of the app uses the
+/// microphone, the app's call has ended: sound from any of its processes then does not
+/// count as meeting audio until the app uses the microphone again. A process that
+/// muted long before its audio stopped does not end the call.
+struct NativeCallEndFilter: Sendable {
+    /// Longer than the call-ended tone and the stop warning. Starts need the microphone
+    /// or the camera, so the filter mostly matters for auto-stop; the limit keeps a
+    /// listen-only call in the same app, joined right after, from staying filtered.
+    static let endedCallLifetime: TimeInterval = 60
+
+    private struct CallProcess: Sendable {
+        let provider: MeetingProvider
+        var lastInputAt: Date
+    }
+
+    private var callProcesses: [pid_t: CallProcess] = [:]
+    private var endedCalls: [MeetingProvider: Date] = [:]
+
+    mutating func activeProcesses(
+        in processes: [MeetingAudioProcess],
+        now: Date,
+        provider: (String) -> MeetingProvider?
+    ) -> [MeetingAudioProcess] {
+        let active = processes.filter { $0.isRunningInput || $0.isRunningOutput }
+        var inputProviders = Set<MeetingProvider>()
+        for process in active {
+            guard let appProvider = provider(process.bundleIdentifier) else { continue }
+            if process.isRunningInput { inputProviders.insert(appProvider) }
+            if var call = callProcesses[process.processID] {
+                if process.isRunningInput { call.lastInputAt = now }
+                callProcesses[process.processID] = call
+            } else if process.isRunningInput && process.isRunningOutput {
+                callProcesses[process.processID] = CallProcess(provider: appProvider, lastInputAt: now)
+            }
+        }
+        let activeIDs = Set(active.map(\.processID))
+        for (processID, call) in callProcesses where !activeIDs.contains(processID) {
+            callProcesses[processID] = nil
+            if !inputProviders.contains(call.provider),
+               now.timeIntervalSince(call.lastInputAt) <= CalendarMeetingAutomationPolicy.autoStopHangUpInputWindow {
+                endedCalls[call.provider] = now
+            }
+        }
+        endedCalls = endedCalls.filter {
+            !inputProviders.contains($0.key) && now.timeIntervalSince($0.value) < Self.endedCallLifetime
+        }
+        guard !endedCalls.isEmpty else { return active }
+        return active.filter { process in
+            guard let appProvider = provider(process.bundleIdentifier) else { return true }
+            return endedCalls[appProvider] == nil
+        }
+    }
+}
+
 struct MeetingCameraActivitySnapshot: Equatable, Sendable {
     let capturedAt: Date
     let availability: MeetingActivityAvailability

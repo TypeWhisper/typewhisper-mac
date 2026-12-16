@@ -27622,11 +27622,8 @@ extension TypeWhisperIntegrationTests {
             await controller.testingActivity(MeetingActivitySnapshot(capturedAt: now,
                 availability: .available, processes: []))
         }
-        if adHoc {
-            XCTAssertNil(countdown.presentation)
-            now = now.addingTimeInterval(90)
-            await controller.testingAdvanceTime()
-        }
+        // The call's microphone and audio stopped together, as on a hang-up, so an ad-hoc
+        // call shows the stop warning at once instead of after 90 seconds (#1777).
         if !showsIndicator {
             XCTAssertNil(countdown.presentation)
             XCTAssertEqual(notifications.autoStopAttempts, 0)
