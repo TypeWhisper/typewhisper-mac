@@ -647,14 +647,7 @@ private struct RecordingRow: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .accessibilityLabel(localizedAppText(
-                                "Meeting: \(recordingMeetingTitle(meeting))",
-                                de: "Meeting: \(recordingMeetingTitle(meeting))",
-                                ja: "会議: \(recordingMeetingTitle(meeting))",
-                                zh: "会议：\(recordingMeetingTitle(meeting))",
-                                es: "Reunión: \(recordingMeetingTitle(meeting))",
-                                ru: "Встреча: \(recordingMeetingTitle(meeting))"
-                            ))
+                            .accessibilityLabel(recordingMeetingSpokenTitle(meeting))
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -935,35 +928,15 @@ private struct RecordingRow: View {
     }
 
     private var meetingActionTitle: String {
-        item.calendarEvent == nil
-            ? localizedAppText(
-                "Choose Meeting",
-                de: "Meeting auswählen",
-                ja: "会議を選択",
-                zh: "选择会议",
-                es: "Elegir reunión",
-                ru: "Выбрать встречу"
-            )
-            : localizedAppText(
-                "Change Meeting",
-                de: "Meeting ändern",
-                ja: "会議を変更",
-                zh: "更改会议",
-                es: "Cambiar reunión",
-                ru: "Изменить встречу"
-            )
+        recordingMeetingActionTitle(hasMeeting: item.calendarEvent != nil)
     }
 
     private var meetingPicker: some View {
-        let controller = ServiceContainer.shared.calendarMeetingAutomationController
-        let recording = DateInterval(start: item.startedAt, duration: max(0, item.duration))
-        return RecordingMeetingPicker(
-            current: item.calendarEvent,
-            recording: recording,
-            load: { await controller.meetingCandidates(forRecordingFrom: recording.start, duration: recording.duration) },
-            requestAccess: { await controller.requestCalendarAccessForRecordings() },
-            openCalendarSettings: { controller.openCalendarPrivacySettings() },
-            choose: { _ = viewModel.setMeeting($0, for: item) }
+        RecordingMeetingPicker(
+            item: item,
+            choose: { viewModel.setMeeting($0, for: item) },
+            // `dismiss` does not close a popover on macOS; its presenting state does.
+            close: { showsMeetingPicker = false }
         )
     }
 
@@ -999,7 +972,7 @@ private func recorderSpokenDuration(_ duration: TimeInterval) -> String {
 
 // MARK: - Meeting of a recording
 
-private func recordingMeetingTitle(_ meeting: CalendarMeetingTranscriptMetadata) -> String {
+func recordingMeetingTitle(_ meeting: CalendarMeetingTranscriptMetadata) -> String {
     let title = meeting.title.trimmingCharacters(in: .whitespacesAndNewlines)
     return title.isEmpty
         ? localizedAppText(
@@ -1013,6 +986,19 @@ private func recordingMeetingTitle(_ meeting: CalendarMeetingTranscriptMetadata)
         : title
 }
 
+/// "Meeting: <title>", for VoiceOver.
+func recordingMeetingSpokenTitle(_ meeting: CalendarMeetingTranscriptMetadata) -> String {
+    let title = recordingMeetingTitle(meeting)
+    return localizedAppText(
+        "Meeting: \(title)",
+        de: "Meeting: \(title)",
+        ja: "会議: \(title)",
+        zh: "会议：\(title)",
+        es: "Reunión: \(title)",
+        ru: "Встреча: \(title)"
+    )
+}
+
 private var recordingMeetingRemoveTitle: String {
     localizedAppText(
         "Remove Meeting",
@@ -1024,17 +1010,66 @@ private var recordingMeetingRemoveTitle: String {
     )
 }
 
+/// "Choose Meeting" for a recording without a meeting, else "Change Meeting".
+func recordingMeetingActionTitle(hasMeeting: Bool) -> String {
+    hasMeeting
+        ? localizedAppText(
+            "Change Meeting",
+            de: "Meeting ändern",
+            ja: "会議を変更",
+            zh: "更改会议",
+            es: "Cambiar reunión",
+            ru: "Изменить встречу"
+        )
+        : localizedAppText(
+            "Choose Meeting",
+            de: "Meeting auswählen",
+            ja: "会議を選択",
+            zh: "选择会议",
+            es: "Elegir reunión",
+            ru: "Выбрать встречу"
+        )
+}
+
 /// Lists the calendar events of the recording's day to link it to, those during the
-/// recording first, with the linked one checked and a way to remove the link.
+/// recording first, with the linked one checked, a way to enter a meeting that is in
+/// no calendar by hand, and a way to remove the link.
 struct RecordingMeetingPicker: View {
-    let current: CalendarMeetingTranscriptMetadata?
     let recording: DateInterval
     let load: () async -> RecordingMeetingCandidates
     let requestAccess: () async -> Void
     let openCalendarSettings: () -> Void
-    let choose: (CalendarMeetingTranscriptMetadata?) -> Void
+    /// Links the recording to the event, or removes the link; `false` if that failed.
+    let choose: (CalendarMeetingTranscriptMetadata?) -> Bool
+    let close: () -> Void
     @State private var candidates: RecordingMeetingCandidates?
-    @Environment(\.dismiss) private var dismiss
+    /// The linked event, which follows a choice while the picker is still visible.
+    @State private var current: CalendarMeetingTranscriptMetadata?
+
+    init(
+        current: CalendarMeetingTranscriptMetadata?,
+        recording: DateInterval,
+        load: @escaping () async -> RecordingMeetingCandidates,
+        requestAccess: @escaping () async -> Void,
+        openCalendarSettings: @escaping () -> Void,
+        choose: @escaping (CalendarMeetingTranscriptMetadata?) -> Bool,
+        close: @escaping () -> Void
+    ) {
+        self.recording = recording
+        self.load = load
+        self.requestAccess = requestAccess
+        self.openCalendarSettings = openCalendarSettings
+        self.choose = choose
+        self.close = close
+        _current = State(initialValue: current)
+    }
+    /// The meeting being entered by hand, while its fields are shown.
+    @State private var manualDraft: ManualMeetingDraft?
+
+    private struct ManualMeetingDraft {
+        var title: String
+        var attendees: String
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1048,22 +1083,154 @@ struct RecordingMeetingPicker: View {
             ))
             .font(.headline)
 
-            content
+            if let draft = Binding($manualDraft) {
+                manualForm(draft)
+            } else {
+                content
 
-            if current != nil {
-                Divider()
-                Button(role: .destructive) {
-                    choose(nil)
-                    dismiss()
-                } label: {
-                    Label(recordingMeetingRemoveTitle, systemImage: "calendar.badge.minus")
+                if offersManualEntry {
+                    Divider()
+                    RecordingMeetingActionButton(title: manualEntryTitle, systemImage: "square.and.pencil") {
+                        manualDraft = ManualMeetingDraft(
+                            title: current?.isManual == true ? current?.title ?? "" : "",
+                            attendees: current?.isManual == true ? ManualMeetingAttendees.text(of: current?.attendees ?? []) : ""
+                        )
+                    }
                 }
-                .buttonStyle(.borderless)
+
+                if current != nil {
+                    Divider()
+                    RecordingMeetingActionButton(
+                        title: recordingMeetingRemoveTitle,
+                        systemImage: "calendar.badge.minus",
+                        role: .destructive
+                    ) { select(nil) }
+                }
             }
         }
         .padding(12)
         .frame(width: 320, alignment: .leading)
         .task { candidates = await load() }
+    }
+
+    /// A meeting can be entered by hand once the list is loaded, also without
+    /// calendar access, but like choosing one it requires Premium.
+    private var offersManualEntry: Bool {
+        switch candidates {
+        case nil, .needsPremium: false
+        case .events, .needsCalendarAccess, .unavailable: true
+        }
+    }
+
+    private var manualEntryTitle: String {
+        current?.isManual == true
+            ? localizedAppText(
+                "Edit Meeting…",
+                de: "Meeting bearbeiten…",
+                ja: "会議を編集…",
+                zh: "编辑会议…",
+                es: "Editar reunión…",
+                ru: "Редактировать встречу…"
+            )
+            : localizedAppText(
+                "Enter Meeting Manually…",
+                de: "Meeting von Hand eintragen…",
+                ja: "会議を手動で入力…",
+                zh: "手动输入会议…",
+                es: "Introducir reunión manualmente…",
+                ru: "Указать встречу вручную…"
+            )
+    }
+
+    /// Title and attendees of a meeting entered by hand. Its time is the recording's.
+    private func manualForm(_ draft: Binding<ManualMeetingDraft>) -> some View {
+        let meeting = CalendarMeetingTranscriptMetadata.manual(
+            title: draft.wrappedValue.title,
+            attendees: ManualMeetingAttendees.parse(draft.wrappedValue.attendees),
+            recording: recording,
+            identifier: current?.isManual == true ? current?.eventIdentifier : nil
+        )
+        let save = {
+            guard let meeting else { return }
+            manualDraft = nil
+            select(meeting)
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.titleLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(Self.titleLabel, text: draft.title)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(save)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.attendeesLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(
+                    Self.attendeesLabel,
+                    text: draft.attendees,
+                    prompt: Text(localizedAppText(
+                        "Names or email addresses, separated by commas",
+                        de: "Namen oder E-Mail-Adressen, durch Kommas getrennt",
+                        ja: "名前またはメールアドレス（カンマ区切り）",
+                        zh: "姓名或电子邮件地址，用逗号分隔",
+                        es: "Nombres o direcciones de correo, separados por comas",
+                        ru: "Имена или адреса электронной почты через запятую"
+                    )),
+                    axis: .vertical
+                )
+                .labelsHidden()
+                .lineLimit(1...4)
+                .textFieldStyle(.roundedBorder)
+            }
+            let time = recordingTimeRange
+            Label(
+                localizedAppText(
+                    "Time of the recording: \(time)",
+                    de: "Zeit der Aufnahme: \(time)",
+                    ja: "録音の時間: \(time)",
+                    zh: "录音时间：\(time)",
+                    es: "Hora de la grabación: \(time)",
+                    ru: "Время записи: \(time)"
+                ),
+                systemImage: "clock"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button(String(localized: "Cancel")) { manualDraft = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button(String(localized: "Save"), action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(meeting == nil)
+            }
+        }
+    }
+
+    private static var titleLabel: String {
+        localizedAppText("Title", de: "Titel", ja: "タイトル", zh: "标题", es: "Título", ru: "Название")
+    }
+
+    private static var attendeesLabel: String {
+        localizedAppText(
+            "Attendees (optional)",
+            de: "Teilnehmer (optional)",
+            ja: "参加者（任意）",
+            zh: "参会者（可选）",
+            es: "Asistentes (opcional)",
+            ru: "Участники (необязательно)"
+        )
+    }
+
+    private var recordingTimeRange: String {
+        let formatter = DateIntervalFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        return formatter.string(from: recording.start, to: recording.end)
     }
 
     @ViewBuilder
@@ -1185,11 +1352,15 @@ struct RecordingMeetingPicker: View {
                     time: timeRange(of: event),
                     isCurrent: current?.isSameEvent(as: event) == true
                 ) {
-                    choose(event)
-                    dismiss()
+                    select(event)
                 }
             }
         }
+    }
+
+    private func select(_ event: CalendarMeetingTranscriptMetadata?) {
+        if choose(event) { current = event }
+        close()
     }
 
     private func timeRange(of event: CalendarMeetingTranscriptMetadata) -> String {
@@ -1197,6 +1368,27 @@ struct RecordingMeetingPicker: View {
         formatter.timeStyle = .short
         formatter.dateStyle = Calendar.current.isDate(event.startDate, inSameDayAs: recording.start) ? .none : .medium
         return formatter.string(from: event.startDate, to: event.endDate)
+    }
+}
+
+extension RecordingMeetingPicker {
+    /// The picker for a recording of the Recorder, with the calendar's events.
+    init(
+        item: AudioRecorderViewModel.RecordingItem,
+        choose: @escaping (CalendarMeetingTranscriptMetadata?) -> Bool,
+        close: @escaping () -> Void
+    ) {
+        let controller = ServiceContainer.shared.calendarMeetingAutomationController
+        let recording = DateInterval(start: item.startedAt, duration: max(0, item.duration))
+        self.init(
+            current: item.calendarEvent,
+            recording: recording,
+            load: { await controller.meetingCandidates(forRecordingFrom: recording.start, duration: recording.duration) },
+            requestAccess: { await controller.requestCalendarAccessForRecordings() },
+            openCalendarSettings: { controller.openCalendarPrivacySettings() },
+            choose: choose,
+            close: close
+        )
     }
 }
 
@@ -1233,6 +1425,32 @@ private struct RecordingMeetingRow: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+/// An action below the events, highlighted on hover like the event rows above it.
+private struct RecordingMeetingActionButton: View {
+    let title: String
+    let systemImage: String
+    var role: ButtonRole?
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Label(title, systemImage: systemImage)
+                .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                .padding(.vertical, 4)
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(Color.primary.opacity(isHovered ? 0.08 : 0))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 

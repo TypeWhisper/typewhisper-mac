@@ -299,3 +299,55 @@ final class RecordingMeetingMatchingTests: XCTestCase {
         XCTAssertEqual(interval.end, calendar.date(from: DateComponents(year: 2026, month: 12, day: 17)))
     }
 }
+
+/// Issue #2212: a meeting that is in no selected calendar, entered by hand.
+final class ManualMeetingTests: XCTestCase {
+    func testAttendeesAreReadAsNamesAndEmailAddresses() {
+        let attendees = ManualMeetingAttendees.parse(
+            "Anna Berg, ben@example.com; Carla Diaz <carla@example.com>\r\n\n anna berg ,BEN@example.com, <>"
+        )
+
+        XCTAssertEqual(attendees.map(\.name), ["Anna Berg", nil, "Carla Diaz"])
+        XCTAssertEqual(attendees.map(\.emailAddress), [nil, "ben@example.com", "carla@example.com"])
+        XCTAssertTrue(attendees.allSatisfy { $0.status == .unknown && !$0.isCurrentUser })
+        XCTAssertEqual(
+            ManualMeetingAttendees.text(of: attendees),
+            "Anna Berg, ben@example.com, Carla Diaz <carla@example.com>"
+        )
+        XCTAssertEqual(ManualMeetingAttendees.parse(ManualMeetingAttendees.text(of: attendees)), attendees)
+    }
+
+    func testAManualMeetingTakesTheRecordingsTimeAndKeepsItsIdentityWhenEdited() throws {
+        let recording = DateInterval(start: Date(timeIntervalSince1970: 2_000_000_000), duration: 25 * 60)
+        let attendees = ManualMeetingAttendees.parse("Anna Berg, ben@example.com")
+
+        XCTAssertNil(CalendarMeetingTranscriptMetadata.manual(title: "  \n", attendees: attendees, recording: recording))
+        let meeting = try XCTUnwrap(
+            CalendarMeetingTranscriptMetadata.manual(title: " Design review ", attendees: attendees, recording: recording)
+        )
+        XCTAssertEqual(meeting.title, "Design review")
+        XCTAssertEqual(meeting.startDate, recording.start)
+        XCTAssertEqual(meeting.endDate, recording.end)
+        XCTAssertNil(meeting.organizer)
+        XCTAssertNil(meeting.location)
+        XCTAssertEqual(meeting.attendees, attendees)
+        XCTAssertTrue(meeting.isManual)
+        XCTAssertFalse(makeCalendarMeetingTranscriptMetadata(title: "Weekly sync").isManual)
+
+        let edited = try XCTUnwrap(CalendarMeetingTranscriptMetadata.manual(
+            title: "Design review 2",
+            attendees: [],
+            recording: recording,
+            identifier: meeting.eventIdentifier
+        ))
+        XCTAssertEqual(edited.eventIdentifier, meeting.eventIdentifier)
+
+        let markdown = RecordingTranscriptMarkdownRenderer.render(
+            RecordingTranscriptDocument(text: "Hello.", calendarEvent: meeting),
+            timeZone: try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        )
+        XCTAssertTrue(markdown.contains(#"title: "Design review""#), markdown)
+        XCTAssertTrue(markdown.contains("attendees:\n  - \"Anna Berg"), markdown)
+        XCTAssertTrue(markdown.contains("  - \"ben@example.com"), markdown)
+    }
+}
