@@ -3348,16 +3348,19 @@ final class AudioRecorderViewModel: ObservableObject {
         // The meeting saved beside the recording stays, as for a new transcription in the Recorder,
         // and so does the start saved with its ID.
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
-        let startedAt = (try? recordingIdentity(for: audioURL))?.startedAt
+        let savedStart = (try? recordingIdentity(for: audioURL))?.startedAt
+        let recordedAt = Self.recordingStart(
+            ofAudio: audioURL, saved: savedStart, receipt: saved.recordedAt, duration: saved.durationSeconds ?? 0
+        )
+        // A start the receipt kept goes back into the ID file, as in saveTranscript.
+        let startedAt = savedStart ?? (recordedAt == saved.recordedAt ? recordedAt : nil)
         let payload = RecorderTranscriptReadyPayload(
             recordingID: recordingID,
             text: transcript.text,
             audioFilePath: audioURL.path,
             transcriptFilePath: transcriptURL(for: audioURL).path,
             markdownFilePath: calendarEvent == nil ? nil : transcriptMarkdownURL(for: audioURL).path,
-            recordedAt: Self.recordingStart(
-                ofAudio: audioURL, saved: startedAt, receipt: saved.recordedAt, duration: saved.durationSeconds ?? 0
-            ),
+            recordedAt: recordedAt,
             durationSeconds: saved.durationSeconds,
             calendarEvent: calendarEvent?.recorderCalendarEvent
         )

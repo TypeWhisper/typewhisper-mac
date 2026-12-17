@@ -1036,6 +1036,34 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertTrue(replanned.contains("**\(speaker2)** (0:02)\n\nHello again."), replanned)
     }
 
+    /// A transcript made again in History for a recording whose ID file has no start
+    /// takes the start the receipt kept and writes it back into the ID file, as a new
+    /// transcription in the Recorder does, so the start outlasts a damaged receipt.
+    func testTranscriptMadeAgainInHistoryWritesTheReceiptStartBackIntoTheIDFile() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        await viewModel.waitForSpeakerTranscriptFiles()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let identityURL = audioURL.appendingPathExtension("recording-id.json")
+        let start = try XCTUnwrap(completion.recordedAt)
+        // An ID file without a start, as an earlier version wrote it, and file dates a copy moved.
+        try JSONSerialization.data(withJSONObject: ["recording_id": completion.recordingID.uuidString]).write(to: identityURL)
+        let copied = start.addingTimeInterval(3600)
+        try FileManager.default.setAttributes([.creationDate: copied, .modificationDate: copied], ofItemAtPath: audioURL.path)
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let receipt = try JSONDecoder().decode(
+            RecorderTranscriptReadyPayload.self,
+            from: Data(contentsOf: audioURL.appendingPathExtension("transcript-ready.json"))
+        )
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(try XCTUnwrap(receipt.recordedAt).timeIntervalSince1970, start.timeIntervalSince1970, accuracy: 0.001)
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: identityURL)) as? [String: Any])
+        XCTAssertEqual(identity["recording_id"] as? String, completion.recordingID.uuidString)
+        XCTAssertEqual(try XCTUnwrap(identity["started_at"] as? Double), start.timeIntervalSince1970, accuracy: 0.001)
+    }
+
     /// A transcript made again in History without word timestamps removes the older
     /// timestamps file; one made for a recording whose audio is gone still reaches
     /// the files beside it.
