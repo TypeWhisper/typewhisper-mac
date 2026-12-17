@@ -1172,7 +1172,8 @@ final class AudioRecorderViewModel: ObservableObject {
             async let finalizedURLTask = recorderService.finalizeRecording(stoppedRecording)
             let (liveSessionFinish, url) = await (liveSessionFinishTask, finalizedURLTask)
             if let url, let session {
-                keepRecordingID(session.id, for: url)
+                keepRecordingID(session.id, startedAt: session.startedAt, for: url)
+                dateRecording(url, startedAt: session.startedAt)
             }
             let liveResultFromStart = liveSessionFinish.result
             let liveSessionFailed = if case .failed = liveSessionFinish { true } else { false }
@@ -1685,7 +1686,7 @@ final class AudioRecorderViewModel: ObservableObject {
             // Recordings stay in the folder they were saved to, also after the folder changed.
             recorderService.recordingsDirectories
                 .flatMap { loader($0, transientFailures) }
-                .sorted { $0.date > $1.date }
+                .sorted { $0.startedAt > $1.startedAt }
         }
         recordingsLoadTask = Task { [weak self] in
             let items = await worker.value
@@ -1713,12 +1714,20 @@ final class AudioRecorderViewModel: ObservableObject {
             .filter { audioExtensions.contains($0.pathExtension.lowercased()) }
             .compactMap { url in
                 guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
-                let date = (attrs[.creationDate] as? Date) ?? Date.distantPast
+                let created = attrs[.creationDate] as? Date
+                let date = created ?? Date.distantPast
                 let size = (attrs[.size] as? Int64) ?? 0
                 let duration = audioDuration(for: url)
-                // The last write, at the stop, less the length is when the recording began.
-                let startedAt = (attrs[.modificationDate] as? Date)
-                    .map { min(date, $0.addingTimeInterval(-duration)) } ?? date
+                let savedStart = (try? Data(contentsOf: url.appendingPathExtension("recording-id.json")))
+                    .flatMap { try? JSONDecoder().decode(RecordingIdentity.self, from: $0) }?
+                    .startedAt
+                let startedAt = recordingStart(
+                    saved: savedStart,
+                    receipt: receiptRecordedAt(url.appendingPathExtension("transcript-ready.json")),
+                    estimated: created.map {
+                        recordingStart(created: $0, modified: attrs[.modificationDate] as? Date, duration: duration)
+                    }
+                ) ?? date
                 let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
                 let transcriptDocumentURL = url
                     .deletingPathExtension()
@@ -1746,7 +1755,22 @@ final class AudioRecorderViewModel: ObservableObject {
                     startedAt: startedAt
                 )
             }
-            .sorted { $0.date > $1.date }
+            .sorted { $0.startedAt > $1.startedAt }
+    }
+
+    /// The start the Recorder saved with the ID. Without it, the start the last receipt
+    /// passed on, unless the file tells an earlier one: a receipt from an earlier
+    /// version holds the file's creation, which can be the stop.
+    nonisolated private static func recordingStart(saved: Date?, receipt: Date?, estimated: Date?) -> Date? {
+        saved ?? [receipt, estimated].compactMap { $0 }.min()
+    }
+
+    /// When a recording began. The Recorder writes its file once the recording stops,
+    /// so the file's creation can be its end; the last write, at the stop, less the
+    /// length is the start.
+    nonisolated private static func recordingStart(created: Date, modified: Date?, duration: TimeInterval) -> Date {
+        guard let modified, duration.isFinite, duration > 0 else { return created }
+        return min(created, modified.addingTimeInterval(-duration))
     }
 
     nonisolated private static func audioDuration(for url: URL) -> TimeInterval {
@@ -2211,7 +2235,7 @@ final class AudioRecorderViewModel: ObservableObject {
                 recordingID: recordingID,
                 text: text,
                 title: audioURL.deletingPathExtension().lastPathComponent,
-                recordedAt: item.date == .distantPast ? nil : item.date,
+                recordedAt: item.date == .distantPast ? nil : item.startedAt,
                 durationSeconds: item.duration
             )
         }
@@ -2669,30 +2693,61 @@ final class AudioRecorderViewModel: ObservableObject {
         guard try isRegularRecorderAutomationFile(audioURL) else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: audioURL.path])
         }
-        let identity = try recordingIdentity(for: audioURL, newID: recordingID)
+        let receiptURL = transcriptReadyURL(for: audioURL)
+        var identity = try recordingIdentity(for: audioURL, newID: recordingID)
         // The header holds the length; the samples are not read.
         let duration = (try? AVAudioFile(forReading: audioURL)).map {
             Double($0.length) / $0.fileFormat.sampleRate
         } ?? 0
+        let receiptStart = Self.receiptRecordedAt(receiptURL)
+        let recordedAt = Self.recordingStart(
+            ofAudio: audioURL, saved: identity.startedAt, receipt: receiptStart, duration: duration
+        )
+        // A start the receipt kept goes back into the ID file, so it outlasts a damaged receipt.
+        if identity.startedAt == nil, let receiptStart, recordedAt == receiptStart {
+            identity.startedAtSeconds = receiptStart.timeIntervalSince1970
+        }
         let payload = RecorderTranscriptReadyPayload(
             recordingID: identity.recordingID,
             text: text,
             audioFilePath: audioURL.path,
             transcriptFilePath: txtURL.path,
             markdownFilePath: calendarEvent == nil ? nil : transcriptMarkdownURL(for: audioURL).path,
-            recordedAt: (try? FileManager.default.attributesOfItem(atPath: audioURL.path))?[.creationDate] as? Date,
+            recordedAt: recordedAt,
             durationSeconds: duration.isFinite && duration > 0 ? duration : nil,
             calendarEvent: calendarEvent?.recorderCalendarEvent
         )
-        try writeCompletion(payload, calendarEvent: calendarEvent, timestamps: timestamps, besideAudio: audioURL)
+        try writeCompletion(
+            payload,
+            startedAt: identity.startedAt,
+            calendarEvent: calendarEvent,
+            timestamps: timestamps,
+            besideAudio: audioURL
+        )
         return payload
     }
 
+    /// When a recording began, for a transcript saved beside it: the start saved with
+    /// its ID, else the earlier of the receipt's and the one its file tells.
+    private static func recordingStart(
+        ofAudio audioURL: URL,
+        saved: Date?,
+        receipt: Date?,
+        duration: TimeInterval
+    ) -> Date? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: audioURL.path)
+        let estimated = (attributes?[.creationDate] as? Date).map {
+            recordingStart(created: $0, modified: attributes?[.modificationDate] as? Date, duration: duration)
+        }
+        return recordingStart(saved: saved, receipt: receipt, estimated: estimated)
+    }
+
     /// Writes the files of a completion beside the recording, all or none: `.txt`,
-    /// the meeting's document and Markdown, the word timestamps, the ID and the
-    /// receipt. Without `timestamps` an older file is removed.
+    /// the meeting's document and Markdown, the word timestamps, the ID with the
+    /// start `startedAt` and the receipt. Without `timestamps` an older file is removed.
     private func writeCompletion(
         _ payload: RecorderTranscriptReadyPayload,
+        startedAt: Date?,
         calendarEvent: CalendarMeetingTranscriptMetadata?,
         timestamps: Data?,
         besideAudio audioURL: URL
@@ -2709,7 +2764,7 @@ final class AudioRecorderViewModel: ObservableObject {
         if let timestamps {
             writes.append(RecordingFileWrite(url: timestampsURL, data: timestamps))
         }
-        let identity = RecordingIdentity(recordingID: payload.recordingID)
+        let identity = RecordingIdentity(recordingID: payload.recordingID, startedAt: startedAt)
         writes.append(RecordingFileWrite(url: recordingIdentityURL(for: audioURL), data: try JSONEncoder().encode(identity)))
         writes.append(RecordingFileWrite(url: transcriptReadyURL(for: audioURL), data: try JSONEncoder().encode(payload)))
         // Older word timestamps go with the same writes, so they never stay beside a new text.
@@ -2721,11 +2776,36 @@ final class AudioRecorderViewModel: ObservableObject {
         audioURL.appendingPathExtension("transcript-ready.json")
     }
 
+    /// `recorded_at` of the receipt, also when other fields of it are damaged.
+    nonisolated private static func receiptRecordedAt(_ receiptURL: URL) -> Date? {
+        struct Receipt: Decodable {
+            let recordedAt: Double?
+
+            private enum CodingKeys: String, CodingKey {
+                case recordedAt = "recorded_at"
+            }
+        }
+        guard let data = try? Data(contentsOf: receiptURL),
+              let seconds = (try? JSONDecoder().decode(Receipt.self, from: data))?.recordedAt else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
     private struct RecordingIdentity: Codable {
         let recordingID: UUID
+        /// When the recording's session began, in seconds since 1970; nil for a recording
+        /// from an earlier version or one that was not recorded by the Recorder.
+        var startedAtSeconds: Double?
+
+        var startedAt: Date? { startedAtSeconds.map(Date.init(timeIntervalSince1970:)) }
+
+        init(recordingID: UUID, startedAt: Date? = nil) {
+            self.recordingID = recordingID
+            startedAtSeconds = startedAt?.timeIntervalSince1970
+        }
 
         private enum CodingKeys: String, CodingKey {
             case recordingID = "recording_id"
+            case startedAtSeconds = "started_at"
         }
     }
 
@@ -2734,9 +2814,10 @@ final class AudioRecorderViewModel: ObservableObject {
     }
 
     /// Writes the ID the recording got at its start beside the finished file, so a
-    /// transcript made later, also after a failed or skipped first one, keeps it.
-    /// An ID already there stays.
-    private func keepRecordingID(_ id: UUID, for audioURL: URL) {
+    /// transcript made later, also after a failed or skipped first one, keeps it, and
+    /// with it when the recording began: the file is written after the stop, so its
+    /// dates do not tell. An ID already there stays.
+    private func keepRecordingID(_ id: UUID, startedAt: Date, for audioURL: URL) {
         let audioURL = audioURL.resolvingSymlinksInPath()
         let identityURL = recordingIdentityURL(for: audioURL)
         guard !FileManager.default.fileExists(atPath: identityURL.path) else { return }
@@ -2746,13 +2827,28 @@ final class AudioRecorderViewModel: ObservableObject {
             .appendingPathComponent(".\(identityURL.lastPathComponent).\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: draftURL) }
         do {
-            try JSONEncoder().encode(RecordingIdentity(recordingID: id)).write(to: draftURL, options: .atomic)
+            try JSONEncoder().encode(RecordingIdentity(recordingID: id, startedAt: startedAt))
+                .write(to: draftURL, options: .atomic)
             try FileManager.default.linkItem(at: draftURL, to: identityURL)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
             return
         } catch {
             unsavedRecordingIDs[audioURL.path] = id
             logger.error("Failed to save the recording ID: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Gives the finished file the recording's start as its creation date, so the
+    /// Recorder list and Finder show when it was recorded: a recording of microphone
+    /// and system audio is written to its file only after the stop.
+    private func dateRecording(_ audioURL: URL, startedAt: Date) {
+        do {
+            try FileManager.default.setAttributes(
+                [.creationDate: startedAt],
+                ofItemAtPath: audioURL.resolvingSymlinksInPath().path
+            )
+        } catch {
+            logger.warning("Failed to date the recording by its start: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -3249,21 +3345,39 @@ final class AudioRecorderViewModel: ObservableObject {
             historyCompletionRequestTimes[saved.completionID] = transcript.requestedAt
             return false
         }
-        // The meeting saved beside the recording stays, as for a new transcription in the Recorder.
+        // The meeting saved beside the recording stays, as for a new transcription in the Recorder,
+        // and so does the start saved with its ID.
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
+        let savedStart = (try? recordingIdentity(for: audioURL))?.startedAt
+        // The audio's own length, as the Recorder list takes it, else the receipt's.
+        let audioDuration = Self.audioDuration(for: audioURL)
+        let recordedAt = Self.recordingStart(
+            ofAudio: audioURL,
+            saved: savedStart,
+            receipt: saved.recordedAt,
+            duration: audioDuration > 0 ? audioDuration : saved.durationSeconds ?? 0
+        )
+        // A start the receipt kept goes back into the ID file, as in saveTranscript.
+        let startedAt = savedStart ?? (recordedAt == saved.recordedAt ? recordedAt : nil)
         let payload = RecorderTranscriptReadyPayload(
             recordingID: recordingID,
             text: transcript.text,
             audioFilePath: audioURL.path,
             transcriptFilePath: transcriptURL(for: audioURL).path,
             markdownFilePath: calendarEvent == nil ? nil : transcriptMarkdownURL(for: audioURL).path,
-            recordedAt: saved.recordedAt,
+            recordedAt: recordedAt,
             durationSeconds: saved.durationSeconds,
             calendarEvent: calendarEvent?.recorderCalendarEvent
         )
         do {
             defer { recorderTranscriptGeneration &+= 1 }
-            try writeCompletion(payload, calendarEvent: calendarEvent, timestamps: transcript.timestamps, besideAudio: audioURL)
+            try writeCompletion(
+                payload,
+                startedAt: startedAt,
+                calendarEvent: calendarEvent,
+                timestamps: transcript.timestamps,
+                besideAudio: audioURL
+            )
         } catch {
             logger.error("Failed to save a transcript made again in History: \(error.localizedDescription, privacy: .public)")
             errorMessage = error.localizedDescription
