@@ -2547,6 +2547,14 @@
       "detailsURL": "https://www.typewhisper.com/addons/obsidian/",
       "releases": [
         {
+          "version": "1.6.0",
+          "minHostVersion": "1.9.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 414252,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-obsidian-v1.6.0/ObsidianPlugin.zip",
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.5.0",
           "minHostVersion": "1.9.0",
           "sdkCompatibilityVersion": "v1",
