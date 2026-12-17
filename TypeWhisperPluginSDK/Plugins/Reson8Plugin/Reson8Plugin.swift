@@ -436,7 +436,7 @@ actor Reson8RealtimeSession: LiveTranscriptionSession {
 
     /// The final transcripts and the current interim one, which together cover all audio so far.
     var currentText: String {
-        (utterances.map(\.text) + [interimText]).filter { !$0.isEmpty }.joined(separator: " ")
+        Reson8Transcript.joined((utterances.map(\.text) + [interimText]).filter { !$0.isEmpty })
     }
 
     func appendAudio(samples: [Float]) async throws {
@@ -573,7 +573,7 @@ actor Reson8RealtimeSession: LiveTranscriptionSession {
         PluginWordTimings.report(utterances.flatMap(\.words))
         Self.logger.info("Realtime session finished with \(self.utterances.count, privacy: .public) utterances")
         return PluginTranscriptionResult(
-            text: utterances.map(\.text).joined(separator: " "),
+            text: Reson8Transcript.joined(utterances.map(\.text)),
             detectedLanguage: Reson8Plugin.detectedLanguage(
                 Reson8Transcript.mostFrequentLanguage(utterances.compactMap(\.language)),
                 requested: requestedLanguage
@@ -783,6 +783,13 @@ enum Reson8FillerMode: String, CaseIterable, Sendable {
     case natural
     case clean
     case verbatim
+}
+
+/// How the transcript writes numbers. `digits` sends no `number_format`, which is the
+/// API's default.
+enum Reson8NumberFormat: String, CaseIterable, Sendable {
+    case digits
+    case words
 }
 
 /// The endpoint for audio that is complete before it is sent: Recorder recordings,
@@ -1102,7 +1109,7 @@ struct Reson8Transcript {
     /// start with "Speaker 1:", so the labels stay on the segments only. Unlike the
     /// "Speaker N: text" lines of AssemblyAI and Microsoft AI.
     static func unlabeledText(of segments: [PluginStructuredTranscriptionSegment]) -> String {
-        segments.map(\.text).joined(separator: " ")
+        joined(segments.map(\.text))
     }
 
     /// The language most utterances were detected as; the earliest one wins a tie.
@@ -1127,8 +1134,35 @@ struct Reson8Transcript {
     }
 
     // Segmentation follows ElevenLabsTimedTranscriptParser. Reson8 returns words with
-    // their punctuation, and only for Resonant-1, whose languages separate words with
-    // spaces, so the words are joined with one.
+    // their punctuation and without the spaces between them.
+
+    /// Joins words or sentences with a space, except next to a character of a script that
+    /// writes without spaces, as Reson8's own text does: Rumble-2 returns Chinese and
+    /// Japanese one character per word.
+    static func joined(_ parts: [String]) -> String {
+        var text = ""
+        for part in parts where !part.isEmpty {
+            if let last = text.unicodeScalars.last, let first = part.unicodeScalars.first,
+               !writesWithoutSpaces(last), !writesWithoutSpaces(first) {
+                text += " "
+            }
+            text += part
+        }
+        return text
+    }
+
+    /// Han, kana, CJK punctuation and full-width forms, Thai, Lao, Khmer and Myanmar.
+    private static func writesWithoutSpaces(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF,
+             0x2E80...0x2FDF, 0x3000...0x30FF, 0x3100...0x312F, 0x31F0...0x31FF,
+             0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF00...0xFFEF,
+             0x20000...0x3134F:
+            return true
+        default:
+            return false
+        }
+    }
 
     /// A silence longer than this starts a new segment.
     static let pauseThreshold: TimeInterval = 1.0
@@ -1149,7 +1183,7 @@ struct Reson8Transcript {
         func close() {
             guard let first = current.first, let last = current.last else { return }
             segments.append(PluginStructuredTranscriptionSegment(
-                text: current.map(\.text).joined(separator: " "),
+                text: joined(current.map(\.text)),
                 start: first.start,
                 end: last.end
             ))
@@ -1197,6 +1231,12 @@ final class Reson8Plugin: NSObject,
     static let pluginName = "Reson8"
     private static let logger = Logger(subsystem: "com.typewhisper.reson8", category: "Plugin")
     fileprivate static let defaultModelSentinel = "__default__"
+    /// The model the default selection and custom models transcribe with once Reson8
+    /// lists it. Reson8 recommends it and has deprecated Resonant-1, which requests
+    /// without `model` still get (https://docs.reson8.dev/speech-to-text/models/).
+    static let preferredModelId = "rumble-2"
+    /// The model Reson8 uses for a request without `model`.
+    private static let apiDefaultModelId = "resonant-1"
 
     fileprivate var host: HostServices?
     fileprivate var _apiKey: String?
@@ -1208,6 +1248,9 @@ final class Reson8Plugin: NSObject,
     /// The settings fetch the models on their own once per activation.
     fileprivate var _didRefreshModelsOnAppear = false
     fileprivate var _fillerMode: Reson8FillerMode = .natural
+    fileprivate var _numberFormat: Reson8NumberFormat = .digits
+    /// Tests split recordings at a shorter length than four hours of samples.
+    var maximumChunkDuration: TimeInterval = Reson8Plugin.maximumRequestDuration
     /// Nil keeps Reson8's default.
     fileprivate var _biasStrength: Double?
     fileprivate static let defaultBiasStrength = 0.45
@@ -1236,9 +1279,12 @@ final class Reson8Plugin: NSObject,
     /// Query parameters a model rejects, as https://docs.reson8.dev/speech-to-text/models/
     /// lists them; `GET /v1/model` does not. Models not listed take every parameter.
     private static let unsupportedParameters: [String: Set<String>] = [
+        "resonant-1": ["number_format"],
+        // Undocumented; Reson8 answers "patterns is not supported by rumble-2 yet".
+        "rumble-2": ["patterns"],
         "rumble-2-flash": [
-            "diarize", "include_timestamps", "include_words", "phrases",
-            "custom_model_id", "patterns", "filler_mode",
+            "diarize", "include_timestamps", "include_words", "include_confidence", "phrases",
+            "custom_model_id", "patterns", "filler_mode", "number_format",
         ],
     ]
 
@@ -1255,6 +1301,8 @@ final class Reson8Plugin: NSObject,
         _customAuthHeader = host.userDefault(forKey: "customAuthHeader") as? String
         _fillerMode = (host.userDefault(forKey: "fillerMode") as? String)
             .flatMap(Reson8FillerMode.init(rawValue:)) ?? .natural
+        _numberFormat = (host.userDefault(forKey: "numberFormat") as? String)
+            .flatMap(Reson8NumberFormat.init(rawValue:)) ?? .digits
         _biasStrength = host.userDefault(forKey: "biasStrength") as? Double
         _diarizationEnabled = host.userDefault(forKey: "speakerDiarizationEnabled") as? Bool ?? false
         _maxSpeakers = (host.userDefault(forKey: "maxSpeakers") as? Int)
@@ -1296,24 +1344,35 @@ final class Reson8Plugin: NSObject,
         return !key.isEmpty
     }
 
-    /// The default model keeps the sentinel ID so saved selections stay valid, then
-    /// come the other models Reson8 lists, the custom models and the pattern sets, which
-    /// run on the default model. The custom model that holds the dictionary is left out.
+    /// The default selection keeps the sentinel ID so saved selections stay valid and
+    /// shows the model it transcribes with. Keep the explicit Rumble-2 entry so workflows
+    /// and API callers can still select it by ID. Then come the custom models and the
+    /// pattern sets, which run on Reson8's default model. The custom model that holds the
+    /// dictionary is left out.
     var transcriptionModels: [PluginModelInfo] {
-        let defaultName = defaultModel?.displayName
+        let baseModel = defaultSelectionModel
+        let defaultName = baseModel?.displayName
             ?? String(localized: "Default model", bundle: Bundle(for: Reson8Plugin.self))
+        let usesRumble2 = baseModel?.id == Self.preferredModelId
+        let defaultDisplayName = usesRumble2
+            ? String(localized: "\(defaultName) (default)", bundle: Bundle(for: Reson8Plugin.self))
+            : defaultName
         let defaultLanguageCount = supportedLanguages(forModelId: Self.defaultModelSentinel).count
         var list: [PluginModelInfo] = [
-            PluginModelInfo(id: Self.defaultModelSentinel, displayName: defaultName, languageCount: defaultLanguageCount)
+            PluginModelInfo(id: Self.defaultModelSentinel, displayName: defaultDisplayName, languageCount: defaultLanguageCount)
         ]
-        list.append(contentsOf: _fetchedModels.filter { $0.isDefault != true }.map {
+        list.append(contentsOf: _fetchedModels.filter { usesRumble2 || $0.id != baseModel?.id }.map {
             PluginModelInfo(id: $0.id, displayName: $0.displayName, languageCount: $0.languages?.count ?? 0)
         })
         list.append(contentsOf: customModels.map {
             PluginModelInfo(id: $0.id, displayName: $0.name, languageCount: defaultLanguageCount)
         })
         list.append(contentsOf: _patternSets.map {
-            PluginModelInfo(id: $0.modelId, displayName: Self.displayName(of: $0), languageCount: defaultLanguageCount)
+            PluginModelInfo(
+                id: $0.modelId,
+                displayName: Self.displayName(of: $0),
+                languageCount: supportedLanguages(forModelId: $0.modelId).count
+            )
         })
         return list
     }
@@ -1336,14 +1395,28 @@ final class Reson8Plugin: NSObject,
         return _patternSets.first { $0.modelId == modelId }
     }
 
+    /// The model Reson8 uses for a request without `model`.
     private var defaultModel: Reson8Model? {
         _fetchedModels.first { $0.isDefault == true }
     }
 
-    /// The listed model a selection transcribes with. The default selection and
-    /// custom models use the default model.
+    /// The model the default selection and custom models transcribe with: Rumble-2 once
+    /// Reson8 lists it, otherwise Reson8's default.
+    private var defaultSelectionModel: Reson8Model? {
+        _fetchedModels.first { $0.id == Self.preferredModelId } ?? defaultModel
+    }
+
+    /// The listed model a selection transcribes with. Pattern sets use Reson8's default
+    /// model, as Rumble-2 rejects patterns; the default selection and custom models use
+    /// `defaultSelectionModel`. Nil until the model list was fetched.
     private func model(forModelId modelId: String?) -> Reson8Model? {
-        _fetchedModels.first { $0.isDefault != true && $0.id == modelId } ?? defaultModel
+        if let listed = _fetchedModels.first(where: { $0.id == modelId }) {
+            return listed
+        }
+        if modelId?.hasPrefix(Reson8PatternSet.modelIdPrefix) == true {
+            return defaultModel
+        }
+        return defaultSelectionModel
     }
 
     var selectedModelId: String? { _selectedModelId }
@@ -1407,8 +1480,8 @@ final class Reson8Plugin: NSObject,
     }
 
     /// The dictionary goes into its custom model when the user turned that on and the
-    /// request has no custom model of its own: Resonant-1 without a custom model the user
-    /// selected, or another listed model that takes one.
+    /// request has no custom model of its own: the default selection, or a listed model
+    /// that takes one.
     fileprivate func usesDictionaryModel(forModelId modelId: String?) -> Bool {
         guard _dictionaryModelEnabled,
               takesDictionaryTerms(forModelId: modelId),
@@ -1542,20 +1615,26 @@ final class Reson8Plugin: NSObject,
         return apiKey
     }
 
-    /// A listed model goes in `model`, a custom model in `custom_model_id` without
-    /// `model`, so it runs on the default model as before. A pattern set runs on the
-    /// default model too.
-    private func modelQueryItem() -> URLQueryItem? {
-        guard let modelId = _selectedModelId,
-              modelId != Self.defaultModelSentinel,
-              !modelId.isEmpty,
-              !modelId.hasPrefix(Reson8PatternSet.modelIdPrefix) else {
-            return nil
+    /// A listed model goes in `model`. The default selection and custom models name
+    /// `defaultSelectionModel` once that is Rumble-2, with a custom model in
+    /// `custom_model_id`; before the model list was fetched they name no model, so the
+    /// request runs on Reson8's default. A pattern set names no model either, as
+    /// Rumble-2 rejects patterns.
+    private func modelQueryItems() -> [URLQueryItem] {
+        let modelId = _selectedModelId ?? Self.defaultModelSentinel
+        guard !modelId.hasPrefix(Reson8PatternSet.modelIdPrefix) else { return [] }
+        let isDefaultSelection = modelId == Self.defaultModelSentinel || modelId.isEmpty
+        if !isDefaultSelection, _fetchedModels.contains(where: { $0.id == modelId }) {
+            return [URLQueryItem(name: "model", value: modelId)]
         }
-        if _fetchedModels.contains(where: { $0.id == modelId }) {
-            return URLQueryItem(name: "model", value: modelId)
+        var items: [URLQueryItem] = []
+        if let baseModel = defaultSelectionModel, baseModel.isDefault != true {
+            items.append(URLQueryItem(name: "model", value: baseModel.id))
         }
-        return URLQueryItem(name: "custom_model_id", value: modelId)
+        if !isDefaultSelection {
+            items.append(URLQueryItem(name: "custom_model_id", value: modelId))
+        }
+        return items
     }
 
     /// Natural is the API's default and is left out, as is a mode for a model that rejects it.
@@ -1565,6 +1644,15 @@ final class Reson8Plugin: NSObject,
             return nil
         }
         return URLQueryItem(name: "filler_mode", value: _fillerMode.rawValue)
+    }
+
+    /// Digits are the API's default and are left out, as is a format for a model that rejects it.
+    private func numberFormatQueryItem() -> URLQueryItem? {
+        guard _numberFormat != .digits,
+              supportsParameter("number_format", forModelId: _selectedModelId) else {
+            return nil
+        }
+        return URLQueryItem(name: "number_format", value: _numberFormat.rawValue)
     }
 
     /// Only phrases and custom models bias the transcription, so the strength goes
@@ -1577,10 +1665,10 @@ final class Reson8Plugin: NSObject,
         return URLQueryItem(name: "bias_strength", value: String(format: "%.2f", strength))
     }
 
-    /// Whether the model a selection transcribes with takes `parameter`. Custom models
-    /// run on the default model.
+    /// Whether the model a selection transcribes with takes `parameter`. Until the model
+    /// list was fetched, requests name no model and run on Reson8's default.
     fileprivate func supportsParameter(_ parameter: String, forModelId modelId: String?) -> Bool {
-        guard let id = model(forModelId: modelId)?.id else { return true }
+        let id = model(forModelId: modelId)?.id ?? Self.apiDefaultModelId
         return Self.unsupportedParameters[id]?.contains(parameter) != true
     }
 
@@ -1713,11 +1801,13 @@ final class Reson8Plugin: NSObject,
     }
 
     /// The realtime endpoint takes a recording as one stream and documents no
-    /// session length. Longer files go to the prerecorded endpoint, which takes
-    /// them in five-minute requests.
+    /// session length. Longer files go to the prerecorded endpoint.
     static func streamsAudio(ofDuration duration: TimeInterval) -> Bool {
-        duration <= maximumRequestDuration
+        duration <= maximumStreamDuration
     }
+
+    /// The longest recording sent to the realtime endpoint as one stream.
+    static let maximumStreamDuration: TimeInterval = 300
 
     /// A requested language pins the transcription. Several hints go as a comma-separated
     /// list, which restricts Reson8's per-utterance auto-detection to them.
@@ -1754,11 +1844,12 @@ final class Reson8Plugin: NSObject,
         if let lang = language, !lang.isEmpty {
             items.append(URLQueryItem(name: "language", value: lang))
         }
-        if let modelItem = modelQueryItem() {
-            items.append(modelItem)
-        }
+        items += modelQueryItems()
         if let fillerModeItem = fillerModeQueryItem() {
             items.append(fillerModeItem)
+        }
+        if let numberFormatItem = numberFormatQueryItem() {
+            items.append(numberFormatItem)
         }
         if let patterns = patternSet(forModelId: _selectedModelId)?.queryValue,
            supportsParameter("patterns", forModelId: _selectedModelId) {
@@ -1839,21 +1930,35 @@ final class Reson8Plugin: NSObject,
         guard var components = URLComponents(string: "\(effectiveBaseURL)/v1/speech-to-text/prerecorded") else {
             throw PluginTranscriptionError.apiError("Invalid base URL: \(effectiveBaseURL)")
         }
+        let items = queryItems(language: language, prompt: prompt, dictionaryModelId: dictionaryModelId)
+            + diarizationQueryItems()
+        components.percentEncodedQuery = Self.percentEncodedQuery(items)
+        guard let pcmURL = components.url else {
+            throw PluginTranscriptionError.apiError("Failed to construct request URL")
+        }
+        // A WAV goes as it is, and Reson8 reads its format from the header.
         components.percentEncodedQuery = Self.percentEncodedQuery(
-            queryItems(language: language, prompt: prompt, dictionaryModelId: dictionaryModelId)
-                + diarizationQueryItems()
+            items.filter { !Self.rawAudioParameters.contains($0.name) }
         )
-
-        guard let url = components.url else {
+        guard let wavURL = components.url else {
             throw PluginTranscriptionError.apiError("Failed to construct request URL")
         }
         // Reson8 numbers the speakers anew in every request; the chunks of a
         // longer recording keep their labels under numbers of their own.
         let result = try await PluginAudioChunking.transcribeStructured(
             audio,
-            maximumChunkDuration: Self.maximumRequestDuration
+            maximumChunkDuration: maximumChunkDuration
         ) { chunk in
-            try await transcribeRESTRequest(url: url, samples: chunk.samples, language: language, apiKey: apiKey)
+            // The host and the chunker already hold the audio as a WAV; sending that
+            // saves a second copy of up to 461 MB. Without one the samples go as PCM.
+            let sendsWAV = !chunk.wavData.isEmpty
+            return try await transcribeRESTRequest(
+                url: sendsWAV ? wavURL : pcmURL,
+                body: sendsWAV ? chunk.wavData : Self.floatToPCM16(chunk.samples),
+                duration: Double(chunk.samples.count) / 16_000,
+                language: language,
+                apiKey: apiKey
+            )
         }
         // PluginAudioChunking writes the labels of a chunked recording into its text.
         guard result.segments.contains(where: { $0.speakerLabel != nil }) else { return result }
@@ -1864,14 +1969,33 @@ final class Reson8Plugin: NSObject,
         )
     }
 
-    /// The prerecorded endpoint rejects bodies above an undocumented size with
-    /// 413 and has to answer within the 60-second request timeout; five
-    /// minutes are 9.6 MB as PCM.
-    static let maximumRequestDuration: TimeInterval = 300
+    /// The prerecorded endpoint takes up to 1 GB and 4 hours (Rumble-2-Flash) to
+    /// 12 hours per request (https://docs.reson8.dev/api/speech-to-text/prerecorded/).
+    /// Four hours, the shortest limit (Rumble-2-Flash), are 461 MB as PCM. Reson8
+    /// transcribed three hours with diarization in 140 seconds. Speakers are
+    /// numbered anew in every request, so this keeps almost every meeting in one.
+    static let maximumRequestDuration: TimeInterval = 14_400
+
+    /// How long a request may wait for Reson8's answer: it took about 0.8 seconds
+    /// per minute of speech, and this allows 2, from one to ten minutes.
+    static func requestTimeout(forAudioDuration duration: TimeInterval) -> TimeInterval {
+        min(max(60, duration / 60 * 2), 600)
+    }
+
+    /// How long the upload and answer of a request may take: the time 128 kbit/s needs
+    /// for the body, plus five minutes, and at least the shared session's 600 seconds.
+    /// A four-hour part on a slow uplink takes hours.
+    static func uploadTimeout(forByteCount byteCount: Int) -> TimeInterval {
+        max(600, Double(byteCount) / 16_000 + 300)
+    }
+
+    /// The parameters that describe raw PCM; a WAV's header describes itself.
+    private static let rawAudioParameters: Set<String> = ["encoding", "sample_rate", "channels"]
 
     private func transcribeRESTRequest(
         url: URL,
-        samples: [Float],
+        body: Data,
+        duration: TimeInterval,
         language: String?,
         apiKey: String
     ) async throws -> PluginStructuredTranscriptionResult {
@@ -1879,10 +2003,13 @@ final class Reson8Plugin: NSObject,
         request.httpMethod = "POST"
         request.setValue(authHeaderValue(apiKey: apiKey), forHTTPHeaderField: effectiveAuthHeader)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Self.floatToPCM16(samples)
-        request.timeoutInterval = 60
+        request.httpBody = body
+        request.timeoutInterval = Self.requestTimeout(forAudioDuration: duration)
 
-        let (data, response) = try await PluginHTTPClient.data(for: request)
+        let (data, response) = try await PluginHTTPClient.data(
+            for: request,
+            resourceTimeout: Self.uploadTimeout(forByteCount: body.count)
+        )
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw PluginTranscriptionError.apiError("No HTTP response")
@@ -2327,6 +2454,11 @@ final class Reson8Plugin: NSObject,
         host?.setUserDefault(mode.rawValue, forKey: "fillerMode")
     }
 
+    fileprivate func setNumberFormat(_ format: Reson8NumberFormat) {
+        _numberFormat = format
+        host?.setUserDefault(format.rawValue, forKey: "numberFormat")
+    }
+
     fileprivate func setDiarizationEnabled(_ enabled: Bool) {
         _diarizationEnabled = enabled
         host?.setUserDefault(enabled, forKey: "speakerDiarizationEnabled")
@@ -2424,6 +2556,7 @@ private struct Reson8SettingsView: View {
     @State private var showApiKey = false
     @State private var selectedModel: String = ""
     @State private var fillerMode: Reson8FillerMode = .natural
+    @State private var numberFormat: Reson8NumberFormat = .digits
     @State private var biasStrength = Reson8Plugin.defaultBiasStrength
     @State private var diarizationEnabled = false
     @State private var maxSpeakers = Reson8Plugin.automaticSpeakerCount
@@ -2452,6 +2585,7 @@ private struct Reson8SettingsView: View {
     // Settings the selected model cannot use are hidden; their values stay saved for
     // the models that can.
     private var supportsFillerMode: Bool { plugin.supportsParameter("filler_mode", forModelId: selectedModel) }
+    private var supportsNumberFormat: Bool { plugin.supportsParameter("number_format", forModelId: selectedModel) }
     private var supportsDiarization: Bool { plugin.supportsParameter("diarize", forModelId: selectedModel) }
     private var supportsDictionaryTerms: Bool { plugin.takesDictionaryTerms(forModelId: selectedModel) }
     private var supportsDictionaryModel: Bool {
@@ -2473,6 +2607,9 @@ private struct Reson8SettingsView: View {
         var features: [String] = []
         if !supportsFillerMode {
             features.append(String(localized: "filler words", bundle: bundle))
+        }
+        if !supportsNumberFormat {
+            features.append(String(localized: "numbers in words", bundle: bundle))
         }
         if !supportsDiarization {
             features.append(String(localized: "speaker diarization", bundle: bundle))
@@ -2635,6 +2772,45 @@ private struct Reson8SettingsView: View {
                     }
                 }
 
+                if supportsNumberFormat {
+                    Divider()
+
+                    // Numbers
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Numbers", bundle: bundle)
+                            .font(.headline)
+
+                        Picker(String(localized: "Numbers", bundle: bundle), selection: $numberFormat) {
+                            ForEach(Reson8NumberFormat.allCases, id: \.self) { format in
+                                Text(format.displayName(bundle: bundle)).tag(format)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .onChange(of: numberFormat) {
+                            plugin.setNumberFormat(numberFormat)
+                        }
+
+                        Text(numberFormat.explanation(bundle: bundle))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        // The host normalizes numbers after transcription and does not tell
+                        // plugins, so words only survive when that setting is off.
+                        if numberFormat == .words {
+                            Label {
+                                Text("TypeWhisper changes spoken numbers back to digits while “Normalize spoken numbers to digits” is on. To keep words, turn it off in Settings › Dictation › Output Formatting, or set Number formatting to Off in a workflow.", bundle: bundle)
+                            } icon: {
+                                Image(systemName: "info.circle")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
                 if supportsDiarization {
                     Divider()
 
@@ -2658,7 +2834,7 @@ private struct Reson8SettingsView: View {
                             }
                         }
 
-                        Text("Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than five minutes are labelled in five-minute parts, so one person can appear under several numbers.", bundle: bundle)
+                        Text("Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than four hours are labelled in parts of up to four hours, so one person can appear under several numbers.", bundle: bundle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -2811,6 +2987,7 @@ private struct Reson8SettingsView: View {
             }
             selectedModel = plugin.selectedModelId ?? Reson8Plugin.defaultModelSentinel
             fillerMode = plugin._fillerMode
+            numberFormat = plugin._numberFormat
             biasStrength = plugin._biasStrength ?? Reson8Plugin.defaultBiasStrength
             diarizationEnabled = plugin._diarizationEnabled
             maxSpeakers = plugin._maxSpeakers ?? Reson8Plugin.automaticSpeakerCount
@@ -3015,6 +3192,25 @@ private extension Reson8FillerMode {
             return String(localized: "Leaves filler words such as “um” and “uh” out of the transcript. Suits dictation, notes and text that is processed further.", bundle: bundle)
         case .verbatim:
             return String(localized: "Transcribes filler words as they are spoken. Suits transcripts that must reflect exactly what was said, such as interviews.", bundle: bundle)
+        }
+    }
+}
+
+private extension Reson8NumberFormat {
+    func displayName(bundle: Bundle) -> String {
+        switch self {
+        case .digits: return String(localized: "Digits", bundle: bundle)
+        case .words: return String(localized: "Words", bundle: bundle)
+        }
+    }
+
+    // Follows https://docs.reson8.dev/api/speech-to-text/prerecorded/
+    func explanation(bundle: Bundle) -> String {
+        switch self {
+        case .digits:
+            return String(localized: "Default. Writes numbers as digits, such as “25”.", bundle: bundle)
+        case .words:
+            return String(localized: "Writes numbers as words, such as “twenty-five”.", bundle: bundle)
         }
     }
 }

@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
 import Combine
+import SwiftUI
 import XCTest
 import os
 import TypeWhisperPluginSDK
@@ -785,6 +786,362 @@ final class AudioRecorderViewModelTests: XCTestCase {
             "[0:00] Anna: Hello.\n\n[1:01] Ben: Hi."
         )
         XCTAssertEqual(updates.map(\.speakers?.last?.name), ["Ben"])
+    }
+
+    /// Issue #2211: text edited in History reaches the files beside a recording
+    /// without speakers and plugins, also once it has a meeting. The receipt and the
+    /// meeting's JSON keep the engine's text.
+    func testATextEditedInHistoryReachesTheFilesAndPlugins() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Hello. Hi."))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        // The text History holds for the recording, as `RecorderSpeakerSnapshot` adds it.
+        let historyText = OSAllocatedUnfairLock<String?>(initialState: nil)
+        viewModel.addingRecorderSpeakers = { payload, _ in
+            guard let text = historyText.withLock({ $0 }) else { return payload }
+            return RecorderTranscriptReadyPayload(
+                recordingID: payload.recordingID,
+                completionID: payload.completionID,
+                completedAt: payload.completedAt,
+                text: text,
+                audioFilePath: payload.audioFilePath,
+                transcriptFilePath: payload.transcriptFilePath,
+                markdownFilePath: payload.markdownFilePath,
+                recordedAt: payload.recordedAt,
+                durationSeconds: payload.durationSeconds,
+                calendarEvent: payload.calendarEvent
+            )
+        }
+        var completions: [RecorderTranscriptReadyPayload] = []
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        try await waitUntil("the completion is emitted") { completions.count == 1 }
+        let completion = try XCTUnwrap(completions.first)
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        let documentURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
+
+        historyText.withLock { $0 = "Hello, Ben. Hi." }
+        for _ in 0..<2 {
+            viewModel.refreshSpeakerTranscriptFiles(ofRecordingID: completion.recordingID, title: nil)
+            await viewModel.waitForSpeakerTranscriptFiles()
+        }
+
+        XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Hello, Ben. Hi.")
+        XCTAssertEqual(updates.map(\.text), ["Hello, Ben. Hi."], "Only a change that alters the files is announced")
+        XCTAssertEqual(
+            try JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL)).text,
+            "Hello. Hi."
+        )
+
+        viewModel.loadRecordingsIfNeeded()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Weekly sync")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let markdown = try String(contentsOf: markdownURL, encoding: .utf8)
+        XCTAssertTrue(markdown.hasSuffix("# Weekly sync\n\nHello, Ben. Hi.\n"), markdown)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        XCTAssertEqual(try decoder.decode(RecordingTranscriptDocument.self, from: Data(contentsOf: documentURL)).text, "Hello. Hi.")
+        XCTAssertEqual(updates.count, 2)
+        XCTAssertEqual(updates.last?.text, "Hello, Ben. Hi.")
+        XCTAssertEqual(updates.last?.calendarEvent?.title, "Weekly sync")
+    }
+
+    /// A recorded recording without speakers, with its History record holding the
+    /// speakers of its text, wired as the app wires them.
+    private func makeRecordingWithHistoryRecord(
+        _ text: String = "Hello. Hi."
+    ) async throws -> (viewModel: AudioRecorderViewModel, history: HistoryService, record: TranscriptionRecord, completion: RecorderTranscriptReadyPayload) {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success(text))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        var completions: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+        }
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        try await waitUntil("the completion is emitted") { completions.count == 1 }
+        let completion = try XCTUnwrap(completions.first)
+
+        let history = HistoryService(appSupportDirectory: makeTemporaryDirectory(), eventEmitter: { _ in })
+        let recordID = UUID()
+        XCTAssertTrue(history.addSpeakerRecord(
+            id: recordID,
+            text: text,
+            title: URL(fileURLWithPath: completion.audioFilePath).deletingPathExtension().lastPathComponent,
+            source: .recorder,
+            durationSeconds: 2,
+            language: "en",
+            engineUsed: "groq",
+            timedText: [],
+            granularity: .segment,
+            recorderRecordingID: completion.recordingID,
+            transcript: SpeakerTranscript(source: .localDiarizer, segments: [
+                SpeakerTranscriptSegment(text: "Hello.", start: 0, end: 1, speakerID: "S1"),
+                SpeakerTranscriptSegment(text: "Hi.", start: 1, end: 2, speakerID: "S2"),
+            ])
+        ))
+        // As ServiceContainer wires them, with the real check that speakers belong to the text.
+        viewModel.addingRecorderSpeakers = { [history] payload, _ in
+            RecorderSpeakerSnapshot.adding(try? history.record(forRecorderRecordingID: payload.recordingID), to: payload)
+        }
+        history.onTranscriptionVersionPromoted = { [weak viewModel] in viewModel?.useHistoryTranscript(of: $0) }
+        let subscription = history.changes.sink { [history, weak viewModel] change in
+            guard case .upserted(let ids) = change else { return }
+            for id in ids {
+                guard let record = history.record(withID: id), record.source == .recorder,
+                      let recordingID = record.recorderRecordingID,
+                      record.speakerTranscriptState != .pending,
+                      record.speakerTranscriptState == .ready || record.audioFileName != nil
+                        || record.recorderAudioAvailable else { continue }
+                viewModel?.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
+            }
+        }
+        addTeardownBlock { subscription.cancel() }
+        EventBus.shared.emissionObserverForTesting = nil
+        return (viewModel, history, try XCTUnwrap(history.record(withID: recordID)), completion)
+    }
+
+    private func promote(_ rawText: String, words: [TranscriptionWord] = [], in record: TranscriptionRecord, of history: HistoryService) throws {
+        var version = HistoryTranscriptionVersion(
+            rawText: rawText, finalText: rawText, engineID: "other-engine", modelID: "other-model", modelName: "Other Model"
+        )
+        if !words.isEmpty { version.speakerWordsData = try JSONEncoder().encode(words) }
+        try history.appendTranscriptionVersion(version, to: record, expected: .capture(record))
+        try history.promoteTranscriptionVersion(version.id, in: record)
+    }
+
+    /// A calendar recording transcribed again in History gets the new text in its
+    /// receipt, transcript files and word timestamps, and plugins get it as a new
+    /// completion. The speakers detected for it afterwards reach the files and plugins,
+    /// also after the meeting changes.
+    func testTranscriptMadeAgainInHistoryBecomesTheRecordingsOwnWithItsSpeakers() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let documentURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.json")
+        let markdownURL = audioURL.deletingPathExtension().appendingPathExtension("transcript.md")
+        let timestampsURL = TranscriptTimestampsFile.url(besideAudio: audioURL)
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Weekly sync")
+        viewModel.loadRecordingsIfNeeded()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8),
+            "[0:00] \(SpeakerTranscriptPresentation.defaultName(for: "S1")): Hello.\n\n[0:01] \(SpeakerTranscriptPresentation.defaultName(for: "S2")): Hi.",
+            "Before, the files have the speakers of the first transcript"
+        )
+        var completions: [RecorderTranscriptReadyPayload] = []
+        var updates: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+            if case .recorderTranscriptUpdated(let payload) = event { updates.append(payload) }
+        }
+
+        try promote(
+            "Good morning. Hello again.",
+            words: [TranscriptionWord(text: "Good", start: 0, end: 0.4), TranscriptionWord(text: "again.", start: 3, end: 3.5)],
+            in: record, of: history
+        )
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let receipt = try JSONDecoder().decode(
+            RecorderTranscriptReadyPayload.self,
+            from: Data(contentsOf: audioURL.appendingPathExtension("transcript-ready.json"))
+        )
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(receipt.recordingID, completion.recordingID)
+        XCTAssertNotEqual(receipt.completionID, completion.completionID)
+        XCTAssertGreaterThanOrEqual(receipt.completedAt, completion.completedAt)
+        XCTAssertEqual(receipt.calendarEvent?.title, "Weekly sync")
+        XCTAssertEqual(receipt.markdownFilePath, markdownURL.path)
+        XCTAssertNil(receipt.speakerState)
+        // The start saved with the recording's ID stays, in the ID file and the receipt.
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(contentsOf: audioURL.appendingPathExtension("recording-id.json"))
+        ) as? [String: Any])
+        let startedAt = try XCTUnwrap(identity["started_at"] as? Double)
+        XCTAssertEqual(try XCTUnwrap(completion.recordedAt).timeIntervalSince1970, startedAt, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(receipt.recordedAt).timeIntervalSince1970, startedAt, accuracy: 0.001)
+        XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Good morning. Hello again.")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let document = try decoder.decode(RecordingTranscriptDocument.self, from: Data(contentsOf: documentURL))
+        XCTAssertEqual(document.text, "Good morning. Hello again.")
+        XCTAssertEqual(document.calendarEvent, meeting, "The recording keeps its meeting")
+        let markdown = try String(contentsOf: markdownURL, encoding: .utf8)
+        XCTAssertTrue(markdown.contains(#"title: "Weekly sync""#), markdown)
+        XCTAssertTrue(markdown.contains("Good morning. Hello again."), markdown)
+        let timestamps = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: timestampsURL)) as? [String: Any])
+        XCTAssertEqual(timestamps["text"] as? String, "Good morning. Hello again.")
+        XCTAssertEqual((timestamps["words"] as? [[String: Any]])?.compactMap { $0["word"] as? String }, ["Good", "again."])
+        XCTAssertEqual(completions.map(\.text), ["Good morning. Hello again."], "Plugins get it as a new completion")
+        XCTAssertEqual(completions.first?.completionID, receipt.completionID)
+        XCTAssertEqual(completions.first?.calendarEvent?.title, "Weekly sync")
+        XCTAssertTrue(updates.isEmpty)
+
+        // The earlier speakers belong to the earlier text: a completion of that text,
+        // as a new transcription in the Recorder keeps, still gets none.
+        XCTAssertNil(RecorderSpeakerSnapshot.adding(record, to: completion).speakers)
+
+        // Speaker detection of the new text finishes.
+        XCTAssertTrue(history.storeSpeakerTranscript(SpeakerTranscript(source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: "Good morning.", start: 0, end: 1, speakerID: "S1"),
+            SpeakerTranscriptSegment(text: "Hello again.", start: 2, end: 3.5, speakerID: "S2"),
+        ]), forRecordID: record.id))
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let speaker1 = SpeakerTranscriptPresentation.defaultName(for: "S1")
+        let speaker2 = SpeakerTranscriptPresentation.defaultName(for: "S2")
+        XCTAssertEqual(
+            try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8),
+            "[0:00] \(speaker1): Good morning.\n\n[0:02] \(speaker2): Hello again."
+        )
+        XCTAssertTrue(
+            try String(contentsOf: markdownURL, encoding: .utf8)
+                .contains("**\(speaker1)** (0:00)\n\nGood morning.\n\n**\(speaker2)** (0:02)\n\nHello again."),
+            "The meeting's Markdown, which the Obsidian plugin also reads, has the speakers"
+        )
+        XCTAssertEqual(updates.count, 1)
+        XCTAssertEqual(updates.last?.text, "Good morning. Hello again.")
+        XCTAssertEqual(updates.last?.speakerState, "ready")
+        XCTAssertEqual(updates.last?.speakers?.map(\.id), ["S1", "S2"])
+
+        // A later meeting change keeps the speakers.
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.transcript?.hasPrefix("[0:00]") == true }
+        let otherMeeting = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "event-2", title: "Planning")
+        XCTAssertTrue(viewModel.setMeeting(otherMeeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        await viewModel.waitForSpeakerTranscriptFiles()
+        XCTAssertEqual(updates.count, 2)
+        XCTAssertEqual(updates.last?.calendarEvent?.title, "Planning")
+        XCTAssertEqual(updates.last?.speakers?.map(\.id), ["S1", "S2"])
+        let replanned = try String(contentsOf: markdownURL, encoding: .utf8)
+        XCTAssertTrue(replanned.contains(#"title: "Planning""#), replanned)
+        XCTAssertTrue(replanned.contains("**\(speaker2)** (0:02)\n\nHello again."), replanned)
+    }
+
+    /// A transcript made again in History without word timestamps removes the older
+    /// timestamps file; one made for a recording whose audio is gone still reaches
+    /// the files beside it.
+    func testTranscriptMadeAgainInHistoryReachesTheFilesOfARecordingWithoutAudio() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let timestampsURL = TranscriptTimestampsFile.url(besideAudio: audioURL)
+        try Data("{}".utf8).write(to: timestampsURL)
+        try FileManager.default.removeItem(at: audioURL)
+        var completions: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
+        }
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Good morning. Hello again.")
+        let receipt = try JSONDecoder().decode(
+            RecorderTranscriptReadyPayload.self,
+            from: Data(contentsOf: audioURL.appendingPathExtension("transcript-ready.json"))
+        )
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(receipt.durationSeconds, completion.durationSeconds)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: timestampsURL.path), "A stale timestamps file goes")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: audioURL.path))
+        XCTAssertEqual(completions.map(\.text), ["Good morning. Hello again."])
+
+        // Without the files beside it, nothing is written.
+        let directory = audioURL.deletingLastPathComponent()
+        for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: file)
+        }
+        try promote("Something else entirely.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+        XCTAssertEqual(completions.count, 1)
+    }
+
+    /// A version chosen in History while the one chosen before it still looks for the
+    /// recording's audio becomes the recording's transcript, although the earlier one
+    /// is written after it was chosen. Each completion keeps the time it was saved, so
+    /// a client that asks for completions since the last one it got misses none.
+    func testVersionChosenLastInHistoryWinsOverOneWrittenAfterIt() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        await viewModel.waitForSpeakerTranscriptFiles()
+        var ready: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            if case .recorderTranscriptReady(let payload) = event { ready.append(payload) }
+        }
+        var choseLaterVersion: Date?
+        viewModel.audioLookupFinishedForTesting = { [self] in
+            guard choseLaterVersion == nil else { return }
+            choseLaterVersion = Date()
+            do {
+                try promote("Good evening. Bye.", in: record, of: history)
+            } catch {
+                XCTFail("\(error)")
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let laterVersionChosenAt = try XCTUnwrap(choseLaterVersion)
+        XCTAssertEqual(history.record(withID: record.id)?.rawText, "Good evening. Bye.")
+        XCTAssertEqual(ready.map(\.text), ["Good morning. Hello again.", "Good evening. Bye."])
+        let earlierWritten = try XCTUnwrap(ready.first).completedAt.timeIntervalSince1970
+        XCTAssertGreaterThan(earlierWritten, laterVersionChosenAt.timeIntervalSince1970, "Saved after the later choice")
+        let receipt = try JSONDecoder().decode(
+            RecorderTranscriptReadyPayload.self,
+            from: Data(contentsOf: URL(fileURLWithPath: completion.audioFilePath).appendingPathExtension("transcript-ready.json"))
+        )
+        XCTAssertEqual(receipt.text, "Good evening. Bye.")
+        XCTAssertEqual(try String(contentsOfFile: completion.transcriptFilePath, encoding: .utf8), "Good evening. Bye.")
+        EventBus.shared.emissionObserverForTesting = nil
+    }
+
+    /// A dictation transcribed again in History leaves the Recorder's files and
+    /// plugins alone.
+    func testDictationMadeAgainInHistoryLeavesRecordingsAlone() async throws {
+        let (viewModel, history, _, completion) = try await makeRecordingWithHistoryRecord()
+        let receiptURL = URL(fileURLWithPath: completion.audioFilePath).appendingPathExtension("transcript-ready.json")
+        let receiptBefore = try Data(contentsOf: receiptURL)
+        let textBefore = try Data(contentsOf: URL(fileURLWithPath: completion.transcriptFilePath))
+        let dictationID = UUID()
+        XCTAssertTrue(history.addRecord(
+            id: dictationID, rawText: "Hello. Hi.", finalText: "Hello. Hi.", appName: "Notes",
+            appBundleIdentifier: nil, durationSeconds: 2, language: "en", engineUsed: "groq"
+        ))
+        var events: [TypeWhisperEvent] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            switch event {
+            case .recorderTranscriptReady, .recorderTranscriptUpdated: events.append(event)
+            default: break
+            }
+        }
+
+        try promote("Good morning. Hello again.", in: try XCTUnwrap(history.record(withID: dictationID)), of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        XCTAssertEqual(history.record(withID: dictationID)?.rawText, "Good morning. Hello again.")
+        XCTAssertEqual(try Data(contentsOf: receiptURL), receiptBefore)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: completion.transcriptFilePath)), textBefore)
+        XCTAssertTrue(events.isEmpty)
     }
 
     /// Issue #1081: a recording gets a calendar event afterwards, or loses it, with the
@@ -5847,5 +6204,142 @@ private final class RecorderAnnouncementLog {
         service.post = { [unowned self] message, _ in
             self.messages.append(message)
         }
+    }
+}
+
+/// The meeting picker of a recording row, in a window off screen, driven through
+/// its accessibility elements as VoiceOver would.
+@MainActor
+final class RecordingMeetingPickerTests: XCTestCase {
+    private let review = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "review", title: "Design review")
+    private let standup = makeCalendarMeetingTranscriptMetadata(
+        eventIdentifier: "standup",
+        title: "Standup",
+        startDate: Date(timeIntervalSince1970: 2_000_003_600),
+        endDate: Date(timeIntervalSince1970: 2_000_004_500)
+    )
+    private var chosen: [CalendarMeetingTranscriptMetadata?] = []
+    private var closes = 0
+    private var window: NSWindow?
+
+    override func tearDown() async throws {
+        window?.orderOut(nil)
+        window = nil
+        try await super.tearDown()
+    }
+
+    /// Choosing an event used to call `dismiss`, which does not close a popover on
+    /// macOS, and the checkmark stayed on the old meeting.
+    func testChoosingAnEventClosesThePickerAndChecksTheEvent() async throws {
+        let root = try await showPicker(current: review)
+        XCTAssertTrue(try isSelected("Design review", in: root))
+        XCTAssertFalse(try isSelected("Standup", in: root))
+
+        try press("Standup", in: root)
+
+        XCTAssertEqual(chosen, [standup])
+        XCTAssertEqual(closes, 1)
+        try await waitUntil("the chosen event is checked") { (try? self.isSelected("Standup", in: root)) == true }
+        XCTAssertFalse(try isSelected("Design review", in: root))
+    }
+
+    func testRemovingTheMeetingClosesThePickerAndHidesRemove() async throws {
+        let root = try await showPicker(current: review)
+
+        try press(recordingMeetingRemoveTitle, in: root)
+
+        XCTAssertEqual(chosen, [nil])
+        XCTAssertEqual(closes, 1)
+        try await waitUntil("Remove Meeting disappears") { self.button(recordingMeetingRemoveTitle, in: root) == nil }
+        XCTAssertFalse(try isSelected("Design review", in: root))
+    }
+
+    /// A change that could not be saved still closes the picker, and the old meeting stays checked.
+    func testAFailedChoiceKeepsTheOldMeetingChecked() async throws {
+        let root = try await showPicker(current: review, saves: false)
+
+        try press("Standup", in: root)
+
+        XCTAssertEqual(chosen, [standup])
+        XCTAssertEqual(closes, 1)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(try isSelected("Design review", in: root))
+        XCTAssertFalse(try isSelected("Standup", in: root))
+    }
+
+    private func showPicker(current: CalendarMeetingTranscriptMetadata?, saves: Bool = true) async throws -> NSView {
+        let events = [review, standup]
+        let picker = RecordingMeetingPicker(
+            current: current,
+            recording: DateInterval(start: review.startDate, duration: 1_800),
+            load: { .events(events) },
+            requestAccess: {},
+            openCalendarSettings: {},
+            choose: { [unowned self] in
+                chosen.append($0)
+                return saves
+            },
+            close: { [unowned self] in closes += 1 }
+        )
+        let host = NSHostingView(rootView: picker)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 320, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = host
+        window.orderFront(nil)
+        self.window = window
+        startAccessibilityTree()
+        try await waitUntil("the events are listed") { self.button("Standup", in: host) != nil }
+        return host
+    }
+
+    /// SwiftUI fills in a hosting view's accessibility children only once an
+    /// accessibility client has asked the process for them. Without one, as on a CI
+    /// runner, the view stays a single group without children. Asking our own
+    /// process needs no accessibility permission.
+    private func startAccessibilityTree() {
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
+    }
+
+    private func press(_ label: String, in root: NSView) throws {
+        let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
+        XCTAssertEqual(element.accessibilityPerformPress?(), true)
+    }
+
+    private func isSelected(_ label: String, in root: NSView) throws -> Bool {
+        let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
+        return element.isAccessibilitySelected?() == true
+    }
+
+    /// The first button whose label starts with `label`. SwiftUI's accessibility
+    /// nodes answer the NSAccessibility methods without declaring the protocol.
+    private func button(_ label: String, in node: Any) -> AnyObject? {
+        let element = node as AnyObject
+        if element.accessibilityRole?() == .button,
+           element.accessibilityLabel?()?.hasPrefix(label) == true {
+            return element
+        }
+        for child in (element.accessibilityChildren?() ?? nil) ?? [] {
+            if let match = button(label, in: child) { return match }
+        }
+        return nil
+    }
+
+    private func waitUntil(
+        _ description: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: () -> Bool
+    ) async throws {
+        for _ in 0..<300 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting until \(description)", file: file, line: line)
     }
 }

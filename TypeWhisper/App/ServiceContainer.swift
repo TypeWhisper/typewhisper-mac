@@ -537,15 +537,25 @@ final class ServiceContainer: ObservableObject {
         audioRecorderViewModel.addingRecorderSpeakers = { [speakerCoordinator] payload, waits in
             await speakerCoordinator.addingSpeakers(to: payload, waitsForDetection: waits)
         }
-        // Speakers named, merged, confirmed or detected again reach the files beside
-        // the recording and plugins that keep a copy of its transcript.
+        // A transcript made again in History becomes the recording's own, so that
+        // the speakers detected for it reach its files too.
+        historyService.onTranscriptionVersionPromoted = { [weak audioRecorderViewModel] record in
+            audioRecorderViewModel?.useHistoryTranscript(of: record)
+        }
+        // Text edited in History, and speakers named, merged, confirmed or detected
+        // again, reach the files beside the recording and plugins that keep a copy
+        // of its transcript. Speakers being detected write the files once they are done.
         recorderSpeakerFilesSubscription = historyService.changes.sink {
             [historyService, audioRecorderViewModel] change in
             guard case .upserted(let ids) = change else { return }
             for id in ids {
                 guard let record = historyService.record(withID: id), record.source == .recorder,
                       let recordingID = record.recorderRecordingID,
-                      record.speakerTranscriptState == .ready else { continue }
+                      record.speakerTranscriptState != .pending,
+                      // A record without speakers of a recording that is not on this Mac,
+                      // as one synced from another, has no files here to write.
+                      record.speakerTranscriptState == .ready || record.audioFileName != nil
+                        || record.recorderAudioAvailable else { continue }
                 audioRecorderViewModel.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
             }
         }

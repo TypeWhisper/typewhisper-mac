@@ -1157,36 +1157,36 @@
         }
       }
     },
-    "Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than five minutes are labelled in five-minute parts, so one person can appear under several numbers.": {
+    "Reson8 labels who spoke when, up to eight speakers. With Detect Speakers on, recordings and file transcriptions use these labels instead of detecting speakers on this Mac. Dictated text stays without labels. While this is on, transcripts appear once the whole recording is done. Recordings longer than four hours are labelled in parts of up to four hours, so one person can appear under several numbers.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 kennzeichnet, wer wann gesprochen hat, bis zu acht Sprecher. Ist „Sprecher erkennen“ aktiv, verwenden Aufnahmen und Dateitranskriptionen diese Bezeichnungen, statt die Sprecher auf diesem Mac zu erkennen. Diktierter Text bleibt ohne Bezeichnungen. Solange diese Option aktiv ist, erscheinen Transkripte erst, wenn die ganze Aufnahme fertig ist. Aufnahmen über fünf Minuten werden in Abschnitten von fünf Minuten gekennzeichnet, daher kann eine Person unter mehreren Nummern erscheinen."
+            "value": "Reson8 kennzeichnet, wer wann gesprochen hat, bis zu acht Sprecher. Ist „Sprecher erkennen“ aktiv, verwenden Aufnahmen und Dateitranskriptionen diese Bezeichnungen, statt die Sprecher auf diesem Mac zu erkennen. Diktierter Text bleibt ohne Bezeichnungen. Solange diese Option aktiv ist, erscheinen Transkripte erst, wenn die ganze Aufnahme fertig ist. Aufnahmen über vier Stunden werden in Abschnitten von bis zu vier Stunden gekennzeichnet, daher kann eine Person unter mehreren Nummern erscheinen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 indica quién habló y cuándo, hasta ocho hablantes. Con «Detectar hablantes» activado, las grabaciones y las transcripciones de archivos usan estas etiquetas en lugar de detectar los hablantes en este Mac. El texto dictado queda sin etiquetas. Mientras esta opción está activada, las transcripciones aparecen cuando termina toda la grabación. Las grabaciones de más de cinco minutos se etiquetan en partes de cinco minutos, así que una persona puede aparecer con varios números."
+            "value": "Reson8 indica quién habló y cuándo, hasta ocho hablantes. Con «Detectar hablantes» activado, las grabaciones y las transcripciones de archivos usan estas etiquetas en lugar de detectar los hablantes en este Mac. El texto dictado queda sin etiquetas. Mientras esta opción está activada, las transcripciones aparecen cuando termina toda la grabación. Las grabaciones de más de cuatro horas se etiquetan en partes de hasta cuatro horas, así que una persona puede aparecer con varios números."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 が誰がいつ話したかを最大8人まで区別します。「話者を検出」がオンのとき、録音とファイル文字起こしはこのMacで話者を検出する代わりにこのラベルを使用します。口述筆記のテキストにはラベルを付けません。このオプションがオンの間は、録音全体の処理が終わってから文字起こしが表示されます。5分を超える録音は5分ごとに区別されるため、同じ人が複数の番号で表示されることがあります。"
+            "value": "Reson8 が誰がいつ話したかを最大8人まで区別します。「話者を検出」がオンのとき、録音とファイル文字起こしはこのMacで話者を検出する代わりにこのラベルを使用します。口述筆記のテキストにはラベルを付けません。このオプションがオンの間は、録音全体の処理が終わってから文字起こしが表示されます。4時間を超える録音は最長4時間の部分ごとに区別されるため、同じ人が複数の番号で表示されることがあります。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 определяет, кто и когда говорит, и различает до восьми человек. Если включена настройка «Определять говорящих», для записей и файлов используются метки Reson8, а распознавание говорящих на Mac отключается. В диктовках метки не появляются. Расшифровка с метками будет готова после окончания записи. Записи длиннее пяти минут размечаются отдельными пятиминутными отрезками, поэтому у одного говорящего могут быть разные номера."
+            "value": "Reson8 определяет, кто и когда говорит, и различает до восьми человек. Если включена настройка «Определять говорящих», для записей и файлов используются метки Reson8, а распознавание говорящих на Mac отключается. В диктовках метки не появляются. Расшифровка с метками будет готова после окончания записи. Записи длиннее четырёх часов размечаются отдельными отрезками длиной до четырёх часов, поэтому у одного говорящего могут быть разные номера."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reson8 标注谁在何时发言，最多八位说话人。开启“检测说话人”时，录音和文件转写会使用这些标签，而不是在这台 Mac 上检测说话人。听写文本不带标签。此选项开启期间，转写结果会在整段录音处理完后显示。超过五分钟的录音按五分钟分段标注，因此同一个人可能以多个编号出现。"
+            "value": "Reson8 标注谁在何时发言，最多八位说话人。开启“检测说话人”时，录音和文件转写会使用这些标签，而不是在这台 Mac 上检测说话人。听写文本不带标签。此选项开启期间，转写结果会在整段录音处理完后显示。超过四小时的录音按最长四小时的分段标注，因此同一个人可能以多个编号出现。"
           }
         }
       }
@@ -1905,6 +1905,40 @@
         }
       }
     },
+    "%@ (default)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Standard)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (predeterminado)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（デフォルト）"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (по умолчанию)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（默认）"
+          }
+        }
+      }
+    },
     "%@ (patterns)": {
       "localizations": {
         "de": {
@@ -2003,6 +2037,244 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启“静音后停止录音”时，Reson8 会识别你何时说完一个完整的意思，切换模式的听写会在静音时长的一半后停止，至少一秒。句子中间的停顿仍会等待完整时长。开启此选项期间，实时预览会在停顿时显示你说的话，而不是在你说话时显示。"
+          }
+        }
+      }
+    },
+    "Default. Writes numbers as digits, such as “25”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard. Schreibt Zahlen als Ziffern, etwa „25“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predeterminado. Escribe los números con cifras, como «25»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準。数字を「25」のように算用数字で書きます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию. Записывает числа цифрами, например «25»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认。用阿拉伯数字书写数字，例如“25”。"
+          }
+        }
+      }
+    },
+    "Digits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziffern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cifras"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "算用数字"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цифрами"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阿拉伯数字"
+          }
+        }
+      }
+    },
+    "Numbers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahlen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Números"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字の表記"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Числа"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字写法"
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabras"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漢数字"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Словами"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文数字"
+          }
+        }
+      }
+    },
+    "Writes numbers as words, such as “twenty-five”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibt Zahlen aus, etwa „fünfundzwanzig“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe los números con letras, como «veinticinco»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字を「二十五」のように漢数字で書きます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывает числа словами, например «двадцать пять»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用中文数字书写数字，例如“二十五”。"
+          }
+        }
+      }
+    },
+    "numbers in words": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ausgeschriebene Zahlen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "números en palabras"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数字の文字表記"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "числа словами"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字形式的数字"
+          }
+        }
+      }
+    },
+    "TypeWhisper changes spoken numbers back to digits while “Normalize spoken numbers to digits” is on. To keep words, turn it off in Settings › Dictation › Output Formatting, or set Number formatting to Off in a workflow.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper wandelt gesprochene Zahlen wieder in Ziffern um, solange „Gesprochene Zahlen in Ziffern umwandeln“ an ist. Damit die Wörter bleiben, schalte die Option unter Einstellungen › Diktat › Ausgabe-Formatierung aus oder setze Zahlenformatierung in einem Workflow auf Aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper vuelve a convertir los números dictados en cifras mientras «Convertir los números dictados en cifras» esté activado. Para conservar las palabras, desactívalo en Ajustes › Dictado › Formato del texto de salida, o pon el formato de números en Desactivado en un flujo de trabajo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「話し言葉の数字を数値に変換」がオンの間、TypeWhisper は話し言葉の数字を数値に戻します。言葉のまま残すには、設定 › ディクテーション › 出力のフォーマット でオフにするか、ワークフローで「数値フォーマット」をオフにしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока включён параметр «Преобразовывать произнесённые числа в цифры», TypeWhisper снова превращает числа в цифры. Чтобы сохранить слова, отключите его в Настройки › Диктовка › Форматирование вывода или выключите «Форматирование чисел» в сценарии."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启“将口述数字转换为阿拉伯数字”时，TypeWhisper 会把数字重新转换为阿拉伯数字。要保留文字形式，请在 设置 › 听写 › 输出格式化 中关闭此选项，或在工作流中将“数字格式化”设为关闭。"
           }
         }
       }

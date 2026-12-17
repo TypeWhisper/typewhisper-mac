@@ -69,11 +69,77 @@ final class Reson8PluginTests: XCTestCase {
 
     func testOnlyRecordingsThatFitOneRequestAreStreamed() {
         XCTAssertTrue(Reson8Plugin.streamsAudio(ofDuration: 60))
-        XCTAssertTrue(Reson8Plugin.streamsAudio(ofDuration: Reson8Plugin.maximumRequestDuration))
-        XCTAssertFalse(Reson8Plugin.streamsAudio(ofDuration: Reson8Plugin.maximumRequestDuration + 1))
+        XCTAssertTrue(Reson8Plugin.streamsAudio(ofDuration: 300))
+        XCTAssertFalse(Reson8Plugin.streamsAudio(ofDuration: 301))
     }
 
-    func testTranscriptionSplitsLongRecordingsIntoFiveMinuteRequests() async throws {
+    func testTranscriptionSplitsLongRecordingsIntoRequestsOfTheChunkLength() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "reson8-key"])
+        let plugin = Reson8Plugin()
+        plugin.activate(host: host)
+        XCTAssertEqual(plugin.maximumChunkDuration, 4 * 60 * 60)
+        // Four hours of samples would make the test slow; the split works the same.
+        plugin.maximumChunkDuration = 3_600
+
+        let url = "https://api.reson8.dev/v1/speech-to-text/prerecorded"
+        let store = PluginHTTPClientSessionStore()
+        // A long upload gets a session of its own, which answers that request.
+        let answers = ["first", "second"]
+        PluginHTTPClientTestHarness.configure { configuration in
+            XCTAssertGreaterThan(configuration.timeoutIntervalForResource, 600)
+            return store.makeSession(outcomes: [
+                .success(Data(#"{"text":"\#(answers[store.sessions.count])"}"#.utf8), Self.httpResponse(url: url, statusCode: 200)),
+            ])
+        }
+
+        // Just over an hour, more than one chunk.
+        let samples = [Float](repeating: 0.3, count: 16_000 * 3_601)
+        let result = try await plugin.transcribe(
+            audio: AudioData(samples: samples, wavData: Data(), duration: 3_601),
+            language: "nl",
+            translate: false,
+            prompt: nil
+        )
+
+        XCTAssertEqual(result.text, "first second")
+        XCTAssertEqual(result.detectedLanguage, "nl")
+        let requests = store.sessions.flatMap(\.requestedRequests)
+        XCTAssertEqual(requests.count, 2)
+        for request in requests {
+            // An hour of 16 kHz 16-bit PCM.
+            XCTAssertLessThanOrEqual(try XCTUnwrap(request.httpBody).count, 3_600 * 32_000)
+            XCTAssertGreaterThanOrEqual(request.timeoutInterval, 60)
+            XCTAssertEqual(request.url?.path, "/v1/speech-to-text/prerecorded")
+            XCTAssertTrue(request.url?.query?.contains("language=nl") == true)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "ApiKey reson8-key")
+        }
+    }
+
+    func testRequestsWaitLongerForLongerAudio() {
+        XCTAssertEqual(Reson8Plugin.requestTimeout(forAudioDuration: 10), 60)
+        // Reson8 answered an hour of speech in 45 seconds and three hours in 140.
+        XCTAssertEqual(Reson8Plugin.requestTimeout(forAudioDuration: 3_600), 120)
+        XCTAssertEqual(Reson8Plugin.requestTimeout(forAudioDuration: 10_800), 360)
+        XCTAssertEqual(Reson8Plugin.requestTimeout(forAudioDuration: 14_400), 480)
+        XCTAssertEqual(Reson8Plugin.requestTimeout(forAudioDuration: 12 * 3_600), 600)
+    }
+
+    // Rumble-2 returns Chinese and Japanese one character per word.
+    func testWordsOfScriptsWithoutSpacesAreJoinedWithoutSpaces() {
+        XCTAssertEqual(Reson8Transcript.joined(["今", "日", "は", "3", "時", "です。"]), "今日は3時です。")
+        XCTAssertEqual(Reson8Transcript.joined(["会议", "在", "三点", "开始。"]), "会议在三点开始。")
+        XCTAssertEqual(Reson8Transcript.joined(["The", "meeting", "starts", "at", "3."]), "The meeting starts at 3.")
+        XCTAssertEqual(Reson8Transcript.joined(["Reson8", "は", "OK"]), "Reson8はOK")
+        XCTAssertEqual(Reson8Transcript.joined(["", "a", "", "b"]), "a b")
+    }
+
+    func testUploadsMayTakeAsLongAs128KilobitsPerSecondNeed() {
+        XCTAssertEqual(Reson8Plugin.uploadTimeout(forByteCount: 32_000), 600)
+        // Four hours of 16 kHz 16-bit audio.
+        XCTAssertEqual(Reson8Plugin.uploadTimeout(forByteCount: 14_400 * 32_000), 29_100)
+    }
+
+    func testAWAVGoesAsItIsWithoutRawAudioParameters() async throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "reson8-key"])
         let plugin = Reson8Plugin()
         plugin.activate(host: host)
@@ -82,31 +148,26 @@ final class Reson8PluginTests: XCTestCase {
         let store = PluginHTTPClientSessionStore()
         PluginHTTPClientTestHarness.configure { _ in
             store.makeSession(outcomes: [
-                .success(Data(#"{"text":"first"}"#.utf8), Self.httpResponse(url: url, statusCode: 200)),
-                .success(Data(#"{"text":"second"}"#.utf8), Self.httpResponse(url: url, statusCode: 200)),
+                .success(Data(#"{"text":"hallo"}"#.utf8), Self.httpResponse(url: url, statusCode: 200)),
             ])
         }
+        let samples = [Float](repeating: 0.3, count: 16_000)
+        let wav = PluginWavEncoder.encode(samples)
 
-        // Just over five minutes, more than one chunk.
-        let samples = [Float](repeating: 0.3, count: 16_000 * 301)
-        let result = try await plugin.transcribe(
-            audio: AudioData(samples: samples, wavData: Data(), duration: 301),
+        _ = try await plugin.transcribe(
+            audio: AudioData(samples: samples, wavData: wav, duration: 1),
             language: "nl",
             translate: false,
             prompt: nil
         )
 
-        XCTAssertEqual(result.text, "first second")
-        XCTAssertEqual(result.detectedLanguage, "nl")
-        let requests = try XCTUnwrap(store.sessions.first?.requestedRequests)
-        XCTAssertEqual(requests.count, 2)
-        for request in requests {
-            // Five minutes of 16 kHz 16-bit PCM.
-            XCTAssertLessThanOrEqual(try XCTUnwrap(request.httpBody).count, 300 * 32_000)
-            XCTAssertEqual(request.url?.path, "/v1/speech-to-text/prerecorded")
-            XCTAssertTrue(request.url?.query?.contains("language=nl") == true)
-            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "ApiKey reson8-key")
-        }
+        let request = try XCTUnwrap(store.sessions.first?.requestedRequests.first)
+        XCTAssertEqual(request.httpBody, wav)
+        let query = Self.queryItems(of: request)
+        XCTAssertNil(query["encoding"])
+        XCTAssertNil(query["sample_rate"])
+        XCTAssertNil(query["channels"])
+        XCTAssertEqual(query["language"], "nl")
     }
 
     func testListsTheDefaultModelFirstThenOtherModelsThenCustomModels() throws {
@@ -254,6 +315,124 @@ final class Reson8PluginTests: XCTestCase {
         XCTAssertNil(query["filler_mode"])
     }
 
+    func testDigitsSendNoNumberFormat() async throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertEqual(query["model"], "rumble-2")
+        XCTAssertNil(query["number_format"])
+    }
+
+    // The default selection and custom models run on Rumble-2 once Reson8 lists it.
+    func testNumbersInWordsAreSentToRumble2() async throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "words")
+
+        for modelId in ["__default__", "custom-1"] {
+            plugin.selectModel(modelId)
+
+            let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+            XCTAssertEqual(query["model"], "rumble-2", modelId)
+            XCTAssertEqual(query["number_format"], "words", modelId)
+        }
+    }
+
+    // Resonant-1 and Rumble-2-Flash reject number_format with 400 invalid_query_parameter.
+    func testNumberFormatIsLeftOutForModelsThatRejectIt() async throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "words")
+
+        for modelId in ["resonant-1", "rumble-2-flash"] {
+            plugin.selectModel(modelId)
+
+            let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+            XCTAssertEqual(query["model"], modelId)
+            XCTAssertNil(query["number_format"], modelId)
+        }
+    }
+
+    // Without a model list, for example after a failed fetch or with a server that has no
+    // /v1/model, requests name no model and run on Resonant-1, which rejects number_format.
+    func testNumberFormatIsLeftOutBeforeTheModelListLoaded() async throws {
+        let plugin = try Self.pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data("[]".utf8),
+            "numberFormat": "words",
+        ])
+
+        for modelId in ["__default__", "custom-1"] {
+            plugin.selectModel(modelId)
+
+            let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+            XCTAssertNil(query["model"], modelId)
+            XCTAssertNil(query["number_format"], modelId)
+        }
+    }
+
+    // MARK: - Default model
+
+    func testDefaultSelectionShowsRumble2AndListsExplicitModelsSeparately() throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
+
+        let models = plugin.transcriptionModels
+
+        XCTAssertEqual(models.first?.id, "__default__")
+        XCTAssertEqual(models.first?.displayName, "Rumble-2 (default)")
+        XCTAssertEqual(models.first?.languageCount, 4)
+        XCTAssertEqual(
+            models.map(\.id),
+            ["__default__", "resonant-1", "rumble-2", "rumble-2-flash", "custom-1"]
+        )
+    }
+
+    func testSavedRumble2RemainsSelectableAndUsesTheExplicitModelID() async throws {
+        let plugin = try Self.pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data(Self.modelListWithRumble2JSON.utf8),
+            "selectedModel": "rumble-2",
+            "numberFormat": "words",
+        ])
+
+        let selectedID = try XCTUnwrap(plugin.selectedModelId)
+        XCTAssertEqual(selectedID, "rumble-2")
+        let model = try XCTUnwrap(plugin.transcriptionModels.first { $0.id == selectedID })
+        XCTAssertEqual(model.displayName, "Rumble-2")
+        XCTAssertEqual(model.languageCount, 4)
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertEqual(query["model"], selectedID)
+        XCTAssertNil(query["custom_model_id"])
+        XCTAssertEqual(query["number_format"], "words")
+    }
+
+    func testCustomModelsRunOnRumble2() async throws {
+        let plugin = try Self.pluginWithRumble2(numberFormat: "digits")
+        plugin.selectModel("custom-1")
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertEqual(query["model"], "rumble-2")
+        XCTAssertEqual(query["custom_model_id"], "custom-1")
+    }
+
+    // Reson8 answers "patterns is not supported by rumble-2 yet", so pattern sets run on
+    // Reson8's default model, Resonant-1.
+    func testPatternSetsNameNoModel() async throws {
+        let sets = #"[{"id":"orders","name":"Orders","patterns":["AMZ[0-9]{6}"]}]"#
+        let plugin = try Self.pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data(Self.modelListWithRumble2JSON.utf8),
+            "patternSets": Data(sets.utf8),
+        ])
+        plugin.selectModel("patterns:orders")
+
+        let query = try await Self.queryItems(ofTranscriptionWith: plugin)
+
+        XCTAssertNil(query["model"])
+        XCTAssertEqual(query["patterns"], "AMZ[0-9]{6}")
+        XCTAssertEqual(plugin.transcriptionModels.last?.languageCount, 3)
+    }
+
     func testBiasStrengthIsLeftOutWithoutCustomModelOrPhrases() async throws {
         let plugin = try Self.pluginWithFetchedModels(biasStrength: 0.7)
 
@@ -394,16 +573,18 @@ final class Reson8PluginTests: XCTestCase {
              "speaker_id":0,"words":[\(Self.wordsJSON("Derde zin hier.", startMs: 0))]}]}
             """
         let store = PluginHTTPClientSessionStore()
+        // A long upload gets a session of its own, which answers that request.
+        let answers = [first, second]
         PluginHTTPClientTestHarness.configure { _ in
             store.makeSession(outcomes: [
-                .success(Data(first.utf8), Self.httpResponse(url: url, statusCode: 200)),
-                .success(Data(second.utf8), Self.httpResponse(url: url, statusCode: 200)),
+                .success(Data(answers[store.sessions.count].utf8), Self.httpResponse(url: url, statusCode: 200)),
             ])
         }
 
-        // Just over five minutes, more than one chunk.
+        plugin.maximumChunkDuration = 3_600
+        // Just over an hour, more than one chunk.
         let result = try await plugin.transcribeStructured(
-            audio: AudioData(samples: [Float](repeating: 0.3, count: 16_000 * 301), wavData: Data(), duration: 301),
+            audio: AudioData(samples: [Float](repeating: 0.3, count: 16_000 * 3_601), wavData: Data(), duration: 3_601),
             language: "nl",
             translate: false,
             prompt: nil
@@ -802,7 +983,7 @@ final class Reson8PluginTests: XCTestCase {
 
         let realtimePlugin = try Self.pluginWithFetchedModels(extraDefaults: ["recordingEndpoint": "realtime"])
         XCTAssertTrue(realtimePlugin.transcribesThroughRealtime(duration: 10))
-        XCTAssertFalse(realtimePlugin.transcribesThroughRealtime(duration: Reson8Plugin.maximumRequestDuration + 1))
+        XCTAssertFalse(realtimePlugin.transcribesThroughRealtime(duration: 301))
         realtimePlugin.selectModel("rumble-2-flash")
         XCTAssertFalse(realtimePlugin.transcribesThroughRealtime(duration: 10))
     }
@@ -1039,6 +1220,24 @@ final class Reson8PluginTests: XCTestCase {
            "endpoints":["prerecorded"],"languages":["nl","en","ja"],"isDefault":false}
         ]
         """
+
+    private static let modelListWithRumble2JSON = """
+        [
+          {"id":"resonant-1","displayName":"Resonant-1","description":"Our streaming speech-to-text model.",
+           "endpoints":["prerecorded","realtime","turns"],"languages":["nl","en","fy"],"isDefault":true},
+          {"id":"rumble-2","displayName":"Rumble-2","description":"Our next generation speech-to-text model.",
+           "endpoints":["prerecorded","realtime","turns"],"languages":["nl","en","fy","ja"],"isDefault":false},
+          {"id":"rumble-2-flash","displayName":"Rumble-2-Flash","description":"Fast plain transcripts of prerecorded audio.",
+           "endpoints":["prerecorded"],"languages":["nl","en","ja"],"isDefault":false}
+        ]
+        """
+
+    private static func pluginWithRumble2(numberFormat: String) throws -> Reson8Plugin {
+        try pluginWithFetchedModels(extraDefaults: [
+            "fetchedModels": Data(modelListWithRumble2JSON.utf8),
+            "numberFormat": numberFormat,
+        ])
+    }
 
     private static func pluginWithFetchedModels(
         fillerMode: String? = nil,
