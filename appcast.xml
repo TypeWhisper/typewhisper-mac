@@ -5,6 +5,15 @@
     <language>en</language>
     <description>Stable, release candidate, and daily updates for TypeWhisper.</description>
     <item>
+      <title>Version 1.9.0-daily.20261217</title>
+      <pubDate>Thu, 17 Dec 2026 04:59:04 +0000</pubDate>
+      <sparkle:version>1851</sparkle:version>
+      <sparkle:shortVersionString>1.9.0-daily.20261217</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:channel>daily</sparkle:channel>
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-daily.20261217/TypeWhisper-v1.9.0-daily.20261217.zip" sparkle:edSignature="IA136o7+h0c3LHQS7O8nXJsiyjQg2RTGYq5QZ+R2RNgy0MZh6pjhF1umxhspKaPd05BLUWJwoKyiP1E/mxusAw==" length="27039551" type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.9.0-rc1</title>
       <pubDate>Wed, 16 Dec 2026 12:46:29 +0000</pubDate>
       <sparkle:version>1841</sparkle:version>
@@ -12,15 +21,6 @@
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:channel>release-candidate</sparkle:channel>
       <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-rc1/TypeWhisper-v1.9.0-rc1.zip" sparkle:edSignature="ioDbCyhoiKRJKHM6e+9efadOWKBT5PgbWvOfuF8M2lolYCLrXcUwWtdZwrt7RDk1VAC48vZpP1UEV2Ure17MDA==" length="26969549" type="application/octet-stream" />
-    </item>
-    <item>
-      <title>Version 1.9.0-daily.20261216</title>
-      <pubDate>Wed, 16 Dec 2026 01:06:35 +0000</pubDate>
-      <sparkle:version>1833</sparkle:version>
-      <sparkle:shortVersionString>1.9.0-daily.20261216</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:channel>daily</sparkle:channel>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-daily.20261216/TypeWhisper-v1.9.0-daily.20261216.zip" sparkle:edSignature="3lwTh6JIfSWi/74swDki6TLlTCcZystGGweQcmFepXPrMhHbz50JsfvVGZLQQgUsKXfi/pCD0ZvriJdgtvtDBQ==" length="26944942" type="application/octet-stream" />
     </item>
     <item>
       <title>Version 1.8.3</title>
