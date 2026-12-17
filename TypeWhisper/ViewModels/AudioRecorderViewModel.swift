@@ -3349,8 +3349,13 @@ final class AudioRecorderViewModel: ObservableObject {
         // and so does the start saved with its ID.
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
         let savedStart = (try? recordingIdentity(for: audioURL))?.startedAt
+        // The audio's own length, as the Recorder list takes it, else the receipt's.
+        let audioDuration = Self.audioDuration(for: audioURL)
         let recordedAt = Self.recordingStart(
-            ofAudio: audioURL, saved: savedStart, receipt: saved.recordedAt, duration: saved.durationSeconds ?? 0
+            ofAudio: audioURL,
+            saved: savedStart,
+            receipt: saved.recordedAt,
+            duration: audioDuration > 0 ? audioDuration : saved.durationSeconds ?? 0
         )
         // A start the receipt kept goes back into the ID file, as in saveTranscript.
         let startedAt = savedStart ?? (recordedAt == saved.recordedAt ? recordedAt : nil)

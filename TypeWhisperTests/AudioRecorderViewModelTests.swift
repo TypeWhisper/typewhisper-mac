@@ -1064,6 +1064,42 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(identity["started_at"] as? Double), start.timeIntervalSince1970, accuracy: 0.001)
     }
 
+    /// For a recording from an earlier version, whose receipt names the stop and no
+    /// length, a transcript made again in History estimates the start from the audio's
+    /// length, as the Recorder list does, and leaves the estimate out of the ID file.
+    func testTranscriptMadeAgainInHistoryEstimatesAnEarlierRecordingsStartFromItsAudio() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        await viewModel.waitForSpeakerTranscriptFiles()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let identityURL = audioURL.appendingPathExtension("recording-id.json")
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        // Two seconds of audio. An earlier version wrote no start and dated the receipt
+        // and the file by the stop.
+        let duration = 2.0
+        try writePCMFile(at: audioURL, frameCount: 32_000, sampleRate: 16_000, channelCount: 1, sample: 0.25)
+        let stopped = Date().addingTimeInterval(-600)
+        try JSONSerialization.data(withJSONObject: ["recording_id": completion.recordingID.uuidString]).write(to: identityURL)
+        var receiptObject = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+        receiptObject["recorded_at"] = stopped.timeIntervalSince1970
+        receiptObject["duration_seconds"] = nil
+        try JSONSerialization.data(withJSONObject: receiptObject).write(to: receiptURL)
+        try FileManager.default.setAttributes([.creationDate: stopped, .modificationDate: stopped], ofItemAtPath: audioURL.path)
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let receipt = try JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL))
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(
+            try XCTUnwrap(receipt.recordedAt).timeIntervalSince1970,
+            stopped.timeIntervalSince1970 - duration,
+            accuracy: 0.05,
+            "The audio's length counts back from the stop"
+        )
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: identityURL)) as? [String: Any])
+        XCTAssertNil(identity["started_at"], "An estimate stays out of the ID file")
+    }
+
     /// A transcript made again in History without word timestamps removes the older
     /// timestamps file; one made for a recording whose audio is gone still reaches
     /// the files beside it.
