@@ -921,9 +921,16 @@ final class LiveSubtitlesService: ObservableObject {
                 if self.draftTranslationInFlight == generation { self.draftTranslationInFlight = nil }
             }
             // A stop between here and the request must not start translation or download UI.
-            guard self.generation == generation,
-                  await self.translator.canTranslateDrafts(source: source, target: target),
-                  self.generation == generation else { return }
+            guard self.generation == generation else { return }
+            let canTranslate = await self.translator.canTranslateDrafts(source: source, target: target)
+            guard self.generation == generation else { return }
+            guard canTranslate else {
+                // The target or the draft changed during the check: try the current one.
+                if let current = self.draft, current.id != lineId || self.targetLanguage != target {
+                    self.scheduleDraftTranslation(after: 0, generation: generation)
+                }
+                return
+            }
             let translated = await self.translator.translate(text, source: source, target: target)
             guard self.generation == generation, let current = self.draft else { return }
             // A newer utterance took over the draft while this request ran: translate it now.

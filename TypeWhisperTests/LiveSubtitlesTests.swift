@@ -4,10 +4,27 @@ import XCTest
 @MainActor
 private final class HeldTranslator: LiveSubtitlesTranslating {
     private(set) var requests: [String] = []
+    private(set) var checks: [String] = []
     private var held: [CheckedContinuation<Void, Never>] = []
+    private var heldChecks: [CheckedContinuation<Void, Never>] = []
     var holdsRequests = true
+    var holdsChecks = false
+    /// Targets with an installed pair, or nil for all.
+    var installedTargets: Set<String>?
 
-    func canTranslateDrafts(source: String?, target: String) async -> Bool { true }
+    func canTranslateDrafts(source: String?, target: String) async -> Bool {
+        checks.append(target)
+        if holdsChecks {
+            await withCheckedContinuation { heldChecks.append($0) }
+        }
+        return installedTargets?.contains(target) ?? true
+    }
+
+    func releaseChecks() {
+        let waiting = heldChecks
+        heldChecks.removeAll()
+        waiting.forEach { $0.resume() }
+    }
 
     func translate(_ text: String, source: String?, target: String) async -> String? {
         requests.append(target)
@@ -233,6 +250,36 @@ final class LiveSubtitlesTests: XCTestCase {
 
         try await waitUntil { service.draft?.translation == "fr: Good morning" }
         XCTAssertEqual(translator.requests, ["de", "fr"])
+    }
+
+    @MainActor
+    func testADraftIsTranslatedWhenTheTargetChangesDuringTheAvailabilityCheck() async throws {
+        let suite = "LiveSubtitlesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let translator = HeldTranslator()
+        translator.holdsRequests = false
+        translator.holdsChecks = true
+        // The old pair is not installed, the new one is.
+        translator.installedTargets = ["fr"]
+        let service = LiveSubtitlesService(
+            modelManager: ModelManagerService(),
+            translator: translator,
+            defaults: defaults,
+            systemLanguage: { "de-DE" }
+        )
+        service.draftTranslationInterval = 0
+        service.spokenLanguage = "en"
+
+        service.receiveDraft(lineId: 1, text: "Good morning")
+        try await waitUntil { translator.checks == ["de"] }
+
+        service.targetLanguageSetting = "fr"
+        translator.holdsChecks = false
+        translator.releaseChecks()
+
+        try await waitUntil { service.draft?.translation == "fr: Good morning" }
+        XCTAssertEqual(translator.requests, ["fr"])
     }
 
     @MainActor
