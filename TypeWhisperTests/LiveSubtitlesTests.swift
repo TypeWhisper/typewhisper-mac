@@ -99,21 +99,47 @@ final class LiveSubtitlesTests: XCTestCase {
         XCTAssertTrue(lengths.dropLast().allSatisfy { $0 <= 12 * rate + 320 })
 
         // The parts join up to the input without a lost or repeated sample at the cuts.
+        assertJoinedUtterances(events, cover: audio, toneStart: rate, toneLength: 30 * rate)
+    }
+
+    func testASpeechTailShorterThanTheOnsetSurvivesACut() {
+        var segmenter = SubtitleUtteranceSegmenter()
+        // Ends 0.06 s after the cut at 12 s, less than the 0.12 s an onset needs.
+        let toneLength = Int(11.88 * Double(rate))
+        let audio = quiet(1) + Array(tone(12).prefix(toneLength)) + quiet(1)
+        let events = run(&segmenter, audio)
+
+        XCTAssertEqual(utterances(in: events).count, 2)
+        assertJoinedUtterances(events, cover: audio, toneStart: rate, toneLength: toneLength)
+    }
+
+    /// The utterances, joined, are one contiguous slice of the input that holds the whole tone.
+    private func assertJoinedUtterances(
+        _ events: [SubtitleUtteranceSegmenter.Event],
+        cover audio: [Float],
+        toneStart: Int,
+        toneLength: Int,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         let joined = events.flatMap { event -> [Float] in
             switch event {
             case .started(let samples), .audio(let samples): samples
             case .ended: []
             }
         }
-        let toneStart = rate
         let leadingQuiet = joined.prefix { $0 == 0 }.count
         // The tone itself starts with a zero sample.
         let offset = toneStart + 1 - leadingQuiet
-        XCTAssertGreaterThanOrEqual(offset, 0)
-        XCTAssertLessThanOrEqual(offset, toneStart)
-        XCTAssertGreaterThanOrEqual(offset + joined.count, toneStart + 30 * rate)
-        XCTAssertLessThanOrEqual(offset + joined.count, audio.count)
-        XCTAssertTrue(joined.elementsEqual(audio[offset..<min(audio.count, offset + joined.count)]))
+        XCTAssertGreaterThanOrEqual(offset, 0, file: file, line: line)
+        XCTAssertLessThanOrEqual(offset, toneStart, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(offset + joined.count, toneStart + toneLength, file: file, line: line)
+        XCTAssertLessThanOrEqual(offset + joined.count, audio.count, file: file, line: line)
+        guard offset >= 0, offset <= audio.count else { return }
+        XCTAssertTrue(
+            joined.elementsEqual(audio[offset..<min(audio.count, offset + joined.count)]),
+            file: file, line: line
+        )
     }
 
     func testSteadyBackgroundNoiseRaisesTheThreshold() {
@@ -262,6 +288,52 @@ final class LiveSubtitlesTests: XCTestCase {
         try await waitUntil { service.draft?.translation == "de: How are you" }
         XCTAssertEqual(service.draft?.id, 2)
     }
+
+    #if canImport(Translation)
+    @available(macOS 15, *)
+    @MainActor
+    func testStoppingCancelsATranslationStillCheckingAvailability() async throws {
+        actor Gate {
+            private var waiter: CheckedContinuation<Void, Never>?
+            private var isOpen = false
+            func wait() async {
+                if isOpen { return }
+                await withCheckedContinuation { waiter = $0 }
+            }
+            func open() {
+                isOpen = true
+                waiter?.resume()
+                waiter = nil
+            }
+        }
+        @MainActor final class Record {
+            var checks = 0
+            var hostModes: [Bool] = []
+        }
+        let gate = Gate()
+        let record = Record()
+        let service = TranslationService()
+        service.setInteractiveHostMode = { record.hostModes.append($0) }
+        service.availabilityStub = { _, _, _ in
+            await MainActor.run { record.checks += 1 }
+            await gate.wait()
+            return .supported
+        }
+        let translator = LiveSubtitlesTranslator(translationService: service)
+
+        // No source language, so the request goes to the service, not a fast session.
+        let request = Task { await translator.translate("Guten Morgen", source: nil, target: "en") }
+        try await waitUntil { record.checks == 1 }
+
+        translator.reset()
+        await gate.open()
+
+        let result = await request.value
+        XCTAssertNil(result)
+        XCTAssertEqual(record.hostModes, [], "no download UI after a stop")
+        XCTAssertNil(service.configuration)
+    }
+    #endif
 
     @MainActor
     private func waitUntil(_ condition: () -> Bool) async throws {

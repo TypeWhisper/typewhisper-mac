@@ -105,6 +105,8 @@ final class TranslationService: ObservableObject {
             target: target,
             requestId: requestId
         )
+        // A caller that gave up during the check gets no request and no download UI.
+        try Task.checkCancellation()
 
         if directStatus == .unsupported, target.minimalIdentifier != english.minimalIdentifier {
             Self.logger.warning("Translation[\(requestId)] direct \(target.minimalIdentifier) unsupported, trying via English")
@@ -458,6 +460,7 @@ final class TranslationService: ObservableObject {
         availabilityStatus: LanguageAvailability.Status?,
         strict: Bool
     ) async throws -> String {
+        try Task.checkCancellation()
         let needsInteractiveHost = availabilityStatus == .supported
         if needsInteractiveHost {
             Self.logger.notice("Translation[\(requestId)] assets for \(target.minimalIdentifier) need user action; enabling interactive host")
