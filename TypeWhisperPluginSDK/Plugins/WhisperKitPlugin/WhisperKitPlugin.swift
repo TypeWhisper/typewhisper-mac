@@ -1,4 +1,5 @@
 import Combine
+import CoreML
 import Foundation
 import os
 import SwiftUI
@@ -367,18 +368,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             throw PluginTranscriptionError.notConfigured
         }
 
-        var options = Self.decodingOptions(language: language, translate: translate)
-        let effectivePrompt = Self.conditioningPrompt(from: prompt)
-        if let tokenizer = whisperKit.tokenizer,
-           let promptTokens = Self.promptTokens(from: effectivePrompt, tokenizer: tokenizer) {
-            options.promptTokens = promptTokens
-            options.usePrefillPrompt = true
-        }
-
-        return try await Self.transcribeAudio(
+        return try await Self.transcribe(
             with: whisperKit,
             samples: audio.samples,
-            options: options
+            options: Self.decodingOptions(language: language, translate: translate),
+            prompt: prompt
         )
     }
 
@@ -414,33 +408,94 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             throw PluginTranscriptionError.notConfigured
         }
 
-        var options = Self.decodingOptions(language: language, translate: translate)
-        let effectivePrompt = Self.conditioningPrompt(from: prompt)
-        if let tokenizer = whisperKit.tokenizer,
-           let promptTokens = Self.promptTokens(from: effectivePrompt, tokenizer: tokenizer) {
-            options.promptTokens = promptTokens
-            options.usePrefillPrompt = true
-        }
-
         whisperKit.segmentDiscoveryCallback = Self.makeSourceProgressCallback(
             totalDuration: audio.duration,
             onSourceProgress: onSourceProgress
         )
         defer { whisperKit.segmentDiscoveryCallback = nil }
 
-        return try await Self.transcribeAudio(
+        return try await Self.transcribe(
             with: whisperKit,
             samples: audio.samples,
-            options: options,
-            callback: { progress in
-                let sanitizedText = Self.sanitizedStreamingText(
-                    progress.text,
-                    conditioningPrompt: effectivePrompt
-                )
-                let shouldContinue = onProgress(sanitizedText)
-                return shouldContinue ? nil : false
-            }
+            options: Self.decodingOptions(language: language, translate: translate),
+            prompt: prompt,
+            onProgress: onProgress
         )
+    }
+
+    /// Transcribes `samples`, conditioned on `prompt`.
+    ///
+    /// WhisperKit feeds a prompt through the decoder one token at a time before every
+    /// window, which takes about as long as writing as many tokens. 30 dictionary terms made
+    /// each dictation about 4 s slower on an M5 Pro and about 10 s on an M1 (#2230). Audio
+    /// that fits one window is therefore transcribed without the terms first. Only when its
+    /// words come close to some terms is it transcribed again, conditioned on those terms
+    /// alone. Longer audio keeps one pass with every term that fits.
+    static func transcribe(
+        with whisperKit: WhisperKit,
+        samples: [Float],
+        options: DecodingOptions,
+        prompt: String?,
+        onProgress: (@Sendable (String) -> Bool)? = nil
+    ) async throws -> PluginTranscriptionResult {
+        guard let tokenizer = whisperKit.tokenizer else {
+            return try await transcribeAudio(
+                with: whisperKit,
+                samples: samples,
+                options: options,
+                callback: progressCallback(onProgress, conditioningPrompt: nil)
+            )
+        }
+
+        let windowSamples = whisperKit.featureExtractor.windowSamples ?? 30 * WhisperKit.sampleRate
+        if samples.count <= windowSamples, let terms = dictionaryTerms(fromPrompt: prompt) {
+            let first = try await transcribeAudio(
+                with: whisperKit,
+                samples: samples,
+                options: options,
+                callback: progressCallback(onProgress, conditioningPrompt: nil)
+            )
+            let selectedTerms = WhisperKitTermSelection.termsToCondition(terms, transcript: first.text)
+            guard let conditioning = termConditioning(selectedTerms, tokenizer: tokenizer) else {
+                return first
+            }
+            transcriptionLogger.info(
+                "Transcribing again with the dictionary terms the first pass came close to [selected=\(selectedTerms.count, privacy: .public), terms=\(terms.count, privacy: .public)]"
+            )
+            // The second pass starts from nothing, so the preview keeps the first pass's text.
+            let firstText = first.text
+            let second = try await transcribeAudio(
+                with: whisperKit,
+                samples: samples,
+                options: conditioning.applied(to: options),
+                callback: onProgress.map { onProgress -> @Sendable (TranscriptionProgress) -> Bool? in
+                    { _ in onProgress(firstText) ? nil : false }
+                }
+            )
+            // A prompt can still end a window before its first word. The first pass heard more.
+            return second.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? first : second
+        }
+
+        let conditioning = conditioning(for: prompt, tokenizer: tokenizer)
+        return try await transcribeAudio(
+            with: whisperKit,
+            samples: samples,
+            options: conditioning?.applied(to: options) ?? options,
+            callback: progressCallback(onProgress, conditioningPrompt: conditioning?.text)
+        )
+    }
+
+    private static func progressCallback(
+        _ onProgress: (@Sendable (String) -> Bool)?,
+        conditioningPrompt: String?
+    ) -> (@Sendable (TranscriptionProgress) -> Bool?)? {
+        guard let onProgress else { return nil }
+        return { progress in
+            let shouldContinue = onProgress(
+                sanitizedStreamingText(progress.text, conditioningPrompt: conditioningPrompt)
+            )
+            return shouldContinue ? nil : false
+        }
     }
 
     static func transcribeAudio(
@@ -625,26 +680,78 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         return encoded.isEmpty ? nil : encoded
     }
 
-    static func conditioningPrompt(from prompt: String?) -> String? {
+    /// A prompt for WhisperKit and its tokens.
+    struct Conditioning: Equatable {
+        let text: String
+        let tokens: [Int]
+
+        func applied(to options: DecodingOptions) -> DecodingOptions {
+            var options = options
+            options.promptTokens = tokens
+            options.usePrefillPrompt = true
+            return options
+        }
+    }
+
+    /// The most prompt tokens WhisperKit keeps. It drops the ones before them, which cut
+    /// the instruction and the first terms off a long dictionary, sometimes mid-word.
+    static let maxPromptTokens = Constants.maxTokenContext / 2 - 1
+    private static let termPromptPrefix = "The audio may contain these names or technical terms: "
+    private static let termPromptSuffix = "."
+
+    /// The dictionary terms in `prompt`, when it is the host's plain list of terms.
+    static func dictionaryTerms(fromPrompt prompt: String?) -> [String]? {
         guard let prompt = clampedPrompt(prompt, maxLength: maxConditioningPromptChars) else { return nil }
+        let terms = PluginDictionaryTerms.terms(fromPrompt: prompt)
+        guard !terms.isEmpty, looksLikePlainTermList(prompt, terms: terms) else { return nil }
+        return terms
+    }
 
-        let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedPrompt.isEmpty else { return nil }
+    /// The prompt WhisperKit gets for `prompt`: a list of terms as `termConditioning`
+    /// makes it, any other prompt as it is.
+    static func conditioning(for prompt: String?, tokenizer: WhisperTokenizer) -> Conditioning? {
+        if let terms = dictionaryTerms(fromPrompt: prompt) {
+            return termConditioning(terms, tokenizer: tokenizer)
+        }
+        guard let text = conditioningPrompt(from: prompt),
+              let tokens = promptTokens(from: text, tokenizer: tokenizer) else { return nil }
+        return Conditioning(text: text, tokens: tokens)
+    }
 
+    /// The prompt for `terms`, with as many of them, in their order, as fit the tokens
+    /// WhisperKit keeps.
+    static func termConditioning(_ terms: [String], tokenizer: WhisperTokenizer) -> Conditioning? {
+        guard let longest = termPrompt(terms) else { return nil }
+        var count = PluginDictionaryTerms.terms(
+            fromPrompt: String(longest.dropFirst(termPromptPrefix.count).dropLast(termPromptSuffix.count))
+        ).count
+        while count > 0 {
+            if let text = termPrompt(Array(terms.prefix(count))),
+               let tokens = promptTokens(from: text, tokenizer: tokenizer),
+               tokens.count <= maxPromptTokens {
+                return Conditioning(text: text, tokens: tokens)
+            }
+            count -= 1
+        }
+        return nil
+    }
+
+    static func conditioningPrompt(from prompt: String?) -> String? {
         // WhisperKit reacts badly to a bare comma-separated term list as decoder prompt.
         // Convert the legacy transport format into a softer natural-language context line.
-        let terms = PluginDictionaryTerms.terms(fromPrompt: trimmedPrompt)
-        if !terms.isEmpty && Self.looksLikePlainTermList(trimmedPrompt, terms: terms) {
-            let prefix = "The audio may contain these names or technical terms: "
-            let suffix = "."
-            let availableTermChars = max(0, maxConditioningPromptChars - prefix.count - suffix.count)
-            guard let termPrompt = PluginDictionaryTerms.prompt(from: terms, maxLength: availableTermChars) else {
-                return nil
-            }
-            return prefix + termPrompt + suffix
+        if let terms = dictionaryTerms(fromPrompt: prompt) {
+            return termPrompt(terms)
         }
+        return clampedPrompt(prompt, maxLength: maxConditioningPromptChars)
+    }
 
-        return trimmedPrompt
+    /// The instruction with as many of `terms` as fit `maxConditioningPromptChars`.
+    private static func termPrompt(_ terms: [String]) -> String? {
+        let availableTermChars = max(0, maxConditioningPromptChars - termPromptPrefix.count - termPromptSuffix.count)
+        guard let termList = PluginDictionaryTerms.prompt(from: terms, maxLength: availableTermChars) else {
+            return nil
+        }
+        return termPromptPrefix + termList + termPromptSuffix
     }
 
     static func sanitizedStreamingText(_ text: String, conditioningPrompt: String?) -> String {
@@ -818,6 +925,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
                 downloadBase: downloadBase,
                 modelToken: _hfToken,
                 modelFolder: modelFolder.path,
+                textDecoder: WhisperKitPromptPrefillingDecoder(),
                 verbose: false,
                 logLevel: .error,
                 prewarm: false,
@@ -1427,6 +1535,279 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         return models
         #endif
     }()
+}
+
+// MARK: - Dictionary Terms
+
+/// WhisperKit's text decoder, with the conditioning prompt fed in before its decoding loop.
+///
+/// WhisperKit 80d96762 feeds `<|startofprev|>` and the prompt through its decoding loop and
+/// samples a token after each of them. An end-of-text token sampled there, or a first
+/// sample under the log-probability threshold, ends the window before its first word, so a
+/// prompt sometimes left a dictation empty, a short prompt more often than a long one. This
+/// decoder makes the same predictions for those tokens first, without sampling, and hands
+/// WhisperKit a cache that already holds them, so its loop starts at
+/// `<|startoftranscript|>`. The cache holds what WhisperKit's loop computes for the same
+/// window. WhisperKit fixed both checks in argmax-oss-swift#514; once the package includes
+/// it, WhisperKit starts at the first token again and this decoder can go.
+final class WhisperKitPromptPrefillingDecoder: TextDecoding, WhisperMLModel, @unchecked Sendable {
+    let base = TextDecoder()
+
+    var model: MLModel? {
+        get { base.model }
+        set { base.model = newValue }
+    }
+
+    func loadModel(at modelPath: URL, computeUnits: MLComputeUnits, prewarmMode: Bool) async throws {
+        try await base.loadModel(at: modelPath, computeUnits: computeUnits, prewarmMode: prewarmMode)
+    }
+
+    func unloadModel() {
+        base.unloadModel()
+    }
+
+    var tokenizer: WhisperTokenizer? {
+        get { base.tokenizer }
+        set { base.tokenizer = newValue }
+    }
+
+    var prefillData: WhisperMLModel? {
+        get { base.prefillData }
+        set { base.prefillData = newValue }
+    }
+
+    var isModelMultilingual: Bool {
+        get { base.isModelMultilingual }
+        set { base.isModelMultilingual = newValue }
+    }
+
+    var logitsFilters: [any LogitsFiltering]? {
+        get { base.logitsFilters }
+        set { base.logitsFilters = newValue }
+    }
+
+    var supportsWordTimestamps: Bool { base.supportsWordTimestamps }
+    var logitsSize: Int? { base.logitsSize }
+    var kvCacheEmbedDim: Int? { base.kvCacheEmbedDim }
+    var kvCacheMaxSequenceLength: Int? { base.kvCacheMaxSequenceLength }
+    var windowSize: Int? { base.windowSize }
+    var embedSize: Int? { base.embedSize }
+
+    func predictLogits(_ inputs: any TextDecoderInputType) async throws -> TextDecoderOutputType? {
+        try await base.predictLogits(inputs)
+    }
+
+    func prepareDecoderInputs(withPrompt initialPrompt: [Int]) throws -> any DecodingInputsType {
+        try base.prepareDecoderInputs(withPrompt: initialPrompt)
+    }
+
+    func prefillDecoderInputs(
+        _ decoderInputs: any DecodingInputsType,
+        withOptions options: DecodingOptions?
+    ) async throws -> any DecodingInputsType {
+        try await base.prefillDecoderInputs(decoderInputs, withOptions: options)
+    }
+
+    func prefillKVCache(withTask task: MLMultiArray, andLanguage language: MLMultiArray) async throws -> DecodingCache? {
+        try await base.prefillKVCache(withTask: task, andLanguage: language)
+    }
+
+    func detectLanguage(
+        from encoderOutput: any AudioEncoderOutputType,
+        using decoderInputs: any DecodingInputsType,
+        sampler tokenSampler: TokenSampling,
+        options: DecodingOptions,
+        temperature: FloatType
+    ) async throws -> DecodingResult {
+        try await base.detectLanguage(
+            from: encoderOutput,
+            using: decoderInputs,
+            sampler: tokenSampler,
+            options: options,
+            temperature: temperature
+        )
+    }
+
+    func decodeText(
+        from encoderOutput: any AudioEncoderOutputType,
+        using decoderInputs: any DecodingInputsType,
+        sampler tokenSampler: TokenSampling,
+        options decoderOptions: DecodingOptions,
+        callback: ((TranscriptionProgress) -> Bool?)?
+    ) async throws -> DecodingResult {
+        if let inputs = decoderInputs as? DecodingInputs,
+           inputs.cacheLength[0].intValue == 0,
+           let encoderOutput = encoderOutput as? MLMultiArray,
+           let prompt = Self.promptPrefix(of: inputs.initialPrompt, tokenizer: tokenizer) {
+            try await prefill(prompt, into: inputs, encoderOutput: encoderOutput)
+        }
+        return try await base.decodeText(
+            from: encoderOutput,
+            using: decoderInputs,
+            sampler: tokenSampler,
+            options: decoderOptions,
+            callback: callback
+        )
+    }
+
+    /// `<|startofprev|>` and the prompt tokens, which come before `<|startoftranscript|>`.
+    static func promptPrefix(of initialPrompt: [Int], tokenizer: WhisperTokenizer?) -> [Int]? {
+        guard let tokenizer,
+              initialPrompt.first == tokenizer.specialTokens.startOfPreviousToken,
+              let startOfTranscript = initialPrompt.firstIndex(of: tokenizer.specialTokens.startOfTranscriptToken),
+              startOfTranscript > 1 else {
+            return nil
+        }
+        return Array(initialPrompt[..<startOfTranscript])
+    }
+
+    /// Writes the cache for `prompt` as WhisperKit's loop does for tokens it forces.
+    private func prefill(_ prompt: [Int], into inputs: DecodingInputs, encoderOutput: MLMultiArray) async throws {
+        for (index, token) in prompt.enumerated() {
+            try Task.checkCancellation()
+            inputs.inputIds[0] = NSNumber(value: token)
+            inputs.cacheLength[0] = NSNumber(value: index)
+            let output = try await base.predictLogits(
+                TextDecoderMLMultiArrayInputType(
+                    inputIds: inputs.inputIds,
+                    cacheLength: inputs.cacheLength,
+                    keyCache: inputs.keyCache,
+                    valueCache: inputs.valueCache,
+                    kvCacheUpdateMask: inputs.kvCacheUpdateMask,
+                    encoderOutputEmbeds: encoderOutput,
+                    decoderKeyPaddingMask: inputs.decoderKeyPaddingMask
+                )
+            ) as? TextDecoderMLMultiArrayOutputType
+            guard let keySlice = output?.cache?.keyCache, let valueSlice = output?.cache?.valueCache else {
+                throw WhisperError.decodingLogitsFailed("Unable to feed the prompt to the decoder")
+            }
+            TextDecoder.updateKVCache(
+                keyTensor: inputs.keyCache,
+                keySlice: keySlice,
+                valueTensor: inputs.valueCache,
+                valueSlice: valueSlice,
+                insertAtIndex: index
+            )
+            inputs.decoderKeyPaddingMask[index + 1] = 0
+            inputs.kvCacheUpdateMask[index] = 0
+            inputs.kvCacheUpdateMask[index + 1] = 1
+            if let alignmentSlice = output?.cache?.alignmentWeights {
+                TextDecoder.updateAlignmentWeights(
+                    alignmentTensor: inputs.alignmentWeights,
+                    alignmentSlice: alignmentSlice,
+                    insertAtIndex: index
+                )
+            }
+        }
+        inputs.cacheLength[0] = NSNumber(value: prompt.count)
+    }
+}
+
+/// Picks the dictionary terms that a transcript made without them comes close to.
+///
+/// A run of up to two words more than the term has is compared with it by spelling and
+/// by a rough sound key, ignoring case, accents, spaces and punctuation. "opp en sense"
+/// comes close to "OPNsense", "Veiergard" to "WireGuard".
+enum WhisperKitTermSelection {
+    /// Terms with at most this many letters and digits need a run that spells them.
+    static let shortTermLength = 4
+    /// The least similarity, from 0 to 1, of a run to a longer term.
+    static let minimumSimilarity = 0.7
+    /// How much less a sound-key similarity counts than a spelling one.
+    static let soundKeyPenalty = 0.15
+
+    /// The terms to transcribe again with: those some run of words in `transcript` comes
+    /// close to, in their order. None when the transcript already writes all of them.
+    static func termsToCondition(_ terms: [String], transcript: String) -> [String] {
+        let words = keys(of: transcript)
+        let selected = terms.filter { isClose($0, to: words) }
+        guard selected.contains(where: { transcript.range(of: $0) == nil }) else { return [] }
+        return selected
+    }
+
+    static func isClose(_ term: String, to words: [[Character]]) -> Bool {
+        let termKey = Array(key(term))
+        guard !termKey.isEmpty, !words.isEmpty else { return false }
+        let termSoundKey = soundKey(termKey)
+        let longestRun = min(words.count, max(1, keys(of: term).count) + 2)
+        for length in 1...longestRun {
+            for start in 0...(words.count - length) {
+                let run = Array(words[start..<(start + length)].joined())
+                if termKey.count <= shortTermLength {
+                    if run == termKey { return true }
+                    continue
+                }
+                guard min(run.count, termKey.count) * 3 >= max(run.count, termKey.count) * 2 else { continue }
+                if similarity(run, termKey) >= minimumSimilarity { return true }
+                let runSoundKey = soundKey(run)
+                if min(runSoundKey.count, termSoundKey.count) >= 3,
+                   similarity(runSoundKey, termSoundKey) - soundKeyPenalty >= minimumSimilarity {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// Lowercase letters and digits without accents.
+    static func key(_ text: String) -> String {
+        String(
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+                .unicodeScalars
+                .filter { CharacterSet.alphanumerics.contains($0) }
+                .map(Character.init)
+        )
+    }
+
+    static func keys(of text: String) -> [[Character]] {
+        text.components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .map { Array(key($0)) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The consonants after the first letter, with letters that sound alike merged.
+    static func soundKey(_ key: [Character]) -> [Character] {
+        var result: [Character] = []
+        for (index, character) in key.enumerated() {
+            var sound = character
+            switch character {
+            case "w": sound = "v"
+            case "c", "q": sound = "k"
+            case "z": sound = "s"
+            case "p" where index + 1 < key.count && key[index + 1] == "h": sound = "f"
+            case "a", "e", "i", "o", "u", "y", "h", "æ", "ø", "œ":
+                guard index == 0 else { continue }
+            default: break
+            }
+            if result.last != sound { result.append(sound) }
+        }
+        return result
+    }
+
+    static func similarity(_ lhs: [Character], _ rhs: [Character]) -> Double {
+        let longer = max(lhs.count, rhs.count)
+        guard longer > 0 else { return 1 }
+        return 1 - Double(editDistance(lhs, rhs)) / Double(longer)
+    }
+
+    private static func editDistance(_ lhs: [Character], _ rhs: [Character]) -> Int {
+        guard !lhs.isEmpty else { return rhs.count }
+        guard !rhs.isEmpty else { return lhs.count }
+        var previous = Array(0...rhs.count)
+        var current = [Int](repeating: 0, count: rhs.count + 1)
+        for i in 1...lhs.count {
+            current[0] = i
+            for j in 1...rhs.count {
+                current[j] = min(
+                    previous[j] + 1,
+                    current[j - 1] + 1,
+                    previous[j - 1] + (lhs[i - 1] == rhs[j - 1] ? 0 : 1)
+                )
+            }
+            swap(&previous, &current)
+        }
+        return previous[rhs.count]
+    }
 }
 
 // MARK: - Model Types
