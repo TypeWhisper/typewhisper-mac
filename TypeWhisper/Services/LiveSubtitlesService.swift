@@ -390,6 +390,8 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
     private var lastServiceTranslation: Task<String?, Never>?
     /// Every service request not finished yet, so a reset can cancel the running one too.
     private var serviceTasks: [UUID: Task<String?, Never>] = [:]
+    /// The same for requests to the fast sessions.
+    private var fastTasks: [UUID: Task<Result<String, Error>, Never>] = [:]
     /// Advances with every reset; queued requests of an earlier run then skip their turn.
     private var queueEpoch = 0
 
@@ -465,6 +467,8 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
         lastFastTranslation = nil
         serviceTasks.values.forEach { $0.cancel() }
         serviceTasks.removeAll()
+        fastTasks.values.forEach { $0.cancel() }
+        fastTasks.removeAll()
         lastServiceTranslation = nil
         #if canImport(Translation)
         // A request can wait for download approval; end it and its host's foreground state now.
@@ -507,7 +511,10 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
                 return .failure(error)
             }
         }
+        let taskId = UUID()
         lastFastTranslation = task
+        fastTasks[taskId] = task
+        defer { fastTasks[taskId] = nil }
         return await task.value
     }
     #endif
