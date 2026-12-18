@@ -17,6 +17,7 @@ final class GeminiPlugin: NSObject,
     LLMModelSelectable,
     TranscriptionEnginePlugin,
     LiveLanguageHintDictionaryTermHintTranscriptionCapablePlugin,
+    LiveTranscriptionModelSupportProviding,
     DictionaryTermsCapabilityProviding,
     DictionaryTermsBudgetProviding,
     @unchecked Sendable
@@ -33,8 +34,14 @@ final class GeminiPlugin: NSObject,
     private static let modelsEndpoint = "https://generativelanguage.googleapis.com/v1beta/models"
     private static let transcriptionRequestTimeout: TimeInterval = 60
     private static let dedicatedTranscriptionRequestTimeout: TimeInterval = 900
+    /// Gemini accepts a request of up to 20 MB with inline audio, and Base64
+    /// makes audio a third larger. Larger audio goes through the Files API.
+    static let maximumInlineAudioBytes = 14_000_000
     static let dedicatedTranscriptionChunkDuration: TimeInterval = 1_800
     private static let modelCatalogRefreshInterval: TimeInterval = 24 * 60 * 60
+    /// TypeWhisper often runs for days without activating plugins again, so an
+    /// active plugin checks this often whether its catalog is a day old.
+    private static let modelCatalogRecheckInterval: Duration = .seconds(60 * 60)
     private static let maxModelCatalogPages = 100
     fileprivate static let dictionaryTermsMaxCount = 1_000
     private static let modelIdPrefix = "models/"
@@ -62,6 +69,10 @@ final class GeminiPlugin: NSObject,
         var fetchedLLMModels: [GeminiFetchedModel] = []
         var fetchedTranscriptionModels: [GeminiFetchedTranscriptionModel] = []
         var liveSessionPool: GeminiLiveSessionPool? = GeminiLiveSessionPool()
+        var modelCatalogRefreshTask: Task<Void, Never>?
+        var modelCatalogRefreshGeneration = 0
+        var modelCatalogRecheckTask: Task<Void, Never>?
+        var inlineAudioByteLimit = GeminiPlugin.maximumInlineAudioBytes
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -97,11 +108,22 @@ final class GeminiPlugin: NSObject,
         get { state.withLock { $0.fetchedTranscriptionModels } }
         set { state.withLock { $0.fetchedTranscriptionModels = newValue } }
     }
-    private var modelCatalogRefreshTask: Task<Void, Never>?
+    /// Audio up to this size goes inline. Tests lower it to use the Files API.
+    var inlineAudioByteLimit: Int {
+        get { state.withLock { $0.inlineAudioByteLimit } }
+        set { state.withLock { $0.inlineAudioByteLimit = newValue } }
+    }
     typealias LiveSessionCheckout = @Sendable (
         GeminiLiveSessionPool, GeminiLiveConfiguration, @Sendable @escaping (String) -> Bool
     ) async throws -> GeminiLiveTranscriptionSession
+    typealias ModelCatalogFetch = @Sendable (_ apiKey: String) async -> GeminiModelCatalog
+    private static let poolLiveSessionCheckout: LiveSessionCheckout = { pool, configuration, onProgress in
+        try await pool.checkout(configuration: configuration, onProgress: onProgress)
+    }
     private let liveSessionCheckout: LiveSessionCheckout
+    private let modelCatalogRecheckInterval: Duration
+    private let now: @Sendable () -> Date
+    private let modelCatalogFetch: ModelCatalogFetch
 
     private let chatHelper = PluginOpenAIChatHelper(
         baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -109,19 +131,36 @@ final class GeminiPlugin: NSObject,
     )
 
     required override init() {
-        liveSessionCheckout = { pool, configuration, onProgress in
-            try await pool.checkout(configuration: configuration, onProgress: onProgress)
-        }
+        liveSessionCheckout = Self.poolLiveSessionCheckout
+        modelCatalogRecheckInterval = Self.modelCatalogRecheckInterval
+        now = { Date() }
+        modelCatalogFetch = { await GeminiPlugin.fetchModelCatalog(apiKey: $0) }
         super.init()
     }
 
     init(liveSessionCheckout: @escaping LiveSessionCheckout) {
         self.liveSessionCheckout = liveSessionCheckout
+        modelCatalogRecheckInterval = Self.modelCatalogRecheckInterval
+        now = { Date() }
+        modelCatalogFetch = { await GeminiPlugin.fetchModelCatalog(apiKey: $0) }
+        super.init()
+    }
+
+    /// For tests: the catalog requests go to `fetchModelCatalog` instead of Gemini.
+    init(
+        modelCatalogRecheckInterval: Duration,
+        now: @escaping @Sendable () -> Date,
+        fetchModelCatalog: @escaping ModelCatalogFetch
+    ) {
+        liveSessionCheckout = Self.poolLiveSessionCheckout
+        self.modelCatalogRecheckInterval = modelCatalogRecheckInterval
+        self.now = now
+        modelCatalogFetch = fetchModelCatalog
         super.init()
     }
 
     func activate(host: HostServices) {
-        modelCatalogRefreshTask?.cancel()
+        cancelModelCatalogRefresh()
         self.host = host
         _apiKey = host.loadSecret(key: "api-key")
         if let data = host.userDefault(forKey: Self.cachedLLMModelsKey) as? Data,
@@ -155,11 +194,12 @@ final class GeminiPlugin: NSObject,
         normalizeSelectedModel()
         resetLiveSessionPool()
         refreshModelCatalogIfNeeded()
+        startModelCatalogRechecks()
     }
 
     func deactivate() {
-        modelCatalogRefreshTask?.cancel()
-        modelCatalogRefreshTask = nil
+        stopModelCatalogRechecks()
+        cancelModelCatalogRefresh()
         host = nil
         resetLiveSessionPool()
     }
@@ -261,7 +301,13 @@ final class GeminiPlugin: NSObject,
 
     var isConfigured: Bool { isAvailable }
 
+    /// The first entry is the default for users without a stored selection.
     fileprivate static let fallbackTranscriptionModels: [GeminiFetchedTranscriptionModel] = [
+        GeminiFetchedTranscriptionModel(
+            id: "gemini-transcribe-1",
+            displayName: "Gemini Transcribe 1",
+            liveModelId: "gemini-transcribe-live-1"
+        ),
         GeminiFetchedTranscriptionModel(
             id: "gemini-3.5-transcribe",
             displayName: "Gemini 3.5 Transcribe",
@@ -338,7 +384,14 @@ final class GeminiPlugin: NSObject,
     }
 
     var supportsStreaming: Bool {
-        liveTranscriptionModelId(for: selectedModelId) != nil
+        supportsLiveTranscriptionSession(forModelId: nil)
+    }
+
+    /// A model without a Live model transcribes in batches. TypeWhisper then
+    /// transcribes the whole recording when it stops instead of using the
+    /// preview, which covers only the audio up to the last preview request.
+    func supportsLiveTranscriptionSession(forModelId modelId: String?) -> Bool {
+        liveTranscriptionModelId(for: modelId ?? selectedModelId) != nil
     }
     var dictionaryTermsSupport: DictionaryTermsSupport { .supported }
     var dictionaryTermsBudget: DictionaryTermsBudget {
@@ -571,36 +624,54 @@ final class GeminiPlugin: NSObject,
         language: String?,
         prompt: String?
     ) async throws -> PluginTranscriptionResult {
-        try await PluginAudioUploadEncoder.withCompressedM4AUploadWavFallback(from: audio) { uploadFile in
-            let uploadedFile = try await Self.uploadFile(uploadFile, apiKey: apiKey)
-
-            do {
-                let request = try Self.makeDedicatedTranscriptionRequest(
-                    uploadedFile: uploadedFile,
-                    apiKey: apiKey,
-                    modelId: modelId,
-                    mode: mode,
-                    language: language,
-                    prompt: prompt,
-                    timeout: Self.dedicatedTranscriptionRequestTimeout
-                )
-                let (data, response) = try await PluginHTTPClient.data(
-                    for: request,
-                    resourceTimeout: Self.dedicatedTranscriptionRequestTimeout
-                )
-                try Self.validateTranscriptionResponse(
-                    data: data,
-                    response: response,
-                    preservesRawResponseForUploadRetry: true
-                )
-                let text = try Self.parseDedicatedTranscriptionResponse(data)
-                await Self.deleteUploadedFile(uploadedFile, apiKey: apiKey)
-                return PluginTranscriptionResult(text: text, detectedLanguage: language)
-            } catch {
-                await Self.deleteUploadedFile(uploadedFile, apiKey: apiKey)
-                throw error
+        let inlineLimit = inlineAudioByteLimit
+        return try await PluginAudioUploadEncoder.withCompressedM4AUploadWavFallback(from: audio) { uploadFile in
+            try Self.stopIfCancelled()
+            let input: GeminiAudioInput
+            if uploadFile.data.count <= inlineLimit {
+                // Inline audio needs no upload and no delete.
+                input = .inline(uploadFile)
+            } else {
+                let uploadedFile = try await Self.uploadFile(uploadFile, apiKey: apiKey)
+                input = .uploaded(uploadedFile)
             }
+            defer {
+                if case .uploaded(let uploadedFile) = input {
+                    Self.deleteUploadedFileInBackground(uploadedFile, apiKey: apiKey)
+                }
+            }
+
+            try Self.stopIfCancelled()
+            let request = try Self.makeDedicatedTranscriptionRequest(
+                audio: input,
+                apiKey: apiKey,
+                modelId: modelId,
+                mode: mode,
+                language: language,
+                prompt: prompt,
+                timeout: Self.dedicatedTranscriptionRequestTimeout
+            )
+            let (data, response) = try await PluginHTTPClient.data(
+                for: request,
+                resourceTimeout: Self.dedicatedTranscriptionRequestTimeout
+            )
+            try Self.validateTranscriptionResponse(
+                data: data,
+                response: response,
+                preservesRawResponseForUploadRetry: true
+            )
+            let text = try Self.parseDedicatedTranscriptionResponse(data)
+            return PluginTranscriptionResult(text: text, detectedLanguage: language)
         }
+    }
+
+    /// TypeWhisper's HTTP client invalidates a request's URLSession when its task is
+    /// cancelled. In a task that is already cancelled this happens before the request
+    /// starts, and starting a request on an invalidated session raises an exception
+    /// that ends the app. A live preview cancelled when the dictation stops is such a
+    /// task, so a cancelled transcription stops before each request.
+    private static func stopIfCancelled() throws {
+        try Task.checkCancellation()
     }
 
     private static func uploadFile(
@@ -621,6 +692,7 @@ final class GeminiPlugin: NSObject,
             throw PluginTranscriptionError.apiError("Gemini Files API did not return an upload URL.")
         }
 
+        try stopIfCancelled()
         let uploadRequest = makeFileUploadRequest(
             uploadFile: uploadFile,
             uploadURL: uploadURL
@@ -688,7 +760,7 @@ final class GeminiPlugin: NSObject,
     }
 
     static func makeDedicatedTranscriptionRequest(
-        uploadedFile: GeminiUploadedFile,
+        audio: GeminiAudioInput,
         apiKey: String,
         modelId: String,
         mode: GeminiTranscriptionMode,
@@ -714,13 +786,15 @@ final class GeminiPlugin: NSObject,
             transcriptionConfig["custom_vocabulary"] = dictionaryTerms
         }
 
+        let audioInput: [String: Any] = switch audio {
+        case .uploaded(let file):
+            ["type": "audio", "uri": file.uri, "mime_type": file.mimeType]
+        case .inline(let file):
+            ["type": "audio", "data": file.data.base64EncodedString(), "mime_type": file.contentType]
+        }
         let body: [String: Any] = [
             "model": modelId,
-            "input": [[
-                "type": "audio",
-                "uri": uploadedFile.uri,
-                "mime_type": uploadedFile.mimeType,
-            ]],
+            "input": [audioInput],
             "generation_config": [
                 "transcription_config": transcriptionConfig,
             ],
@@ -761,6 +835,14 @@ final class GeminiPlugin: NSObject,
             throw PluginTranscriptionError.apiError(
                 "Failed to parse Gemini transcription response: \(error.localizedDescription)"
             )
+        }
+    }
+
+    /// The transcript does not wait for the delete. A file the delete misses,
+    /// for example while the Mac is offline, Gemini removes after 48 hours.
+    private static func deleteUploadedFileInBackground(_ uploadedFile: GeminiUploadedFile, apiKey: String) {
+        Task.detached(priority: .utility) {
+            await deleteUploadedFile(uploadedFile, apiKey: apiKey)
         }
     }
 
@@ -874,7 +956,12 @@ final class GeminiPlugin: NSObject,
     func setApiKey(_ key: String) {
         let changed = _apiKey != key
         _apiKey = key
-        if changed { resetLiveSessionPool() }
+        if changed {
+            resetLiveSessionPool()
+            // A refresh still loading with the previous key must not apply its catalog.
+            cancelModelCatalogRefresh()
+            startModelCatalogRechecks()
+        }
         if let host {
             do {
                 try host.storeSecret(key: "api-key", value: key)
@@ -887,6 +974,8 @@ final class GeminiPlugin: NSObject,
 
     func removeApiKey() {
         _apiKey = nil
+        stopModelCatalogRechecks()
+        cancelModelCatalogRefresh()
         resetLiveSessionPool()
         if let host {
             do {
@@ -947,12 +1036,12 @@ final class GeminiPlugin: NSObject,
     fileprivate func setFetchedModelCatalog(_ catalog: GeminiModelCatalog) {
         setFetchedLLMModels(catalog.llmModels)
         setFetchedTranscriptionModels(catalog.transcriptionModels)
-        host?.setUserDefault(Date(), forKey: Self.modelCatalogRefreshDateKey)
+        host?.setUserDefault(now(), forKey: Self.modelCatalogRefreshDateKey)
     }
 
     func fetchModelCatalog() async -> GeminiModelCatalog {
         guard let apiKey = _apiKey, !apiKey.isEmpty else { return .empty }
-        return await Self.fetchModelCatalog(apiKey: apiKey)
+        return await modelCatalogFetch(apiKey)
     }
 
     nonisolated private static func fetchModelCatalog(apiKey: String) async -> GeminiModelCatalog {
@@ -1027,11 +1116,10 @@ final class GeminiPlugin: NSObject,
                 guard isDedicatedTranscriptionModelId(id),
                       seenTranscriptionIds.insert(id).inserted else { return nil }
 
-                let liveModelId = "\(id)-live"
                 return GeminiFetchedTranscriptionModel(
                     id: id,
                     displayName: model.displayName,
-                    liveModelId: availableIds.contains(liveModelId) ? liveModelId : nil
+                    liveModelId: liveModelId(forTranscriptionModelId: id, availableModelIds: availableIds)
                 )
             }
             .sorted { $0.id < $1.id }
@@ -1062,6 +1150,24 @@ final class GeminiPlugin: NSObject,
         id.hasPrefix("gemini-")
             && id.localizedCaseInsensitiveContains("-transcribe")
             && !id.localizedCaseInsensitiveContains("-transcribe-live")
+    }
+
+    /// Finds the Live model that belongs to a transcription model, among the
+    /// models the API lists. Google names them in two ways:
+    /// `gemini-3.5-transcribe` → `gemini-3.5-transcribe-live` and
+    /// `gemini-transcribe-1` → `gemini-transcribe-live-1`.
+    nonisolated private static func liveModelId(
+        forTranscriptionModelId id: String,
+        availableModelIds: Set<String>
+    ) -> String? {
+        var candidates: [String] = []
+        if let range = id.range(of: "-transcribe") {
+            var infixed = id
+            infixed.insert(contentsOf: "-live", at: range.upperBound)
+            candidates.append(infixed)
+        }
+        candidates.append("\(id)-live")
+        return candidates.first { availableModelIds.contains($0) }
     }
 
     nonisolated private static func compatibleTranscriptionModels(
@@ -1108,27 +1214,91 @@ final class GeminiPlugin: NSObject,
         }
     }
 
-    private func refreshModelCatalogIfNeeded() {
-        guard _apiKey?.isEmpty == false else { return }
+    /// Reloads the catalog in the background when it is a day old, or when no
+    /// catalog was loaded yet. Returns the running refresh, which the settings
+    /// view awaits to show the new models. A refresh already running is
+    /// returned instead of starting a second one.
+    @discardableResult
+    func refreshModelCatalogIfNeeded() -> Task<Void, Never>? {
+        guard let apiKey = _apiKey, !apiKey.isEmpty, host != nil else { return nil }
 
         let lastRefreshDate = host?.userDefault(forKey: Self.modelCatalogRefreshDateKey) as? Date
+        // A date in the future, after the clock was set back, counts as stale.
         let cacheIsFresh = lastRefreshDate.map {
-            Date().timeIntervalSince($0) < Self.modelCatalogRefreshInterval
+            let age = now().timeIntervalSince($0)
+            return age >= 0 && age < Self.modelCatalogRefreshInterval
         } ?? false
-        guard !cacheIsFresh || (_fetchedLLMModels.isEmpty && _fetchedTranscriptionModels.isEmpty) else {
+        let hasCatalog = !_fetchedLLMModels.isEmpty || !_fetchedTranscriptionModels.isEmpty
+        let fetch = modelCatalogFetch
+
+        return state.withLock { state -> Task<Void, Never>? in
+            if let running = state.modelCatalogRefreshTask { return running }
+            guard !cacheIsFresh || !hasCatalog else { return nil }
+
+            state.modelCatalogRefreshGeneration += 1
+            let generation = state.modelCatalogRefreshGeneration
+            let task = Task { [weak self] in
+                let catalog = await fetch(apiKey)
+                await MainActor.run {
+                    guard let self else { return }
+                    let isCurrent = self.state.withLock { state in
+                        guard state.modelCatalogRefreshGeneration == generation else { return false }
+                        state.modelCatalogRefreshTask = nil
+                        return true
+                    }
+                    guard isCurrent, !Task.isCancelled, !catalog.isEmpty else { return }
+                    self.setFetchedModelCatalog(catalog)
+                }
+            }
+            state.modelCatalogRefreshTask = task
+            return task
+        }
+    }
+
+    private func cancelModelCatalogRefresh() {
+        let running = state.withLock { state in
+            let running = state.modelCatalogRefreshTask
+            state.modelCatalogRefreshTask = nil
+            state.modelCatalogRefreshGeneration += 1
+            return running
+        }
+        running?.cancel()
+    }
+
+    /// Checks every hour while the plugin is active and has a key. A failed
+    /// refresh leaves the catalog date unchanged, so the next check tries again.
+    private func startModelCatalogRechecks() {
+        guard host != nil, _apiKey?.isEmpty == false else {
+            stopModelCatalogRechecks()
             return
         }
-
-        guard let apiKey = _apiKey else { return }
-        modelCatalogRefreshTask?.cancel()
-        modelCatalogRefreshTask = Task { [weak self, apiKey] in
-            let catalog = await Self.fetchModelCatalog(apiKey: apiKey)
-            guard !Task.isCancelled, !catalog.isEmpty, let self else { return }
-
-            await MainActor.run {
-                self.setFetchedModelCatalog(catalog)
+        let interval = modelCatalogRecheckInterval
+        let recheck = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                self.refreshModelCatalogIfNeeded()
             }
         }
+        let previous = state.withLock { state in
+            let previous = state.modelCatalogRecheckTask
+            state.modelCatalogRecheckTask = recheck
+            return previous
+        }
+        previous?.cancel()
+    }
+
+    private func stopModelCatalogRechecks() {
+        let recheck = state.withLock { state in
+            let recheck = state.modelCatalogRecheckTask
+            state.modelCatalogRecheckTask = nil
+            return recheck
+        }
+        recheck?.cancel()
+    }
+
+    var runsModelCatalogRechecks: Bool {
+        state.withLock { $0.modelCatalogRecheckTask != nil }
     }
 }
 
@@ -2025,6 +2195,11 @@ struct GeminiModelCatalog: Sendable {
     }
 }
 
+enum GeminiAudioInput: Sendable {
+    case uploaded(GeminiUploadedFile)
+    case inline(PluginAudioUploadFile)
+}
+
 struct GeminiUploadedFile: Sendable, Equatable {
     let name: String
     let uri: String
@@ -2295,6 +2470,18 @@ private struct GeminiSettingsView: View {
             llmTemperatureValue = plugin.llmTemperatureValue
             fetchedLLMModels = plugin._fetchedLLMModels
             fetchedTranscriptionModels = plugin._fetchedTranscriptionModels
+        }
+        .task {
+            // A catalog that is a day old reloads when the settings open, so the
+            // pickers offer models Google added since.
+            guard let refresh = plugin.refreshModelCatalogIfNeeded() else { return }
+            await refresh.value
+            fetchedLLMModels = plugin._fetchedLLMModels
+            fetchedTranscriptionModels = plugin._fetchedTranscriptionModels
+            selectedTranscriptionModel = plugin.selectedModelId ?? ""
+            if !plugin.supportedModels.contains(where: { $0.id == selectedLLMModel }) {
+                selectedLLMModel = plugin.selectedLLMModelId ?? plugin.defaultLLMModelId ?? ""
+            }
         }
     }
 

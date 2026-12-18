@@ -61,7 +61,7 @@ final class GeminiPluginTests: XCTestCase {
             }),
         ]
         for (name, shouldReject, change) in changes {
-            var defaults = try Self.configuredDefaults()
+            var defaults = try Self.configuredDefaults(selectedModel: "gemini-3.5-transcribe")
             defaults[Self.cachedTranscriptionModelsKey] = try JSONEncoder().encode([
                 GeminiFetchedTranscriptionModel(
                     id: "gemini-3.5-transcribe", displayName: nil, liveModelId: "gemini-3.5-transcribe-live"
@@ -199,9 +199,26 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertTrue(plugin.supportsStreaming)
         XCTAssertEqual(plugin.dictionaryTermsSupport, .supported)
         XCTAssertEqual(plugin.dictionaryTermsBudget.maxTerms, 1_000)
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
+        XCTAssertEqual(plugin.transcriptionModels.map(\.id), ["gemini-transcribe-1", "gemini-3.5-transcribe"])
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-transcribe-1")
+    }
+
+    func testStoredGemini35SelectionStaysWhenTranscribe1IsTheDefault() throws {
+        let host = try PluginTestHostServices(defaults: ["selectedModel": "gemini-3.5-transcribe"])
+        let plugin = GeminiPlugin()
+
+        plugin.activate(host: host)
+
         XCTAssertEqual(plugin.selectedModelId, "gemini-3.5-transcribe")
-        XCTAssertEqual(plugin.transcriptionModels.map(\.id), ["gemini-3.5-transcribe"])
         XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-3.5-transcribe")
+        XCTAssertTrue(plugin.supportsStreaming)
+        XCTAssertEqual(plugin.transcriptionModels.map(\.id), ["gemini-transcribe-1", "gemini-3.5-transcribe"])
+
+        plugin.selectModel("gemini-transcribe-1")
+
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
+        XCTAssertTrue(plugin.supportsStreaming)
     }
 
     func testTranscriptionModeDefaultsToVerbatimForMissingOrInvalidSettings() throws {
@@ -242,8 +259,8 @@ final class GeminiPluginTests: XCTestCase {
 
         plugin.selectModel("gemini-2.5-flash")
 
-        XCTAssertEqual(plugin.selectedModelId, "gemini-3.5-transcribe")
-        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-3.5-transcribe")
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-transcribe-1")
     }
 
     func testUnsupportedFlashSelectionCannotDisableDedicatedStreaming() throws {
@@ -254,27 +271,65 @@ final class GeminiPluginTests: XCTestCase {
 
         XCTAssertTrue(plugin.supportsStreaming)
         plugin.selectModel("gemini-flash-lite-latest")
-        XCTAssertEqual(plugin.selectedModelId, "gemini-3.5-transcribe")
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
         XCTAssertTrue(plugin.supportsStreaming)
         XCTAssertEqual(host.capabilitiesChangedCount, notificationsBeforeSelection + 1)
     }
 
     func testKnownTranscriptionModelKeepsLivePairWhenCatalogOmitsLiveEntry() throws {
+        // Plugin 1.1.9 cached Transcribe 1 without its Live model.
         let cachedTranscriptionModels = try JSONEncoder().encode([
             GeminiFetchedTranscriptionModel(
                 id: "gemini-3.5-transcribe",
                 displayName: "Gemini 3.5 Transcribe"
             ),
+            GeminiFetchedTranscriptionModel(
+                id: "gemini-transcribe-1",
+                displayName: "Gemini Transcribe 1"
+            ),
         ])
         let host = try PluginTestHostServices(defaults: [
             Self.cachedTranscriptionModelsKey: cachedTranscriptionModels,
+            "selectedModel": "gemini-transcribe-1",
         ])
         let plugin = GeminiPlugin()
 
         plugin.activate(host: host)
 
-        XCTAssertEqual(plugin.selectedModelId, "gemini-3.5-transcribe")
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
         XCTAssertTrue(plugin.supportsStreaming)
+
+        plugin.selectModel("gemini-3.5-transcribe")
+
+        XCTAssertTrue(plugin.supportsStreaming)
+    }
+
+    func testTranscriptionModelWithoutListedLiveModelDoesNotStream() throws {
+        let cachedTranscriptionModels = try JSONEncoder().encode([
+            GeminiFetchedTranscriptionModel(
+                id: "gemini-transcribe-2",
+                displayName: "Gemini Transcribe 2"
+            ),
+        ])
+        let host = try PluginTestHostServices(defaults: [
+            Self.cachedTranscriptionModelsKey: cachedTranscriptionModels,
+            "selectedModel": "gemini-transcribe-2",
+            Self.modelCatalogRefreshDateKey: Date(),
+        ])
+        let plugin = GeminiPlugin()
+
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-2")
+        XCTAssertFalse(plugin.supportsStreaming)
+        // Without a live session, TypeWhisper transcribes the whole recording
+        // instead of using the batch preview as the transcript.
+        XCTAssertTrue(plugin is any LiveTranscriptionModelSupportProviding)
+        XCTAssertNil(plugin.liveTranscriptionPlugin(forModelId: nil))
+        XCTAssertNil(plugin.liveTranscriptionPlugin(forModelId: "gemini-transcribe-2"))
+        XCTAssertNil(plugin.liveTranscriptionPlugin(forModelId: "retired-gemini-stt"))
+        XCTAssertNotNil(plugin.liveTranscriptionPlugin(forModelId: "gemini-transcribe-1"))
+        XCTAssertNotNil(plugin.liveTranscriptionPlugin(forModelId: "gemini-3.5-transcribe"))
     }
 
     func testInvalidStoredTranscriptionModelFallsBackAndPersistsDefault() throws {
@@ -283,8 +338,8 @@ final class GeminiPluginTests: XCTestCase {
 
         plugin.activate(host: host)
 
-        XCTAssertEqual(plugin.selectedModelId, "gemini-3.5-transcribe")
-        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-3.5-transcribe")
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-transcribe-1")
     }
 
     func testCachedFlashModelsAreRemovedAndStoredSelectionMigrates() throws {
@@ -308,9 +363,9 @@ final class GeminiPluginTests: XCTestCase {
 
         plugin.activate(host: host)
 
-        XCTAssertEqual(plugin.transcriptionModels.map(\.id), ["gemini-3.5-transcribe"])
-        XCTAssertEqual(plugin.selectedModelId, "gemini-3.5-transcribe")
-        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-3.5-transcribe")
+        XCTAssertEqual(plugin.transcriptionModels.map(\.id), ["gemini-transcribe-1", "gemini-3.5-transcribe"])
+        XCTAssertEqual(plugin.selectedModelId, "gemini-transcribe-1")
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, "gemini-transcribe-1")
         let cleanedCache = try XCTUnwrap(
             host.userDefault(forKey: Self.cachedTranscriptionModelsKey) as? Data
         )
@@ -357,6 +412,172 @@ final class GeminiPluginTests: XCTestCase {
             catalog.transcriptionModels.first?.liveModelId,
             "gemini-3.5-transcribe-live"
         )
+    }
+
+    func testModelCatalogPairsLiveModelsOfBothNamingSchemes() throws {
+        let response = Data(
+            """
+            {
+              "models": [
+                { "name": "models/gemini-3.5-transcribe", "displayName": "Gemini 3.5 Transcribe" },
+                { "name": "models/gemini-transcribe-1", "displayName": "Gemini Transcribe 1" },
+                { "name": "models/gemini-transcribe-2", "displayName": "Gemini Transcribe 2" },
+                { "name": "models/gemini-4-transcribe", "displayName": "Gemini 4 Transcribe" },
+                { "name": "models/gemini-3.5-transcribe-live", "displayName": "Gemini 3.5 Transcribe Live" },
+                { "name": "models/gemini-transcribe-live-1", "displayName": "Gemini Transcribe Live 1" }
+              ]
+            }
+            """.utf8
+        )
+
+        let catalog = try GeminiPlugin.decodeModelCatalog(from: response)
+
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: catalog.transcriptionModels.map { ($0.id, $0.liveModelId ?? "none") }),
+            [
+                "gemini-3.5-transcribe": "gemini-3.5-transcribe-live",
+                "gemini-4-transcribe": "none",
+                "gemini-transcribe-1": "gemini-transcribe-live-1",
+                "gemini-transcribe-2": "none",
+            ]
+        )
+    }
+
+    private static let transcribe1Catalog = GeminiModelCatalog(
+        llmModels: [GeminiFetchedModel(id: "gemini-flash-latest", displayName: "Gemini Flash Latest")],
+        transcriptionModels: [
+            GeminiFetchedTranscriptionModel(
+                id: "gemini-3.5-transcribe",
+                displayName: "Gemini 3.5 Transcribe",
+                liveModelId: "gemini-3.5-transcribe-live"
+            ),
+            GeminiFetchedTranscriptionModel(
+                id: "gemini-transcribe-1",
+                displayName: "Gemini Transcribe 1",
+                liveModelId: "gemini-transcribe-live-1"
+            ),
+        ]
+    )
+
+    private static func dayOldCatalogHost(refreshedAt date: Date) throws -> PluginTestHostServices {
+        try PluginTestHostServices(
+            defaults: [
+                Self.cachedTranscriptionModelsKey: try Self.cachedTranscriptionModelsData(),
+                Self.modelCatalogRefreshDateKey: date,
+            ],
+            secrets: ["api-key": "gemini-key"]
+        )
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !condition(), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(condition())
+    }
+
+    func testRunningPluginReloadsCatalogOnceItIsADayOld() async throws {
+        let start = Date()
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        let fetchedKeys = OSAllocatedUnfairLock(initialState: [String]())
+        let host = try Self.dayOldCatalogHost(refreshedAt: start)
+        let plugin = GeminiPlugin(
+            modelCatalogRecheckInterval: .milliseconds(10),
+            now: { clock.withLock { $0 } },
+            fetchModelCatalog: { apiKey in
+                let attempt = fetchedKeys.withLock { $0.append(apiKey); return $0.count }
+                // The first reload fails, as when the Mac is offline.
+                return attempt == 1 ? .empty : Self.transcribe1Catalog
+            }
+        )
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        XCTAssertTrue(plugin.runsModelCatalogRechecks)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(fetchedKeys.withLock { $0 }, [], "A catalog younger than a day stays")
+
+        let dayLater = start.addingTimeInterval(25 * 60 * 60)
+        clock.withLock { $0 = dayLater }
+        try await waitUntil {
+            host.userDefault(forKey: Self.modelCatalogRefreshDateKey) as? Date == dayLater
+        }
+
+        XCTAssertEqual(fetchedKeys.withLock { $0 }, ["gemini-key", "gemini-key"])
+        let cachedData = try XCTUnwrap(host.userDefault(forKey: Self.cachedTranscriptionModelsKey) as? Data)
+        XCTAssertEqual(
+            try JSONDecoder().decode([GeminiFetchedTranscriptionModel].self, from: cachedData).map(\.id),
+            ["gemini-3.5-transcribe", "gemini-transcribe-1"]
+        )
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(fetchedKeys.withLock { $0.count }, 2, "The reloaded catalog is fresh again")
+    }
+
+    func testModelCatalogRechecksStopOnDeactivationAndKeyRemoval() async throws {
+        for stop in ["deactivation", "key removal"] {
+            let start = Date()
+            let clock = OSAllocatedUnfairLock(initialState: start)
+            let fetchedKeys = OSAllocatedUnfairLock(initialState: [String]())
+            let host = try Self.dayOldCatalogHost(refreshedAt: start)
+            let plugin = GeminiPlugin(
+                modelCatalogRecheckInterval: .milliseconds(10),
+                now: { clock.withLock { $0 } },
+                fetchModelCatalog: { apiKey in
+                    fetchedKeys.withLock { $0.append(apiKey) }
+                    return Self.transcribe1Catalog
+                }
+            )
+            plugin.activate(host: host)
+            XCTAssertTrue(plugin.runsModelCatalogRechecks, stop)
+
+            if stop == "deactivation" {
+                plugin.deactivate()
+            } else {
+                plugin.removeApiKey()
+            }
+            XCTAssertFalse(plugin.runsModelCatalogRechecks, stop)
+            clock.withLock { $0 = start.addingTimeInterval(25 * 60 * 60) }
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(fetchedKeys.withLock { $0 }, [], "No reload after \(stop)")
+
+            if stop == "key removal" {
+                plugin.setApiKey("new-gemini-key")
+                XCTAssertTrue(plugin.runsModelCatalogRechecks)
+                try await waitUntil { fetchedKeys.withLock { $0 } == ["new-gemini-key"] }
+                plugin.deactivate()
+            }
+        }
+    }
+
+    func testStaleCatalogReloadsOnRequestAndSharesTheRunningReload() async throws {
+        let start = Date()
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        let fetchCount = OSAllocatedUnfairLock(initialState: 0)
+        let host = try Self.dayOldCatalogHost(refreshedAt: start)
+        let plugin = GeminiPlugin(
+            modelCatalogRecheckInterval: .seconds(3_600),
+            now: { clock.withLock { $0 } },
+            fetchModelCatalog: { _ in
+                fetchCount.withLock { $0 += 1 }
+                try? await Task.sleep(for: .milliseconds(50))
+                return Self.transcribe1Catalog
+            }
+        )
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        XCTAssertNil(plugin.refreshModelCatalogIfNeeded(), "A catalog younger than a day stays")
+
+        clock.withLock { $0 = start.addingTimeInterval(25 * 60 * 60) }
+        let refresh = try XCTUnwrap(plugin.refreshModelCatalogIfNeeded())
+        XCTAssertEqual(plugin.refreshModelCatalogIfNeeded(), refresh)
+        await refresh.value
+
+        XCTAssertEqual(fetchCount.withLock { $0 }, 1)
+        XCTAssertNil(plugin.refreshModelCatalogIfNeeded(), "The reloaded catalog is fresh again")
+        plugin.selectModel("gemini-transcribe-1")
+        XCTAssertTrue(plugin.supportsStreaming)
     }
 
     func testModelCatalogFetchFollowsPagination() async throws {
@@ -541,11 +762,11 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertEqual(uploadRequest.value(forHTTPHeaderField: "X-Goog-Upload-Command"), "upload, finalize")
 
         let interactionRequest = try GeminiPlugin.makeDedicatedTranscriptionRequest(
-            uploadedFile: GeminiUploadedFile(
+            audio: .uploaded(GeminiUploadedFile(
                 name: "files/audio-123",
                 uri: "https://generativelanguage.googleapis.com/v1beta/files/audio-123",
                 mimeType: "audio/mp4"
-            ),
+            )),
             apiKey: "gemini-key",
             modelId: "gemini-3.5-transcribe",
             mode: .smart,
@@ -560,6 +781,7 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertEqual(body["model"] as? String, "gemini-3.5-transcribe")
         let input = try XCTUnwrap(body["input"] as? [[String: Any]])
         XCTAssertEqual(input.first?["type"] as? String, "audio")
+        XCTAssertEqual(input.first?["uri"] as? String, "https://generativelanguage.googleapis.com/v1beta/files/audio-123")
         XCTAssertEqual(input.first?["mime_type"] as? String, "audio/mp4")
         let generationConfig = try XCTUnwrap(body["generation_config"] as? [String: Any])
         let transcriptionConfig = try XCTUnwrap(
@@ -600,31 +822,12 @@ final class GeminiPluginTests: XCTestCase {
         plugin.activate(host: host)
         defer { plugin.deactivate() }
 
-        // Each chunk starts an upload, uploads, transcribes and deletes its file.
-        var outcomes: [PluginHTTPClientTestOutcome] = []
-        for (index, transcript) in ["first half", "second half"].enumerated() {
-            outcomes += [
-                .success(
-                    Data(),
-                    Self.httpResponse(
-                        url: "https://generativelanguage.googleapis.com/upload/v1beta/files",
-                        statusCode: 200,
-                        headers: ["x-goog-upload-url": "https://upload.example.test/session-\(index)"]
-                    )
-                ),
-                .success(
-                    Data(#"{"file":{"name":"files/audio-\#(index)","uri":"https://generativelanguage.googleapis.com/v1beta/files/audio-\#(index)","mimeType":"audio/mp4"}}"#.utf8),
-                    Self.httpResponse(url: "https://upload.example.test/session-\(index)", statusCode: 200)
-                ),
-                .success(
-                    Data(#"{"output_text":"\#(transcript)"}"#.utf8),
-                    Self.httpResponse(url: "https://generativelanguage.googleapis.com/v1beta/interactions", statusCode: 200)
-                ),
-                .success(
-                    Data(#"{}"#.utf8),
-                    Self.httpResponse(url: "https://generativelanguage.googleapis.com/v1beta/files/audio-\(index)", statusCode: 200)
-                ),
-            ]
+        // Each chunk is small enough to go inline.
+        let outcomes: [PluginHTTPClientTestOutcome] = ["first half", "second half"].map { transcript in
+            .success(
+                Data(#"{"output_text":"\#(transcript)"}"#.utf8),
+                Self.httpResponse(url: "https://generativelanguage.googleapis.com/v1beta/interactions", statusCode: 200)
+            )
         }
         let session = PluginHTTPClientMockSession(outcomes: outcomes)
         PluginHTTPClientTestHarness.configure { _ in session }
@@ -641,10 +844,68 @@ final class GeminiPluginTests: XCTestCase {
 
         XCTAssertEqual(GeminiPlugin.dedicatedTranscriptionChunkDuration, 1_800)
         XCTAssertEqual(result.text, "first half second half")
-        XCTAssertEqual(session.requestedPaths, [
-            "/upload/v1beta/files", "/session-0", "/v1beta/interactions", "/v1beta/files/audio-0",
-            "/upload/v1beta/files", "/session-1", "/v1beta/interactions", "/v1beta/files/audio-1",
+        XCTAssertEqual(session.requestedPaths, ["/v1beta/interactions", "/v1beta/interactions"])
+    }
+
+    func testDedicatedTranscribeSendsADictationInlineWithoutUpload() async throws {
+        let host = try PluginTestHostServices(
+            defaults: try Self.configuredDefaults(selectedModel: "gemini-transcribe-1"),
+            secrets: ["api-key": "gemini-key"]
+        )
+        let plugin = GeminiPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let session = PluginHTTPClientMockSession(outcomes: [
+            .success(
+                Data(#"{"steps":[{"type":"model_output","content":[{"type":"text","text":"inline transcript"}]}]}"#.utf8),
+                Self.httpResponse(url: "https://generativelanguage.googleapis.com/v1beta/interactions", statusCode: 200)
+            ),
         ])
+        PluginHTTPClientTestHarness.configure { _ in session }
+
+        let result = try await plugin.transcribe(
+            audio: Self.audio(), language: "en", translate: false, prompt: nil
+        )
+
+        XCTAssertEqual(result.text, "inline transcript")
+        XCTAssertEqual(session.requestedPaths, ["/v1beta/interactions"])
+        let body = try Self.jsonBody(from: try XCTUnwrap(session.requestedRequests.first))
+        XCTAssertEqual(body["model"] as? String, "gemini-transcribe-1")
+        let input = try XCTUnwrap((body["input"] as? [[String: Any]])?.first)
+        XCTAssertEqual(input["type"] as? String, "audio")
+        XCTAssertEqual(input["mime_type"] as? String, "audio/mp4")
+        XCTAssertNil(input["uri"])
+        let audioData = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(input["data"] as? String)))
+        XCTAssertFalse(audioData.isEmpty)
+        XCTAssertLessThanOrEqual(audioData.count, GeminiPlugin.maximumInlineAudioBytes)
+    }
+
+    func testCancelledTranscriptionStartsNoRequest() async throws {
+        let host = try PluginTestHostServices(
+            defaults: try Self.configuredDefaults(selectedModel: "gemini-transcribe-1"),
+            secrets: ["api-key": "gemini-key"]
+        )
+        let plugin = GeminiPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        let session = PluginHTTPClientMockSession(outcomes: [])
+        PluginHTTPClientTestHarness.configure { _ in session }
+
+        // A live preview the dictation's stop cancelled before its request started.
+        let transcription = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await plugin.transcribe(
+                audio: Self.audio(), language: "en", translate: false, prompt: nil
+            )
+        }
+
+        do {
+            _ = try await transcription.value
+            XCTFail("A cancelled transcription must not return a transcript")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertEqual(session.requestedPaths, [])
     }
 
     func testDedicatedTranscribeKeepsSelectedModeAcrossUploadAndDeletesFile() async throws {
@@ -663,6 +924,8 @@ final class GeminiPluginTests: XCTestCase {
         let plugin = GeminiPlugin()
         plugin.activate(host: host)
         defer { plugin.deactivate() }
+        // Audio above the inline limit goes through the Files API.
+        plugin.inlineAudioByteLimit = 0
 
         let store = PluginHTTPClientSessionStore()
         PluginHTTPClientTestHarness.configure { _ in
@@ -719,6 +982,9 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertEqual(result.text, "dedicated transcript")
         XCTAssertEqual(result.detectedLanguage, "en-US")
         XCTAssertEqual(store.sessions.count, 3)
+        // The delete runs after the transcript is returned.
+        try await waitUntil { store.sessions[0].requestedRequests.count == 2 }
+        XCTAssertEqual(store.sessions[0].requestedRequests.last?.httpMethod, "DELETE")
         XCTAssertEqual(
             store.sessions[0].requestedRequests.map { $0.url?.path },
             ["/upload/v1beta/files", "/v1beta/files/audio-123"]
