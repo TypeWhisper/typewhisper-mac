@@ -11,13 +11,16 @@ private final class HeldTranslator: LiveSubtitlesTranslating {
     var holdsChecks = false
     /// Targets with an installed pair, or nil for all.
     var installedTargets: Set<String>?
+    /// Sources with an installed pair, or nil for all.
+    var installedSources: Set<String>?
 
     func canTranslateDrafts(source: String?, target: String) async -> Bool {
         checks.append(target)
         if holdsChecks {
             await withCheckedContinuation { heldChecks.append($0) }
         }
-        return installedTargets?.contains(target) ?? true
+        return (installedTargets?.contains(target) ?? true)
+            && (installedSources.map { source.map($0.contains) ?? false } ?? true)
     }
 
     func releaseChecks() {
@@ -280,6 +283,39 @@ final class LiveSubtitlesTests: XCTestCase {
 
         try await waitUntil { service.draft?.translation == "fr: Good morning" }
         XCTAssertEqual(translator.requests, ["fr"])
+    }
+
+    @MainActor
+    func testADraftIsTranslatedWhenItsDetectedLanguageChangesDuringTheAvailabilityCheck() async throws {
+        let suite = "LiveSubtitlesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let translator = HeldTranslator()
+        translator.holdsRequests = false
+        translator.holdsChecks = true
+        // Only the pair from Spanish is installed.
+        translator.installedSources = ["es"]
+        let service = LiveSubtitlesService(
+            modelManager: ModelManagerService(),
+            translator: translator,
+            defaults: defaults,
+            systemLanguage: { "de-DE" }
+        )
+        service.draftTranslationInterval = 0
+        let english = "Good morning everyone, thank you all for joining the call today"
+        let spanish = "Buenos días a todos, gracias por unirse a la llamada de hoy"
+        XCTAssertEqual(LiveSubtitleLanguages.detectedLanguage(of: english).flatMap(LiveSubtitleLanguages.baseCode), "en")
+        XCTAssertEqual(LiveSubtitleLanguages.detectedLanguage(of: spanish).flatMap(LiveSubtitleLanguages.baseCode), "es")
+
+        service.receiveDraft(lineId: 1, text: english)
+        try await waitUntil { translator.checks.count == 1 }
+
+        // The engine revises the same draft, and it now reads as Spanish.
+        service.receiveDraft(lineId: 1, text: spanish)
+        translator.holdsChecks = false
+        translator.releaseChecks()
+
+        try await waitUntil { service.draft?.translation == "de: \(spanish)" }
     }
 
     @MainActor

@@ -910,8 +910,7 @@ final class LiveSubtitlesService: ObservableObject {
             return
         }
         let text = draft.original
-        let source = spokenLanguage.flatMap(LiveSubtitleLanguages.baseCode)
-            ?? LiveSubtitleLanguages.detectedLanguage(of: text).flatMap(LiveSubtitleLanguages.baseCode)
+        let source = draftSource(of: text)
         guard LiveSubtitleLanguages.needsTranslation(source: source, target: target) else { return }
         draftTranslationInFlight = generation
         lastDraftTranslation = Date()
@@ -925,8 +924,11 @@ final class LiveSubtitlesService: ObservableObject {
             let canTranslate = await self.translator.canTranslateDrafts(source: source, target: target)
             guard self.generation == generation else { return }
             guard canTranslate else {
-                // The target or the draft changed during the check: try the current one.
-                if let current = self.draft, current.id != lineId || self.targetLanguage != target {
+                // The target, the draft or its detected language changed during the check:
+                // try the current one.
+                if let current = self.draft,
+                   current.id != lineId || self.targetLanguage != target
+                    || (current.original != text && self.draftSource(of: current.original) != source) {
                     self.scheduleDraftTranslation(after: 0, generation: generation)
                 }
                 return
@@ -956,6 +958,12 @@ final class LiveSubtitlesService: ObservableObject {
 
     /// The run whose draft translation timer is waiting, if any. At most one per run.
     private var draftTranslationScheduled: Int?
+
+    /// The language a draft is in: the chosen spoken language, else the detected one.
+    private func draftSource(of text: String) -> String? {
+        spokenLanguage.flatMap(LiveSubtitleLanguages.baseCode)
+            ?? LiveSubtitleLanguages.detectedLanguage(of: text).flatMap(LiveSubtitleLanguages.baseCode)
+    }
 
     /// Translates whatever draft is current when the timer fires, so a newer utterance
     /// that arrived meanwhile is not skipped.
