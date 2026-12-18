@@ -871,7 +871,7 @@ final class LiveSubtitlesService: ObservableObject {
               draft.original != draftTranslationSource else { return }
         let wait = draftTranslationInterval - Date().timeIntervalSince(lastDraftTranslation)
         guard wait <= 0 else {
-            scheduleDraftTranslation(after: wait, lineId: lineId, generation: generation)
+            scheduleDraftTranslation(after: wait, generation: generation)
             return
         }
         let text = draft.original
@@ -888,7 +888,7 @@ final class LiveSubtitlesService: ObservableObject {
             guard self.generation == generation, let current = self.draft else { return }
             // A newer utterance took over the draft while this request ran: translate it now.
             guard current.id == lineId else {
-                self.scheduleDraftTranslation(after: 0, lineId: current.id, generation: generation)
+                self.scheduleDraftTranslation(after: 0, generation: generation)
                 return
             }
             // The target changed while this request ran: drop it and translate the draft again.
@@ -901,7 +901,6 @@ final class LiveSubtitlesService: ObservableObject {
             if targetChanged || (translated != nil && current.original != text) {
                 self.scheduleDraftTranslation(
                     after: targetChanged ? 0 : self.draftTranslationInterval,
-                    lineId: lineId,
                     generation: generation
                 )
             }
@@ -910,15 +909,17 @@ final class LiveSubtitlesService: ObservableObject {
 
     private var draftTranslationScheduled = false
 
-    private func scheduleDraftTranslation(after delay: TimeInterval, lineId: Int, generation: Int) {
+    /// Translates whatever draft is current when the timer fires, so a newer utterance
+    /// that arrived meanwhile is not skipped.
+    private func scheduleDraftTranslation(after delay: TimeInterval, generation: Int) {
         guard !draftTranslationScheduled else { return }
         draftTranslationScheduled = true
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard let self else { return }
             self.draftTranslationScheduled = false
-            guard self.generation == generation else { return }
-            self.translateDraftIfDue(lineId: lineId, generation: generation)
+            guard self.generation == generation, let draft = self.draft else { return }
+            self.translateDraftIfDue(lineId: draft.id, generation: generation)
         }
     }
 
