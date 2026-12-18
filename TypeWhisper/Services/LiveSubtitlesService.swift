@@ -356,6 +356,8 @@ final class LiveSubtitlesTranslator {
     private var lastFastTranslation: Task<Result<String, Error>, Never>?
     /// The app's service cancels a running request when a new one comes in, so lines wait their turn.
     private var lastServiceTranslation: Task<String?, Never>?
+    /// Advances with every reset; queued requests of an earlier run then skip their turn.
+    private var queueEpoch = 0
 
     init(translationService: AnyObject?) {
         self.translationService = translationService
@@ -369,21 +371,25 @@ final class LiveSubtitlesTranslator {
 
     func translate(_ text: String, source: String?, target: String) async -> String? {
         #if canImport(Translation)
+        let epoch = queueEpoch
         if let source, #available(macOS 26, *),
            let session = await fastSession(source: source, target: target) as? TranslationSession {
-            switch await translateInOrder(text, with: session) {
+            switch await translateInOrder(text, with: session, epoch: epoch) {
             case .success(let response):
                 return response
             case .failure(let error):
+                guard queueEpoch == epoch else { return nil }
                 logger.info("Live subtitles fast translation failed, using the app service: \(error.localizedDescription, privacy: .public)")
                 fastSessions[Self.pairKey(source, target)] = nil
             }
         }
+        // Subtitles stopped while this line waited for the fast session.
+        guard queueEpoch == epoch else { return nil }
         if #available(macOS 15, *), let service = translationService as? TranslationService {
             let previous = lastServiceTranslation
-            let task = Task<String?, Never> {
+            let task = Task<String?, Never> { [weak self] in
                 _ = await previous?.value
-                guard !Task.isCancelled else { return nil }
+                guard !Task.isCancelled, let self, self.queueEpoch == epoch else { return nil }
                 let translated = try? await service.translate(
                     text: text,
                     to: Locale.Language(identifier: target),
@@ -402,6 +408,7 @@ final class LiveSubtitlesTranslator {
     /// Drops open sessions and queued requests of a run that ended.
     func reset() {
         fastSessions.removeAll()
+        queueEpoch += 1
         lastFastTranslation = nil
         lastServiceTranslation?.cancel()
         lastServiceTranslation = nil
@@ -428,11 +435,12 @@ final class LiveSubtitlesTranslator {
     /// Runs fast translations one after another. A session is not `Sendable`, and nothing
     /// says it takes overlapping requests, so a draft and a final line never share it at once.
     @available(macOS 26, *)
-    private func translateInOrder(_ text: String, with session: TranslationSession) async -> Result<String, Error> {
+    private func translateInOrder(_ text: String, with session: TranslationSession, epoch: Int) async -> Result<String, Error> {
         let previous = lastFastTranslation
         nonisolated(unsafe) let session = session
-        let task = Task<Result<String, Error>, Never> {
+        let task = Task<Result<String, Error>, Never> { [weak self] in
             _ = await previous?.value
+            guard let self, self.queueEpoch == epoch else { return .failure(CancellationError()) }
             do {
                 return .success(try await session.translate(text).targetText)
             } catch {
