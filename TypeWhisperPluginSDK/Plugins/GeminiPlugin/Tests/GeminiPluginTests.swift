@@ -7,7 +7,8 @@ import TypeWhisperPluginSDK
 
 final class GeminiPluginTests: XCTestCase {
     private static let cachedLLMModelsKey = "fetchedLLMModels.v2"
-    private static let cachedTranscriptionModelsKey = "fetchedTranscriptionModels.v1"
+    private static let cachedTranscriptionModelsKey = "fetchedTranscriptionModels.v2"
+    private static let legacyCachedTranscriptionModelsKey = "fetchedTranscriptionModels.v1"
     private static let modelCatalogRefreshDateKey = "modelCatalogRefreshDate.v1"
     private static let selectedLLMModelKey = "selectedLLMModel"
 
@@ -276,9 +277,9 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertEqual(host.capabilitiesChangedCount, notificationsBeforeSelection + 1)
     }
 
-    func testKnownTranscriptionModelKeepsLivePairWhenCatalogOmitsLiveEntry() throws {
-        // Plugin 1.1.9 cached Transcribe 1 without its Live model.
-        let cachedTranscriptionModels = try JSONEncoder().encode([
+    /// Plugin 1.1.9 cached Transcribe 1 without its Live model.
+    private static func plugin119CacheData() throws -> Data {
+        try JSONEncoder().encode([
             GeminiFetchedTranscriptionModel(
                 id: "gemini-3.5-transcribe",
                 displayName: "Gemini 3.5 Transcribe"
@@ -288,8 +289,11 @@ final class GeminiPluginTests: XCTestCase {
                 displayName: "Gemini Transcribe 1"
             ),
         ])
+    }
+
+    func testCacheFromPlugin119KeepsTheLiveModelsOfKnownModels() throws {
         let host = try PluginTestHostServices(defaults: [
-            Self.cachedTranscriptionModelsKey: cachedTranscriptionModels,
+            Self.legacyCachedTranscriptionModelsKey: try Self.plugin119CacheData(),
             "selectedModel": "gemini-transcribe-1",
         ])
         let plugin = GeminiPlugin()
@@ -302,6 +306,55 @@ final class GeminiPluginTests: XCTestCase {
         plugin.selectModel("gemini-3.5-transcribe")
 
         XCTAssertTrue(plugin.supportsStreaming)
+    }
+
+    func testCatalogListingAModelWithoutItsLiveModelTurnsOffStreaming() async throws {
+        let usedLiveModels = OSAllocatedUnfairLock(initialState: [String]())
+        let host = try PluginTestHostServices(
+            defaults: [
+                Self.legacyCachedTranscriptionModelsKey: try Self.plugin119CacheData(),
+                "selectedModel": "gemini-transcribe-1",
+            ],
+            secrets: ["api-key": "gemini-key"]
+        )
+        let plugin = GeminiPlugin(
+            modelCatalogRecheckInterval: .seconds(3_600),
+            now: { Date() },
+            fetchModelCatalog: { _ in
+                GeminiModelCatalog(
+                    llmModels: [],
+                    transcriptionModels: [
+                        GeminiFetchedTranscriptionModel(id: "gemini-3.5-transcribe", displayName: nil),
+                        GeminiFetchedTranscriptionModel(id: "gemini-transcribe-1", displayName: nil),
+                    ]
+                )
+            },
+            liveSessionCheckout: { _, configuration, _ in
+                usedLiveModels.withLock { $0.append(configuration.modelId) }
+                throw CancellationError()
+            }
+        )
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+        XCTAssertTrue(plugin.supportsStreaming, "The 1.1.9 cache keeps the Live model until the catalog loads")
+
+        await plugin.refreshModelCatalogIfNeeded()?.value
+
+        XCTAssertNil(host.userDefault(forKey: Self.legacyCachedTranscriptionModelsKey))
+        XCTAssertNotNil(host.userDefault(forKey: Self.cachedTranscriptionModelsKey) as? Data)
+        for modelId in ["gemini-transcribe-1", "gemini-3.5-transcribe"] {
+            plugin.selectModel(modelId)
+            XCTAssertFalse(plugin.supportsStreaming, modelId)
+            do {
+                _ = try await plugin.createLiveTranscriptionSession(
+                    language: "en", translate: false, prompt: nil, onProgress: { _ in true }
+                )
+                XCTFail("A Live session started for \(modelId)")
+            } catch let error as PluginTranscriptionError {
+                guard case .apiError = error else { return XCTFail("\(modelId): \(error)") }
+            }
+        }
+        XCTAssertEqual(usedLiveModels.withLock { $0 }, [])
     }
 
     func testTranscriptionModelWithoutListedLiveModelDoesNotStream() throws {
@@ -610,6 +663,39 @@ final class GeminiPluginTests: XCTestCase {
         await refresh.value
 
         XCTAssertEqual(fetchedKeys.withLock { $0 }, ["new-key"])
+    }
+
+    func testCatalogRefreshDoesNotStartWhenThePluginDeactivatesMeanwhile() async throws {
+        let start = Date()
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        let fetchCount = OSAllocatedUnfairLock(initialState: 0)
+        let duringStalenessCheck = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+        let host = try Self.dayOldCatalogHost(refreshedAt: start)
+        let plugin = GeminiPlugin(
+            modelCatalogRecheckInterval: .seconds(3_600),
+            now: {
+                duringStalenessCheck.withLock { action in
+                    defer { action = nil }
+                    return action
+                }?()
+                return clock.withLock { $0 }
+            },
+            fetchModelCatalog: { _ in
+                fetchCount.withLock { $0 += 1 }
+                return Self.transcribe1Catalog
+            }
+        )
+        plugin.activate(host: host)
+
+        // The plugin deactivates after the refresh looked at the host and
+        // before it registered.
+        clock.withLock { $0 = start.addingTimeInterval(25 * 60 * 60) }
+        duringStalenessCheck.withLock { $0 = { plugin.deactivate() } }
+        let refresh = plugin.refreshModelCatalogIfNeeded()
+        await refresh?.value
+
+        XCTAssertNil(refresh)
+        XCTAssertEqual(fetchCount.withLock { $0 }, 0)
     }
 
     func testModelCatalogFetchFollowsPagination() async throws {

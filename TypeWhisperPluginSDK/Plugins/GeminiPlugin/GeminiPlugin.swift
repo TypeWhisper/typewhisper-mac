@@ -25,7 +25,10 @@ final class GeminiPlugin: NSObject,
     static let pluginId = "com.typewhisper.gemini"
     static let pluginName = "Gemini"
     private static let cachedLLMModelsKey = "fetchedLLMModels.v2"
-    private static let cachedTranscriptionModelsKey = "fetchedTranscriptionModels.v1"
+    private static let cachedTranscriptionModelsKey = "fetchedTranscriptionModels.v2"
+    /// Written by plugin 1.1.9 and older. They found Live models only by the
+    /// `-live` suffix, so they cached Gemini Transcribe 1 without one.
+    private static let legacyCachedTranscriptionModelsKey = "fetchedTranscriptionModels.v1"
     private static let modelCatalogRefreshDateKey = "modelCatalogRefreshDate.v1"
     private static let legacyCachedLLMModelsKey = "fetchedLLMModels"
     private static let selectedLLMModelKey = "selectedLLMModel"
@@ -150,9 +153,10 @@ final class GeminiPlugin: NSObject,
     init(
         modelCatalogRecheckInterval: Duration,
         now: @escaping @Sendable () -> Date,
-        fetchModelCatalog: @escaping ModelCatalogFetch
+        fetchModelCatalog: @escaping ModelCatalogFetch,
+        liveSessionCheckout: LiveSessionCheckout? = nil
     ) {
-        liveSessionCheckout = Self.poolLiveSessionCheckout
+        self.liveSessionCheckout = liveSessionCheckout ?? Self.poolLiveSessionCheckout
         self.modelCatalogRecheckInterval = modelCatalogRecheckInterval
         self.now = now
         modelCatalogFetch = fetchModelCatalog
@@ -175,6 +179,12 @@ final class GeminiPlugin: NSObject,
                let compatibleData = try? JSONEncoder().encode(compatibleModels) {
                 host.setUserDefault(compatibleData, forKey: Self.cachedTranscriptionModelsKey)
             }
+        } else if let data = host.userDefault(forKey: Self.legacyCachedTranscriptionModelsKey) as? Data,
+                  let models = try? JSONDecoder().decode([GeminiFetchedTranscriptionModel].self, from: data) {
+            // Until the catalog loads again, known models keep their Live model.
+            _fetchedTranscriptionModels = Self.addingFallbackLiveModels(
+                to: Self.compatibleTranscriptionModels(from: models)
+            )
         }
         host.setUserDefault(nil, forKey: Self.legacyCachedLLMModelsKey)
         _llmTemperatureModeRaw = host.userDefault(forKey: "llmTemperatureMode") as? String
@@ -199,8 +209,7 @@ final class GeminiPlugin: NSObject,
 
     func deactivate() {
         stopModelCatalogRechecks()
-        cancelModelCatalogRefresh()
-        host = nil
+        cancelModelCatalogRefresh(clearingHost: true)
         resetLiveSessionPool()
     }
 
@@ -319,21 +328,10 @@ final class GeminiPlugin: NSObject,
         fallbackTranscriptionModels[0].id
     }
 
+    /// A model the catalog lists without its Live model has none. The
+    /// fallback models fill in only what the catalog does not list.
     fileprivate var resolvedTranscriptionModels: [GeminiFetchedTranscriptionModel] {
-        let fallbackById = Dictionary(
-            uniqueKeysWithValues: Self.fallbackTranscriptionModels.map { ($0.id, $0) }
-        )
-        let fetchedModels = Self.compatibleTranscriptionModels(from: _fetchedTranscriptionModels).map { model in
-            guard model.liveModelId == nil,
-                  let fallbackLiveModelId = fallbackById[model.id]?.liveModelId else {
-                return model
-            }
-            return GeminiFetchedTranscriptionModel(
-                id: model.id,
-                displayName: model.displayName,
-                liveModelId: fallbackLiveModelId
-            )
-        }
+        let fetchedModels = Self.compatibleTranscriptionModels(from: _fetchedTranscriptionModels)
         var seenIds = Set<String>()
         return (fetchedModels + Self.fallbackTranscriptionModels)
             .filter { seenIds.insert($0.id).inserted }
@@ -1025,6 +1023,7 @@ final class GeminiPlugin: NSObject,
         if let data = try? JSONEncoder().encode(compatibleModels) {
             host?.setUserDefault(data, forKey: Self.cachedTranscriptionModelsKey)
         }
+        host?.setUserDefault(nil, forKey: Self.legacyCachedTranscriptionModelsKey)
 
         if let selectedModelId,
            !resolvedTranscriptionModels.contains(where: { $0.id == selectedModelId }) {
@@ -1170,6 +1169,27 @@ final class GeminiPlugin: NSObject,
         return candidates.first { availableModelIds.contains($0) }
     }
 
+    /// Gives the models of a cache from plugin 1.1.9 the Live models of the
+    /// fallback list, which that version could not find.
+    private static func addingFallbackLiveModels(
+        to models: [GeminiFetchedTranscriptionModel]
+    ) -> [GeminiFetchedTranscriptionModel] {
+        let fallbackById = Dictionary(
+            uniqueKeysWithValues: fallbackTranscriptionModels.map { ($0.id, $0) }
+        )
+        return models.map { model in
+            guard model.liveModelId == nil,
+                  let fallbackLiveModelId = fallbackById[model.id]?.liveModelId else {
+                return model
+            }
+            return GeminiFetchedTranscriptionModel(
+                id: model.id,
+                displayName: model.displayName,
+                liveModelId: fallbackLiveModelId
+            )
+        }
+    }
+
     nonisolated private static func compatibleTranscriptionModels(
         from models: [GeminiFetchedTranscriptionModel]
     ) -> [GeminiFetchedTranscriptionModel] {
@@ -1234,9 +1254,10 @@ final class GeminiPlugin: NSObject,
         return state.withLock { state -> Task<Void, Never>? in
             if let running = state.modelCatalogRefreshTask { return running }
             guard !cacheIsFresh || !hasCatalog else { return nil }
-            // Read with the registration: a key change either comes first or
-            // invalidates this refresh through `cancelModelCatalogRefresh`.
-            guard let apiKey = state.apiKey, !apiKey.isEmpty else { return nil }
+            // Read with the registration: a key change or deactivation either
+            // comes first or invalidates this refresh through
+            // `cancelModelCatalogRefresh`.
+            guard state.host != nil, let apiKey = state.apiKey, !apiKey.isEmpty else { return nil }
 
             state.modelCatalogRefreshGeneration += 1
             let generation = state.modelCatalogRefreshGeneration
@@ -1258,11 +1279,14 @@ final class GeminiPlugin: NSObject,
         }
     }
 
-    private func cancelModelCatalogRefresh() {
+    /// With `clearingHost`, a refresh that registers later finds no host,
+    /// because both happen in one locked step.
+    private func cancelModelCatalogRefresh(clearingHost: Bool = false) {
         let running = state.withLock { state in
             let running = state.modelCatalogRefreshTask
             state.modelCatalogRefreshTask = nil
             state.modelCatalogRefreshGeneration += 1
+            if clearingHost { state.host = nil }
             return running
         }
         running?.cancel()
