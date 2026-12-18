@@ -590,6 +590,26 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertEqual(host.capabilitiesChangedCount, 1)
     }
 
+    @MainActor
+    func testRejectedImportStaysLoadedUntilItsTranscriptionEnds() async throws {
+        let modelId = "custom-\(UUID().uuidString.lowercased())"
+        let host = try makeHost(shouldRestoreLoadedModelsPassively: false)
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+        plugin.setModelStateForTesting(.ready(modelId), loadedModelId: modelId)
+        plugin.beginModelUseForTesting()
+
+        let unload = Task { await plugin.unloadModelWhenIdleForTesting(modelId) }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(plugin.loadedModelIdForTesting, modelId)
+
+        plugin.endModelUseForTesting()
+        await unload.value
+        XCTAssertNil(plugin.loadedModelIdForTesting)
+        XCTAssertEqual(plugin.activeModelUseCountForTesting, 0)
+    }
+
     func testEndingModelUseCannotUnderflowActiveUseCount() {
         let plugin = WhisperKitPlugin()
 

@@ -824,18 +824,30 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             )
         } catch {
             let importedId = importedModelId.withLock { $0 }
-            if let importedId, loadedModelId == importedId || loadingModelId == importedId {
-                unloadModel(clearPersistence: false)
+            if let importedId {
+                await unloadModelWhenIdle(importedId)
             }
-            // Only an import that took the selection, with no newer choice since, gives it back.
-            if let replaced = replacedSelection.withLock({ $0 }), host != nil,
-               importedId == nil || _selectedModelId == importedId {
-                _selectedModelId = replaced.selection
-                host?.setUserDefault(replaced.selectedModelDefault, forKey: "selectedModel")
-                host?.setUserDefault(replaced.loadedModelDefault, forKey: "loadedModel")
-                if case .error = modelState { modelState = .notLoaded }
-                host?.notifyCapabilitiesChanged()
-                requestPassiveRestoreOfSelection()
+            // Gives back only what still names the rejected import: a newer choice, or a transient
+            // model that took over meanwhile, stays.
+            if let replaced = replacedSelection.withLock({ $0 }), let importedId, let host {
+                var restored = false
+                if _selectedModelId == importedId {
+                    _selectedModelId = replaced.selection
+                    restored = true
+                }
+                if host.userDefault(forKey: "selectedModel") as? String == importedId {
+                    host.setUserDefault(replaced.selectedModelDefault, forKey: "selectedModel")
+                    restored = true
+                }
+                if host.userDefault(forKey: "loadedModel") as? String == importedId {
+                    host.setUserDefault(replaced.loadedModelDefault, forKey: "loadedModel")
+                    restored = true
+                }
+                if restored {
+                    if case .error = modelState { modelState = .notLoaded }
+                    host.notifyCapabilitiesChanged()
+                    requestPassiveRestoreOfSelection()
+                }
             }
             throw error
         }
@@ -910,6 +922,19 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             samples: [Float](repeating: 0, count: 16_000),
             options: Self.decodingOptions(language: nil, translate: false)
         )
+    }
+
+    /// Unloads a rejected import once nothing uses it: a transcription that started with the
+    /// imported model meanwhile keeps it until that transcription ends.
+    @MainActor
+    private func unloadModelWhenIdle(_ modelId: String) async {
+        while loadedModelId == modelId || loadingModelId == modelId {
+            if unloadModelIfIdle() { return }
+            // Not Task.sleep: a cancelled import must still wait instead of spinning.
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { continuation.resume() }
+            }
+        }
     }
 
     /// The model choice an import's validation replaced, given back when the import fails.
@@ -1212,6 +1237,10 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         loadingModelId
     }
 
+    var loadedModelIdForTesting: String? {
+        loadedModelId
+    }
+
     var activeModelUseCountForTesting: Int {
         modelUseCondition.withLock { activeModelUseCount }
     }
@@ -1222,6 +1251,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
 
     func endModelUseForTesting() {
         endModelUse()
+    }
+
+    @MainActor
+    func unloadModelWhenIdleForTesting(_ modelId: String) async {
+        await unloadModelWhenIdle(modelId)
     }
 
     func setModelStateForTesting(_ state: WhisperModelState, loadedModelId: String? = nil) {
