@@ -170,6 +170,7 @@ final class ServiceContainer: ObservableObject {
     let homeViewModel: HomeViewModel
     let statisticsViewModel: StatisticsViewModel
     let audioRecorderViewModel: AudioRecorderViewModel
+    let liveSubtitlesService: LiveSubtitlesService
     let watchFolderViewModel: WatchFolderViewModel
 
     private var managedPolicySubscription: AnyCancellable?
@@ -390,6 +391,11 @@ final class ServiceContainer: ObservableObject {
             audioDeviceService: audioDeviceService,
             accessibilityAnnouncementService: accessibilityAnnouncementService
         )
+        liveSubtitlesService = LiveSubtitlesService(
+            modelManager: modelManagerService,
+            translationService: translationService
+        )
+        liveSubtitlesService.observeRecorder(audioRecorderViewModel.$state.eraseToAnyPublisher())
         let speakerCoordinator = SpeakerTranscriptCoordinator(
             historyService: historyService,
             providerSource: { PluginManager.shared?.speakerDiarizationProviders.first },
@@ -746,6 +752,7 @@ final class ServiceContainer: ObservableObject {
         HomeViewModel._shared = homeViewModel
         StatisticsViewModel._shared = statisticsViewModel
         AudioRecorderViewModel._shared = audioRecorderViewModel
+        LiveSubtitlesService._shared = liveSubtitlesService
         WatchFolderViewModel._shared = watchFolderViewModel
 
         // License

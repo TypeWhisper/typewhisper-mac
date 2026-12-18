@@ -333,6 +333,7 @@ enum MenuBarMenuItem: Hashable {
     case module(String)
     case errorLog
     case toggleRecorder
+    case toggleLiveSubtitles
     case dictationShortcut
     case chooseEngine
     case fixLastError
@@ -480,6 +481,7 @@ struct MenuBarView: View {
             // entry below from reading as the way to dictate.
             menuItem(for: .dictationShortcut)
             menuItem(for: .toggleRecorder)
+            menuItem(for: .toggleLiveSubtitles)
 
             Divider()
 
@@ -602,6 +604,11 @@ struct MenuBarView: View {
             }
             .keyboardShortcut(keyboardShortcut(from: status.recorderToggleMenuShortcut))
             .disabled(!status.canToggleRecorder)
+
+        case .toggleLiveSubtitles:
+            if let service = LiveSubtitlesService.shared {
+                LiveSubtitlesMenuButton(service: service)
+            }
 
         case .dictationShortcut:
             if let primary = status.dictationShortcuts.first {
@@ -1029,5 +1036,23 @@ private extension View {
                     de: "Verfügbar, sobald die aktuelle Aufnahme oder Transkription beendet ist"
                 )
                 : "")
+    }
+}
+
+/// Starts and stops Live Subtitles; its title follows the running state.
+private struct LiveSubtitlesMenuButton: View {
+    @ObservedObject var service: LiveSubtitlesService
+
+    var body: some View {
+        Button {
+            service.toggle()
+        } label: {
+            Label(
+                service.isActive
+                    ? String(localized: "liveSubtitles.menu.stop")
+                    : String(localized: "liveSubtitles.menu.start"),
+                systemImage: service.isActive ? "captions.bubble.fill" : "captions.bubble"
+            )
+        }
     }
 }

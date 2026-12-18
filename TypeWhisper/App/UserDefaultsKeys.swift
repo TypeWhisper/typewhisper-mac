@@ -209,6 +209,18 @@ enum UserDefaultsKeys {
     static let recorderTranscriptionLanguage = "recorderTranscriptionLanguage"
     /// The language the Recorder translates into, for engines with a choice of target.
     static let recorderTranslationTarget = "recorderTranslationTarget"
+    // MARK: - Live Subtitles
+    /// Whether subtitles start and stop with the Recorder.
+    static let liveSubtitlesStartWithRecorder = "liveSubtitlesStartWithRecorder"
+    /// Language code subtitles are translated into, "none", or absent for the system language.
+    static let liveSubtitlesTargetLanguage = "liveSubtitlesTargetLanguage"
+    /// Language code the others speak; absent lets the engine detect it.
+    static let liveSubtitlesSpokenLanguage = "liveSubtitlesSpokenLanguage"
+    /// Engine id for subtitles; absent for the default engine.
+    static let liveSubtitlesEngine = "liveSubtitlesEngine"
+    static let liveSubtitlesShowOriginal = "liveSubtitlesShowOriginal"
+    /// Bottom-left corner of the subtitle bar, as `NSStringFromPoint`.
+    static let liveSubtitlesPanelOrigin = "liveSubtitlesPanelOrigin"
     static let recorderMicDuckingMode = "recorderMicDuckingMode"
     static let recorderTrackMode = "recorderTrackMode"
     static let recorderDetectSpeakers = "recorderDetectSpeakers"

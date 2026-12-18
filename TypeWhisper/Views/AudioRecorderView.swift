@@ -340,6 +340,10 @@ struct AudioRecorderView: View {
                 viewModel.reconcileSelectionWithAvailablePlugins()
             }
 
+            if let liveSubtitles = LiveSubtitlesService.shared {
+                LiveSubtitlesSettingsSection(service: liveSubtitles)
+            }
+
             RecorderFolderSettingsSection(
                 store: ServiceContainer.shared.recorderFolderStore,
                 isLocked: isEditingLocked || viewModel.retranscribingRecordingURL != nil,
