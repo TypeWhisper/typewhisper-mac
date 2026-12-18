@@ -14,17 +14,17 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Select upstream Xcode version
+      - name: Select supported Xcode version
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
         with:
-          xcode-version: '27.1'
+          xcode-version: '26.6'
       - name: Validate Balanced Rim policy
         run: |
           swiftc -swift-version 6 TypeWhisper/Views/BalancedRimPolicy.swift scripts/tests/balanced-rim-policy-test.swift -o "$RUNNER_TEMP/rim-policy-test"
@@ -37,9 +37,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/SourcePackages
-          key: dev-spm-${{ runner.os }}-xcode27.1-${{ hashFiles('TypeWhisper.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          key: dev-spm-${{ runner.os }}-xcode26.6-${{ hashFiles('TypeWhisper.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: |
-            dev-spm-${{ runner.os }}-xcode27.1-
+            dev-spm-${{ runner.os }}-xcode26.6-
       - name: Resolve dependencies
         run: |
           for attempt in 1 2 3; do
