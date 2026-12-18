@@ -1,3 +1,4 @@
+import CoreML
 import Foundation
 import XCTest
 import WhisperKit
@@ -86,6 +87,18 @@ private final class DictionaryTermsWhisperKit: WhisperKit, @unchecked Sendable {
         let text = decodeOptions?.promptTokens == nil ? heard : heardWithTerms
         let segment = TranscriptionSegment(start: 0, end: 2, text: text)
         return [TranscriptionResult(text: text, segments: [segment], language: "no", timings: TranscriptionTimings())]
+    }
+}
+
+/// Counts how often it encodes and answers each time with a new array.
+private final class CountingAudioEncoder: AudioEncoding, WhisperMLModel {
+    var model: MLModel?
+    var embedSize: Int? { 1 }
+    private(set) var encodings = 0
+
+    func encodeFeatures(_ features: any FeatureExtractorOutputType) async throws -> (any AudioEncoderOutputType)? {
+        encodings += 1
+        return try MLMultiArray(shape: [1], dataType: .float32)
     }
 }
 
@@ -306,6 +319,30 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
                 tokenizer: tokenizer
             )
         )
+    }
+
+    nonisolated func testAudioEncoderReusesItsOutputOnlyForTheSameFeatures() async throws {
+        func features(_ values: [Float]) throws -> MLMultiArray {
+            let array = try MLMultiArray(shape: [NSNumber(value: values.count)], dataType: .float32)
+            for (index, value) in values.enumerated() { array[index] = NSNumber(value: value) }
+            return array
+        }
+        let base = CountingAudioEncoder()
+        let encoder = WhisperKitReusingAudioEncoder(base: base)
+
+        // The dictionary retry computes the same features again, in a new array.
+        let first = try await encoder.encodeFeatures(features([0.1, 0.2, 0.3])) as? MLMultiArray
+        let again = try await encoder.encodeFeatures(features([0.1, 0.2, 0.3])) as? MLMultiArray
+        XCTAssertEqual(base.encodings, 1)
+        XCTAssertTrue(first === again)
+
+        let other = try await encoder.encodeFeatures(features([0.1, 0.2, 0.4])) as? MLMultiArray
+        XCTAssertEqual(base.encodings, 2)
+        XCTAssertFalse(other === first)
+
+        encoder.unloadModel()
+        _ = try await encoder.encodeFeatures(features([0.1, 0.2, 0.4]))
+        XCTAssertEqual(base.encodings, 3)
     }
 
     private final class MockEventBus: EventBusProtocol {

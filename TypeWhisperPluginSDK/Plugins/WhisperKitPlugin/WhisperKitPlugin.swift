@@ -1020,6 +1020,7 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
                 downloadBase: downloadBase,
                 modelToken: _hfToken,
                 modelFolder: modelFolder.path,
+                audioEncoder: WhisperKitReusingAudioEncoder(),
                 textDecoder: WhisperKitPromptPrefillingDecoder(),
                 verbose: false,
                 logLevel: .error,
@@ -1797,6 +1798,66 @@ final class WhisperKitPromptPrefillingDecoder: TextDecoding, WhisperMLModel, @un
             }
         }
         inputs.cacheLength[0] = NSNumber(value: tokens.count)
+    }
+}
+
+/// WhisperKit's audio encoder, which hands back its last output when the same features
+/// come in again.
+///
+/// A dictation transcribed again with its dictionary terms has the same audio, so the
+/// second pass skips the encoder, which takes over a second on an M1. Only the last
+/// output is kept, and only for features that match it byte for byte.
+final class WhisperKitReusingAudioEncoder: AudioEncoding, WhisperMLModel, @unchecked Sendable {
+    private let base: any AudioEncoding & WhisperMLModel
+    private let lock = NSLock()
+    private var lastFeatures: Data?
+    private var lastOutput: (any AudioEncoderOutputType)?
+
+    init(base: any AudioEncoding & WhisperMLModel = AudioEncoder()) {
+        self.base = base
+    }
+
+    var model: MLModel? {
+        get { base.model }
+        set {
+            forgetLastOutput()
+            base.model = newValue
+        }
+    }
+
+    var embedSize: Int? { base.embedSize }
+
+    func loadModel(at modelPath: URL, computeUnits: MLComputeUnits, prewarmMode: Bool) async throws {
+        forgetLastOutput()
+        try await base.loadModel(at: modelPath, computeUnits: computeUnits, prewarmMode: prewarmMode)
+    }
+
+    func unloadModel() {
+        forgetLastOutput()
+        base.unloadModel()
+    }
+
+    func encodeFeatures(_ features: any FeatureExtractorOutputType) async throws -> (any AudioEncoderOutputType)? {
+        guard let array = features as? MLMultiArray else {
+            return try await base.encodeFeatures(features)
+        }
+        let key = array.withUnsafeBytes { Data($0) }
+        if let output = lock.withLock({ lastFeatures == key ? lastOutput : nil }) {
+            return output
+        }
+        let output = try await base.encodeFeatures(features)
+        lock.withLock {
+            lastFeatures = output == nil ? nil : key
+            lastOutput = output
+        }
+        return output
+    }
+
+    private func forgetLastOutput() {
+        lock.withLock {
+            lastFeatures = nil
+            lastOutput = nil
+        }
     }
 }
 
