@@ -40,9 +40,10 @@ final class LiveSubtitlesTests: XCTestCase {
 
         let lengths = utterances(in: events)
         XCTAssertEqual(lengths.count, 1)
+        guard let length = lengths.first else { return XCTFail("no utterance") }
         // The whole tone plus the hangover, and no more than the preroll before it.
-        XCTAssertGreaterThanOrEqual(lengths[0], 2 * rate + Int(0.6 * Double(rate)) - 320)
-        XCTAssertLessThanOrEqual(lengths[0], 2 * rate + Int(0.9 * Double(rate)) + 320)
+        XCTAssertGreaterThanOrEqual(length, 2 * rate + Int(0.6 * Double(rate)) - 320)
+        XCTAssertLessThanOrEqual(length, 2 * rate + Int(0.9 * Double(rate)) + 320)
     }
 
     func testShortPausesInsideASentenceDoNotSplitIt() {
@@ -59,18 +60,35 @@ final class LiveSubtitlesTests: XCTestCase {
 
         let lengths = utterances(in: events)
         XCTAssertEqual(lengths.count, 2)
-        XCTAssertLessThan(lengths[0], 6 * rate)
+        guard let first = lengths.first else { return XCTFail("no utterance") }
+        XCTAssertLessThan(first, 6 * rate)
     }
 
     func testLongSpeechIsCutAtTheLongestUtteranceAndGoesOn() {
         var segmenter = SubtitleUtteranceSegmenter()
-        let events = run(&segmenter, quiet(1) + tone(30) + quiet(1))
+        let audio = quiet(1) + tone(30) + quiet(1)
+        let events = run(&segmenter, audio)
 
         let lengths = utterances(in: events)
         XCTAssertEqual(lengths.count, 3)
         XCTAssertTrue(lengths.dropLast().allSatisfy { $0 <= 12 * rate + 320 })
-        // Nothing of the speech is lost between the parts.
-        XCTAssertGreaterThanOrEqual(lengths.reduce(0, +), 30 * rate)
+
+        // The parts join up to the input without a lost or repeated sample at the cuts.
+        let joined = events.flatMap { event -> [Float] in
+            switch event {
+            case .started(let samples), .audio(let samples): samples
+            case .ended: []
+            }
+        }
+        let toneStart = rate
+        let leadingQuiet = joined.prefix { $0 == 0 }.count
+        // The tone itself starts with a zero sample.
+        let offset = toneStart + 1 - leadingQuiet
+        XCTAssertGreaterThanOrEqual(offset, 0)
+        XCTAssertLessThanOrEqual(offset, toneStart)
+        XCTAssertGreaterThanOrEqual(offset + joined.count, toneStart + 30 * rate)
+        XCTAssertLessThanOrEqual(offset + joined.count, audio.count)
+        XCTAssertTrue(joined.elementsEqual(audio[offset..<min(audio.count, offset + joined.count)]))
     }
 
     func testSteadyBackgroundNoiseRaisesTheThreshold() {
@@ -98,6 +116,24 @@ final class LiveSubtitlesTests: XCTestCase {
         let events = segmenter.flush()
         guard case .ended = events.last else { return XCTFail("expected an end, got \(events)") }
         XCTAssertFalse(segmenter.isInUtterance)
+    }
+
+    func testASavedPanelPositionIsMovedOntoItsScreen() {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = NSSize(width: 760, height: 170)
+
+        // Fits: kept as it is.
+        XCTAssertEqual(
+            LiveSubtitlesPanelController.restoredOrigin(NSPoint(x: 100, y: 40), size: size, screens: [screen]),
+            NSPoint(x: 100, y: 40)
+        )
+        // One pixel on the screen: moved fully onto it.
+        XCTAssertEqual(
+            LiveSubtitlesPanelController.restoredOrigin(NSPoint(x: 1439, y: 40), size: size, screens: [screen]),
+            NSPoint(x: 680, y: 40)
+        )
+        // On a screen that is gone: no saved position.
+        XCTAssertNil(LiveSubtitlesPanelController.restoredOrigin(NSPoint(x: 3000, y: 40), size: size, screens: [screen]))
     }
 
     func testTargetLanguageFollowsTheSystemUnlessSet() {

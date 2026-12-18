@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The subtitle bar. It never takes focus and lets clicks through, so it can sit over
@@ -44,21 +45,36 @@ final class LiveSubtitlesPanelController {
     private var hasContent = false
     private var isPointerInside = false
     private var isInteractive = false
+    /// The text ran out while the pointer held the bar; it fades once the pointer leaves.
+    private var expiredWhileInteractive = false
     private var dragStart: (mouse: NSPoint, origin: NSPoint)?
+    private var capturePolicySubscription: AnyCancellable?
 
     init(service: LiveSubtitlesService, defaults: UserDefaults = .standard) {
         self.service = service
         self.defaults = defaults
     }
 
+    private var isVisibleInScreenCaptures: Bool {
+        defaults.object(forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures) as? Bool ?? true
+    }
+
     func show() {
         let panel = panel ?? makePanel()
         self.panel = panel
-        FloatingPanelSpacePolicy.applyIndicatorCapturePolicy(
-            to: panel,
-            isVisibleInScreenCaptures: defaults.object(forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures) as? Bool ?? true
-        )
+        FloatingPanelSpacePolicy.applyIndicatorCapturePolicy(to: panel, isVisibleInScreenCaptures: isVisibleInScreenCaptures)
+        // The setting can change while subtitles run.
+        capturePolicySubscription = NotificationCenter.default
+            .publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .receive(on: DispatchQueue.main)
+            .compactMap { [weak self] _ in self?.isVisibleInScreenCaptures }
+            .removeDuplicates()
+            .sink { [weak self] isVisible in
+                guard let panel = self?.panel else { return }
+                FloatingPanelSpacePolicy.applyIndicatorCapturePolicy(to: panel, isVisibleInScreenCaptures: isVisible)
+            }
         hasContent = false
+        expiredWhileInteractive = false
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         installMouseMonitors()
@@ -67,10 +83,12 @@ final class LiveSubtitlesPanelController {
     func hide() {
         fadeOutWorkItem?.cancel()
         interactionWorkItem?.cancel()
+        capturePolicySubscription = nil
         removeMouseMonitors()
         setInteractive(false)
         panel?.orderOut(nil)
         hasContent = false
+        expiredWhileInteractive = false
         isPointerInside = false
     }
 
@@ -78,20 +96,33 @@ final class LiveSubtitlesPanelController {
     func contentChanged() {
         guard let panel, panel.isVisible else { return }
         hasContent = true
+        expiredWhileInteractive = false
         panel.alphaValue = isPointerInside && !isInteractive ? Self.dimmedAlpha : 1
         fadeOutWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, !self.isInteractive else { return }
-                self.hasContent = false
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.3
-                    self.panel?.animator().alphaValue = 0
+                guard let self else { return }
+                if self.isInteractive || self.dragStart != nil {
+                    self.expiredWhileInteractive = true
+                } else {
+                    self.expire()
                 }
             }
         }
         fadeOutWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.lineLifetime, execute: item)
+    }
+
+    private func expire() {
+        hasContent = false
+        expiredWhileInteractive = false
+        interactionWorkItem?.cancel()
+        interactionWorkItem = nil
+        setInteractive(false)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.3
+            self.panel?.animator().alphaValue = 0
+        }
     }
 
     // MARK: Pointer
@@ -126,7 +157,10 @@ final class LiveSubtitlesPanelController {
             if !isInteractive {
                 panel.alphaValue = Self.dimmedAlpha
                 let item = DispatchWorkItem { [weak self] in
-                    MainActor.assumeIsolated { self?.setInteractive(true) }
+                    MainActor.assumeIsolated {
+                        guard let self, self.hasContent, self.isPointerInside else { return }
+                        self.setInteractive(true)
+                    }
                 }
                 interactionWorkItem = item
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.restBeforeInteraction, execute: item)
@@ -134,7 +168,11 @@ final class LiveSubtitlesPanelController {
         } else if isPointerInside {
             isPointerInside = false
             setInteractive(false)
-            panel.alphaValue = hasContent ? 1 : 0
+            if expiredWhileInteractive {
+                expire()
+            } else {
+                panel.alphaValue = hasContent ? 1 : 0
+            }
         }
     }
 
@@ -179,16 +217,26 @@ final class LiveSubtitlesPanelController {
     }
 
     private func initialOrigin() -> NSPoint {
-        let screens = NSScreen.screens
-        if let stored = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesPanelOrigin) {
-            let origin = NSPointFromString(stored)
-            let frame = NSRect(origin: origin, size: Self.panelSize)
-            if screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
-                return origin
-            }
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        if let stored = defaults.string(forKey: UserDefaultsKeys.liveSubtitlesPanelOrigin),
+           let origin = Self.restoredOrigin(NSPointFromString(stored), size: Self.panelSize, screens: screens) {
+            return origin
         }
-        let visible = (NSScreen.main ?? screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let visible = (NSScreen.main?.visibleFrame ?? screens.first) ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         return NSPoint(x: visible.midX - Self.panelSize.width / 2, y: visible.minY + 40)
+    }
+
+    /// A saved position, moved fully onto the screen it overlaps most, or nil when it is
+    /// on no screen any more.
+    nonisolated static func restoredOrigin(_ origin: NSPoint, size: NSSize, screens: [NSRect]) -> NSPoint? {
+        let frame = NSRect(origin: origin, size: size)
+        let overlaps = screens.map { ($0, $0.intersection(frame)) }.filter { !$0.1.isNull && !$0.1.isEmpty }
+        guard let (screen, _) = overlaps.max(by: { $0.1.width * $0.1.height < $1.1.width * $1.1.height }) else {
+            return nil
+        }
+        let x = min(max(origin.x, screen.minX), max(screen.minX, screen.maxX - size.width))
+        let y = min(max(origin.y, screen.minY), max(screen.minY, screen.maxY - size.height))
+        return NSPoint(x: x, y: y)
     }
 }
 
@@ -197,14 +245,30 @@ struct LiveSubtitlesOverlayView: View {
     let onDragChanged: () -> Void
     let onDragEnded: () -> Void
 
-    private var visibleLines: [LiveSubtitleLine] {
-        let cutoff = Date().addingTimeInterval(-LiveSubtitlesPanelController.lineLifetime)
+    private func visibleLines(at now: Date) -> [LiveSubtitleLine] {
+        let cutoff = now.addingTimeInterval(-LiveSubtitlesPanelController.lineLifetime)
         var shown = service.lines.filter { $0.updatedAt >= cutoff }
         if let draft = service.draft { shown.append(draft) }
         return Array(shown.suffix(2))
     }
 
+    /// When each line on screen expires, so the bar drops it on time.
+    private var expiryDates: [Date] {
+        let now = Date()
+        return service.lines
+            .map { $0.updatedAt.addingTimeInterval(LiveSubtitlesPanelController.lineLifetime) }
+            .filter { $0 > now }
+            .sorted()
+    }
+
     var body: some View {
+        TimelineView(.explicit(expiryDates)) { _ in
+            content(lines: visibleLines(at: Date()))
+        }
+    }
+
+    @ViewBuilder
+    private func content(lines visibleLines: [LiveSubtitleLine]) -> some View {
         VStack {
             Spacer(minLength: 0)
             if !visibleLines.isEmpty {

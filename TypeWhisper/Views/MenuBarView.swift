@@ -1054,5 +1054,9 @@ private struct LiveSubtitlesMenuButton: View {
                 systemImage: service.isActive ? "captions.bubble.fill" : "captions.bubble"
             )
         }
+        // A start from the menu that fails says why right here.
+        if case .failed(let message) = service.state {
+            Text(message)
+        }
     }
 }

@@ -57,6 +57,15 @@ struct LiveSubtitlesSettingsSection: View {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.red)
+            } else if service.isActive, let failure = service.lineFailure {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(String(localized: "liveSubtitles.status.lineFailed"), systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                    Text(failure)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Text(String(localized: "liveSubtitles.description"))

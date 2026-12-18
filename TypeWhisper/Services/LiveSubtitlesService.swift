@@ -213,6 +213,8 @@ struct LiveSubtitleLine: Identifiable, Equatable {
     var translation: String?
     var isFinal: Bool
     var updatedAt: Date
+    /// Language the line was heard in, when known.
+    var sourceLanguage: String? = nil
 }
 
 enum LiveSubtitleLanguages {
@@ -352,6 +354,8 @@ final class LiveSubtitlesTranslator {
     private let translationService: AnyObject?
     private var fastSessions: [String: AnyObject] = [:]
     private var lastFastTranslation: Task<Result<String, Error>, Never>?
+    /// The app's service cancels a running request when a new one comes in, so lines wait their turn.
+    private var lastServiceTranslation: Task<String?, Never>?
 
     init(translationService: AnyObject?) {
         self.translationService = translationService
@@ -376,20 +380,31 @@ final class LiveSubtitlesTranslator {
             }
         }
         if #available(macOS 15, *), let service = translationService as? TranslationService {
-            let translated = try? await service.translate(
-                text: text,
-                to: Locale.Language(identifier: target),
-                source: source.map { Locale.Language(identifier: $0) }
-            )
-            guard let translated, translated != text else { return nil }
-            return translated
+            let previous = lastServiceTranslation
+            let task = Task<String?, Never> {
+                _ = await previous?.value
+                guard !Task.isCancelled else { return nil }
+                let translated = try? await service.translate(
+                    text: text,
+                    to: Locale.Language(identifier: target),
+                    source: source.map { Locale.Language(identifier: $0) }
+                )
+                guard let translated, translated != text else { return nil }
+                return translated
+            }
+            lastServiceTranslation = task
+            return await task.value
         }
         #endif
         return nil
     }
 
+    /// Drops open sessions and queued requests of a run that ended.
     func reset() {
         fastSessions.removeAll()
+        lastFastTranslation = nil
+        lastServiceTranslation?.cancel()
+        lastServiceTranslation = nil
     }
 
     private func fastSession(source: String, target: String) async -> AnyObject? {
@@ -459,13 +474,18 @@ final class LiveSubtitlesService: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var lines: [LiveSubtitleLine] = []
     @Published private(set) var draft: LiveSubtitleLine?
+    /// Why the last line could not be transcribed. Subtitles keep running; the next line clears it.
+    @Published private(set) var lineFailure: String?
 
     @Published var startsWithRecorder: Bool {
         didSet { defaults.set(startsWithRecorder, forKey: UserDefaultsKeys.liveSubtitlesStartWithRecorder) }
     }
     /// Language code, `LiveSubtitleLanguages.noTranslation`, or nil for the system language.
     @Published var targetLanguageSetting: String? {
-        didSet { defaults.set(targetLanguageSetting, forKey: UserDefaultsKeys.liveSubtitlesTargetLanguage) }
+        didSet {
+            defaults.set(targetLanguageSetting, forKey: UserDefaultsKeys.liveSubtitlesTargetLanguage)
+            if targetLanguageSetting != oldValue { targetLanguageChanged() }
+        }
     }
     /// Language code the others speak, or nil to let the engine detect it.
     @Published var spokenLanguage: String? {
@@ -487,13 +507,20 @@ final class LiveSubtitlesService: ObservableObject {
     private let systemLanguage: () -> String?
     private var listener: LiveSubtitlesSystemAudioListener?
     private var pipelineTask: Task<Void, Never>?
+    /// The utterance that receives audio now.
     private var utterance: UtteranceWorker?
+    /// Every utterance still transcribing, so a stop or failure can cancel all of them.
+    private var workers: [Int: UtteranceWorker] = [:]
+    /// Only the newest utterance may fill the draft.
+    private var draftOwnerId: Int?
     private var nextLineId = 0
     /// Advances with every start and stop, so late work of an old run changes nothing.
     private var generation = 0
     private var recorderSubscription: AnyCancellable?
     private var lastDraftTranslation = Date.distantPast
     private var draftTranslationInFlight = false
+    /// The draft text the shown draft translation was made from.
+    private var draftTranslationSource: String?
     private lazy var panelController = LiveSubtitlesPanelController(service: self)
 
     /// Lets engine callbacks, which may run on any thread, reach the service without keeping it.
@@ -583,6 +610,7 @@ final class LiveSubtitlesService: ObservableObject {
         state = .starting
         lines.removeAll()
         draft = nil
+        lineFailure = nil
         panelController.show()
 
         let (stream, continuation) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(400))
@@ -625,13 +653,8 @@ final class LiveSubtitlesService: ObservableObject {
         self.listener = nil
         pipelineTask?.cancel()
         pipelineTask = nil
-        if let utterance {
-            utterance.continuation.finish()
-            utterance.task?.cancel()
-        }
-        utterance = nil
-        draft = nil
-        translator.reset()
+        cancelUtterances()
+        lineFailure = nil
         panelController.hide()
         Task { await listener?.stop() }
         logger.info("Live subtitles stopped")
@@ -644,13 +667,25 @@ final class LiveSubtitlesService: ObservableObject {
         trigger = nil
         pipelineTask?.cancel()
         pipelineTask = nil
-        utterance?.continuation.finish()
-        utterance = nil
-        draft = nil
+        cancelUtterances()
+        lineFailure = nil
         state = .failed(message)
         panelController.hide()
         Task { await listener?.stop() }
         logger.error("Live subtitles failed: \(message, privacy: .public)")
+    }
+
+    private func cancelUtterances() {
+        for worker in workers.values {
+            worker.continuation.finish()
+            worker.task?.cancel()
+        }
+        workers.removeAll()
+        utterance = nil
+        draftOwnerId = nil
+        draft = nil
+        draftTranslationSource = nil
+        translator.reset()
     }
 
     private func consume(_ stream: AsyncStream<[Float]>, generation: Int) async {
@@ -693,6 +728,8 @@ final class LiveSubtitlesService: ObservableObject {
         continuation.yield(samples)
         let worker = UtteranceWorker(lineId: lineId, continuation: continuation)
         utterance = worker
+        workers[lineId] = worker
+        draftOwnerId = lineId
         let engineId = engineChoice
         let languageSelection: LanguageSelection = spokenLanguage.map { .exact($0) } ?? .auto
         let language = spokenLanguage
@@ -720,6 +757,7 @@ final class LiveSubtitlesService: ObservableObject {
             }
             logger.debug("Live subtitles line \(lineId) uses a live session: \(handle != nil)")
             for await chunk in stream {
+                if Task.isCancelled { break }
                 audio.append(contentsOf: chunk)
                 guard let handle, !appendFailed else { continue }
                 do {
@@ -745,7 +783,8 @@ final class LiveSubtitlesService: ObservableObject {
                     )
                 }
             }
-            if result == nil || result?.text.isEmpty == true, !audio.isEmpty {
+            var failure: String?
+            if result == nil || result?.text.isEmpty == true, !audio.isEmpty, !Task.isCancelled {
                 do {
                     result = try await modelManager.transcribe(
                         audioSamples: audio,
@@ -754,15 +793,17 @@ final class LiveSubtitlesService: ObservableObject {
                         engineOverrideId: engineId
                     )
                 } catch {
+                    failure = error.localizedDescription
                     logger.error("Live subtitles could not transcribe a line: \(error.localizedDescription, privacy: .public)")
                 }
             }
-            self?.finishLine(lineId: lineId, result: result, generation: generation)
+            guard !Task.isCancelled else { return }
+            self?.finishLine(lineId: lineId, result: result, failure: failure, generation: generation)
         }
     }
 
     private func updateDraft(lineId: Int, text: String, generation: Int) {
-        guard self.generation == generation, lines.allSatisfy({ $0.id != lineId }) else { return }
+        guard self.generation == generation, draftOwnerId == lineId else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if draft?.id == lineId {
@@ -770,6 +811,7 @@ final class LiveSubtitlesService: ObservableObject {
             draft?.updatedAt = Date()
         } else {
             draft = LiveSubtitleLine(id: lineId, original: trimmed, translation: nil, isFinal: false, updatedAt: Date())
+            draftTranslationSource = nil
         }
         panelController.contentChanged()
         translateDraftIfDue(lineId: lineId, generation: generation)
@@ -777,11 +819,21 @@ final class LiveSubtitlesService: ObservableObject {
 
     /// Translates the growing line at most once a second, one request at a time, and only
     /// where an open session makes it cheap.
+    ///
+    /// A translation stays on screen while the draft grows, since clearing it would switch
+    /// the bar between two languages several times a second. When a translation comes back
+    /// for older text, another one follows, so the draft does not keep an outdated translation.
     private func translateDraftIfDue(lineId: Int, generation: Int) {
         guard !draftTranslationInFlight,
-              Date().timeIntervalSince(lastDraftTranslation) >= 1,
               let target = targetLanguage,
-              let text = draft?.original else { return }
+              let draft, draft.id == lineId,
+              draft.original != draftTranslationSource else { return }
+        let wait = 1 - Date().timeIntervalSince(lastDraftTranslation)
+        guard wait <= 0 else {
+            scheduleDraftTranslation(after: wait, lineId: lineId, generation: generation)
+            return
+        }
+        let text = draft.original
         let source = spokenLanguage.flatMap(LiveSubtitleLanguages.baseCode)
             ?? LiveSubtitleLanguages.detectedLanguage(of: text).flatMap(LiveSubtitleLanguages.baseCode)
         guard LiveSubtitleLanguages.needsTranslation(source: source, target: target) else { return }
@@ -792,15 +844,44 @@ final class LiveSubtitlesService: ObservableObject {
             defer { self.draftTranslationInFlight = false }
             guard await self.translator.canTranslateDrafts(source: source, target: target),
                   let translated = await self.translator.translate(text, source: source, target: target),
-                  self.generation == generation, self.draft?.id == lineId else { return }
+                  self.generation == generation, self.draft?.id == lineId,
+                  self.targetLanguage == target else { return }
             self.draft?.translation = translated
+            self.draftTranslationSource = text
             self.panelController.contentChanged()
+            if self.draft?.original != text {
+                self.scheduleDraftTranslation(after: 1, lineId: lineId, generation: generation)
+            }
         }
     }
 
-    private func finishLine(lineId: Int, result: TranscriptionResult?, generation: Int) {
+    private var draftTranslationScheduled = false
+
+    private func scheduleDraftTranslation(after delay: TimeInterval, lineId: Int, generation: Int) {
+        guard !draftTranslationScheduled else { return }
+        draftTranslationScheduled = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self else { return }
+            self.draftTranslationScheduled = false
+            guard self.generation == generation else { return }
+            self.translateDraftIfDue(lineId: lineId, generation: generation)
+        }
+    }
+
+    private func finishLine(lineId: Int, result: TranscriptionResult?, failure: String?, generation: Int) {
         guard self.generation == generation else { return }
-        if draft?.id == lineId { draft = nil }
+        workers[lineId] = nil
+        if draftOwnerId == lineId { draftOwnerId = nil }
+        if draft?.id == lineId {
+            draft = nil
+            draftTranslationSource = nil
+        }
+        if let failure {
+            lineFailure = failure
+        } else if result != nil {
+            lineFailure = nil
+        }
         guard let result else {
             panelController.contentChanged()
             return
@@ -811,27 +892,50 @@ final class LiveSubtitlesService: ObservableObject {
             panelController.contentChanged()
             return
         }
-        let line = LiveSubtitleLine(id: lineId, original: text, translation: nil, isFinal: true, updatedAt: Date())
+        let source = (result.detectedLanguage ?? spokenLanguage).flatMap(LiveSubtitleLanguages.baseCode)
+            ?? LiveSubtitleLanguages.detectedLanguage(of: text).flatMap(LiveSubtitleLanguages.baseCode)
+        let line = LiveSubtitleLine(
+            id: lineId, original: text, translation: nil, isFinal: true, updatedAt: Date(), sourceLanguage: source
+        )
         let index = lines.firstIndex { $0.id > lineId } ?? lines.endIndex
         lines.insert(line, at: index)
         if lines.count > Self.keptLineCount {
             lines.removeFirst(lines.count - Self.keptLineCount)
         }
         panelController.contentChanged()
+        translateLine(line, generation: generation)
+    }
 
-        guard let target = targetLanguage else { return }
-        let source = (result.detectedLanguage ?? spokenLanguage).flatMap(LiveSubtitleLanguages.baseCode)
-            ?? LiveSubtitleLanguages.detectedLanguage(of: text).flatMap(LiveSubtitleLanguages.baseCode)
-        guard LiveSubtitleLanguages.needsTranslation(source: source, target: target) else { return }
+    private func translateLine(_ line: LiveSubtitleLine, generation: Int) {
+        guard let target = targetLanguage,
+              LiveSubtitleLanguages.needsTranslation(source: line.sourceLanguage, target: target) else { return }
         Task { [weak self] in
             guard let self else { return }
-            let translated = await self.translator.translate(text, source: source, target: target)
+            let translated = await self.translator.translate(line.original, source: line.sourceLanguage, target: target)
             guard self.generation == generation,
+                  self.targetLanguage == target,
                   let translated,
-                  let lineIndex = self.lines.firstIndex(where: { $0.id == lineId }) else { return }
+                  let lineIndex = self.lines.firstIndex(where: { $0.id == line.id }) else { return }
             self.lines[lineIndex].translation = translated
             self.lines[lineIndex].updatedAt = Date()
             self.panelController.contentChanged()
+        }
+    }
+
+    /// Translations into the old language are dropped; the lines on screen are translated again.
+    private func targetLanguageChanged() {
+        guard isActive else { return }
+        for index in lines.indices {
+            lines[index].translation = nil
+        }
+        draft?.translation = nil
+        draftTranslationSource = nil
+        let cutoff = Date().addingTimeInterval(-LiveSubtitlesPanelController.lineLifetime)
+        for line in lines where line.updatedAt >= cutoff {
+            translateLine(line, generation: generation)
+        }
+        if let draft {
+            translateDraftIfDue(lineId: draft.id, generation: generation)
         }
     }
 }
