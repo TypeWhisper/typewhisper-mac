@@ -49,14 +49,33 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         }
     }
 
-    func testTimeoutReturnsCommittedAndInterimText() async throws {
+    func testTimeoutReturnsFinalText() async throws {
         let session = try await makeSession(socket: GeminiTestWebSocket())
         try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Hello"}}}"#))
-        try await session.handle(.string(#"{"serverContent":{"interimInputTranscription":{"text":"world"}}}"#))
+        try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"world"}}}"#))
 
         let result = try await session.finish()
 
         XCTAssertEqual(result.text, "Hello world")
+    }
+
+    func testOnlyInterimTextForTheEndFailsSoTheWholeRecordingIsTranscribed() async throws {
+        for connectionDrops in [false, true] {
+            let socket = GeminiTestWebSocket()
+            let session = try await makeSession(socket: socket, clock: connectionDrops ? GeminiTestClock() : nil)
+            try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Hello"}}}"#))
+            try await session.handle(.string(#"{"serverContent":{"interimInputTranscription":{"text":"world"}}}"#))
+            if connectionDrops {
+                socket.close(code: .abnormalClosure)
+            }
+
+            do {
+                _ = try await finishWithWatchdog(session)
+                XCTFail("Interim text for the end must not become the transcript (connection drops: \(connectionDrops))")
+            } catch is PluginTranscriptionError {
+                XCTAssertTrue(socket.isClosed)
+            }
+        }
     }
 
     func testTurnCompleteReceivedBeforeReleaseEndsWait() async throws {
@@ -583,13 +602,13 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
     func testTranscriptExtensionStopsAtMaximumFinishTime() async throws {
         let socket = GeminiTestWebSocket()
         let session = try await makeSession(socket: socket, maximumFinishTime: .milliseconds(900))
-        try await session.handle(.string(#"{"serverContent":{"interimInputTranscription":{"text":"word"}}}"#))
+        try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"word"}}}"#))
         let feeder = Task {
             var text = "word"
             while !Task.isCancelled {
                 try await Task.sleep(for: .milliseconds(100))
                 text += " word"
-                socket.enqueue("{\"serverContent\":{\"interimInputTranscription\":{\"text\":\"\(text)\"}}}")
+                socket.enqueue("{\"serverContent\":{\"inputTranscription\":{\"text\":\"\(text)\"}}}")
             }
         }
         defer { feeder.cancel() }
@@ -603,11 +622,11 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         XCTAssertLessThan(elapsed, .milliseconds(1_200))
     }
 
-    func testReceiveFailureReturnsAvailableText() async throws {
+    func testReceiveFailureReturnsAvailableFinalText() async throws {
         let socket = GeminiTestWebSocket()
         let session = try await makeSession(socket: socket, clock: GeminiTestClock())
         try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Hello"},"generationComplete":true}}"#))
-        try await session.handle(.string(#"{"serverContent":{"interimInputTranscription":{"text":"world"}}}"#))
+        try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"world"}}}"#))
         socket.close(code: .abnormalClosure)
         let result = try await finishWithWatchdog(session)
         XCTAssertEqual(result.text, "Hello world")
@@ -627,7 +646,7 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
     func testStalledEndSignalIsIncludedInFinishBudget() async throws {
         let socket = GeminiTestWebSocket()
         let session = try await makeSession(socket: socket)
-        try await session.handle(.string(#"{"serverContent":{"interimInputTranscription":{"text":"Kept text"}}}"#))
+        try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Kept text"}}}"#))
         socket.onSend = { message in
             if isGeminiEndMessage(message) { try await Task.sleep(for: .seconds(10)) }
         }
