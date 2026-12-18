@@ -584,6 +584,9 @@
 		AA00000000000000000203 /* MLXAudioSTT in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000021 /* MLXAudioSTT */; };
 		AA00000000000000000204 /* MLXAudioCore in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000022 /* MLXAudioCore */; };
 			AA00000000000000000205 /* OverlayIndicatorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000198 /* OverlayIndicatorPanel.swift */; };
+			33A63B530F9C4881BAE16C68 /* BalancedRimPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4ABCF525CAF483FA247ABB9 /* BalancedRimPolicy.swift */; };
+			9CFD3A71E9D74EB3A9423C39 /* BalancedRimRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9606DC12361D46B9A327407E /* BalancedRimRendering.swift */; };
+			9BC1936CCD1F4CA683E3D5D5 /* BalancedRimPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEAE24D190547A3BC8D00AA /* BalancedRimPanel.swift */; };
 			AA00000000000000000206 /* OverlayIndicatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000195 /* OverlayIndicatorView.swift */; };
 			AA00000000000000000207 /* IndicatorCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000196 /* IndicatorCoordinator.swift */; };
 			AA000000000000000A1236F1 /* IndicatorPreviewSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000A1236F1 /* IndicatorPreviewSession.swift */; };
@@ -1427,6 +1430,9 @@
 			853AFA060F972848B1D8CF15 /* IndicatorModelMenuController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndicatorModelMenuController.swift; sourceTree = "<group>"; };
 			4E5353460000000000000001 /* NativeSearchField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSearchField.swift; sourceTree = "<group>"; };
 			BB00000000000000000198 /* OverlayIndicatorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayIndicatorPanel.swift; sourceTree = "<group>"; };
+			A4ABCF525CAF483FA247ABB9 /* BalancedRimPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalancedRimPolicy.swift; sourceTree = "<group>"; };
+			9606DC12361D46B9A327407E /* BalancedRimRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalancedRimRendering.swift; sourceTree = "<group>"; };
+			BEEAE24D190547A3BC8D00AA /* BalancedRimPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalancedRimPanel.swift; sourceTree = "<group>"; };
 			BB00000000000000000309 /* MinimalIndicatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimalIndicatorView.swift; sourceTree = "<group>"; };
 			BB00000000000000000310 /* MinimalIndicatorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimalIndicatorPanel.swift; sourceTree = "<group>"; };
 		6C7D8E9F0A1B2C3D4E5F6071 /* FloatingPanelSpacePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanelSpacePolicy.swift; sourceTree = "<group>"; };
@@ -2670,6 +2676,9 @@
 				isa = PBXGroup;
 				children = (
 				BB00000000000000000198 /* OverlayIndicatorPanel.swift */,
+				A4ABCF525CAF483FA247ABB9 /* BalancedRimPolicy.swift */,
+				9606DC12361D46B9A327407E /* BalancedRimRendering.swift */,
+				BEEAE24D190547A3BC8D00AA /* BalancedRimPanel.swift */,
 				BB00000000000000000195 /* OverlayIndicatorView.swift */,
 				BB00000000000000000310 /* MinimalIndicatorPanel.swift */,
 				BB00000000000000000309 /* MinimalIndicatorView.swift */,
@@ -6381,6 +6390,9 @@
 					F16000000000000000000001 /* ScreenshotFixtureSeeder.swift in Sources */,
 					AA00000000000000000125 /* HostServicesImpl.swift in Sources */,
 					AA00000000000000000205 /* OverlayIndicatorPanel.swift in Sources */,
+					33A63B530F9C4881BAE16C68 /* BalancedRimPolicy.swift in Sources */,
+					9CFD3A71E9D74EB3A9423C39 /* BalancedRimRendering.swift in Sources */,
+					9BC1936CCD1F4CA683E3D5D5 /* BalancedRimPanel.swift in Sources */,
 					AA00000000000000000206 /* OverlayIndicatorView.swift in Sources */,
 					AA00000000000000000322 /* MinimalIndicatorPanel.swift in Sources */,
 					AA00000000000000000321 /* MinimalIndicatorView.swift in Sources */,

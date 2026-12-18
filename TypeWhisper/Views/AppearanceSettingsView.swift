@@ -98,9 +98,36 @@ struct AppearanceSettingsView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
 
-                    IndicatorThemePicker()
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                    if dictation.indicatorStyle == .balancedRim {
+                        LabeledContent(localizedAppText("Rim thickness", de: "Randstärke", ja: "縁の太さ", zh: "边缘厚度", es: "Grosor del borde", ru: "Толщина рамки")) {
+                            HStack(spacing: 12) {
+                                Slider(value: $dictation.balancedRimThickness, in: BalancedRimGeometry.thicknessRange, step: 1)
+                                    .frame(width: 180)
+                                Text(verbatim: "\(Int(dictation.balancedRimThickness)) pt")
+                                    .font(.system(.body, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 54, alignment: .trailing)
+                            }
+                        }
+                        LabeledContent(localizedAppText("Corner radius", de: "Eckenradius", ja: "角の半径", zh: "圆角半径", es: "Radio de esquina", ru: "Радиус углов")) {
+                            HStack(spacing: 12) {
+                                Slider(value: $dictation.balancedRimCornerRadius, in: BalancedRimGeometry.radiusRange, step: 1)
+                                    .frame(width: 180)
+                                Text(verbatim: "\(Int(dictation.balancedRimCornerRadius)) pt")
+                                    .font(.system(.body, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 54, alignment: .trailing)
+                            }
+                        }
+                        Button(localizedAppText("Reset rim geometry", de: "Randgeometrie zurücksetzen", ja: "縁の形状をリセット", zh: "重置边缘形状", es: "Restablecer geometría del borde", ru: "Сбросить геометрию рамки")) {
+                            dictation.balancedRimThickness = BalancedRimGeometry.defaultThickness
+                            dictation.balancedRimCornerRadius = BalancedRimGeometry.defaultRadius
+                        }
+                    } else {
+                        IndicatorThemePicker()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
 
                     if dictation.indicatorStyle == .notch, dictation.indicatorTheme != .classic {
                         Text(String(localized: "The notch itself stays black. The theme applies to the area that expands below it."))
@@ -108,7 +135,7 @@ struct AppearanceSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if dictation.indicatorTheme == .glass {
+                    if dictation.indicatorStyle != .balancedRim, dictation.indicatorTheme == .glass {
                         Text(String(localized: "Glass follows your system appearance and uses Liquid Glass on macOS 26. Earlier versions show a translucent material."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -199,14 +226,16 @@ struct AppearanceSettingsView: View {
                         }
                     }
 
-                    if dictation.indicatorStyle != .minimal {
+                    if dictation.indicatorStyle != .minimal && dictation.indicatorStyle != .balancedRim {
                         Picker(String(localized: "Left Side"), selection: $dictation.notchIndicatorLeftContent) {
                             notchContentPickerOptions
                         }
                     }
 
-                    Picker(String(localized: "Right Side"), selection: $dictation.notchIndicatorRightContent) {
-                        notchContentPickerOptions
+                    if dictation.indicatorStyle != .balancedRim {
+                        Picker(String(localized: "Right Side"), selection: $dictation.notchIndicatorRightContent) {
+                            notchContentPickerOptions
+                        }
                     }
 
                     if NotchIndicatorContent.showsModel(
@@ -221,6 +250,10 @@ struct AppearanceSettingsView: View {
 
                     if dictation.indicatorStyle == .notch {
                         Text(String(localized: "The notch indicator extends the MacBook notch area to show recording status."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if dictation.indicatorStyle == .balancedRim {
+                        Text(localizedAppText("The rim follows the full display during dictation. Blue means speaking, yellow silence, green insertion, and red error. Recorder controls and actionable messages still use a floating overlay. The rim stays hidden when idle.", de: "Der Rand folgt beim Diktieren dem gesamten Bildschirm. Blau bedeutet Sprechen, Gelb Stille, Grün Einfügen und Rot Fehler. Aufnahmebedienelemente und Meldungen bleiben im Overlay. Im Leerlauf ist der Rand verborgen.", ja: "音声入力中は画面の外周が光ります。青は発話、黄は無音、緑は挿入、赤はエラーです。操作や通知はフローティング表示のままで、待機中は縁を非表示にします。", zh: "听写时边缘环绕整个显示屏。蓝色表示说话，黄色表示静音，绿色表示插入，红色表示错误。录音控件及可操作消息仍使用浮动提示。空闲时隐藏边缘。", es: "El borde sigue toda la pantalla al dictar. Azul al hablar, amarillo en silencio, verde al insertar y rojo en caso de error. Los controles y mensajes interactivos mantienen la superposición flotante. El borde se oculta en reposo.", ru: "При диктовке рамка охватывает весь экран. Синий — речь, жёлтый — тишина, зелёный — вставка, красный — ошибка. Управление записью и интерактивные сообщения остаются во всплывающей панели. В покое рамка скрыта."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if dictation.indicatorStyle == .minimal {

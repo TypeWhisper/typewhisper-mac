@@ -197,6 +197,8 @@ enum SettingsBackupExporter {
         var soundTranscriptionSuccess: String? = nil
         var soundError: String? = nil
         var indicatorStyle: String? = nil
+        var balancedRimThickness: Double? = nil
+        var balancedRimCornerRadius: Double? = nil
         var indicatorTheme: String? = nil
         var indicatorVisibleInScreenCaptures: Bool? = nil
         var indicatorTranscriptPreviewEnabled: Bool? = nil
@@ -255,6 +257,8 @@ enum SettingsBackupExporter {
             if soundTranscriptionSuccess != nil { count += 1 }
             if soundError != nil { count += 1 }
             if indicatorStyle != nil { count += 1 }
+            if balancedRimThickness != nil { count += 1 }
+            if balancedRimCornerRadius != nil { count += 1 }
             if indicatorTheme != nil { count += 1 }
             if indicatorVisibleInScreenCaptures != nil { count += 1 }
             if indicatorTranscriptPreviewEnabled != nil { count += 1 }
@@ -603,6 +607,8 @@ enum SettingsBackupExporter {
                 soundTranscriptionSuccess: userDefaults.string(forKey: UserDefaultsKeys.soundTranscriptionSuccess),
                 soundError: userDefaults.string(forKey: UserDefaultsKeys.soundError),
                 indicatorStyle: userDefaults.string(forKey: UserDefaultsKeys.indicatorStyle),
+                balancedRimThickness: userDefaults.object(forKey: UserDefaultsKeys.balancedRimThickness) as? Double,
+                balancedRimCornerRadius: userDefaults.object(forKey: UserDefaultsKeys.balancedRimCornerRadius) as? Double,
                 indicatorTheme: userDefaults.string(forKey: UserDefaultsKeys.indicatorTheme),
                 indicatorVisibleInScreenCaptures: userDefaults.object(forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures) as? Bool,
                 indicatorTranscriptPreviewEnabled: userDefaults.object(forKey: UserDefaultsKeys.indicatorTranscriptPreviewEnabled) as? Bool,
@@ -1083,6 +1089,8 @@ enum SettingsBackupExporter {
         apply(preferences.soundTranscriptionSuccess.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundTranscriptionSuccess)
         apply(preferences.soundError.flatMap(restorableSoundChoice), forKey: UserDefaultsKeys.soundError)
         apply(preferences.indicatorStyle, forKey: UserDefaultsKeys.indicatorStyle)
+        apply(preferences.balancedRimThickness.map(BalancedRimGeometry.thickness), forKey: UserDefaultsKeys.balancedRimThickness)
+        apply(preferences.balancedRimCornerRadius.map(BalancedRimGeometry.radius), forKey: UserDefaultsKeys.balancedRimCornerRadius)
         // A backup is user-editable JSON: only a known theme is restored and
         // handed to the live view model, anything else keeps the current one.
         if let indicatorTheme = preferences.indicatorTheme.flatMap(IndicatorTheme.init(rawValue:)) {

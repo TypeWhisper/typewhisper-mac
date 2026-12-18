@@ -5,6 +5,7 @@ enum IndicatorStyle: String, CaseIterable {
     case notch
     case overlay
     case minimal
+    case balancedRim
 }
 
 enum NotchIndicatorVisibility: String, CaseIterable {
@@ -27,7 +28,7 @@ extension NotchIndicatorContent {
     /// Whether an indicator style shows the model content on one of its sides. The
     /// Minimal style only has the right side.
     static func showsModel(style: IndicatorStyle, left: NotchIndicatorContent, right: NotchIndicatorContent) -> Bool {
-        right == .model || (style != .minimal && left == .model)
+        style != .balancedRim && (right == .model || (style != .minimal && left == .model))
     }
 
     /// The content a side actually shows. The Recorder has no model menu, so Model shows nothing there.
@@ -66,7 +67,7 @@ extension IndicatorTheme {
 
 extension IndicatorStyle {
     var supportsTranscriptPreview: Bool {
-        self != .minimal
+        self != .minimal && self != .balancedRim
     }
 
     var transcriptPreviewBaseFontSize: CGFloat {
@@ -75,7 +76,7 @@ extension IndicatorStyle {
             12
         case .overlay:
             13
-        case .minimal:
+        case .minimal, .balancedRim:
             12
         }
     }
@@ -86,7 +87,7 @@ extension IndicatorStyle {
             80
         case .overlay:
             100
-        case .minimal:
+        case .minimal, .balancedRim:
             0
         }
     }

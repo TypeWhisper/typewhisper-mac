@@ -509,7 +509,34 @@ final class DictationViewModel: ObservableObject {
     private var deferredUndeliveredTranscript: UndeliveredTranscript?
 
     @Published var indicatorStyle: IndicatorStyle {
-        didSet { Self.persistIndicatorStyle(indicatorStyle) }
+        didSet {
+            Self.persistIndicatorStyle(indicatorStyle)
+            if indicatorStyle == .balancedRim { soundService.prepareBalancedRimSoundEnvelopes() }
+        }
+    }
+
+    @Published var balancedRimThickness = BalancedRimGeometry.thickness(
+        UserDefaults.standard.object(forKey: UserDefaultsKeys.balancedRimThickness) as? Double ?? BalancedRimGeometry.defaultThickness
+    ) {
+        didSet { UserDefaults.standard.set(BalancedRimGeometry.thickness(balancedRimThickness), forKey: UserDefaultsKeys.balancedRimThickness) }
+    }
+    @Published var balancedRimCornerRadius = BalancedRimGeometry.radius(
+        UserDefaults.standard.object(forKey: UserDefaultsKeys.balancedRimCornerRadius) as? Double ?? BalancedRimGeometry.defaultRadius
+    ) {
+        didSet { UserDefaults.standard.set(BalancedRimGeometry.radius(balancedRimCornerRadius), forKey: UserDefaultsKeys.balancedRimCornerRadius) }
+    }
+    let balancedRimCue = PassthroughSubject<BalancedRimCue, Never>()
+
+    private func emitBalancedRimCue(_ kind: BalancedRimCue.Kind, event: SoundEvent, duration: TimeInterval?) {
+        guard indicatorStyle == .balancedRim else { return }
+        balancedRimCue.send(soundService.balancedRimCue(kind: kind, event: event, duration: duration))
+    }
+
+    private func playBalancedRimOutcomeSound(_ event: SoundEvent, kind: BalancedRimCue.Kind?) {
+        let played = soundService.play(event, enabled: soundFeedbackEnabled)
+        guard indicatorStyle == .balancedRim, let kind else { return }
+        let duration = played ? soundService.playbackDuration(for: event, enabled: soundFeedbackEnabled) : nil
+        emitBalancedRimCue(kind, event: event, duration: duration)
     }
 
     @Published var indicatorTheme: IndicatorTheme {
@@ -1788,16 +1815,19 @@ final class DictationViewModel: ObservableObject {
 
         recordingStartCuePending = false
         isRecordingInputReady = true
+        var rimStartDuration: TimeInterval?
         if shouldPlayRecordingStartSoundWhenReady {
             let startSoundDuration = soundService.playbackDuration(for: .recordingStarted, enabled: soundFeedbackEnabled)
             if !soundService.play(.recordingStarted, enabled: soundFeedbackEnabled) {
                 applyPendingRecordingAudioDuckingIfNeeded()
             } else {
+                rimStartDuration = startSoundDuration
                 applyPendingRecordingAudioDuckingIfNeeded(after: startSoundDuration)
             }
         } else {
             applyPendingRecordingAudioDuckingIfNeeded()
         }
+        emitBalancedRimCue(.start, event: .recordingStarted, duration: rimStartDuration)
         accessibilityAnnouncementService.announceRecordingStarted()
         EventBus.shared.emit(.recordingStarted(payload))
     }
@@ -3526,7 +3556,7 @@ final class DictationViewModel: ObservableObject {
                         duration: 2.0,
                         recoveryPreservation: recoveryPreservation
                     )
-                    soundService.play(.error, enabled: soundFeedbackEnabled)
+                    playBalancedRimOutcomeSound(.error, kind: .error)
                     return
                 }
 
@@ -3921,7 +3951,7 @@ final class DictationViewModel: ObservableObject {
                 // Keep the finished recording recoverable. The store's serial queue orders this
                 // before the next recording replaces the active file, without blocking here.
                 audioRecordingService.preserveActiveRecoveryRecordingInBackground(successful: true)
-                soundService.play(.transcriptionSuccess, enabled: soundFeedbackEnabled)
+                playBalancedRimOutcomeSound(.transcriptionSuccess, kind: actionPluginId == nil && !copiedForManualPaste && undeliveredTranscript == nil ? .success : nil)
                 let wordCount = WordCount.count(in: text)
                 let detectedLang = result.detectedLanguage ?? language
                 accessibilityAnnouncementService.announceTranscriptionComplete(wordCount: wordCount)
@@ -6208,7 +6238,7 @@ final class DictationViewModel: ObservableObject {
         recoveryPreservation: DictationRecoveryPreservationResult? = nil,
         settingsTab: SettingsTab? = nil
     ) {
-        soundService.play(.error, enabled: soundFeedbackEnabled)
+        playBalancedRimOutcomeSound(.error, kind: .error)
         let settingsAction = settingsTab.map(ActionFeedbackAction.openSettings)
         // Setup errors need time to read and reach the button; transient errors stay brief.
         // Long messages, such as a provider's own error text, get reading time on top.

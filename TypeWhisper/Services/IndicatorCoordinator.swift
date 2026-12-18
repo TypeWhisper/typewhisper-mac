@@ -388,6 +388,7 @@ final class IndicatorCoordinator {
     private let notchPanel: NotchIndicatorPanel
     private let overlayPanel: OverlayIndicatorPanel
     private let minimalPanel: MinimalIndicatorPanel
+    private let balancedRimPanel: BalancedRimPanel
     private let countdownModel: CalendarMeetingCountdownModel
     private var cancellables = Set<AnyCancellable>()
     private var globalMouseMonitor: Any?
@@ -409,6 +410,7 @@ final class IndicatorCoordinator {
             screenResolver: screenResolver,
             countdownModel: countdownModel
         )
+        balancedRimPanel = BalancedRimPanel(screenResolver: screenResolver, countdownModel: countdownModel)
     }
 
     func startObserving() {
@@ -429,6 +431,7 @@ final class IndicatorCoordinator {
         notchPanel.startObserving()
         overlayPanel.startObserving()
         minimalPanel.startObserving()
+        balancedRimPanel.startObserving()
         startObservingActiveScreenContextChanges()
     }
 
@@ -451,7 +454,12 @@ final class IndicatorCoordinator {
             notchPanel.updateVisibility(vm: vm)
             overlayPanel.updateVisibility(vm: vm)
             minimalPanel.updateVisibility(vm: vm)
+        case .balancedRim:
+            notchPanel.updateVisibility(vm: vm)
+            minimalPanel.updateVisibility(vm: vm)
+            overlayPanel.updateVisibility(vm: vm)
         }
+        balancedRimPanel.updateVisibility()
     }
 
     private func startObservingActiveScreenContextChanges() {
@@ -493,12 +501,13 @@ final class IndicatorCoordinator {
         notchPanel.refreshPlacementForActiveContextChange()
         overlayPanel.refreshPlacementForActiveContextChange()
         minimalPanel.refreshPlacementForActiveContextChange()
+        balancedRimPanel.refreshPlacementForActiveContextChange()
     }
 
     /// Hidden panels ignore placement refreshes, and `show()` resolves the
     /// screen again when a hidden panel appears.
     private var hasVisibleIndicatorPanel: Bool {
-        notchPanel.isVisible || overlayPanel.isVisible || minimalPanel.isVisible
+        notchPanel.isVisible || overlayPanel.isVisible || minimalPanel.isVisible || balancedRimPanel.isVisible
     }
 
     var hasPendingActiveScreenRefresh: Bool {

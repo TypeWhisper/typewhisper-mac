@@ -405,6 +405,62 @@ class SoundService {
     private var resolvedSounds: [SoundChoice: NSSound] = [:]
     private var previewSound: NSSound?
     private let oneShotPlayer: OneShotSoundPlaying
+    private var rimEnvelopes: [URL: [Double]] = [:]
+    private var rimEnvelopeTask: Task<Void, Never>?
+    private var rimEnvelopeGeneration = 0
+
+    /// Decode the configured cue files away from the main thread. These samples
+    /// are visual metadata only; the normal player remains the sole audio output.
+    func prepareBalancedRimSoundEnvelopes() {
+        rimEnvelopeGeneration += 1
+        let generation = rimEnvelopeGeneration
+        rimEnvelopeTask?.cancel()
+        let urls = Set(SoundEvent.allCases.compactMap { filePlaybackURL(for: choice(for: $0)) })
+        rimEnvelopes = rimEnvelopes.filter { urls.contains($0.key) }
+        let missing = urls.filter { rimEnvelopes[$0] == nil }
+        guard !missing.isEmpty else { return }
+        rimEnvelopeTask = Task { [weak self] in
+            let results = await Task.detached(priority: .utility) {
+                var results: [URL: [Double]] = [:]
+                for url in missing { results[url] = Self.readRimEnvelope(url) }
+                return results
+            }.value
+            guard let self, !Task.isCancelled, self.rimEnvelopeGeneration == generation else { return }
+            self.rimEnvelopes.merge(results) { _, new in new }
+        }
+    }
+
+    func balancedRimCue(kind: BalancedRimCue.Kind, event: SoundEvent, duration: TimeInterval?) -> BalancedRimCue {
+        let envelope = filePlaybackURL(for: choice(for: event)).flatMap { rimEnvelopes[$0] } ?? []
+        return BalancedRimCue(kind: kind, duration: duration, envelope: duration == nil ? [] : envelope, volume: Double(volume))
+    }
+
+    nonisolated static func readRimEnvelope(_ url: URL) -> [Double] {
+        guard let file = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false) else { return [] }
+        let format = file.processingFormat
+        guard format.sampleRate > 0, format.channelCount > 0 else { return [] }
+        let frames = AVAudioFrameCount(max(1, min(3840, (format.sampleRate * 0.02).rounded())))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return [] }
+        var samples: [Double] = []
+        // Custom sound files may be long; never decode unbounded data for an
+        // optional effect. Beyond the first 30 seconds, the glow simply rests.
+        for _ in 0..<1500 {
+            do { try file.read(into: buffer, frameCount: frames) } catch { break }
+            guard buffer.frameLength > 0, let channels = buffer.floatChannelData else { break }
+            let count = Int(buffer.frameLength)
+            var sum = 0.0
+            for channel in 0..<Int(format.channelCount) {
+                for index in 0..<count {
+                    let sample = Double(channels[channel][index])
+                    sum += sample * sample
+                }
+            }
+            samples.append(sqrt(sum / Double(count * Int(format.channelCount))))
+        }
+        let peak = samples.max() ?? 0
+        guard peak > 0.00001 else { return samples.map { _ in 0 } }
+        return samples.map { min(1, sqrt($0 / peak)) }
+    }
 
     init(oneShotPlayer: OneShotSoundPlaying = AVAudioOneShotSoundPlayer()) {
         self.oneShotPlayer = oneShotPlayer
@@ -472,7 +528,13 @@ class SoundService {
         let filename = sourceURL.lastPathComponent
         let destination = dir.appendingPathComponent(filename)
         resolvedSounds[.custom(filename)] = nil
-        defer { oneShotPlayer.invalidate(url: destination) }
+        defer {
+            oneShotPlayer.invalidate(url: destination)
+            rimEnvelopes[destination] = nil
+            if UserDefaults.standard.string(forKey: UserDefaultsKeys.indicatorStyle) == IndicatorStyle.balancedRim.rawValue {
+                prepareBalancedRimSoundEnvelopes()
+            }
+        }
         if FileManager.default.fileExists(atPath: destination.path) {
             try FileManager.default.removeItem(at: destination)
         }
@@ -541,6 +603,9 @@ class SoundService {
     private func prepareFilePlayback() {
         let urls = SoundEvent.allCases.compactMap { filePlaybackURL(for: choice(for: $0)) }
         oneShotPlayer.preparePlayback(for: Set(urls))
+        if UserDefaults.standard.string(forKey: UserDefaultsKeys.indicatorStyle) == IndicatorStyle.balancedRim.rawValue {
+            prepareBalancedRimSoundEnvelopes()
+        }
     }
 
     private func preloadSounds() {

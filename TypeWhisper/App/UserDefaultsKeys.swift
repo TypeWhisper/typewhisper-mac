@@ -13,6 +13,8 @@ enum UserDefaultsKeys {
     static let soundTranscriptionSuccess = "soundTranscriptionSuccess"
     static let soundError = "soundError"
     static let indicatorStyle = "indicatorStyle"
+    static let balancedRimThickness = "balancedRimThickness"
+    static let balancedRimCornerRadius = "balancedRimCornerRadius"
     static let indicatorTheme = "indicatorTheme"
     static let indicatorVisibleInScreenCaptures = "indicatorVisibleInScreenCaptures"
     static let indicatorTranscriptPreviewEnabled = "indicatorTranscriptPreviewEnabled"

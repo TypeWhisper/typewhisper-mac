@@ -1,0 +1,85 @@
+name: Local TypeWhisper Dev build
+
+on:
+  push:
+    branches: [feature/balanced-rim]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select upstream Xcode version
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
+        with:
+          xcode-version: '27.1'
+      - name: Validate Balanced Rim policy
+        run: |
+          swiftc -swift-version 6 TypeWhisper/Views/BalancedRimPolicy.swift scripts/tests/balanced-rim-policy-test.swift -o "$RUNNER_TEMP/rim-policy-test"
+          "$RUNNER_TEMP/rim-policy-test"
+      - name: Ensure Metal toolchain
+        run: bash scripts/ensure_metal_toolchain.sh
+      - name: Seed ONNX Runtime artifacts
+        run: bash scripts/seed_onnxruntime_artifacts.sh
+      - name: Restore packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/SourcePackages
+          key: dev-spm-${{ runner.os }}-xcode27.1-${{ hashFiles('TypeWhisper.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            dev-spm-${{ runner.os }}-xcode27.1-
+      - name: Resolve dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -project TypeWhisper.xcodeproj -scheme TypeWhisper -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages"; then
+              exit 0
+            fi
+            rm -f "$RUNNER_TEMP/SourcePackages/workspace-state.json"
+            sleep 10
+          done
+          exit 1
+      - name: Build Apple Silicon development app
+        run: |
+          set -o pipefail
+          xcodebuild -skipPackagePluginValidation -project TypeWhisper.xcodeproj -scheme TypeWhisper -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/TypeWhisperBuild" -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" ARCHS=arm64 ENABLE_CODE_COVERAGE=NO CODE_SIGN_IDENTITY='-' CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Package development app
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/TypeWhisperBuild/Build/Products/Debug/TypeWhisper Dev.app"
+          test -d "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist")" = com.typewhisper.mac.dev
+          lipo -verify_arch arm64 "$app/Contents/MacOS/TypeWhisper Dev"
+          printf 'commit=%s\nbranch=%s\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" > "$app/Contents/Resources/DevBuildSource.txt"
+          mkdir -p "$RUNNER_TEMP/distribution"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/distribution/TypeWhisper-Dev-arm64.zip"
+          cd "$RUNNER_TEMP/distribution"
+          shasum -a 256 TypeWhisper-Dev-arm64.zip > SHA256SUMS.txt
+          du -h TypeWhisper-Dev-arm64.zip
+      - name: Upload app archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: TypeWhisper-Dev-arm64
+          path: ${{ runner.temp }}/distribution/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build log if build fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7

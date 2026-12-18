@@ -31,7 +31,7 @@ enum IndicatorFeedbackPanelLayout {
         switch style {
         case .notch:
             baseWidth = max(notchClosedWidth, feedbackWidth)
-        case .overlay:
+        case .overlay, .balancedRim:
             baseWidth = feedbackWidth
         case .minimal:
             baseWidth = minimalFeedbackWidth
@@ -81,7 +81,7 @@ enum IndicatorFeedbackPanelLayout {
 
         let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: feedbackMessageFont(for: style)))
         let bodyHeight = feedbackSurfaceHeight(lineCount: feedbackMaximumLineCount, lineHeight: lineHeight)
-        let feedbackHeight = style == .overlay ? overlayStatusHeight + bodyHeight : bodyHeight
+        let feedbackHeight = (style == .overlay || style == .balancedRim) ? overlayStatusHeight + bodyHeight : bodyHeight
         return CGSize(
             width: max(passive.width, wideFeedbackWidth),
             height: max(passive.height, feedbackHeight)
@@ -97,7 +97,7 @@ enum IndicatorFeedbackPanelLayout {
         switch style {
         case .notch:
             return 28
-        case .overlay:
+        case .overlay, .balancedRim:
             return 20
         case .minimal:
             return 14
@@ -117,7 +117,7 @@ enum IndicatorFeedbackPanelLayout {
         switch style {
         case .notch:
             baseWidth = max(notchClosedWidth, feedbackWidth)
-        case .overlay:
+        case .overlay, .balancedRim:
             baseWidth = feedbackWidth
         case .minimal:
             baseWidth = minimalFeedbackWidth
@@ -138,7 +138,7 @@ enum IndicatorFeedbackPanelLayout {
         switch style {
         case .notch:
             (iconWidth, actionFontSize, actionSpacing) = (20, 12, 24)
-        case .overlay:
+        case .overlay, .balancedRim:
             (iconWidth, actionFontSize, actionSpacing) = (20, 12, 24)
         case .minimal:
             (iconWidth, actionFontSize, actionSpacing) = (18, 11, 8)
@@ -175,7 +175,7 @@ enum IndicatorFeedbackPanelLayout {
             switch style {
             case .notch:
                 return CGSize(width: 500, height: 500)
-            case .overlay:
+            case .overlay, .balancedRim:
                 return CGSize(width: 500, height: 300)
             case .minimal:
                 return CGSize(width: 420, height: 160)
@@ -192,7 +192,7 @@ enum IndicatorFeedbackPanelLayout {
             switch style {
             case .notch:
                 return CGSize(width: width, height: notchClosedHeight + feedbackBodyHeight)
-            case .overlay:
+            case .overlay, .balancedRim:
                 // The start countdown stands alone; the auto-stop warning
                 // expands the recording's status bar.
                 let statusHeight = countdown.kind.isStart ? 0 : overlayStatusHeight
@@ -211,7 +211,7 @@ enum IndicatorFeedbackPanelLayout {
         switch style {
         case .notch:
             return CGSize(width: body.width, height: notchClosedHeight + body.height)
-        case .overlay:
+        case .overlay, .balancedRim:
             return CGSize(width: body.width, height: overlayStatusHeight + body.height)
         case .minimal:
             return CGSize(width: body.width, height: body.height)
@@ -230,7 +230,7 @@ enum IndicatorFeedbackPanelLayout {
         switch style {
         case .notch:
             y = screenFrame.maxY - size.height
-        case .overlay, .minimal:
+        case .overlay, .minimal, .balancedRim:
             switch overlayPosition {
             case .bottom:
                 y = screenFrame.minY + screenEdgeInset

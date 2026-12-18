@@ -227,6 +227,17 @@ struct IndicatorStylePicker: View {
                 )
             }
 
+            styleTile(.balancedRim, label: localizedAppText("Balanced Rim", de: "Bildschirmrand", ja: "画面の縁", zh: "平衡边缘", es: "Borde equilibrado", ru: "Рамка экрана")) {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.black.opacity(0.85))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5)
+                            .strokeBorder(Color(red: 122 / 255, green: 183 / 255, blue: 1), lineWidth: 1.5)
+                    }
+                    .shadow(color: Color.blue.opacity(0.3), radius: 3)
+                    .frame(width: 52, height: 30)
+            }
+
             styleTile(.minimal, label: String(localized: "Indicator")) {
                 HStack(spacing: 4) {
                     tileStatusIndicator(size: 7, cornerRadius: 2)

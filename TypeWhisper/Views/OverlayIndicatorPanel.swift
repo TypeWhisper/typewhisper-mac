@@ -235,6 +235,18 @@ class OverlayIndicatorPanel: NSPanel {
             }
             .store(in: &cancellables)
 
+        // Warnings can change without a dictation-state transition. Only
+        // reconsider the overlay when the need for an edge-style fallback changes.
+        vm.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .map { _ in vm.indicatorStyle == .balancedRim && (vm.indicatorWarningMessage != nil || vm.actionFeedbackMessage != nil || Self.isRimError(vm.state)) }
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                guard vm.indicatorStyle == .balancedRim else { return }
+                self?.updateVisibility(vm: vm, recorder: recorder)
+            }
+            .store(in: &cancellables)
+
         countdownModel.$presentation
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -244,14 +256,25 @@ class OverlayIndicatorPanel: NSPanel {
             .store(in: &cancellables)
     }
 
+    private static func isRimError(_ state: DictationViewModel.State) -> Bool {
+        if case .error = state { return true }
+        return false
+    }
+
     func updateVisibility(
         vm: DictationViewModel = DictationViewModel.shared,
         recorder: AudioRecorderViewModel = AudioRecorderViewModel.shared
     ) {
-        guard CalendarMeetingCountdownIndicatorPolicy.activeStyle(
+        let activeStyle = CalendarMeetingCountdownIndicatorPolicy.activeStyle(
             preferredStyle: vm.indicatorStyle,
             countdownKind: meetingCountdownKind
-        ) == .overlay else {
+        )
+        let rimFallback = vm.indicatorStyle == .balancedRim && (
+            meetingCountdownKind != nil || recorder.indicatorState == .recording
+            || vm.actionFeedbackMessage != nil || vm.indicatorWarningMessage != nil
+            || Self.isRimError(vm.state)
+        )
+        guard activeStyle == .overlay || rimFallback else {
             dismiss()
             styleActivation?.setActive(false)
             return
