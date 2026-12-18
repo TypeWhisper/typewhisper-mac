@@ -883,6 +883,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         await loadModel(modelDef)
         try Task.checkCancellation()
         guard loadedModelId == model.id, let whisperKit else {
+            // The failed load cleared the saved model to restore. Marked as the import's, so the
+            // rollback puts back the model saved before.
+            if transientSelection.modelId == nil, host?.userDefault(forKey: "loadedModel") == nil {
+                host?.setUserDefault(model.id, forKey: "loadedModel")
+            }
             if case .error(let message) = modelState {
                 throw PluginModelImportError.invalidModel(message)
             }

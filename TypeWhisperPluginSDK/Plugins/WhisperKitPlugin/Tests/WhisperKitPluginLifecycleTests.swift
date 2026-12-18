@@ -610,6 +610,41 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertEqual(plugin.activeModelUseCountForTesting, 0)
     }
 
+    @MainActor
+    func testImportThatFailsToLoadGivesBackTheSavedModel() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let host = try makeHost(
+            defaults: ["selectedModel": previousModelId, "loadedModel": previousModelId],
+            shouldRestoreLoadedModelsPassively: false
+        )
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        // Without a tokenizer the load needs a download, which is refused, so it fails offline.
+        host.modelDownloadRefusal = "Your organization does not allow model downloads."
+        let folder = host.pluginDataDirectory.appendingPathComponent("source/NBWhisper")
+        for name in WhisperKitModelImport.requiredModelNames {
+            let model = folder.appendingPathComponent("\(name).mlmodelc")
+            try FileManager.default.createDirectory(at: model, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: model.appendingPathComponent("coremldata.bin"))
+        }
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        let candidate = try await plugin.inspectImportSource(.folder(folder), token: nil)
+        do {
+            _ = try await plugin.importModel(candidate, token: nil)
+            XCTFail("The import should fail")
+        } catch {
+            // Fails in the load, after the import took the selection.
+            XCTAssertEqual((error as? PluginModelImportError)?.errorDescription?.contains("organization"), true, "\(error)")
+        }
+
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, previousModelId)
+        XCTAssertEqual(plugin.selectedModelId, previousModelId)
+        XCTAssertTrue(plugin.importedModels.isEmpty)
+    }
+
     func testEndingModelUseCannotUnderflowActiveUseCount() {
         let plugin = WhisperKitPlugin()
 
