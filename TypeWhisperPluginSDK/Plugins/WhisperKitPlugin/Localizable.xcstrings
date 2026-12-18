@@ -1681,7 +1681,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите папку с моделью Whisper, преобразованной для WhisperKit. В ней должны быть MelSpectrogram, AudioEncoder и TextDecoder в формате .mlmodelc или .mlpackage. Можно выбрать и папку, внутри которой лежит одна такая модель. TypeWhisper сохраняет копию файлов, поэтому оригиналы не изменяются."
+            "value": "Выберите папку с моделью Whisper, преобразованной для WhisperKit. В ней должны быть MelSpectrogram, AudioEncoder и TextDecoder в формате .mlmodelc или .mlpackage. Можно также выбрать папку, в которой находится одна такая модель. TypeWhisper сохраняет копию файлов, поэтому оригиналы не изменяются."
           }
         },
         "zh-Hans": {

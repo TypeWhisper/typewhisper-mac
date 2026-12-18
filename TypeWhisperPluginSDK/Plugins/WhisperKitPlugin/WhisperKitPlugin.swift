@@ -143,13 +143,16 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         }
     }
 
-    private func autoUnloadIfIdle() {
+    /// Unloads the model unless a transcription or load is using it. A use that starts meanwhile
+    /// waits until the unload finished. Returns false when the model is in use.
+    @discardableResult
+    private func unloadModelIfIdle() -> Bool {
         let claimedUnload = modelUseCondition.withLock {
             guard activeModelUseCount == 0, !isAutoUnloading else { return false }
             isAutoUnloading = true
             return true
         }
-        guard claimedUnload else { return }
+        guard claimedUnload else { return false }
 
         unloadModel(clearPersistence: false)
 
@@ -157,6 +160,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         isAutoUnloading = false
         modelUseCondition.broadcast()
         modelUseCondition.unlock()
+        return true
     }
 
     private func isCurrentModelLoad(_ generation: Int) -> Bool {
@@ -698,9 +702,10 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     var importedModels: [WhisperKitImportedModel] {
         guard let store = customModelStore else { return [] }
         return store.models().compactMap { model in
+            // Listed even when files went missing, so the copy can still be removed; such a model
+            // counts as not downloaded and does not load.
             guard model.modelType == WhisperKitModelImport.modelType,
-                  let directory = store.modelDirectory(for: model.id),
-                  WhisperKitModelImport.isInstalled(at: directory) else { return nil }
+                  let directory = store.modelDirectory(for: model.id) else { return nil }
             return WhisperKitImportedModel(model, directory: directory)
         }
     }
@@ -856,9 +861,10 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             selectedModelDefault: host?.userDefault(forKey: "selectedModel") as? String,
             loadedModelDefault: host?.userDefault(forKey: "loadedModel") as? String
         )
-        // Two large Whisper models do not fit in memory side by side.
+        // Two large Whisper models do not fit in memory side by side. A model that is transcribing
+        // stays loaded and the import waits for another try.
         if loadedModelId != nil || loadingModelId != nil {
-            unloadModel(clearPersistence: false)
+            guard unloadModelIfIdle() else { throw PluginModelImportError.busy }
         }
         _selectedModelId = model.id
         replacedSelection.withLock { $0 = replaced }
@@ -1156,7 +1162,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         }
     }
 
-    @objc func triggerAutoUnload() { autoUnloadIfIdle() }
+    @objc func triggerAutoUnload() { unloadModelIfIdle() }
     @objc func triggerRestoreModel() { Task { await restoreLoadedModel(allowDownloads: true) } }
     @objc(triggerRestoreModelForModel:)
     func triggerRestoreModel(forModel modelId: NSString?) {
@@ -2116,7 +2122,8 @@ private struct WhisperKitSettingsView: View {
             HStack(spacing: 8) {
                 if isDownloaded, modelDef.id == onDemandModelId, modelState == .notLoaded {
                     PluginModelLoadsOnDemandStatus(bundle: bundle)
-                } else {
+                } else if isDownloaded || modelDef.importedModel == nil {
+                    // An import with missing files cannot be downloaded again, only removed.
                     Button(
                         isDownloaded
                             ? String(localized: "Load", bundle: bundle)
@@ -2144,7 +2151,7 @@ private struct WhisperKitSettingsView: View {
                     )
                 }
 
-                if isDownloaded {
+                if isDownloaded || modelDef.importedModel != nil {
                     Button(String(localized: "Remove", bundle: bundle), role: .destructive) {
                         removeDownloadedModel(modelDef)
                     }

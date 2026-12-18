@@ -495,6 +495,28 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         plugin.deactivate()
     }
 
+    func testImportWithMissingFilesStaysListedAndCanBeRemoved() async throws {
+        let host = try makeHost(shouldRestoreLoadedModelsPassively: false)
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        let modelId = "custom-\(UUID().uuidString.lowercased())"
+        let directory = host.pluginDataDirectory.appendingPathComponent("custom-models/\(modelId)")
+        // AudioEncoder and MelSpectrogram went missing outside the app.
+        try FileManager.default.createDirectory(
+            at: directory.appendingPathComponent("TextDecoder.mlmodelc"), withIntermediateDirectories: true
+        )
+        let metadata = #"{"id":"\#(modelId)","displayName":"Broken","modelType":"whisperkit_coreml","origin":"local","bytes":0}"#
+        try Data(metadata.utf8).write(to: directory.appendingPathComponent("typewhisper-import.json"))
+
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.availableModels.first { $0.id == modelId }?.downloaded, false)
+        XCTAssertFalse(plugin.downloadedModels.contains { $0.id == modelId })
+        try await plugin.deleteDownloadedModel(modelId)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        XCTAssertFalse(plugin.availableModels.contains { $0.id == modelId })
+    }
+
     func testWhisperKitExposesPreferredModelRestoreSelector() {
         let plugin = WhisperKitPlugin()
 
