@@ -260,6 +260,14 @@ public enum PluginHTTPClient {
         lock.withLock { _jitterFraction }
     }
     nonisolated(unsafe) private static var sharedSession: (any PluginHTTPClientSession)?
+    /// Requests that took a shared session and have not ended, by session. A shared
+    /// session taken out of use stays valid until its last request ends: a request
+    /// created on an invalidated `URLSession` raises an Objective-C exception, which
+    /// ends the app.
+    nonisolated(unsafe) private static var sharedSessionRequestCounts: [ObjectIdentifier: Int] = [:]
+    /// Shared sessions taken out of use that still have requests, invalidated when
+    /// the last one ends.
+    nonisolated(unsafe) private static var retiredSharedSessions: [ObjectIdentifier: any PluginHTTPClientSession] = [:]
     nonisolated(unsafe) private static var sessionFactory: (URLSessionConfiguration) -> any PluginHTTPClientSession = {
         URLSession(configuration: $0)
     }
@@ -395,13 +403,13 @@ public enum PluginHTTPClient {
     }
 
     public static func resetSharedSession(reason: String? = nil) {
-        let session = lock.withLock {
-            let existing = sharedSession
+        let idleSession = lock.withLock { () -> (any PluginHTTPClientSession)? in
+            guard let existing = sharedSession else { return nil }
             sharedSession = nil
-            return existing
+            return retireLocked(existing)
         }
 
-        session?.finishTasksAndInvalidate()
+        idleSession?.finishTasksAndInvalidate()
         if let reason {
             logger.info("Reset shared plugin HTTP session: \(reason)")
         } else {
@@ -478,10 +486,12 @@ public enum PluginHTTPClient {
         var unsentRestarts = 0
 
         while true {
-            let session = dedicatedConfiguration.map { sessionFactory($0) } ?? sharedOrCreateSession()
+            let session = dedicatedConfiguration.map { sessionFactory($0) } ?? takeSharedSession()
             defer {
                 if dedicatedConfiguration != nil {
                     session.finishTasksAndInvalidate()
+                } else {
+                    endRequest(onSharedSession: session)
                 }
             }
             let sessionDescription = dedicatedConfiguration.map {
@@ -491,7 +501,11 @@ public enum PluginHTTPClient {
             let start = ContinuousClock.now
 
             do {
-                let (data, response) = try await dataStartingFreshAfterCancellation(for: request, on: session)
+                let (data, response) = try await dataStartingFreshAfterCancellation(
+                    for: request,
+                    on: session,
+                    isShared: dedicatedConfiguration == nil
+                )
                 let elapsed = ContinuousClock.now - start
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 logger.info("\(method) \(url) -> \(status) (\(elapsed))")
@@ -551,13 +565,13 @@ public enum PluginHTTPClient {
                 try await sleeper(delay)
             } catch {
                 let elapsed = ContinuousClock.now - start
-                // Another request's cancellation can invalidate the shared session
-                // after this request borrowed it but before its task started. That
-                // surfaces as `.cancelled` although this task was not cancelled.
-                // `finishTasksAndInvalidate()` lets running tasks finish, so on a
-                // session that is no longer the shared one, `.cancelled` means the
-                // task was created after the invalidation and sent nothing; only
-                // then is it safe to start over, even for a POST.
+                // A shared session is invalidated only after its last request ended,
+                // so another request's cancellation no longer invalidates it under
+                // this one. Kept as a guard: `finishTasksAndInvalidate()` lets running
+                // tasks finish, so `.cancelled` in a task that was not cancelled, from
+                // a session that is no longer the shared one, means the task was
+                // created after an invalidation and sent nothing. Only then is it safe
+                // to start over, even for a POST.
                 if dedicatedConfiguration == nil,
                    (error as? URLError)?.code == .cancelled,
                    !Task.isCancelled,
@@ -632,16 +646,22 @@ public enum PluginHTTPClient {
     /// of a dictation, the final transcription started on that connection 28 ms later
     /// and hung until its request timeout (#1532). The reset runs in the cancellation
     /// handler, synchronously with `Task.cancel()`, so it lands before any request the
-    /// caller starts next.
+    /// caller starts next. In a task that is already cancelled, the handler runs before
+    /// the request exists, so the session it takes out of use is invalidated only after
+    /// this request ends (#2233). A dedicated session serves this request alone and is
+    /// invalidated by `dataWithRetries` when it ends.
     private static func dataStartingFreshAfterCancellation(
         for request: URLRequest,
-        on session: any PluginHTTPClientSession
+        on session: any PluginHTTPClientSession,
+        isShared: Bool
     ) async throws -> (Data, URLResponse) {
         nonisolated(unsafe) let cancelledSession = session
         return try await withTaskCancellationHandler {
             try await session.data(for: request)
         } onCancel: {
-            resetSharedSession(matching: cancelledSession, reason: "request cancelled")
+            if isShared {
+                resetSharedSession(matching: cancelledSession, reason: "request cancelled")
+            }
         }
     }
 
@@ -780,16 +800,45 @@ public enum PluginHTTPClient {
     /// A day. Anything longer is not a delay, it is a refusal, and we do not sleep on
     /// it. Also keeps the value far below the range where Duration arithmetic traps.
     static let maxHonouredRetryAfterSeconds = 86_400
-    private static func sharedOrCreateSession() -> any PluginHTTPClientSession {
+    /// The shared session for one request. `endRequest(onSharedSession:)` gives it back.
+    private static func takeSharedSession() -> any PluginHTTPClientSession {
         lock.withLock {
+            let session: any PluginHTTPClientSession
             if let sharedSession {
-                return sharedSession
+                session = sharedSession
+            } else {
+                session = sessionFactory(makeConfiguration())
+                sharedSession = session
             }
-
-            let session = sessionFactory(makeConfiguration())
-            sharedSession = session
+            sharedSessionRequestCounts[ObjectIdentifier(session), default: 0] += 1
             return session
         }
+    }
+
+    private static func endRequest(onSharedSession session: any PluginHTTPClientSession) {
+        let retiredSession = lock.withLock { () -> (any PluginHTTPClientSession)? in
+            let id = ObjectIdentifier(session)
+            let remaining = (sharedSessionRequestCounts[id] ?? 1) - 1
+            guard remaining <= 0 else {
+                sharedSessionRequestCounts[id] = remaining
+                return nil
+            }
+            sharedSessionRequestCounts[id] = nil
+            return retiredSharedSessions.removeValue(forKey: id)
+        }
+        retiredSession?.finishTasksAndInvalidate()
+    }
+
+    /// Takes a session that is no longer shared out of use. Returns it when no request
+    /// is on it, for the caller to invalidate outside the lock; otherwise the last
+    /// request on it invalidates it. Call with `lock` held.
+    private static func retireLocked(_ session: any PluginHTTPClientSession) -> (any PluginHTTPClientSession)? {
+        let id = ObjectIdentifier(session)
+        guard (sharedSessionRequestCounts[id] ?? 0) > 0 else {
+            return session
+        }
+        retiredSharedSessions[id] = session
+        return nil
     }
 
     private static func makeConfiguration() -> URLSessionConfiguration {
@@ -820,20 +869,20 @@ public enum PluginHTTPClient {
         lock.withLock { sharedSession === session }
     }
 
+    /// Takes `session` out of use if it is still the shared one. A session that was
+    /// reset already is invalidated by its last request.
     private static func resetSharedSession(matching session: any PluginHTTPClientSession, reason: String) {
-        let didRemoveSharedSession = lock.withLock {
+        let (didRemoveSharedSession, idleSession) = lock.withLock { () -> (Bool, (any PluginHTTPClientSession)?) in
             guard let current = sharedSession, current === session else {
-                return false
+                return (false, nil)
             }
             sharedSession = nil
-            return true
+            return (true, retireLocked(current))
         }
 
-        session.finishTasksAndInvalidate()
+        idleSession?.finishTasksAndInvalidate()
         if didRemoveSharedSession {
             logger.info("Reset shared plugin HTTP session: \(reason)")
-        } else {
-            logger.info("Invalidated plugin HTTP session after \(reason)")
         }
     }
 
