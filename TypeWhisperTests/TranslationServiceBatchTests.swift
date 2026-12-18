@@ -123,6 +123,33 @@ final class TranslationServiceBatchTests: XCTestCase {
 
     // MARK: - P1: overlapping requests
 
+    func testCancelAllEndsARequestWaitingForDownloadApproval() async throws {
+        let service = makeService(availability: { _, _, _ in .supported })
+        var hostModes: [Bool] = []
+        service.setInteractiveHostMode = { hostModes.append($0) }
+
+        let request = Task { @MainActor in
+            do {
+                return Result<String, Error>.success(
+                    try await service.translate(text: "Guten Morgen", to: Locale.Language(identifier: "en"), strict: true)
+                )
+            } catch {
+                return .failure(error)
+            }
+        }
+        for _ in 0..<200 where service.configuration == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(service.configuration)
+
+        service.cancelAll(reason: "test")
+
+        guard case .failure(let error) = await request.value else { return XCTFail("expected a cancellation") }
+        XCTAssertEqual(error as? TypeWhisper.TranslationError, .cancelled)
+        XCTAssertNil(service.configuration)
+        XCTAssertEqual(hostModes, [true, false])
+    }
+
     func testOverlappingBatchCallsWithinResetWindowBothFinish() async throws {
         let service = makeService()
         let german = Locale.Language(identifier: "de")

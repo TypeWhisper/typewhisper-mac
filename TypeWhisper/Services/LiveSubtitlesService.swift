@@ -410,10 +410,12 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
             let task = Task<String?, Never> { [weak self] in
                 _ = await previous?.value
                 guard !Task.isCancelled, let self, self.queueEpoch == epoch else { return nil }
+                // Strict, so a stop that cancels the request ends it instead of retrying via English.
                 let translated = try? await service.translate(
                     text: text,
                     to: Locale.Language(identifier: target),
-                    source: source.map { Locale.Language(identifier: $0) }
+                    source: source.map { Locale.Language(identifier: $0) },
+                    strict: true
                 )
                 guard let translated, translated != text else { return nil }
                 return translated
@@ -432,6 +434,12 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
         lastFastTranslation = nil
         lastServiceTranslation?.cancel()
         lastServiceTranslation = nil
+        #if canImport(Translation)
+        // A request can wait for download approval; end it and its host's foreground state now.
+        if #available(macOS 15, *), let service = ownTranslationService as? TranslationService {
+            service.cancelAll(reason: "live subtitles stopped")
+        }
+        #endif
     }
 
     private func fastSession(source: String, target: String) async -> AnyObject? {
@@ -765,70 +773,73 @@ final class LiveSubtitlesService: ObservableObject {
         let language = spokenLanguage
         let owner = WeakServiceReference(self)
         worker.task = Task { [weak self, modelManager] in
-            var audio: [Float] = []
-            var handle: ModelManagerService.LiveTranscriptionSessionHandle?
-            var appendFailed = false
-            if modelManager.supportsLiveTranscriptionSession(engineOverrideId: engineId) {
-                do {
-                    handle = try await modelManager.createLiveTranscriptionSession(
-                        languageSelection: languageSelection,
-                        task: .transcribe,
-                        engineOverrideId: engineId,
-                        onProgress: { text in
-                            Task { @MainActor in
-                                owner.service?.updateDraft(lineId: lineId, text: text, generation: generation)
+            // Subtitles never show speakers, so engines skip speaker labels and their cost.
+            await PluginSpeakerLabels.$areRequested.withValue(false) {
+                var audio: [Float] = []
+                var handle: ModelManagerService.LiveTranscriptionSessionHandle?
+                var appendFailed = false
+                if modelManager.supportsLiveTranscriptionSession(engineOverrideId: engineId) {
+                    do {
+                        handle = try await modelManager.createLiveTranscriptionSession(
+                            languageSelection: languageSelection,
+                            task: .transcribe,
+                            engineOverrideId: engineId,
+                            onProgress: { text in
+                                Task { @MainActor in
+                                    owner.service?.updateDraft(lineId: lineId, text: text, generation: generation)
+                                }
+                                return true
                             }
-                            return true
-                        }
-                    )
-                } catch {
-                    logger.error("Live subtitles could not open a live session: \(error.localizedDescription, privacy: .public)")
+                        )
+                    } catch {
+                        logger.error("Live subtitles could not open a live session: \(error.localizedDescription, privacy: .public)")
+                    }
                 }
-            }
-            logger.debug("Live subtitles line \(lineId) uses a live session: \(handle != nil)")
-            for await chunk in stream {
-                if Task.isCancelled { break }
-                audio.append(contentsOf: chunk)
-                guard let handle, !appendFailed else { continue }
-                do {
-                    try await handle.session.appendAudio(samples: chunk)
-                } catch {
-                    appendFailed = true
+                logger.debug("Live subtitles line \(lineId) uses a live session: \(handle != nil)")
+                for await chunk in stream {
+                    if Task.isCancelled { break }
+                    audio.append(contentsOf: chunk)
+                    guard let handle, !appendFailed else { continue }
+                    do {
+                        try await handle.session.appendAudio(samples: chunk)
+                    } catch {
+                        appendFailed = true
+                    }
                 }
-            }
-            guard !Task.isCancelled else {
-                if let handle { await modelManager.cancelLiveTranscriptionSession(handle) }
-                return
-            }
-            let duration = Double(audio.count) / AudioRecorderService.transcriptionSampleRate
-            var result: TranscriptionResult?
-            if let handle {
-                if appendFailed {
-                    await modelManager.cancelLiveTranscriptionSession(handle)
-                } else {
-                    result = try? await modelManager.finishLiveTranscriptionSession(
-                        handle,
-                        bufferedDuration: duration,
-                        language: language
-                    )
+                guard !Task.isCancelled else {
+                    if let handle { await modelManager.cancelLiveTranscriptionSession(handle) }
+                    return
                 }
-            }
-            var failure: String?
-            if result == nil || result?.text.isEmpty == true, !audio.isEmpty, !Task.isCancelled {
-                do {
-                    result = try await modelManager.transcribe(
-                        audioSamples: audio,
-                        languageSelection: languageSelection,
-                        task: .transcribe,
-                        engineOverrideId: engineId
-                    )
-                } catch {
-                    failure = error.localizedDescription
-                    logger.error("Live subtitles could not transcribe a line: \(error.localizedDescription, privacy: .public)")
+                let duration = Double(audio.count) / AudioRecorderService.transcriptionSampleRate
+                var result: TranscriptionResult?
+                if let handle {
+                    if appendFailed {
+                        await modelManager.cancelLiveTranscriptionSession(handle)
+                    } else {
+                        result = try? await modelManager.finishLiveTranscriptionSession(
+                            handle,
+                            bufferedDuration: duration,
+                            language: language
+                        )
+                    }
                 }
+                var failure: String?
+                if result == nil || result?.text.isEmpty == true, !audio.isEmpty, !Task.isCancelled {
+                    do {
+                        result = try await modelManager.transcribe(
+                            audioSamples: audio,
+                            languageSelection: languageSelection,
+                            task: .transcribe,
+                            engineOverrideId: engineId
+                        )
+                    } catch {
+                        failure = error.localizedDescription
+                        logger.error("Live subtitles could not transcribe a line: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                self?.finishLine(lineId: lineId, result: result, failure: failure, generation: generation)
             }
-            guard !Task.isCancelled else { return }
-            self?.finishLine(lineId: lineId, result: result, failure: failure, generation: generation)
         }
     }
 

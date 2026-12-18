@@ -396,6 +396,15 @@ final class TranslationService: ObservableObject {
     }
 
     /// Cancels any in-flight request, resuming it per its own strict flag.
+    /// Ends the running request, if any, as a cancellation. Its caller then gets the
+    /// source text back (or `TranslationError.cancelled` when strict), and an
+    /// interactive host returns off-screen.
+    func cancelAll(reason: String) {
+        cancelPending(reason: reason)
+        configuration = nil
+        activeRequestId = "-"
+    }
+
     private func cancelPending(reason: String) {
         if let pending = continuation {
             Self.logger.warning("Translation[\(self.activeRequestId)] cancelled by \(reason)")
