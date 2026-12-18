@@ -11,8 +11,8 @@ struct WhisperKitImportedModel: Hashable, Sendable {
     let sizeDescription: String
     let origin: String
     let directory: URL
-    /// The Hub repository of the tokenizer WhisperKit picked for the model, recorded once the model
-    /// loaded; nil before.
+    /// The Hub repository of the tokenizer WhisperKit picks for the model: recorded once the model
+    /// loaded, before that read from the compiled model's dimensions; nil when neither is known.
     let tokenizerRepository: String?
 
     init(_ model: PluginCustomModelStore.Model, directory: URL) {
@@ -22,6 +22,7 @@ struct WhisperKitImportedModel: Hashable, Sendable {
         origin = model.origin
         self.directory = directory
         tokenizerRepository = WhisperKitModelImport.settings(in: directory)?.tokenizerRepository
+            ?? WhisperKitModelImport.detectedVariant(in: directory).map(WhisperKitModelImport.tokenizerRepository(for:))
     }
 }
 
@@ -181,6 +182,58 @@ enum WhisperKitModelImport {
 
     static func saveSettings(_ settings: Settings, in directory: URL) throws {
         try JSONEncoder().encode(settings).write(to: directory.appendingPathComponent(settingsFileName), options: .atomic)
+    }
+
+    /// The variant WhisperKit detects for a compiled model, read from the output shapes in the
+    /// models' `metadata.json` without loading them: the vocabulary size of the decoder's logits and
+    /// the width of the encoder's embeddings, as `ModelUtilities.detectVariant` reads them.
+    static func detectedVariant(in directory: URL) -> ModelVariant? {
+        guard let logitsDim = outputDimension(
+            "logits", at: 2, in: directory.appendingPathComponent("TextDecoder.mlmodelc")
+        ), let encoderDim = outputDimension(
+            "encoder_output_embeds", at: 1, in: directory.appendingPathComponent("AudioEncoder.mlmodelc")
+        ) else { return nil }
+        return variant(logitsDim: logitsDim, encoderDim: encoderDim)
+    }
+
+    /// Mirrors `ModelUtilities.detectVariant`, which WhisperKit does not make public.
+    static func variant(logitsDim: Int, encoderDim: Int) -> ModelVariant {
+        switch logitsDim {
+        case 51865:
+            switch encoderDim {
+            case 384: .tiny
+            case 512: .base
+            case 768: .small
+            case 1024: .medium
+            case 1280: .largev2
+            default: .base
+            }
+        case 51864:
+            switch encoderDim {
+            case 384: .tinyEn
+            case 512: .baseEn
+            case 768: .smallEn
+            case 1024: .mediumEn
+            default: .baseEn
+            }
+        case 51866: .largev3
+        default: .base
+        }
+    }
+
+    /// One dimension of a named output in a compiled model's `metadata.json`, which lists each
+    /// output's shape as text such as `[1, 1, 51866]`.
+    private static func outputDimension(_ name: String, at position: Int, in compiledModel: URL) -> Int? {
+        guard let data = try? Data(contentsOf: compiledModel.appendingPathComponent("metadata.json")),
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let model = (json as? [[String: Any]])?.first ?? (json as? [String: Any]),
+              let outputs = model["outputSchema"] as? [[String: Any]],
+              let shape = outputs.first(where: { $0["name"] as? String == name })?["shape"] as? String
+        else { return nil }
+        let dimensions = shape.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+            .split(separator: ",")
+            .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        return dimensions.indices.contains(position) ? dimensions[position] : nil
     }
 
     /// The tokenizer repository WhisperKit loads for a model variant, which it detects from the

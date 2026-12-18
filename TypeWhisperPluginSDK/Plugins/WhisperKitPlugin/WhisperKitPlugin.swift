@@ -794,13 +794,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         }
         isImportingModel = true
         defer { isImportingModel = false }
-        let previousSelectedModelId = host?.userDefault(forKey: "selectedModel") as? String
-        let previousLoadedModelId = host?.userDefault(forKey: "loadedModel") as? String
-        let previousSelection = _selectedModelId
         let token = PluginHuggingFaceTokenHelper.normalizedToken(token) ?? _hfToken
         // Set by the validation, which runs off this function's isolation.
         let importedModelId = OSAllocatedUnfairLock<String?>(initialState: nil)
-        let tookSelection = OSAllocatedUnfairLock(initialState: false)
+        // The choice the validation replaced, saved the moment it took the selection.
+        let replacedSelection = OSAllocatedUnfairLock<ImportReplacedSelection?>(initialState: nil)
         do {
             let imported = try await store.add(
                 candidate, supportedTypes: supportedImportModelTypes, entries: layout.entries,
@@ -810,7 +808,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
                     try await WhisperKitModelImport.prepare(directory: directory)
                     importedModelId.withLock { $0 = model.id }
                     try await validateImportedModel(
-                        WhisperKitImportedModel(model, directory: directory), tookSelection: tookSelection
+                        WhisperKitImportedModel(model, directory: directory), replacedSelection: replacedSelection
                     )
                 }
             )
@@ -825,10 +823,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
                 unloadModel(clearPersistence: false)
             }
             // Only an import that took the selection, with no newer choice since, gives it back.
-            if tookSelection.withLock({ $0 }), host != nil, importedId == nil || _selectedModelId == importedId {
-                _selectedModelId = previousSelection
-                host?.setUserDefault(previousSelectedModelId, forKey: "selectedModel")
-                host?.setUserDefault(previousLoadedModelId, forKey: "loadedModel")
+            if let replaced = replacedSelection.withLock({ $0 }), host != nil,
+               importedId == nil || _selectedModelId == importedId {
+                _selectedModelId = replaced.selection
+                host?.setUserDefault(replaced.selectedModelDefault, forKey: "selectedModel")
+                host?.setUserDefault(replaced.loadedModelDefault, forKey: "loadedModel")
                 if case .error = modelState { modelState = .notLoaded }
                 host?.notifyCapabilitiesChanged()
                 requestPassiveRestoreOfSelection()
@@ -843,7 +842,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     @MainActor
     private func validateImportedModel(
         _ model: WhisperKitImportedModel,
-        tookSelection: OSAllocatedUnfairLock<Bool>
+        replacedSelection: OSAllocatedUnfairLock<ImportReplacedSelection?>
     ) async throws {
         try Task.checkCancellation()
         let modelDef = WhisperModelDef(imported: model)
@@ -851,12 +850,18 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             try await validateSeparately(model)
             return
         }
+        // Saved now, not when the import started: a model chosen during the download comes back.
+        let replaced = ImportReplacedSelection(
+            selection: _selectedModelId,
+            selectedModelDefault: host?.userDefault(forKey: "selectedModel") as? String,
+            loadedModelDefault: host?.userDefault(forKey: "loadedModel") as? String
+        )
         // Two large Whisper models do not fit in memory side by side.
         if loadedModelId != nil || loadingModelId != nil {
             unloadModel(clearPersistence: false)
         }
         _selectedModelId = model.id
-        tookSelection.withLock { $0 = true }
+        replacedSelection.withLock { $0 = replaced }
         await loadModel(modelDef)
         try Task.checkCancellation()
         guard loadedModelId == model.id, let whisperKit else {
@@ -899,6 +904,13 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             samples: [Float](repeating: 0, count: 16_000),
             options: Self.decodingOptions(language: nil, translate: false)
         )
+    }
+
+    /// The model choice an import's validation replaced, given back when the import fails.
+    struct ImportReplacedSelection: Sendable {
+        let selection: String?
+        let selectedModelDefault: String?
+        let loadedModelDefault: String?
     }
 
     /// Saves which tokenizer WhisperKit picked, so later loads know whether it is already on disk.
@@ -1381,7 +1393,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     /// Searches the folders WhisperKit checks before it downloads a tokenizer.
     private func hasLocalTokenizer(for modelDef: WhisperModelDef, modelFolder: URL) -> Bool {
         if let importedModel = modelDef.importedModel {
-            // The tokenizer WhisperKit picks is known once the model loaded the first time.
+            // The tokenizer WhisperKit picks is recorded after the first load or read from the model.
             if WhisperKitModelImport.hasTokenizer(at: modelFolder) { return true }
             guard importedModel.tokenizerRepository != nil else { return false }
         }

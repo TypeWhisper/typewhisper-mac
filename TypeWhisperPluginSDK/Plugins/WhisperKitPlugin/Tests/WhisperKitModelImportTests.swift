@@ -80,4 +80,29 @@ final class WhisperKitModelImportTests: XCTestCase {
         XCTAssertTrue(WhisperKitModelImport.isInstalled(at: directory))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("MelSpectrogram.mlpackage").path))
     }
+
+    func testTokenizerIsReadFromTheCompiledModelBeforeTheFirstLoad() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func writeMetadata(_ model: String, output: String, shape: String) throws {
+            let folder = directory.appendingPathComponent("\(model).mlmodelc")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let metadata = #"[{"outputSchema":[{"name":"\#(output)","shape":"\#(shape)"}]}]"#
+            try Data(metadata.utf8).write(to: folder.appendingPathComponent("metadata.json"))
+        }
+        // As in NB-Whisper Large distil turbo.
+        try writeMetadata("TextDecoder", output: "logits", shape: "[1, 1, 51866]")
+        try writeMetadata("AudioEncoder", output: "encoder_output_embeds", shape: "[1, 1280, 1, 1500]")
+        let store = try JSONDecoder().decode(PluginCustomModelStore.Model.self, from: Data(
+            #"{"id":"custom-test","displayName":"Test","modelType":"whisperkit_coreml","origin":"local","bytes":0}"#.utf8
+        ))
+        XCTAssertEqual(WhisperKitImportedModel(store, directory: directory).tokenizerRepository, "openai/whisper-large-v3")
+
+        try writeMetadata("TextDecoder", output: "logits", shape: "[1, 1, 51864]")
+        try writeMetadata("AudioEncoder", output: "encoder_output_embeds", shape: "[1, 768, 1, 1500]")
+        XCTAssertEqual(WhisperKitImportedModel(store, directory: directory).tokenizerRepository, "openai/whisper-small.en")
+
+        try WhisperKitModelImport.saveSettings(.init(tokenizerRepository: "openai/whisper-base"), in: directory)
+        XCTAssertEqual(WhisperKitImportedModel(store, directory: directory).tokenizerRepository, "openai/whisper-base")
+    }
 }
