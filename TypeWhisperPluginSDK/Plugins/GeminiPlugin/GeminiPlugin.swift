@@ -1813,8 +1813,10 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         }
         try Task.checkCancellation()
         guard !cancelled else { throw CancellationError() }
-        // The best available committed + interim text is preferable to discarding
-        // the dictation when Gemini omits a completion or the connection drops.
+        // Final text alone ends the dictation. When only interim text came for the
+        // end of the recording, because Gemini omitted its final transcript or the
+        // connection dropped, the error makes TypeWhisper transcribe the whole
+        // recording instead, as TypeWhisper for iOS does.
         let result = try finalResult()
         closeSocket(code: .normalClosure)
         let callback = onFinished
@@ -1978,6 +1980,9 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         if text.isEmpty, let latestError { throw PluginTranscriptionError.apiError(latestError) }
         guard !text.isEmpty else {
             throw PluginTranscriptionError.apiError("Gemini Live transcription returned no text.")
+        }
+        guard !collector.hasUncommittedInterimText else {
+            throw PluginTranscriptionError.apiError("Gemini Live returned only interim text for the end of the recording.")
         }
         return PluginTranscriptionResult(text: text)
     }
