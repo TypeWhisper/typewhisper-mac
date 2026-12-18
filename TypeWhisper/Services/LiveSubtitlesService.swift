@@ -348,10 +348,12 @@ final class LiveSubtitlesSystemAudioListener: NSObject, SCStreamOutput, SCStream
 ///
 /// On macOS 26 a session per installed language pair stays open, which takes tens of
 /// milliseconds per line. Otherwise, or for a pair that is not installed, lines go
-/// through the app's `TranslationService`, which can download the pair.
+/// through a `TranslationService`, which can download the pair. Subtitles run their
+/// own service: the app's shared one cancels a running request when another comes
+/// in, so subtitles and translation workflows would cancel each other.
 @MainActor
 final class LiveSubtitlesTranslator {
-    private let translationService: AnyObject?
+    private var ownTranslationService: AnyObject?
     private var fastSessions: [String: AnyObject] = [:]
     private var lastFastTranslation: Task<Result<String, Error>, Never>?
     /// The app's service cancels a running request when a new one comes in, so lines wait their turn.
@@ -359,9 +361,19 @@ final class LiveSubtitlesTranslator {
     /// Advances with every reset; queued requests of an earlier run then skip their turn.
     private var queueEpoch = 0
 
-    init(translationService: AnyObject?) {
-        self.translationService = translationService
+    init() {}
+
+    #if canImport(Translation)
+    /// The subtitles' own translation service, hosted on first use.
+    @available(macOS 15, *)
+    private var translationService: TranslationService {
+        if let service = ownTranslationService as? TranslationService { return service }
+        let service = TranslationService()
+        TranslationService.hostService?(service)
+        ownTranslationService = service
+        return service
     }
+    #endif
 
     /// Whether drafts can be translated as they grow; only the open session is fast enough.
     func canTranslateDrafts(source: String?, target: String) async -> Bool {
@@ -385,7 +397,8 @@ final class LiveSubtitlesTranslator {
         }
         // Subtitles stopped while this line waited for the fast session.
         guard queueEpoch == epoch else { return nil }
-        if #available(macOS 15, *), let service = translationService as? TranslationService {
+        if #available(macOS 15, *) {
+            let service = translationService
             let previous = lastServiceTranslation
             let task = Task<String?, Never> { [weak self] in
                 _ = await previous?.value
@@ -553,12 +566,11 @@ final class LiveSubtitlesService: ObservableObject {
 
     init(
         modelManager: ModelManagerService,
-        translationService: AnyObject?,
         defaults: UserDefaults = .standard,
         systemLanguage: @escaping () -> String? = { Locale.preferredLanguages.first }
     ) {
         self.modelManager = modelManager
-        self.translator = LiveSubtitlesTranslator(translationService: translationService)
+        self.translator = LiveSubtitlesTranslator()
         self.defaults = defaults
         self.systemLanguage = systemLanguage
         self.startsWithRecorder = defaults.bool(forKey: UserDefaultsKeys.liveSubtitlesStartWithRecorder)

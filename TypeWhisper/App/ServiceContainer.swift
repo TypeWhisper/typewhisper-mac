@@ -391,10 +391,7 @@ final class ServiceContainer: ObservableObject {
             audioDeviceService: audioDeviceService,
             accessibilityAnnouncementService: accessibilityAnnouncementService
         )
-        liveSubtitlesService = LiveSubtitlesService(
-            modelManager: modelManagerService,
-            translationService: translationService
-        )
+        liveSubtitlesService = LiveSubtitlesService(modelManager: modelManagerService)
         liveSubtitlesService.observeRecorder(audioRecorderViewModel.$state.eraseToAnyPublisher())
         let speakerCoordinator = SpeakerTranscriptCoordinator(
             historyService: historyService,

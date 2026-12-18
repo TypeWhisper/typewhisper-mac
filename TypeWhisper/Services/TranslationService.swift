@@ -23,6 +23,10 @@ final class TranslationService: ObservableObject {
     /// interactive mode when Translation.framework needs user approval/download UI.
     var setInteractiveHostMode: (@MainActor (Bool) -> Void)?
 
+    /// Set by AppDelegate: gives a service its own off-screen host window. A feature
+    /// that must not cancel other requests, such as live subtitles, runs its own service.
+    static var hostService: (@MainActor (TranslationService) -> Void)?
+
     private var sourceText = ""
     private var continuation: CheckedContinuation<String, Error>?
     private var pendingStrict = false
