@@ -189,6 +189,8 @@
 		C2300000000000000000000C /* MLXAudioCore in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000013 /* MLXAudioCore */; };
 		C2300000000000000000000D /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000015 /* WhisperKit */; };
 		C2300000000000000000000E /* WhisperKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000154 /* WhisperKitPlugin.swift */; };
+		WKIM00000000000000000003 /* WhisperKitModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = WKIM00000000000000000001 /* WhisperKitModelImport.swift */; };
+		WKIM00000000000000000005 /* WhisperKitModelImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = WKIM00000000000000000004 /* WhisperKitModelImportTests.swift */; };
 		C23000000000000000000011 /* ParakeetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000157 /* ParakeetPlugin.swift */; };
 		PKIM00000000000000000003 /* ParakeetModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = PKIM00000000000000000001 /* ParakeetModelImport.swift */; };
 		C23000000000000000000012 /* TypeWhisperFluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000017 /* TypeWhisperFluidAudio */; };
@@ -489,6 +491,7 @@
 		AA00000000000000000158 /* MLXAudioCore in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000013 /* MLXAudioCore */; };
 		AA00000000000000000160 /* PluginRegistryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000152 /* PluginRegistryService.swift */; };
 		AA00000000000000000161 /* WhisperKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000154 /* WhisperKitPlugin.swift */; };
+		WKIM00000000000000000002 /* WhisperKitModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = WKIM00000000000000000001 /* WhisperKitModelImport.swift */; };
 		AA00000000000000000162 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000155 /* manifest.json */; };
 		AA00000000000000000163 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000014 /* TypeWhisperPluginSDK */; };
 		AA00000000000000000164 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000015 /* WhisperKit */; };
@@ -1336,6 +1339,8 @@
 		BB00000000000000000321 /* Qwen3ContextBiasFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Qwen3ContextBiasFormatter.swift; sourceTree = "<group>"; };
 		BB00000000000000000153 /* WhisperKitPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WhisperKitPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB00000000000000000154 /* WhisperKitPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperKitPlugin.swift; sourceTree = "<group>"; };
+		WKIM00000000000000000001 /* WhisperKitModelImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperKitModelImport.swift; sourceTree = "<group>"; };
+		WKIM00000000000000000004 /* WhisperKitModelImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperKitModelImportTests.swift; sourceTree = "<group>"; };
 		BB00000000000000000155 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		BB00000000000000000156 /* ParakeetPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ParakeetPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB00000000000000000157 /* ParakeetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetPlugin.swift; sourceTree = "<group>"; };
@@ -2973,6 +2978,7 @@
 			isa = PBXGroup;
 			children = (
 				BB00000000000000000154 /* WhisperKitPlugin.swift */,
+				WKIM00000000000000000001 /* WhisperKitModelImport.swift */,
 				BB00000000000000000155 /* manifest.json */,
 				BB00000000000000000168 /* Localizable.xcstrings */,
 				4D980A5CFE1A4217A10C2105 /* Tests */,
@@ -2986,6 +2992,7 @@
 			children = (
 				4D980A5CFE1A4217A10C2103 /* WhisperKitPluginCompatibilityTests.swift */,
 				4D980A5CFE1A4217A10C2102 /* WhisperKitPluginLifecycleTests.swift */,
+				WKIM00000000000000000004 /* WhisperKitModelImportTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -6098,6 +6105,7 @@
 				3CDF1305CF9D40B5AA359371 /* CanaryPluginTests.swift in Sources */,
 				9955C123AB7F4A40A50720CF /* CanaryPlugin.swift in Sources */,
 				C2300000000000000000000E /* WhisperKitPlugin.swift in Sources */,
+				WKIM00000000000000000003 /* WhisperKitModelImport.swift in Sources */,
 				C23000000000000000000011 /* ParakeetPlugin.swift in Sources */,
 				PKIM00000000000000000003 /* ParakeetModelImport.swift in Sources */,
 				C2300000000000000000000F /* SpeechAnalyzerPlugin.swift in Sources */,
@@ -6135,6 +6143,7 @@
 				204C804898EAE1127B62EC98 /* TestSupport.swift in Sources */,
 				76858B5B28A121356A5D9599 /* TextDiffServiceTests.swift in Sources */,
 				4D980A5CFE1A4217A10C2101 /* WhisperKitPluginLifecycleTests.swift in Sources */,
+				WKIM00000000000000000005 /* WhisperKitModelImportTests.swift in Sources */,
 				4D980A5CFE1A4217A10C2104 /* WhisperKitPluginCompatibilityTests.swift in Sources */,
 				0B58B3B8ACBA76118C3B54C2 /* ModelManagerRestoreAfterAutoUnloadTests.swift in Sources */,
 				E2DA879FDEFA04FBD013E837 /* OutputFormatter.swift in Sources */,
@@ -6558,6 +6567,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA00000000000000000161 /* WhisperKitPlugin.swift in Sources */,
+				WKIM00000000000000000002 /* WhisperKitModelImport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

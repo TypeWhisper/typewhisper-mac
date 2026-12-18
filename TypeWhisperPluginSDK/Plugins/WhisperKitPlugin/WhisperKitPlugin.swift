@@ -21,7 +21,7 @@ enum WhisperKitNetworkAccessPolicy {
 // MARK: - Plugin Entry Point
 
 @objc(WhisperKitPlugin)
-final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermsCapabilityProviding, DictionaryTermsBudgetProviding, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PassiveModelRestoreProviding, TransientModelSelectionProviding, @unchecked Sendable {
+final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermsCapabilityProviding, DictionaryTermsBudgetProviding, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PassiveModelRestoreProviding, TransientModelSelectionProviding, PluginCustomModelImportFolderInspecting, @unchecked Sendable {
     static let pluginId = "com.typewhisper.whisperkit"
     static let pluginName = "WhisperKit"
     private static let maxConditioningPromptChars = 500
@@ -73,6 +73,9 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
                 _selectedModelId = persistedLoadedModel
                 host.setUserDefault(persistedLoadedModel, forKey: "selectedModel")
             }
+        }
+        if let store = customModelStore {
+            Task.detached(priority: .utility) { try? store.recoverAbandonedImports() }
         }
         if shouldRestoreLoadedModelsPassively {
             requestPassiveModelRestore()
@@ -215,13 +218,13 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
 
     var transcriptionModels: [PluginModelInfo] {
         guard let loadedModelId else { return [] }
-        return Self.availableModels
+        return modelDefinitions
             .filter { $0.id == loadedModelId }
             .map { PluginModelInfo(id: $0.id, displayName: $0.displayName, sizeDescription: $0.sizeDescription, languageCount: 99) }
     }
 
     var availableModels: [PluginModelInfo] {
-        Self.availableModels.map { def in
+        modelDefinitions.map { def in
             PluginModelInfo(
                 id: def.id,
                 displayName: def.displayName,
@@ -234,7 +237,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     }
 
     var downloadedModels: [PluginModelInfo] {
-        Self.availableModels
+        modelDefinitions
             .filter { isModelDownloaded($0) }
             .map { def in
                 PluginModelInfo(
@@ -249,7 +252,8 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     }
 
     func deleteDownloadedModel(_ modelId: String) async throws {
-        guard let modelDef = Self.availableModels.first(where: { $0.id == modelId }) else { return }
+        guard let modelDef = modelDefinition(for: modelId) else { return }
+        guard modelDef.importedModel == nil || !isImportingModel else { throw PluginModelImportError.busy }
 
         if loadedModelId == modelId {
             unloadModel(clearPersistence: true)
@@ -272,7 +276,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     var selectedModelId: String? { transientSelection.modelId ?? _selectedModelId }
 
     func selectModel(_ modelId: String) {
-        guard Self.availableModels.contains(where: { $0.id == modelId }) else { return }
+        guard modelDefinition(for: modelId) != nil else { return }
         if transientSelection.modelId != nil {
             // Saved as the user's choice; the transient model stays in use until it ends.
             host?.setUserDefault(modelId, forKey: "selectedModel")
@@ -303,7 +307,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     var transientModelId: String? { transientSelection.modelId }
 
     func beginTransientModelSelection(_ modelId: String) {
-        guard host != nil, let modelDef = Self.availableModels.first(where: { $0.id == modelId }) else { return }
+        guard host != nil, let modelDef = modelDefinition(for: modelId) else { return }
         guard transientSelection.begin(modelDef.id) else { return }
         _selectedModelId = modelDef.id
         if let current = loadedModelId ?? loadingModelId, current != modelDef.id {
@@ -684,6 +688,226 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         }
     }
 
+    // MARK: - Imported Models
+
+    /// Imported files are owned by this plugin, separate from the models downloaded from argmaxinc.
+    var customModelStore: PluginCustomModelStore? {
+        host.map { PluginCustomModelStore(directory: $0.pluginDataDirectory.appendingPathComponent("custom-models")) }
+    }
+
+    var importedModels: [WhisperKitImportedModel] {
+        guard let store = customModelStore else { return [] }
+        return store.models().compactMap { model in
+            guard model.modelType == WhisperKitModelImport.modelType,
+                  let directory = store.modelDirectory(for: model.id),
+                  WhisperKitModelImport.isInstalled(at: directory) else { return nil }
+            return WhisperKitImportedModel(model, directory: directory)
+        }
+    }
+
+    /// The built-in models followed by the imported ones.
+    var modelDefinitions: [WhisperModelDef] {
+        Self.availableModels + importedModels.map(WhisperModelDef.init(imported:))
+    }
+
+    func modelDefinition(for modelId: String) -> WhisperModelDef? {
+        if let modelDef = Self.availableModels.first(where: { $0.id == modelId }) { return modelDef }
+        guard modelId.hasPrefix("custom-") else { return nil }
+        return importedModels.first { $0.id == modelId }.map(WhisperModelDef.init(imported:))
+    }
+
+    private(set) var isImportingModel = false
+
+    var supportedImportModelTypes: Set<String> { [WhisperKitModelImport.modelType] }
+
+    var importFolderDescription: String {
+        String(
+            localized: "Choose a folder with a Whisper model converted for WhisperKit: MelSpectrogram, AudioEncoder and TextDecoder as .mlmodelc or .mlpackage, or a folder that holds one such model. TypeWhisper keeps its own copy; your original files are not changed.",
+            bundle: Bundle(for: WhisperKitPlugin.self)
+        )
+    }
+
+    func inspectImportSource(_ source: PluginModelImportSource, token: String?) async throws -> PluginModelImportCandidate {
+        switch source {
+        case .folder(let folder):
+            guard folder.isFileURL else { throw PluginModelImportError.invalidSource }
+            let layout = try WhisperKitModelImport.layout(ofFolder: folder)
+            let modelFolder = layout.folder.isEmpty ? folder : folder.appendingPathComponent(layout.folder)
+            return PluginModelImportCandidate(
+                source: .folder(modelFolder), modelType: WhisperKitModelImport.modelType,
+                displayName: modelFolder.lastPathComponent, revision: nil, files: []
+            )
+        case .huggingFace(let repository):
+            return try await inspectRepository(repository, revision: nil, folder: "", token: token)
+        }
+    }
+
+    func inspectImportFolder(_ link: PluginModelImportFolderLink, token: String?) async throws -> PluginModelImportCandidate {
+        try await inspectRepository(link.repository, revision: link.revision, folder: link.folder, token: token)
+    }
+
+    /// Finds the model at or below `folder` of the repository and lists the files it downloads.
+    private func inspectRepository(
+        _ repository: String,
+        revision: String?,
+        folder: String,
+        token: String?
+    ) async throws -> PluginModelImportCandidate {
+        let token = PluginHuggingFaceTokenHelper.normalizedToken(token) ?? _hfToken
+        let snapshot = if let revision {
+            try await PluginModelImportCandidate.huggingFaceRepositoryFiles(repository, revision: revision, token: token)
+        } else {
+            try await PluginModelImportCandidate.huggingFaceRepositoryFiles(repository, token: token)
+        }
+        let link = PluginModelImportFolderLink(repository: repository, revision: revision ?? "main", folder: folder)
+        let found = try WhisperKitModelImport.layout(ofRepositoryPaths: link.pathsInFolder(snapshot.files)) { name in
+            "https://huggingface.co/\(repository)/tree/\(link.revision)/\(WhisperKitModelImport.joined(folder, name))"
+        }
+        let layout = WhisperKitModelImport.Layout(
+            folder: WhisperKitModelImport.joined(folder, found.folder), entries: found.entries
+        )
+        guard layout.folder.split(separator: "/").count <= WhisperKitModelImport.maxSearchDepth else {
+            throw PluginModelImportError.invalidModel("The model folder is nested too deeply in the repository.")
+        }
+        let repositoryName = repository.split(separator: "/").last.map(String.init) ?? repository
+        return PluginModelImportCandidate(
+            source: .huggingFace(repository), modelType: WhisperKitModelImport.modelType,
+            displayName: WhisperKitModelImport.displayName(folder: layout.folder, fallback: repositoryName),
+            revision: snapshot.revision, files: WhisperKitModelImport.files(snapshot.files, in: layout)
+        )
+    }
+
+    /// Copies the model, compiles it if needed, then loads it as the selected model and transcribes
+    /// a second of silence. A model that fails is removed and the previous model comes back.
+    @MainActor
+    func importModel(_ candidate: PluginModelImportCandidate, token: String?) async throws -> PluginModelInfo {
+        guard !isImportingModel, modelState != .downloading else { throw PluginModelImportError.busy }
+        guard let store = customModelStore else { throw PluginTranscriptionError.notConfigured }
+        let layout: WhisperKitModelImport.Layout
+        switch candidate.source {
+        case .folder(let folder):
+            layout = try WhisperKitModelImport.layout(ofFolder: folder)
+        case .huggingFace:
+            try host?.requireModelDownloadAllowed()
+            // The inspection listed only the files of one model folder.
+            layout = try WhisperKitModelImport.layout(ofRepositoryPaths: candidate.repositoryFiles) { $0 }
+        }
+        isImportingModel = true
+        defer { isImportingModel = false }
+        let previousSelectedModelId = host?.userDefault(forKey: "selectedModel") as? String
+        let previousLoadedModelId = host?.userDefault(forKey: "loadedModel") as? String
+        let previousSelection = _selectedModelId
+        let token = PluginHuggingFaceTokenHelper.normalizedToken(token) ?? _hfToken
+        // Set by the validation, which runs off this function's isolation.
+        let importedModelId = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let tookSelection = OSAllocatedUnfairLock(initialState: false)
+        do {
+            let imported = try await store.add(
+                candidate, supportedTypes: supportedImportModelTypes, entries: layout.entries,
+                inFolder: layout.folder, token: token,
+                validation: { [self] model in
+                    guard let directory = store.modelDirectory(for: model.id) else { throw PluginModelImportError.invalidSource }
+                    try await WhisperKitModelImport.prepare(directory: directory)
+                    importedModelId.withLock { $0 = model.id }
+                    try await validateImportedModel(
+                        WhisperKitImportedModel(model, directory: directory), tookSelection: tookSelection
+                    )
+                }
+            )
+            host?.notifyCapabilitiesChanged()
+            return PluginModelInfo(
+                id: imported.id, displayName: imported.displayName, sizeDescription: imported.sizeDescription,
+                languageCount: 99, downloaded: true, loaded: loadedModelId == imported.id
+            )
+        } catch {
+            let importedId = importedModelId.withLock { $0 }
+            if let importedId, loadedModelId == importedId || loadingModelId == importedId {
+                unloadModel(clearPersistence: false)
+            }
+            // Only an import that took the selection, with no newer choice since, gives it back.
+            if tookSelection.withLock({ $0 }), host != nil, importedId == nil || _selectedModelId == importedId {
+                _selectedModelId = previousSelection
+                host?.setUserDefault(previousSelectedModelId, forKey: "selectedModel")
+                host?.setUserDefault(previousLoadedModelId, forKey: "loadedModel")
+                if case .error = modelState { modelState = .notLoaded }
+                host?.notifyCapabilitiesChanged()
+                requestPassiveRestoreOfSelection()
+            }
+            throw error
+        }
+    }
+
+    /// Loads the imported model like a model chosen in the settings and transcribes a second of
+    /// silence, so files that load but do not fit WhisperKit fail the import. While a transient
+    /// model is in use, the import is only checked on its own and the transient model stays.
+    @MainActor
+    private func validateImportedModel(
+        _ model: WhisperKitImportedModel,
+        tookSelection: OSAllocatedUnfairLock<Bool>
+    ) async throws {
+        try Task.checkCancellation()
+        let modelDef = WhisperModelDef(imported: model)
+        guard transientSelection.modelId == nil else {
+            try await validateSeparately(model)
+            return
+        }
+        // Two large Whisper models do not fit in memory side by side.
+        if loadedModelId != nil || loadingModelId != nil {
+            unloadModel(clearPersistence: false)
+        }
+        _selectedModelId = model.id
+        tookSelection.withLock { $0 = true }
+        await loadModel(modelDef)
+        try Task.checkCancellation()
+        guard loadedModelId == model.id, let whisperKit else {
+            if case .error(let message) = modelState {
+                throw PluginModelImportError.invalidModel(message)
+            }
+            throw PluginModelImportError.invalidModel("The model could not be loaded")
+        }
+        beginModelUse()
+        defer { endModelUse() }
+        _ = try await Self.transcribeAudio(
+            with: whisperKit,
+            samples: [Float](repeating: 0, count: 16_000),
+            options: Self.decodingOptions(language: nil, translate: false)
+        )
+    }
+
+    /// Loads the imported model into its own WhisperKit and transcribes a second of silence,
+    /// leaving the loaded model and the selection unchanged.
+    private func validateSeparately(_ model: WhisperKitImportedModel) async throws {
+        let modelDef = WhisperModelDef(imported: model)
+        if !hasLocalTokenizer(for: modelDef, modelFolder: model.directory) {
+            try host?.requireModelDownloadAllowed()
+        }
+        let kit = try await WhisperKit(WhisperKitConfig(
+            downloadBase: downloadBase,
+            modelToken: _hfToken,
+            modelFolder: model.directory.path,
+            verbose: false,
+            logLevel: .error,
+            prewarm: false,
+            load: true,
+            download: false
+        ))
+        defer { releaseWhisperKitResources(kit) }
+        try Task.checkCancellation()
+        recordTokenizer(of: kit, for: model)
+        _ = try await Self.transcribeAudio(
+            with: kit,
+            samples: [Float](repeating: 0, count: 16_000),
+            options: Self.decodingOptions(language: nil, translate: false)
+        )
+    }
+
+    /// Saves which tokenizer WhisperKit picked, so later loads know whether it is already on disk.
+    private func recordTokenizer(of kit: WhisperKit, for model: WhisperKitImportedModel) {
+        let repository = WhisperKitModelImport.tokenizerRepository(for: kit.modelVariant)
+        guard model.tokenizerRepository != repository else { return }
+        try? WhisperKitModelImport.saveSettings(.init(tokenizerRepository: repository), in: model.directory)
+    }
+
     // MARK: - Model Management
 
     fileprivate var downloadBase: URL {
@@ -704,6 +928,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     }
 
     private func resolvedModelPath(for modelDef: WhisperModelDef) -> URL {
+        if let importedModel = modelDef.importedModel { return importedModel.directory }
         let fileManager = FileManager.default
         for root in modelStorageRoots {
             let candidate = root.appendingPathComponent(modelDef.id)
@@ -754,11 +979,20 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         }
         do {
             // Migrate old models if they exist
-            migrateOldModels(for: modelDef)
+            if modelDef.importedModel == nil { migrateOldModels(for: modelDef) }
             let modelPath = resolvedModelPath(for: modelDef)
 
             let modelFolder: URL
-            if isUsableDownloadedModel(at: modelPath) {
+            if modelDef.importedModel != nil {
+                // Imported files are never downloaded or repaired; only a missing tokenizer is.
+                guard WhisperKitModelImport.isInstalled(at: modelPath) else { throw WhisperKitModelImport.noModel }
+                if !hasLocalTokenizer(for: modelDef, modelFolder: modelPath) {
+                    try host?.requireModelDownloadAllowed()
+                }
+                modelState = .loading(phase: "loading")
+                downloadProgress = 0.80
+                modelFolder = modelPath
+            } else if isUsableDownloadedModel(at: modelPath) {
                 // WhisperKit fetches a missing tokenizer from the Hub while loading the model.
                 if !hasLocalTokenizer(for: modelDef, modelFolder: modelPath) {
                     try host?.requireModelDownloadAllowed()
@@ -804,7 +1038,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             }
             guard isCurrentModelLoad(loadGeneration) else { return }
             // While downloads are refused, load the files as they are, as a passive restore does.
-            if allowDownloads, host?.modelDownloadRefusal == nil {
+            if allowDownloads, host?.modelDownloadRefusal == nil, modelDef.importedModel == nil {
                 repairSpaceReservation = try await repairDownloadedModelIfNeeded(at: modelFolder, variant: modelDef.id)
             }
             guard isCurrentModelLoad(loadGeneration) else { return }
@@ -862,6 +1096,10 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
                 return
             }
 
+            if let importedModel = modelDef.importedModel {
+                recordTokenizer(of: kit, for: importedModel)
+            }
+
             var isTransient = false
             let installed = transientSelection.installIfPermitted(modelDef.id, requestedAt: revision) { transient in
                 isTransient = transient
@@ -911,7 +1149,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     @objc(triggerRestoreModelForModel:)
     func triggerRestoreModel(forModel modelId: NSString?) {
         guard let preferredModelId = modelId.map(String.init),
-              Self.availableModels.contains(where: { $0.id == preferredModelId }) else {
+              modelDefinition(for: preferredModelId) != nil else {
             return
         }
         let revision = transientSelection.revision
@@ -1005,6 +1243,10 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     #endif
 
     fileprivate func deleteModelFiles(_ modelDef: WhisperModelDef) throws {
+        if let importedModel = modelDef.importedModel {
+            try customModelStore?.remove(importedModel.id)
+            return
+        }
         let modelPath = resolvedModelPath(for: modelDef)
         if FileManager.default.fileExists(atPath: modelPath.path) {
             try FileManager.default.removeItem(at: modelPath)
@@ -1048,14 +1290,14 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             if let preferredModelId, !preferredModelId.isEmpty, preferredModelId != transientModelId {
                 return nil
             }
-            guard let modelDef = Self.availableModels.first(where: { $0.id == transientModelId }),
+            guard let modelDef = modelDefinition(for: transientModelId),
                   allowDownloads || isModelDownloaded(modelDef) else {
                 return nil
             }
             return modelDef
         }
         if let preferredModelId, !preferredModelId.isEmpty {
-            guard let modelDef = Self.availableModels.first(where: { $0.id == preferredModelId }),
+            guard let modelDef = modelDefinition(for: preferredModelId),
                   allowDownloads || isModelDownloaded(modelDef) else {
                 return nil
             }
@@ -1070,7 +1312,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             guard let modelId = candidateId?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !modelId.isEmpty,
                   seen.insert(modelId).inserted,
-                  let modelDef = Self.availableModels.first(where: { $0.id == modelId }),
+                  let modelDef = modelDefinition(for: modelId),
                   allowDownloads || isModelDownloaded(modelDef) else {
                 continue
             }
@@ -1085,13 +1327,16 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         previousLoadedModelId: String?
     ) -> Bool {
         guard previousLoadedModelId != modelId else { return false }
-        guard let modelDef = Self.availableModels.first(where: { $0.id == modelId }) else {
+        guard let modelDef = modelDefinition(for: modelId) else {
             return false
         }
         return isModelDownloaded(modelDef)
     }
 
     fileprivate func isModelDownloaded(_ modelDef: WhisperModelDef) -> Bool {
+        if let importedModel = modelDef.importedModel {
+            return WhisperKitModelImport.isInstalled(at: importedModel.directory)
+        }
         let modelPath = resolvedModelPath(for: modelDef)
         return isUsableDownloadedModel(at: modelPath)
     }
@@ -1135,6 +1380,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
 
     /// Searches the folders WhisperKit checks before it downloads a tokenizer.
     private func hasLocalTokenizer(for modelDef: WhisperModelDef, modelFolder: URL) -> Bool {
+        if let importedModel = modelDef.importedModel {
+            // The tokenizer WhisperKit picks is known once the model loaded the first time.
+            if WhisperKitModelImport.hasTokenizer(at: modelFolder) { return true }
+            guard importedModel.tokenizerRepository != nil else { return false }
+        }
         let repository = modelDef.tokenizerRepository
         return [
             downloadBase.appendingPathComponent("models").appendingPathComponent(repository),
@@ -1436,16 +1686,20 @@ struct WhisperModelDef: Identifiable {
     let displayName: String
     let sizeDescription: String
     let ramRequirement: String
+    /// Set for a model the user imported; nil for the models downloaded from argmaxinc.
+    var importedModel: WhisperKitImportedModel? = nil
 
     /// The Hub repository of the tokenizer WhisperKit loads for this model. WhisperKit picks it
     /// from the model's vocabulary size, which every large-v3 derivative shares with large-v3.
     var tokenizerRepository: String {
-        id.contains("large-v3")
+        if let importedModel { return importedModel.tokenizerRepository ?? "openai/whisper-large-v3" }
+        return id.contains("large-v3")
             ? "openai/whisper-large-v3"
             : id.replacingOccurrences(of: "openai_", with: "openai/")
     }
 
     var isRecommended: Bool {
+        guard importedModel == nil else { return false }
         let ram = ProcessInfo.processInfo.physicalMemory
         let gb = ram / (1024 * 1024 * 1024)
 
@@ -1459,6 +1713,18 @@ struct WhisperModelDef: Identifiable {
         default:
             return false
         }
+    }
+}
+
+extension WhisperModelDef {
+    init(imported model: WhisperKitImportedModel) {
+        self.init(
+            id: model.id,
+            displayName: model.displayName,
+            sizeDescription: model.sizeDescription,
+            ramRequirement: "",
+            importedModel: model
+        )
     }
 }
 
@@ -1655,11 +1921,15 @@ private struct WhisperKitSettingsView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Models", bundle: bundle)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
+                HStack {
+                    Text("Models", bundle: bundle)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    Spacer()
+                    PluginModelImportButton(importer: plugin, bundle: bundle)
+                }
 
-                ForEach(WhisperKitPlugin.availableModels) { modelDef in
+                ForEach(plugin.modelDefinitions) { modelDef in
                     modelRow(modelDef)
                 }
             }
@@ -1753,9 +2023,18 @@ private struct WhisperKitSettingsView: View {
                             .foregroundStyle(.blue)
                     }
                 }
-                Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)", bundle: bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let importedModel = modelDef.importedModel {
+                    Text("\(modelDef.sizeDescription) - Imported from \(importedModel.origin)", bundle: bundle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(importedModel.origin)
+                } else {
+                    Text("\(modelDef.sizeDescription) - RAM: \(modelDef.ramRequirement)", bundle: bundle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer()
