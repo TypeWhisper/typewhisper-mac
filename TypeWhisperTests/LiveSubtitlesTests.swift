@@ -1,6 +1,31 @@
 import XCTest
 @testable import TypeWhisper
 
+@MainActor
+private final class HeldTranslator: LiveSubtitlesTranslating {
+    private(set) var requests: [String] = []
+    private var held: [CheckedContinuation<Void, Never>] = []
+    var holdsRequests = true
+
+    func canTranslateDrafts(source: String?, target: String) async -> Bool { true }
+
+    func translate(_ text: String, source: String?, target: String) async -> String? {
+        requests.append(target)
+        if holdsRequests {
+            await withCheckedContinuation { held.append($0) }
+        }
+        return "\(target): \(text)"
+    }
+
+    func releaseAll() {
+        let waiting = held
+        held.removeAll()
+        waiting.forEach { $0.resume() }
+    }
+
+    func reset() {}
+}
+
 final class LiveSubtitlesTests: XCTestCase {
     private let rate = 16_000
 
@@ -155,5 +180,40 @@ final class LiveSubtitlesTests: XCTestCase {
         XCTAssertFalse(LiveSubtitleLanguages.isMeaningful("…"))
         XCTAssertTrue(LiveSubtitleLanguages.isMeaningful("Ja."))
         XCTAssertTrue(LiveSubtitleLanguages.isMeaningful("42"))
+    }
+
+    @MainActor
+    func testADraftIsTranslatedAgainWhenTheTargetChangesDuringARequest() async throws {
+        let suite = "LiveSubtitlesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let translator = HeldTranslator()
+        let service = LiveSubtitlesService(
+            modelManager: ModelManagerService(),
+            translator: translator,
+            defaults: defaults,
+            systemLanguage: { "de-DE" }
+        )
+        service.draftTranslationInterval = 0
+        service.spokenLanguage = "en"
+        service.targetLanguageSetting = "de"
+
+        service.receiveDraft(lineId: 1, text: "Good morning")
+        try await waitUntil { translator.requests == ["de"] }
+
+        service.targetLanguageSetting = "fr"
+        translator.holdsRequests = false
+        translator.releaseAll()
+
+        try await waitUntil { service.draft?.translation == "fr: Good morning" }
+        XCTAssertEqual(translator.requests, ["de", "fr"])
+    }
+
+    @MainActor
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(condition())
     }
 }
