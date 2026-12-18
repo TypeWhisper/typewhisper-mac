@@ -620,11 +620,12 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
     }
 
     /// Imports a folder whose load fails offline: without a tokenizer it needs a download, which
-    /// the host refuses. `duringLoad` runs while the validation load checks that download.
+    /// the host refuses. `duringLoad` runs while the validation load checks that download; it can
+    /// unload the model or cancel the import.
     @MainActor
     private func importModelThatFailsToLoad(
         previousModelId: String,
-        duringLoad: ((WhisperKitPlugin) -> Void)? = nil
+        duringLoad: ((WhisperKitPlugin, _ cancelImport: () -> Void) -> Void)? = nil
     ) async throws -> (MockHostServices, WhisperKitPlugin) {
         let host = try makeHost(
             defaults: ["selectedModel": previousModelId, "loadedModel": previousModelId],
@@ -640,16 +641,18 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         let plugin = WhisperKitPlugin()
         plugin.activate(host: host)
         let candidate = try await plugin.inspectImportSource(.folder(folder), token: nil)
+        final class TaskBox { var task: Task<PluginModelInfo, Error>? }
+        let box = TaskBox()
         if let duringLoad {
             host.onModelDownloadCheck = { [weak host] in
                 host?.onModelDownloadCheck = nil
-                duringLoad(plugin)
+                duringLoad(plugin) { box.task?.cancel() }
             }
         }
-        do {
-            _ = try await plugin.importModel(candidate, token: nil)
+        box.task = Task { try await plugin.importModel(candidate, token: nil) }
+        if case .success = await box.task!.result {
             XCTFail("The import should fail")
-        } catch {}
+        }
         XCTAssertTrue(plugin.importedModels.isEmpty)
         return (host, plugin)
     }
@@ -668,12 +671,24 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
     @MainActor
     func testUnloadDuringAFailingImportStaysUnloaded() async throws {
         let previousModelId = "openai_whisper-tiny"
-        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId) { plugin in
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId) { plugin, _ in
             plugin.unloadModel()
         }
         defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
 
         XCTAssertNil(host.userDefault(forKey: "loadedModel") as? String)
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
+    }
+
+    @MainActor
+    func testImportCancelledWhileItsLoadFailsGivesBackTheSavedModel() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId) { _, cancelImport in
+            cancelImport()
+        }
+        defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
+
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, previousModelId)
         XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
     }
 

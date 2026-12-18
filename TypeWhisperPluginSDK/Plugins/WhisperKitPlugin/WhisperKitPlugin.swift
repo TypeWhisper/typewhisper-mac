@@ -885,15 +885,16 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         replacedSelection.withLock { $0 = replaced }
         loadedMarkerClearedByFailedLoad = nil
         await loadModel(modelDef)
+        // When the failed load itself cleared the saved model to restore, the marker is set to the
+        // import's, so the rollback puts back the model saved before. Done before any throw, also
+        // a cancellation; an explicit unload meanwhile stays.
+        if loadedModelId != model.id, loadedMarkerClearedByFailedLoad == model.id,
+           host?.userDefault(forKey: "loadedModel") == nil {
+            host?.setUserDefault(model.id, forKey: "loadedModel")
+        }
+        loadedMarkerClearedByFailedLoad = nil
         try Task.checkCancellation()
         guard loadedModelId == model.id, let whisperKit else {
-            // When the failed load itself cleared the saved model to restore, the marker is set to
-            // the import's, so the rollback puts back the model saved before. An explicit unload
-            // meanwhile stays.
-            if loadedMarkerClearedByFailedLoad == model.id, host?.userDefault(forKey: "loadedModel") == nil {
-                host?.setUserDefault(model.id, forKey: "loadedModel")
-            }
-            loadedMarkerClearedByFailedLoad = nil
             if case .error(let message) = modelState {
                 throw PluginModelImportError.invalidModel(message)
             }
