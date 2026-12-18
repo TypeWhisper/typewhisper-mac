@@ -885,7 +885,12 @@ final class LiveSubtitlesService: ObservableObject {
             defer { self.draftTranslationInFlight = false }
             guard await self.translator.canTranslateDrafts(source: source, target: target) else { return }
             let translated = await self.translator.translate(text, source: source, target: target)
-            guard self.generation == generation, self.draft?.id == lineId else { return }
+            guard self.generation == generation, let current = self.draft else { return }
+            // A newer utterance took over the draft while this request ran: translate it now.
+            guard current.id == lineId else {
+                self.scheduleDraftTranslation(after: 0, lineId: current.id, generation: generation)
+                return
+            }
             // The target changed while this request ran: drop it and translate the draft again.
             let targetChanged = self.targetLanguage != target
             if !targetChanged, let translated {
@@ -893,7 +898,7 @@ final class LiveSubtitlesService: ObservableObject {
                 self.draftTranslationSource = text
                 self.panelController.contentChanged()
             }
-            if targetChanged || (translated != nil && self.draft?.original != text) {
+            if targetChanged || (translated != nil && current.original != text) {
                 self.scheduleDraftTranslation(
                     after: targetChanged ? 0 : self.draftTranslationInterval,
                     lineId: lineId,

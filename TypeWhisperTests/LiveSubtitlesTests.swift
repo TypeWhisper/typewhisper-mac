@@ -210,6 +210,33 @@ final class LiveSubtitlesTests: XCTestCase {
     }
 
     @MainActor
+    func testANewDraftIsTranslatedWhenTheOlderDraftsRequestFinishes() async throws {
+        let suite = "LiveSubtitlesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let translator = HeldTranslator()
+        let service = LiveSubtitlesService(
+            modelManager: ModelManagerService(),
+            translator: translator,
+            defaults: defaults,
+            systemLanguage: { "de-DE" }
+        )
+        service.draftTranslationInterval = 0
+        service.spokenLanguage = "en"
+
+        service.receiveDraft(lineId: 1, text: "Good morning")
+        try await waitUntil { translator.requests.count == 1 }
+
+        // The next utterance speaks while the first request still runs.
+        service.receiveDraft(lineId: 2, text: "How are you")
+        translator.holdsRequests = false
+        translator.releaseAll()
+
+        try await waitUntil { service.draft?.translation == "de: How are you" }
+        XCTAssertEqual(service.draft?.id, 2)
+    }
+
+    @MainActor
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<200 where !condition() {
             try await Task.sleep(for: .milliseconds(10))
