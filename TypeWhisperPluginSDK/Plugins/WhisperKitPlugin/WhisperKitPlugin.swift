@@ -849,7 +849,11 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
                 if restored {
                     if case .error = modelState { modelState = .notLoaded }
                     host.notifyCapabilitiesChanged()
-                    requestPassiveRestoreOfSelection()
+                    // Only a model saved to be loaded comes back: after an explicit unload during
+                    // the import, or with nothing loaded before, the selection stays unloaded.
+                    if host.userDefault(forKey: "loadedModel") != nil {
+                        requestPassiveRestoreOfSelection()
+                    }
                 }
             }
             throw error

@@ -627,9 +627,10 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         previousModelId: String,
         duringLoad: ((WhisperKitPlugin, _ cancelImport: () -> Void) -> Void)? = nil
     ) async throws -> (MockHostServices, WhisperKitPlugin) {
+        // Passive restores run; the previous model is not downloaded, so they load nothing.
         let host = try makeHost(
             defaults: ["selectedModel": previousModelId, "loadedModel": previousModelId],
-            shouldRestoreLoadedModelsPassively: false
+            shouldRestoreLoadedModelsPassively: true
         )
         host.modelDownloadRefusal = "Your organization does not allow model downloads."
         let folder = host.pluginDataDirectory.appendingPathComponent("source/NBWhisper")
@@ -640,6 +641,7 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         }
         let plugin = WhisperKitPlugin()
         plugin.activate(host: host)
+        await waitForRestoreLoadedModelInvocationCount(plugin, toBecome: 1)
         let candidate = try await plugin.inspectImportSource(.folder(folder), token: nil)
         final class TaskBox { var task: Task<PluginModelInfo, Error>? }
         let box = TaskBox()
@@ -666,6 +668,8 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
         XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, previousModelId)
         XCTAssertEqual(plugin.selectedModelId, previousModelId)
+        // The previous model is asked to load again.
+        await waitForRestoreLoadedModelInvocationCount(plugin, toBecome: 2)
     }
 
     @MainActor
@@ -678,6 +682,10 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
 
         XCTAssertNil(host.userDefault(forKey: "loadedModel") as? String)
         XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
+        XCTAssertEqual(plugin.selectedModelId, previousModelId)
+        // The selection comes back without loading the model.
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(plugin.restoreLoadedModelInvocationCountForTesting, 1)
     }
 
     @MainActor
