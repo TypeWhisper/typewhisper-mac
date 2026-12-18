@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Optional exact release tag (for example v1.9.0-daily.20261115)
+        description: Optional exact release tag (for example v1.9.1-daily.20261223)
         required: false
         type: string
 
