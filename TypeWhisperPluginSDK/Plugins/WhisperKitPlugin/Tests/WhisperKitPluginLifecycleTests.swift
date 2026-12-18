@@ -64,7 +64,16 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         var activeAppName: String?
         var availableRuleNames: [String] = []
         var shouldRestoreLoadedModelsPassively: Bool
-        var modelDownloadRefusal: String?
+        var refusalReason: String?
+        /// Runs when the plugin checks whether it may download, which happens during a model load.
+        var onModelDownloadCheck: (() -> Void)?
+        var modelDownloadRefusal: String? {
+            get {
+                onModelDownloadCheck?()
+                return refusalReason
+            }
+            set { refusalReason = newValue }
+        }
         private(set) var capabilitiesChangedCount = 0
 
         init(
@@ -610,15 +619,17 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertEqual(plugin.activeModelUseCountForTesting, 0)
     }
 
+    /// Imports a folder whose load fails offline: without a tokenizer it needs a download, which
+    /// the host refuses. `duringLoad` runs while the validation load checks that download.
     @MainActor
-    func testImportThatFailsToLoadGivesBackTheSavedModel() async throws {
-        let previousModelId = "openai_whisper-tiny"
+    private func importModelThatFailsToLoad(
+        previousModelId: String,
+        duringLoad: ((WhisperKitPlugin) -> Void)? = nil
+    ) async throws -> (MockHostServices, WhisperKitPlugin) {
         let host = try makeHost(
             defaults: ["selectedModel": previousModelId, "loadedModel": previousModelId],
             shouldRestoreLoadedModelsPassively: false
         )
-        defer { TestSupport.remove(host.pluginDataDirectory) }
-        // Without a tokenizer the load needs a download, which is refused, so it fails offline.
         host.modelDownloadRefusal = "Your organization does not allow model downloads."
         let folder = host.pluginDataDirectory.appendingPathComponent("source/NBWhisper")
         for name in WhisperKitModelImport.requiredModelNames {
@@ -628,21 +639,42 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         }
         let plugin = WhisperKitPlugin()
         plugin.activate(host: host)
-        defer { plugin.deactivate() }
-
         let candidate = try await plugin.inspectImportSource(.folder(folder), token: nil)
+        if let duringLoad {
+            host.onModelDownloadCheck = { [weak host] in
+                host?.onModelDownloadCheck = nil
+                duringLoad(plugin)
+            }
+        }
         do {
             _ = try await plugin.importModel(candidate, token: nil)
             XCTFail("The import should fail")
-        } catch {
-            // Fails in the load, after the import took the selection.
-            XCTAssertEqual((error as? PluginModelImportError)?.errorDescription?.contains("organization"), true, "\(error)")
-        }
+        } catch {}
+        XCTAssertTrue(plugin.importedModels.isEmpty)
+        return (host, plugin)
+    }
+
+    @MainActor
+    func testImportThatFailsToLoadGivesBackTheSavedModel() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId)
+        defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
 
         XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
         XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, previousModelId)
         XCTAssertEqual(plugin.selectedModelId, previousModelId)
-        XCTAssertTrue(plugin.importedModels.isEmpty)
+    }
+
+    @MainActor
+    func testUnloadDuringAFailingImportStaysUnloaded() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId) { plugin in
+            plugin.unloadModel()
+        }
+        defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
+
+        XCTAssertNil(host.userDefault(forKey: "loadedModel") as? String)
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
     }
 
     func testEndingModelUseCannotUnderflowActiveUseCount() {

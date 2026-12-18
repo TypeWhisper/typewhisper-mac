@@ -32,6 +32,9 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
     fileprivate var host: HostServices?
     fileprivate var whisperKit: WhisperKit?
     fileprivate var loadedModelId: String?
+    /// The model whose failed load cleared the saved model to restore, until something else
+    /// changes that marker. Lets a failed import tell its own clearing from an explicit unload.
+    private var loadedMarkerClearedByFailedLoad: String?
     fileprivate var loadingModelId: String?
     fileprivate var _selectedModelId: String?
     fileprivate var _hfToken: String?
@@ -880,14 +883,17 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         }
         _selectedModelId = model.id
         replacedSelection.withLock { $0 = replaced }
+        loadedMarkerClearedByFailedLoad = nil
         await loadModel(modelDef)
         try Task.checkCancellation()
         guard loadedModelId == model.id, let whisperKit else {
-            // The failed load cleared the saved model to restore. Marked as the import's, so the
-            // rollback puts back the model saved before.
-            if transientSelection.modelId == nil, host?.userDefault(forKey: "loadedModel") == nil {
+            // When the failed load itself cleared the saved model to restore, the marker is set to
+            // the import's, so the rollback puts back the model saved before. An explicit unload
+            // meanwhile stays.
+            if loadedMarkerClearedByFailedLoad == model.id, host?.userDefault(forKey: "loadedModel") == nil {
                 host?.setUserDefault(model.id, forKey: "loadedModel")
             }
+            loadedMarkerClearedByFailedLoad = nil
             if case .error(let message) = modelState {
                 throw PluginModelImportError.invalidModel(message)
             }
@@ -1171,6 +1177,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             if !isTransient {
                 host?.setUserDefault(modelDef.id, forKey: "selectedModel")
                 host?.setUserDefault(modelDef.id, forKey: "loadedModel")
+                loadedMarkerClearedByFailedLoad = nil
             }
             host?.notifyCapabilitiesChanged()
         } catch {
@@ -1187,6 +1194,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
             modelState = .error(error.localizedDescription)
             if transientSelection.modelId == nil {
                 host?.setUserDefault(nil, forKey: "loadedModel")
+                loadedMarkerClearedByFailedLoad = modelDef.id
             }
             host?.notifyCapabilitiesChanged()
         }
@@ -1229,6 +1237,7 @@ final class WhisperKitPlugin: NSObject, SourceProgressTranscriptionEnginePlugin,
         // The saved model to restore is the user's, not the transient one in use.
         if clearPersistence, transientSelection.modelId == nil {
             host?.setUserDefault(nil, forKey: "loadedModel")
+            loadedMarkerClearedByFailedLoad = nil
         }
         host?.notifyCapabilitiesChanged()
     }
