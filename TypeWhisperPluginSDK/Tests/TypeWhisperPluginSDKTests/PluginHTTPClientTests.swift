@@ -123,12 +123,14 @@ final class PluginHTTPClientTests: XCTestCase {
         let request = Self.request(path: "/long-after-stop")
         let cancelled = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            _ = try await PluginHTTPClient.data(for: request, resourceTimeout: 600)
+            // Above the shared session's 600 s, so the request gets its own session.
+            _ = try await PluginHTTPClient.data(for: request, resourceTimeout: 1_650)
         }
         let result = await cancelled.result
 
         XCTAssertThrowsError(try result.get())
         XCTAssertEqual(store.sessionCount, 1)
+        XCTAssertEqual(store.configurations.map(\.timeoutIntervalForResource), [1_650])
         XCTAssertFalse(store.sessions[0].startedAfterInvalidation)
         XCTAssertTrue(store.sessions[0].didInvalidate)
     }
