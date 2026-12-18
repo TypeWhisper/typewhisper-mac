@@ -1220,7 +1220,7 @@ final class GeminiPlugin: NSObject,
     /// returned instead of starting a second one.
     @discardableResult
     func refreshModelCatalogIfNeeded() -> Task<Void, Never>? {
-        guard let apiKey = _apiKey, !apiKey.isEmpty, host != nil else { return nil }
+        guard _apiKey?.isEmpty == false, host != nil else { return nil }
 
         let lastRefreshDate = host?.userDefault(forKey: Self.modelCatalogRefreshDateKey) as? Date
         // A date in the future, after the clock was set back, counts as stale.
@@ -1234,6 +1234,9 @@ final class GeminiPlugin: NSObject,
         return state.withLock { state -> Task<Void, Never>? in
             if let running = state.modelCatalogRefreshTask { return running }
             guard !cacheIsFresh || !hasCatalog else { return nil }
+            // Read with the registration: a key change either comes first or
+            // invalidates this refresh through `cancelModelCatalogRefresh`.
+            guard let apiKey = state.apiKey, !apiKey.isEmpty else { return nil }
 
             state.modelCatalogRefreshGeneration += 1
             let generation = state.modelCatalogRefreshGeneration

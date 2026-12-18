@@ -580,6 +580,38 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertTrue(plugin.supportsStreaming)
     }
 
+    func testCatalogRefreshUsesTheKeyStoredWhenItStarts() async throws {
+        let start = Date()
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        let fetchedKeys = OSAllocatedUnfairLock(initialState: [String]())
+        let duringStalenessCheck = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+        let host = try Self.dayOldCatalogHost(refreshedAt: start)
+        let plugin = GeminiPlugin(
+            modelCatalogRecheckInterval: .seconds(3_600),
+            now: {
+                duringStalenessCheck.withLock { action in
+                    defer { action = nil }
+                    return action
+                }?()
+                return clock.withLock { $0 }
+            },
+            fetchModelCatalog: { key in
+                fetchedKeys.withLock { $0.append(key) }
+                return Self.transcribe1Catalog
+            }
+        )
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        // The key changes after the refresh looked at it and before it registered.
+        clock.withLock { $0 = start.addingTimeInterval(25 * 60 * 60) }
+        duringStalenessCheck.withLock { $0 = { plugin.setApiKey("new-key") } }
+        let refresh = try XCTUnwrap(plugin.refreshModelCatalogIfNeeded())
+        await refresh.value
+
+        XCTAssertEqual(fetchedKeys.withLock { $0 }, ["new-key"])
+    }
+
     func testModelCatalogFetchFollowsPagination() async throws {
         let host = try PluginTestHostServices(
             defaults: try Self.configuredDefaults(),
