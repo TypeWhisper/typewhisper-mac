@@ -16,6 +16,66 @@ public protocol PluginCustomModelImportInspecting: PluginCustomModelImporting {
     var importFolderDescription: String { get }
 }
 
+/// Optional capability for engines whose Hugging Face repositories keep each model in its own
+/// folder, as WhisperKit conversions do. The import sheet then also accepts a link to a folder
+/// (`https://huggingface.co/owner/model/tree/main/folder`) and hands it to the plugin.
+public protocol PluginCustomModelImportFolderInspecting: PluginCustomModelImportInspecting {
+    /// Checks one folder of a repository, like `inspectImportSource(_:token:)` checks a repository.
+    func inspectImportFolder(_ link: PluginModelImportFolderLink, token: String?) async throws -> PluginModelImportCandidate
+}
+
+/// A link to a folder of a Hugging Face repository at a branch or commit. `folder` is empty for
+/// the repository's top level (`…/tree/main`).
+public struct PluginModelImportFolderLink: Sendable, Equatable {
+    public let repository: String
+    public let revision: String
+    public let folder: String
+
+    public init(repository: String, revision: String, folder: String) {
+        self.repository = repository
+        self.revision = revision
+        self.folder = folder
+    }
+
+    /// Reads `https://huggingface.co/owner/model/tree/<revision>[/<folder>…]`. Returns nil for any
+    /// other input, including plain repository links, which `PluginModelImportSource.huggingFaceInput`
+    /// reads.
+    public static func parse(_ input: String) -> Self? {
+        let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URLComponents(string: input), url.scheme == "https",
+              url.host == "huggingface.co", url.user == nil, url.password == nil,
+              url.port == nil, url.query == nil, url.fragment == nil,
+              // A percent-encoded slash would hide a path component from the checks below.
+              !url.percentEncodedPath.contains("%") else { return nil }
+        let parts = url.path.split(separator: "/", omittingEmptySubsequences: false)
+            .dropFirst().map(String.init)
+        let trimmed = parts.last == "" ? Array(parts.dropLast()) : parts
+        guard trimmed.count >= 4, trimmed[2] == "tree",
+              trimmed.count <= 4 + maxFolderDepth else { return nil }
+        let repository = "\(trimmed[0])/\(trimmed[1])"
+        guard (try? PluginModelImportSource.huggingFaceInput(repository)) == .huggingFace(repository),
+              isPlainName(trimmed[3]) else { return nil }
+        let folder = trimmed.dropFirst(4)
+        guard folder.allSatisfy(isPlainName) else { return nil }
+        return Self(repository: repository, revision: trimmed[3], folder: folder.joined(separator: "/"))
+    }
+
+    /// Repository paths below the folder, with the folder removed: `folder/a/b` becomes `a/b`.
+    public func pathsInFolder(_ paths: [String]) -> [String] {
+        guard !folder.isEmpty else { return paths }
+        let prefix = folder + "/"
+        return paths.compactMap { $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : nil }
+    }
+
+    static let maxFolderDepth = 4
+
+    /// A file or folder name Hugging Face links may contain, without path separators or dot names.
+    public static func isPlainName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".."
+            && name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil
+    }
+}
+
 public enum PluginModelImportError: LocalizedError, Equatable {
     case invalidSource
     case invalidModel(String)
@@ -101,7 +161,31 @@ public struct PluginModelImportCandidate: Sendable {
         guard try PluginModelImportSource.huggingFaceInput(repository) == .huggingFace(repository) else {
             throw PluginModelImportError.invalidSource
         }
-        let (metadata, response) = try await fetch(request("https://huggingface.co/api/models/\(repository)", token: token))
+        return try await repositoryFiles(at: "https://huggingface.co/api/models/\(repository)", token: token, fetch: fetch)
+    }
+
+    /// Like `huggingFaceRepositoryFiles(_:token:fetch:)`, at a branch, tag or commit.
+    public static func huggingFaceRepositoryFiles(
+        _ repository: String,
+        revision: String,
+        token: String? = nil,
+        fetch: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await Self.fetchMetadata($0, session: .shared, limit: 4 * 1024 * 1024) }
+    ) async throws -> (revision: String, files: [String]) {
+        guard try PluginModelImportSource.huggingFaceInput(repository) == .huggingFace(repository),
+              PluginModelImportFolderLink.isPlainName(revision) else {
+            throw PluginModelImportError.invalidSource
+        }
+        return try await repositoryFiles(
+            at: "https://huggingface.co/api/models/\(repository)/revision/\(revision)", token: token, fetch: fetch
+        )
+    }
+
+    private static func repositoryFiles(
+        at url: String,
+        token: String?,
+        fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    ) async throws -> (revision: String, files: [String]) {
+        let (metadata, response) = try await fetch(request(url, token: token))
         try checkResponse(response)
         struct Repository: Decodable {
             struct File: Decodable { let rfilename: String }
@@ -140,6 +224,7 @@ public struct PluginModelImportCandidate: Sendable {
         case "granite_speech": "Granite Speech"
         case "voxtral_realtime": "Voxtral"
         case "parakeet_tdt_coreml": "Parakeet"
+        case "whisperkit_coreml": "WhisperKit"
         default: nil
         }
     }
@@ -373,20 +458,55 @@ public struct PluginCustomModelStore: Sendable {
         },
         validation: @escaping @Sendable (Model) async throws -> Void = { _ in }
     ) async throws -> Model {
+        try await add(candidate, supportedTypes: supportedTypes, entries: entries, inFolder: "",
+                      token: token, download: download, validation: validation)
+    }
+
+    /// Like `add(_:supportedTypes:entries:token:download:validation:)`, with `entries` inside
+    /// `folder` of the model folder or repository (`a/b`; empty for the top level). The entries
+    /// land at the top of the imported model, and the folder becomes part of its origin, so two
+    /// models of one repository are told apart.
+    public func add(
+        _ candidate: PluginModelImportCandidate,
+        supportedTypes: Set<String>,
+        entries: Set<String>,
+        inFolder folder: String,
+        token: String? = nil,
+        download: @escaping @Sendable (URLRequest) async throws -> (URL, URLResponse) = { request in
+            try await URLSession.shared.download(for: request)
+        },
+        validation: @escaping @Sendable (Model) async throws -> Void = { _ in }
+    ) async throws -> Model {
         guard !entries.isEmpty, entries.allSatisfy(Self.isImportableEntry) else {
             throw PluginModelImportError.invalidModel("Unsupported model files")
         }
-        return try await addModel(candidate, supportedTypes: supportedTypes, validation: validation, populate: { staging in
+        let folderParts = folder.isEmpty ? [] : folder.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard folderParts.count <= PluginModelImportFolderLink.maxFolderDepth,
+              folderParts.allSatisfy(PluginModelImportFolderLink.isPlainName) else {
+            throw PluginModelImportError.invalidSource
+        }
+        var origin: String?
+        if !folder.isEmpty {
+            switch candidate.source {
+            case .folder(let url): origin = url.appendingPathComponent(folder).resolvingSymlinksInPath().path
+            case .huggingFace(let repo): origin = "https://huggingface.co/\(repo)/tree/\(candidate.revision ?? "main")/\(folder)"
+            }
+        }
+        return try await addModel(candidate, supportedTypes: supportedTypes, origin: origin, validation: validation, populate: { staging in
             switch candidate.source {
             case .folder(let source):
+                let root = folderParts.reduce(source) { $0.appendingPathComponent($1) }
                 for entry in entries.sorted() {
-                    try copyEntry(source.appendingPathComponent(entry), to: staging.appendingPathComponent(entry))
+                    try copyEntry(root.appendingPathComponent(entry), to: staging.appendingPathComponent(entry))
                 }
             case .huggingFace(let repo):
                 guard let revision = candidate.revision else { throw PluginModelImportError.invalidSource }
-                for file in candidate.files where Self.isImportablePath(file, entries: entries) {
+                let prefix = folder.isEmpty ? "" : folder + "/"
+                for file in candidate.files where file.hasPrefix(prefix) {
+                    let path = String(file.dropFirst(prefix.count))
+                    guard Self.isImportablePath(path, entries: entries) else { continue }
                     try await Self.downloadFile(file, repository: repo, revision: revision, into: staging,
-                                                token: token, download: download)
+                                                as: path, token: token, download: download)
                 }
             }
         }, check: { staging in
@@ -404,6 +524,7 @@ public struct PluginCustomModelStore: Sendable {
     private func addModel(
         _ candidate: PluginModelImportCandidate,
         supportedTypes: Set<String>,
+        origin originOverride: String? = nil,
         validation: @escaping @Sendable (Model) async throws -> Void,
         populate: (URL) async throws -> Void,
         check: (URL) throws -> String
@@ -413,8 +534,8 @@ public struct PluginCustomModelStore: Sendable {
         }
         let origin: String
         switch candidate.source {
-        case .folder(let url): origin = url.resolvingSymlinksInPath().path
-        case .huggingFace(let repo): origin = "https://huggingface.co/\(repo)"
+        case .folder(let url): origin = originOverride ?? url.resolvingSymlinksInPath().path
+        case .huggingFace(let repo): origin = originOverride ?? "https://huggingface.co/\(repo)"
         }
         let id = "custom-" + UUID().uuidString.lowercased()
         let (staging, lease) = try createStagingDirectory()
@@ -462,7 +583,8 @@ public struct PluginCustomModelStore: Sendable {
     }
 
     private static func downloadFile(
-        _ file: String, repository: String, revision: String, into staging: URL, token: String?,
+        _ file: String, repository: String, revision: String, into staging: URL, as path: String? = nil,
+        token: String?,
         download: @Sendable (URLRequest) async throws -> (URL, URLResponse)
     ) async throws {
         try Task.checkCancellation()
@@ -471,7 +593,7 @@ public struct PluginCustomModelStore: Sendable {
         ))
         defer { try? FileManager.default.removeItem(at: temporary) }
         try PluginModelImportCandidate.checkResponse(response)
-        let destination = staging.appendingPathComponent(file)
+        let destination = staging.appendingPathComponent(path ?? file)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: temporary, to: destination)
     }
