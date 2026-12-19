@@ -923,6 +923,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private let bluetoothInputStartupTracker = BluetoothInputStartupTracker()
     private var _lastStopGraceCaptureApplied = false
     private var _lastStopReleaseTail: ReleaseTailOutcome = .notRequested
+    private var _lastStopUsedVoiceProcessing = false
+    /// Engines this service turned voice processing on for. The stop log reads this instead of
+    /// `inputNode`, which creates the node on an engine without one and throws while it runs.
+    private let voiceProcessingEngines = NSHashTable<AVAudioEngine>.weakObjects()
+    private let voiceProcessingEnginesLock = NSLock()
     /// Newest `prerollDuration` of converted audio while the input is armed between dictations.
     private let prerollRing = MicrophonePrerollRingBuffer(
         duration: AudioRecordingService.prerollDuration,
@@ -1054,6 +1059,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     /// How the release tail of the last stop ended, for the stop log.
     var lastStopReleaseTail: ReleaseTailOutcome {
         stopStateLock.withLock { _lastStopReleaseTail }
+    }
+
+    /// Whether the last stopped recording came through voice processing, for the stop log.
+    /// Its echo cancellation and gain control shape the level the no-speech check reads.
+    var lastStopUsedVoiceProcessing: Bool {
+        stopStateLock.withLock { _lastStopUsedVoiceProcessing }
     }
 
     var hasMicrophonePermission: Bool {
@@ -2726,6 +2737,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
             setLastStopGraceCaptureApplied(false)
             setLastStopReleaseTail(.notRequested)
+            setLastStopUsedVoiceProcessing(false)
             setRecordingActive(false)
             resetAudioLevelPublishing()
             DispatchQueue.main.async { [weak self] in
@@ -2756,6 +2768,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             startupConfigurationChangeGuard = nil
             return capture
         }
+        setLastStopUsedVoiceProcessing(capture.engine.map(engineUsesVoiceProcessing) ?? false)
         guard capture.inputCaptureSession != nil || capture.engine != nil else {
             setRecordingActive(false)
             if bluetoothBehavior == .release {
@@ -3300,6 +3313,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             currentFormat: inputFormat,
             label: label
         ) {
+            setEngineUsesVoiceProcessing(engine, true)
             // Voice processing changes the node's format away from the hardware format.
             formatDeviceID = inputRoute.engineDeviceID
             inputFormat = try settledInputFormat(
@@ -3612,6 +3626,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         // it keeps ducking other apps and holds the input in its voice-processing format, so the
         // next idle preparation would misread it. Release voice processing right away.
         if engine.inputNode.isVoiceProcessingEnabled {
+            setEngineUsesVoiceProcessing(engine, false)
             do {
                 try engine.inputNode.setVoiceProcessingEnabled(false)
             } catch {
@@ -4160,6 +4175,26 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private func setLastStopReleaseTail(_ outcome: ReleaseTailOutcome) {
         stopStateLock.withLock {
             _lastStopReleaseTail = outcome
+        }
+    }
+
+    private func engineUsesVoiceProcessing(_ engine: AVAudioEngine) -> Bool {
+        voiceProcessingEnginesLock.withLock { voiceProcessingEngines.contains(engine) }
+    }
+
+    private func setEngineUsesVoiceProcessing(_ engine: AVAudioEngine, _ used: Bool) {
+        voiceProcessingEnginesLock.withLock {
+            if used {
+                voiceProcessingEngines.add(engine)
+            } else {
+                voiceProcessingEngines.remove(engine)
+            }
+        }
+    }
+
+    private func setLastStopUsedVoiceProcessing(_ used: Bool) {
+        stopStateLock.withLock {
+            _lastStopUsedVoiceProcessing = used
         }
     }
 
