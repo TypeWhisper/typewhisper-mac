@@ -3368,17 +3368,33 @@ final class DictationViewModel: ObservableObject {
             return
         case .discardNoSpeech:
             cancelLiveFieldTranscriptSession()
-            audioRecordingService.discardActiveRecoveryRecording()
-            logger.info("Peak level too low (\(String(format: "%.4f", peakLevel))) - no speech detected")
+            // #2239: the input can read below the speech threshold while someone speaks, so a
+            // take long enough to hold speech stays in Dictation Recovery instead of being lost.
+            let recoveryPreservation = rawDuration >= noSpeechRecoveryMinimumDuration
+                ? audioRecordingService.preserveActiveRecoveryRecordingResult()
+                : nil
+            if recoveryPreservation == nil {
+                audioRecordingService.discardActiveRecoveryRecording()
+            }
+            logger.info("Peak level too low (\(String(format: "%.4f", peakLevel))) - no speech detected, recoveryKept=\(recoveryPreservation?.newlyPreservedURL != nil, privacy: .public)")
             let errorMessage = String(localized: "No speech detected")
             if let sessionID {
                 failDictationSession(id: sessionID, error: errorMessage)
             }
-            showNotchFeedback(
-                message: errorMessage,
-                icon: "mic.slash",
-                duration: 2.0
-            )
+            if let recoveryPreservation {
+                showRecoveryAwareFeedback(
+                    message: errorMessage,
+                    icon: "mic.slash",
+                    duration: 2.0,
+                    recoveryPreservation: recoveryPreservation
+                )
+            } else {
+                showNotchFeedback(
+                    message: errorMessage,
+                    icon: "mic.slash",
+                    duration: 2.0
+                )
+            }
             return
         case .discardDigitalSilence:
             cancelLiveFieldTranscriptSession()
@@ -6852,6 +6868,11 @@ private let aggressiveQuietClipPeakFloor: Float = 0.003
 // route that never opened, or revoked microphone access. Shorter clips can be
 // all zeros while a Bluetooth input warms up, so they only count as no speech.
 private let digitalSilenceMinimumDuration: TimeInterval = 1.0
+
+// A take this long that is judged to hold no speech keeps its recovery recording
+// (#2239). Shorter clips, mostly accidental presses, are still discarded. Digital
+// silence of this length has its own decision and is discarded as well.
+private let noSpeechRecoveryMinimumDuration: TimeInterval = 1.0
 
 func isDigitalSilence(_ samples: [Float]) -> Bool {
     !samples.contains { $0 != 0 }
