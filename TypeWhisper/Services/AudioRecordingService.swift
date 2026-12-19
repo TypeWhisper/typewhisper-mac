@@ -923,6 +923,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private let bluetoothInputStartupTracker = BluetoothInputStartupTracker()
     private var _lastStopGraceCaptureApplied = false
     private var _lastStopReleaseTail: ReleaseTailOutcome = .notRequested
+    private var _lastStopUsedVoiceProcessing = false
     /// Newest `prerollDuration` of converted audio while the input is armed between dictations.
     private let prerollRing = MicrophonePrerollRingBuffer(
         duration: AudioRecordingService.prerollDuration,
@@ -1054,6 +1055,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     /// How the release tail of the last stop ended, for the stop log.
     var lastStopReleaseTail: ReleaseTailOutcome {
         stopStateLock.withLock { _lastStopReleaseTail }
+    }
+
+    /// Whether the last stopped recording came through voice processing, for the stop log.
+    /// Its echo cancellation and gain control shape the level the no-speech check reads.
+    var lastStopUsedVoiceProcessing: Bool {
+        stopStateLock.withLock { _lastStopUsedVoiceProcessing }
     }
 
     var hasMicrophonePermission: Bool {
@@ -2726,6 +2733,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
             setLastStopGraceCaptureApplied(false)
             setLastStopReleaseTail(.notRequested)
+            setLastStopUsedVoiceProcessing(false)
             setRecordingActive(false)
             resetAudioLevelPublishing()
             DispatchQueue.main.async { [weak self] in
@@ -2756,6 +2764,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             startupConfigurationChangeGuard = nil
             return capture
         }
+        setLastStopUsedVoiceProcessing(capture.engine?.inputNode.isVoiceProcessingEnabled ?? false)
         guard capture.inputCaptureSession != nil || capture.engine != nil else {
             setRecordingActive(false)
             if bluetoothBehavior == .release {
@@ -4160,6 +4169,12 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     private func setLastStopReleaseTail(_ outcome: ReleaseTailOutcome) {
         stopStateLock.withLock {
             _lastStopReleaseTail = outcome
+        }
+    }
+
+    private func setLastStopUsedVoiceProcessing(_ used: Bool) {
+        stopStateLock.withLock {
+            _lastStopUsedVoiceProcessing = used
         }
     }
 
