@@ -2845,6 +2845,14 @@
       "detailsURL": "https://www.typewhisper.com/addons/openrouter/",
       "releases": [
         {
+          "version": "1.4.1",
+          "minHostVersion": "1.8.1",
+          "sdkCompatibilityVersion": "v1",
+          "size": 392068,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openrouter-v1.4.1/OpenRouterPlugin.zip",
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.4.0",
           "minHostVersion": "1.8.1",
           "sdkCompatibilityVersion": "v1",
