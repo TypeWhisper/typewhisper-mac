@@ -130,8 +130,12 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         XCTAssertTrue(stillAccelerated, "Inference must not silently fall back to ONNX during the model test")
         print("GigaAM plugin median CPU: \(cpuMedian); Adaptive Core ML: \(acceleratedMedian)")
 
-        // The small controlled command must produce the same result through both backends.
-        XCTAssertEqual(acceleratedText.text, cpuText.text)
+        // Arbitrary speech is not a shared reference transcript for two different encoders.
+        // Supply a known command and its text to check exact output on both backends.
+        if let reference = env["GIGAAM_HOST_EXPECTED_TEXT"] {
+            XCTAssertEqual(cpuText.text, reference, "ONNX transcript for the controlled command")
+            XCTAssertEqual(acceleratedText.text, reference, "Core ML transcript for the controlled command")
+        }
         try await Self.checkSwitchDuringRecognition(clip, plugin: plugin)
         XCTAssertEqual(plugin.accelerationState, .installed, "Switching to CPU should reuse the verified package")
         plugin.triggerPrewarmModel()
@@ -167,6 +171,9 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         let warmedAgain = await plugin.waitForAdaptivePreparation()
         XCTAssertTrue(warmedAgain)
         XCTAssertEqual(plugin.processingStatus, .ready)
+        let afterRestore = try await plugin.transcribe(audio: clip, language: "ru", translate: false, prompt: nil)
+        XCTAssertEqual(afterRestore.text, acceleratedText.text, "Restoring the same backend must preserve its transcript")
+        XCTAssertEqual(plugin.processingStatus, .ready, "Restored inference must stay on Core ML")
         plugin.triggerAutoUnload()
         XCTAssertFalse(plugin.isConfigured)
         let reset = await plugin.waitForAdaptivePreparation()

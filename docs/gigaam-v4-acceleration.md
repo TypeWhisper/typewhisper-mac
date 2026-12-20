@@ -77,7 +77,11 @@ the first argument to `scripts/pr-preflight.sh`.
 
 For real-model tests set `GIGAAM_MODEL=v4_rnnt`, `GIGAAM_MODEL_DIR` to an ONNX
 snapshot, `GIGAAM_COREML_MODEL_DIR` to the package containing `runtime.json`
-and `GIGAAM_AUDIO` to a short mono 16 kHz 16-bit PCM WAV file. For transcript
-parity set `GIGAAM_COREML_CORPUS` to the path of a JSON file with entries
+and `GIGAAM_AUDIO` to a mono 16 kHz 16-bit PCM WAV file with Russian speech.
+For a short controlled command, also set `GIGAAM_HOST_EXPECTED_TEXT` to its
+exact expected transcript (including punctuation and case) to check both
+backends against that text. Without a reference, the host lifecycle test
+checks each backend against itself across fallback or reload, not against
+the other backend. For Core ML reference transcripts, set `GIGAAM_COREML_CORPUS` to the path of a JSON file with entries
 like `[{"path": "/absolute/clip.wav", "text": "expected transcript"}]`.
 Use disposable copies for manual removal tests.
