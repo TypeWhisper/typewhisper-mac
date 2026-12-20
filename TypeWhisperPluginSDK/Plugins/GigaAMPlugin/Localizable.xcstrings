@@ -12,13 +12,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si dictas a menudo, elige «Nunca» en Avanzado → Grabación → Descargar modelo de la memoria. Así los modelos locales permanecen en la memoria y GigaAM no necesita prepararse otra vez después de una pausa. Un temporizador ahorra memoria entre sesiones."
+            "value": "Si dictas a menudo, elige «Nunca» en Avanzado → Grabación → Liberar el modelo automáticamente. Así los modelos locales permanecen en la memoria y GigaAM no necesita prepararse otra vez después de una pausa. Un temporizador ahorra memoria entre sesiones."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "頻繁に音声入力する場合は、「詳細 → 録音 → モデルを自動アンロード」で「しない」を選ぶと、ローカルモデルがメモリに残り、休止後に GigaAM を再びウォームアップする必要がありません。時間を指定すると、使用していない間のメモリを節約できます。"
+            "value": "頻繁に音声入力する場合は、「詳細 → 録音 → モデルを自動でアンロード」で「しない」を選ぶと、ローカルモデルがメモリに残り、休止後に GigaAM を再びウォームアップする必要がありません。時間を指定すると、使用していない間のメモリを節約できます。"
           }
         },
         "ru": {
