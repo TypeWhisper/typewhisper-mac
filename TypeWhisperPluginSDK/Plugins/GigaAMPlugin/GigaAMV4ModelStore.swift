@@ -137,7 +137,7 @@ struct GigaAMV4ModelStore: Sendable {
 }
 
 enum GigaAMV4ModelError: LocalizedError {
-    case repairRequired, invalidDownload, rateLimited
+    case repairRequired, invalidDownload, rateLimited, unexpectedSnapshot
 
     var errorDescription: String? {
         switch self {
@@ -147,18 +147,24 @@ enum GigaAMV4ModelError: LocalizedError {
             String(localized: "GigaAM v4 files failed verification. Try downloading again.", bundle: gigaAMPluginBundle)
         case .rateLimited:
             String(localized: "Hugging Face is limiting downloads. Wait before retrying or save a Hugging Face token.", bundle: gigaAMPluginBundle)
+        case .unexpectedSnapshot:
+            String(localized: "GigaAM v4 could not safely repair these files. Check the model folder before retrying.", bundle: gigaAMPluginBundle)
         }
     }
 }
 
 /// Stages exactly one attempt. Network, space or cancellation failures leave the old snapshot intact.
 struct GigaAMV4ModelInstaller: Sendable {
-    var reserve: @Sendable (URL, URL, Int64, String) throws -> PluginDownloadSpaceReservation? = {
-        directory, staging, largestTransfer, modelName in
+    struct TransferSize: Sendable {
+        let total: Int64
+        let largest: Int64
+    }
+
+    var reserve: @Sendable (URL, URL, TransferSize, String) throws -> PluginDownloadSpaceReservation? = {
+        directory, staging, size, modelName in
         try PluginDownloadDiskSpace.reserve(
-            downloadBytes: GigaAMV4ModelStore.files.reduce(0) { $0 + $1.bytes },
-            destination: directory, trackedDirectory: staging,
-            stagingDirectory: FileManager.default.temporaryDirectory, stagingBytes: largestTransfer,
+            downloadBytes: size.total, destination: directory, trackedDirectory: staging,
+            stagingDirectory: FileManager.default.temporaryDirectory, stagingBytes: size.largest,
             modelName: modelName
         )
     }
@@ -193,47 +199,109 @@ struct GigaAMV4ModelInstaller: Sendable {
         defer { close(parentFD) }
         // Only one attempt can own the stage, including across plugin processes.
         guard flock(parentFD, LOCK_EX | LOCK_NB) == 0 else { throw Self.fileError() }
+        let name = store.snapshot.lastPathComponent
+        let existingFD = openat(parentFD, name, flags)
+        if existingFD < 0, errno != ENOENT { throw GigaAMV4ModelError.unexpectedSnapshot }
+        defer { if existingFD >= 0 { close(existingFD) } }
+        let current = existingFD >= 0 ? store.identities : [:]
+        let retained = inspection.verified.filter { current[$0.key] == $0.value }
+        let replacements = GigaAMV4ModelStore.files.filter { retained[$0.name] == nil }
+
         let stageName = ".gigaam-v4-onnx.download"
         let stage = parent.appendingPathComponent(stageName, isDirectory: true)
         try Self.removeStage(named: stageName, parentFD: parentFD)
-        let largestTransfer = GigaAMV4ModelStore.files.filter { inspection.verified[$0.name] == nil }.map(\.bytes).max() ?? 0
-        let reservation = try reserve(parent, stage, largestTransfer, modelName)
+        let size = TransferSize(total: replacements.reduce(0) { $0 + $1.bytes },
+                                largest: replacements.map(\.bytes).max() ?? 0)
+        let reservation = try reserve(parent, stage, size, modelName)
         defer { reservation?.release() }
         guard mkdirat(parentFD, stageName, 0o700) == 0 else { throw Self.fileError() }
         defer { try? Self.removeStage(named: stageName, parentFD: parentFD) }
 
         let staged = GigaAMV4ModelStore(snapshot: stage)
-        var verified: [String: GigaAMV4ModelStore.FileIdentity] = [:]
-        for file in GigaAMV4ModelStore.files {
+        var verified = retained
+        for file in replacements {
             try Task.checkCancellation()
             let target = stage.appendingPathComponent(file.name)
-            if let identity = inspection.verified[file.name], store.identity(of: file) == identity {
-                // Copy through any old Hub blob link. Verified data remains available until the swap.
-                let source = store.snapshot.appendingPathComponent(file.name).resolvingSymlinksInPath()
-                try FileManager.default.copyItem(at: source, to: target)
-            } else {
-                try host.requireModelDownloadAllowed()
-                do {
-                    try await fetch(file.name, target, token)
-                } catch HTTPClientError.responseError(let response, _) where response.statusCode == 429 {
-                    throw GigaAMV4ModelError.rateLimited
-                }
+            try host.requireModelDownloadAllowed()
+            do {
+                try await fetch(file.name, target, token)
+            } catch HTTPClientError.responseError(let response, _) where response.statusCode == 429 {
+                throw GigaAMV4ModelError.rateLimited
             }
             guard let identity = staged.identity(of: file), try staged.verify(file, identity: identity) else {
                 throw GigaAMV4ModelError.invalidDownload
             }
             verified[file.name] = identity
         }
-        staged.remember(verified)
         try commit {
             try Task.checkCancellation()
             try host.requireModelDownloadAllowed()
+            if existingFD < 0 {
+                // A new installation publishes all verified files at once. Do not
+                // replace a directory that appeared while downloading.
+                staged.remember(verified)
+                guard renameatx_np(parentFD, stageName, parentFD, name, UInt32(RENAME_EXCL)) == 0 else {
+                    throw Self.fileError()
+                }
+            } else {
+                var opened = stat(), live = stat()
+                guard fstat(existingFD, &opened) == 0,
+                      fstatat(parentFD, name, &live, AT_SYMLINK_NOFOLLOW) == 0,
+                      opened.st_dev == live.st_dev, opened.st_ino == live.st_ino else {
+                    throw GigaAMV4ModelError.unexpectedSnapshot
+                }
+                let current = store.identities
+                guard retained.allSatisfy({ current[$0.key] == $0.value }) else {
+                    throw GigaAMV4ModelError.unexpectedSnapshot
+                }
+                let stageFD = openat(parentFD, stageName, flags)
+                guard stageFD >= 0 else { throw Self.fileError() }
+                defer { close(stageFD) }
+                try Self.publishReplacements(replacements.map(\.name), from: stageFD, to: existingFD)
+                store.remember(verified)
+            }
+        }
+    }
+
+    /// Publish only the model's own files. Never enumerate, copy, rename or delete
+    /// arbitrary entries in an existing snapshot, including entries created mid-download.
+    private static func publishReplacements(_ names: [String], from stageFD: Int32, to snapshotFD: Int32) throws {
+        let backups = ".originals"
+        guard mkdirat(stageFD, backups, 0o700) == 0 else { throw fileError() }
+        let backupFD = openat(stageFD, backups, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard backupFD >= 0 else { throw fileError() }
+        defer { close(backupFD) }
+
+        let plan = try names.map { name -> (name: String, hadOriginal: Bool) in
             var info = stat()
-            let name = store.snapshot.lastPathComponent
-            let exists = fstatat(parentFD, name, &info, AT_SYMLINK_NOFOLLOW) == 0
-            if !exists, errno != ENOENT { throw Self.fileError() }
-            let operation = UInt32(exists ? RENAME_SWAP : RENAME_EXCL)
-            guard renameatx_np(parentFD, stageName, parentFD, name, operation) == 0 else { throw Self.fileError() }
+            if fstatat(snapshotFD, name, &info, AT_SYMLINK_NOFOLLOW) != 0 {
+                guard errno == ENOENT else { throw fileError() }
+                return (name, false)
+            }
+            // No-follow hard links preserve the old file or the link itself for rollback.
+            let type = info.st_mode & S_IFMT
+            guard type == S_IFREG || type == S_IFLNK else { throw GigaAMV4ModelError.unexpectedSnapshot }
+            guard linkat(snapshotFD, name, backupFD, name, 0) == 0 else { throw fileError() }
+            return (name, true)
+        }
+
+        for (index, item) in plan.enumerated() {
+            // Ordinary rename refuses to replace a directory, even if it appeared after
+            // the checks above. RENAME_EXCL also preserves a late addition at a missing path.
+            let result = item.hadOriginal
+                ? renameat(stageFD, item.name, snapshotFD, item.name)
+                : renameatx_np(stageFD, item.name, snapshotFD, item.name, UInt32(RENAME_EXCL))
+            guard result == 0 else {
+                let failure = fileError()
+                for previous in plan.prefix(index).reversed() {
+                    if previous.hadOriginal {
+                        _ = renameat(backupFD, previous.name, snapshotFD, previous.name)
+                    } else {
+                        _ = unlinkat(snapshotFD, previous.name, 0)
+                    }
+                }
+                throw failure
+            }
         }
     }
 

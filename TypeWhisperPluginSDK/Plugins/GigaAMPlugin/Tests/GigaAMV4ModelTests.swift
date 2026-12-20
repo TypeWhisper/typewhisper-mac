@@ -61,6 +61,80 @@ final class GigaAMV4ModelTests: XCTestCase {
         XCTAssertFalse(recognition.text.isEmpty)
     }
 
+    func testRepairKeepsUnmanagedEntriesInExistingSnapshot() async throws {
+        let fixture = try Fixture(truncating: Self.vocabulary)
+        let manager = FileManager.default
+        let notes = fixture.snapshot.appendingPathComponent("README.md")
+        let metadata = fixture.snapshot.appendingPathComponent("notes/metadata.json")
+        let external = fixture.host.pluginDataDirectory.appendingPathComponent("external-note")
+        let link = fixture.snapshot.appendingPathComponent("linked-note")
+        let late = fixture.snapshot.appendingPathComponent("added-during-download.txt")
+        let original = Data("user notes".utf8)
+        let lateContent = Data("created while downloading".utf8)
+        try original.write(to: notes)
+        try original.write(to: external)
+        try manager.createDirectory(at: metadata.deletingLastPathComponent(), withIntermediateDirectories: false)
+        try original.write(to: metadata)
+        try manager.createSymbolicLink(at: link, withDestinationURL: external)
+
+        // Older Hugging Face snapshots point at objects in a separate blob directory.
+        let healthyFile = fixture.snapshot.appendingPathComponent("v4_rnnt_advance.onnx")
+        let damagedFile = fixture.snapshot.appendingPathComponent(Self.vocabulary)
+        let healthyBlob = fixture.host.pluginDataDirectory.appendingPathComponent("healthy-blob")
+        let damagedBlob = fixture.host.pluginDataDirectory.appendingPathComponent("damaged-blob")
+        try manager.moveItem(at: healthyFile, to: healthyBlob)
+        try manager.moveItem(at: damagedFile, to: damagedBlob)
+        try manager.createSymbolicLink(at: healthyFile, withDestinationURL: healthyBlob)
+        try manager.createSymbolicLink(at: damagedFile, withDestinationURL: damagedBlob)
+        let expectedDamagedBlob = try Data(contentsOf: damagedBlob)
+        let originalInode = try manager.attributesOfItem(atPath: notes.path)[.systemFileNumber] as? NSNumber
+        let source = fixture.source
+        let plugin = GigaAMPlugin(v4Installer: .init(fetch: { name, target, _ in
+            try lateContent.write(to: late)
+            try FileManager.default.copyItem(at: source.appendingPathComponent(name), to: target)
+        }))
+        plugin.activate(host: fixture.host)
+        defer { plugin.deactivate() }
+        plugin.requestModelLoad(Self.v4, repairingV4: true)
+        await plugin.explicitModelLoadTask?.value
+
+        XCTAssertTrue(plugin.isConfigured)
+        XCTAssertEqual(try? Data(contentsOf: notes), original)
+        XCTAssertEqual((try? manager.attributesOfItem(atPath: notes.path)[.systemFileNumber]) as? NSNumber, originalInode)
+        XCTAssertEqual(try? Data(contentsOf: metadata), original)
+        XCTAssertEqual(try? manager.destinationOfSymbolicLink(atPath: link.path), external.path)
+        XCTAssertEqual(try Data(contentsOf: external), original)
+        XCTAssertEqual(try? Data(contentsOf: late), lateContent)
+        XCTAssertEqual(try? manager.destinationOfSymbolicLink(atPath: healthyFile.path), healthyBlob.path)
+        XCTAssertEqual(try Data(contentsOf: damagedBlob), expectedDamagedBlob)
+        XCTAssertEqual(try fixture.damagedSize(Self.vocabulary), 9_982)
+        XCTAssertFalse(fixture.hasStage)
+    }
+
+    func testRepairDoesNotReplaceADirectoryAtAModelFilePath() async throws {
+        let fixture = try Fixture(truncating: Self.vocabulary)
+        let vocabulary = fixture.snapshot.appendingPathComponent(Self.vocabulary)
+        let manager = FileManager.default
+        try manager.removeItem(at: vocabulary)
+        try manager.createDirectory(at: vocabulary, withIntermediateDirectories: false)
+        let note = vocabulary.appendingPathComponent("preserve.txt")
+        let contents = Data("preserve this directory".utf8)
+        try contents.write(to: note)
+        let source = fixture.source
+        let plugin = GigaAMPlugin(v4Installer: .init(fetch: { name, target, _ in
+            try FileManager.default.copyItem(at: source.appendingPathComponent(name), to: target)
+        }))
+        plugin.activate(host: fixture.host)
+        defer { plugin.deactivate() }
+        plugin.requestModelLoad(Self.v4, repairingV4: true)
+        await plugin.explicitModelLoadTask?.value
+
+        XCTAssertFalse(plugin.isConfigured)
+        XCTAssertEqual(plugin.currentSettingsActivity?.message, GigaAMV4ModelError.unexpectedSnapshot.localizedDescription)
+        XCTAssertEqual(try Data(contentsOf: note), contents)
+        XCTAssertFalse(fixture.hasStage)
+    }
+
     func testFreshDownloadVerifiesAndPublishesAUsableSnapshot() async throws {
         let fixture = try Fixture(installCopy: false)
         let source = fixture.source
@@ -321,8 +395,11 @@ final class GigaAMV4ModelTests: XCTestCase {
                 throw XCTSkip("Set GIGAAM_MODEL_DIR to the pinned v4 ONNX snapshot")
             }
             self.source = URL(fileURLWithPath: source)
+            let scratch = ProcessInfo.processInfo.environment["GIGAAM_TEST_DATA_DIR"].map {
+                URL(fileURLWithPath: $0).appendingPathComponent("GigaAMV4ModelTests-\(UUID().uuidString)")
+            }
             host = try PluginTestHostServices(defaults: ["selectedModel": v4, "loadedModel": v4, "processingMode": processingMode],
-                                              shouldRestoreLoadedModelsPassively: false)
+                                              pluginDataDirectory: scratch, shouldRestoreLoadedModelsPassively: false)
             definition = try XCTUnwrap(GigaAMPlugin.availableModels.first { $0.id == v4 })
             snapshot = host.pluginDataDirectory.appendingPathComponent(
                 "models/models--TypeWhisper--gigaam-v4-onnx/snapshots/9ae7c36c908bf7386913b447f6d9d6d2e856d3f8")

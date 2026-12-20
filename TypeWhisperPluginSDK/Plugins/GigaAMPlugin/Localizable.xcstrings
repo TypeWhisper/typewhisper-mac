@@ -920,6 +920,40 @@
         }
       }
     },
+    "GigaAM v4 could not safely repair these files. Check the model folder before retrying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 konnte diese Dateien nicht sicher reparieren. Prüfe den Modellordner und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 no pudo reparar estos archivos de forma segura. Revisa la carpeta del modelo antes de volver a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 でファイルを安全に修復できませんでした。再試行する前にモデルフォルダを確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось безопасно восстановить файлы GigaAM v4. Проверьте папку модели перед повторной попыткой."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 无法安全修复这些文件。请检查模型文件夹后重试。"
+          }
+        }
+      }
+    },
     "GigaAM v4 files are damaged. Choose Repair in the GigaAM settings.": {
       "localizations": {
         "de": {
