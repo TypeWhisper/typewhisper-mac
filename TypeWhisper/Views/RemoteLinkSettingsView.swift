@@ -304,7 +304,7 @@ private struct RemoteLinkPairingSheet: View {
             ja: "デバイスに表示されているコードを入力し、デバイス側でも確認してください。",
             zh: "输入设备上显示的代码，并在设备上确认。",
             es: "Introduce el código que muestra el dispositivo y confírmalo allí.",
-            ru: "Введите показанный код, затем подтвердите его на устройстве."
+            ru: "Введите код, который показывает устройство, и подтвердите его там."
         )
     }
 
