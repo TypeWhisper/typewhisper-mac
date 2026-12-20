@@ -184,6 +184,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
     private var policy = CalendarMeetingAutomationPolicy()
     private var currentOccurrences: [CalendarMeetingOccurrence] = []
     private var adHocMeetings = AdHocMeetingSessionTracker()
+    private var nativeCallEnds = NativeCallEndFilter()
     private var allOccurrences: [CalendarMeetingOccurrence] {
         currentOccurrences + adHocMeetings.occurrences
     }
@@ -597,6 +598,34 @@ final class CalendarMeetingAutomationController: ObservableObject {
         openSystemSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
     }
 
+    // MARK: - Meetings of recordings
+
+    /// The calendar events a recording can be linked to: those of the days it
+    /// touches, from all calendars, the most likely first.
+    func meetingCandidates(forRecordingFrom start: Date, duration: TimeInterval) async -> RecordingMeetingCandidates {
+        guard premiumAccessProvider() else { return .needsPremium }
+        let provider = eventProviderInstance()
+        let authorization = await provider.authorizationStatus()
+        guard authorization == .fullAccess else {
+            return .needsCalendarAccess(canAsk: authorization == .notDetermined)
+        }
+        let recording = DateInterval(start: start, duration: max(0, duration.isFinite ? duration : 0))
+        do {
+            let events = try await provider.eventsForRecording(in: RecordingMeetingMatching.searchInterval(for: recording))
+            return .events(RecordingMeetingMatching.sorted(events, recording: recording))
+        } catch {
+            return .unavailable
+        }
+    }
+
+    /// Asks macOS for calendar access for the meeting picker of a recording.
+    func requestCalendarAccessForRecordings() async {
+        guard premiumAccessProvider() else { return }
+        let outcome = await requestCalendarMeetingCalendarAccess(using: eventProviderInstance())
+        calendarAuthorization = outcome.authorization
+        if outcome.authorization == .fullAccess { requestRefresh() }
+    }
+
     func openNotificationSettings() {
         openSystemSettings("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
     }
@@ -665,6 +694,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         eventProvider = nil
         browserResolver = nil
         latestActivitySnapshot = nil
+        nativeCallEnds = NativeCallEndFilter()
         adHocMeetings = AdHocMeetingSessionTracker()
         calendarAutoStopTrackingActive = false
         currentOccurrences = []
@@ -1243,6 +1273,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
         audioCollector = nil
         browserResolver = nil
         latestActivitySnapshot = nil
+        nativeCallEnds = NativeCallEndFilter()
         if let collectorToStop {
             await collectorToStop.stopCollecting()
         }
@@ -1317,9 +1348,11 @@ final class CalendarMeetingAutomationController: ObservableObject {
         var signals: [CalendarMeetingJoinSignal] = []
         var detectedActivities: [DetectedMeetingActivity] = []
         var activeBrowserResolutionFailed = false
-        let activeProcesses = snapshot.processes.filter {
-            $0.isRunningInput || $0.isRunningOutput
-        }
+        let activeProcesses = nativeCallEnds.activeProcesses(
+            in: snapshot.processes,
+            now: snapshot.capturedAt,
+            provider: NativeMeetingAudioProcessRegistry.provider(for:)
+        )
         for process in activeProcesses {
             guard let provider = nativeProvider(for: process.bundleIdentifier) else { continue }
             appendNativeSignals(process: process, provider: provider, to: &signals)

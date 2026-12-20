@@ -4,8 +4,11 @@ TypeWhisper 1.9.0 répond à vos questions sur l’historique, ajoute Cohere Tra
 • Nouveaux moteurs et modèles : Cohere Transcribe 2 et 2 Nano, Fish Audio et Zoom Scribe dans le cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 et MAI-Transcribe-2.5. Sur le Mac : GigaAM v4 et Multilingual v2, Rumble-2-Flash dans Qwen3 ASR et Fluid Speech Pro dans Parakeet.
 • Les clés API peuvent se synchroniser avec TypeWhisper sur votre iPhone, votre iPad et vos autres Mac via le trousseau iCloud (Settings > General > API Keys).
 • Dictionnaire : importez les noms de vos contacts pour que la dictée les écrive correctement.
+• Dictée : la formule d’appel et la formule de politesse d’un message passent sur leurs propres lignes, et les adresses e-mail de votre dictionnaire s’écrivent comme des adresses quand vous les dictez en anglais ou en allemand. Chaque raccourci de workflow peut enregistrer en mode Hybrid, Push-to-Talk ou Toggle.
 • L’extension TypeWhisper pour Safari est incluse.
+• TypeWhisper est disponible en russe.
 • La transcription de fichiers enregistre les transcriptions en texte ou en Markdown, aussi automatiquement.
 • Les statistiques affichent votre temps d’enregistrement. L’historique compare les versions avec leur temps de traitement et les différences mises en évidence, et lit les enregistrements du Recorder sans détection des intervenants.
 • Gain du micro avec une amplification manuelle, un curseur de volume pour les sons, un ton pour Email Reply et la traduction sous forme de workflow avec Apple Traduction en secours.
+• Recorder : associez un enregistrement à un événement du calendrier après coup (Premium), choisissez les noms des intervenants parmi les participants de la réunion et voyez qui a dit quoi dans les fichiers de transcription. Après un appel sans événement de calendrier, l’avertissement d’arrêt s’affiche dès que vous raccrochez.
 • Recorder : le bouton Stop reste visible pendant tout l’enregistrement, un micro bloqué redémarre tout seul et la détection des intervenants distingue mieux les personnes lors des appels. Un guide à côté des Réglages Système vous aide à autoriser l’Accessibilité et la Surveillance de l’entrée.

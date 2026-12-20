@@ -43,7 +43,7 @@ final class PluginRegistryServiceTests: XCTestCase {
 
         XCTAssertEqual(announcements.items.map { $0.message }, [
             String(localized: "Error: \("com.example.a: Failed to extract ZIP")"),
-            String(localized: "Restart TypeWhisper to finish updating."),
+            String(localized: "Choose Restart Now to finish updating \("com.example.b")."),
             String(localized: "Error: \("com.example.d: Failed to extract ZIP")"),
         ])
         XCTAssertEqual(announcements.items.map { $0.isUrgent }, [true, false, true])
@@ -1012,6 +1012,49 @@ final class PluginRegistryServiceTests: XCTestCase {
         )
         XCTAssertFalse(result.shouldRelaunch)
         XCTAssertNil(service.bulkUpdateProgress)
+    }
+
+    /// Update All restarts TypeWhisper itself, so its installs do not ask for Restart Now.
+    @MainActor
+    func testBulkUpdateDoesNotAnnounceRestartNotices() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginBulkUpdateAnnouncements")
+        let cacheDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginBulkUpdateAnnouncementsCache")
+        defer {
+            TestSupport.remove(appSupportDirectory)
+            TestSupport.remove(cacheDirectory)
+        }
+
+        let previousPluginManager = PluginManager.shared
+        let pluginManager = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared = pluginManager
+        defer { PluginManager.shared = previousPluginManager }
+
+        let plugin = Self.makeLoadedPlugin(id: "com.typewhisper.alpha", name: "Alpha", version: "1.0.0")
+        pluginManager.loadedPlugins = [plugin]
+
+        final class Announcements {
+            var messages: [String] = []
+        }
+        let announcements = Announcements()
+        let announcer = AccessibilityAnnouncementService()
+        announcer.isVoiceOverEnabled = { true }
+        announcer.post = { message, _ in announcements.messages.append(message) }
+        let service = PluginRegistryService(
+            registryBaseURL: URL(string: "https://example.com")!,
+            cacheDirectory: cacheDirectory,
+            fetchData: { _ in throw URLError(.badServerResponse) }
+        )
+        service.accessibilityAnnouncementService = announcer
+        service.registry = [Self.makeRegistryPlugin(id: plugin.id, name: "Alpha", version: "1.1.0")]
+
+        let result = await service.updateAllAvailablePlugins { registryPlugin in
+            service.installStates[registryPlugin.id] = .restartRequired
+            return true
+        }
+
+        XCTAssertTrue(result.shouldRelaunch)
+        XCTAssertEqual(service.installStates[plugin.id], .restartRequired)
+        XCTAssertEqual(announcements.messages, [])
     }
 
     @MainActor

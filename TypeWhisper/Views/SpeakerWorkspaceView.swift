@@ -672,6 +672,7 @@ private struct SpeakerInspectorRow: View {
                     }
                     .disabled(!canCorrect)
                     .accessibilityLabel(String(localized: "speakers.rename.help"))
+                nameMenu
                 if voiceState == .linked {
                     Image(systemName: "person.wave.2")
                         .foregroundStyle(.secondary)
@@ -688,6 +689,10 @@ private struct SpeakerInspectorRow: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            if isNameFocused, canCorrect {
+                typedNameCandidates
             }
 
             if model.isMicrophoneSpeaker(speakerID) {
@@ -813,6 +818,103 @@ private struct SpeakerInspectorRow: View {
     private func commitName() {
         model.rename(speakerID, to: nameDraft, undoManager: undoManager)
         nameDraft = model.names?.displayName(for: speakerID) ?? ""
+    }
+
+    private func choose(_ name: String) {
+        nameDraft = name
+        commitName()
+    }
+
+    /// The meeting's attendees, people with a voice profile and recent names from
+    /// earlier recordings, to pick the speaker's name from.
+    @ViewBuilder
+    private var nameMenu: some View {
+        let candidates = model.nameCandidates(for: speakerID)
+        if !candidates.isEmpty {
+            let help = localizedAppText(
+                "Choose a Name",
+                de: "Namen auswählen",
+                ja: "名前を選択",
+                zh: "选择名称",
+                es: "Elegir un nombre",
+                ru: "Выбрать имя"
+            )
+            Menu {
+                nameSection(
+                    localizedAppText(
+                        "Meeting Attendees",
+                        de: "Teilnehmer des Meetings",
+                        ja: "会議の参加者",
+                        zh: "会议参与者",
+                        es: "Asistentes a la reunión",
+                        ru: "Участники встречи"
+                    ),
+                    candidates.filter { $0.source == .meeting }
+                )
+                nameSection(String(localized: "speakers.page.tab.people"), candidates.filter { $0.source == .person })
+                nameSection(
+                    localizedAppText(
+                        "Earlier Recordings",
+                        de: "Frühere Aufnahmen",
+                        ja: "以前の録音",
+                        zh: "以前的录音",
+                        es: "Grabaciones anteriores",
+                        ru: "Предыдущие записи"
+                    ),
+                    Array(candidates.filter { $0.source == .earlierRecording }.prefix(10))
+                )
+            } label: {
+                Image(systemName: "person.crop.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(!canCorrect)
+            .help(help)
+            .accessibilityLabel(help)
+        }
+    }
+
+    @ViewBuilder
+    private func nameSection(_ title: String, _ candidates: [SpeakerNameCandidate]) -> some View {
+        if !candidates.isEmpty {
+            Section(title) {
+                ForEach(candidates) { candidate in
+                    Button(candidate.name) { choose(candidate.name) }
+                }
+            }
+        }
+    }
+
+    /// Names that contain what is typed, to finish it with a click.
+    @ViewBuilder
+    private var typedNameCandidates: some View {
+        let typed = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidates = typed.isEmpty ? [] : Array(model.nameCandidates(for: speakerID, matching: typed).prefix(4))
+        if !candidates.isEmpty {
+            let help = localizedAppText(
+                "Give the speaker this name",
+                de: "Dem Sprecher diesen Namen geben",
+                ja: "この名前を話者に付ける",
+                zh: "为说话人使用此名称",
+                es: "Dar este nombre al hablante",
+                ru: "Присвоить это имя говорящему"
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(candidates) { candidate in
+                    Button {
+                        choose(candidate.name)
+                    } label: {
+                        Label(candidate.name, systemImage: candidate.source.systemImage)
+                            .font(.caption)
+                    }
+                    .buttonStyle(.link)
+                    .help(help)
+                    .accessibilityHint(help)
+                }
+            }
+            .padding(.leading, 25)
+        }
     }
 
     /// A module's name for the speaker; a click gives the speaker that name.
@@ -1473,5 +1575,15 @@ private struct SpeakerScrubber: View {
         let stamp = SpeakerTranscriptPresentation.timestamp(time)
         guard let turn = SpeakerTranscriptPresentation.spokenTurn(in: model.turns, at: time) else { return stamp }
         return stamp + " · " + model.name(of: turn.speakerID)
+    }
+}
+
+private extension SpeakerNameCandidate.Source {
+    var systemImage: String {
+        switch self {
+        case .meeting: "calendar"
+        case .person: "person.wave.2"
+        case .earlierRecording: "clock.arrow.circlepath"
+        }
     }
 }

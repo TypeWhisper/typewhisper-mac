@@ -143,7 +143,8 @@ final class AppSpeakerTranscriptReading: SpeakerTranscriptReading {
         let names = record.speakerNames
         let microphoneSpeakerID = SpeakerWorkspaceModel.microphoneSpeaker(
             of: SpeakerTranscriptPresentation.turns(of: transcript),
-            ownSpeech: record.speakerOwnSpeech
+            ownSpeech: record.speakerOwnSpeech,
+            othersSpeech: record.speakerOthersSpeech
         )
         return ModuleSpeakerTranscript(
             recordID: record.id,

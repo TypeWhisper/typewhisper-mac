@@ -1,4 +1,5 @@
 import Combine
+import Speech
 import SwiftUI
 import XCTest
 import TypeWhisperPluginSDK
@@ -211,14 +212,14 @@ final class PluginManifestValidationTests: XCTestCase {
         }
     }
 
-    func testCohereLocalPlugin132RequiresHost181ForHostLanguageDetection() throws {
+    func testCohereLocalPlugin134RequiresHost181ForHostLanguageDetection() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/CohereLocalPlugin/manifest.json"
         )
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.3.2")
+        XCTAssertEqual(manifest.version, "1.3.4")
         XCTAssertEqual(manifest.minHostVersion, "1.8.1")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
         XCTAssertEqual(manifest.supportedArchitectures, ["arm64"])
@@ -2340,6 +2341,40 @@ final class PluginDictionaryGuardTests: XCTestCase {
         XCTAssertEqual(queryItems.last?.value, "Term100-xx")
     }
 
+    func testDeepgramNova3KeytermsStayWithinTokenBudgetAndPreserveOrder() {
+        let prompt = PluginDictionaryTerms.prompt(from: makeLongTerms(count: 100, length: 10), maxLength: 10_000)
+        let queryItems = DeepgramPlugin.dictionaryQueryItems(prompt: prompt, modelId: "nova-3")
+        let keyterms = queryItems.compactMap(\.value)
+
+        // Each 10-byte term counts 6 + 10 = 16 tokens, so 30 terms fill the 480-token budget.
+        XCTAssertEqual(queryItems.count, 30)
+        XCTAssertTrue(queryItems.allSatisfy { $0.name == "keyterm" })
+        XCTAssertEqual(keyterms.first, "Term1-xxxx")
+        XCTAssertEqual(keyterms.last, "Term30-xxx")
+        XCTAssertLessThanOrEqual(
+            keyterms.map(DeepgramPlugin.estimatedKeytermTokens).reduce(0, +),
+            DeepgramPlugin.keytermTokenBudget
+        )
+        XCTAssertLessThan(DeepgramPlugin.keytermTokenBudget, DeepgramPlugin.keytermTokenLimit)
+    }
+
+    func testDeepgramKeytermTokenEstimateCountsUTF8BytesAndPerTermCost() {
+        XCTAssertEqual(DeepgramPlugin.estimatedKeytermTokens("Deepgram"), 14)
+        XCTAssertEqual(DeepgramPlugin.estimatedKeytermTokens("Zürich"), 13)
+        XCTAssertEqual(DeepgramPlugin.estimatedKeytermTokens("東京"), 12)
+    }
+
+    func testDeepgramKeytermBudgetSkipsOnlyTermsThatDoNotFit() {
+        // "TypeWhisper" counts 17 tokens and the long term 476, so the long term does not
+        // fit, but the short terms after it still do.
+        let longTerm = String(repeating: "x", count: 470)
+        XCTAssertEqual(
+            DeepgramPlugin.keytermsWithinTokenBudget(["TypeWhisper", longTerm, "Deepgram", "Kubernetes"]),
+            ["TypeWhisper", "Deepgram", "Kubernetes"]
+        )
+        XCTAssertEqual(DeepgramPlugin.keytermsWithinTokenBudget([longTerm + "xxxxx"]), [])
+    }
+
     func testDeepgramRESTRequestURLRejectsMalformedBaseURL() {
         XCTAssertThrowsError(
             try DeepgramPlugin.restRequestURL(
@@ -2509,6 +2544,17 @@ final class PluginDictionaryGuardTests: XCTestCase {
         XCTAssertEqual(terms.count, 100)
         XCTAssertEqual(terms.first, "Term1-xxxx")
         XCTAssertEqual(terms.last, "Term100-xx")
+    }
+
+    /// Without fastResults, Apple Speech sends its first live result only after the recording
+    /// stops, so the live preview stays empty (#2204).
+    @available(macOS 26, *)
+    func testSpeechAnalyzerLiveSessionUsesApplesLiveAudioReportingOptions() {
+        XCTAssertTrue(SpeechAnalyzerPlugin.liveSessionReportingOptions.contains(.fastResults))
+        XCTAssertEqual(
+            SpeechAnalyzerPlugin.liveSessionReportingOptions,
+            SpeechTranscriber.Preset.progressiveTranscription.reportingOptions
+        )
     }
 
     private func makeLongTerms(count: Int, length: Int) -> [String] {

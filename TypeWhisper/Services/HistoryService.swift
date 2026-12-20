@@ -217,6 +217,9 @@ final class HistoryService: ObservableObject {
     var onSpeakerNamesWillChange: ((TranscriptionRecord) throws -> Void)?
     /// A pending detector must finish before a version replaces the text it captured.
     var isSpeakerDetectionActive: ((UUID) -> Bool)?
+    /// Called with the record once a saved transcription version became its text, before
+    /// its change is sent, so a Recorder recording's files get that text first.
+    var onTranscriptionVersionPromoted: (@MainActor (TranscriptionRecord) -> Void)?
 
     /// Incremented by `clearAll()`. Records captured before a clear but added afterwards, such
     /// as dictations persisted after insertion, pass the generation they were captured in.
@@ -506,6 +509,7 @@ final class HistoryService: ObservableObject {
         granularity: TimedTextGranularity,
         words: [TranscriptionWord] = [],
         ownSpeech: [ClosedRange<TimeInterval>] = [],
+        othersSpeech: [ClosedRange<TimeInterval>] = [],
         recorderRecordingID: UUID? = nil,
         transcript: SpeakerTranscript? = nil,
         capturedInClearGeneration: Int? = nil
@@ -542,6 +546,7 @@ final class HistoryService: ObservableObject {
         record.timedTextGranularity = granularity
         record.speakerWords = words
         record.speakerOwnSpeech = ownSpeech
+        record.speakerOthersSpeech = othersSpeech
         record.recorderRecordingID = recorderRecordingID
         record.speakerTranscript = transcript
         record.speakerTranscriptState = transcript == nil ? .pending : .ready
@@ -2168,6 +2173,7 @@ final class HistoryService: ObservableObject {
             throw error
         }
         refreshRecentRecords()
+        onTranscriptionVersionPromoted?(record)
         changes.send(.upserted([record.id]))
     }
 

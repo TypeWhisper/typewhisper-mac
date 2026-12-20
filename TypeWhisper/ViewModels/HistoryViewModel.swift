@@ -852,6 +852,17 @@ final class HistoryViewModel: ObservableObject {
         return url
     }
 
+    /// The calendar meeting of a Recorder recording, from the files beside its audio;
+    /// nil for other records and recordings without a meeting.
+    func recorderMeeting(for record: TranscriptionRecord) async -> CalendarMeetingTranscriptMetadata? {
+        guard let recordingID = record.recorderRecordingID, let recorderFolders else { return nil }
+        let title = record.appName
+        return await Task.detached(priority: .utility) {
+            AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: recorderFolders())
+                .flatMap { RecordingTranscriptDocument.load(besideAudio: $0)?.calendarEvent }
+        }.value
+    }
+
     /// Checks which Recorder recordings still have their audio file, for the audio
     /// icon and the With Audio filter. Runs while History is shown.
     func refreshRecorderAudioAvailability() {

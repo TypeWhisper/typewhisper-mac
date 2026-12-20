@@ -1,6 +1,7 @@
 import AppKit
 import FluidAudio
 import Foundation
+import NaturalLanguage
 import TypeWhisperPluginSDK
 
 /// Rescores dictionary terms in a Transcribe 2 transcript on Parakeet's CTC vocabulary model
@@ -155,18 +156,29 @@ enum CohereVocabularyRescoring {
 }
 
 /// The Parakeet plugin's guard for rescored transcripts (`ParakeetVocabularyGuard`), kept as a
-/// copy because plugins share no code beyond the SDK.
+/// copy because plugins share no code beyond the SDK. The iOS app checks Cohere's rescoring
+/// with the same rules.
 enum CohereVocabularyGuard {
     /// Keeps each change between `original` and `rescored` that `accepts` allows, and the
     /// original text, line breaks included, everywhere else.
-    static func filter(original: String, rescored: String, isKnownWord: (String) -> Bool) -> String {
+    ///
+    /// `personalNames` are the words of `original` that `personalNames(in:language:)` takes for
+    /// names of people; without them every known word outside the rules of `isSettled` is settled.
+    static func filter(
+        original: String,
+        rescored: String,
+        personalNames: Set<String> = [],
+        isKnownWord: (String) -> Bool
+    ) -> String {
         guard original != rescored else { return original }
         let originalWords = original.split(whereSeparator: \.isWhitespace)
         let before = originalWords.map(String.init)
         let after = rescored.split(whereSeparator: \.isWhitespace).map(String.init)
         var removed = Set<Int>()
         var inserted = Set<Int>()
-        for change in after.difference(from: before) {
+        // Compared without sentence punctuation: a word that only lost its comma is no change, so
+        // it cannot vouch for the word after it ("Zorvanek, I" -> "Zorvanek Media").
+        for change in after.map(withoutDelimiters).difference(from: before.map(withoutDelimiters)) {
             switch change {
             case let .remove(offset, _, _): removed.insert(offset)
             case let .insert(offset, _, _): inserted.insert(offset)
@@ -191,7 +203,7 @@ enum CohereVocabularyGuard {
                 while j < after.count, inserted.contains(j) { replacement.append(after[j]); j += 1 }
             }
             // `accepts` refuses a change that removes no word, so `start < i`.
-            guard accepts(replaced: replaced, replacement: replacement, isKnownWord: isKnownWord) else { continue }
+            guard accepts(replaced: replaced, replacement: replacement, personalNames: personalNames, isKnownWord: isKnownWord) else { continue }
             if replaced.count > 1, replaced.count == replacement.count {
                 // Neighbouring words replaced one by one keep their own punctuation and the text
                 // between them: "Zeuten!\n\nPratic." becomes "Zeuthen!\n\nPraatik.".
@@ -202,6 +214,10 @@ enum CohereVocabularyGuard {
                     copiedUpTo = source.endIndex
                 }
             } else {
+                // Words drawn into one term lose the text between them, so a line break between
+                // them ends the name.
+                guard !original[originalWords[start].startIndex..<originalWords[i - 1].endIndex]
+                    .contains(where: \.isNewline) else { continue }
                 output += original[copiedUpTo..<originalWords[start].startIndex]
                 output += carryingDelimiters(from: replaced, to: replacement).joined(separator: " ")
                 copiedUpTo = originalWords[i - 1].endIndex
@@ -212,23 +228,97 @@ enum CohereVocabularyGuard {
     }
 
     /// A change is kept when it only joins, recases or adds symbols to words ("type whisper" ->
-    /// "TypeWhisper", "C" -> "C++"), or when it rewrites at least one unknown word and every known
-    /// word it removes is spelled inside the term ("PostGur SQL" -> "PostgreSQL", but not
-    /// "Tasmine sent" -> "Tasmeen").
-    static func accepts(replaced: [String], replacement: [String], isKnownWord: (String) -> Bool) -> Bool {
+    /// "TypeWhisper", "C" -> "C++"), or when it rewrites at least one word that is not
+    /// `isSettled` and every settled word it removes is spelled inside the term ("PostGur SQL" ->
+    /// "PostgreSQL", but not "Tasmine sent" -> "Tasmeen"). A word of one or two letters is spelled
+    /// inside almost any term, so it does not count there: "Ask Tasmine, a friend" stays. A
+    /// settled word may also go when the change draws it into fewer words with no punctuation
+    /// between them and the term is about as long as those words, as with a name heard in pieces
+    /// ("Corbin Jan" -> "Korbinian"). With a comma between them ("Corbin, Jan") or a term much
+    /// shorter than the words ("Tasmine sent"), the term would swallow a word of the sentence.
+    static func accepts(
+        replaced: [String],
+        replacement: [String],
+        personalNames: Set<String> = [],
+        isKnownWord: (String) -> Bool
+    ) -> Bool {
         guard !replaced.isEmpty, !replacement.isEmpty else { return false }
         if joiningKey(replaced) == joiningKey(replacement) {
             let kept = edgeSymbols(replacement)
             return edgeSymbols(replaced).allSatisfy { kept[$0.key, default: 0] >= $0.value }
         }
+        // Only the punctuation around the whole run is carried over, so a change in the number of
+        // words may not cross punctuation inside it: "Kay, Mana", "Kay— Mana" and "Kay—+ Mana"
+        // stay even when neither word is settled. Symbols next to the punctuation do not hide it.
+        if replaced.count > 1, replaced.count != replacement.count {
+            let isEdge: (Character) -> Bool = { $0.isPunctuation || $0.isSymbol }
+            let inner = replaced.dropLast().contains { word in
+                word.reversed().prefix(while: isEdge).contains(where: \.isPunctuation)
+            } || replaced.dropFirst().contains { word in
+                word.prefix(while: isEdge).contains(where: \.isPunctuation)
+            }
+            guard !inner else { return false }
+        }
         let term = letters(replacement.joined())
-        let known = replaced.map { word in
-            let word = bare(word)
-            return !word.contains(where: \.isLetter) || isKnownWord(word)
+        let settled = replaced.map { isSettled(bare($0), personalNames: personalNames, isKnownWord: isKnownWord) }
+        let joinsPieces = replaced.count > replacement.count
+            && term.count * 5 >= letters(replaced.joined()).count * 4
+            && replaced.dropLast().allSatisfy { $0.last.map { $0.isLetter || $0.isNumber } ?? false }
+        return settled.contains(false) && zip(replaced, settled).allSatisfy { word, isSettled in
+            let spelled = letters(word)
+            return !isSettled || joinsPieces || (spelled.count > 2 && term.contains(spelled))
         }
-        return known.contains(false) && zip(replaced, known).allSatisfy { word, isKnown in
-            !isKnown || term.contains(letters(word))
+    }
+
+    /// A word the rescoring may not take on its own: one without letters, or one the spell
+    /// checker knows that is short ("I"), among the most frequent words (`CohereCommonWords`:
+    /// "morgen", "keine", "soon"), starts in lower case ("maximalen") or is no name of a person
+    /// in the sentence (`personalNames`: "Die Rendite", "Postgres"). A rare known name stays
+    /// open, because the model often hears a rare name as another name ("Kristof" for
+    /// "Krzysztof", "Annalise" for "Anneliese"), and the CTC model has already compared both on
+    /// the audio. Without the word list every known word is settled.
+    ///
+    /// The iOS app leaves every rare known word open. Here the CTC rescoring proposes many more
+    /// changes (Cohere's words carry no confidences, so the confident-word gate is off), and that
+    /// rule turned 18 instead of 4 of 3,140 benchmark clips of ordinary speech into worse text
+    /// ("Die Miete" -> "Dietlinde", "Rendite" -> "Henrike").
+    static func isSettled(_ word: String, personalNames: Set<String> = [], isKnownWord: (String) -> Bool) -> Bool {
+        guard word.contains(where: \.isLetter) else { return true }
+        guard isKnownWord(word) else { return false }
+        return word.count <= 2
+            || word.first?.isLowercase == true
+            || CohereCommonWords.isEmpty
+            || CohereCommonWords.contains(word)
+            || !personalNames.contains(word)
+    }
+
+    /// The words of `text` that the system's name tagger takes for names of people in their
+    /// sentence ("Thanks, Kristof." but not "Die Rendite stieg."), in the dictation `language`
+    /// or, when it is detected, in the language the tagger recognizes.
+    static func personalNames(in text: String, language: String?) -> Set<String> {
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = text
+        let code = language?.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init)
+        if let code, !["", "auto", "und"].contains(code) {
+            tagger.setLanguage(NLLanguage(rawValue: code), range: text.startIndex..<text.endIndex)
         }
+        var names = Set<String>()
+        tagger.enumerateTags(
+            in: text.startIndex..<text.endIndex,
+            unit: .word,
+            scheme: .nameType,
+            options: [.omitPunctuation, .omitWhitespace]
+        ) { tag, range in
+            if tag == .personalName { names.insert(String(text[range])) }
+            return true
+        }
+        return names
+    }
+
+    /// The word without the sentence punctuation around it.
+    private static func withoutDelimiters(_ word: String) -> String {
+        String(word.drop { openingDelimiters.contains($0) }
+            .reversed().drop { trailingDelimiters.contains($0) }.reversed())
     }
 
     /// Symbols such as "+" and "#" belong to terms ("C++", "C#"), so only sentence punctuation
@@ -315,6 +405,24 @@ enum CohereVocabularyGuard {
     private static func letters(_ text: String) -> String {
         String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .filter { $0.isLetter || $0.isNumber })
+    }
+}
+
+/// The 5,000 most frequent words of German, English, Spanish, French, Italian and Dutch
+/// (`common-words.txt`, from the Leipzig Corpora Collection, see THIRD_PARTY_LICENSE.txt). Past
+/// this rank a word appears only a few times even in an hour of speech.
+enum CohereCommonWords {
+    private static let words: Set<String> = {
+        guard let url = CohereLocalPlugin.localizationBundle.url(forResource: "common-words", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return Set(text.split(separator: "\n").map(String.init))
+    }()
+
+    static var isEmpty: Bool { words.isEmpty }
+
+    /// Ignores case and the punctuation at either end: "Und," and "und" are the same word.
+    static func contains(_ word: String) -> Bool {
+        words.contains(word.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased())
     }
 }
 

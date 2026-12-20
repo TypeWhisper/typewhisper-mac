@@ -1447,7 +1447,8 @@ extension CalendarMeetingAutomationPolicyTests {
 
     func testAdHocAutoStopWaitsThroughShortGapsAndKeepsContinueVeto() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
-        let (occurrence, signal) = detectedSession(at: now)
+        // Muted: only the call app's speaker runs, so a gap is not a hang-up.
+        let (occurrence, signal) = detectedSession(at: now, input: false, output: true)
         let handle = CalendarMeetingRecordingHandle(id: UUID(), outputURL: URL(fileURLWithPath: "/tmp/ad-hoc.wav"))
         var policy = CalendarMeetingAutomationPolicy()
         _ = policy.reduce(.configure(adHocConfiguration(), occurrences: [occurrence], now: now))
@@ -1465,6 +1466,208 @@ extension CalendarMeetingAutomationPolicyTests {
         XCTAssertTrue(policy.reduce(.userAction(.continueRecording(handle), now: now.addingTimeInterval(181)))
             .contains(.dismissStopCountdown))
         XCTAssertFalse(policy.reduce(.timeAdvanced(now.addingTimeInterval(300))).contains(.stopRecording(handle)))
+    }
+
+    /// An ad-hoc Teams call recorded from `now`, with microphone and speaker running at 60 s.
+    private func recordedAdHocCall(at now: Date) -> (
+        policy: CalendarMeetingAutomationPolicy,
+        handle: CalendarMeetingRecordingHandle,
+        live: CalendarMeetingJoinSignal,
+        speakerOnly: CalendarMeetingJoinSignal
+    ) {
+        let (occurrence, live) = detectedSession(at: now, provider: .teams, input: true, output: true)
+        let speakerOnly = CalendarMeetingJoinSignal(
+            occurrenceDigest: occurrence.id, meetingIdentity: live.meetingIdentity,
+            quality: .nativeProvider, isRunningInput: false, isRunningOutput: true
+        )
+        let handle = CalendarMeetingRecordingHandle(id: UUID(), outputURL: URL(fileURLWithPath: "/tmp/ad-hoc-call.wav"))
+        var policy = CalendarMeetingAutomationPolicy()
+        _ = policy.reduce(.configure(adHocConfiguration(), occurrences: [occurrence], now: now))
+        _ = policy.reduce(.activity([live], now: now))
+        _ = policy.reduce(.recordingStarted(handle: handle, occurrenceDigest: occurrence.id,
+            identity: live.meetingIdentity, autoStopArmed: true, now: now))
+        _ = policy.reduce(.activity([live], now: now.addingTimeInterval(60)))
+        return (policy, handle, live, speakerOnly)
+    }
+
+    func testAdHocAutoStopWarnsAsSoonAsTheCallIsHungUp() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var call = recordedAdHocCall(at: now)
+        // Hanging up stops the microphone and, a moment later, the speaker.
+        XCTAssertTrue(call.policy.reduce(.activity([call.speakerOnly], now: now.addingTimeInterval(61))).isEmpty)
+        XCTAssertEqual(call.policy.reduce(.activity([], now: now.addingTimeInterval(62))), [
+            .showStopCountdown(call.handle, deadline: now.addingTimeInterval(77))
+        ])
+        XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(76.9))).isEmpty)
+        XCTAssertEqual(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(77))), [.stopRecording(call.handle)])
+    }
+
+    func testAdHocHangUpNeedsTheAudioToStopWithinFiveSecondsOfTheMicrophone() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var hungUp = recordedAdHocCall(at: now)
+        _ = hungUp.policy.reduce(.activity([hungUp.speakerOnly], now: now.addingTimeInterval(60.5)))
+        XCTAssertEqual(hungUp.policy.reduce(.activity([], now: now.addingTimeInterval(64.9))), [
+            .showStopCountdown(hungUp.handle, deadline: now.addingTimeInterval(64.9).addingTimeInterval(15))
+        ])
+
+        // The speaker outlasts the microphone by more than five seconds: a mute, so the grace applies.
+        var muted = recordedAdHocCall(at: now)
+        _ = muted.policy.reduce(.activity([muted.speakerOnly], now: now.addingTimeInterval(60.5)))
+        XCTAssertTrue(muted.policy.reduce(.activity([], now: now.addingTimeInterval(65.1))).isEmpty)
+        XCTAssertTrue(muted.policy.reduce(.timeAdvanced(now.addingTimeInterval(155))).isEmpty)
+        XCTAssertEqual(muted.policy.reduce(.timeAdvanced(now.addingTimeInterval(156))), [
+            .showStopCountdown(muted.handle, deadline: now.addingTimeInterval(171))
+        ])
+    }
+
+    func testAdHocAutoStopKeepsGraceWhenTheMicrophoneWasReleasedLongBeforeTheAudioGap() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var call = recordedAdHocCall(at: now)
+        _ = call.policy.reduce(.activity([call.speakerOnly], now: now.addingTimeInterval(61)))
+        XCTAssertTrue(call.policy.reduce(.activity([], now: now.addingTimeInterval(90))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(179))).isEmpty)
+        XCTAssertEqual(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(180))), [
+            .showStopCountdown(call.handle, deadline: now.addingTimeInterval(195))
+        ])
+    }
+
+    func testAdHocStopWarningIgnoresSpeakerOnlySoundAfterAHangUp() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var call = recordedAdHocCall(at: now)
+        XCTAssertEqual(call.policy.reduce(.activity([], now: now.addingTimeInterval(61))), [
+            .showStopCountdown(call.handle, deadline: now.addingTimeInterval(76))
+        ])
+        // A chat ping, then a call-ended tone longer than the return dwell, do not cancel it.
+        XCTAssertTrue(call.policy.reduce(.activity([call.speakerOnly], now: now.addingTimeInterval(65))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.activity([], now: now.addingTimeInterval(66))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.activity([call.speakerOnly], now: now.addingTimeInterval(70))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(75.9))).isEmpty)
+        XCTAssertEqual(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(76))), [.stopRecording(call.handle)])
+    }
+
+    func testAdHocStopWarningStaysWhenTheMicrophoneReturnsOnlyBrieflyAfterAHangUp() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var call = recordedAdHocCall(at: now)
+        XCTAssertEqual(call.policy.reduce(.activity([], now: now.addingTimeInterval(61))), [
+            .showStopCountdown(call.handle, deadline: now.addingTimeInterval(76))
+        ])
+        // One second of microphone, then only the speaker for longer than the return dwell.
+        XCTAssertTrue(call.policy.reduce(.activity([call.live], now: now.addingTimeInterval(62))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.activity([call.speakerOnly], now: now.addingTimeInterval(63))).isEmpty)
+        for second in 64...75 {
+            XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(TimeInterval(second)))).isEmpty)
+        }
+        XCTAssertEqual(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(76))), [.stopRecording(call.handle)])
+    }
+
+    func testAdHocStopWarningGoesAwayWhenTheMicrophoneIsBackAfterAHangUp() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        var call = recordedAdHocCall(at: now)
+        // A reconnect or an audio-device switch silences the call app.
+        XCTAssertEqual(call.policy.reduce(.activity([], now: now.addingTimeInterval(61))), [
+            .showStopCountdown(call.handle, deadline: now.addingTimeInterval(76))
+        ])
+        XCTAssertTrue(call.policy.reduce(.activity([call.live], now: now.addingTimeInterval(66))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(68.9))).isEmpty)
+        XCTAssertEqual(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(69))), [.dismissStopCountdown])
+        XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(200))).isEmpty)
+        // A later mute followed by an audio gap waits through the full grace again.
+        XCTAssertTrue(call.policy.reduce(.activity([call.speakerOnly], now: now.addingTimeInterval(201))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.activity([], now: now.addingTimeInterval(230))).isEmpty)
+        XCTAssertTrue(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(319))).isEmpty)
+        XCTAssertEqual(call.policy.reduce(.timeAdvanced(now.addingTimeInterval(320))), [
+            .showStopCountdown(call.handle, deadline: now.addingTimeInterval(335))
+        ])
+    }
+
+    func testACallEndedToneFromAnotherTeamsProcessDoesNotDelayTheStopWarning() throws {
+        // Measured on new Teams: one process carries the call; after Leave, a helper
+        // plays sound for about 11 seconds.
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let link = CalendarMeetingCanonicalLink(provider: .teams, identity: "native-call")
+        func process(_ id: pid_t, input: Bool, output: Bool) -> MeetingAudioProcess {
+            MeetingAudioProcess(audioObjectID: UInt32(id), processID: id, bundleIdentifier: "com.microsoft.teams2",
+                isRunningInput: input, isRunningOutput: output)
+        }
+        let call = process(10, input: true, output: true)
+        let callSpeaker = process(10, input: false, output: true)
+        let tone = process(11, input: false, output: true)
+        var callEnds = NativeCallEndFilter()
+        var sessions = AdHocMeetingSessionTracker()
+        var policy = CalendarMeetingAutomationPolicy()
+        var recordingDigest: String?
+        func observe(_ processes: [MeetingAudioProcess], at offset: TimeInterval) -> [CalendarMeetingAutomationEffect] {
+            let time = now.addingTimeInterval(offset)
+            let activities = callEnds.activeProcesses(in: processes, now: time) { _ in .teams }.map {
+                DetectedMeetingActivity(sourceID: "native:teams", link: link,
+                    isRunningInput: $0.isRunningInput, isRunningOutput: $0.isRunningOutput)
+            }
+            sessions.update(activities: activities, now: time, activeRecordingDigest: recordingDigest)
+            let signals = activities.compactMap { activity in
+                sessions.occurrence(for: activity).map {
+                    CalendarMeetingJoinSignal(
+                        occurrenceDigest: $0.id, meetingIdentity: activity.link, quality: .nativeProvider,
+                        isRunningInput: activity.isRunningInput, isRunningOutput: activity.isRunningOutput
+                    )
+                }
+            }
+            return policy.reduce(.activity(signals, detectedOccurrences: sessions.occurrences, now: time))
+        }
+        _ = policy.reduce(.configure(adHocConfiguration(), occurrences: [], now: now))
+        _ = observe([call], at: 0)
+        let first = try XCTUnwrap(sessions.occurrences.first)
+        _ = policy.reduce(.timeAdvanced(now.addingTimeInterval(5)))
+        XCTAssertTrue(policy.reduce(.timeAdvanced(now.addingTimeInterval(10))).contains(.startRecording(first, link)))
+        let handle = CalendarMeetingRecordingHandle(id: UUID(), outputURL: URL(fileURLWithPath: "/tmp/teams-tone.wav"))
+        _ = policy.reduce(.recordingStarted(handle: handle, occurrenceDigest: first.id,
+            identity: link, autoStopArmed: true, now: now.addingTimeInterval(10)))
+        recordingDigest = first.id
+        _ = observe([call, tone], at: 20)
+        _ = observe([call], at: 30)
+        _ = observe([call], at: 60)
+        // Leave at 61: the call process stops the microphone first, then the speaker,
+        // while the helper's tone goes on.
+        XCTAssertTrue(observe([callSpeaker, tone], at: 61).isEmpty)
+        XCTAssertEqual(observe([tone], at: 62), [.showStopCountdown(handle, deadline: now.addingTimeInterval(77))])
+        XCTAssertTrue(observe([tone], at: 70).isEmpty)
+        XCTAssertEqual(policy.reduce(.timeAdvanced(now.addingTimeInterval(77))), [.stopRecording(handle)])
+    }
+
+    func testTheCallEndFilterKeepsSoundWhileTheCallGoesOn() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
+        func process(_ id: pid_t, input: Bool, output: Bool) -> MeetingAudioProcess {
+            MeetingAudioProcess(audioObjectID: UInt32(id), processID: id, bundleIdentifier: "app",
+                isRunningInput: input, isRunningOutput: output)
+        }
+        let provider: (String) -> MeetingProvider? = { _ in .zoom }
+        // Muting that releases the microphone keeps the call's own speaker.
+        var mute = NativeCallEndFilter()
+        _ = mute.activeProcesses(in: [process(1, input: true, output: true)], now: at(0), provider: provider)
+        XCTAssertEqual(mute.activeProcesses(in: [process(1, input: false, output: true)], now: at(1), provider: provider).count, 1)
+        // The muted call's audio stops for a while (a device switch, a dropped connection):
+        // the call has not ended, so its speaker counts again once it is back.
+        XCTAssertTrue(mute.activeProcesses(in: [], now: at(30), provider: provider).isEmpty)
+        XCTAssertEqual(mute.activeProcesses(in: [process(1, input: false, output: true)], now: at(31), provider: provider).count, 1)
+        // Microphone and speaker in separate processes: the speaker stays after a mute.
+        var split = NativeCallEndFilter()
+        _ = split.activeProcesses(in: [process(1, input: true, output: false), process(2, input: false, output: true)],
+            now: at(0), provider: provider)
+        XCTAssertEqual(split.activeProcesses(in: [process(2, input: false, output: true)], now: at(1), provider: provider).count, 1)
+        // After a hang-up, the microphone coming back brings the app's sound back.
+        var ended = NativeCallEndFilter()
+        _ = ended.activeProcesses(in: [process(1, input: true, output: true)], now: at(0), provider: provider)
+        XCTAssertTrue(ended.activeProcesses(in: [process(2, input: false, output: true)], now: at(1), provider: provider).isEmpty)
+        // Apps that are not call apps are untouched, even while a call app's sound is dropped.
+        XCTAssertEqual(ended.activeProcesses(in: [process(3, input: false, output: true)], now: at(2), provider: { _ in nil }).count, 1)
+        XCTAssertEqual(ended.activeProcesses(in: [process(1, input: true, output: true), process(2, input: false, output: true)],
+            now: at(3), provider: provider).count, 2)
+        // Without the microphone, the end of a call stops dropping the app's sound after a minute.
+        var expired = NativeCallEndFilter()
+        _ = expired.activeProcesses(in: [process(1, input: true, output: true)], now: at(0), provider: provider)
+        XCTAssertTrue(expired.activeProcesses(in: [process(2, input: false, output: true)], now: at(1), provider: provider).isEmpty)
+        XCTAssertTrue(expired.activeProcesses(in: [process(2, input: false, output: true)], now: at(60.9), provider: provider).isEmpty)
+        XCTAssertEqual(expired.activeProcesses(in: [process(2, input: false, output: true)], now: at(61), provider: provider).count, 1)
     }
 
     func testAdHocSessionsRequireInputAndRetainIdentityAcrossBriefMute() throws {

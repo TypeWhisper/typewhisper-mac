@@ -355,6 +355,159 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertEqual(host.userDefault(forKey: "fetchedModelsIncludeReasoning") as? Bool, true)
     }
 
+    // MARK: - Custom LLM models
+
+    func testCustomLLMModelStaysSelectedAfterRestartAndIsOfferedFirst() throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.addCustomLLMModel("  openai/gpt-oss-120b:nitro \n"), "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(plugin.selectedLLMModelId, "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(host.capabilitiesChangedCount, 1, "Workflows and the LLM fallback list read supportedModels again")
+        plugin.deactivate()
+
+        let reloaded = OpenRouterPlugin()
+        reloaded.activate(host: host)
+
+        XCTAssertEqual(reloaded.selectedLLMModelId, "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(reloaded.preferredModelId, "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(host.userDefault(forKey: "selectedLLMModel") as? String, "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(reloaded.customLLMModelIds, ["openai/gpt-oss-120b:nitro"])
+        XCTAssertEqual(
+            reloaded.supportedModels.map(\.id),
+            [
+                "openai/gpt-oss-120b:nitro",
+                "openai/gpt-4o",
+                "anthropic/claude-sonnet-4",
+                "google/gemini-2.5-flash-preview",
+                "meta-llama/llama-3.3-70b-instruct",
+            ]
+        )
+        XCTAssertEqual(reloaded.supportedModels.first?.displayName, "openai/gpt-oss-120b:nitro")
+    }
+
+    func testCustomLLMModelInputIgnoresBlanksDuplicatesAndListedModels() throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertNil(plugin.addCustomLLMModel("   "))
+        XCTAssertNil(plugin.addCustomLLMModel("openai/gpt oss"))
+        XCTAssertEqual(plugin.addCustomLLMModel("anthropic/claude-sonnet-4"), "anthropic/claude-sonnet-4")
+        XCTAssertEqual(plugin.selectedLLMModelId, "anthropic/claude-sonnet-4")
+        XCTAssertNil(host.userDefault(forKey: "customLLMModels"), "A listed model is only selected")
+
+        plugin.addCustomLLMModel("vendor/new-model")
+        plugin.addCustomLLMModel("vendor/new-model")
+        XCTAssertEqual(host.userDefault(forKey: "customLLMModels") as? [String], ["vendor/new-model"])
+
+        // Once OpenRouter lists the model, it appears once, under its name.
+        plugin.setFetchedLLMModels([
+            OpenRouterFetchedModel(id: "vendor/new-model", name: "Vendor: New Model", promptPrice: "0", completionPrice: "0"),
+        ])
+        XCTAssertEqual(plugin.supportedModels.map(\.displayName), ["Vendor: New Model"])
+        XCTAssertTrue(plugin.customLLMModelIds.isEmpty)
+        XCTAssertEqual(plugin.selectedLLMModelId, "vendor/new-model")
+    }
+
+    func testRoutingVariantsUseTheBaseModelsReasoningLevels() async throws {
+        XCTAssertEqual(OpenRouterPlugin.catalogModelId(for: "openai/gpt-oss-120b:nitro"), "openai/gpt-oss-120b")
+        XCTAssertEqual(OpenRouterPlugin.catalogModelId(for: "openai/gpt-oss-120b:floor:EXACTO"), "openai/gpt-oss-120b")
+        XCTAssertEqual(OpenRouterPlugin.catalogModelId(for: "vendor/model:free:nitro"), "vendor/model:free")
+        XCTAssertEqual(OpenRouterPlugin.catalogModelId(for: "openai/gpt-oss-120b:turbo"), "openai/gpt-oss-120b:turbo")
+
+        let host = try Self.hostWithCachedReasoningModels()
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.supportedEfforts(for: "openai/gpt-oss-120b:nitro").map(\.id), ["low", "medium", "high"])
+        XCTAssertEqual(plugin.defaultEffortId(for: "openai/gpt-oss-120b:nitro"), "medium")
+        XCTAssertEqual(plugin.reasoningEffortLevels(forModelId: "openai/gpt-oss-120b:floor:exacto"), ["low", "medium", "high"])
+        XCTAssertEqual(
+            plugin.reasoningEffortLevels(forModelId: "vendor/model:free:nitro"),
+            ["low"],
+            "A catalog variant such as :free keeps its own entry"
+        )
+        XCTAssertTrue(
+            plugin.reasoningEffortLevels(forModelId: "vendor/model:batch").isEmpty,
+            "A catalog variant the list lacks does not borrow its base model's levels"
+        )
+        XCTAssertTrue(
+            plugin.reasoningEffortLevels(forModelId: "openai/gpt-oss-120b:turbo").isEmpty,
+            "Only OpenRouter's routing variants map to the base model"
+        )
+
+        // The level picked for the variant is its own and goes out with the unchanged ID.
+        plugin.addCustomLLMModel("openai/gpt-oss-120b:nitro")
+        plugin.setReasoningEffort("low", forModelId: "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(plugin.defaultEffortId(for: nil), "low")
+        XCTAssertEqual(plugin.defaultEffortId(for: "openai/gpt-oss-120b"), "medium")
+
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(#"{"choices":[{"message":{"content":"Done."},"finish_reason":"stop"}]}"#.utf8),
+                    Self.httpResponse(url: "https://openrouter.ai/api/v1/chat/completions", statusCode: 200)
+                ),
+            ])
+        }
+        let result = try await plugin.process(systemPrompt: "Fix.", userText: "text", model: nil)
+
+        XCTAssertEqual(result, "Done.")
+        let body = try Self.jsonBody(from: try XCTUnwrap(store.sessions.first?.requestedRequests.first))
+        XCTAssertEqual(body["model"] as? String, "openai/gpt-oss-120b:nitro")
+        XCTAssertEqual(body["reasoning"] as? [String: String], ["effort": "low"])
+    }
+
+    func testRemovingTheSelectedCustomModelSelectsItsBaseModel() throws {
+        let host = try Self.hostWithCachedReasoningModels()
+        let plugin = OpenRouterPlugin()
+        plugin.activate(host: host)
+        plugin.addCustomLLMModel("vendor/unlisted-model")
+        plugin.addCustomLLMModel("openai/gpt-oss-120b:nitro")
+        plugin.setReasoningEffort("low", forModelId: "openai/gpt-oss-120b:nitro")
+
+        plugin.removeCustomLLMModel("openai/gpt-oss-120b:nitro")
+
+        XCTAssertEqual(plugin.selectedLLMModelId, "openai/gpt-oss-120b")
+        XCTAssertEqual(plugin.customLLMModelIds, ["vendor/unlisted-model"])
+        XCTAssertEqual(host.userDefault(forKey: "customLLMModels") as? [String], ["vendor/unlisted-model"])
+        XCTAssertNil((host.userDefault(forKey: "reasoningEfforts") as? [String: String])?["openai/gpt-oss-120b:nitro"])
+
+        // A model with no listed base falls back to the first model.
+        plugin.selectLLMModel("vendor/unlisted-model")
+        plugin.removeCustomLLMModel("vendor/unlisted-model")
+
+        XCTAssertEqual(plugin.selectedLLMModelId, "openai/gpt-oss-120b")
+        XCTAssertTrue(plugin.customLLMModelIds.isEmpty)
+        XCTAssertFalse(plugin.supportedModels.contains { $0.id == "vendor/unlisted-model" })
+    }
+
+    /// A host whose cached LLM list already carries reasoning levels, so
+    /// activation starts no background refresh.
+    private static func hostWithCachedReasoningModels() throws -> PluginTestHostServices {
+        let cached = try JSONEncoder().encode([
+            OpenRouterFetchedModel(
+                id: "openai/gpt-oss-120b", name: "OpenAI: gpt-oss-120b", promptPrice: "0", completionPrice: "0",
+                reasoningEfforts: ["high", "medium", "low"], defaultReasoningEffort: "medium"
+            ),
+            OpenRouterFetchedModel(
+                id: "vendor/model", name: "Vendor: Model", promptPrice: "0", completionPrice: "0",
+                reasoningEfforts: ["low", "high"], defaultReasoningEffort: "high"
+            ),
+            OpenRouterFetchedModel(
+                id: "vendor/model:free", name: "Vendor: Model (free)", promptPrice: "0", completionPrice: "0",
+                reasoningEfforts: ["low"], defaultReasoningEffort: "low"
+            ),
+        ])
+        return try PluginTestHostServices(
+            defaults: ["fetchedModels": cached, "fetchedModelsIncludeReasoning": true],
+            secrets: ["api-key": "openrouter-key"]
+        )
+    }
+
     func testTranscribeFailsWithoutAPIKey() async throws {
         let host = try PluginTestHostServices()
         let plugin = OpenRouterPlugin()
@@ -501,8 +654,26 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertEqual(body["language"] as? String, "pl")
     }
 
+    func testMicrosoftModelsTurnOffAzureProfanityFilter() throws {
+        for modelId in ["microsoft/mai-transcribe-2.5", "microsoft/azure-llm-speech", "Microsoft/MAI-Transcribe-2"] {
+            let request = try OpenRouterPlugin.makeTranscriptionRequest(
+                uploadFile: Self.m4aUpload(),
+                apiKey: "openrouter-key",
+                modelId: modelId,
+                language: nil,
+                timeout: 120
+            )
+
+            let body = try Self.jsonBody(from: request)
+            let options = (body["provider"] as? [String: Any])?["options"] as? [String: Any]
+            XCTAssertEqual(options?.keys.sorted(), ["azure"], modelId)
+            let azure = options?["azure"] as? [String: Any]
+            XCTAssertEqual(azure?["profanityFilterMode"] as? String, "None", modelId)
+        }
+    }
+
     func testOtherModelsSendNoProviderOptions() throws {
-        for modelId in ["openai/whisper-1", "deepgram/nova-3", "microsoft/mai-transcribe-2", "assemblyai/universal-3-6-pro"] {
+        for modelId in ["openai/whisper-1", "deepgram/nova-3", "assemblyai/universal-3-6-pro"] {
             for cleanTranscript in [true, false] {
                 let request = try OpenRouterPlugin.makeTranscriptionRequest(
                     uploadFile: Self.m4aUpload(),

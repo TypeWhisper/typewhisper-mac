@@ -586,11 +586,21 @@ final class FileTranscriptionViewModel: ObservableObject {
             )
             // The task picker hides Translate for a model that cannot translate; a choice
             // made for an earlier model must not make every file fail.
+            let task: TranscriptionTask =
+                resolvedEngine?.supportsTranslation(forModel: modelManager.effectiveModelOverride(modelOverride)) == false
+                    ? .transcribe : selectedTask
+            // The picker stays enabled while a file transcribes; the corrections use the
+            // language this request was made with. A translation is in the language the
+            // model translates into: the requested target when it offers it, else English.
+            let requestedLanguage = languageSelection.requestedLanguage
+            let translationLanguage = resolvedEngine?.translationTarget(
+                for: TranscriptionTranslationTarget.requested,
+                forModel: modelManager.effectiveModelOverride(modelOverride)
+            ) ?? "en"
             let result = try await transcriptionRunner(
                 samples,
                 languageSelection,
-                resolvedEngine?.supportsTranslation(forModel: modelManager.effectiveModelOverride(modelOverride)) == false
-                    ? .transcribe : selectedTask,
+                task,
                 availableSelectedEngine,
                 modelOverride,
                 { [weak self] text in
@@ -640,7 +650,10 @@ final class FileTranscriptionViewModel: ObservableObject {
                 throw CancellationError()
             }
 
-            let corrected = result.applyingCorrections(using: dictionaryService)
+            let correctionLanguage = task == .translate
+                ? translationLanguage
+                : result.detectedLanguage ?? requestedLanguage
+            let corrected = result.applyingCorrections(using: dictionaryService, language: correctionLanguage)
             files[index].result = corrected
             if detectsSpeakers, let speakerRecordIntake {
                 let itemID = files[index].id
@@ -1102,12 +1115,13 @@ final class FileTranscriptionViewModel: ObservableObject {
 
 private extension TranscriptionResult {
     /// Writes dictated dictionary addresses and applies the corrections, in the order the
-    /// dictation pipeline uses.
+    /// dictation pipeline uses. `language` is the transcript's language code, if known.
     @MainActor
-    func applyingCorrections(using dictionaryService: DictionaryService) -> TranscriptionResult {
+    func applyingCorrections(using dictionaryService: DictionaryService, language: String?) -> TranscriptionResult {
         let correctedTexts = dictionaryService.applyCorrections(
             to: [dictionaryService.rewriteSpokenEmailAddresses(in: text)]
-                + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segments.map(\.text))
+                + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segments.map(\.text)),
+            language: language
         )
         let correctedSegments = zip(segments, correctedTexts.dropFirst()).map { segment, correctedText in
             TranscriptionSegment(

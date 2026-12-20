@@ -1325,36 +1325,36 @@
         }
       }
     },
-    "Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording updates its note.": {
+    "Saves each finished recording as its own note, also in daily note mode. Calendar recordings keep their title and attendees in the frontmatter. With speaker detection, the note shows who said what. With Live Sync, a new transcription of the recording and changes to its speakers or its meeting update its note.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichert jede fertige Aufnahme als eigene Notiz, auch im Tagesnotiz-Modus. Kalender-Aufnahmen behalten Titel und Teilnehmer im Frontmatter. Mit Sprechererkennung zeigt die Notiz, wer was gesagt hat. Mit Live-Sync aktualisiert eine neue Transkription der Aufnahme ihre Notiz."
+            "value": "Speichert jede fertige Aufnahme als eigene Notiz, auch im Tagesnotiz-Modus. Kalender-Aufnahmen behalten Titel und Teilnehmer im Frontmatter. Mit Sprechererkennung zeigt die Notiz, wer was gesagt hat. Mit Live-Sync aktualisieren eine neue Transkription der Aufnahme und Änderungen an ihren Sprechern oder ihrem Meeting ihre Notiz."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda cada grabación terminada como su propia nota, también en el modo de nota diaria. Las grabaciones del calendario conservan su título y sus asistentes en el frontmatter. Con la detección de hablantes, la nota muestra quién dijo qué. Con la sincronización en vivo, una nueva transcripción de la grabación actualiza su nota."
+            "value": "Guarda cada grabación terminada como su propia nota, también en el modo de nota diaria. Las grabaciones del calendario conservan su título y sus asistentes en el frontmatter. Con la detección de hablantes, la nota muestra quién dijo qué. Con la sincronización en vivo, una nueva transcripción de la grabación y los cambios en sus hablantes o en su reunión actualizan su nota."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "完了した録音をそれぞれ個別のノートとして保存します（デイリーノートモードでも同様）。カレンダーからの録音は、タイトルと参加者をフロントマターに保持します。話者の検出がオンの場合、ノートには誰が何を話したかが表示されます。ライブ同期がオンの場合、録音を再度文字起こしするとそのノートが更新されます。"
+            "value": "完了した録音をそれぞれ個別のノートとして保存します（デイリーノートモードでも同様）。カレンダーからの録音は、タイトルと参加者をフロントマターに保持します。話者の検出がオンの場合、ノートには誰が何を話したかが表示されます。ライブ同期がオンの場合、録音を再度文字起こししたときや、話者または会議を変更したときにそのノートが更新されます。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Каждая завершённая запись сохраняется как отдельная заметка даже в режиме ежедневной заметки. Для записей событий календаря название и участники сохраняются в заголовке YAML. При включённом определении говорящих в заметке видно, кто что сказал. При включённой синхронизации повторная расшифровка обновляет заметку."
+            "value": "Каждая завершённая запись сохраняется как отдельная заметка даже в режиме ежедневной заметки. Для записей событий календаря название и участники сохраняются в заголовке YAML. При включённом определении говорящих в заметке видно, кто что сказал. При включённой синхронизации заметка обновляется после повторной расшифровки записи или правок в разметке говорящих или изменения привязки к встрече."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将每个完成的录音保存为单独的笔记，在每日笔记模式下也是如此。日历录音会在 frontmatter 中保留标题和参会者。开启说话人检测后，笔记会显示谁说了什么。开启实时同步后，重新转录录音会更新其笔记。"
+            "value": "将每个完成的录音保存为单独的笔记，在每日笔记模式下也是如此。日历录音会在 frontmatter 中保留标题和参会者。开启说话人检测后，笔记会显示谁说了什么。开启实时同步后，重新转录录音、更改说话人或会议都会更新其笔记。"
           }
         }
       }
@@ -1457,6 +1457,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "说话人 %lld"
+          }
+        }
+      }
+    },
+    "Note name:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizname:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la nota:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ノート名:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя заметки:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔记名称："
+          }
+        }
+      }
+    },
+    "Name of the audio file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Audiodatei"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del archivo de audio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声ファイルの名前"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя аудиофайла"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频文件的名称"
+          }
+        }
+      }
+    },
+    "Placeholders: {{DATE}}, {{TIME}}, {{TITLE}}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platzhalter: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcadores: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレースホルダー: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подстановки: {{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占位符：{{DATE}}, {{TIME}}, {{TITLE}}"
+          }
+        }
+      }
+    },
+    "Weekly sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wöchentliches Meeting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reunión semanal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週次ミーティング"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Еженедельная встреча"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周例会"
+          }
+        }
+      }
+    },
+    "Empty names the note like the audio file. {{DATE}} and {{TIME}} are when the recording started, {{TITLE}} is the meeting's title or else the audio file's name without its date. A changed template leaves notes already exported as they are. With Live Sync, setting or changing a recording's meeting later renames its note, unless you renamed or moved it in Obsidian. Obsidian does not update links to a note renamed this way.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer erhält die Notiz den Namen der Audiodatei. {{DATE}} und {{TIME}} sind der Beginn der Aufnahme, {{TITLE}} ist der Titel des Meetings oder sonst der Name der Audiodatei ohne Datum. Eine geänderte Vorlage lässt bereits exportierte Notizen unverändert. Mit Live-Sync wird die Notiz umbenannt, wenn du das Meeting einer Aufnahme später festlegst oder änderst, außer du hast sie in Obsidian umbenannt oder verschoben. Obsidian aktualisiert Links auf eine so umbenannte Notiz nicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si está vacío, la nota se llama como el archivo de audio. {{DATE}} y {{TIME}} indican cuándo empezó la grabación; {{TITLE}} es el título de la reunión o, si no hay, el nombre del archivo de audio sin la fecha. Cambiar la plantilla no modifica las notas ya exportadas. Con la sincronización en vivo, si asignas o cambias más tarde la reunión de una grabación, su nota cambia de nombre, salvo que la hayas renombrado o movido en Obsidian. Obsidian no actualiza los enlaces a una nota renombrada así."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空欄の場合、ノートには音声ファイルと同じ名前が付きます。{{DATE}} と {{TIME}} は録音の開始日時、{{TITLE}} は会議のタイトル、会議がない場合は日付を除いた音声ファイル名です。テンプレートを変更しても、エクスポート済みのノートはそのままです。ライブ同期がオンの場合、録音の会議を後から設定または変更するとノートの名前が変わります。ただし、Obsidian でノートの名前を変更したり移動したりした場合は変わりません。この方法で名前が変わったノートへのリンクは、Obsidian では更新されません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если поле пустое, заметка называется как аудиофайл. {{DATE}} и {{TIME}} — время начала записи, {{TITLE}} — название встречи, а без неё — имя аудиофайла без даты. Изменённый шаблон не затрагивает уже экспортированные заметки. При включённой синхронизации заметка переименовывается, если вы позже укажете или измените встречу записи, кроме случаев, когда вы сами переименовали или переместили её в Obsidian. Obsidian не обновляет ссылки на заметку, переименованную таким образом."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空时，笔记与音频文件同名。{{DATE}} 和 {{TIME}} 为录音开始的时间，{{TITLE}} 为会议标题，没有会议时为去掉日期的音频文件名。更改模板不会影响已导出的笔记。开启实时同步后，如果你之后为录音设置或更改会议，其笔记会随之重命名，除非你已在 Obsidian 中重命名或移动了该笔记。Obsidian 不会更新指向以这种方式重命名的笔记的链接。"
           }
         }
       }

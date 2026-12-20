@@ -57301,6 +57301,176 @@
         }
       }
     },
+    "Choose Restart Now to finish updating %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle „Jetzt neu starten“, um das Update von %@ abzuschließen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige Reiniciar ahora para terminar de actualizar %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「今すぐ再起動」を選択して、%@のアップデートを完了してください。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите «Перезапустить сейчас», чтобы завершить обновление «%@»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择“立即重启”以完成 %@ 的更新。"
+          }
+        }
+      }
+    },
+    "Restart Anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem neu starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reiniciar de todos modos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このまま再起動"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё равно перезапустить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍然重启"
+          }
+        }
+      }
+    },
+    "Restart TypeWhisper Now?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper jetzt neu starten?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reiniciar TypeWhisper ahora?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperを今すぐ再起動しますか？"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустить TypeWhisper сейчас?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重新启动 TypeWhisper？"
+          }
+        }
+      }
+    },
+    "Restarts TypeWhisper to finish all plugin updates." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet TypeWhisper neu, um alle Plugin-Updates abzuschließen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reinicia TypeWhisper para terminar todas las actualizaciones de plugins."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperを再起動して、すべてのプラグインのアップデートを完了します。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапускает TypeWhisper, чтобы завершить все обновления плагинов."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新启动 TypeWhisper 以完成所有插件更新。"
+          }
+        }
+      }
+    },
+    "TypeWhisper is still recording, transcribing or downloading a plugin. Restarting now stops it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper nimmt noch auf, transkribiert oder lädt ein Plugin. Ein Neustart jetzt bricht das ab."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper todavía está grabando, transcribiendo o descargando un plugin. Si reinicias ahora, se detendrá."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisperはまだ録音、文字起こし、またはプラグインのダウンロード中です。今すぐ再起動すると中断されます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper ещё записывает, распознаёт речь или скачивает плагин. Перезапуск сейчас прервёт эту работу."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper 仍在录音、转录或下载插件。现在重启会中断这项工作。"
+          }
+        }
+      }
+    },
     "Restart Now" : {
       "localizations" : {
         "ru" : {
@@ -64799,6 +64969,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工作流面板"
+          }
+        }
+      }
+    },
+    "These plugins could not be updated: %@. Restart TypeWhisper to finish updating %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Plugins konnten nicht aktualisiert werden: %1$@. Starte TypeWhisper neu, um die Aktualisierung von %2$@ abzuschließen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron actualizar estos plugins: %1$@. Reinicia TypeWhisper para terminar de actualizar %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のプラグインを更新できませんでした：%1$@。TypeWhisperを再起動して、%2$@のアップデートを完了してください。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось обновить плагины: %1$@. Перезапустите TypeWhisper, чтобы завершить обновление: %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下插件无法更新：%1$@。重新启动 TypeWhisper 以完成 %2$@ 的更新。"
           }
         }
       }
@@ -73706,37 +73910,37 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если звонка нет в календаре, обратный отсчёт начинается через 90 секунд тишины. Так короткие паузы не прерывают запись."
+            "value" : "Если звонка нет в календаре, обратный отсчёт начинается сразу, когда приложение для звонков одновременно отключает микрофон и звук звонка, например когда вы завершаете звонок или пропадает связь. Отсчёт исчезнет, когда приложение для звонков снова будет использовать микрофон несколько секунд. Если микрофон уже был выключен, например если вы отключили его во время звонка, отсчёт начинается через 90 секунд тишины. Так короткие паузы не прерывают запись."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei Anrufen ohne Kalendertermin beginnt der Stopp-Countdown erst nach 90 Sekunden ohne Meeting-Audio. Kurze Unterbrechungen beenden die Aufnahme dadurch nicht."
+            "value" : "Bei Anrufen ohne Kalendertermin beginnt der Stopp-Countdown sofort, wenn die Anruf-App Mikrofon und Anruf-Audio gleichzeitig beendet, etwa beim Auflegen oder bei einem Verbindungsabbruch. Nutzt die Anruf-App das Mikrofon wieder einige Sekunden lang, verschwindet der Countdown. War das Mikrofon schon aus, etwa nach dem Stummschalten, beginnt der Countdown erst nach 90 Sekunden ohne Meeting-Audio. Kurze Unterbrechungen beenden die Aufnahme dadurch nicht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calls without a calendar event allow 90 seconds without meeting audio before the stop countdown begins, so brief interruptions do not end the recording."
+            "value" : "For calls without a calendar event, the stop countdown begins at once when the call app stops the microphone and the call audio together, as when you hang up or the connection drops. It goes away once the call app uses the microphone again for a few seconds. If the microphone was already off, for example because you muted it, the countdown waits for 90 seconds without meeting audio, so brief interruptions do not end the recording."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En las llamadas sin evento en el calendario se permiten 90 segundos sin audio de la reunión antes de que empiece la cuenta atrás para detener la grabación, así las interrupciones breves no la terminan."
+            "value" : "En las llamadas sin evento en el calendario, la cuenta atrás para detener la grabación empieza de inmediato cuando la app de llamadas detiene a la vez el micrófono y el audio de la llamada, como al colgar o si se corta la conexión. Desaparece cuando la app de llamadas vuelve a usar el micrófono durante unos segundos. Si el micrófono ya estaba apagado, por ejemplo después de silenciarlo, la cuenta atrás empieza tras 90 segundos sin audio de la reunión, así las interrupciones breves no terminan la grabación."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カレンダーにない通話では、ミーティング音声が90秒間使用されなくなってから停止カウントダウンが始まるため、短い中断で録音が終了することはありません。"
+            "value" : "カレンダーにない通話では、通話を終えたときや接続が切れたときなど、通話アプリがマイクと通話音声を同時に停止すると、停止カウントダウンがすぐに始まります。通話アプリが再び数秒間マイクを使うと、カウントダウンは消えます。ミュートなどでマイクがすでにオフだった場合は、ミーティング音声が90秒間途切れてからカウントダウンが始まるため、短い中断で録音が終了することはありません。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "对于没有日历事件的通话，连续 90 秒未检测到会议音频活动后，才会开始停止录音的倒计时，避免短暂中断导致录音结束。"
+            "value" : "对于没有日历事件的通话，如果通话应用同时停止麦克风和通话音频（例如挂断或连接中断时），停止录音的倒计时会立即开始；通话应用重新使用麦克风几秒后，倒计时会消失。如果麦克风此前已关闭（例如静音后），则连续 90 秒没有会议音频后才会开始倒计时，避免短暂中断导致录音结束。"
           }
         }
       }
@@ -93333,6 +93537,686 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将口述的消息排成电子邮件的格式：“Hi Anna,”单独占一行并在其后空一行，“Best regards, Paul”以两行结束消息。支持英语、德语、西班牙语、法语和意大利语。在聊天、终端和代码编辑器中，文本保持口述时的样子。"
+          }
+        }
+      }
+    },
+    "liveSubtitles.menu.start" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить живые субтитры"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Untertitel starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar subtítulos en vivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ字幕を開始"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启实时字幕"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Live Subtitles"
+          }
+        }
+      }
+    },
+    "liveSubtitles.menu.stop" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключить живые субтитры"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Untertitel beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener subtítulos en vivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ字幕を停止"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭实时字幕"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Live Subtitles"
+          }
+        }
+      }
+    },
+    "liveSubtitles.section" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Живые субтитры"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Untertitel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtítulos en vivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ字幕"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时字幕"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Subtitles"
+          }
+        }
+      }
+    },
+    "liveSubtitles.button.start" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать прослушивание"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mithören starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar a escuchar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聞き取りを開始"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始收听"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Listening"
+          }
+        }
+      }
+    },
+    "liveSubtitles.button.stop" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить прослушивание"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mithören beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejar de escuchar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聞き取りを停止"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止收听"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Listening"
+          }
+        }
+      }
+    },
+    "liveSubtitles.status.listening" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прослушивание звука приложений"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hört den Systemton mit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escuchando el audio del sistema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムオーディオを聞き取り中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在收听系统音频"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening to system audio"
+          }
+        }
+      }
+    },
+    "liveSubtitles.description" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает субтитры на вашем языке во время звонков, просмотра видео и трансляций. Используется только звук других приложений, без микрофона и без сохранения. При локальном распознавании звук не покидает ваш Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt, was andere in Calls, Videos und Streams sagen, als Untertitel in deiner Sprache. Verwendet wird nur der Ton anderer Apps, nicht dein Mikrofon, und nichts wird gespeichert. Mit einer Engine auf dem Gerät bleibt der Ton auf deinem Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra como subtítulos en tu idioma lo que dicen otras personas en llamadas, vídeos y transmisiones. Solo se usa el sonido de otras apps, no tu micrófono, y no se guarda nada. Con un motor en el dispositivo, el audio no sale de tu Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通話、動画、配信で相手が話す内容を、あなたの言語の字幕で表示します。使うのはほかのアプリの音声だけで、マイクは使わず、何も保存しません。デバイス上のエンジンを使うと、音声はMacの外に出ません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将通话、视频和直播中其他人说的话显示为你所用语言的字幕。只使用其他应用的声音，不使用你的麦克风，也不保存任何内容。使用设备端引擎时，音频不会离开你的 Mac。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows what others say in calls, videos and streams as subtitles in your language. Only the sound of other apps is used, not your microphone, and nothing is saved. With an on-device engine the audio stays on your Mac."
+          }
+        }
+      }
+    },
+    "liveSubtitles.startWithRecorder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать субтитры во время записи"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitel während der Aufnahme zeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar subtítulos mientras se graba"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録音中に字幕を表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音时显示字幕"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show subtitles while recording"
+          }
+        }
+      }
+    },
+    "liveSubtitles.targetLanguage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переводить на"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersetzen in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traducir a"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳先"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译为"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate into"
+          }
+        }
+      }
+    },
+    "liveSubtitles.targetLanguage.system" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык системы"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Systemsprache"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idioma del sistema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムの言語"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统语言"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System language"
+          }
+        }
+      }
+    },
+    "liveSubtitles.targetLanguage.none" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не переводить"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht übersetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No traducir"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳しない"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不翻译"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't translate"
+          }
+        }
+      }
+    },
+    "liveSubtitles.spokenLanguage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык речи"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesprochene Sprache"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idioma hablado"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "話されている言語"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所说语言"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoken language"
+          }
+        }
+      }
+    },
+    "liveSubtitles.spokenLanguage.auto" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Определять автоматически"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch erkennen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detectar automáticamente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動で検出"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检测"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detect automatically"
+          }
+        }
+      }
+    },
+    "liveSubtitles.engineWithoutStreamingHint" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот движок не поддерживает потоковое распознавание: субтитры появляются после обработки каждого фрагмента речи."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Engine hat keinen Live-Modus, deshalb erscheint jede Zeile erst, wenn die sprechende Person eine Pause macht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este motor no tiene modo en vivo, así que cada línea aparece cuando la persona hace una pausa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このエンジンにはライブモードがないため、各行は話し手が間を置いたときに表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此引擎没有实时模式，因此每一行会在说话人停顿后显示。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This engine has no live mode, so each line appears once the speaker pauses."
+          }
+        }
+      }
+    },
+    "liveSubtitles.showOriginal" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать исходный текст"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originaltext anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar el texto original"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原文を表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示原文"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show original text"
+          }
+        }
+      }
+    },
+    "liveSubtitles.error.permission" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для живых субтитров нужно разрешение на запись экрана и системного звука."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Untertitel brauchen die Berechtigung für Bildschirm- und Systemaudioaufnahme."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los subtítulos en vivo necesitan el permiso de grabación de pantalla y audio del sistema."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ字幕には「画面収録とシステムオーディオ録音」の許可が必要です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时字幕需要“录屏与系统录音”权限。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Subtitles need the Screen & System Audio Recording permission."
+          }
+        }
+      }
+    },
+    "liveSubtitles.status.lineFailed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последнюю строку не удалось распознать."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die letzte Zeile konnte nicht transkribiert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo transcribir la última línea."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の行を文字起こしできませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一行无法转写。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last line could not be transcribed."
           }
         }
       }

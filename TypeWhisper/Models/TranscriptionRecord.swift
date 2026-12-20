@@ -114,6 +114,9 @@ final class TranscriptionRecord {
     var speakerWordsAreFromSecondPass: Bool?
     /// When the microphone carried the user's own speech: `[[start, end]]` as JSON.
     var speakerOwnSpeechData: Data?
+    /// When the system audio carried the others' speech: `[[start, end]]` as JSON.
+    /// Recordings from before it was kept have none.
+    var speakerOthersSpeechData: Data?
     /// The `recording_id` of the Recorder file this record was made from.
     /// It names a file on this Mac and does not sync.
     var recorderRecordingID: UUID?
@@ -204,15 +207,19 @@ final class TranscriptionRecord {
         set { speakerWordsData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
     var speakerOwnSpeech: [ClosedRange<TimeInterval>] {
-        get {
-            let pairs = speakerOwnSpeechData.flatMap { try? JSONDecoder().decode([[Double]].self, from: $0) } ?? []
-            return pairs.compactMap { $0.count == 2 && $0[0] <= $0[1] ? $0[0]...$0[1] : nil }
-        }
-        set {
-            speakerOwnSpeechData = newValue.isEmpty
-                ? nil
-                : try? JSONEncoder().encode(newValue.map { [$0.lowerBound, $0.upperBound] })
-        }
+        get { Self.timeRanges(from: speakerOwnSpeechData) }
+        set { speakerOwnSpeechData = Self.timeRangesData(newValue) }
+    }
+    var speakerOthersSpeech: [ClosedRange<TimeInterval>] {
+        get { Self.timeRanges(from: speakerOthersSpeechData) }
+        set { speakerOthersSpeechData = Self.timeRangesData(newValue) }
+    }
+    private static func timeRanges(from data: Data?) -> [ClosedRange<TimeInterval>] {
+        let pairs = data.flatMap { try? JSONDecoder().decode([[Double]].self, from: $0) } ?? []
+        return pairs.compactMap { $0.count == 2 && $0[0] <= $0[1] ? $0[0]...$0[1] : nil }
+    }
+    private static func timeRangesData(_ ranges: [ClosedRange<TimeInterval>]) -> Data? {
+        ranges.isEmpty ? nil : try? JSONEncoder().encode(ranges.map { [$0.lowerBound, $0.upperBound] })
     }
     var timedTextGranularity: TimedTextGranularity {
         get {

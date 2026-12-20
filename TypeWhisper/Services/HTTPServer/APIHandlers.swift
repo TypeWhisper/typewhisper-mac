@@ -646,6 +646,11 @@ final class APIHandlers: @unchecked Sendable {
             var finalText = result.text
             var responseLanguage = result.detectedLanguage
             var responseSegments = sourceSegments
+            // The language of `finalText`, for the corrections. An engine translates into the
+            // requested target or into English.
+            var textLanguage = options.task == .translate
+                ? engineTranslationTarget ?? "en"
+                : result.detectedLanguage ?? options.language
             if let targetCode = options.targetLanguage, engineTranslationTarget == nil {
                 #if canImport(Translation)
                 if #available(macOS 15, *), let ts = translationService as? TranslationService {
@@ -674,6 +679,7 @@ final class APIHandlers: @unchecked Sendable {
                             )
                         }
                         responseLanguage = translation.targetIdentifier
+                        textLanguage = translation.targetIdentifier
                     } else {
                         apiLogger.error("API translation target language invalid: \(targetCode, privacy: .public)")
                     }
@@ -694,7 +700,8 @@ final class APIHandlers: @unchecked Sendable {
                 let correctedTexts = await MainActor.run {
                     dictionaryService.applyCorrections(
                         to: [dictionaryService.rewriteSpokenEmailAddresses(in: finalText)]
-                            + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segmentTexts)
+                            + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segmentTexts),
+                        language: textLanguage
                     )
                 }
                 finalText = correctedTexts.first ?? finalText

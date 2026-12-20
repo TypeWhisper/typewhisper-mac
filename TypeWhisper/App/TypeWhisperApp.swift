@@ -878,7 +878,9 @@ final class ManagedAppWindowOpener {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var indicatorCoordinator: IndicatorCoordinator?
-    private var translationHostWindow: NSWindow?
+    /// One off-screen host per translation service, keyed by the service.
+    private var translationHostWindows: [ObjectIdentifier: NSWindow] = [:]
+    private var interactiveTranslationHosts = Set<ObjectIdentifier>()
     private var menuBarIconObserver: NSKeyValueObservation?
     private var dockIconBehaviorObserver: NSKeyValueObservation?
     private var appActivationObserver: NSObjectProtocol?
@@ -996,13 +998,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         indicatorCoordinator = coordinator
 
         #if canImport(Translation)
-        if #available(macOS 15, *), let ts = ServiceContainer.shared.translationService as? TranslationService {
-            translationHostWindow = TranslationHostWindow(translationService: ts)
-            ts.setInteractiveHostMode = { [weak self] enabled in
-                guard let self else { return }
-                (self.translationHostWindow as? TranslationHostWindow)?.setInteractiveMode(enabled)
-                self.hasInteractiveForegroundContent = enabled
-                self.applyActivationPolicy(activate: enabled)
+        if #available(macOS 15, *) {
+            if let ts = ServiceContainer.shared.translationService as? TranslationService {
+                hostTranslationService(ts)
+            }
+            TranslationService.hostService = { [weak self] service in
+                self?.hostTranslationService(service)
             }
         }
         #endif
@@ -1552,6 +1553,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hasVisibleManagedWindow: Bool {
         NSApp.windows.contains { isManagedWindow($0) && $0.isVisible }
     }
+
+    #if canImport(Translation)
+    @available(macOS 15, *)
+    private func hostTranslationService(_ service: TranslationService) {
+        let id = ObjectIdentifier(service)
+        guard translationHostWindows[id] == nil else { return }
+        let window = TranslationHostWindow(translationService: service)
+        translationHostWindows[id] = window
+        service.setInteractiveHostMode = { [weak self, weak window] enabled in
+            guard let self else { return }
+            window?.setInteractiveMode(enabled)
+            if enabled {
+                self.interactiveTranslationHosts.insert(id)
+            } else {
+                self.interactiveTranslationHosts.remove(id)
+            }
+            self.hasInteractiveForegroundContent = !self.interactiveTranslationHosts.isEmpty
+            self.applyActivationPolicy(activate: enabled)
+        }
+    }
+    #endif
 
     private func applyActivationPolicy(activate: Bool = false) {
         let targetPolicy: NSApplication.ActivationPolicy = shouldShowDockIcon ? .regular : .accessory

@@ -272,6 +272,29 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(provider.requests.last?.speakerCount, 2)
     }
 
+    /// The files beside a Recorder recording wait while speakers are detected, so a
+    /// text edited meanwhile reaches them once a run ends without speakers.
+    func testDetectionThatEndsWithoutSpeakersAnnouncesTheRecordAgain() async throws {
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let coordinator = makeCoordinator()
+        let addedID = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .failed)
+
+        var announced: [UUID] = []
+        let subscription = history.changes.sink { change in
+            if case .upserted(let ids) = change { announced += ids }
+        }
+        defer { subscription.cancel() }
+        XCTAssertNil(coordinator.start(recordID: id))
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .pending)
+        try await waitUntilIdle(coordinator)
+
+        XCTAssertEqual(history.record(withID: id)?.speakerTranscriptState, .failed)
+        XCTAssertEqual(announced, [id])
+    }
+
     func testRerunWithoutPremiumKeepsTheExistingTranscript() async throws {
         provider.turns = [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 3)]
         let coordinator = makeCoordinator()
@@ -707,6 +730,45 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(record.timedText.map(\.text), ["Good morning.", "Morning.", "Let's start."])
     }
 
+    /// Issue #2211: text edited as a whole before the speakers were detected, here
+    /// after a failed run, is distributed onto the speaker turns instead of the
+    /// transcribed text, so the files beside a recording and Obsidian keep it.
+    func testDetectingSpeakersAfterAWholeTextEditKeepsTheEdit() async throws {
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let coordinator = makeCoordinator()
+        let addedID = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+        let editedText = "Good morning. Morning to you. Let's start."
+        history.updateRecord(try XCTUnwrap(history.record(withID: id)), finalText: editedText)
+
+        provider.error = nil
+        provider.turns = [
+            PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "y", start: 1, end: 2),
+            PluginSpeakerTurn(speakerLabel: "x", start: 2, end: 3),
+        ]
+        XCTAssertNil(coordinator.start(recordID: id))
+        try await waitUntilIdle(coordinator)
+
+        let record = try XCTUnwrap(history.record(withID: id))
+        let transcript = try XCTUnwrap(record.speakerTranscript)
+        XCTAssertEqual(transcript.segments.map(\.text), ["Good morning.", "Morning to you.", "Let's start."])
+        XCTAssertEqual(transcript.segments.map(\.speakerID), ["S1", "S2", "S1"])
+        XCTAssertEqual(record.finalText, editedText)
+        XCTAssertEqual(record.rawText, "Good morning. Morning. Let's start.")
+
+        // A newer edit of the whole text wins over the turns of the earlier one.
+        let newerText = "Good morning. Morning to you all. Let's start."
+        history.updateRecord(record, finalText: newerText)
+        XCTAssertNil(coordinator.start(recordID: id))
+        try await waitUntilIdle(coordinator)
+
+        let detectedAgain = try XCTUnwrap(history.record(withID: id)?.speakerTranscript)
+        XCTAssertEqual(detectedAgain.segments.map(\.text), ["Good morning.", "Morning to you all.", "Let's start."])
+        XCTAssertEqual(detectedAgain.segments.map(\.speakerID), ["S1", "S2", "S1"])
+    }
+
     func testRecordingWithoutWordTimingGetsItFromTheSecondPass() async throws {
         provider.turns = [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 3)]
         let coordinator = makeCoordinator()
@@ -798,6 +860,25 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(history.record(withID: id)?.speakerNames?.displayName(for: "S2"), "Marco")
     }
 
+    /// The others' speech is kept with the record, so a short reply the
+    /// engine left out under the other person's sentence stays with them,
+    /// also when speakers are detected again.
+    func testAShortReplyUnderTheOthersStaysWithThem() async throws {
+        provider.turns = [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 3)]
+        let coordinator = makeCoordinator()
+        var recording = input()
+        recording.ownSpeech = [1...1.5]
+        recording.othersSpeech = [0...3]
+
+        let addedID = await coordinator.addRecording(recording)
+        let id = try XCTUnwrap(addedID)
+        try await waitUntilIdle(coordinator)
+
+        let record = try XCTUnwrap(history.record(withID: id))
+        XCTAssertEqual(record.speakerOthersSpeech, [0...3])
+        XCTAssertEqual(Set(try XCTUnwrap(record.speakerTranscript).segments.map(\.speakerID)), ["S1"])
+    }
+
     /// A call recorded with the microphone has the user and someone else, so
     /// detection asks for at least two speakers. A fixed count and a
     /// recording of the user alone don't.
@@ -835,6 +916,18 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         _ = await coordinator.addRecording(withoutWords)
         try await waitUntilIdle(coordinator)
         XCTAssertEqual(provider.minimumSpeakerCounts, [2, nil, nil, nil])
+
+        // The user's short reply under the other person's sentence.
+        var reply = input(words: [
+            TranscriptionWord(text: "Morning.", start: 0, end: 0.8),
+            TranscriptionWord(text: "Let's", start: 2, end: 2.4),
+            TranscriptionWord(text: "start.", start: 2.4, end: 2.8),
+        ])
+        reply.ownSpeech = [0...1, 2...2.6]
+        reply.othersSpeech = [2...3]
+        _ = await coordinator.addRecording(reply)
+        try await waitUntilIdle(coordinator)
+        XCTAssertEqual(provider.minimumSpeakerCounts, [2, nil, nil, nil, 2])
     }
 
     func testLabellingForAPIAndWatchFolderWritesSpeakerNumbersWithoutAHistoryRecord() async throws {
@@ -1132,7 +1225,7 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         let microphone = track(duration: 10, speech: [1...3, 6...7], level: 0.2)
         let system = track(duration: 10, speech: [3.5...5.5], level: 0.3)
 
-        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+        let ranges = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
 
         XCTAssertEqual(ranges.count, 2)
         XCTAssertEqual(ranges[0].lowerBound, 0.9, accuracy: 0.06)
@@ -1148,7 +1241,7 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         for index in microphone.indices { microphone[index] += bleed[index] }
         let system = track(duration: 10, speech: [5...8], level: 0.3)
 
-        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+        let ranges = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
 
         XCTAssertEqual(ranges.count, 1)
         XCTAssertEqual(ranges[0].lowerBound, 0.9, accuracy: 0.06)
@@ -1170,7 +1263,7 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         let echo = track(duration: 10, speech: words.map { ($0.lowerBound + 0.33)...($0.upperBound + 0.33) }, level: 0.05, noise: 0)
         for index in microphone.indices { microphone[index] += echo[index] }
 
-        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+        let ranges = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
 
         XCTAssertEqual(ranges.count, 1)
         XCTAssertEqual(ranges.first?.lowerBound ?? -1, 0.9, accuracy: 0.06)
@@ -1189,7 +1282,7 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         let echo = track(duration: 18, words: remote, level: 0.012, delay: 0.24, noise: 0)
         let microphone = zip(speech, echo).map { $0 + $1 }
 
-        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+        let ranges = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
 
         XCTAssertEqual(ranges.count, 2)
         XCTAssertEqual(ranges.first?.lowerBound ?? -1, 4.1, accuracy: 0.06)
@@ -1211,25 +1304,392 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         let echo = track(duration: duration, words: remote, level: 0.012, delay: 2.5, noise: 0)
         let microphone = zip(speech, echo).map { $0 + $1 }
 
-        let ranges = SpeakerChannelAttribution.ownSpeechRanges(microphone: microphone, system: system)
+        let ranges = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
 
         XCTAssertEqual(ranges.count, 1)
         XCTAssertEqual(ranges.first?.lowerBound ?? -1, 0.4, accuracy: 0.06)
         XCTAssertEqual(ranges.first?.upperBound ?? -1, 2.6, accuracy: 0.06)
     }
 
+    /// The system audio tells where the others talk, besides the echo of the user.
+    func testChannelSpeechTellsWhereTheOthersTalk() {
+        let microphone = track(duration: 10, speech: [1...3, 6...6.5], level: 0.2)
+        let system = track(duration: 10, speech: [3.3...9], level: 0.3)
+
+        let speech = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system)
+
+        XCTAssertEqual(speech.own.count, 2)
+        XCTAssertEqual(speech.others.count, 1)
+        XCTAssertEqual(speech.others.first?.lowerBound ?? -1, 3.2, accuracy: 0.06)
+        XCTAssertEqual(speech.others.first?.upperBound ?? -1, 9.1, accuracy: 0.06)
+    }
+
+    /// A "yes" the user says while the other person starts or goes on talking
+    /// holds that person's words; as own speech it gave them to the user.
+    func testShortRepliesWhileTheOthersTalkAreNotOwnSpeech() {
+        // The user talks at 1–3 s, says "yes" as the remote starts at 3.3 s, and "mm-hmm" at 6–6.5 s.
+        let microphone = track(duration: 10, speech: [1...3, 3.3...3.7, 6...6.5], level: 0.2)
+        let system = track(duration: 10, speech: [3.3...9], level: 0.3)
+        let speech = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system)
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 1, end: 3.2),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3.3, end: 9),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(turns, ownSpeech: speech.own, othersSpeech: speech.others)
+
+        let own = combined.filter { $0.speakerLabel == SpeakerChannelAttribution.ownSpeakerLabel }
+        XCTAssertEqual(own.count, 1)
+        XCTAssertEqual(own.first?.start ?? -1, 0.9, accuracy: 0.06)
+        XCTAssertEqual(own.first?.end ?? -1, 3.2, accuracy: 0.06)
+        XCTAssertEqual(combined.last, PluginSpeakerTurn(speakerLabel: "remote", start: 3.3, end: 9))
+    }
+
+    /// A "yes" under another speaker's short turn covers most of it. That
+    /// speaker still isn't the user, and the reply is left out.
+    func testAReplyUnderAShortTurnLeavesItsSpeakerWithTheOthers() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 0, end: 2),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(turns, ownSpeech: [0...2, 3.1...3.9], othersSpeech: [3...4])
+
+        XCTAssertEqual(combined, [
+            PluginSpeakerTurn(speakerLabel: SpeakerChannelAttribution.ownSpeakerLabel, start: 0, end: 2),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ])
+    }
+
+    /// A user who says little can have less own speech than a reply under
+    /// another speaker's short turn. That speaker still stays with the others.
+    func testAReplyLongerThanEverythingTheUserSaysLeavesItsSpeakerWithTheOthers() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 0, end: 0.5),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(turns, ownSpeech: [0...0.5, 3.1...3.9], othersSpeech: [3...4])
+
+        XCTAssertEqual(combined, [
+            PluginSpeakerTurn(speakerLabel: SpeakerChannelAttribution.ownSpeakerLabel, start: 0, end: 0.5),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3, end: 4),
+        ])
+    }
+
+    /// With music, replies under another speaker's long turn can add up to
+    /// more own speech than the user's own turn. The user still keeps theirs.
+    func testRepliesUnderALongTurnWithMusicLeaveTheUserTheirTurn() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 2, end: 12),
+        ]
+
+        let combined = SpeakerChannelAttribution.combining(
+            turns,
+            ownSpeech: [0...1, 3...3.7, 6...6.7],
+            othersSpeech: [0...20]
+        )
+
+        XCTAssertEqual(combined, [
+            PluginSpeakerTurn(speakerLabel: SpeakerChannelAttribution.ownSpeakerLabel, start: 0, end: 1),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 2, end: 12),
+        ])
+    }
+
+    func testTalkingOverTheOthersForLongerStaysOwnSpeech() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 1, end: 3),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3.5, end: 8.5),
+            PluginSpeakerTurn(speakerLabel: "user", start: 8.5, end: 10),
+        ]
+
+        let own = SpeakerChannelAttribution.withoutBackchannels([0.9...3.1, 6.9...10.1], others: [3.4...8.6], turns: turns)
+
+        XCTAssertEqual(own, [0.9...3.1, 6.9...10.1])
+    }
+
+    /// Music on the system audio sounds under everything the user says. The
+    /// user's short sentences stay theirs; a reply under another speaker the
+    /// diarizer hears is still left out.
+    func testShortSentencesOverMusicStayOwnSpeech() {
+        let turns = [
+            PluginSpeakerTurn(speakerLabel: "user", start: 1, end: 3),
+            PluginSpeakerTurn(speakerLabel: "remote", start: 3.2, end: 5.5),
+            PluginSpeakerTurn(speakerLabel: "user", start: 6, end: 7),
+            PluginSpeakerTurn(speakerLabel: "user", start: 8, end: 8.8),
+        ]
+
+        let own = SpeakerChannelAttribution.withoutBackchannels(
+            [0.9...3.1, 3.4...3.9, 5.9...7.1, 7.9...8.9],
+            others: [0...10],
+            turns: turns
+        )
+
+        XCTAssertEqual(own, [0.9...3.1, 5.9...7.1, 7.9...8.9])
+    }
+
+    /// An app that plays into a virtual microphone is recorded by the system
+    /// capture a little before the microphone has it. The user's voice on the
+    /// system audio then isn't the others talking over the user.
+    func testTheUsersVoiceOnTheSystemAudioBeforeTheMicrophoneIsNotTheOthers() {
+        let remote = words(from: 1, count: 6, variant: 1) + words(from: 7, count: 6, variant: 2)
+            + words(from: 13, count: 6, variant: 3)
+        let user = words(from: 4.2, count: 5, variant: 4) + words(from: 10.2, count: 5, variant: 5)
+        let microphone = track(duration: 18, words: user, level: 0.2)
+        let others = track(duration: 18, words: remote, level: 0.2)
+        let userOnSystem = track(duration: 18, words: user, level: 0.2, delay: -0.11, noise: 0)
+        let system = zip(others, userOnSystem).map { $0 + $1 }
+
+        let speech = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system)
+
+        XCTAssertEqual(speech.own.count, 2)
+        XCTAssertEqual(speech.others.count, 3)
+        for other in speech.others {
+            XCTAssertFalse(speech.own.contains { $0.overlaps(other) }, "\(other) overlaps \(speech.own)")
+        }
+    }
+
+    /// Loudspeakers leave the remote voice on the microphone a moment after
+    /// the system audio has it. That echo must not pass for the user's voice
+    /// on the system audio: in a long monologue with a single "yes" it hid
+    /// the others, and the "yes" stayed own speech.
+    func testAShortReplyDuringAMonologueOnLoudspeakersIsNotOwnSpeech() {
+        let remote = words(from: 1, count: 60, variant: 1)
+        let duration = (remote.last?.0.upperBound ?? 0) + 1
+        let system = track(duration: duration, words: remote, level: 0.2)
+        let reply = track(duration: duration, words: words(from: 15, count: 1, variant: 3), level: 0.08)
+        let echo = track(duration: duration, words: remote, level: 0.012, delay: 0.24, noise: 0)
+        let microphone = zip(reply, echo).map { $0 + $1 }
+        let speech = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system)
+        let turns = [PluginSpeakerTurn(speakerLabel: "remote", start: 1, end: duration - 1)]
+
+        let combined = SpeakerChannelAttribution.combining(turns, ownSpeech: speech.own, othersSpeech: speech.others)
+
+        XCTAssertEqual(combined, turns)
+    }
+
+    /// Typing, a click or a chair reaches the microphone as loud as the
+    /// user's voice. Outside the speech the classifier hears on it, it is not
+    /// own speech and doesn't take those moments from the others.
+    func testSoundOutsideTheMicrophonesSpeechIsNotOwnSpeech() {
+        // Typing at 1–2.5 s, the user at 4–6 s, the remote at 7–9 s.
+        let microphone = track(duration: 10, speech: [1...2.5, 4...6], level: 0.2)
+        let system = track(duration: 10, speech: [7...9], level: 0.3)
+
+        let byLevel = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
+        let ranges = SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: [3.5...6.5]
+        ).own
+
+        XCTAssertEqual(byLevel.count, 2)
+        XCTAssertEqual(ranges.count, 1)
+        XCTAssertEqual(ranges.first?.lowerBound ?? -1, 3.9, accuracy: 0.06)
+        XCTAssertEqual(ranges.first?.upperBound ?? -1, 6.1, accuracy: 0.06)
+        XCTAssertEqual(SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: []
+        ), SpeakerChannelAttribution.ChannelSpeech(own: [], others: []))
+    }
+
+    /// Windows of a recorded cough had a confidence of talking up to 0.52,
+    /// and of a cough 1.0. A single window of typing reached 0.41.
+    func testSpeechStretchesNeedTwoWindowsWithTalkingAndNoCough() {
+        // (start, talking, cough)
+        let windows = [
+            (0.0, 0.01, 0.0), (0.5, 0.8, 0.1), (1, 0.6, 0.3), (1.5, 0.05, 0), // a short reply
+            (3, 0.41, 0), (3, 0.41, 0), // typing, twice as at a boundary of the classifier's parts
+            (5, 0.18, 1), (5.5, 0.52, 1), // a cough
+            (8, 0.9, 0), (8.5, 0.95, 0), (9, 0.7, 0), // a sentence
+            (12, 0.6, 0), (12.5, 0.05, 0), (13, 0.6, 0), // two clicks, in windows that only touch
+        ].map {
+            SpeechActivityWindow(
+                start: $0.0,
+                end: $0.0 + 1,
+                speechConfidence: $0.1,
+                talkingConfidence: $0.1,
+                bodySoundConfidence: $0.2
+            )
+        }
+
+        XCTAssertEqual(SpeakerChannelAttribution.speechStretches(of: windows), [0.5...2, 8...10])
+    }
+
+    /// The sound classifier on the microphone keeps typing, mouse clicks and
+    /// a chair out of own speech, while the remote talks, and keeps a short
+    /// "yes" and a sentence of the user in it.
+    func testTypingClicksAndNoiseOnTheMicrophoneAreNotOwnSpeech() async throws {
+        let reply = try await synthesizedSpeech("Yes.", sampleRate: sampleRate)
+        let sentence = try await synthesizedSpeech("I think we can ship it on Monday.", sampleRate: sampleRate)
+        let duration: TimeInterval = 24
+        var microphone = [Float](repeating: 0, count: Int(duration * sampleRate))
+        var seed: UInt64 = 0x2199
+        func random() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(seed >> 40) / Float(1 << 24) * 2 - 1
+        }
+        func add(_ sound: [Float], at time: TimeInterval) {
+            let start = Int(time * sampleRate)
+            for (offset, value) in sound.enumerated() where start + offset < microphone.count {
+                microphone[start + offset] += value
+            }
+        }
+        func click(length: TimeInterval, level: Float, decay: Float) -> [Float] {
+            (0..<Int(length * sampleRate)).map { level * random() * exp(-Float($0) / decay) }
+        }
+        for index in microphone.indices { microphone[index] = 0.0005 * random() }
+        // Typing at 1–5 s: a press and a release per key, at uneven intervals.
+        var time: TimeInterval = 1
+        while time < 5 {
+            add(click(length: 0.015, level: 0.3, decay: 40), at: time)
+            add(click(length: 0.01, level: 0.15, decay: 30), at: time + 0.08)
+            time += 0.12 + 0.18 * Double(random() + 1) / 2
+        }
+        // Mouse clicks at 6–8 s and a chair at 9 s.
+        for clickTime in stride(from: 6.0, to: 8, by: 0.33) {
+            add(click(length: 0.01, level: 0.4, decay: 20), at: clickTime)
+        }
+        let chairLength = Int(0.6 * sampleRate)
+        add((0..<chairLength).map { 0.1 * random() * sin(.pi * Float($0) / Float(chairLength)) }, at: 9)
+        // The user says "yes" at 11 s and a sentence from 13.5 s.
+        add(reply, at: 11)
+        add(sentence, at: 13.5)
+        // The remote talks with the pauses of speech at 1–9 s and from 19 s.
+        let remote = words(from: 1, count: 24, variant: 1).filter { $0.0.upperBound < 9.8 }
+            + words(from: 19, count: 10, variant: 2).filter { $0.0.upperBound < 23.5 }
+        let system = track(duration: duration, words: remote, level: 0.3)
+
+        let byLevel = SpeakerChannelAttribution.channelSpeech(microphone: microphone, system: system).own
+        let microphoneSpeech = await SpeakerChannelAttribution.microphoneSpeech(
+            in: microphone,
+            system: system,
+            sampleRate: sampleRate
+        )
+        let ranges = SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: microphoneSpeech
+        ).own
+
+        XCTAssertTrue(byLevel.contains { $0.lowerBound < 9.8 }, "By level alone the noise is own speech: \(byLevel)")
+        XCTAssertFalse(ranges.contains { $0.lowerBound < 10 || $0.upperBound > 19 }, "\(ranges)")
+        for (speech, start) in [(reply, 11.0), (sentence, 13.5)] {
+            // Where the synthesized voice is audible, without its silence around it.
+            let audible = speech.indices.filter { abs(speech[$0]) > 0.02 }
+            let first = start + Double(audible.first ?? 0) / sampleRate
+            let last = start + Double(audible.last ?? 0) / sampleRate
+            XCTAssertTrue(
+                ranges.contains { $0.lowerBound <= first + 0.1 && $0.upperBound >= last - 0.1 },
+                "\(first)...\(last) in \(ranges)"
+            )
+        }
+    }
+
+    /// With the call on loudspeakers the microphone carries the others'
+    /// voice, and the classifier hears speech there. Typing while they talk
+    /// stays out of own speech once their echo is taken out, and the user's
+    /// sentence after them stays in.
+    func testTypingWhileTheOthersTalkOnLoudspeakersIsNotOwnSpeech() async throws {
+        let remote = try await synthesizedSpeech(
+            "Let's go through the numbers for the third quarter. Revenue grew in every region, and we hired four new people.",
+            sampleRate: sampleRate
+        )
+        let sentence = try await synthesizedSpeech("I think we can ship it on Monday.", sampleRate: sampleRate)
+        let remoteEnd = 1 + Double(remote.count) / sampleRate
+        let sentenceStart = remoteEnd + 1.5
+        let duration = sentenceStart + Double(sentence.count) / sampleRate + 1.5
+        let count = Int(duration * sampleRate)
+        var seed: UInt64 = 0x2199
+        func random() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(seed >> 40) / Float(1 << 24) * 2 - 1
+        }
+        func add(_ sound: [Float], at time: TimeInterval, gain: Float = 1, to track: inout [Float]) {
+            let start = Int(time * sampleRate)
+            for (offset, value) in sound.enumerated() where start + offset >= 0 && start + offset < track.count {
+                track[start + offset] += gain * value
+            }
+        }
+        var system = (0..<count).map { _ in 0.0003 * random() }
+        add(remote, at: 1, to: &system)
+        var microphone = (0..<count).map { _ in 0.0005 * random() }
+        // The loudspeakers' echo: 0.25 s late at half the level, and the room's reflections after it.
+        add(system, at: 0.25, gain: 0.5, to: &microphone)
+        for reflection in 1...12 {
+            add(system, at: 0.25 + 0.015 * Double(reflection), gain: 0.25 * random() * exp(-Float(reflection) / 4), to: &microphone)
+        }
+        // Typing from 2 s until a second before the others stop: a press and a release per key.
+        var time: TimeInterval = 2
+        while time < remoteEnd - 1 {
+            add((0..<240).map { 0.3 * random() * exp(-Float($0) / 40) }, at: time, to: &microphone)
+            add((0..<160).map { 0.15 * random() * exp(-Float($0) / 30) }, at: time + 0.08, to: &microphone)
+            time += 0.12 + 0.18 * Double(random() + 1) / 2
+        }
+        add(sentence, at: sentenceStart, to: &microphone)
+
+        let heardWithEcho = await SpeakerChannelAttribution.microphoneSpeech(in: microphone, sampleRate: sampleRate) ?? []
+        let heard = await SpeakerChannelAttribution.microphoneSpeech(in: microphone, system: system, sampleRate: sampleRate)
+        let ranges = SpeakerChannelAttribution.channelSpeech(
+            microphone: microphone,
+            system: system,
+            microphoneSpeech: heard
+        ).own
+
+        XCTAssertNotNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+        XCTAssertTrue(
+            heardWithEcho.contains { $0.lowerBound < remoteEnd - 1 && $0.upperBound > 2 },
+            "With the echo the classifier hears speech while the user types: \(heardWithEcho)"
+        )
+        XCTAssertFalse(ranges.contains { $0.lowerBound < remoteEnd - 0.5 }, "\(ranges)")
+        let audible = sentence.indices.filter { abs(sentence[$0]) > 0.02 }
+        let first = sentenceStart + Double(audible.first ?? 0) / sampleRate
+        let last = sentenceStart + Double(audible.last ?? 0) / sampleRate
+        XCTAssertTrue(
+            ranges.contains { $0.lowerBound <= first + 0.1 && $0.upperBound >= last - 0.1 },
+            "\(first)...\(last) in \(ranges)"
+        )
+    }
+
+    /// On headphones the microphone doesn't carry the others, and nothing is
+    /// taken out of it.
+    func testNoEchoIsTakenOutOnHeadphones() {
+        let microphone = track(duration: 10, speech: [1...3, 6...7], level: 0.2)
+        let system = track(duration: 10, words: words(from: 3.5, count: 8, variant: 1), level: 0.3)
+
+        XCTAssertNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+    }
+
+    /// System audio whose level changes from frame to frame comes back on
+    /// the microphone at a twentieth: an echo to take out, although the
+    /// widened level own speech uses would put it at a hundredth.
+    func testTheEchoOfQuicklyChangingSystemAudioIsTakenOut() {
+        let frame = Int(SpeakerChannelAttribution.frameDuration * sampleRate)
+        let system = (0..<(180 * frame)).map { index -> Float in
+            let frameIndex = index / frame
+            guard (40..<140).contains(frameIndex) else { return 0 }
+            let level: Float = frameIndex % 2 == 0 ? 1 : 0.2
+            return index % 2 == 0 ? level : -level
+        }
+        let microphone = system.map { $0 * 0.05 }
+
+        XCTAssertNotNil(SpeakerChannelAttribution.withoutEcho(of: system, on: microphone, sampleRate: sampleRate))
+    }
+
     func testSilentMicrophoneAndShortBlipsGiveNoOwnSpeech() {
         let system = track(duration: 5, speech: [1...4], level: 0.3)
 
-        XCTAssertTrue(SpeakerChannelAttribution.ownSpeechRanges(
+        XCTAssertTrue(SpeakerChannelAttribution.channelSpeech(
             microphone: track(duration: 5, speech: [], level: 0),
             system: system
-        ).isEmpty)
-        XCTAssertTrue(SpeakerChannelAttribution.ownSpeechRanges(
+        ).own.isEmpty)
+        XCTAssertTrue(SpeakerChannelAttribution.channelSpeech(
             microphone: track(duration: 5, speech: [2...2.1], level: 0.2),
             system: track(duration: 5, speech: [], level: 0)
-        ).isEmpty)
-        XCTAssertTrue(SpeakerChannelAttribution.ownSpeechRanges(microphone: [], system: system).isEmpty)
+        ).own.isEmpty)
+        XCTAssertTrue(SpeakerChannelAttribution.channelSpeech(microphone: [], system: system).own.isEmpty)
     }
 
     /// On headphones the microphone only hears the user, even while another
@@ -1337,6 +1797,27 @@ final class SpeakerChannelAttributionTests: XCTestCase {
         XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: words, besides: [0...7.5, 9...20]))
         XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: words, besides: []))
         XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: [], besides: [0...10]))
+    }
+
+    /// A short reply under the other person's sentence leaves their words
+    /// to them: the engine writes the sentence that goes on there.
+    func testOthersSpeakUnderTheUsersShortReply() {
+        let words: [ClosedRange<TimeInterval>] = [0...0.8, 2...2.8]
+
+        XCTAssertTrue(SpeakerChannelAttribution.othersSpeak(
+            in: words, besides: [0...1, 2...2.6], othersSpeech: [2...3]
+        ))
+        XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(in: words, besides: [0...1, 2...2.6]))
+    }
+
+    /// Music on the system audio lies under all of the user's speech. Their
+    /// short sentences over it stay theirs.
+    func testMusicUnderOwnSpeechDoesNotMakeOthersSpeak() {
+        let sentences: [ClosedRange<TimeInterval>] = [0...1, 2...3, 4...5]
+
+        XCTAssertFalse(SpeakerChannelAttribution.othersSpeak(
+            in: sentences, besides: sentences, othersSpeech: [0...6]
+        ))
     }
 
     func testOwnSpeechIsCutOutOfDiarizerTurns() {

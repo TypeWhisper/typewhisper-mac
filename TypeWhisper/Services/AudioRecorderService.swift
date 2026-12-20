@@ -627,6 +627,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         /// When the microphone carried the user's own speech; empty unless
         /// microphone and system audio were both captured.
         var ownSpeech: [ClosedRange<TimeInterval>] = []
+        /// When the system audio carried the others' speech, with `ownSpeech`.
+        var othersSpeech: [ClosedRange<TimeInterval>] = []
         /// Frames of the mic file that repeated the audio of a frozen capture; the finished
         /// recording has silence there.
         var micSilencedFrameRanges: [Range<AVAudioFramePosition>] = []
@@ -708,6 +710,11 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     private(set) var systemAudioStartDate: Date?
     private let systemAudioDiagnosticsLock = OSAllocatedUnfairLock(initialState: SystemAudioCaptureDiagnostics())
 
+    /// Lets a start and a stop change the fields below one at a time.
+    private let lifecycleLock = RecorderLifecycleLock()
+    /// How many starts or stops wait for the one that is running. Tests use it to
+    /// see a stop queue up behind a start.
+    var lifecycleWaiterCount: Int { lifecycleLock.waiterCount }
     private var micTempURL: URL?
     private var systemTempURL: URL?
     private var finalOutputURL: URL?
@@ -899,6 +906,11 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             throw RecorderError.noSourceEnabled
         }
 
+        // A stop that arrives while the capture starts waits for the start, so
+        // both never write the recording's fields from two threads at once.
+        await lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+
         self.micEnabled = micEnabled
         self.systemAudioEnabled = systemAudioEnabled
         self.outputFormat = format
@@ -1001,6 +1013,11 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
     }
 
     func stopCapture(includeTranscriptionSamples: Bool = false) async -> StoppedRecording {
+        // Waits for a start that is still running. Released once the recording's
+        // fields are reset, so the speech classification below does not hold up
+        // the next recording.
+        await lifecycleLock.lock()
+
         // Stop timer
         durationTimer?.invalidate()
         durationTimer = nil
@@ -1048,15 +1065,9 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
         let transcriptionSamples = includeTranscriptionSamples
             ? currentBuffer(micDuckingMode: stoppedMicDuckingMode)
             : []
-        let ownSpeech = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
-            ? transcriptionBufferLock.withLock { buffer in
-                SpeakerChannelAttribution.ownSpeechRanges(
-                    microphone: buffer.micSamples,
-                    system: buffer.systemSamples,
-                    sampleRate: Self.transcriptionSampleRate
-                )
-            }
-            : []
+        let channelTracks = includeTranscriptionSamples && stoppedMicEnabled && stoppedSystemAudioEnabled
+            ? transcriptionBufferLock.withLock { ($0.micSamples, $0.systemSamples) }
+            : nil
 
         micTempURL = nil
         systemTempURL = nil
@@ -1076,6 +1087,24 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             self.micLevel = 0
             self.systemLevel = 0
         }
+        lifecycleLock.unlock()
+
+        // Classified after the reset above, on copies of the tracks: the
+        // classifier takes about a second for five minutes of audio, and
+        // runs longer recordings in parallel parts.
+        var channelSpeech = SpeakerChannelAttribution.ChannelSpeech(own: [], others: [])
+        if let (microphone, system) = channelTracks {
+            channelSpeech = SpeakerChannelAttribution.channelSpeech(
+                microphone: microphone,
+                system: system,
+                sampleRate: Self.transcriptionSampleRate,
+                microphoneSpeech: await SpeakerChannelAttribution.microphoneSpeech(
+                    in: microphone,
+                    system: system,
+                    sampleRate: Self.transcriptionSampleRate
+                )
+            )
+        }
 
         return StoppedRecording(
             finalOutputURL: stoppedFinalOutputURL,
@@ -1086,7 +1115,8 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             micDuckingMode: stoppedMicDuckingMode,
             transcriptionSamples: transcriptionSamples,
             usesFinalizationOverride: usesFinalizationOverride,
-            ownSpeech: ownSpeech,
+            ownSpeech: channelSpeech.own,
+            othersSpeech: channelSpeech.others,
             micSilencedFrameRanges: micSilencedFrameRanges
         )
     }
@@ -2563,6 +2593,47 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
             self.micLevel = 0
             self.systemLevel = 0
         }
+    }
+}
+
+// MARK: - Recorder Lifecycle Lock
+
+/// A first-in, first-out lock for async code. Unlike a plain lock it can be
+/// held across an `await`, such as a capture that is still starting.
+private final class RecorderLifecycleLock: Sendable {
+    private struct State {
+        var isLocked = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var waiterCount: Int { state.withLock { $0.waiters.count } }
+
+    func lock() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let acquired = state.withLock { state -> Bool in
+                guard state.isLocked else {
+                    state.isLocked = true
+                    return true
+                }
+                state.waiters.append(continuation)
+                return false
+            }
+            if acquired { continuation.resume() }
+        }
+    }
+
+    func unlock() {
+        let next = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard !state.waiters.isEmpty else {
+                state.isLocked = false
+                return nil
+            }
+            // The next waiter takes the lock over directly.
+            return state.waiters.removeFirst()
+        }
+        next?.resume()
     }
 }
 
