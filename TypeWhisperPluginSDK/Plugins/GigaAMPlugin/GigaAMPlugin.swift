@@ -1154,15 +1154,17 @@ private struct GigaAMSettingsView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("GigaAM does not support streaming recognition. When selected as the preview engine in TypeWhisper, it reprocesses up to the last 10 seconds of audio about every 3 seconds. The preview may change. The selected dictation engine produces the final transcript after recording.", bundle: bundle)
+                    .foregroundStyle(.secondary)
                 Text("Hide the draft in Appearance → Indicator → Show live transcript preview. If you do not see the preview setting, choose an indicator style that shows text.", bundle: bundle)
+                    .foregroundStyle(.secondary)
                 settingsLink("Indicator preview settings", to: .indicatorPreview)
 #if !APPSTORE
                 Text("To insert only the final transcript, turn off Advanced → Recording → Show live transcript in the active text field in TypeWhisper. The indicator preview is independent and can stay enabled.", bundle: bundle)
+                    .foregroundStyle(.secondary)
                 settingsLink("Live insertion settings", to: .liveField)
 #endif
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
