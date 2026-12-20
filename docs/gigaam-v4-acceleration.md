@@ -5,21 +5,9 @@ on Apple silicon with macOS 15 or later. Audio preparation and decoding still
 use the CPU. GigaAM v3, Multilingual v2, macOS 14 and the App Store edition
 use ONNX only. Both editions show help for the live preview.
 
-### Settings shortcuts
-
-The warm-up tip links to **Advanced → Recording → Auto-unload model**. For frequent
-dictation, **Never** avoids a new warm-up after an idle period but keeps local models
-in memory. A finite timeout is also supported. Preview links open **Appearance →
-Indicator** and, in the direct edition, **Advanced → Recording → Show live transcript
-in the active text field**. If the indicator style cannot show text, the first link
-takes you to its style picker. None of these links changes a setting.
-
-For compatibility with min-host 1.8, the first-party plugin discovers three
-optional, no-argument, main-thread selectors on its *own host object*:
-`openTypeWhisperModelAutoUnloadSetting`, `openTypeWhisperIndicatorPreviewSetting`,
-and `openTypeWhisperLiveFieldSetting` (direct only). Each only opens its named
-control in the current app instance. Older hosts show text directions instead.
-The plugin does not depend on a new SDK symbol or open a system URL.
+For frequent dictation, choose **Advanced → Recording → Auto-unload model → Never**
+to keep local models in memory and avoid warming up GigaAM again after a pause.
+Choose a timeout instead to free the memory between sessions.
 
 ## Install, switch or remove
 

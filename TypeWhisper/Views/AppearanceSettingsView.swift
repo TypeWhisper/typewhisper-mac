@@ -95,7 +95,6 @@ struct AppearanceSettingsView: View {
                     }
 
                     IndicatorStylePicker()
-                        .id(supportsTranscriptPreview ? "indicatorStyle" : HostSettingTarget.indicatorPreview.rawValue)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
 
@@ -117,7 +116,6 @@ struct AppearanceSettingsView: View {
 
                     if supportsTranscriptPreview {
                         Toggle(String(localized: "Show live transcript preview"), isOn: $dictation.indicatorTranscriptPreviewEnabled)
-                            .id(HostSettingTarget.indicatorPreview.rawValue)
 
                         Picker(String(localized: "Live preview engine"), selection: $dictation.livePreviewEngineId) {
                             Text(String(localized: "Match dictation engine")).tag(nil as String?)
@@ -261,7 +259,6 @@ struct AppearanceSettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .scrollToRequestedHostSetting(in: .appearance)
             .padding(.horizontal, SettingsLayoutMetrics.pagePadding)
             .padding(.bottom, SettingsLayoutMetrics.pagePadding)
         }

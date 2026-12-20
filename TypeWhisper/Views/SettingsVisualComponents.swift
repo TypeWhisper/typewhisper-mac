@@ -349,30 +349,3 @@ struct DefaultEngineSettingsLink: View {
         .accessibilityHint(DefaultEngineChoice.changeAccessibilityHint)
     }
 }
-
-
-/// The request is published before the destination tab exists. Scroll after its Form
-/// mounts, then consume just this request so ordinary sidebar visits don't jump.
-private struct HostSettingScrollModifier: ViewModifier {
-    let tab: SettingsTab
-    @ObservedObject private var navigation = SettingsNavigationCoordinator.shared
-
-    func body(content: Content) -> some View {
-        ScrollViewReader { proxy in
-            content.task(id: navigation.request?.id) {
-                guard let request = navigation.request, request.tab == tab,
-                      let target = request.settingTarget else { return }
-                await Task.yield()
-                guard !Task.isCancelled, navigation.request?.id == request.id else { return }
-                proxy.scrollTo(target.rawValue, anchor: .center)
-                navigation.finishSettingNavigation(request.id)
-            }
-        }
-    }
-}
-
-extension View {
-    func scrollToRequestedHostSetting(in tab: SettingsTab) -> some View {
-        modifier(HostSettingScrollModifier(tab: tab))
-    }
-}

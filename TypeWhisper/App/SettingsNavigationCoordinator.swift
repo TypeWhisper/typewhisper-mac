@@ -7,23 +7,10 @@ enum LicenseSettingsNavigationTarget: Equatable, Sendable {
     case activationKey
 }
 
-/// Existing, user-visible controls that a plugin can link to. A link only navigates.
-enum HostSettingTarget: String, Hashable, Sendable {
-    case modelAutoUnload, indicatorPreview, liveField
-
-    var tab: SettingsTab {
-        switch self {
-        case .modelAutoUnload, .liveField: .advanced
-        case .indicatorPreview: .appearance
-        }
-    }
-}
-
 struct SettingsNavigationRequest: Identifiable, Equatable {
     let id = UUID()
     let tab: SettingsTab
     let licenseTarget: LicenseSettingsNavigationTarget?
-    var settingTarget: HostSettingTarget? = nil
 }
 
 /// The parts of the Settings pages that host a Premium feature next to
@@ -74,14 +61,6 @@ final class SettingsNavigationCoordinator: ObservableObject {
 
     func navigate(to tab: SettingsTab, licenseTarget: LicenseSettingsNavigationTarget? = nil) {
         request = SettingsNavigationRequest(tab: tab, licenseTarget: licenseTarget)
-    }
-
-    func navigate(to target: HostSettingTarget) {
-        request = SettingsNavigationRequest(tab: target.tab, licenseTarget: nil, settingTarget: target)
-    }
-
-    func finishSettingNavigation(_ id: UUID) {
-        if request?.id == id, request?.settingTarget != nil { request = nil }
     }
 
     func navigateToLicense(target: LicenseSettingsNavigationTarget) {
