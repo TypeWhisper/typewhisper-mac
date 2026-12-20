@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "For frequent dictation, choose Never in Advanced → Recording → Auto-unload model to keep local models in memory and avoid warming up GigaAM again after a pause. A timer uses less memory between sessions.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du häufig diktierst, wähle unter Erweitert → Aufnahme → Modell automatisch entladen die Option „Nie“. Dann bleiben lokale Modelle im Speicher und GigaAM ist nach einer Pause ohne erneutes Aufwärmen bereit. Ein Zeitlimit spart zwischen Sitzungen Speicher."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si dictas a menudo, elige «Nunca» en Avanzado → Grabación → Descargar modelo de la memoria. Así los modelos locales permanecen en la memoria y GigaAM no necesita prepararse otra vez después de una pausa. Un temporizador ahorra memoria entre sesiones."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頻繁に音声入力する場合は、「詳細 → 録音 → モデルを自動アンロード」で「しない」を選ぶと、ローカルモデルがメモリに残り、休止後に GigaAM を再びウォームアップする必要がありません。時間を指定すると、使用していない間のメモリを節約できます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если часто диктуете, выберите «Дополнительно → Запись → Автоматически выгружать модель → Никогда». Локальные модели останутся в памяти, и после паузы GigaAM не придётся прогревать заново. Таймер экономит память между сеансами."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果经常听写，可在“高级 → 录音 → 自动卸载模型”中选择“从不”，使本地模型留在内存中，暂停后无需再次预热 GigaAM。使用定时器可以在两次使用之间节省内存。"
+          }
+        }
+      }
+    },
+    "Indicator preview settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau im Indikator einstellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de vista previa del indicador"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インジケータのプレビュー設定"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки предпросмотра в индикаторе"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示器预览设置"
+          }
+        }
+      }
+    },
+    "Live insertion settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live-Eingabe einstellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de inserción en vivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リアルタイム入力の設定"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки ввода в активное поле"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时输入设置"
+          }
+        }
+      }
+    },
+    "Model auto-unload settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisches Entladen einstellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de descarga de la memoria"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルの自動アンロード設定"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки автовыгрузки модели"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型自动卸载设置"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "de": {

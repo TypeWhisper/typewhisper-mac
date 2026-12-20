@@ -7,6 +7,21 @@ import TypeWhisperPluginSDK
 #endif
 
 final class GigaAMPluginTests: XCTestCase {
+    @MainActor func testSettingsLinksAreOptionalAndOnlyNavigateOnClick() throws {
+        final class NavigationHost: NSObject {
+            var visits = 0
+            @objc func openTypeWhisperIndicatorPreviewSetting() { visits += 1 }
+        }
+        let receiver = NavigationHost()
+        XCTAssertNil(GigaAMSettingLink.modelAutoUnload.action(on: nil))
+        XCTAssertNil(GigaAMSettingLink.indicatorPreview.action(on: NSObject()))
+        XCTAssertNil(GigaAMSettingLink.liveField.action(on: receiver))
+        let action = try XCTUnwrap(GigaAMSettingLink.indicatorPreview.action(on: receiver))
+        XCTAssertEqual(receiver.visits, 0)
+        action()
+        XCTAssertEqual(receiver.visits, 1)
+    }
+
     func testSupportedLanguagesFollowModelSelection() {
         let plugin = GigaAMPlugin()
         XCTAssertEqual(plugin.providerId, "gigaam")

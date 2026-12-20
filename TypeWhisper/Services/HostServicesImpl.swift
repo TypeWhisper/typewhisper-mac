@@ -59,7 +59,7 @@ private enum PassiveLoadedModelRestoreContext {
     }
 }
 
-final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, HostModelAutoUnloadPolicyProviding, HostManagedPolicyProviding, HostPremiumAccessProviding, @unchecked Sendable {
+final class HostServicesImpl: NSObject, HostServices, HostModelLifecyclePolicyProviding, HostModelAutoUnloadPolicyProviding, HostManagedPolicyProviding, HostPremiumAccessProviding, @unchecked Sendable {
     let pluginId: String
     let pluginDataDirectory: URL
     /// Whether this plugin backs the engine the user actually has selected,
@@ -124,6 +124,8 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
         self.pluginDataDirectory = AppConstants.appSupportDirectory
             .appendingPathComponent("PluginData", isDirectory: true)
             .appendingPathComponent(pluginId, isDirectory: true)
+
+        super.init()
 
         // Create directory if needed
         try? FileManager.default.createDirectory(at: pluginDataDirectory, withIntermediateDirectories: true)
@@ -374,6 +376,22 @@ final class HostServicesImpl: HostServices, HostModelLifecyclePolicyProviding, H
             SettingsNavigationCoordinator.shared.navigate(to: .installedPlugin(pluginId: pluginId))
             ManagedAppWindowOpener.shared.open(id: "settings")
         }
+    }
+
+    // Optional, in-process UI actions. Separate selectors let older SDK v1 hosts and the
+    // Store edition advertise exactly the controls that exist. No preference-writing API.
+    @MainActor @objc func openTypeWhisperModelAutoUnloadSetting() { openSetting(.modelAutoUnload) }
+    @MainActor @objc func openTypeWhisperIndicatorPreviewSetting() { openSetting(.indicatorPreview) }
+    #if !APPSTORE
+    @MainActor @objc func openTypeWhisperLiveFieldSetting() { openSetting(.liveField) }
+    #endif
+
+    @MainActor private func openSetting(_ target: HostSettingTarget) {
+        guard PluginManager.shared?.loadedPlugins.contains(where: {
+            $0.id == pluginId && $0.isEnabled && $0.isRuntimeLoaded
+        }) == true else { return }
+        SettingsNavigationCoordinator.shared.navigate(to: target)
+        ManagedAppWindowOpener.shared.open(id: "settings")
     }
 
     func openSettingsSidebarItem(_ itemId: String) {

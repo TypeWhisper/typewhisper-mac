@@ -328,6 +328,34 @@ final class PostUpdatePromptCoordinatorTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: UserDefaultsKeys.lastAcknowledgedPostUpdatePromptRelease))
     }
 
+    func testPluginSettingsLinksNavigateToExistingControlsWithoutChangingPreferences() throws {
+        let coordinator = SettingsNavigationCoordinator()
+        let existingTimeout = UserDefaults.standard.object(forKey: UserDefaultsKeys.modelAutoUnloadSeconds) as? Int
+        let existingLiveField = UserDefaults.standard.object(forKey: UserDefaultsKeys.liveFieldTranscriptEnabled) as? Bool
+        let destinations: [(HostSettingTarget, SettingsTab)] = [
+            (.modelAutoUnload, .advanced), (.indicatorPreview, .appearance), (.liveField, .advanced)
+        ]
+        for (target, tab) in destinations {
+            coordinator.navigate(to: target)
+            let first = try XCTUnwrap(coordinator.request)
+            XCTAssertEqual(first.tab, tab)
+            XCTAssertEqual(first.settingTarget, target)
+            coordinator.navigate(to: target)
+            XCTAssertNotEqual(coordinator.request?.id, first.id)
+        }
+        let oldRequest = try XCTUnwrap(coordinator.request)
+        coordinator.navigate(to: HostSettingTarget.modelAutoUnload)
+        coordinator.finishSettingNavigation(oldRequest.id)
+        let current = try XCTUnwrap(coordinator.request)
+        XCTAssertEqual(current.settingTarget, .modelAutoUnload)
+        coordinator.finishSettingNavigation(current.id)
+        XCTAssertNil(coordinator.request)
+        coordinator.navigate(to: SettingsTab.advanced)
+        XCTAssertNil(coordinator.request?.settingTarget)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: UserDefaultsKeys.modelAutoUnloadSeconds) as? Int, existingTimeout)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: UserDefaultsKeys.liveFieldTranscriptEnabled) as? Bool, existingLiveField)
+    }
+
     func testSettingsNavigationCoordinatorPublishesLicenseTargets() throws {
         let coordinator = SettingsNavigationCoordinator()
 

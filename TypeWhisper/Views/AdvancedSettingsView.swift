@@ -315,6 +315,7 @@ struct AdvancedSettingsView: View {
                         info: String(localized: "Automatically unloads local models from memory after inactivity. It reloads when needed. Does not affect cloud engines.")
                     )
                 }
+                .id(HostSettingTarget.modelAutoUnload.rawValue)
 
                 Toggle(isOn: $dictation.transcribeShortQuietClipsAggressively) {
                     SettingsInfoLabel(
@@ -353,6 +354,7 @@ struct AdvancedSettingsView: View {
                         info: String(localized: "Works in standard macOS text fields, such as in Notes and TextEdit. Text fields on web pages, Microsoft Office, Electron apps and terminals ignore live updates and receive the transcript when you stop. When TypeWhisper can read the field focused at the start of the recording, that field stays the final insertion target, also in apps that require paste. Otherwise, the transcript goes to the field focused when you stop. If the start field can no longer be restored safely, the final transcript remains in Recent Transcriptions.")
                     )
                 }
+                .id(HostSettingTarget.liveField.rawValue)
 #endif
 
                 LabeledContent {
@@ -733,6 +735,7 @@ struct AdvancedSettingsView: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollToRequestedHostSetting(in: .advanced)
             .padding(.horizontal, SettingsLayoutMetrics.pagePadding)
             .padding(.bottom, SettingsLayoutMetrics.pagePadding)
         }

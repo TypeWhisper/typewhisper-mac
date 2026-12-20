@@ -1013,6 +1013,20 @@ enum GigaAMModelState: Equatable {
 
 // MARK: - Settings View
 
+/// Optional host actions, deliberately not new imports in the SDK v1 plugin binary.
+/// Older hosts show the same readable settings paths without an inactive button.
+enum GigaAMSettingLink: String {
+    case modelAutoUnload = "openTypeWhisperModelAutoUnloadSetting"
+    case indicatorPreview = "openTypeWhisperIndicatorPreviewSetting"
+    case liveField = "openTypeWhisperLiveFieldSetting"
+
+    @MainActor func action(on host: AnyObject?) -> (() -> Void)? {
+        let selector = NSSelectorFromString(rawValue)
+        guard let receiver = host as? NSObject, receiver.responds(to: selector) else { return nil }
+        return { _ = receiver.perform(selector) }
+    }
+}
+
 private struct GigaAMSettingsView: View {
     let plugin: GigaAMPlugin
     private let bundle = gigaAMPluginBundle
@@ -1124,6 +1138,14 @@ private struct GigaAMSettingsView: View {
         }
     }
 
+    @ViewBuilder private func settingsLink(_ label: LocalizedStringKey, to target: GigaAMSettingLink) -> some View {
+        if let action = target.action(on: plugin.host as AnyObject?) {
+            Button(action: action) { Text(label, bundle: bundle) }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("gigaam.settings.\(target.rawValue)")
+        }
+    }
+
     private var previewHelp: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Preview and live insertion", bundle: bundle)
@@ -1133,8 +1155,10 @@ private struct GigaAMSettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("GigaAM does not support streaming recognition. When selected as the preview engine in TypeWhisper, it reprocesses up to the last 10 seconds of audio about every 3 seconds. The preview may change. The selected dictation engine produces the final transcript after recording.", bundle: bundle)
                 Text("Hide the draft in Appearance → Indicator → Show live transcript preview. If you do not see the preview setting, choose an indicator style that shows text.", bundle: bundle)
+                settingsLink("Indicator preview settings", to: .indicatorPreview)
 #if !APPSTORE
                 Text("To insert only the final transcript, turn off Advanced → Recording → Show live transcript in the active text field in TypeWhisper. The indicator preview is independent and can stay enabled.", bundle: bundle)
+                settingsLink("Live insertion settings", to: .liveField)
 #endif
             }
             .font(.caption)
@@ -1212,6 +1236,14 @@ private struct GigaAMSettingsView: View {
                     Text("Speech recognition", bundle: bundle)
                 }
                 .pickerStyle(.segmented)
+            }
+            if processingStatus.mode == .neuralEngine {
+                Text("For frequent dictation, choose Never in Advanced → Recording → Auto-unload model to keep local models in memory and avoid warming up GigaAM again after a pause. A timer uses less memory between sessions.", bundle: bundle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                settingsLink("Model auto-unload settings", to: .modelAutoUnload)
+                    .font(.caption)
             }
             processingExplanation
                 .font(.caption)
