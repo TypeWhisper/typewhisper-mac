@@ -18,7 +18,15 @@ final class GigaAMAccelerationTests: XCTestCase {
             .appendingPathComponent("models/models--TypeWhisper--gigaam-v4-onnx/snapshots")
             .appendingPathComponent(try XCTUnwrap(def.revision))
         try FileManager.default.createDirectory(at: snapshot, withIntermediateDirectories: true)
-        for file in def.files.all { try Data([1]).write(to: snapshot.appendingPathComponent(file)) }
+        // A sparse file exercises the settings' lightweight existence/size gate.
+        // Tests that load ONNX or verify contents use the actual pinned weights.
+        for file in GigaAMV4ModelStore.files {
+            let url = snapshot.appendingPathComponent(file.name)
+            try Data().write(to: url)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.truncate(atOffset: UInt64(file.bytes))
+            try handle.close()
+        }
         return host
     }
 

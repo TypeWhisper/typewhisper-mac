@@ -24,6 +24,8 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         set { activationLock.withLock { _activationID = newValue } }
     }
     fileprivate var _hfToken: String?
+    private let v4Installer: GigaAMV4ModelInstaller
+    private var rejectedV4Files: [String: GigaAMV4ModelStore.FileIdentity]?
 
     fileprivate var modelState: GigaAMModelState = .notLoaded
 
@@ -40,6 +42,12 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
     private let passiveRestoreController = PluginPassiveModelRestoreController()
     let modelLoadGate = PluginLocalInferenceGate()
     private var _explicitModelLoadTask: Task<Void, Never>?
+    private var explicitLoadModelId: String?
+    fileprivate var cancellableV4Load: Bool {
+        activationLock.withLock {
+            explicitModelLoadTask != nil && explicitLoadModelId == Self.availableModels.first { $0.files == .v4 }?.id
+        }
+    }
     private(set) var explicitModelLoadTask: Task<Void, Never>? {
         get { activationLock.withLock { _explicitModelLoadTask } }
         set { activationLock.withLock { _explicitModelLoadTask = newValue } }
@@ -57,7 +65,10 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         }
     }
 
-    required override init() {
+    required override convenience init() { self.init(v4Installer: .init()) }
+
+    init(v4Installer: GigaAMV4ModelInstaller) {
+        self.v4Installer = v4Installer
         super.init()
     }
 
@@ -67,6 +78,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
             adaptivePreparation.reset()
             cancelAccelerationDownload()
             self.host = host
+            rejectedV4Files = nil
             // Preserve automatic acceleration for existing installations with the optional asset.
             _processingMode = (host.userDefault(forKey: "processingMode") as? String)
                 .flatMap(GigaAMProcessingMode.init(rawValue:)) ?? .neuralEngine
@@ -162,6 +174,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
             }
 
             try deleteModelFiles(modelDef)
+            if modelDef.files == .v4 { rejectedV4Files = nil }
             host?.notifyCapabilitiesChanged()
         }
     }
@@ -187,7 +200,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
             let generation = activationID
             genericModelLoadTask = Task {
                 guard !Task.isCancelled, generation == activationID, host != nil else { return }
-                try? await loadModel(definition, expectedGeneration: generation)
+                try? await loadModel(definition, allowDownloads: false, expectedGeneration: generation)
             }
         }
     }
@@ -402,8 +415,8 @@ extension GigaAMPlugin {
 // MARK: - Model Management
 
 extension GigaAMPlugin {
-    fileprivate func loadModel(_ modelDef: GigaAMModelDef, passively: Bool = false,
-                               expectedGeneration: UUID? = nil) async throws {
+    private func loadModel(_ modelDef: GigaAMModelDef, passively: Bool = false, allowDownloads: Bool = true,
+                           allowRepair: Bool = false, expectedGeneration: UUID? = nil) async throws {
         let generation = expectedGeneration ?? activationID
         try await modelLoadGate.withLock { [self] in
             try Task.checkCancellation()
@@ -412,32 +425,42 @@ extension GigaAMPlugin {
                 guard host?.shouldRestoreLoadedModelsPassively == true, !isConfigured else { return }
             }
             guard !(isConfigured && loadedModelId == modelDef.id) else { return }
-            try await performModelLoad(modelDef, allowDownloads: !passively, generation: generation)
+            try await performModelLoad(modelDef, allowDownloads: allowDownloads && !passively,
+                                       allowRepair: allowRepair && allowDownloads && !passively, generation: generation)
         }
     }
 
-    private func performModelLoad(_ modelDef: GigaAMModelDef, allowDownloads: Bool, generation: UUID) async throws {
-        try activationLock.withLock {
+    private func performModelLoad(_ modelDef: GigaAMModelDef, allowDownloads: Bool, allowRepair: Bool,
+                                  generation: UUID) async throws {
+        let (loadHost, modelsDir, token) = try activationLock.withLock {
             try Task.checkCancellation()
-            guard generation == activationID, host != nil else { throw CancellationError() }
+            guard generation == activationID, let host, let modelsDirectory else { throw CancellationError() }
             if modelDef.files != .v4 { cancelAccelerationDownload() }
             modelState = .loading
+            return (host, modelsDirectory, _hfToken)
         }
         do {
-            let modelsDir = modelsDirectory ?? FileManager.default.temporaryDirectory
-            try? FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
-
-            let modelDirectory: URL
-            if let existing = usableModelDirectory(for: modelDef, modelsDirectory: modelsDir) {
+            let modelDirectory: URL?
+            if modelDef.files == .v4 {
+                modelDirectory = try await prepareV4Snapshot(
+                    modelDef, modelsDirectory: modelsDir, host: loadHost, token: token,
+                    allowDownloads: allowDownloads, allowRepair: allowRepair, generation: generation
+                )
+            } else if let existing = usableModelDirectory(for: modelDef, modelsDirectory: modelsDir) {
                 modelDirectory = existing
-            } else {
-                guard allowDownloads else {
-                    modelState = .notLoaded
-                    return
-                }
+            } else if allowDownloads {
                 // Refuse before the size lookup, and keep any partial cache untouched.
-                try host?.requireModelDownloadAllowed()
+                try loadHost.requireModelDownloadAllowed()
+                try FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
                 modelDirectory = try await downloadModel(modelDef, modelsDirectory: modelsDir)
+            } else {
+                modelDirectory = nil
+            }
+            guard let modelDirectory else {
+                activationLock.withLock {
+                    if generation == activationID { modelState = loadedModelId.map { .ready($0) } ?? .notLoaded }
+                }
+                return
             }
             guard let preprocessorURL = Self.preprocessorURL else {
                 throw GigaAMRuntimeError.missingOutput("preprocessor")
@@ -466,15 +489,51 @@ extension GigaAMPlugin {
                 triggerPrewarmModel()
                 host?.notifyCapabilitiesChanged()
             }
-        } catch is CancellationError {
-            if generation == activationID, host != nil {
-                modelState = loadedModelId.map { .ready($0) } ?? .notLoaded
-            }
-            throw CancellationError()
         } catch {
-            if generation == activationID { modelState = .error(error.localizedDescription) }
+            let cancelled = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+            activationLock.withLock {
+                guard generation == activationID else { return }
+                modelState = cancelled ? (loadedModelId.map { .ready($0) } ?? .notLoaded) : .error(error.localizedDescription)
+            }
+            if cancelled { throw CancellationError() }
             throw error
         }
+    }
+
+    private func prepareV4Snapshot(
+        _ modelDef: GigaAMModelDef, modelsDirectory: URL, host: any HostServices, token: String?,
+        allowDownloads: Bool, allowRepair: Bool, generation: UUID
+    ) async throws -> URL? {
+        let store = GigaAMV4ModelStore(modelsDirectory: modelsDirectory)
+        if !allowRepair, store.hasSnapshotEntry,
+           activationLock.withLock({ rejectedV4Files == store.identities }) {
+            throw GigaAMV4ModelError.repairRequired
+        }
+        let inspection = try store.inspect()
+        let damaged = !inspection.complete && store.hasSnapshotEntry
+        try activationLock.withLock {
+            try Task.checkCancellation()
+            guard generation == activationID else { throw CancellationError() }
+            if inspection.complete { store.remember(inspection.verified) }
+            let rejected = damaged ? inspection.identities : nil
+            if rejectedV4Files != rejected {
+                rejectedV4Files = rejected
+                host.notifyCapabilitiesChanged()
+            }
+        }
+        if inspection.complete { return store.snapshot }
+        if damaged, !allowRepair { throw GigaAMV4ModelError.repairRequired }
+        guard allowDownloads else { return nil }
+        try await v4Installer.install(in: store, inspection: inspection, host: host,
+                                      token: token, modelName: modelDef.localizedDisplayName) { publish in
+            try activationLock.withLock {
+                try Task.checkCancellation()
+                guard generation == activationID else { throw CancellationError() }
+                try publish()
+                rejectedV4Files = nil
+            }
+        }
+        return store.snapshot
     }
 
     private func downloadModel(_ modelDef: GigaAMModelDef, modelsDirectory: URL) async throws -> URL {
@@ -637,24 +696,47 @@ extension GigaAMPlugin {
             if modelDef.files != .v4 { cancelAccelerationDownload() }
             _selectedModelId = modelId
             host?.setUserDefault(modelId, forKey: "selectedModel")
-            // Supersede the previous request synchronously, before either task runs.
-            genericModelLoadTask?.cancel()
-            genericModelLoadTask = nil
-            explicitModelLoadTask?.cancel()
-            activationID = UUID()
-            if isConfigured, loadedModelId == modelId {
-                modelState = .ready(modelId)
-            }
-            let generation = activationID
-            explicitModelLoadTask = Task {
-                defer {
-                    activationLock.withLock {
-                        if generation == activationID { explicitModelLoadTask = nil }
-                    }
+            queueModelLoad(modelDef, allowRepair: false)
+        }
+    }
+
+    /// In settings, keep the current model loaded until the chosen one has been downloaded.
+    /// Only the explicit Repair action permits a network recovery of known bad files.
+    func requestModelLoad(_ modelId: String, repairingV4: Bool) {
+        activationLock.withLock {
+            guard modelState != .loading,
+                  let modelDef = Self.availableModels.first(where: { $0.id == modelId }) else { return }
+            queueModelLoad(modelDef, allowRepair: repairingV4)
+        }
+    }
+
+    // Called with activationLock held: supersede other queued loads before either can run.
+    private func queueModelLoad(_ modelDef: GigaAMModelDef, allowRepair: Bool) {
+        genericModelLoadTask?.cancel()
+        genericModelLoadTask = nil
+        explicitModelLoadTask?.cancel()
+        activationID = UUID()
+        modelState = isConfigured && loadedModelId == modelDef.id ? .ready(modelDef.id) : .loading
+        let generation = activationID
+        explicitLoadModelId = modelDef.id
+        explicitModelLoadTask = Task {
+            defer {
+                activationLock.withLock {
+                    if generation == activationID { explicitModelLoadTask = nil }
                 }
-                guard !Task.isCancelled, generation == activationID, host != nil else { return }
-                try? await loadModel(modelDef, expectedGeneration: generation)
             }
+            guard !Task.isCancelled, generation == activationID, host != nil else { return }
+            try? await loadModel(modelDef, allowRepair: allowRepair, expectedGeneration: generation)
+        }
+    }
+
+    func cancelExplicitModelLoad() {
+        activationLock.withLock {
+            guard let task = explicitModelLoadTask else { return }
+            activationID = UUID()
+            task.cancel()
+            explicitModelLoadTask = nil
+            modelState = loadedModelId.map { .ready($0) } ?? .notLoaded
         }
     }
 
@@ -689,8 +771,7 @@ extension GigaAMPlugin {
               let modelDef = Self.availableModels.first(where: { $0.id == savedId }) else {
             return
         }
-        guard allowDownloads || hasDownloadedModel(modelDef) else { return }
-        try? await loadModel(modelDef, passively: passively, expectedGeneration: generation)
+        try? await loadModel(modelDef, passively: passively, allowDownloads: allowDownloads, expectedGeneration: generation)
     }
 
     /// The downloaded model the host loads on demand, see `HostServices.modelIdLoadedOnDemand`.
@@ -706,8 +787,22 @@ extension GigaAMPlugin {
     }
 
     private func hasDownloadedModel(_ modelDef: GigaAMModelDef) -> Bool {
-        guard let modelsDirectory else { return false }
-        return usableModelDirectory(for: modelDef, modelsDirectory: modelsDirectory) != nil
+        activationLock.withLock {
+            guard let modelsDirectory else { return false }
+            if modelDef.files == .v4 {
+                let identities = GigaAMV4ModelStore(modelsDirectory: modelsDirectory).identities
+                return identities.count == GigaAMV4ModelStore.files.count && identities != rejectedV4Files
+            }
+            return usableModelDirectory(for: modelDef, modelsDirectory: modelsDirectory) != nil
+        }
+    }
+
+    func needsV4Repair(_ modelDef: GigaAMModelDef) -> Bool {
+        activationLock.withLock {
+            guard modelDef.files == .v4, let modelsDirectory else { return false }
+            let store = GigaAMV4ModelStore(modelsDirectory: modelsDirectory)
+            return store.hasSnapshotEntry && !hasDownloadedModel(modelDef)
+        }
     }
 
     private func usableModelDirectory(for modelDef: GigaAMModelDef, modelsDirectory: URL) -> URL? {
@@ -744,6 +839,10 @@ extension GigaAMPlugin {
                 modelState = .error(error.localizedDescription)
             }
         }
+    }
+
+    fileprivate func reportModelError(_ error: Error) {
+        activationLock.withLock { modelState = .error(error.localizedDescription) }
     }
 
     private func deleteModelFiles(_ modelDef: GigaAMModelDef) throws {
@@ -806,8 +905,8 @@ extension GigaAMPlugin {
         GigaAMModelDef(
             id: "gigaam-v4-rnnt",
             displayName: "GigaAM v4 (Russian and English, with punctuation)",
-            repoId: "TypeWhisper/gigaam-v4-onnx",
-            revision: "9ae7c36c908bf7386913b447f6d9d6d2e856d3f8",
+            repoId: GigaAMV4ModelStore.repository,
+            revision: GigaAMV4ModelStore.revision,
             files: .v4,
             sizeMegabytes: 255,
             minimumRAMGigabytes: 2
@@ -1226,9 +1325,18 @@ private struct GigaAMSettingsView: View {
             Spacer()
 
             if case .loading = modelState {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(Text("Loading \(modelDef.localizedDisplayName)", bundle: bundle))
+                HStack {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(Text("Loading \(modelDef.localizedDisplayName)", bundle: bundle))
+                    if modelDef.files == .v4, plugin.cancellableV4Load {
+                        Button(String(localized: "Cancel", bundle: bundle)) {
+                            plugin.cancelExplicitModelLoad()
+                            modelState = plugin.modelState
+                        }
+                        .controlSize(.small)
+                    }
+                }
             } else if case .ready(let loadedId) = modelState, loadedId == modelDef.id {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
@@ -1245,19 +1353,33 @@ private struct GigaAMSettingsView: View {
             } else if modelDef.id == onDemandModelId, modelState == .notLoaded {
                 PluginModelLoadsOnDemandStatus(bundle: bundle)
             } else {
-                Button(String(localized: "Download & Load", bundle: bundle)) {
-                    modelState = .loading
-                    isPolling = true
-                    Task {
-                        try? await plugin.loadModel(modelDef)
-                        isPolling = false
-                        modelState = plugin.modelState
+                let needsRepair = plugin.needsV4Repair(modelDef)
+                if needsRepair {
+                    Button(String(localized: "Remove", bundle: bundle), role: .destructive) {
+                        Task {
+                            do {
+                                try await plugin.deleteDownloadedModel(modelDef.id)
+                            } catch {
+                                plugin.reportModelError(error)
+                            }
+                            modelState = plugin.modelState
+                        }
+                    }
+                    .controlSize(.small)
+                }
+                Button {
+                    plugin.requestModelLoad(modelDef.id, repairingV4: needsRepair)
+                    modelState = plugin.modelState
+                } label: {
+                    if needsRepair {
+                        Text("Repair", bundle: bundle)
+                    } else {
+                        Text("Download & Load", bundle: bundle)
+                            .accessibilityLabel(Text("Download and load \(modelDef.localizedDisplayName)", bundle: bundle))
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(modelState == .loading)
-                .accessibilityLabel(Text("Download and load \(modelDef.localizedDisplayName)", bundle: bundle))
             }
         }
         .padding(.vertical, 4)

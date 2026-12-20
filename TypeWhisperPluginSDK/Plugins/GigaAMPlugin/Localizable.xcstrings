@@ -239,6 +239,40 @@
         }
       }
     },
+    "Repair": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reparieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reparar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修復"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修复"
+          }
+        }
+      }
+    },
     "Retry": {
       "localizations": {
         "de": {
@@ -886,6 +920,74 @@
         }
       }
     },
+    "GigaAM v4 files are damaged. Choose Repair in the GigaAM settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die GigaAM-v4-Dateien sind beschädigt. Wähle in den GigaAM-Einstellungen „Reparieren“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los archivos de GigaAM v4 están dañados. Elige «Reparar» en los ajustes de GigaAM."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 のファイルが破損しています。GigaAM の設定で「修復」を選択してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы GigaAM v4 повреждены. Нажмите «Восстановить» в настройках GigaAM."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 文件已损坏。请在 GigaAM 设置中选择“修复”。"
+          }
+        }
+      }
+    },
+    "GigaAM v4 files failed verification. Try downloading again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die GigaAM-v4-Dateien konnten nicht verifiziert werden. Versuche den Download erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron verificar los archivos de GigaAM v4. Intenta descargarlos de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 のファイルを検証できませんでした。もう一度ダウンロードしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы GigaAM v4 не прошли проверку. Попробуйте загрузить их снова."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 文件未通过验证。请重新下载。"
+          }
+        }
+      }
+    },
     "Hide Hugging Face token": {
       "localizations": {
         "de": {
@@ -916,6 +1018,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть токен Hugging Face"
+          }
+        }
+      }
+    },
+    "Hugging Face is limiting downloads. Wait before retrying or save a Hugging Face token.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face begrenzt Downloads. Warte vor dem nächsten Versuch oder speichere einen Hugging-Face-Token."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face está limitando las descargas. Espera antes de volver a intentarlo o guarda un token de Hugging Face."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face がダウンロードを制限しています。時間をおいて再試行するか、Hugging Face トークンを保存してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face ограничивает загрузки. Подождите перед повторной попыткой или сохраните токен Hugging Face."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face 正在限制下载。请稍后重试，或保存 Hugging Face 令牌。"
           }
         }
       }

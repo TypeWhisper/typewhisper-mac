@@ -9,6 +9,10 @@ use ONNX only. Both editions show help for the live preview.
 
 1. Download and select GigaAM v4 in the plugin settings. It works offline on
    the CPU without the accelerator.
+   If a v4 file is damaged, choose **Repair** in the plugin settings. It
+   only fetches files that fail verification and preserves the old download
+   if you cancel or the download fails. Automatic restore never repairs or
+   redownloads damaged files.
 2. Choose **Download Core ML acceleration** (484 MB). Allow additional space
    for staging and a compiled cache (about 455 MiB on an M3 Pro). The plugin
    checks the host's download policy, downloads without a Hugging Face token
