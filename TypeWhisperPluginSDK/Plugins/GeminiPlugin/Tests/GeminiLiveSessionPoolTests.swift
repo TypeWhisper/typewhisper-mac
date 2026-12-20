@@ -58,14 +58,12 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
         }
     }
 
-    func testStandbyPingsButStillExpiresAndReconnects() async throws {
+    func testStandbyExpiresAndTheNextDictationReconnects() async throws {
         let factory = GeminiTestSessionFactory()
-        let pool = GeminiLiveSessionPool(
-            idleTimeout: .milliseconds(100), pingInterval: .milliseconds(10), factory: factory.connect
-        )
+        let pool = GeminiLiveSessionPool(standbyLifetime: .milliseconds(100), factory: factory.connect)
         await pool.prewarm(configuration: configuration())
         try await waitUntil { factory.sockets.first?.isClosed == true }
-        XCTAssertGreaterThan(factory.sockets[0].pingCount, 0)
+        XCTAssertEqual(factory.sockets[0].sentMessages.count, 1, "The standby sends only its setup")
         let session = try await pool.checkout(configuration: configuration(), onProgress: { _ in true })
         XCTAssertEqual(factory.sockets.count, 2)
         XCTAssertTrue(session === factory.sessions[1])
@@ -87,6 +85,34 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
         XCTAssertTrue(session === factory.sessions[1])
         await session.cancel()
         await pool.shutdown()
+    }
+
+    /// Gemini closes an idle session 60 s after setup. The standby ends after
+    /// its 45-second lifetime, and with a longer lifetime the connection-age
+    /// rule still ends it 55 s after connecting.
+    func testStandbyIsClaimedOnlyBeforeItsWindowEnds() async throws {
+        let cases: [(lifetime: Duration?, age: Duration, usesStandby: Bool)] = [
+            (nil, .seconds(44), true), (nil, .seconds(46), false),
+            (.seconds(90), .seconds(54), true), (.seconds(90), .seconds(56), false),
+        ]
+        for (lifetime, age, usesStandby) in cases {
+            let clock = GeminiTestClock()
+            let factory = GeminiTestSessionFactory(now: clock.now)
+            let pool = lifetime.map { GeminiLiveSessionPool(standbyLifetime: $0, factory: factory.connect) }
+                ?? GeminiLiveSessionPool(factory: factory.connect)
+            await pool.prewarm(configuration: configuration())
+            try await waitUntil { factory.sessions.count == 1 }
+            clock.advance(by: age)
+
+            let session = try await pool.checkout(configuration: configuration(), onProgress: { _ in true })
+
+            let label = "lifetime \(lifetime.map { "\($0)" } ?? "default"), age \(age)"
+            XCTAssertEqual(session === factory.sessions[0], usesStandby, label)
+            XCTAssertEqual(factory.sockets.count, usesStandby ? 1 : 2, label)
+            XCTAssertEqual(factory.sockets[0].isClosed, !usesStandby, label)
+            await session.cancel()
+            await pool.shutdown()
+        }
     }
 
     func testRecentStandbyStillUsesWarmConnection() async throws {
@@ -125,11 +151,9 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
         await session.cancel()
     }
 
-    func testClaimedConnectionSurvivesFormerIdleDeadline() async throws {
+    func testClaimedConnectionSurvivesTheStandbyDeadline() async throws {
         let factory = GeminiTestSessionFactory()
-        let pool = GeminiLiveSessionPool(
-            idleTimeout: .milliseconds(100), pingInterval: .milliseconds(10), factory: factory.connect
-        )
+        let pool = GeminiLiveSessionPool(standbyLifetime: .milliseconds(100), factory: factory.connect)
         await pool.prewarm(configuration: configuration())
         let session = try await pool.checkout(configuration: configuration(), onProgress: { _ in true })
         try await Task.sleep(for: .milliseconds(150))

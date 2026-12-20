@@ -78,6 +78,37 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         }
     }
 
+    func testGoAwayDuringDictationTranscribesTheWholeRecordingUnlessTheEndSettled() async throws {
+        for connectionCloses in [false, true] {
+            let socket = GeminiTestWebSocket()
+            let session = try await makeSession(socket: socket, clock: connectionCloses ? GeminiTestClock() : nil)
+            let claimed = await session.claim(onProgress: { _ in true }, onFinished: {})
+            XCTAssertTrue(claimed)
+            try await session.handle(.string(#"{"goAway":{"timeLeft":"5s"}}"#))
+            XCTAssertFalse(socket.isClosed, "A dictation keeps its connection after goAway")
+            try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Hello"}}}"#))
+            if connectionCloses {
+                socket.close(code: .abnormalClosure)
+            }
+
+            do {
+                _ = try await finishWithWatchdog(session)
+                XCTFail("Text that may stop short must not become the transcript (connection closes: \(connectionCloses))")
+            } catch is PluginTranscriptionError {
+                XCTAssertTrue(socket.isClosed)
+            }
+        }
+
+        let socket = GeminiTestWebSocket()
+        let session = try await makeImmediateCompletionSession(socket: socket)
+        let claimed = await session.claim(onProgress: { _ in true }, onFinished: {})
+        XCTAssertTrue(claimed)
+        try await session.handle(.string(#"{"goAway":{"timeLeft":"5s"}}"#))
+        try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Complete"},"turnComplete":true}}"#))
+        let result = try await finishWithWatchdog(session)
+        XCTAssertEqual(result.text, "Complete")
+    }
+
     func testTurnCompleteReceivedBeforeReleaseEndsWait() async throws {
         let socket = GeminiTestWebSocket()
         let session = try await makeImmediateCompletionSession(socket: socket)
@@ -744,7 +775,6 @@ final class GeminiTestWebSocket: GeminiLiveWebSocket, @unchecked Sendable {
         var receiver: CheckedContinuation<URLSessionWebSocketTask.Message, Error>?
         var closed = false
         var sent: [URLSessionWebSocketTask.Message] = []
-        var pingCount = 0
         var onSend: (@Sendable (URLSessionWebSocketTask.Message) async throws -> Void)?
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -756,7 +786,6 @@ final class GeminiTestWebSocket: GeminiLiveWebSocket, @unchecked Sendable {
 
     var isClosed: Bool { state.withLock { $0.closed } }
     var sentMessages: [URLSessionWebSocketTask.Message] { state.withLock { $0.sent } }
-    var pingCount: Int { state.withLock { $0.pingCount } }
     var onSend: (@Sendable (URLSessionWebSocketTask.Message) async throws -> Void)? {
         get { state.withLock { $0.onSend } }
         set { state.withLock { $0.onSend = newValue } }
@@ -799,13 +828,6 @@ final class GeminiTestWebSocket: GeminiLiveWebSocket, @unchecked Sendable {
             return nil
         }
         receiver?.resume(returning: message)
-    }
-
-    func ping() async throws {
-        try state.withLock { state in
-            guard !state.closed else { throw URLError(.cancelled) }
-            state.pingCount += 1
-        }
     }
 
     func close(code: URLSessionWebSocketTask.CloseCode) {

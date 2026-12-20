@@ -1335,7 +1335,6 @@ protocol GeminiLiveWebSocket: Sendable {
     func resume()
     func send(_ message: URLSessionWebSocketTask.Message) async throws
     func receive() async throws -> URLSessionWebSocketTask.Message
-    func ping() async throws
     func close(code: URLSessionWebSocketTask.CloseCode)
 }
 
@@ -1354,35 +1353,9 @@ private final class GeminiURLSessionWebSocket: GeminiLiveWebSocket, @unchecked S
     func resume() { socket.resume() }
     func send(_ message: URLSessionWebSocketTask.Message) async throws { try await socket.send(message) }
     func receive() async throws -> URLSessionWebSocketTask.Message { try await socket.receive() }
-    func ping() async throws {
-        try await GeminiWebSocketPing.send { socket.sendPing(pongReceiveHandler: $0) }
-    }
     func close(code: URLSessionWebSocketTask.CloseCode) {
         socket.cancel(with: code, reason: nil)
         session.invalidateAndCancel()
-    }
-}
-
-enum GeminiWebSocketPing {
-    /// URLSession can call the pong handler more than once, for example with an
-    /// error once the socket is cancelled. Resuming a checked continuation twice
-    /// traps the whole app, so only the first call counts.
-    static func send(_ sendPing: (@escaping @Sendable (Error?) -> Void) -> Void) async throws {
-        let completed = OSAllocatedUnfairLock(initialState: false)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            sendPing { error in
-                let isFirstCall = completed.withLock { completed in
-                    defer { completed = true }
-                    return !completed
-                }
-                guard isFirstCall else { return }
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            }
-        }
     }
 }
 
@@ -1396,6 +1369,12 @@ struct GeminiLiveConfiguration: Equatable, Sendable {
 
 /// Keeps one unused connection ready. A consumed session is never reused: its
 /// server-side transcript must not become context for the next dictation.
+///
+/// Gemini closes a session with code 1008, without a `goAway`, when the client
+/// sends nothing after setup. Its documentation names 120 seconds, but both
+/// transcription Live models closed idle sessions after 60 seconds, and
+/// WebSocket pings did not delay that. So the ready connection is closed after
+/// `standbyLifetime` instead of kept alive, and the next dictation connects anew.
 actor GeminiLiveSessionPool {
     typealias Factory = @Sendable (GeminiLiveConfiguration) async throws -> GeminiLiveTranscriptionSession
     private struct Standby {
@@ -1404,14 +1383,12 @@ actor GeminiLiveSessionPool {
     }
 
     private let factory: Factory
-    private let idleTimeout: Duration
-    private let pingInterval: Duration
+    private let standbyLifetime: Duration
     private var standby: Standby?
     private var stopped = false
 
     init(
-        idleTimeout: Duration = .seconds(300),
-        pingInterval: Duration = .seconds(15),
+        standbyLifetime: Duration = .seconds(45),
         factory: @escaping Factory = { configuration in
             try await GeminiLiveTranscriptionSession.connect(
                 apiKey: configuration.apiKey, modelId: configuration.modelId,
@@ -1421,8 +1398,7 @@ actor GeminiLiveSessionPool {
         }
     ) {
         self.factory = factory
-        self.idleTimeout = idleTimeout
-        self.pingInterval = pingInterval
+        self.standbyLifetime = standbyLifetime
     }
 
     func checkout(
@@ -1486,15 +1462,14 @@ actor GeminiLiveSessionPool {
         if standby?.configuration == configuration { return }
         if let standby { Self.discard(standby) }
         let factory = factory
-        let idleTimeout = idleTimeout
-        let pingInterval = pingInterval
+        let standbyLifetime = standbyLifetime
         standby = Standby(configuration: configuration, task: Task {
             let session = try await factory(configuration)
             guard !Task.isCancelled else {
                 await session.cancel()
                 throw CancellationError()
             }
-            await session.prepareStandby(idleTimeout: idleTimeout, pingInterval: pingInterval)
+            await session.prepareStandby(lifetime: standbyLifetime)
             return session
         })
     }
@@ -1542,8 +1517,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     private var receiveTask: Task<Void, Never>?
     private var finishTask: Task<PluginTranscriptionResult, Error>?
     private var expiryTask: Task<Void, Never>?
-    private var keepAliveTask: Task<Void, Never>?
-    private var idleDeadline: ContinuousClock.Instant?
+    private var standbyDeadline: ContinuousClock.Instant?
     private var collector = GeminiLiveTranscriptCollector()
     private var setupComplete = false
     private var claimed = false
@@ -1664,24 +1638,22 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         try await waitForSetup()
     }
 
-    func prepareStandby(idleTimeout: Duration, pingInterval: Duration) {
+    /// Closes the unclaimed connection after `lifetime`, or sooner when its age
+    /// leaves too little time for a recording, which is 55 seconds after
+    /// connecting. The pool's 45 seconds end it well before Gemini closes an
+    /// idle session after 60 seconds.
+    func prepareStandby(lifetime: Duration) {
         guard !claimed, !socketClosed else { return }
         let currentTime = now()
-        let deadline = min(currentTime.advanced(by: idleTimeout), latestSafeClaimTime)
+        let deadline = min(currentTime.advanced(by: lifetime), latestSafeClaimTime)
         guard currentTime < deadline else {
             closeSocket(code: .goingAway)
             return
         }
-        idleDeadline = deadline
+        standbyDeadline = deadline
         expiryTask = Task { [weak self] in
             do { try await Task.sleep(for: currentTime.duration(to: deadline)) } catch { return }
             await self?.expireStandby()
-        }
-        keepAliveTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: pingInterval) } catch { return }
-                guard await self?.pingStandby() == true else { return }
-            }
         }
     }
 
@@ -1692,7 +1664,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         guard !claimed, !socketClosed, !serverClosing, !cancelled, latestError == nil,
               finishTask == nil, audioRevision == 0,
               now() < latestSafeClaimTime,
-              idleDeadline.map({ now() < $0 }) ?? true else {
+              standbyDeadline.map({ now() < $0 }) ?? true else {
             closeSocket(code: .goingAway)
             return false
         }
@@ -1710,27 +1682,14 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     }
 
     private func expireStandby() {
-        guard idleDeadline != nil else { return }
+        guard standbyDeadline != nil else { return }
         closeSocket(code: .goingAway)
     }
 
-    private func pingStandby() async -> Bool {
-        guard idleDeadline != nil, !socketClosed else { return false }
-        do {
-            try await socket.ping()
-            return idleDeadline != nil && !socketClosed
-        } catch {
-            if idleDeadline != nil { closeSocket(code: .abnormalClosure) }
-            return false
-        }
-    }
-
     private func stopStandbyMaintenance() {
-        idleDeadline = nil
+        standbyDeadline = nil
         expiryTask?.cancel()
         expiryTask = nil
-        keepAliveTask?.cancel()
-        keepAliveTask = nil
     }
 
     func appendAudio(samples: [Float]) async throws {
@@ -1813,6 +1772,14 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         }
         try Task.checkCancellation()
         guard !cancelled else { throw CancellationError() }
+        // After goAway, Gemini ends the connection shortly. Unless the end of the
+        // recording settled before that, its text may stop short, so TypeWhisper
+        // transcribes the whole recording instead.
+        if serverClosing, !(endSignalSentAt != nil && hasSettledCompletion) {
+            throw PluginTranscriptionError.apiError(
+                "Gemini Live ended the connection before the end of the recording was transcribed."
+            )
+        }
         // Final text alone ends the dictation. When only interim text came for the
         // end of the recording, because Gemini omitted its final transcript or the
         // connection dropped, the error makes TypeWhisper transcribe the whole
