@@ -568,11 +568,27 @@ extension GigaAMPlugin {
             guard FileManager.default.fileExists(atPath: root.appendingPathComponent("runtime.json").path) else { return }
             let assets = GigaAMAdaptiveAssets(root: root)
             let identity = assets.identity
-            let started = adaptivePreparation.start {
+            let started = adaptivePreparation.start { [weak self] in
                 let accelerated = try await GigaAMAdaptiveRuntime.prepare(
                     assets: assets,
                     cache: directory.appendingPathComponent(GigaAMAdaptiveAssets.cacheDirectoryName, isDirectory: true)
-                )
+                ) { [weak self] in
+                    guard let self else { throw CancellationError() }
+                    try self.activationLock.withLock {
+                        try Task.checkCancellation()
+                        guard let identity, assets.identity == identity, self.preparationIdentity == identity else {
+                            throw CancellationError()
+                        }
+                        // Installation is about verified files, not a loaded Core ML graph.
+                        // Show the CPU switch even during the first (slow) compilation.
+                        if self.accelerationProgress == nil {
+                            self.accelerationTask?.cancel()
+                            self.accelerationTask = nil
+                            self.assetIdentity = identity
+                            self.assetState = .installed
+                        }
+                    }
+                }
                 return { accelerated.makeWindowRecognizer() }
             }
             if started != nil { preparationIdentity = identity }

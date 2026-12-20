@@ -15,8 +15,11 @@ final class GigaAMAdaptiveRuntime: @unchecked Sendable {
         self.decoder = decoder
     }
 
-    static func prepare(assets: GigaAMAdaptiveAssets, cache: URL) async throws -> GigaAMAdaptiveRuntime {
+    static func prepare(
+        assets: GigaAMAdaptiveAssets, cache: URL, didVerifyAssets: @Sendable () throws -> Void = {}
+    ) async throws -> GigaAMAdaptiveRuntime {
         try assets.validate()
+        try didVerifyAssets()
         let frontend = try assets.features()
         let decoder = try assets.decoder()
         let models = try await preparedModels(source: assets.root.appendingPathComponent(GigaAMAdaptiveAssets.encoder), cache: cache)
