@@ -24,9 +24,11 @@ use ONNX only. Both editions show help for the live preview.
 package and the compiled cache. The plugin's **Unload** button also deletes
 the files, as before. Neither action removes other models or follows links
 to external packages. To remove just the accelerator, quit TypeWhisper and
-remove only `gigaam-v4-coreml-v1` and `compiled-v1` under
+remove only `gigaam-v4-coreml-v1`, `compiled-v1`, and the hidden
+`.gigaam-v4-coreml-v1.download` staging directory if present, under
 `~/Library/Application Support/TypeWhisper/PluginData/com.typewhisper.gigaam/accelerators/`.
-For a Debug build use `TypeWhisper-Dev` instead of `TypeWhisper`.
+In Finder, press Command-Shift-. to show hidden files. For a Debug build use
+`TypeWhisper-Dev` instead of `TypeWhisper`.
 
 ## Memory and dictation
 
@@ -60,10 +62,14 @@ The snapshot does not contain a conversion script. The installer uses only
 the seven runtime files and `LICENSE` listed in `GigaAMAdaptiveAssets.files`.
 
 ```sh
-bash scripts/pr-preflight.sh upstream/main
+bash scripts/pr-preflight.sh
 swift test --package-path TypeWhisperPluginSDK --filter GigaAM
 bash scripts/appstore/build-dev.sh --check
 ```
+
+Preflight compares with `origin/main` by default. If your PR targets a
+branch on a different remote, fetch it and pass that existing Git ref as
+the first argument to `scripts/pr-preflight.sh`.
 
 For real-model tests set `GIGAAM_MODEL=v4_rnnt`, `GIGAAM_MODEL_DIR` to an ONNX
 snapshot, `GIGAAM_COREML_MODEL_DIR` to the package containing `runtime.json`
