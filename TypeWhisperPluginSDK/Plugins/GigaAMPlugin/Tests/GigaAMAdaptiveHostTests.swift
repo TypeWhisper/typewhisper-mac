@@ -204,38 +204,44 @@ final class GigaAMAdaptiveHostTests: XCTestCase {
         #endif
     }
 
-    /// A 12-second fixture requires multiple Core ML chunks but only one ONNX chunk.
-    /// This distinguishes actual routing from a ready flag or an identical short transcript.
+    /// A mode change while a real multi-window request is running must not switch that request.
     private static func checkSwitchDuringRecognition(_ clip: AudioData, plugin: GigaAMPlugin) async throws {
         guard !clip.samples.isEmpty else { return XCTFail("Expected a non-empty test clip") }
-        let samples = (0..<(12 * GigaAMRuntime.sampleRate)).map { clip.samples[$0 % clip.samples.count] }
-        let preview = AudioData(samples: Array(samples.suffix(10 * GigaAMRuntime.sampleRate)), wavData: Data(), duration: 10)
-        let progress = OSAllocatedUnfairLock(initialState: 0)
-        _ = try await plugin.transcribe(audio: preview, language: "ru", translate: false, prompt: nil) { _ in
-            progress.withLock { $0 += 1 }
-            return true
+        func repeated(_ seconds: Int) -> AudioData {
+            let samples = (0..<(seconds * GigaAMRuntime.sampleRate)).map { clip.samples[$0 % clip.samples.count] }
+            return AudioData(samples: samples, wavData: Data(), duration: Double(seconds))
         }
-        XCTAssertEqual(progress.withLock { $0 }, 1, "The complete preview fits one encoder call")
-        XCTAssertEqual(plugin.processingStatus, .ready, "A CPU fallback would also report one chunk")
+        let progress = OSAllocatedUnfairLock(initialState: 0)
+        for seconds in [10, 17, 26] {
+            _ = try await plugin.transcribe(audio: repeated(seconds), language: "ru", translate: false, prompt: nil) { _ in
+                progress.withLock { $0 += 1 }
+                return true
+            }
+            XCTAssertEqual(progress.withLock { $0 }, 1, "The sample fits one Core ML encoder call")
+            progress.withLock { $0 = 0 }
+            XCTAssertEqual(plugin.processingStatus, .ready, "Must not use the ONNX fallback")
+        }
 
-        let audio = AudioData(samples: samples, wavData: Data(), duration: 12)
-        let expected = try GigaAMAdaptivePolicy.ranges(in: samples).count
-        XCTAssertGreaterThan(expected, 1)
-        progress.withLock { $0 = 0 }
-        _ = try await plugin.transcribe(audio: audio, language: "ru", translate: false, prompt: nil) { _ in
+        let audio = repeated(52)
+        let expected = try await plugin.transcribe(audio: audio, language: "ru", translate: false, prompt: nil)
+        XCTAssertFalse(expected.text.isEmpty)
+        XCTAssertEqual(plugin.processingStatus, .ready)
+        let actual = try await plugin.transcribe(audio: audio, language: "ru", translate: false, prompt: nil) { _ in
             progress.withLock { $0 += 1 }
             plugin.processingMode = .cpu
             return true
         }
-        XCTAssertEqual(progress.withLock { $0 }, expected)
+        XCTAssertEqual(actual.text, expected.text, "The in-flight Core ML decoder state must survive the mode change")
+        XCTAssertGreaterThan(progress.withLock { $0 }, 1)
         XCTAssertEqual(plugin.processingStatus, .cpu)
         XCTAssertTrue(plugin.isConfigured)
 
         progress.withLock { $0 = 0 }
-        _ = try await plugin.transcribe(audio: audio, language: "ru", translate: false, prompt: nil) { _ in
+        let cpu = try await plugin.transcribe(audio: repeated(10), language: "ru", translate: false, prompt: nil) { _ in
             progress.withLock { $0 += 1 }
             return true
         }
+        XCTAssertFalse(cpu.text.isEmpty)
         XCTAssertEqual(progress.withLock { $0 }, 1)
     }
 

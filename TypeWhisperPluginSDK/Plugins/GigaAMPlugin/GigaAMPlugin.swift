@@ -28,7 +28,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
     fileprivate var modelState: GigaAMModelState = .notLoaded
 
     // Type erasure at the property keeps the plugin loadable on macOS 14.
-    private let adaptivePreparation = GigaAMAdaptivePreparation<@Sendable (ArraySlice<Float>) throws -> String>()
+    private let adaptivePreparation = GigaAMAdaptivePreparation<@Sendable () -> GigaAMAdaptivePolicy.WindowRecognizer>()
     private var _processingMode = GigaAMProcessingMode.neuralEngine
     private var accelerationTask: Task<Void, Never>?
     private var pendingCleanup: Task<Void, Never>?
@@ -225,22 +225,22 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
             let detected = runtime.files.transcriptLanguage(for: language)
             do {
                 if let accelerated, !audio.samples.isEmpty {
-                    let progress = GigaAMTranscriptProgress()
-                    var transcript = ""
-                    let finished = try GigaAMAdaptivePolicy.transcribe(
+                    let publish = onProgress.map { progress -> (String) throws -> Void in
+                        { raw in
+                            if !progress(GigaAMVocabulary.normalizeSpacing(raw)) { throw CancellationError() }
+                        }
+                    }
+                    if let transcript = try GigaAMAdaptivePolicy.transcribe(
                         audio.samples,
-                        progressIsObservable: onProgress != nil,
-                        recognize: accelerated.value,
+                        recognize: accelerated.value(),
                         continueOnCPU: { try runtime.transcribe(Array($0), language: language) },
-                        publish: { raw in
-                            let text = GigaAMVocabulary.normalizeSpacing(raw)
-                            transcript = progress.append(progress.continuing(text))
-                            if onProgress?(transcript) == false { throw CancellationError() }
-                        },
-                        failed: { adaptivePreparation.reject(accelerated) }
-                    )
-                    if finished {
-                        return PluginTranscriptionResult(text: transcript, detectedLanguage: detected)
+                        publish: publish,
+                        failed: { adaptivePreparation.reject(accelerated) },
+                        joinRecovery: GigaAMTranscriptProgress.joinAfterEncoderFailure
+                    ) {
+                        return PluginTranscriptionResult(
+                            text: GigaAMVocabulary.normalizeSpacing(transcript), detectedLanguage: detected
+                        )
                     }
                 }
                 // Retry from the start without carrying over the accelerated draft.
@@ -573,7 +573,7 @@ extension GigaAMPlugin {
                     assets: assets,
                     cache: directory.appendingPathComponent(GigaAMAdaptiveAssets.cacheDirectoryName, isDirectory: true)
                 )
-                return { try accelerated.transcribe($0) }
+                return { accelerated.makeWindowRecognizer() }
             }
             if started != nil { preparationIdentity = identity }
         }
@@ -832,7 +832,16 @@ final class GigaAMTranscriptProgress: @unchecked Sendable {
     /// closing a sentence, the cut fell mid-sentence, so that word is lowercased. A proper noun
     /// right after such a cut loses its capital, which is rarer than an ordinary word there.
     func continuing(_ text: String) -> String {
-        let previous = lock.withLock { parts.last }
+        Self.continuing(text, after: lock.withLock { parts.last })
+    }
+
+    static func joinAfterEncoderFailure(_ prefix: String, _ text: String) -> String {
+        let suffix = continuing(GigaAMVocabulary.normalizeSpacing(text), after: prefix)
+        if suffix.isEmpty { return prefix }
+        return prefix.isEmpty ? suffix : "\(prefix) \(suffix)"
+    }
+
+    private static func continuing(_ text: String, after previous: String?) -> String {
         guard let last = previous?.last, !".!?…".contains(last),
               let first = text.first, first.isUppercase,
               let second = text.dropFirst().first, second.isLowercase else { return text }

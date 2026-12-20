@@ -16,7 +16,7 @@ use ONNX only. Both editions show help for the live preview.
    **Cancel** stops the transfer. **Retry** starts a fresh attempt.
 3. After installation, select **Neural Engine** or **CPU**. Neural Engine
    requests Core ML with CPU and Neural Engine allowed, not guaranteed device
-   placement. ONNX handles requests until both Core ML profiles are ready.
+   placement. ONNX handles requests while the Core ML profiles load.
    Switching to CPU stops preparation and retains the download. Switch back
    to retry a failed preparation.
 
@@ -40,11 +40,17 @@ GigaAM does not stream. When used for preview it reprocesses up to the last
 full recording when you stop. The indicator preview is independent of
 inserting drafts in the active text field (direct edition only).
 
-Core ML uses the smallest profile that fits (512 or 1,024 mel frames).
-Longer recordings are cut at quiet points between 4.9 and 9.8 seconds per
-chunk. If Core ML fails, ONNX retries the recording. If a progress observer
-already received text, ONNX continues from the failed chunk instead of
-replaying the prefix. Cancellation never starts a retry.
+Core ML uses the smallest profile that fits (512, 1,024, 2,048, or
+3,072 mel frames). A recording up to about 30.74 seconds fits one pass.
+For longer recordings the encoder uses windows of up to about 20.5 seconds.
+It chooses evenly spaced, frame-aligned boundaries.
+Neighboring windows see 1.28 seconds of extra audio on either side of each
+boundary. The decoder sees each frame once and keeps its state across
+boundaries. Ordinary long recordings still use Core ML.
+
+If a Core ML inference error occurs, ONNX can retry. If a progress observer
+already received text, ONNX continues from the unprocessed samples instead of
+replaying the prefix or the extra context. Cancellation never starts a retry.
 
 ## Source and verification
 

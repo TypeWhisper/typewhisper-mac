@@ -32,7 +32,7 @@ final class GigaAMAdaptiveFeatures {
         let melBins = GigaAMAdaptivePolicy.melBins
         let count = max(GigaAMAdaptivePolicy.sampleRate, input.count)
         guard count <= GigaAMAdaptivePolicy.maximumSamples else { throw GigaAMAdaptiveError.unsupportedAudio }
-        let frames = 1 + (count - n) / hop
+        let frames = GigaAMAdaptivePolicy.melFrames(sampleCount: count)
         var powers = [Float](repeating: 0, count: frames * bins)
         var real = [Float](repeating: 0, count: n)
         let imaginary = [Float](repeating: 0, count: n)

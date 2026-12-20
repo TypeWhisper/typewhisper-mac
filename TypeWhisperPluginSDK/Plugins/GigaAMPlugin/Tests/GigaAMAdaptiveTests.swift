@@ -50,7 +50,11 @@ final class GigaAMAdaptiveTests: XCTestCase {
         XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 512), .short)
         XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 513), .main)
         XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 1_024), .main)
-        XCTAssertNil(GigaAMAdaptivePolicy.profile(frameCount: 1_025))
+        XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 1_025), .medium)
+        XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 2_048), .medium)
+        XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 2_049), .long)
+        XCTAssertEqual(GigaAMAdaptivePolicy.profile(frameCount: 3_072), .long)
+        XCTAssertNil(GigaAMAdaptivePolicy.profile(frameCount: 3_073))
         XCTAssertNil(GigaAMAdaptivePolicy.profile(frameCount: 0))
     }
 
@@ -96,48 +100,96 @@ final class GigaAMAdaptiveTests: XCTestCase {
         }
     }
 
-    func testSinglePassCapacityDoesNotMoveTheQuietCutWindowForLongAudio() throws {
-        let capacity = 164_159
-        var samples = [Float](repeating: 0.5, count: capacity)
-        // A deeper pause beyond 9.8 seconds must not move the long-recording cut.
-        samples.replaceSubrange(159_200..<160_800, with: [Float](repeating: 0, count: 1_600))
-        samples.replaceSubrange(140_000..<141_600, with: [Float](repeating: 0.1, count: 1_600))
-        XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples), [0..<capacity])
-        samples.append(0.5)
-        XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples), [0..<140_800, 140_800..<samples.count])
+    func testSinglePassUsesNewProfilesWithoutSplittingAtAPause() throws {
+        for count in [164_160, 272_000, 327_999, 491_839] {
+            var samples = [Float](repeating: 0.5, count: count)
+            samples.replaceSubrange(140_000..<141_600, with: [Float](repeating: 0, count: 1_600))
+            XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples), [0..<count], "sample count: \(count)")
+        }
+        let beyond = [Float](repeating: 0, count: 491_840)
+        XCTAssertGreaterThan(try GigaAMAdaptivePolicy.plan(beyond).count, 1)
     }
 
-    func testQuietCutComparesMeanPowerWhenTheLastWindowIsTruncated() throws {
-        var samples = [Float](repeating: 0.5, count: 252_801)
-        samples.replaceSubrange(95_200..<96_800, with: [Float](repeating: 0, count: 1_600))
-        samples.replaceSubrange(223_200..<224_800, with: [Float](repeating: 0.35, count: 1_600))
-        // The clipped final window has a smaller sum but higher mean than the full pause.
-        samples.replaceSubrange(252_000..., with: [Float](repeating: 0.4, count: 801))
-        XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples),
-                       [0..<96_000, 96_000..<224_000, 224_000..<samples.count])
-        samples.replaceSubrange(252_000..., with: [Float](repeating: 0.1, count: 801))
-        XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples),
-                       [0..<96_000, 96_000..<252_800, 252_800..<samples.count])
+    func testLongWindowsShareAcousticContextWithoutOwningItTwice() throws {
+        for n in [491_840, 557_055, 951_532, 1_120_001] {
+            let samples = [Float](repeating: 0.2, count: n)
+            let windows = try GigaAMAdaptivePolicy.plan(samples)
+            let first = try XCTUnwrap(windows.first)
+            let last = try XCTUnwrap(windows.last)
+            XCTAssertGreaterThan(windows.count, 1)
+            XCTAssertEqual(first.input.lowerBound, 0)
+            XCTAssertEqual(first.ownedSamples.lowerBound, 0)
+            XCTAssertEqual(last.input.upperBound, n)
+            XCTAssertEqual(last.ownedSamples.upperBound, n)
+            var cursor = 0
+            var globalFrame = 0
+            for window in windows {
+                XCTAssertEqual(window.ownedSamples.lowerBound, cursor)
+                XCTAssertEqual(window.input.lowerBound + window.validFrames.lowerBound * 640, cursor)
+                XCTAssertTrue(window.input.lowerBound.isMultiple(of: 1_280))
+                XCTAssertLessThanOrEqual(window.input.count, GigaAMAdaptiveProfile.medium.maximumSamples)
+                XCTAssertEqual(window.encodedFrameCount, GigaAMAdaptivePolicy.encoderFrames(sampleCount: window.input.count))
+                cursor = window.ownedSamples.upperBound
+                globalFrame += window.validFrames.count
+            }
+            XCTAssertEqual(cursor, n)
+            XCTAssertEqual(globalFrame, GigaAMAdaptivePolicy.encoderFrames(sampleCount: n))
+            let contextSamples = GigaAMAdaptivePolicy.Configuration.production.contextFrames * 640
+            for (left, right) in zip(windows, windows.dropFirst()) {
+                XCTAssertEqual(left.ownedSamples.upperBound, right.ownedSamples.lowerBound)
+                XCTAssertEqual(left.input.upperBound - left.ownedSamples.upperBound, contextSamples + 160)
+                XCTAssertEqual(right.ownedSamples.lowerBound - right.input.lowerBound, contextSamples)
+            }
+        }
     }
 
-    func testQuietCutIncludesTheSecondHalfOfTheWindowButNeverCutsShortAudio() throws {
-        var samples = [Float](repeating: 0.5, count: GigaAMAdaptivePolicy.maximumSamples)
-        // A 100 ms pause at 5.2 s, outside the old 6.66–9.8 s search interval.
-        samples.replaceSubrange(82_400..<84_000, with: [Float](repeating: 0, count: 1_600))
-        XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples), [0..<samples.count])
-        samples.append(0.5)
-        XCTAssertEqual(try GigaAMAdaptivePolicy.ranges(in: samples), [0..<83_200, 83_200..<samples.count])
+    func testLongPolicyPrefersTheNearbyPauseToTheEvenBoundary() throws {
+        var samples = [Float](repeating: 0.5, count: 16_000 * 48)
+        let balanced = GigaAMAdaptivePolicy.Configuration(
+            singlePass: .long, maxWindow: .medium, contextFrames: 32, cuts: .balanced
+        )
+        let midpoint = try XCTUnwrap(GigaAMAdaptivePolicy.plan(samples, configuration: balanced).first).ownedSamples.upperBound
+        let quiet = midpoint - 16_640 // 1.04 seconds earlier, aligned to the 80 ms pair phase.
+        samples.replaceSubrange((quiet - 2_000)..<(quiet + 2_000), with: [Float](repeating: 0, count: 4_000))
+        let quietPolicy = GigaAMAdaptivePolicy.Configuration(
+            singlePass: .long, maxWindow: .medium, contextFrames: 32, cuts: .quiet
+        )
+        let actual = try XCTUnwrap(GigaAMAdaptivePolicy.plan(samples, configuration: quietPolicy).first)
+            .ownedSamples.upperBound
+        XCTAssertEqual(actual, quiet)
     }
 
-    func testLongRecordingUsesQuietBoundaryWithoutGapsOrOverlap() throws {
-        var samples = [Float](repeating: 0.5, count: 320_000)
-        samples.replaceSubrange(140_000..<142_000, with: [Float](repeating: 0, count: 2_000))
-        let ranges = try GigaAMAdaptivePolicy.ranges(in: samples)
-        XCTAssertEqual(ranges.first?.lowerBound, 0)
-        XCTAssertTrue((140_700...141_300).contains(try XCTUnwrap(ranges.first).upperBound))
-        XCTAssertEqual(ranges.last?.upperBound, samples.count)
-        XCTAssertTrue(ranges.allSatisfy { $0.count <= 156_800 })
-        XCTAssertTrue(zip(ranges, ranges.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound })
+    func testStateContinuesAcrossEncoderFramesWithNoRestartOrDuplicateTokens() throws {
+        let shapes = GigaAMAdaptiveDecoder.shapes
+        let counts = shapes.map { $0.reduce(1, *) }
+        let offsets = counts.reduce(into: [0]) { $0.append($0.last! + $1) }
+        var weights = [Float](repeating: 0, count: offsets.last!)
+        // With these small nonzero channels, greedily decode 1→2→1→2. A fresh
+        // decoder on each frame produces 1→2→1 twice and changes the result.
+        weights[offsets[0] + 320] = 1
+        weights[offsets[0] + 640] = -1
+        weights[offsets[1] + 640 * 320] = 1 // Candidate depends on the token embedding.
+        weights[offsets[3]] = 10
+        weights[offsets[3] + 320] = -10
+        weights[offsets[3] + 960] = 10
+        weights[offsets[7]] = 1
+        weights[offsets[8]] = 1
+        weights[offsets[9] + 320] = -1
+        weights[offsets[9] + 640] = 1
+        for row in 0...1_024 { weights[offsets[10] + row] = -10 }
+        weights[offsets[10] + 1] = 2.1
+        weights[offsets[10] + 2] = 0
+        let decoder = try GigaAMAdaptiveDecoder(
+            weights: weights, pieces: [String](repeating: "", count: 1_024), unknownText: ""
+        )
+        let frame = [Float](repeating: 0, count: 768)
+        let full = try decoder.tokens(in: frame + frame, frames: 2)
+        var session = GigaAMAdaptiveDecoder.Session()
+        let first = try decoder.tokens(in: frame, frames: 1, session: &session)
+        let continued = try decoder.tokens(in: frame, frames: 1, session: &session)
+        XCTAssertEqual(full, [1, 2, 1, 2, 1, 2])
+        XCTAssertEqual(first + continued, full)
+        XCTAssertNotEqual(try first + decoder.tokens(in: frame, frames: 1), full)
     }
 }
 
@@ -169,9 +221,11 @@ extension GigaAMAdaptiveTests {
             let channel = try XCTUnwrap(buffer.floatChannelData)
             let samples = Array(UnsafeBufferPointer(start: channel[0], count: Int(buffer.frameLength)))
             let start = ContinuousClock.now
-            let ranges = try GigaAMAdaptivePolicy.ranges(in: samples)
-            let text = try ranges.map { try runtime.transcribe(samples[$0]) }
-                .filter { !$0.isEmpty }.joined(separator: " ")
+            let text = try GigaAMAdaptivePolicy.transcribe(
+                samples, recognize: runtime.makeWindowRecognizer(),
+                continueOnCPU: { _ in XCTFail("No CPU route"); return "" },
+                publish: nil, failed: { XCTFail("Core ML must complete every fixture") }
+            )
             XCTAssertEqual(text, fixture.text, fixture.path)
             print("\(URL(fileURLWithPath: fixture.path).lastPathComponent) \(ContinuousClock.now - start)")
         }
@@ -201,8 +255,8 @@ extension GigaAMAdaptiveTests {
         let samples = [Float](repeating: 0, count: GigaAMAdaptivePolicy.maximumSamples + 100)
         var published: [String] = []
         var failures = 0
-        XCTAssertFalse(try GigaAMAdaptivePolicy.transcribe(
-            samples, recognize: { _ in throw Failure.encoder },
+        XCTAssertNil(try GigaAMAdaptivePolicy.transcribe(
+            samples, recognize: { _, _, _ in throw Failure.encoder },
             continueOnCPU: { _ in XCTFail("Expected a full retry"); return "" },
             publish: { published.append($0) }, failed: { failures += 1 }
         ))
@@ -210,44 +264,57 @@ extension GigaAMAdaptiveTests {
         XCTAssertEqual(failures, 1)
     }
 
-    func testCoreMLFailureAfterProgressFinishesWithoutReplayingThePrefix() throws {
-        let samples = [Float](repeating: 0, count: 16_000 * 17)
-        let ranges = try GigaAMAdaptivePolicy.ranges(in: samples)
-        XCTAssertEqual(ranges.count, 3)
+    func testLateFailureRunsOnlyUnprocessedOwnedSamplesWithoutReplayingTheHalo() throws {
+        let samples = [Float](repeating: 0, count: 16_000 * 52)
+        let windows = try GigaAMAdaptivePolicy.plan(samples)
+        XCTAssertEqual(windows.count, 3)
         var calls = 0
         var failures = 0
         var published: [String] = []
         var cpuRanges: [Range<Int>] = []
-        let progress = GigaAMTranscriptProgress()
         let finished = try GigaAMAdaptivePolicy.transcribe(
-            samples, recognize: { _ in
+            samples, recognize: { _, _, _ in
                 calls += 1
                 if calls > 1 { throw Failure.encoder }
                 return "First"
             }, continueOnCPU: { chunk in
                 cpuRanges.append(chunk.indices)
                 return cpuRanges.count == 1 ? "second" : "third"
-            }, publish: { published.append(progress.append($0)) }, failed: { failures += 1 }
+            }, publish: { published.append($0) }, failed: { failures += 1 }
         )
-        XCTAssertTrue(finished)
+        XCTAssertEqual(finished, "First second third")
         XCTAssertEqual(calls, 2)
         XCTAssertEqual(failures, 1)
-        XCTAssertEqual(cpuRanges, Array(ranges.dropFirst()))
+        XCTAssertEqual(cpuRanges, windows.dropFirst().map(\.ownedSamples))
         XCTAssertEqual(published, ["First", "First second", "First second third"])
     }
 
+    func testSuccessfulLongRecordingPublishesCumulativeSnapshotsAndNeverCallsCPU() throws {
+        let audio = [Float](repeating: 0, count: 16_000 * 52)
+        var snapshots = ["First", "First", "First second"].makeIterator()
+        var published: [String] = []
+        let text = try GigaAMAdaptivePolicy.transcribe(
+            audio, recognize: { _, _, render in
+                XCTAssertTrue(render)
+                return try XCTUnwrap(snapshots.next())
+            }, continueOnCPU: { _ in XCTFail("Length is never a CPU fallback"); return "" },
+            publish: { published.append($0) }, failed: { XCTFail("Unexpected inference error") }
+        )
+        XCTAssertEqual(text, "First second")
+        XCTAssertEqual(published, ["First", "First second"])
+    }
+
     func testSilentCPUContinuationDoesNotRepublishThePrefix() throws {
-        let progress = GigaAMTranscriptProgress()
         var published: [String] = []
         let finished = try GigaAMAdaptivePolicy.transcribe(
-            [Float](repeating: 0, count: 16_000 * 17),
-            recognize: { chunk in
+            [Float](repeating: 0, count: 16_000 * 52),
+            recognize: { chunk, _, _ in
                 guard chunk.startIndex == 0 else { throw Failure.encoder }
                 return "First"
             }, continueOnCPU: { _ in "" },
-            publish: { published.append(progress.append($0)) }, failed: {}
+            publish: { published.append($0) }, failed: {}
         )
-        XCTAssertTrue(finished)
+        XCTAssertEqual(finished, "First")
         XCTAssertEqual(published, ["First"])
     }
 
@@ -256,8 +323,8 @@ extension GigaAMAdaptiveTests {
         var cpuCalls = 0
         var published: [String] = []
         XCTAssertThrowsError(try GigaAMAdaptivePolicy.transcribe(
-            [Float](repeating: 0, count: 16_000 * 17),
-            recognize: { chunk in
+            [Float](repeating: 0, count: 16_000 * 52),
+            recognize: { chunk, _, _ in
                 guard chunk.startIndex == 0 else { throw Failure.encoder }
                 return "First"
             }, continueOnCPU: { _ in
@@ -268,7 +335,7 @@ extension GigaAMAdaptiveTests {
                 if published.count == 2 { throw CancellationError() }
             }, failed: { failures += 1 }
         )) { XCTAssertTrue($0 is CancellationError) }
-        XCTAssertEqual(published, ["First", "second"])
+        XCTAssertEqual(published, ["First", "First second"])
         XCTAssertEqual(cpuCalls, 1)
         XCTAssertEqual(failures, 1)
     }
@@ -277,8 +344,8 @@ extension GigaAMAdaptiveTests {
     func testCancellingTaskDuringCPUContinuationDiscardsTheInflightResult() async {
         let task = Task {
             try GigaAMAdaptivePolicy.transcribe(
-                [Float](repeating: 0, count: 16_000 * 17),
-                recognize: { chunk in
+                [Float](repeating: 0, count: 16_000 * 52),
+                recognize: { chunk, _, _ in
                     guard chunk.startIndex == 0 else { throw Failure.encoder }
                     return "First"
                 }, continueOnCPU: { _ in
@@ -298,18 +365,17 @@ extension GigaAMAdaptiveTests {
     func testBatchRequestCanRetryAfterRecognizingPartOfTheAudio() throws {
         let audio = [Float](repeating: 0, count: GigaAMAdaptivePolicy.maximumSamples + 100)
         var chunks = 0
-        var draft: [String] = []
         var failures = 0
         let finished = try GigaAMAdaptivePolicy.transcribe(
-            audio, progressIsObservable: false, recognize: { _ in
+            audio, recognize: { _, _, render in
                 chunks += 1
                 if chunks == 2 { throw Failure.encoder }
-                return "First segment"
+                XCTAssertFalse(render, "An unobserved draft need not be rendered")
+                return nil
             }, continueOnCPU: { _ in XCTFail("Expected a full retry"); return "" },
-            publish: { draft.append($0) }, failed: { failures += 1 }
+            publish: nil, failed: { failures += 1 }
         )
-        XCTAssertFalse(finished, "The caller can retry the full audio because no progress was observed")
-        XCTAssertEqual(draft, ["First segment"])
+        XCTAssertNil(finished, "The caller can retry the full audio because no progress was observed")
         XCTAssertEqual(chunks, 2)
         XCTAssertEqual(failures, 1)
     }
@@ -319,15 +385,15 @@ extension GigaAMAdaptiveTests {
         var chunks = 0
         var output: [String] = []
         let finished = try GigaAMAdaptivePolicy.transcribe(
-            audio, recognize: { _ in
+            audio, recognize: { _, _, _ in
                 chunks += 1
                 if chunks == 2 { throw Failure.encoder }
                 return ""
             }, continueOnCPU: { _ in XCTFail("Expected a full retry"); return "" },
             publish: { output.append($0) }, failed: {}
         )
-        XCTAssertFalse(finished)
-        XCTAssertTrue(output.allSatisfy(\.isEmpty))
+        XCTAssertNil(finished)
+        XCTAssertEqual(output, [""])
         XCTAssertEqual(chunks, 2)
     }
 
@@ -352,7 +418,7 @@ extension GigaAMAdaptiveTests {
     func testProgressCancellationDoesNotDisableAccelerator() {
         var failures = 0
         XCTAssertThrowsError(try GigaAMAdaptivePolicy.transcribe(
-            [0], recognize: { _ in "Phrase" },
+            [0], recognize: { _, _, _ in "Phrase" },
             continueOnCPU: { _ in XCTFail("Do not retry cancellation"); return "" },
             publish: { _ in throw CancellationError() },
             failed: { failures += 1 }

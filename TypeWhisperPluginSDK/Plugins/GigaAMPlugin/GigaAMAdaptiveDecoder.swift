@@ -30,7 +30,20 @@ struct GigaAMAdaptiveDecoder {
         vDSP_mmul(matrix, 1, vector, 1, &result, 1, vDSP_Length(result.count), 1, vDSP_Length(vector.count))
     }
 
+    /// One decoder state per recording; an encoder-window boundary is not an utterance boundary.
+    struct Session {
+        var cell = [Float](repeating: 0, count: GigaAMAdaptiveDecoder.width)
+        var hidden = [Float](repeating: 0, count: GigaAMAdaptiveDecoder.width)
+        var prediction = [Float]()
+        var started = false
+    }
+
     func tokens(in encoded: [Float], frames: Int) throws -> [Int] {
+        var session = Session()
+        return try tokens(in: encoded, frames: frames, session: &session)
+    }
+
+    func tokens(in encoded: [Float], frames: Int, session: inout Session) throws -> [Int] {
         let width = Self.width
         let encodedWidth = GigaAMAdaptivePolicy.encoderWidth
         let vocabulary = Self.vocabularySize
@@ -38,9 +51,9 @@ struct GigaAMAdaptiveDecoder {
         var projected = [Float](repeating: 0, count: width * frames)
         vDSP_mmul(tensors[5], 1, encoded, 1, &projected, 1,
                   vDSP_Length(width), vDSP_Length(frames), vDSP_Length(encodedWidth))
-        var state = [Float](repeating: 0, count: width)
-        var hidden = state
-        var prediction = tensors[8]
+        var state = session.cell
+        var hidden = session.hidden
+        var prediction = session.started ? session.prediction : tensors[8]
         var gates = [Float](repeating: 0, count: 4 * width)
         var embeddingGates = gates
         var joint = hidden
@@ -70,7 +83,7 @@ struct GigaAMAdaptiveDecoder {
 
         // Blank uses a zero embedding initially. It never advances the RNN state
         // inside the loop; only a nonblank token changes the prediction.
-        advance(vocabulary)
+        if !session.started { advance(vocabulary) }
         var tokens: [Int] = []
         for frame in 0..<frames {
             if frame.isMultiple(of: 16) { try Task.checkCancellation() }
@@ -90,6 +103,7 @@ struct GigaAMAdaptiveDecoder {
                 advance(token)
             }
         }
+        session = Session(cell: state, hidden: hidden, prediction: prediction, started: true)
         return tokens
     }
 
