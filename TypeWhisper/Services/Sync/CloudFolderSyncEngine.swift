@@ -596,6 +596,14 @@ enum CloudFolderSyncEngine {
                 state.exportedItemVersions[key] = record.version
             }
         }
+        // A deletion stays in the journal long after it was written, also when its file has
+        // expired in the folder. The mark goes together with the journal entry.
+        for deletion in initialSnapshot.deletedHistoryRecords {
+            let itemID = UserDataSyncIdentity.historyItemID(recordID: deletion.recordID)
+            state.exportedItemVersions[historyDeleteStateKey(itemID: itemID)] = historyDeleteVersion(
+                deletion, generation: stateSnapshot.historyGeneration
+            )
+        }
         let republishedItemIDs = dictionaryItemIDsRequiringRepublish(
             afterApplying: mutations,
             legacyRegexEntries: operations
@@ -1172,9 +1180,8 @@ enum CloudFolderSyncEngine {
 
         for deletion in deletedHistoryRecords.sorted(by: { $0.recordID.uuidString < $1.recordID.uuidString }) {
             let itemID = UserDataSyncIdentity.historyItemID(recordID: deletion.recordID)
-            let deleteKey = historyDeleteStateKey(itemID: itemID)
-            let version = versionString(for: deletion.deletedAt)
-            guard state.exportedItemVersions[deleteKey] != version else { continue }
+            let version = historyDeleteVersion(deletion, generation: state.historyGeneration)
+            guard state.exportedItemVersions[historyDeleteStateKey(itemID: itemID)] != version else { continue }
             operations.append(.deleteHistory(
                 recordID: deletion.recordID,
                 generation: state.historyGeneration,
@@ -1416,6 +1423,10 @@ enum CloudFolderSyncEngine {
 
     private static func historyDeleteStateKey(itemID: String) -> String {
         "\(itemID)#delete"
+    }
+
+    private static func historyDeleteVersion(_ deletion: UserDataSyncHistoryDeletion, generation: String) -> String {
+        "\(generation)|\(versionString(for: deletion.deletedAt))"
     }
 
     /// The latest of the dates that decide which change wins: the operation's own and those its

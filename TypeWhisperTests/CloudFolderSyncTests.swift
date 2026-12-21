@@ -5106,6 +5106,86 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testJournaledHistoryDeletionIsWrittenOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletionJournal")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let deleteKey = "\(UserDataSyncIdentity.historyItemID(recordID: recordID))#delete"
+        let store = InMemoryUserDataSyncStore(deletedHistoryRecords: [.init(recordID: recordID, deletedAt: Self.date(10))])
+        var state = CloudFolderSyncState(deviceId: "mac")
+        func ownFileCount(_ folder: URL) -> Int {
+            Self.operationFiles(folder: folder, deviceId: "mac").count
+        }
+
+        for (seconds, written) in [(20.0, 1), (30, 0), (40, 0), (50, 0), (60, 0)] {
+            let result = try await Self.sync(folder, store, &state, at: seconds)
+            XCTAssertEqual(result.operationsWritten, written, "\(seconds)")
+        }
+        XCTAssertEqual(ownFileCount(folder), 1)
+
+        // The record was synced back and deleted again.
+        store.deletedHistoryRecords = [.init(recordID: recordID, deletedAt: Self.date(70))]
+        for (seconds, written) in [(80.0, 1), (90, 0), (100, 0)] {
+            let result = try await Self.sync(folder, store, &state, at: seconds)
+            XCTAssertEqual(result.operationsWritten, written, "\(seconds)")
+        }
+        XCTAssertEqual(ownFileCount(folder), 2)
+
+        // The app can run on with the journal entry after the file has expired.
+        let expired: TimeInterval = 91 * 24 * 60 * 60
+        for (offset, remaining) in [(0.0, 1), (10, 0), (20, 0), (30, 0)] {
+            let result = try await Self.sync(folder, store, &state, at: expired + offset)
+            XCTAssertEqual(result.operationsWritten, 0, "\(offset)")
+            XCTAssertEqual(ownFileCount(folder), remaining, "\(offset)")
+        }
+
+        // Another folder starts with a new state, another generation with the current one.
+        let otherFolder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletionJournalOther")
+        defer { TestSupport.remove(otherFolder) }
+        var otherState = CloudFolderSyncState(deviceId: "mac")
+        for (generation, count) in [("history-v1", 1), ("history-v2", 2)] {
+            otherState.historyGeneration = generation
+            for seconds: TimeInterval in [110, 120, 130] {
+                _ = try await Self.sync(otherFolder, store, &otherState, at: seconds)
+                XCTAssertEqual(ownFileCount(otherFolder), count, "\(generation) \(seconds)")
+            }
+        }
+
+        XCTAssertNotNil(state.exportedItemVersions[deleteKey])
+        store.deletedHistoryRecords = []
+        _ = try await Self.sync(folder, store, &state, at: expired + 40)
+        XCTAssertNil(state.exportedItemVersions[deleteKey])
+    }
+
+    @MainActor
+    func testRepeatedHistoryDeletesOfEarlierVersionsExpireDownToOne() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRepeatedDeletes")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let record = Self.historyRecord(
+            recordID: recordID, finalText: "Deleted", contentUpdatedAt: Self.date(10),
+            inboxState: "none", inboxUpdatedAt: Self.date(10)
+        )
+        try Self.writeOperation(.upsertHistory(
+            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+            generation: "history-v1", deviceId: "peer", content: record.content, operationId: "content"
+        ), to: folder)
+        for index in 1...4 {
+            try Self.writeOperation(.deleteHistory(
+                recordID: recordID, generation: "history-v1", deviceId: "mac", deletedAt: Self.date(20), operationId: "delete-\(index)"
+            ), to: folder)
+        }
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        for (day, remaining) in [(89.0, 4), (91, 1), (92, 1)] {
+            _ = try await Self.sync(folder, store, &state, at: day * 24 * 60 * 60)
+            XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, remaining, "\(day)")
+        }
+        XCTAssertTrue(store.historyRecords.isEmpty)
+    }
+
+    @MainActor
     func testFutureDatesOfLocalHistoryStayWithHistory() async throws {
         // HistoryService compares the dates of its components itself.
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFutureHistory")
