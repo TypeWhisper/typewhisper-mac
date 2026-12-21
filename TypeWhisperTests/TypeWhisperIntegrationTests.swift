@@ -1807,6 +1807,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let workflowService: WorkflowService
         let dictionaryService: DictionaryService
         let dictationViewModel: DictationViewModel
+        let hotkeyService: HotkeyService
         let audioRecordingService: AudioRecordingService
         let audioDeviceService: AudioDeviceService
         let audioRecorderViewModel: AudioRecorderViewModel
@@ -1823,6 +1824,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             workflowService: WorkflowService,
             dictionaryService: DictionaryService,
             dictationViewModel: DictationViewModel,
+            hotkeyService: HotkeyService,
             audioRecordingService: AudioRecordingService,
             audioDeviceService: AudioDeviceService,
             audioRecorderViewModel: AudioRecorderViewModel,
@@ -1838,6 +1840,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             self.workflowService = workflowService
             self.dictionaryService = dictionaryService
             self.dictationViewModel = dictationViewModel
+            self.hotkeyService = hotkeyService
             self.audioRecordingService = audioRecordingService
             self.audioDeviceService = audioDeviceService
             self.audioRecorderViewModel = audioRecorderViewModel
@@ -2065,6 +2068,27 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         XCTAssertEqual(optionsResponse.status, 204)
         XCTAssertEqual(notFoundResponse.status, 404)
+    }
+
+    func testRouterMatchesPlaceholderRoutesByOneSegment() async {
+        let router = APIRouter(authenticationProvider: { .required(token: "test-token") })
+        router.register("DELETE", "/v1/items/{id}") { .json(["id": $0.lastPathSegment]) }
+        router.register("DELETE", "/v1/items/all") { _ in .json(["id": "exact"]) }
+        let token = ["authorization": "Bearer test-token"]
+
+        let matched = await router.route(Self.apiRequest("/v1/items/42", method: "DELETE", headers: token))
+        let exact = await router.route(Self.apiRequest("/v1/items/all", method: "DELETE", headers: token))
+        let withoutToken = await router.route(Self.apiRequest("/v1/items/42", method: "DELETE"))
+        XCTAssertEqual(try Self.jsonObject(matched)["id"] as? String, "42")
+        XCTAssertEqual(try Self.jsonObject(exact)["id"] as? String, "exact")
+        XCTAssertEqual(withoutToken.status, 401)
+
+        for path in ["/v1/items", "/v1/items/", "/v1/items/42/more", "/v1/items/{id}/x", "/v2/items/42"] {
+            let response = await router.route(Self.apiRequest(path, method: "DELETE", headers: token))
+            XCTAssertEqual(response.status, 404, path)
+        }
+        let otherMethod = await router.route(Self.apiRequest("/v1/items/42", headers: token))
+        XCTAssertEqual(otherMethod.status, 404)
     }
 
     func testRouterRequiresAPITokenForRegisteredRoutes() async throws {
@@ -2700,6 +2724,132 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             await router.route(HTTPRequest(method: "GET", path: "/v1/rules", queryParams: [:], headers: [:], body: Data()))
         )
         XCTAssertEqual((toggledRules["rules"] as? [[String: Any]])?.first?["is_enabled"] as? Bool, false)
+    }
+
+    func testDeleteWorkflowEndpointRemovesTheWorkflowAndItsHotkeys() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        context = await MainActor.run { Self.makeAPIContext(appSupportDirectory: appSupportDirectory) }
+        let apiContext = try XCTUnwrap(context)
+        let router = apiContext.router
+        let hotkey = UnifiedHotkey(keyCode: 15, modifierFlags: NSEvent.ModifierFlags.command.rawValue, isFn: false)
+        let keptHotkey = UnifiedHotkey(keyCode: 17, modifierFlags: NSEvent.ModifierFlags.command.rawValue, isFn: false)
+        let (deletedID, disabledID, keptID) = try await MainActor.run {
+            let service = apiContext.workflowService
+            let deleted = try XCTUnwrap(service.addWorkflow(name: "Temporary", template: .summary, trigger: .hotkey(hotkey)))
+            let disabled = try XCTUnwrap(service.addWorkflow(
+                name: "Disabled", template: .summary, trigger: .manual(), isEnabled: false
+            ))
+            let kept = try XCTUnwrap(service.addWorkflow(name: "Kept", template: .summary, trigger: .hotkey(keptHotkey)))
+            return (deleted.id, disabled.id, kept.id)
+        }
+        let registeredID = await MainActor.run {
+            apiContext.hotkeyService.isHotkeyAssignedToWorkflow(hotkey, excludingWorkflowId: nil)
+        }
+        XCTAssertEqual(registeredID, deletedID)
+
+        let malformed = await router.route(Self.apiRequest("/v1/workflows/not-a-uuid", method: "DELETE"))
+        let unknown = await router.route(Self.apiRequest("/v1/workflows/\(UUID().uuidString)", method: "DELETE"))
+        XCTAssertEqual(malformed.status, 400)
+        XCTAssertEqual(unknown.status, 404)
+        let countAfterRejections = await MainActor.run { apiContext.workflowService.workflows.count }
+        XCTAssertEqual(countAfterRejections, 3)
+
+        let deleted = await router.route(Self.apiRequest("/v1/workflows/\(deletedID.uuidString)", method: "DELETE"))
+        XCTAssertEqual(deleted.status, 200)
+        XCTAssertEqual(try Self.jsonObject(deleted)["id"] as? String, deletedID.uuidString)
+        let deletedDisabled = await router.route(
+            Self.apiRequest("/v1/workflows/\(disabledID.uuidString)", method: "DELETE")
+        )
+        XCTAssertEqual(deletedDisabled.status, 200)
+        let deletedAgain = await router.route(
+            Self.apiRequest("/v1/workflows/\(deletedID.uuidString)", method: "DELETE")
+        )
+        XCTAssertEqual(deletedAgain.status, 404)
+
+        await MainActor.run {
+            XCTAssertEqual(apiContext.workflowService.workflows.map(\.id), [keptID])
+            XCTAssertNil(apiContext.hotkeyService.isHotkeyAssignedToWorkflow(hotkey, excludingWorkflowId: nil))
+            XCTAssertEqual(
+                apiContext.hotkeyService.isHotkeyAssignedToWorkflow(keptHotkey, excludingWorkflowId: nil),
+                keptID
+            )
+            let reloaded = WorkflowService(appSupportDirectory: appSupportDirectory)
+            XCTAssertEqual(reloaded.workflows.map(\.id), [keptID])
+        }
+    }
+
+    /// The running dictation holds the workflow it started with.
+    func testDictationFinishesWhenItsWorkflowIsDeletedThroughTheAPI() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            MockTranscriptionPlugin.reset()
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        MockTranscriptionPlugin.reset()
+        context = await MainActor.run {
+            Self.makeAPIContext(appSupportDirectory: appSupportDirectory, withMockTranscriptionPlugin: true)
+        }
+        let apiContext = try XCTUnwrap(context)
+        let router = apiContext.router
+        let workflowID = try await MainActor.run {
+            apiContext.audioRecordingService.hasMicrophonePermissionOverride = true
+            apiContext.audioRecordingService.inputAvailabilityOverride = { _ in true }
+            apiContext.audioRecordingService.startRecordingOverride = {}
+            apiContext.audioRecordingService.stopRecordingOverride = { _ in
+                Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+            }
+            apiContext.textInsertionService.accessibilityGrantedOverride = true
+            apiContext.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+            apiContext.textInsertionService.selectedTextOverride = { nil }
+            apiContext.textInsertionService.focusedTextElementOverride = { nil }
+            apiContext.textInsertionService.pasteSimulatorOverride = {}
+            return try XCTUnwrap(apiContext.workflowService.addWorkflow(
+                name: "Temporary",
+                template: .dictation,
+                trigger: .manual()
+            )).id.uuidString
+        }
+
+        let start = try Self.jsonObject(await router.route(HTTPRequest(
+            method: "POST",
+            path: "/v1/dictation/start",
+            queryParams: [:],
+            headers: ["content-type": "application/json"],
+            body: try JSONSerialization.data(withJSONObject: ["workflow_id": workflowID])
+        )))
+        let sessionID = try XCTUnwrap(start["id"] as? String)
+        XCTAssertEqual(start["workflow_id"] as? String, workflowID)
+
+        let deleted = await router.route(Self.apiRequest("/v1/workflows/\(workflowID)", method: "DELETE"))
+        XCTAssertEqual(deleted.status, 200)
+        let status = try Self.jsonObject(await router.route(Self.apiRequest("/v1/dictation/status")))
+        XCTAssertEqual(status["state"] as? String, "recording")
+        XCTAssertEqual(status["active_workflow"] as? String, "Temporary")
+
+        _ = await router.route(Self.apiRequest("/v1/dictation/stop", method: "POST"))
+        var session: [String: Any] = [:]
+        for _ in 0..<80 {
+            session = try Self.jsonObject(await router.route(HTTPRequest(
+                method: "GET",
+                path: "/v1/dictation/transcription",
+                queryParams: ["id": sessionID],
+                headers: [:],
+                body: Data()
+            )))
+            if session["status"] as? String == "completed" { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(session["status"] as? String, "completed")
+        XCTAssertEqual((session["transcription"] as? [String: Any])?["text"] as? String, "transcribed")
     }
 
     func testSettingsBackupEndpointsExportImportAndRejectInvalidFiles() async throws {
@@ -17899,6 +18049,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             workflowService: workflowService,
             dictionaryService: dictionaryService,
             dictationViewModel: dictationViewModel,
+            hotkeyService: hotkeyService,
             audioRecordingService: audioRecordingService,
             audioDeviceService: audioDeviceService,
             audioRecorderViewModel: audioRecorderViewModel,
