@@ -488,10 +488,20 @@ struct AdHocMeetingSessionTracker: Sendable {
         sessions[key]?.lastActivity = now
     }
 
+    /// Notes what a snapshot shows without its tab lookups, because a newer snapshot can
+    /// replace one that still waits for them. A source that does not run at all has
+    /// released the microphone; one that only plays sound may need its tab to tell.
+    mutating func observeSources(running: Set<String>, usingMicrophone: Set<String>, now: Date) {
+        endPauses(of: usingMicrophone, now: now)
+        for (key, session) in sessions
+        where session.inputLostAt == nil && !running.contains(session.sourceID) {
+            sessions[key]?.inputLostAt = now
+        }
+    }
+
     /// Ends the pause of a call whose app uses the microphone again, unless that use belongs
-    /// to a new call. Called for every snapshot before its tab lookups, because a newer
-    /// snapshot can replace one that still waits for them.
-    mutating func microphoneIsInUse(by sources: Set<String>, now: Date) {
+    /// to a new call.
+    private mutating func endPauses(of sources: Set<String>, now: Date) {
         for (key, session) in sessions
         where sources.contains(session.sourceID) && !session.isFollowedByNewCall(at: now) {
             sessions[key]?.inputLostAt = nil
@@ -518,7 +528,7 @@ struct AdHocMeetingSessionTracker: Sendable {
         let inputActivities = activities.filter(\.isRunningInput)
         let inputSources = microphoneSources.union(inputActivities.map(\.sourceID))
         // The app may use the microphone, but not provably for this call.
-        microphoneIsInUse(by: inputSources, now: now)
+        endPauses(of: inputSources, now: now)
         for activity in activities where activity.isRunningInput || activity.isRunningOutput {
             let isNewCall = activity.isRunningInput
                 && sessions[activity.sessionKey]?.isFollowedByNewCall(at: now) == true

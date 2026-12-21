@@ -1773,7 +1773,7 @@ extension CalendarMeetingAutomationPolicyTests {
         XCTAssertNotEqual(sessions.occurrence(for: input)?.id, first.id)
     }
 
-    func testAMicrophoneReturnCountsWhenANewerSnapshotReplacesItsTabLookup() throws {
+    func testMicrophoneChangesCountWhenANewerSnapshotReplacesTheirTabLookup() throws {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
         let source = "browser:chrome"
@@ -1790,24 +1790,39 @@ extension CalendarMeetingAutomationPolicyTests {
 
         // The microphone returns at 16 s, the recording stops, and only a pass at 18 s reads the tab.
         var (sessions, first) = try stoppedCall(stoppedAt: 16.5)
-        sessions.microphoneIsInUse(by: [source], now: at(16))
+        sessions.observeSources(running: [source], usingMicrophone: [source], now: at(16))
         sessions.recordingDidEnd(first, now: at(16.5))
-        sessions.microphoneIsInUse(by: [source], now: at(18))
+        sessions.observeSources(running: [source], usingMicrophone: [source], now: at(18))
         sessions.update(activities: [input], now: at(18), activeRecordingDigest: nil, microphoneSources: [source])
         XCTAssertEqual(sessions.occurrence(for: input)?.id, first)
 
         // Two short pauses after the stop, 10 to 14 s and 14.3 to 16 s, are not one long pause.
         (sessions, first) = try stoppedCall(stoppedAt: 5)
-        sessions.microphoneIsInUse(by: [source], now: at(14))
+        sessions.observeSources(running: [source], usingMicrophone: [source], now: at(14))
         sessions.update(activities: [], now: at(14.3), activeRecordingDigest: nil)
         sessions.update(activities: [input], now: at(16), activeRecordingDigest: nil, microphoneSources: [source])
         XCTAssertEqual(sessions.occurrence(for: input)?.id, first)
 
         // A return after a long pause still is a new call when a later pass reads the tab.
         (sessions, first) = try stoppedCall(stoppedAt: 5)
-        sessions.microphoneIsInUse(by: [source], now: at(16))
+        sessions.observeSources(running: [source], usingMicrophone: [source], now: at(16))
         sessions.update(activities: [input], now: at(18), activeRecordingDigest: nil, microphoneSources: [source])
         XCTAssertNotEqual(sessions.occurrence(for: input)?.id, first)
+
+        // No pass finishes its tab lookups between the release at 10 s and the return at 16 s.
+        // Sound without the microphone does not tell whether the call released it.
+        for (running, isNewCall) in [(Set<String>(), true), ([source], false)] {
+            var sessions = AdHocMeetingSessionTracker()
+            sessions.update(activities: [input], now: at(0), activeRecordingDigest: nil)
+            let first = try XCTUnwrap(sessions.occurrence(for: input))
+            sessions.recordingDidEnd(first.id, now: at(5))
+            for offset in [10.0, 12, 14] {
+                sessions.observeSources(running: running, usingMicrophone: [], now: at(offset))
+            }
+            sessions.observeSources(running: [source], usingMicrophone: [source], now: at(16))
+            sessions.update(activities: [input], now: at(16), activeRecordingDigest: nil, microphoneSources: [source])
+            XCTAssertEqual(sessions.occurrence(for: input)?.id != first.id, isNewCall, "running: \(running)")
+        }
     }
 
     func testAMicrophoneThatReturnedUnrecognizedBeforeTheStopDoesNotStartANewCall() throws {

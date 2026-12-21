@@ -1375,13 +1375,20 @@ final class CalendarMeetingAutomationController: ObservableObject {
         )
         let browserProcesses = Self.aggregatedBrowserProcesses(activeProcesses)
             .filter(Self.shouldResolveBrowserURL(for:))
-        let microphoneSources = Set(
-            activeProcesses.filter(\.isRunningInput)
-                .compactMap { nativeProvider(for: $0.bundleIdentifier) }
-                .map { "native:\($0.rawValue)" }
-                + browserProcesses.filter(\.isRunningInput).map { "browser:\($0.bundleIdentifier)" }
+        func sourceIDs(where matches: (MeetingAudioProcess) -> Bool) -> Set<String> {
+            Set(
+                activeProcesses.filter(matches)
+                    .compactMap { nativeProvider(for: $0.bundleIdentifier) }
+                    .map { "native:\($0.rawValue)" }
+                    + browserProcesses.filter(matches).map { "browser:\($0.bundleIdentifier)" }
+            )
+        }
+        let microphoneSources = sourceIDs(where: \.isRunningInput)
+        adHocMeetings.observeSources(
+            running: sourceIDs(where: { _ in true }),
+            usingMicrophone: microphoneSources,
+            now: snapshot.capturedAt
         )
-        adHocMeetings.microphoneIsInUse(by: microphoneSources, now: snapshot.capturedAt)
         for process in activeProcesses {
             guard let provider = nativeProvider(for: process.bundleIdentifier) else { continue }
             appendNativeSignals(process: process, provider: provider, to: &signals)
