@@ -479,7 +479,13 @@ final class CloudConnectionPreparationTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let session = RecordingHTTPSession()
         PluginHTTPClient.configureForTesting { _ in session }
+        let previousEngine = UserDefaults.standard.string(forKey: UserDefaultsKeys.selectedEngine)
         addTeardownBlock { @MainActor in
+            if let previousEngine {
+                UserDefaults.standard.set(previousEngine, forKey: UserDefaultsKeys.selectedEngine)
+            } else {
+                UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedEngine)
+            }
             PluginHTTPClient.resetTestingHooks()
             PluginManager.shared = previousManager
             defaults.removePersistentDomain(forName: suiteName)

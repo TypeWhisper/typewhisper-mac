@@ -37,7 +37,7 @@ final class PluginHTTPClientTests: XCTestCase {
         PluginHTTPClient.prepareConnection(for: "transcription:test")
         // A second dictation before the next upload does not connect again.
         PluginHTTPClient.prepareConnection(for: "transcription:test")
-        while session.requestCount < 2 { await Task.yield() }
+        try await waitUntil("the connection is prepared") { session.requestCount == 2 }
         _ = try await PluginHTTPClient.data(for: Self.request(path: "/untagged"))
 
         XCTAssertEqual(store.sessions.count, 1)
@@ -61,7 +61,7 @@ final class PluginHTTPClientTests: XCTestCase {
         let staleSession = try XCTUnwrap(store.sessions.first)
 
         PluginHTTPClient.prepareConnection(for: "transcription:test")
-        while !staleSession.isInvalidated { await Task.yield() }
+        try await waitUntil("the stale session is dropped") { staleSession.isInvalidated }
         _ = try await PluginHTTPClient.data(for: Self.request(path: "/second"))
 
         XCTAssertEqual(store.sessions.count, 2)
@@ -1047,6 +1047,18 @@ final class PluginHTTPClientTests: XCTestCase {
             url: url, statusCode: code, httpVersion: nil, headerFields: headers
         )!
         return (Data("status-\(code)".utf8), response)
+    }
+
+    /// Throws when the condition does not come true, so the test ends instead of hanging.
+    private func waitUntil(_ description: String, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                XCTFail("Timed out waiting until \(description)")
+                throw CancellationError()
+            }
+            await Task.yield()
+        }
     }
 
     private static func request(path: String) -> URLRequest {
