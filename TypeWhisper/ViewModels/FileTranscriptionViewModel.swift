@@ -59,6 +59,8 @@ final class FileTranscriptionViewModel: ObservableObject {
         var finishedAt: Date?
         /// The History record holding this file's speaker transcript.
         var historyRecordID: UUID?
+        /// The file holds no speech, so no engine and no speaker detection got it.
+        var hasNoSpeech = false
         /// Where the transcript was saved automatically after transcription.
         var autoSavedURL: URL?
         var autoSaveErrorMessage: String?
@@ -608,7 +610,9 @@ final class FileTranscriptionViewModel: ObservableObject {
             let selection = try await speechRegionDetector.selectSpeech(in: samples, logger: fileTranscriptionLogger)
             let speechOnlyAudio = selection.speechOnlyAudio
             let result: TranscriptionResult
+            var hasNoSpeech = false
             if case .noSpeech = selection {
+                hasNoSpeech = true
                 result = .withoutSpeech(
                     samples: samples,
                     engineUsed: modelManager.effectiveEngineId(engineOverride) ?? ""
@@ -676,7 +680,10 @@ final class FileTranscriptionViewModel: ObservableObject {
                 : result.detectedLanguage ?? requestedLanguage
             let corrected = result.applyingCorrections(using: dictionaryService, language: correctionLanguage)
             files[index].result = corrected
-            if detectsSpeakers, let speakerRecordIntake {
+            files[index].hasNoSpeech = hasNoSpeech
+            // A record without text would have its audio transcribed again for the timing
+            // that speaker detection needs.
+            if detectsSpeakers, !hasNoSpeech, let speakerRecordIntake {
                 let itemID = files[index].id
                 let recordID = await speakerRecordIntake(SpeakerRecordingInput(
                     result: corrected,

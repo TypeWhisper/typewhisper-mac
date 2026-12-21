@@ -753,6 +753,41 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertTrue(intakeResults.isEmpty)
     }
 
+    /// Issue #2238: a speaker record without text would have its audio transcribed again
+    /// for timestamps, so a file without speech gets none.
+    func testFileWithoutSpeechOnTheSpeakersPageGetsNoSpeakerRecord() async throws {
+        let viewModel = FileTranscriptionViewModel(
+            modelManager: ModelManagerService(),
+            audioFileService: AudioFileService(),
+            dictionaryService: makeDictionaryService(),
+            defaults: try makeDefaults(),
+            detectsSpeakers: true,
+            audioSamplesLoader: { _, _, _ in [Float](repeating: 0.1, count: 16_000) },
+            transcriptionRunner: { _, _, _, _, _, _, _, _ in
+                XCTFail("A file without speech reached the engine")
+                throw CancellationError()
+            },
+            engineReadinessChecker: { _ in true },
+            speechRegionDetector: FixedSpeechDetector(regions: [])
+        )
+        viewModel.speakerRecordIntake = { _ in
+            XCTFail("A file without speech was added for speaker detection")
+            return nil
+        }
+        viewModel.addFiles([makeTemporaryFile(named: "typing.wav")])
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+        // Done, so another batch leaves it alone.
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+
+        let item = try XCTUnwrap(viewModel.files.first)
+        XCTAssertEqual(item.state, .done)
+        XCTAssertTrue(item.hasNoSpeech)
+        XCTAssertNil(item.errorMessage)
+        XCTAssertNil(item.historyRecordID)
+    }
+
     func testTranscribePendingLeavesFailedFilesAlone() async throws {
         let defaults = try makeDefaults()
         let failingURL = makeTemporaryFile(named: "failing.wav")

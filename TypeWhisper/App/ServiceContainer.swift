@@ -407,10 +407,11 @@ final class ServiceContainer: ObservableObject {
             licenseService.objectWillChange.eraseToAnyPublisher(),
             premiumAccountService.objectWillChange.eraseToAnyPublisher(),
         ])
+        let speechRegionDetector = SoundAnalysisSpeechRegionDetector()
         // Parakeet reports when each word is spoken and runs on this Mac, so
         // it gives timing whatever engine wrote the text. Nil when it can't run.
         let parakeetTimingPass: @MainActor (URL, String?) async throws -> TranscriptionResult? = {
-            [audioFileService, modelManagerService] url, language in
+            [audioFileService, modelManagerService, speechRegionDetector] url, language in
             let engineID = "parakeet"
             let log = Logger(subsystem: AppConstants.loggerSubsystem, category: "SpeakerTranscript")
             guard let engine = PluginManager.shared?.transcriptionEngine(for: engineID) else {
@@ -430,16 +431,20 @@ final class ServiceContainer: ObservableObject {
                 return nil
             }
             let samples = try await audioFileService.loadAudioSamples(from: url)
-            return try await modelManagerService.transcribe(
-                audioSamples: samples,
-                languageSelection: language.map(LanguageSelection.exact) ?? .auto,
-                task: .transcribe,
-                engineOverrideId: engineID,
-                onProgress: { _ in true },
-                onSourceProgress: { _ in true }
-            )
+            return try await speechRegionDetector.transcribingSpeechOnly(of: samples, logger: log) { speech in
+                try await modelManagerService.transcribe(
+                    audioSamples: speech,
+                    languageSelection: language.map(LanguageSelection.exact) ?? .auto,
+                    task: .transcribe,
+                    engineOverrideId: engineID,
+                    onProgress: { _ in true },
+                    onSourceProgress: { _ in true }
+                )
+            }
         }
-        speakerCoordinator.timingSource = { [audioFileService, modelManagerService] url, language in
+        speakerCoordinator.timingSource = {
+            [audioFileService, modelManagerService, speechRegionDetector] url, language in
+            let log = Logger(subsystem: AppConstants.loggerSubsystem, category: "SpeakerTranscript")
             // Engines such as Qwen3 return text without timestamps; the
             // selected engine would then return none a second time.
             do {
@@ -449,17 +454,18 @@ final class ServiceContainer: ObservableObject {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                Logger(subsystem: AppConstants.loggerSubsystem, category: "SpeakerTranscript")
-                    .info("Timing pass with Parakeet failed: \(error.localizedDescription, privacy: .public)")
+                log.info("Timing pass with Parakeet failed: \(error.localizedDescription, privacy: .public)")
             }
             let samples = try await audioFileService.loadAudioSamples(from: url)
-            return try await modelManagerService.transcribe(
-                audioSamples: samples,
-                languageSelection: language.map(LanguageSelection.exact) ?? .auto,
-                task: .transcribe,
-                onProgress: { _ in true },
-                onSourceProgress: { _ in true }
-            )
+            return try await speechRegionDetector.transcribingSpeechOnly(of: samples, logger: log) { speech in
+                try await modelManagerService.transcribe(
+                    audioSamples: speech,
+                    languageSelection: language.map(LanguageSelection.exact) ?? .auto,
+                    task: .transcribe,
+                    onProgress: { _ in true },
+                    onSourceProgress: { _ in true }
+                )
+            }
         }
         speakerCoordinator.wordTimingSource = { url, language in
             guard let result = try await parakeetTimingPass(url, language) else { return [] }

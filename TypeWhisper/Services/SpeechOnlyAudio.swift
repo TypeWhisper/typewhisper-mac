@@ -517,7 +517,7 @@ extension SpeechRegionDetecting {
         }
         try Task.checkCancellation()
         guard !regions.isEmpty else {
-            logger.info("Speech detection found no speech; the recording is not transcribed")
+            logger.info("Speech detection found no speech")
             return .noSpeech
         }
 
@@ -535,6 +535,21 @@ extension SpeechRegionDetecting {
             "Transcribing speech only [parts=\(speechOnlyAudio.parts.count, privacy: .public), speechDuration=\(Double(speechOnlyAudio.samples.count) / AudioRecorderService.transcriptionSampleRate, privacy: .public), audioDuration=\(speechOnlyAudio.originalDuration, privacy: .public)]"
         )
         return .speechOnly(speechOnlyAudio)
+    }
+
+    /// Transcribes a recording that already has its text again, for the times of its words.
+    /// An engine writes text into long pauses, which would move those times, so it gets
+    /// only the speech. The text says that there is speech, so when none is detected, the
+    /// engine gets the whole recording.
+    @MainActor
+    func transcribingSpeechOnly(
+        of samples: [Float],
+        logger: Logger,
+        transcribe: @MainActor ([Float]) async throws -> TranscriptionResult
+    ) async throws -> TranscriptionResult {
+        let speechOnlyAudio = try await selectSpeech(in: samples, logger: logger).speechOnlyAudio
+        let result = try await transcribe(speechOnlyAudio?.samples ?? samples)
+        return speechOnlyAudio?.restoringOriginalTimes(of: result) ?? result
     }
 }
 
