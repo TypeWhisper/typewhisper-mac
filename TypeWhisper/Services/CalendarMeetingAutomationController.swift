@@ -142,6 +142,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
     @Published private(set) var hasPremiumAccess: Bool
     @Published private(set) var startMode: CalendarMeetingStartMode
     @Published private(set) var autoStopEnabled: Bool
+    @Published private(set) var autoStopCountdown: TimeInterval
     /// Off: meetings start and stop after the same countdowns, with nothing on screen (#1079).
     @Published private(set) var showsMeetingIndicator: Bool
     @Published private(set) var detectAdHocMeetings: Bool
@@ -270,6 +271,9 @@ final class CalendarMeetingAutomationController: ObservableObject {
             rawValue: defaults.string(forKey: UserDefaultsKeys.calendarMeetingStartMode) ?? ""
         ) ?? .off
         autoStopEnabled = defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled)
+        autoStopCountdown = CalendarMeetingAutomationConfiguration.autoStopCountdown(
+            stored: defaults.double(forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
+        )
         let showsMeetingIndicator = defaults.object(forKey: UserDefaultsKeys.calendarMeetingShowsIndicator) as? Bool ?? true
         self.showsMeetingIndicator = showsMeetingIndicator
         recorderViewModel.showsMeetingIndicator = showsMeetingIndicator
@@ -305,6 +309,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
     }
 
     #if DEBUG
+    var testingHasActiveRecording: Bool { activeCalendarRecording != nil }
+
     func testingRefresh() async {
         await refreshAndWaitForCurrentGeneration()
     }
@@ -525,6 +531,15 @@ final class CalendarMeetingAutomationController: ObservableObject {
             dismissAutoStopWarning()
         }
         defaults.set(enabled, forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled)
+        applyPolicyConfiguration(now: nowProvider())
+    }
+
+    /// A warning already on screen keeps its deadline; the next one uses the new length.
+    func setAutoStopCountdown(_ seconds: TimeInterval) {
+        let seconds = CalendarMeetingAutomationConfiguration.autoStopCountdown(stored: seconds)
+        guard seconds != autoStopCountdown else { return }
+        autoStopCountdown = seconds
+        defaults.set(seconds, forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
         applyPolicyConfiguration(now: nowProvider())
     }
 
@@ -851,7 +866,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
             enabledProviders: enabledProviders,
             suppressedOccurrenceDigests: suppressedDigests,
             detectAdHocMeetings: detectAdHocMeetings,
-            confirmSoloEvents: confirmSoloEvents
+            confirmSoloEvents: confirmSoloEvents,
+            autoStopCountdown: autoStopCountdown
         )
         if activeCalendarRecording != nil,
            (!configuration.isOperational || !configuration.autoStopEnabled) {
@@ -1000,9 +1016,11 @@ final class CalendarMeetingAutomationController: ObservableObject {
         let service = notificationServiceInstance()
         ensureNotificationRouterInstalled()
         let now = startedAt
+        let stopsInSeconds = max(1, Int(deadline.timeIntervalSince(startedAt).rounded()))
         enqueueNotificationOperation { [weak self] in
             let published = await service.publishAutoStopWarning(
                 occurrenceDigest: digest,
+                stopsInSeconds: stopsInSeconds,
                 now: now
             )
             guard !Task.isCancelled else { return }
@@ -1217,6 +1235,7 @@ final class CalendarMeetingAutomationController: ObservableObject {
            let activeCalendarRecording {
             self.activeCalendarRecording = nil
             calendarAutoStopTrackingActive = false
+            adHocMeetings.recordingDidEnd(activeCalendarRecording.occurrenceDigest, now: nowProvider())
             applyPolicy(.recordingStopped(
                 activeCalendarRecording.handle,
                 now: nowProvider()
@@ -1347,6 +1366,8 @@ final class CalendarMeetingAutomationController: ObservableObject {
 
         var signals: [CalendarMeetingJoinSignal] = []
         var detectedActivities: [DetectedMeetingActivity] = []
+        var microphoneSources: Set<String> = []
+        var unresolvedSources: Set<String> = []
         var activeBrowserResolutionFailed = false
         let activeProcesses = nativeCallEnds.activeProcesses(
             in: snapshot.processes,
@@ -1356,13 +1377,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
         for process in activeProcesses {
             guard let provider = nativeProvider(for: process.bundleIdentifier) else { continue }
             appendNativeSignals(process: process, provider: provider, to: &signals)
+            let sourceID = "native:\(provider.rawValue)"
+            if process.isRunningInput { microphoneSources.insert(sourceID) }
+            let matchesCalendar = hasCalendarMatch(provider: provider, link: nil, at: snapshot.capturedAt)
+            if matchesCalendar { unresolvedSources.insert(sourceID) }
             // Shared FaceTime/telephony services are only trustworthy in the
             // context of a matching calendar event, not as ad-hoc call identity.
             if detectAdHocMeetings, enabledProviders.contains(provider),
                provider != .faceTime,
-               !hasCalendarMatch(provider: provider, link: nil, at: snapshot.capturedAt) {
+               !matchesCalendar {
                 detectedActivities.append(DetectedMeetingActivity(
-                    sourceID: "native:\(provider.rawValue)",
+                    sourceID: sourceID,
                     link: CalendarMeetingCanonicalLink(provider: provider, identity: "native-call"),
                     isRunningInput: process.isRunningInput,
                     isRunningOutput: process.isRunningOutput
@@ -1372,13 +1397,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
 
         for process in Self.aggregatedBrowserProcesses(activeProcesses) {
             guard Self.shouldResolveBrowserURL(for: process) else { continue }
+            let sourceID = "browser:\(process.bundleIdentifier)"
+            if process.isRunningInput { microphoneSources.insert(sourceID) }
             let urls = await browserResolverInstance().meetingTabURLs(for: process.bundleIdentifier)
             guard generation == activityGeneration else { return }
             guard let urls else {
                 if activeCalendarRecording != nil { activeBrowserResolutionFailed = true }
+                unresolvedSources.insert(sourceID)
                 continue
             }
             let links = Self.meetingLinks(in: urls)
+            if links.count > 1 { unresolvedSources.insert(sourceID) }
             // CoreAudio identifies the browser, not the tab. Multiple meeting
             // identities cannot authorize a start. An existing recording can
             // retain its identity while that tab remains open in the background.
@@ -1391,10 +1420,12 @@ final class CalendarMeetingAutomationController: ObservableObject {
                 continue
             }
             appendBrowserSignals(process: process, link: link, to: &signals)
+            let matchesCalendar = hasCalendarMatch(provider: link.provider, link: link, at: snapshot.capturedAt)
+            if matchesCalendar { unresolvedSources.insert(sourceID) }
             if detectAdHocMeetings, links.count == 1, enabledProviders.contains(link.provider),
-               !hasCalendarMatch(provider: link.provider, link: link, at: snapshot.capturedAt) {
+               !matchesCalendar {
                 detectedActivities.append(DetectedMeetingActivity(
-                    sourceID: "browser:\(process.bundleIdentifier)",
+                    sourceID: sourceID,
                     link: link,
                     isRunningInput: process.isRunningInput,
                     isRunningOutput: process.isRunningOutput
@@ -1405,7 +1436,9 @@ final class CalendarMeetingAutomationController: ObservableObject {
         adHocMeetings.update(
             activities: detectedActivities,
             now: snapshot.capturedAt,
-            activeRecordingDigest: activeCalendarRecording?.occurrenceDigest
+            activeRecordingDigest: activeCalendarRecording?.occurrenceDigest,
+            microphoneSources: microphoneSources,
+            unresolvedSources: unresolvedSources
         )
         for activity in detectedActivities {
             guard let occurrence = adHocMeetings.occurrence(for: activity) else { continue }

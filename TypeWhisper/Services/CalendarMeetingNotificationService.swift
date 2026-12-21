@@ -437,6 +437,7 @@ protocol CalendarMeetingNotifying: AnyObject {
     func allowReminderRestoration(occurrenceDigest: String)
     func publishAutoStopWarning(
         occurrenceDigest: String,
+        stopsInSeconds: Int,
         now: Date
     ) async -> Bool
     func removeAutoStopWarning(occurrenceDigest: String)
@@ -726,8 +727,16 @@ final class CalendarMeetingNotificationService: ObservableObject, CalendarMeetin
         removeReminderRequestDigest(occurrenceDigest)
     }
 
+    static func autoStopBody(stopsInSeconds: Int) -> String {
+        String.localizedStringWithFormat(
+            String(localized: "calendarMeeting.notification.autoStopBody"),
+            stopsInSeconds
+        )
+    }
+
     func publishAutoStopWarning(
         occurrenceDigest: String,
+        stopsInSeconds: Int,
         now: Date = Date()
     ) async -> Bool {
         authorization = await client.authorizationStatus()
@@ -742,7 +751,7 @@ final class CalendarMeetingNotificationService: ObservableObject, CalendarMeetin
             kind: .autoStop,
             category: .autoStop,
             title: String(localized: "calendarMeeting.notification.autoStopTitle"),
-            body: String(localized: "calendarMeeting.notification.autoStopBody"),
+            body: Self.autoStopBody(stopsInSeconds: stopsInSeconds),
             fireDate: now
         )
         do {

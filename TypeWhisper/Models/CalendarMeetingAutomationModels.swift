@@ -452,10 +452,24 @@ struct DetectedMeetingActivity: Equatable, Sendable {
 
 /// Ephemeral identities for calls that have no matching selected calendar event.
 /// A short mute/reconnect retains the session, including its cancellation veto.
+/// Once a session's recording has ended, the call app using the microphone again
+/// after at least five seconds without it is a new call: two calls in a row in one app
+/// get two recordings, while a device switch or a missed snapshot keeps the session.
 struct AdHocMeetingSessionTracker: Sendable {
+    private static let newCallAfterMicrophonePause: TimeInterval = 5
+
     private struct Session: Sendable {
+        let sourceID: String
         let occurrence: CalendarMeetingOccurrence
         var lastActivity: Date
+        var recordingEnded = false
+        /// When the call app was first seen without the microphone.
+        var inputLostAt: Date?
+
+        func hasLongMicrophonePause(at now: Date) -> Bool {
+            guard let inputLostAt else { return false }
+            return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
+        }
     }
 
     private var sessions: [String: Session] = [:]
@@ -464,17 +478,34 @@ struct AdHocMeetingSessionTracker: Sendable {
         sessions.values.map(\.occurrence).sorted { $0.id < $1.id }
     }
 
+    /// The call may go on after its recording was stopped by hand, so the session stays.
+    mutating func recordingDidEnd(_ digest: String, now: Date) {
+        guard let key = sessions.first(where: { $0.value.occurrence.id == digest })?.key else { return }
+        sessions[key]?.recordingEnded = true
+        sessions[key]?.lastActivity = now
+    }
+
+    /// - Parameters:
+    ///   - microphoneSources: sources that use the microphone, also those without an
+    ///     entry in `activities`.
+    ///   - unresolvedSources: running sources whose call could not be told: several
+    ///     meeting tabs, a failed tab lookup or a matching calendar event. They say
+    ///     nothing about a session's microphone.
     mutating func update(
         activities: [DetectedMeetingActivity],
         now: Date,
-        activeRecordingDigest: String?
+        activeRecordingDigest: String?,
+        microphoneSources: Set<String> = [],
+        unresolvedSources: Set<String> = []
     ) {
         sessions = sessions.filter {
             $0.value.occurrence.id == activeRecordingDigest
                 || now.timeIntervalSince($0.value.lastActivity) < 90
         }
         for activity in activities where activity.isRunningInput || activity.isRunningOutput {
-            if var session = sessions[activity.sessionKey] {
+            let isNewCall = activity.isRunningInput
+                && sessions[activity.sessionKey].map { $0.recordingEnded && $0.hasLongMicrophonePause(at: now) } == true
+            if !isNewCall, var session = sessions[activity.sessionKey] {
                 session.lastActivity = now
                 sessions[activity.sessionKey] = session
             } else if activity.isRunningInput {
@@ -493,7 +524,24 @@ struct AdHocMeetingSessionTracker: Sendable {
                     meetingLinks: [activity.link],
                     isAdHoc: true
                 )
-                sessions[activity.sessionKey] = Session(occurrence: occurrence, lastActivity: now)
+                sessions[activity.sessionKey] = Session(
+                    sourceID: activity.sourceID, occurrence: occurrence, lastActivity: now
+                )
+            }
+        }
+
+        let inputActivities = activities.filter(\.isRunningInput)
+        let inputKeys = Set(inputActivities.map(\.sessionKey))
+        let inputSources = microphoneSources.union(inputActivities.map(\.sourceID))
+        for (key, session) in sessions {
+            if inputKeys.contains(key) {
+                sessions[key]?.inputLostAt = nil
+            } else if inputSources.contains(session.sourceID) {
+                // The app uses the microphone, but not provably for this call. A short pause
+                // is over; a long one still counts once the call is recognized again.
+                if !session.hasLongMicrophonePause(at: now) { sessions[key]?.inputLostAt = nil }
+            } else if session.inputLostAt == nil, !unresolvedSources.contains(session.sourceID) {
+                sessions[key]?.inputLostAt = now
             }
         }
     }

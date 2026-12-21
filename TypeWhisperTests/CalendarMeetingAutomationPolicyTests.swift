@@ -1690,4 +1690,103 @@ extension CalendarMeetingAutomationPolicyTests {
         sessions.update(activities: [input], now: now.addingTimeInterval(123), activeRecordingDigest: nil)
         XCTAssertNotEqual(sessions.occurrence(for: input)?.id, first.id)
     }
+
+    func testTheStopWarningRunsForTheChosenLength() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let (occurrence, signal) = detectedSession(at: now, provider: .teams, input: true, output: true)
+        let handle = CalendarMeetingRecordingHandle(id: UUID(), outputURL: URL(fileURLWithPath: "/tmp/short-warning.wav"))
+        var configuration = adHocConfiguration()
+        configuration.autoStopCountdown = 5
+        var policy = CalendarMeetingAutomationPolicy()
+        _ = policy.reduce(.configure(configuration, occurrences: [occurrence], now: now))
+        _ = policy.reduce(.activity([signal], now: now))
+        _ = policy.reduce(.recordingStarted(handle: handle, occurrenceDigest: occurrence.id,
+            identity: signal.meetingIdentity, autoStopArmed: true, now: now))
+        _ = policy.reduce(.activity([signal], now: now.addingTimeInterval(60)))
+        XCTAssertEqual(policy.reduce(.activity([], now: now.addingTimeInterval(61))), [
+            .showStopCountdown(handle, deadline: now.addingTimeInterval(66))
+        ])
+        // A new length applies to the next warning; this one keeps its deadline and stays armed.
+        configuration.autoStopCountdown = 30
+        let reconfigured = policy.reduce(.configure(configuration, occurrences: [occurrence], now: now.addingTimeInterval(62)))
+        XCTAssertFalse(reconfigured.contains(.dismissStopCountdown))
+        XCTAssertEqual(policy.reduce(.timeAdvanced(now.addingTimeInterval(66))), [.stopRecording(handle)])
+    }
+
+    func testAStoredStopWarningLengthOutsideTheChoicesFallsBackToTheDefault() {
+        for (stored, expected) in [(5.0, 5.0), (30, 30), (0, 15), (7, 15)] {
+            XCTAssertEqual(CalendarMeetingAutomationConfiguration.autoStopCountdown(stored: stored), expected)
+        }
+    }
+
+    func testAnAdHocSessionWhoseRecordingEndedBecomesANewCallWhenTheMicrophoneReturns() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
+        for (sourceID, provider) in [("native:teams", MeetingProvider.teams), ("browser:chrome", .googleMeet)] {
+            let link = CalendarMeetingCanonicalLink(provider: provider, identity: "call")
+            let input = DetectedMeetingActivity(sourceID: sourceID, link: link, isRunningInput: true, isRunningOutput: true)
+            let output = DetectedMeetingActivity(sourceID: sourceID, link: link, isRunningInput: false, isRunningOutput: true)
+            var sessions = AdHocMeetingSessionTracker()
+            sessions.update(activities: [input], now: at(0), activeRecordingDigest: nil)
+            let first = try XCTUnwrap(sessions.occurrence(for: input))
+            // Stopped by hand mid-call after minutes without an update: the call goes on
+            // and stays the same session.
+            sessions.recordingDidEnd(first.id, now: at(200))
+            sessions.update(activities: [input], now: at(201), activeRecordingDigest: nil)
+            XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id, sourceID)
+            // A microphone switch or a missed snapshot shorter than five seconds keeps it too.
+            sessions.update(activities: [], now: at(210), activeRecordingDigest: nil)
+            sessions.update(activities: [output], now: at(212), activeRecordingDigest: nil)
+            sessions.update(activities: [input], now: at(214.9), activeRecordingDigest: nil)
+            XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id, sourceID)
+            // Hung up, then the next call in the same app exactly five seconds later.
+            sessions.update(activities: [], now: at(220), activeRecordingDigest: nil)
+            sessions.update(activities: [input], now: at(225), activeRecordingDigest: nil)
+            let second = try XCTUnwrap(sessions.occurrence(for: input))
+            XCTAssertNotEqual(second.id, first.id, sourceID)
+            // A session that was never recorded keeps its identity, and so its cancel veto.
+            sessions.update(activities: [], now: at(230), activeRecordingDigest: nil)
+            sessions.update(activities: [input], now: at(242), activeRecordingDigest: nil)
+            XCTAssertEqual(sessions.occurrence(for: input)?.id, second.id, sourceID)
+        }
+    }
+
+    func testAnUnresolvedSourceDoesNotTurnAnOngoingCallIntoANewOne() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
+        let source = "browser:chrome"
+        let link = CalendarMeetingCanonicalLink(provider: .googleMeet, identity: "call")
+        let input = DetectedMeetingActivity(sourceID: source, link: link, isRunningInput: true, isRunningOutput: true)
+        let output = DetectedMeetingActivity(sourceID: source, link: link, isRunningInput: false, isRunningOutput: true)
+        var sessions = AdHocMeetingSessionTracker()
+        sessions.update(activities: [input], now: at(0), activeRecordingDigest: nil)
+        let first = try XCTUnwrap(sessions.occurrence(for: input))
+        sessions.recordingDidEnd(first.id, now: at(10))
+        // The microphone runs, but two tabs or a failed lookup hide which call it is.
+        for offset in [11.0, 20] {
+            sessions.update(activities: [], now: at(offset), activeRecordingDigest: nil,
+                microphoneSources: [source], unresolvedSources: [source])
+        }
+        sessions.update(activities: [input], now: at(30), activeRecordingDigest: nil)
+        XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id)
+        // Only the speaker runs, and the call is still unknown.
+        for offset in [31.0, 40] {
+            sessions.update(activities: [], now: at(offset), activeRecordingDigest: nil, unresolvedSources: [source])
+        }
+        sessions.update(activities: [input], now: at(41), activeRecordingDigest: nil)
+        XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id)
+        // A one-second device switch does not grow into a pause while the call is unknown.
+        sessions.update(activities: [output], now: at(50), activeRecordingDigest: nil)
+        sessions.update(activities: [], now: at(51), activeRecordingDigest: nil,
+            microphoneSources: [source], unresolvedSources: [source])
+        sessions.update(activities: [input], now: at(60), activeRecordingDigest: nil)
+        XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id)
+        // Seen running without the microphone for five seconds: the next use is a new call,
+        // also when it is recognized only later.
+        sessions.update(activities: [output], now: at(70), activeRecordingDigest: nil)
+        sessions.update(activities: [], now: at(75), activeRecordingDigest: nil,
+            microphoneSources: [source], unresolvedSources: [source])
+        sessions.update(activities: [input], now: at(80), activeRecordingDigest: nil)
+        XCTAssertNotEqual(sessions.occurrence(for: input)?.id, first.id)
+    }
 }
