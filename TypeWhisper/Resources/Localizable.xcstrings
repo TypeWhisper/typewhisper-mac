@@ -5992,6 +5992,41 @@
         }
       }
     },
+    "A newer version of TypeWhisper changed this sync folder. Update TypeWhisper on this Mac to keep syncing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эту папку синхронизации изменила более новая версия TypeWhisper. Обновите TypeWhisper на этом Mac, чтобы продолжить синхронизацию."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neuere Version von TypeWhisper hat diesen Sync-Ordner geändert. Aktualisiere TypeWhisper auf diesem Mac, um weiter zu synchronisieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una versión más reciente de TypeWhisper ha modificado esta carpeta de sincronización. Actualiza TypeWhisper en este Mac para seguir sincronizando."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この同期フォルダは、より新しいバージョンのTypeWhisperによって変更されました。同期を続けるには、このMacのTypeWhisperをアップデートしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "较新版本的 TypeWhisper 更改了此同步文件夹。请更新此 Mac 上的 TypeWhisper 以继续同步。"
+          }
+        }
+      }
+    },
     "A newer version is available. Choose Check for Updates to install it." : {
       "localizations" : {
         "ru" : {

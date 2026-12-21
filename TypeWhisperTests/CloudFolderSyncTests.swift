@@ -6309,6 +6309,100 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertEqual(CloudFolderSyncEngine.winningOperations(from: [legacy, rawDelete])[rawID]?.kind, .delete)
     }
 
+    @MainActor
+    func testNewerPackageFormatStopsTheSyncAndKeepsTheManifest() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNewerManifest")
+        defer { TestSupport.remove(folder) }
+        let package = CloudFolderSyncEngine.packageURL(for: folder)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let manifestURL = package.appendingPathComponent("manifest.json")
+        let newer = Data(#"{"schemaVersion":2,"layout":"unknown to this version"}"#.utf8)
+        try newer.write(to: manifestURL)
+        let store = InMemoryUserDataSyncStore(snippets: [
+            Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(10)),
+        ])
+        var state = CloudFolderSyncState(deviceId: "mac")
+        let previousState = state
+
+        do {
+            _ = try await Self.sync(folder, store, &state, at: 20)
+            XCTFail("A newer package format must stop the sync")
+        } catch CloudFolderSyncError.newerPackageFormat {}
+
+        XCTAssertEqual(try Data(contentsOf: manifestURL), newer)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: package.path), ["manifest.json"])
+        XCTAssertEqual(state, previousState)
+    }
+
+    @MainActor
+    func testManifestIsWrittenOnlyWhenMissingBrokenOrOlder() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncManifest")
+        defer { TestSupport.remove(folder) }
+        let manifestURL = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("manifest.json")
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+        func manifest() throws -> CloudFolderSyncManifest {
+            try Self.fixtureDecoder.decode(CloudFolderSyncManifest.self, from: Data(contentsOf: manifestURL))
+        }
+
+        _ = try await Self.sync(folder, store, &state, at: 20)
+        XCTAssertEqual(try manifest().schemaVersion, 1)
+        XCTAssertEqual(try manifest().updatedAt, Self.date(20))
+
+        // A current manifest keeps its date and the fields this version does not know.
+        let current = Data(#"{"schemaVersion":1,"createdBy":"TypeWhisper","updatedAt":"2023-11-14T22:13:25.000Z","extra":true}"#.utf8)
+        try current.write(to: manifestURL)
+        _ = try await Self.sync(folder, store, &state, at: 30)
+        XCTAssertEqual(try Data(contentsOf: manifestURL), current)
+
+        var seconds: TimeInterval = 40
+        for replaced in [#"{"schemaVersion":"#, #"{"createdBy":"TypeWhisper"}"#, #"{"schemaVersion":0}"#] {
+            try Data(replaced.utf8).write(to: manifestURL)
+            _ = try await Self.sync(folder, store, &state, at: seconds)
+            XCTAssertEqual(try manifest().schemaVersion, 1, replaced)
+            XCTAssertEqual(try manifest().updatedAt, Self.date(seconds), replaced)
+            seconds += 10
+        }
+    }
+
+    @MainActor
+    func testUnreadableManifestStopsTheSyncInsteadOfBeingReplaced() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncUnreadableManifest")
+        defer { TestSupport.remove(folder) }
+        let package = CloudFolderSyncEngine.packageURL(for: folder)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let manifestURL = package.appendingPathComponent("manifest.json")
+        let newer = Data(#"{"schemaVersion":2}"#.utf8)
+        try newer.write(to: manifestURL)
+        try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0)], ofItemAtPath: manifestURL.path)
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        do {
+            _ = try await Self.sync(folder, store, &state, at: 20)
+            XCTFail("An unreadable manifest might be a newer one")
+        } catch {}
+
+        try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: manifestURL.path)
+        XCTAssertEqual(try Data(contentsOf: manifestURL), newer)
+    }
+
+    @MainActor
+    private static func sync(
+        _ folder: URL,
+        _ store: InMemoryUserDataSyncStore,
+        _ state: inout CloudFolderSyncState,
+        at seconds: TimeInterval
+    ) async throws -> CloudFolderSyncResult {
+        try await CloudFolderSyncEngine.sync(
+            folderURL: folder,
+            store: store,
+            state: &state,
+            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+            now: date(seconds)
+        )
+    }
+
     private static func dictionaryEntry(
         entryType: UserDataSyncDictionaryEntryType = .term,
         original: String,

@@ -338,6 +338,7 @@ enum CloudFolderSyncError: LocalizedError {
     case missingStore
     case notEntitled
     case incompleteMigrationHistory
+    case newerPackageFormat
 
     var errorDescription: String? {
         switch self {
@@ -347,6 +348,8 @@ enum CloudFolderSyncError: LocalizedError {
             String(localized: "Cloud Folder Sync requires an active Premium entitlement.")
         case .incompleteMigrationHistory:
             String(localized: "Previously synced correction files are missing or unreadable. Wait for your cloud provider to download them, or choose a new sync folder if the old files were deleted.")
+        case .newerPackageFormat:
+            String(localized: "A newer version of TypeWhisper changed this sync folder. Update TypeWhisper on this Mac to keep syncing.")
         }
     }
 }
@@ -354,6 +357,7 @@ enum CloudFolderSyncError: LocalizedError {
 enum CloudFolderSyncEngine {
     private static let packageDirectoryName = "typewhisper-sync"
     private static let manifestFileName = "manifest.json"
+    private static let packageFormatVersion = 1
     private static let devicesDirectoryName = "devices"
     private static let operationsDirectoryName = "ops"
     private static let assetsDirectoryName = "assets"
@@ -379,6 +383,11 @@ enum CloudFolderSyncEngine {
         guard let store else {
             throw CloudFolderSyncError.missingStore
         }
+
+        // Before anything is changed here or in the folder.
+        _ = try await Task.detached(priority: .utility) {
+            try manifestNeedsWriting(packageURL: packageURL(for: folderURL))
+        }.value
 
         let previousState = state
         // Repair modes dropped by a pre-regex Mac before it can republish them as
@@ -1354,12 +1363,14 @@ enum CloudFolderSyncEngine {
         deviceName: String,
         now: Date
     ) throws {
-        let manifest = CloudFolderSyncManifest(
-            schemaVersion: 1,
-            createdBy: "TypeWhisper",
-            updatedAt: now
-        )
-        try writeJSON(manifest, to: packageURL.appendingPathComponent(manifestFileName))
+        if try manifestNeedsWriting(packageURL: packageURL) {
+            let manifest = CloudFolderSyncManifest(
+                schemaVersion: packageFormatVersion,
+                createdBy: "TypeWhisper",
+                updatedAt: now
+            )
+            try writeJSON(manifest, to: packageURL.appendingPathComponent(manifestFileName))
+        }
 
         let device = CloudFolderSyncDeviceRecord(
             deviceId: deviceId,
@@ -1371,6 +1382,26 @@ enum CloudFolderSyncEngine {
             capabilities: [CloudFolderSyncDeviceRecord.speakerTranscriptCapability]
         )
         try writeJSON(device, to: devicesURL.appendingPathComponent("\(deviceId).json"))
+    }
+
+    /// True when the manifest is missing, broken or older than this version's format. A newer
+    /// format throws, and so does a manifest that exists but cannot be read, because it might
+    /// be a newer one.
+    private static func manifestNeedsWriting(packageURL: URL) throws -> Bool {
+        struct Format: Decodable {
+            let schemaVersion: Double
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: packageURL.appendingPathComponent(manifestFileName))
+        } catch CocoaError.fileReadNoSuchFile {
+            return true
+        }
+        guard let format = try? decoder.decode(Format.self, from: data) else { return true }
+        guard format.schemaVersion <= Double(packageFormatVersion) else {
+            throw CloudFolderSyncError.newerPackageFormat
+        }
+        return format.schemaVersion < Double(packageFormatVersion)
     }
 
     /// Reads the device catalog of a package without syncing; nil when it cannot be listed.
@@ -1525,8 +1556,8 @@ enum CloudFolderSyncEngine {
         return .malformed
     }
 
-    /// Lists the sync package without reading file contents. Manifest and device files are
-    /// rewritten by every sync, so only device file names take part in the comparison.
+    /// Lists the sync package without reading file contents. Device files are rewritten by
+    /// every sync, so only their names take part in the comparison.
     static func packageFingerprint(folderURL: URL) -> CloudFolderSyncPackageFingerprint? {
         packageFingerprint(packageURL: packageURL(for: folderURL))
     }
