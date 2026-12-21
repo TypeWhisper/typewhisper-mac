@@ -466,12 +466,12 @@ struct AdHocMeetingSessionTracker: Sendable {
         /// When the call app was first seen without the microphone.
         var inputLostAt: Date?
 
-        /// Whether microphone use that began at `start` belongs to a new call. A tab lookup can
-        /// deliver a microphone after the stop that was in use before it; that one still belongs
-        /// to the recorded call.
-        func isFollowedByNewCall(startingAt start: Date) -> Bool {
-            guard let recordingEndedAt, start > recordingEndedAt, let inputLostAt else { return false }
-            return start.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
+        /// Whether microphone use at `now` belongs to a new call. A tab lookup can deliver a
+        /// snapshot after the stop that was taken before it; the microphone it shows still
+        /// belongs to the recorded call.
+        func isFollowedByNewCall(at now: Date) -> Bool {
+            guard let recordingEndedAt, now > recordingEndedAt, let inputLostAt else { return false }
+            return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
         }
     }
 
@@ -488,11 +488,19 @@ struct AdHocMeetingSessionTracker: Sendable {
         sessions[key]?.lastActivity = now
     }
 
+    /// Ends the pause of a call whose app uses the microphone again, unless that use belongs
+    /// to a new call. Called for every snapshot before its tab lookups, because a newer
+    /// snapshot can replace one that still waits for them.
+    mutating func microphoneIsInUse(by sources: Set<String>, now: Date) {
+        for (key, session) in sessions
+        where sources.contains(session.sourceID) && !session.isFollowedByNewCall(at: now) {
+            sessions[key]?.inputLostAt = nil
+        }
+    }
+
     /// - Parameters:
     ///   - microphoneSources: sources that use the microphone, also those without an
     ///     entry in `activities`.
-    ///   - microphoneUseStarts: when each source was first seen with the microphone it uses
-    ///     now. `now` can be much later, because an unchanged snapshot is read again.
     ///   - unresolvedSources: running sources whose call could not be told: several
     ///     meeting tabs, a failed tab lookup or a matching calendar event. They say
     ///     nothing about a session's microphone.
@@ -501,18 +509,19 @@ struct AdHocMeetingSessionTracker: Sendable {
         now: Date,
         activeRecordingDigest: String?,
         microphoneSources: Set<String> = [],
-        microphoneUseStarts: [String: Date] = [:],
         unresolvedSources: Set<String> = []
     ) {
         sessions = sessions.filter {
             $0.value.occurrence.id == activeRecordingDigest
                 || now.timeIntervalSince($0.value.lastActivity) < 90
         }
+        let inputActivities = activities.filter(\.isRunningInput)
+        let inputSources = microphoneSources.union(inputActivities.map(\.sourceID))
+        // The app may use the microphone, but not provably for this call.
+        microphoneIsInUse(by: inputSources, now: now)
         for activity in activities where activity.isRunningInput || activity.isRunningOutput {
             let isNewCall = activity.isRunningInput
-                && sessions[activity.sessionKey]?.isFollowedByNewCall(
-                    startingAt: microphoneUseStarts[activity.sourceID] ?? now
-                ) == true
+                && sessions[activity.sessionKey]?.isFollowedByNewCall(at: now) == true
             if !isNewCall, var session = sessions[activity.sessionKey] {
                 session.lastActivity = now
                 sessions[activity.sessionKey] = session
@@ -538,18 +547,12 @@ struct AdHocMeetingSessionTracker: Sendable {
             }
         }
 
-        let inputActivities = activities.filter(\.isRunningInput)
         let inputKeys = Set(inputActivities.map(\.sessionKey))
-        let inputSources = microphoneSources.union(inputActivities.map(\.sourceID))
         for (key, session) in sessions {
             if inputKeys.contains(key) {
                 sessions[key]?.inputLostAt = nil
-            } else if inputSources.contains(session.sourceID) {
-                // The app uses the microphone, but not provably for this call. The pause is
-                // over, unless a new call follows it once the call is recognized.
-                let start = microphoneUseStarts[session.sourceID] ?? now
-                if !session.isFollowedByNewCall(startingAt: start) { sessions[key]?.inputLostAt = nil }
-            } else if session.inputLostAt == nil, !unresolvedSources.contains(session.sourceID) {
+            } else if session.inputLostAt == nil, !inputSources.contains(session.sourceID),
+                      !unresolvedSources.contains(session.sourceID) {
                 sessions[key]?.inputLostAt = now
             }
         }

@@ -190,8 +190,6 @@ final class CalendarMeetingAutomationController: ObservableObject {
         currentOccurrences + adHocMeetings.occurrences
     }
     private var latestActivitySnapshot: MeetingActivitySnapshot?
-    /// When each source was first seen with the microphone it uses now.
-    private var microphoneUseStarts: [String: Date] = [:]
     private var eventProvider: (any CalendarMeetingEventProviding)?
     private var audioCollector: (any MeetingAudioActivityCollecting)?
     private var cameraCollector: (any MeetingCameraActivityCollecting)?
@@ -711,7 +709,6 @@ final class CalendarMeetingAutomationController: ObservableObject {
         eventProvider = nil
         browserResolver = nil
         latestActivitySnapshot = nil
-        microphoneUseStarts = [:]
         nativeCallEnds = NativeCallEndFilter()
         adHocMeetings = AdHocMeetingSessionTracker()
         calendarAutoStopTrackingActive = false
@@ -1295,7 +1292,6 @@ final class CalendarMeetingAutomationController: ObservableObject {
         audioCollector = nil
         browserResolver = nil
         latestActivitySnapshot = nil
-        microphoneUseStarts = [:]
         nativeCallEnds = NativeCallEndFilter()
         if let collectorToStop {
             await collectorToStop.stopCollecting()
@@ -1370,7 +1366,6 @@ final class CalendarMeetingAutomationController: ObservableObject {
 
         var signals: [CalendarMeetingJoinSignal] = []
         var detectedActivities: [DetectedMeetingActivity] = []
-        var microphoneSources: Set<String> = []
         var unresolvedSources: Set<String> = []
         var activeBrowserResolutionFailed = false
         let activeProcesses = nativeCallEnds.activeProcesses(
@@ -1380,22 +1375,17 @@ final class CalendarMeetingAutomationController: ObservableObject {
         )
         let browserProcesses = Self.aggregatedBrowserProcesses(activeProcesses)
             .filter(Self.shouldResolveBrowserURL(for:))
-        // Kept before the tab lookups: a newer pass can replace this one while it waits.
-        let sourcesUsingMicrophone = Set(
+        let microphoneSources = Set(
             activeProcesses.filter(\.isRunningInput)
                 .compactMap { nativeProvider(for: $0.bundleIdentifier) }
                 .map { "native:\($0.rawValue)" }
                 + browserProcesses.filter(\.isRunningInput).map { "browser:\($0.bundleIdentifier)" }
         )
-        microphoneUseStarts = Dictionary(uniqueKeysWithValues: sourcesUsingMicrophone.map {
-            ($0, microphoneUseStarts[$0] ?? snapshot.capturedAt)
-        })
-        let microphoneUseStarts = microphoneUseStarts
+        adHocMeetings.microphoneIsInUse(by: microphoneSources, now: snapshot.capturedAt)
         for process in activeProcesses {
             guard let provider = nativeProvider(for: process.bundleIdentifier) else { continue }
             appendNativeSignals(process: process, provider: provider, to: &signals)
             let sourceID = "native:\(provider.rawValue)"
-            if process.isRunningInput { microphoneSources.insert(sourceID) }
             let matchesCalendar = hasCalendarMatch(provider: provider, link: nil, at: snapshot.capturedAt)
             if matchesCalendar { unresolvedSources.insert(sourceID) }
             // Shared FaceTime/telephony services are only trustworthy in the
@@ -1414,7 +1404,6 @@ final class CalendarMeetingAutomationController: ObservableObject {
 
         for process in browserProcesses {
             let sourceID = "browser:\(process.bundleIdentifier)"
-            if process.isRunningInput { microphoneSources.insert(sourceID) }
             let urls = await browserResolverInstance().meetingTabURLs(for: process.bundleIdentifier)
             guard generation == activityGeneration else { return }
             guard let urls else {
@@ -1454,7 +1443,6 @@ final class CalendarMeetingAutomationController: ObservableObject {
             now: snapshot.capturedAt,
             activeRecordingDigest: activeCalendarRecording?.occurrenceDigest,
             microphoneSources: microphoneSources,
-            microphoneUseStarts: microphoneUseStarts,
             unresolvedSources: unresolvedSources
         )
         for activity in detectedActivities {
