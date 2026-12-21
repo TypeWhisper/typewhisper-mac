@@ -408,7 +408,7 @@ enum CloudFolderSyncEngine {
                 let operationsURL = packageURL(for: folderURL).appendingPathComponent(operationsDirectoryName)
                 let read = FileManager.default.fileExists(atPath: operationsURL.path)
                     ? try readOperations(from: operationsURL, cache: cache ?? CloudFolderSyncCache())
-                    : (operations: [CloudFolderSyncOperation](), diagnostics: [CloudFolderSyncDiagnostic]())
+                    : (operations: [], diagnostics: [], newerClientItemIDs: [])
                 if !legacyCorrectionHistoryIsComplete(operations: read.operations, state: previousState) {
                     let hasAppliedHistory = read.operations.contains { previousState.appliedOperationIDs.contains($0.operationId) }
                     let unreadableHistory = read.diagnostics.contains { $0.kind == .unreadableFile || $0.kind == .malformedOperation }
@@ -505,10 +505,21 @@ enum CloudFolderSyncEngine {
                 now: now
             )
             try write(localOperations, to: deviceOperationsURL, now: now)
-            pruneExpiredTombstones(in: deviceOperationsURL, now: now, cache: syncCache)
 
-            let fingerprint = packageFingerprint(packageURL: packageURL)
-            let readResult = try readOperations(from: operationsURL, cache: syncCache)
+            var fingerprint = packageFingerprint(packageURL: packageURL)
+            var readResult = try readOperations(from: operationsURL, cache: syncCache)
+            // A file that could not be read might hold an operation the removal has to consider.
+            if readResult.diagnostics.isEmpty, removeObsoleteOperations(
+                in: deviceOperationsURL,
+                deviceId: stateSnapshot.deviceId,
+                operations: readResult.operations,
+                newerClientItemIDs: readResult.newerClientItemIDs,
+                now: now,
+                cache: syncCache
+            ) {
+                fingerprint = packageFingerprint(packageURL: packageURL)
+                readResult = try readOperations(from: operationsURL, cache: syncCache)
+            }
             let deviceReadResult = try readDevices(from: devicesURL)
             let acceptedUntil = now.addingTimeInterval(futureDateTolerance)
             let operations = readResult.operations.filter { latestDate(of: $0) <= acceptedUntil }
@@ -914,26 +925,49 @@ enum CloudFolderSyncEngine {
             transmittedID: String? = nil
         ) {
             let canonicalID: String
-            var aliases: [String]
             if let dictionary {
                 // Always the folded v1 namespace, never an exact regex ID.
                 canonicalID = UserDataSyncIdentity.dictionaryItemID(
                     entryType: dictionary.entryType, original: dictionary.original
                 )
-                aliases = UserDataSyncIdentity.legacyDictionaryItemIDs(
-                    entryType: dictionary.entryType, original: dictionary.original
-                )
             } else if let snippet {
                 canonicalID = UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)
-                aliases = UserDataSyncIdentity.legacySnippetItemIDs(trigger: snippet.trigger)
             } else {
                 return
             }
-            if let transmittedID { aliases.append(transmittedID) }
             canonicalIDs.insert(canonicalID)
-            for alias in aliases where alias != canonicalID {
+            for alias in Self.aliases(dictionary: dictionary, snippet: snippet, transmittedID: transmittedID)
+            where alias != canonicalID {
                 canonicalIDsByAlias[alias, default: []].insert(canonicalID)
             }
+        }
+
+        func isAlias(_ itemID: String) -> Bool {
+            canonicalIDsByAlias[itemID] != nil
+        }
+
+        /// The older IDs that `resolve` learns from this upsert.
+        func aliases(of operation: CloudFolderSyncOperation) -> Set<String> {
+            guard operation.schemaVersion == 1, operation.kind == .upsert else { return [] }
+            return Self.aliases(
+                dictionary: operation.dictionary, snippet: operation.snippet, transmittedID: operation.itemId
+            )
+        }
+
+        private static func aliases(
+            dictionary: UserDataSyncDictionaryEntry?,
+            snippet: UserDataSyncSnippet?,
+            transmittedID: String?
+        ) -> Set<String> {
+            var aliases = Set([transmittedID].compactMap(\.self))
+            if let dictionary {
+                aliases.formUnion(UserDataSyncIdentity.legacyDictionaryItemIDs(
+                    entryType: dictionary.entryType, original: dictionary.original
+                ))
+            } else if let snippet {
+                aliases.formUnion(UserDataSyncIdentity.legacySnippetItemIDs(trigger: snippet.trigger))
+            }
+            return aliases
         }
 
         func resolve(_ itemID: String) -> String {
@@ -992,7 +1026,7 @@ enum CloudFolderSyncEngine {
         return state.knownLocalItemIDs.allSatisfy { itemID in
             guard itemID.hasPrefix("dictionary:correction:"), !itemID.hasPrefix("dictionary:correction:regex:"),
                   let version = state.exportedItemVersions[itemID], !version.hasPrefix("dictionary-v3|") else { return true }
-            // Upserts are retained even when unrelated applied tombstones are pruned.
+            // These upserts are never removed, even when unrelated applied tombstones are.
             // Match the last exported version: an older readable operation is not enough.
             guard let operation = known[itemID], operation.kind == .upsert,
                   let entry = operation.dictionary, entry.entryType == .correction else { return false }
@@ -1557,7 +1591,11 @@ enum CloudFolderSyncEngine {
     static func readOperations(
         from operationsURL: URL,
         cache: CloudFolderSyncCache? = nil
-    ) throws -> (operations: [CloudFolderSyncOperation], diagnostics: [CloudFolderSyncDiagnostic]) {
+    ) throws -> (
+        operations: [CloudFolderSyncOperation],
+        diagnostics: [CloudFolderSyncDiagnostic],
+        newerClientItemIDs: Set<String>
+    ) {
         let deviceDirectories = try FileManager.default.contentsOfDirectory(
             at: operationsURL,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -1566,6 +1604,7 @@ enum CloudFolderSyncEngine {
 
         var operations: [CloudFolderSyncOperation] = []
         var diagnostics: [CloudFolderSyncDiagnostic] = []
+        var newerClientItemIDs = Set<String>()
         var listedPaths = Set<String>()
         for deviceDirectory in deviceDirectories {
             guard (try? deviceDirectory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
@@ -1594,14 +1633,14 @@ enum CloudFolderSyncEngine {
                     diagnostics.append(.init(kind: .malformedOperation, fileName: file.lastPathComponent))
                 case .unreadable:
                     diagnostics.append(.init(kind: .unreadableFile, fileName: file.lastPathComponent))
-                case .fromNewerClient:
+                case .fromNewerClient(let itemID):
                     // Speaker transcripts or a new collection, for example; not a fault.
-                    break
+                    newerClientItemIDs.insert(itemID)
                 }
             }
         }
         cache?.retainOperations(atPaths: listedPaths)
-        return (operations, diagnostics)
+        return (operations, diagnostics, newerClientItemIDs)
     }
 
     private enum OperationFileContents {
@@ -1610,7 +1649,7 @@ enum CloudFolderSyncEngine {
         case malformed
         case unreadable
         /// Complete, but about a collection or history component this version does not know.
-        case fromNewerClient
+        case fromNewerClient(itemID: String)
     }
 
     /// Decodes an operation file once and reuses the result while the file is unchanged.
@@ -1644,11 +1683,13 @@ enum CloudFolderSyncEngine {
         }
         if envelope.schemaVersion > 2 { return .unsupportedSchema }
         if case .string(let name) = envelope.collection {
-            guard let collection = UserDataSyncCollection(rawValue: name) else { return .fromNewerClient }
+            guard let collection = UserDataSyncCollection(rawValue: name) else {
+                return .fromNewerClient(itemID: envelope.itemId)
+            }
             if envelope.schemaVersion == 1, collection == .history,
                let component = envelope.historyComponent,
                UserDataSyncHistoryComponent(rawValue: component) == nil {
-                return .fromNewerClient
+                return .fromNewerClient(itemID: envelope.itemId)
             }
         }
         return .malformed
@@ -1699,28 +1740,121 @@ enum CloudFolderSyncEngine {
         )
     }
 
-    private static func pruneExpiredTombstones(
+    /// Removes this device's operation files that no device needs anymore. Returns whether files
+    /// were removed.
+    private static func removeObsoleteOperations(
         in deviceOperationsURL: URL,
+        deviceId: String,
+        operations: [CloudFolderSyncOperation],
+        newerClientItemIDs: Set<String>,
         now: Date,
         cache: CloudFolderSyncCache
-    ) {
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: deviceOperationsURL,
-            includingPropertiesForKeys: Array(CloudFolderSyncFileStamp.resourceKeys),
-            options: [.skipsHiddenFiles]
-        ) else {
-            return
+    ) -> Bool {
+        let obsoleteIDs = obsoleteOperationIDs(
+            of: deviceId, in: operations, newerClientItemIDs: newerClientItemIDs, now: now
+        )
+        guard !obsoleteIDs.isEmpty,
+              let files = try? FileManager.default.contentsOfDirectory(
+                  at: deviceOperationsURL,
+                  includingPropertiesForKeys: Array(CloudFolderSyncFileStamp.resourceKeys),
+                  options: [.skipsHiddenFiles]
+              ) else {
+            return false
         }
 
+        var removedFiles = false
         for file in files where file.pathExtension == "json" {
             guard case .operation(let operation) = operationFileContents(at: file, cache: cache),
-                  operation.kind == .delete,
-                  let deletedAt = operation.deletedAt,
-                  now.timeIntervalSince(deletedAt) > tombstoneRetentionInterval else {
+                  operation.deviceId == deviceId,
+                  obsoleteIDs.contains(operation.operationId),
+                  (try? FileManager.default.removeItem(at: file)) != nil else {
                 continue
             }
-            try? FileManager.default.removeItem(at: file)
+            removedFiles = true
         }
+        return removedFiles
+    }
+
+    /// Operations of a device that are older than the retention interval and superseded. A
+    /// delete that still wins goes once nothing else about its item remains, so a device that
+    /// joins later cannot bring the item back. Upserts that still win stay.
+    private static func obsoleteOperationIDs(
+        of deviceId: String,
+        in operations: [CloudFolderSyncOperation],
+        newerClientItemIDs: Set<String>,
+        now: Date
+    ) -> Set<String> {
+        let expired = operations.filter {
+            $0.deviceId == deviceId && operationIsValid($0) && operationRegexIsSupported($0)
+                && now.timeIntervalSince(latestDate(of: $0)) > tombstoneRetentionInterval
+        }
+        guard !expired.isEmpty else { return [] }
+
+        // What a device without local items would apply now. Operations still held back for their
+        // date do not supersede anything yet.
+        let acceptedUntil = now.addingTimeInterval(futureDateTolerance)
+        let winners = winningOperations(from: operations.filter { latestDate(of: $0) <= acceptedUntil })
+        let legacyItemIDs = LegacyItemIDs(operations: operations)
+
+        func itemKey(_ operation: CloudFolderSyncOperation) -> String {
+            if operation.collection == .history {
+                return "\(operation.itemId)#\(operation.historyGeneration ?? "")"
+            }
+            if operation.kind == .upsert, let entry = operation.dictionary {
+                return UserDataSyncIdentity.dictionaryItemID(
+                    entryType: entry.entryType, original: entry.original, isRegex: entry.isRegex
+                )
+            }
+            if operation.kind == .upsert, let snippet = operation.snippet {
+                return UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)
+            }
+            return operation.schemaVersion == 1 ? legacyItemIDs.resolve(operation.itemId) : operation.itemId
+        }
+
+        var operationIDsByItem: [String: Set<String>] = [:]
+        var olderDeleteIDs = Set<String>()
+        for operation in operations {
+            operationIDsByItem[itemKey(operation), default: []].insert(operation.operationId)
+            if isLegacyCorrection(operation), let entry = operation.dictionary, entry.isRegex {
+                // A delete of the folded ID also hides this regex.
+                let foldedID = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
+                operationIDsByItem[foldedID, default: []].insert(operation.operationId)
+            }
+            if operation.schemaVersion == 1, operation.kind == .delete, legacyItemIDs.isAlias(operation.itemId) {
+                olderDeleteIDs.insert(operation.itemId)
+            }
+        }
+
+        func isSuperseded(_ operation: CloudFolderSyncOperation) -> Bool {
+            guard operation.collection == .history else {
+                return winners[itemKey(operation)].map { $0.operationId != operation.operationId } == true
+            }
+            let rivals = [winners[operationStateKey(operation)], winners[historyDeleteStateKey(itemID: operation.itemId)]]
+            return rivals.compactMap(\.self).contains {
+                $0.historyGeneration == operation.historyGeneration && prefers($0, over: operation)
+            }
+        }
+
+        return Set(expired.filter { operation in
+            switch operation.kind {
+            case .upsert:
+                // Macs from before regex support look these up when they upgrade, and a literal
+                // can hide an older regex with the same folded pattern.
+                guard !isLegacyCorrection(operation) else { return false }
+                // The upserts in the folder decide which item a delete under an older ID means.
+                guard !olderDeleteIDs.contains(itemKey(operation)),
+                      olderDeleteIDs.isDisjoint(with: legacyItemIDs.aliases(of: operation)) else { return false }
+                return isSuperseded(operation)
+            case .delete:
+                return isSuperseded(operation)
+                    || (operationIDsByItem[itemKey(operation)] == [operation.operationId]
+                        && !newerClientItemIDs.contains(operation.itemId))
+            }
+        }.map(\.operationId))
+    }
+
+    private static func isLegacyCorrection(_ operation: CloudFolderSyncOperation) -> Bool {
+        operation.schemaVersion == 1 && operation.kind == .upsert && operation.dictionary?.entryType == .correction
     }
 
     private static func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
