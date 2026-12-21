@@ -1158,7 +1158,7 @@ struct RecordingMeetingPicker: View {
     }
 
     /// A meeting can be entered by hand once the list is loaded, also without
-    /// calendar access, but like choosing one it requires Premium.
+    /// calendar access, but like choosing one it requires Premium, also to edit it.
     private var offersManualEntry: Bool {
         switch candidates {
         case nil, .needsPremium: false

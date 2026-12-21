@@ -356,7 +356,7 @@ struct HistoryRecordDetailView: View {
         return true
     }
 
-    /// Calendar recordings with Premium; a linked meeting can always be changed or removed.
+    /// Calendar recordings with Premium; a linked meeting can always be removed.
     private var meetingChoiceRecording: AudioRecorderViewModel.RecordingItem? {
         guard let recording = recorderRecording,
               recording.calendarEvent != nil
