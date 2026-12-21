@@ -187,6 +187,12 @@ struct HistoryRecordDetailView: View {
         let foundFileIsGone: Bool
     }
 
+    /// The recording's files are read again after each change in the Recorder.
+    private struct RecorderRecordingInput: Equatable {
+        let recordID: UUID
+        let revision: Int
+    }
+
     let record: TranscriptionRecord
     @ObservedObject var viewModel: HistoryViewModel
     @ObservedObject private var coordinator: SpeakerTranscriptCoordinator
@@ -198,6 +204,7 @@ struct HistoryRecordDetailView: View {
     @State private var recorderAudioURL: URL?
     /// The Recorder's recording of a Recorder record, with its meeting.
     @State private var recorderRecording: AudioRecorderViewModel.RecordingItem?
+    @State private var recorderRecordingRevision = 0
     @State private var showsMeetingPicker = false
 
     private enum SpeakerCountChoice: Identifiable, Equatable {
@@ -291,7 +298,10 @@ struct HistoryRecordDetailView: View {
         )) {
             recorderAudioURL = await viewModel.recorderAudioURL(for: record)
         }
-        .task(id: record.id) { await loadRecorderRecording() }
+        .task(id: RecorderRecordingInput(recordID: record.id, revision: recorderRecordingRevision)) {
+            await loadRecorderRecording()
+        }
+        .onReceive(viewModel.recorderRecordingsChanges) { recorderRecordingRevision += 1 }
         .onChange(of: viewModel.recordTimeRequest) { revealRequestedTime() }
         .onDisappear { speakers.playback.unload() }
         .onChange(of: audioURL) { _, url in
@@ -331,7 +341,7 @@ struct HistoryRecordDetailView: View {
         let recording = await viewModel.recorderRecording(for: record)
         guard !Task.isCancelled else { return }
         recorderRecording = recording
-        speakers.meeting = recording?.calendarEvent
+        if speakers.meeting != recording?.calendarEvent { speakers.meeting = recording?.calendarEvent }
     }
 
     /// Writes the meeting into the recording's files, as the Recorder's list does,
@@ -342,7 +352,7 @@ struct HistoryRecordDetailView: View {
     ) -> Bool {
         guard ServiceContainer.shared.audioRecorderViewModel.setMeeting(meeting, for: recording) else { return false }
         speakers.meeting = meeting
-        Task { await loadRecorderRecording() }
+        recorderRecordingRevision += 1
         return true
     }
 

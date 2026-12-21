@@ -886,10 +886,17 @@ final class HistoryViewModel: ObservableObject {
         }
     }
 
+    /// Sends when the Recorder's list of recordings changed, as after a meeting was
+    /// chosen there, so an open entry reads its recording again.
+    let recorderRecordingsChanges = PassthroughSubject<Void, Never>()
+
     /// Checks again when the Recorder's list of recordings changes while History is shown.
     func observeRecorderRecordings(_ changes: some Publisher<Void, Never>) {
         changes
-            .sink { [weak self] in self?.refreshRecorderAudioAvailability() }
+            .sink { [weak self] in
+                self?.refreshRecorderAudioAvailability()
+                self?.recorderRecordingsChanges.send()
+            }
             .store(in: &cancellables)
     }
 

@@ -918,6 +918,36 @@ final class AudioRecorderViewModelTests: XCTestCase {
         return (viewModel, history, try XCTUnwrap(history.record(withID: recordID)), completion)
     }
 
+    /// An entry that is open in History reads its recording again when its meeting
+    /// changes in the Recorder, so it does not write the earlier one back.
+    func testAMeetingChangedInTheRecorderReachesTheOpenHistoryEntry() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        let historyViewModel = HistoryViewModel(
+            historyService: history,
+            textDiffService: TextDiffService(),
+            dictionaryService: DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        )
+        let folder = URL(fileURLWithPath: completion.audioFilePath).deletingLastPathComponent()
+        historyViewModel.recorderFolders = { [folder] }
+        historyViewModel.observeRecorderRecordings(viewModel.$recordings.dropFirst().map { _ in })
+        viewModel.loadRecordingsIfNeeded()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        let before = await historyViewModel.recorderRecording(for: record)
+        XCTAssertNotNil(before)
+        XCTAssertNil(before?.calendarEvent)
+
+        var changes = 0
+        let subscription = historyViewModel.recorderRecordingsChanges.sink { changes += 1 }
+        defer { subscription.cancel() }
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Weekly sync")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        try await waitUntil("History hears of the change") { changes > 0 }
+
+        let after = await historyViewModel.recorderRecording(for: record)
+        XCTAssertEqual(after?.calendarEvent?.title, "Weekly sync")
+        await viewModel.waitForSpeakerTranscriptFiles()
+    }
+
     private func promote(_ rawText: String, words: [TranscriptionWord] = [], in record: TranscriptionRecord, of history: HistoryService) throws {
         var version = HistoryTranscriptionVersion(
             rawText: rawText, finalText: rawText, engineID: "other-engine", modelID: "other-model", modelName: "Other Model"
