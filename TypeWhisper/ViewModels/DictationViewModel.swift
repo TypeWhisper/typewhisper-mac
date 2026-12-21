@@ -3342,9 +3342,13 @@ final class DictationViewModel: ObservableObject {
         )
         let graceApplied = audioRecordingService.lastStopGraceCaptureApplied
         let releaseTail = audioRecordingService.lastStopReleaseTail
+        let usedVoiceProcessing = audioRecordingService.lastStopUsedVoiceProcessing
+        let inputTransport = sessionID.flatMap { dictationLatencyTraces[$0]?.inputTransport } ?? "unknown"
 
-        logger.info(
-            "Stop finalized: rawDuration=\(String(format: "%.3f", rawDuration), privacy: .public)s, bufferedSamples=\(samples.count), peakLevel=\(String(format: "%.4f", peakLevel), privacy: .public), hasPreviewText=\(hasPreviewText, privacy: .public), previewTextLength=\(previewText.count, privacy: .public), hasConfirmedText=\(hasConfirmedText, privacy: .public), stopPolicy=\(stopPolicy.logDescription, privacy: .public), graceApplied=\(graceApplied, privacy: .public), releaseTail=\(releaseTail.logDescription, privacy: .public), decision=\(decision.logDescription, privacy: .public)"
+        // Notice level, unlike the other stop lines: info lines are not written to the
+        // persistent log store, and this one is what a lost take is diagnosed from (#2239).
+        logger.notice(
+            "Stop finalized: rawDuration=\(String(format: "%.3f", rawDuration), privacy: .public)s, bufferedSamples=\(samples.count, privacy: .public), peakLevel=\(String(format: "%.4f", peakLevel), privacy: .public), inputTransport=\(inputTransport, privacy: .public), voiceProcessing=\(usedVoiceProcessing, privacy: .public), hasPreviewText=\(hasPreviewText, privacy: .public), previewTextLength=\(previewText.count, privacy: .public), hasConfirmedText=\(hasConfirmedText, privacy: .public), stopPolicy=\(stopPolicy.logDescription, privacy: .public), graceApplied=\(graceApplied, privacy: .public), releaseTail=\(releaseTail.logDescription, privacy: .public), decision=\(decision.logDescription, privacy: .public)"
         )
 
         if decision != .transcribe {
@@ -3368,16 +3372,38 @@ final class DictationViewModel: ObservableObject {
             return
         case .discardNoSpeech:
             cancelLiveFieldTranscriptSession()
-            audioRecordingService.discardActiveRecoveryRecording()
-            logger.info("Peak level too low (\(String(format: "%.4f", peakLevel))) - no speech detected")
             let errorMessage = String(localized: "No speech detected")
             if let sessionID {
                 failDictationSession(id: sessionID, error: errorMessage)
             }
-            showNotchFeedback(
+            guard keepsRecoveryRecordingAfterNoSpeech(
+                rawDuration: rawDuration,
+                isDigitalSilence: recordingIsDigitalSilence
+            ) else {
+                audioRecordingService.discardActiveRecoveryRecording()
+                showNotchFeedback(
+                    message: errorMessage,
+                    icon: "mic.slash",
+                    duration: 2.0
+                )
+                return
+            }
+            // Issue #2239: the level check can be wrong about a take this long, so its
+            // audio stays recoverable, and the error log keeps what the check read.
+            let recoveryPreservation = audioRecordingService.preserveActiveRecoveryRecordingResult()
+            let diagnosticCode = Self.noSpeechDiagnosticCode(
+                rawDuration: rawDuration,
+                peakLevel: peakLevel,
+                inputTransport: inputTransport,
+                usedVoiceProcessing: usedVoiceProcessing
+            )
+            logger.notice("No speech detected in a long take, recording kept=\(recoveryPreservation.newlyPreservedURL != nil, privacy: .public): \(diagnosticCode, privacy: .public)")
+            errorLogService.addEntry(message: errorMessage, category: "recording", code: diagnosticCode)
+            showRecoveryAwareFeedback(
                 message: errorMessage,
                 icon: "mic.slash",
-                duration: 2.0
+                duration: 2.0,
+                recoveryPreservation: recoveryPreservation
             )
             return
         case .discardDigitalSilence:
@@ -6192,6 +6218,16 @@ final class DictationViewModel: ObservableObject {
         )
     }
 
+    /// What the no-speech check read for a take, for the error log and the diagnostics export.
+    nonisolated static func noSpeechDiagnosticCode(
+        rawDuration: TimeInterval,
+        peakLevel: Float,
+        inputTransport: String,
+        usedVoiceProcessing: Bool
+    ) -> String {
+        "no-speech-detected; duration=\(String(format: "%.1f", rawDuration))s; peakLevel=\(String(format: "%.4f", peakLevel)); input=\(inputTransport); voiceProcessing=\(usedVoiceProcessing)"
+    }
+
     nonisolated static func errorFeedbackDuration(message: String, baseDuration: TimeInterval) -> TimeInterval {
         max(baseDuration, min(12.0, Double(message.count) / 25.0))
     }
@@ -6853,6 +6889,30 @@ private let aggressiveQuietClipPeakFloor: Float = 0.003
 // all zeros while a Bluetooth input warms up, so they only count as no speech.
 private let digitalSilenceMinimumDuration: TimeInterval = 1.0
 
+// Issue #2239: a take judged to hold no speech keeps its recovery recording from this
+// length on. Shorter takes are mostly a hotkey pressed by accident or a dictation broken
+// off at once; their recordings would only clutter Dictation Recovery, and losing a few
+// seconds costs no more than saying them again.
+let noSpeechRecoveryMinimumDuration: TimeInterval = 5.0
+
+// Issue #2239: from this length on a quiet take goes to the engine even below the
+// no-speech level. Nobody holds a dictation open this long without speaking, and in that
+// time a working input picks up speech, breathing or room sound well above the level. A
+// level this low over a long take points to an input that delivered too little, as when
+// several minutes of normal speech read below it, not to silence.
+private let quietLongTakeTranscriptionMinimumDuration: TimeInterval = 30.0
+
+// Below this the loudest slice of a take of a second or more counts as no speech.
+// The level is the RMS of the loudest capture slice before any microphone gain, not a
+// sample peak: 0.006 is about -44 dBFS.
+private let noSpeechPeakLevel: Float = 0.006
+
+/// Whether a take judged to hold no speech keeps its recording in Dictation Recovery.
+/// Exact zeros (digital silence) never do: there is nothing in them to listen to.
+func keepsRecoveryRecordingAfterNoSpeech(rawDuration: TimeInterval, isDigitalSilence: Bool) -> Bool {
+    !isDigitalSilence && rawDuration >= noSpeechRecoveryMinimumDuration
+}
+
 func isDigitalSilence(_ samples: [Float]) -> Bool {
     !samples.contains { $0 != 0 }
 }
@@ -6885,13 +6945,15 @@ func classifyShortSpeech(
         return .transcribe
     }
 
-    if peakLevel < 0.006 {
+    if peakLevel < noSpeechPeakLevel {
+        if rawDuration >= quietLongTakeTranscriptionMinimumDuration {
+            return .transcribe
+        }
         // Aggressive mode extends the short-clip bias past the sub-second window:
         // a quiet peak on a short dictation is more likely quiet speech than
         // silence, and the recognizer returning empty text is a cheaper failure
-        // than discarding real speech. Near-silence is still discarded, and long
-        // recordings keep the strict threshold so extended silence isn't
-        // needlessly transcribed.
+        // than discarding real speech. Near-silence is still discarded, and takes
+        // of 8 to 30 seconds keep the strict threshold.
         if transcribeShortQuietClipsAggressively,
            rawDuration < aggressiveShortDictationMaxDuration,
            peakLevel >= aggressiveQuietClipPeakFloor {

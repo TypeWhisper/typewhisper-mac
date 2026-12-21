@@ -13,16 +13,16 @@ models - or use cloud APIs for faster processing.
   <img src=".github/screenshots/app-store/01-indicator.png" width="800" alt="TypeWhisper settings window under the headline &quot;Dictate into any Mac app&quot;">
 </p>
 
-TypeWhisper `1.8.2` is the current stable release for macOS, available as a
-direct download and on the Mac App Store. The `1.8` line adds Premium speaker
-detection, transcription for paired iPhones with this Mac's models, managed
-settings for organizations, History re-transcription, the Language Detection
-plugin, Correct Last Dictation, and imports of custom Parakeet models.
+TypeWhisper `1.9.0` is the current stable release for macOS, available as a
+direct download and on the Mac App Store. The `1.9` line adds Ask History
+(Premium), Cohere Transcribe 2 and new cloud engines, an optional Accessibility
+permission, API key sync through iCloud Keychain, the built-in Safari
+extension, and Russian as an app language.
 
-Development on `main` continues the `1.8` line; release candidates and daily
+Development on `main` continues the `1.9` line; release candidates and daily
 builds are published as GitHub prereleases.
 
-See the [1.8.2 release notes](docs/release-notes/1.8.2.md),
+See the [1.9.0 release notes](docs/release-notes/1.9.0.md),
 [release readiness guide](docs/release-readiness.md),
 [support matrix](docs/support-matrix.md), and
 [release validation process](docs/release-checklist.md) for the shipped feature
@@ -95,34 +95,34 @@ candidate with the
 
 The localized macOS screenshot workflow is documented in [docs/screenshot-automation.md](docs/screenshot-automation.md).
 
-## What's New in 1.8
+## What's New in 1.9
 
-Highlights from 1.8.0 to 1.8.2. Full details are in the
-[1.8.0](docs/release-notes/1.8.0.md), [1.8.1](docs/release-notes/1.8.1.md), and
-[1.8.2](docs/release-notes/1.8.2.md) release notes.
+Highlights from 1.9.0. Full details are in the
+[1.9.0 release notes](docs/release-notes/1.9.0.md); the 1.8 line is covered in
+the [1.8.0](docs/release-notes/1.8.0.md) to [1.8.3](docs/release-notes/1.8.3.md)
+release notes.
 
-- **Speaker detection (Premium)** - See who said what, play recordings with a
-  speaker-colored scrubber, show transcripts as a conversation, and rename,
-  merge, or split speakers. Detection runs on the Mac
-- **iPhone and iPad (Premium)** - A paired iPhone running TypeWhisper for iOS
-  can transcribe with this Mac's speech models, and optionally use the Mac's
-  language models and workflows, over an encrypted local connection
-- **Mac App Store** - TypeWhisper is available on the Mac App Store, built from
-  the same commit and version as the direct download
-- **Managed settings** - Administrators can configure TypeWhisper through macOS
-  configuration profiles, see the [managed settings guide](docs/mdm/managed-settings.md)
-- **History re-transcription** - Re-run saved recordings with another engine,
-  model, language, or workflow and compare the results side by side
-- **Language Detection plugin** - Detects which of your selected languages you
-  speak, on the Mac, for engines that accept only one language
-- **Correct Last Dictation** - A menu bar action and shortcut to fix the latest
-  dictation, update History, and learn the corrected word
-- **Models** - Granite Speech 5.0, the Local LLM (llama.cpp) plugin, GigaAM for
-  Russian, Fluid Speech Mini, Parakeet Ultra as default, and imports of your own
-  Parakeet models
-- **Local API and CLI** - API token required by default, word timestamps in
-  `verbose_json`, text processing with this Mac's models and workflows, and
-  shell completion for the `typewhisper` CLI
+- **Ask History (Premium)** - Ask questions about your dictations and Recorder
+  transcripts in a floating panel. Answers cite the recordings they come from,
+  and you can ask about one recording or a selection from History
+- **New engines and models** - Cohere Transcribe 2 and 2 Nano in the cloud and
+  on the Mac, Fish Audio, Zoom Scribe, SOV-Transcribe, ElevenLabs Scribe v3,
+  AssemblyAI-STT-3.7, MAI-Transcribe-2.5, GigaAM v4, and Qwen4 35B-A3B for the
+  llama.cpp plugin
+- **Optional Accessibility permission** - Without it, dictations go to the
+  clipboard with a hint to press ⌘V, and a guide next to System Settings shows
+  where to turn the permission on
+- **API key sync** - API keys of TypeWhisper's own plugins can sync with your
+  other Macs and TypeWhisper for iOS through iCloud Keychain
+- **Recorder and speakers** - Link a recording to a calendar event afterwards
+  (Premium), pick speaker names from the meeting's attendees, and get transcript
+  files that show who said what
+- **Files and automation** - File Transcription saves text and Markdown, can
+  save every transcript automatically, and hands transcripts to webhooks and
+  other file automation plugins
+- **Safari extension and API** - The Safari extension ships inside the app, and
+  the local HTTP API always requires its token
+- **Russian** - TypeWhisper is available in Russian
 
 ## Features
 
@@ -869,11 +869,11 @@ curl "http://127.0.0.1:8978/v1/recorder/recordings?since=1791100000.123456"
 
 Each successful retranscription keeps the `recording_id`, assigns a new `completion_id`, and replaces the previous result. This is a list of the latest saved results, not a revision history. Failed attempts leave the last successful result available. `markdown_file` is included only when a Markdown transcript was saved and still exists; currently that applies to calendar recordings with meeting metadata. Audio and transcript paths refer to existing files.
 
-`recorded_at` is when the recording started and `duration_seconds` its length; both are absent when the audio file does not tell. `calendar_event` is present for recordings started from the calendar or linked to an event afterwards, with `title`, `start` and `end` in Unix seconds, `location`, `organizer` and `attendees`.
+`recorded_at` is when the recording started and `duration_seconds` its length. TypeWhisper saves the start when a recording stops; for a recording from an earlier version, `recorded_at` is estimated from the audio file. Either is absent when it cannot be determined. `calendar_event` is present for recordings started from the calendar or linked to an event afterwards, with `title`, `start` and `end` in Unix seconds, `location`, `organizer` and `attendees`.
 
 Recordings with speaker detection carry `speaker_state` (`pending`, `ready` or `failed`) and, once speakers were found, `speakers` and `speaker_segments` in the shape `GET /v1/history` uses. `is_me` marks the user of this Mac, the same speakers History shows as yours: the speaker heard on the microphone and any speaker named as you (the localized name for yourself, or your own name once you renamed the microphone speaker). A name a voice profile only suggested does not set `is_me`. The microphone speaker's `name` is the localized name for yourself until you rename it. The speakers come from the recording's History record, so renaming a speaker there shows up in the next response. A recording transcribed again keeps its History record and the speakers found for it.
 
-Completion receipts are saved alongside recordings as `<audio filename>.transcript-ready.json`. A separate `<audio filename>.recording-id.json` preserves the recording ID if the receipt is damaged, so retranscription can repair it without changing the ID. Both files are committed with the transcript and removed when the recording is deleted in TypeWhisper. Existing recordings become available here after their next successful transcription. Recordings without a saved transcript are omitted. The endpoint uses the same API token as the other private routes.
+Completion receipts are saved alongside recordings as `<audio filename>.transcript-ready.json`. A separate `<audio filename>.recording-id.json` preserves the recording ID if the receipt is damaged, so retranscription can repair it without changing the ID. For new recordings it also holds their start as `started_at`, in Unix seconds. Both files are committed with the transcript and removed when the recording is deleted in TypeWhisper. Existing recordings become available here after their next successful transcription. Recordings without a saved transcript are omitted. The endpoint uses the same API token as the other private routes.
 
 The Plugin SDK emits **`recorderTranscriptReady`** after the transcript and receipt have been saved. When the recording gets speaker detection, the event waits until detection has finished and carries `speaker_state` and the speakers, so it arrives later than the transcript files; the next recording is transcribed meanwhile. If TypeWhisper quits before detection finishes, the event is not sent. It does not emit the dictation `transcriptionCompleted` event or run Recorder Workflows. Event delivery is best effort while TypeWhisper and the plugin are running; use the API to catch up on missed completions.
 

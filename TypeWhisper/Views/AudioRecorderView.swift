@@ -340,6 +340,10 @@ struct AudioRecorderView: View {
                 viewModel.reconcileSelectionWithAvailablePlugins()
             }
 
+            if let liveSubtitles = LiveSubtitlesService.shared {
+                LiveSubtitlesSettingsSection(service: liveSubtitles)
+            }
+
             RecorderFolderSettingsSection(
                 store: ServiceContainer.shared.recorderFolderStore,
                 isLocked: isEditingLocked || viewModel.retranscribingRecordingURL != nil,
@@ -620,7 +624,7 @@ private struct RecordingRow: View {
                         .lineLimit(1)
 
                     HStack(spacing: 12) {
-                        Label(formattedDate(item.date), systemImage: "calendar")
+                        Label(formattedDate(item.startedAt), systemImage: "calendar")
                         Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
                             .accessibilityLabel(localizedAppText(
                                 "Duration \(recorderSpokenDuration(item.duration))",
@@ -999,7 +1003,7 @@ func recordingMeetingSpokenTitle(_ meeting: CalendarMeetingTranscriptMetadata) -
     )
 }
 
-private var recordingMeetingRemoveTitle: String {
+var recordingMeetingRemoveTitle: String {
     localizedAppText(
         "Remove Meeting",
         de: "Meeting entfernen",
@@ -1063,6 +1067,7 @@ struct RecordingMeetingPicker: View {
         self.close = close
         _current = State(initialValue: current)
     }
+
     /// The meeting being entered by hand, while its fields are shown.
     @State private var manualDraft: ManualMeetingDraft?
 
