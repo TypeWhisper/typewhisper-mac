@@ -856,7 +856,17 @@ final class MCPClientPluginTests: XCTestCase {
         addTeardownBlock { await runtime.closeAll() }
 
         let tools = try await runtime.tools(for: server)
-        try await Task.sleep(for: .milliseconds(250))
+        // The fixture notes its process ID and exits; how long that takes depends on the machine.
+        var hasExited = false
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !hasExited, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            guard let text = try? String(contentsOf: marker, encoding: .utf8), let processID = pid_t(text) else { continue }
+            hasExited = kill(processID, 0) != 0
+        }
+        XCTAssertTrue(hasExited, "The fixture is still running")
+        // Process notes the exit shortly after the system does.
+        try await Task.sleep(for: .milliseconds(100))
         let result = try await runtime.call(
             server: server,
             toolName: "create_task",
