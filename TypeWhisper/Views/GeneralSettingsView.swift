@@ -204,7 +204,8 @@ struct RestartInterruption: Equatable {
         return RestartInterruption(
             dictationState: container.dictationViewModel.state,
             recorderState: recorder.state,
-            recorderIsTranscribing: recorder.isTranscribing || recorder.retranscribingRecordingURL != nil,
+            recorderIsTranscribing: recorder.isTranscribing || recorder.retranscribingRecordingURL != nil
+                || !recorder.cloudTranscriptions.isEmpty,
             otherTranscriptionIsRunning: container.fileTranscriptionViewModel.batchState == .processing
                 || container.speakerTranscriptionViewModel.batchState == .processing
                 || HistoryRetranscriptionActivity.recordID != nil

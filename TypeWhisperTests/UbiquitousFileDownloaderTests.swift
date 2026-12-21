@@ -289,6 +289,28 @@ final class UbiquitousFileDownloaderTests: XCTestCase {
         XCTAssertNotEqual(try XCTUnwrap(inCloud.first).startedAt, savedStart)
     }
 
+    func testReceiptStartIsReadOnlyWhenItsFileIsOnThisMac() throws {
+        let directory = try makeDirectory()
+        let audioURL = try makeWAV(seconds: 1, in: directory, name: "Call.wav")
+        let receiptStart = Date(timeIntervalSince1970: 1_000_000)
+        try JSONSerialization.data(withJSONObject: ["recorded_at": receiptStart.timeIntervalSince1970])
+            .write(to: audioURL.appendingPathExtension("transcript-ready.json"))
+
+        let local = AudioRecorderViewModel.readRecordings(
+            from: directory,
+            transientFailures: [:],
+            downloader: onlyAudioInCloud()
+        )
+        let inCloud = AudioRecorderViewModel.readRecordings(
+            from: directory,
+            transientFailures: [:],
+            downloader: FakeCloudFile([.notDownloaded]).downloader()
+        )
+
+        XCTAssertEqual(try XCTUnwrap(local.first).startedAt, receiptStart)
+        XCTAssertNotEqual(try XCTUnwrap(inCloud.first).startedAt, receiptStart)
+    }
+
     func testLocalRecordingReadsItsLengthFromTheAudio() throws {
         let directory = try makeDirectory()
         _ = try makeWAV(seconds: 1, in: directory, name: "Call.wav")
