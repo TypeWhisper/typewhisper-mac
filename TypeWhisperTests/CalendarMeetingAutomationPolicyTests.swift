@@ -1773,6 +1773,32 @@ extension CalendarMeetingAutomationPolicyTests {
         XCTAssertNotEqual(sessions.occurrence(for: input)?.id, first.id)
     }
 
+    func testAMicrophoneThatReturnedBeforeTheStopStaysWithTheCallWhenItIsReadAgainLater() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
+        let source = "browser:chrome"
+        let link = CalendarMeetingCanonicalLink(provider: .googleMeet, identity: "call")
+        let input = DetectedMeetingActivity(sourceID: source, link: link, isRunningInput: true, isRunningOutput: true)
+        // The first pass after the stop reads the microphone at 18 s, in a recognized tab or not.
+        for (start, unresolvedFirst, isNewCall) in [
+            (16.0, false, false), (16.0, true, false), (17.0, false, true), (17.0, true, true)
+        ] {
+            var sessions = AdHocMeetingSessionTracker()
+            sessions.update(activities: [input], now: at(0), activeRecordingDigest: nil)
+            let first = try XCTUnwrap(sessions.occurrence(for: input))
+            sessions.update(activities: [], now: at(10), activeRecordingDigest: first.id)
+            sessions.recordingDidEnd(first.id, now: at(16.5))
+            if unresolvedFirst {
+                sessions.update(activities: [], now: at(18), activeRecordingDigest: nil,
+                    microphoneSources: [source], microphoneUseStarts: [source: at(start)], unresolvedSources: [source])
+            }
+            sessions.update(activities: [input], now: at(19), activeRecordingDigest: nil,
+                microphoneSources: [source], microphoneUseStarts: [source: at(start)])
+            XCTAssertEqual(sessions.occurrence(for: input)?.id != first.id, isNewCall,
+                "start: \(start), unresolved first: \(unresolvedFirst)")
+        }
+    }
+
     func testAMicrophoneThatReturnedUnrecognizedBeforeTheStopDoesNotStartANewCall() throws {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
