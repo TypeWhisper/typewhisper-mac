@@ -122,8 +122,7 @@ release notes.
   save every transcript automatically, and hands transcripts to webhooks and
   other file automation plugins
 - **Safari extension and API** - The Safari extension ships inside the app, and
-  the local HTTP API requires its token for everything except
-  `GET /v1/status`
+  the local HTTP API always requires its token
 - **Russian** - TypeWhisper is available in Russian
 
 ## Features
@@ -731,7 +730,15 @@ curl http://127.0.0.1:8978/v1/rules
 
 # Toggle a workflow-backed rule on/off
 curl -X PUT "http://127.0.0.1:8978/v1/rules/toggle?id=<uuid>"
+
+# List the enabled workflows that can process text through the API
+curl http://127.0.0.1:8978/v1/workflows
+
+# Delete a workflow
+curl -X DELETE "http://127.0.0.1:8978/v1/workflows/<uuid>"
 ```
+
+`DELETE /v1/workflows/{id}` deletes a workflow permanently, like Settings > Workflows, and releases its shortcuts. It takes the `id` from `GET /v1/workflows` or `GET /v1/rules`, which also lists disabled workflows, and returns the deleted `id`. A malformed ID gets `400`, an unknown one `404`.
 
 ### Dictation Control
 
