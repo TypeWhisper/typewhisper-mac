@@ -277,6 +277,31 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertFalse(plugin.dictationContextAllowedDuringCreation)
     }
 
+    func testLiveSessionWithASavedLanguageTheEngineDoesNotOfferFails() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let engine = EnglishOnlyLivePlugin()
+        let modelManager = installBatchPlugin(engine, appSupportDirectory: appSupportDirectory)
+
+        // German must not reach an English-only engine as no language, which it would answer in English.
+        do {
+            _ = try await modelManager.createLiveTranscriptionSession(
+                languageSelection: .exact("de"),
+                task: .transcribe,
+                onProgress: { _ in true }
+            )
+            XCTFail("A saved language the engine does not offer must fail")
+        } catch TranscriptionEngineError.languageNotOffered(_, let languages, let engineLanguages) {
+            XCTAssertEqual(languages, ["de"])
+            XCTAssertEqual(engineLanguages, ["en"])
+        }
+        XCTAssertEqual(engine.openedSessions, 0)
+
+        _ = try await modelManager.createLiveTranscriptionSession(languageSelection: .auto, task: .transcribe, onProgress: { _ in true })
+        XCTAssertEqual(engine.openedSessions, 1)
+    }
+
     func testTurnEndReportsFollowTheModelTheDictationUses() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
@@ -2139,6 +2164,42 @@ private final class ModelDependentLiveTranscriptionPlugin: NSObject, LiveTranscr
         XCTAssertEqual(selectedModelId, "streaming", "Only the streaming model opens live sessions")
         openedSessions += 1
         return LiveModelOverrideSession(modelId: selectedModelId)
+    }
+}
+
+/// An English-only engine like Speechify's Homer, which answers in English when it gets no language.
+private final class EnglishOnlyLivePlugin: NSObject, HostLanguageDetectionEnginePlugin, LiveTranscriptionCapablePlugin, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.mock.english-only-live"
+    static let pluginName = "English Only Live Mock"
+
+    private(set) var openedSessions = 0
+
+    var providerId: String { "mock-english-only-live" }
+    var providerDisplayName: String { Self.pluginName }
+    var isConfigured: Bool { true }
+    var selectedModelId: String? { nil }
+    var transcriptionModels: [PluginModelInfo] { [] }
+    var supportsTranslation: Bool { false }
+    var supportsStreaming: Bool { true }
+    var supportedLanguages: [String] { ["en"] }
+    var languagesForHostDetection: [String] { ["en"] }
+
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func selectModel(_ modelId: String) {}
+
+    func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
+        PluginTranscriptionResult(text: "batch", detectedLanguage: language)
+    }
+
+    func createLiveTranscriptionSession(
+        language: String?,
+        translate: Bool,
+        prompt: String?,
+        onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> any LiveTranscriptionSession {
+        openedSessions += 1
+        return LiveModelOverrideSession(modelId: nil)
     }
 }
 

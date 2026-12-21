@@ -1,3 +1,4 @@
+import ApplicationServices
 import XCTest
 import os
 import TypeWhisperPluginSDK
@@ -24,6 +25,8 @@ final class SpeechifyPluginTests: XCTestCase {
         XCTAssertEqual(plugin.liveTranscriptionProgressMode, .completeSnapshot)
         XCTAssertEqual(plugin.style, .formal)
         XCTAssertFalse(plugin.sendsCursorContext)
+        // TypeWhisper then rejects a saved language other than English instead of sending none.
+        XCTAssertEqual(plugin.languagesForHostDetection, ["en"])
     }
 
     func testRequestNamesHomerTheStyleAndTheKey() throws {
@@ -241,6 +244,32 @@ final class SpeechifyPluginTests: XCTestCase {
         XCTAssertEqual(next.texts.first, plain)
     }
 
+    func testFieldContextStaysWithTheTaskTheHostMarked() async throws {
+        let field = SpeechifyCursorContext(appName: "Mail", fieldType: "email", beforeCursor: "Hi Sam,", afterCursor: nil)
+        let other = FakeSpeechifySocket(text: "A.")
+        let marked = FakeSpeechifySocket(text: "B.")
+        let (plugin, _) = try makePlugin(
+            sockets: [other, marked],
+            defaults: [SpeechifyPlugin.sendsCursorContextKey: true],
+            cursorContext: field
+        )
+
+        plugin.setLiveTranscriptionDictationContextAllowed(NSNumber(value: true))
+        // A Recorder session that starts in another task meanwhile does not take it.
+        try await Task.detached {
+            let session = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+            _ = try await session.finish()
+        }.value
+        let session = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+        _ = try await session.finish()
+
+        XCTAssertEqual(other.texts, [#"{"type":"input.close"}"#])
+        XCTAssertEqual(
+            marked.texts.first,
+            #"{"context":{"app_name":"Mail","before_cursor":"Hi Sam,","field_type":"email"},"type":"input.context"}"#
+        )
+    }
+
     func testFieldContextStaysOffUntilTheUserTurnsItOn() async throws {
         let socket = FakeSpeechifySocket(text: "A.")
         let (plugin, _) = try makePlugin(
@@ -270,6 +299,18 @@ final class SpeechifyPluginTests: XCTestCase {
 
         let end = NSRange(location: (text as NSString).length, length: 0)
         XCTAssertNil(SpeechifyContextReader.surroundingText(in: text, selection: end, limit: 10).after)
+    }
+
+    func testPasswordFieldsAndFieldsThatDoNotAnswerAreNotRead() {
+        typealias Reader = SpeechifyContextReader
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .success, subrole: kAXSecureTextFieldSubrole as String))
+        // An app that does not say whether the field is a password field gets no text read.
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .cannotComplete, subrole: nil))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .failure, subrole: nil))
+        XCTAssertTrue(Reader.mayReadText(subroleRead: .success, subrole: kAXSearchFieldSubrole as String))
+        // Most text fields and areas have no subrole at all.
+        XCTAssertTrue(Reader.mayReadText(subroleRead: .noValue, subrole: nil))
+        XCTAssertTrue(Reader.mayReadText(subroleRead: .attributeUnsupported, subrole: nil))
     }
 
     func testFieldTypesComeFromTheAppAndTheField() {

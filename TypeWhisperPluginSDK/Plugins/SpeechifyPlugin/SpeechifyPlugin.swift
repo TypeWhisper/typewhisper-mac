@@ -82,9 +82,9 @@ public final class SpeechifyPlugin: NSObject,
     private var _host: HostServices?
     private var _style = SpeechifyStyle.formal
     private var _sendsCursorContext = false
-    /// Set by TypeWhisper right before it creates the live session of a dictation
-    /// into the focused app; the session takes it.
-    private var _dictationContextAllowed = false
+    /// The task in which TypeWhisper marked a dictation into the focused app,
+    /// right before it creates that dictation's live session; the session takes it.
+    private var _dictationContextTask: Int?
     private let socketFactory: SocketFactory
     private let cursorContextReader: CursorContextReader
     private let retryDelays: [Duration]
@@ -166,21 +166,30 @@ public final class SpeechifyPlugin: NSObject,
     }
 
     /// TypeWhisper after 1.9.0 calls this with true right before it creates the
-    /// live session of a dictation into the focused app, and with false right
-    /// after. Never for the Recorder, live subtitles or files, and never under a
-    /// cloud text restriction.
+    /// live session of a dictation into the focused app, in the same task, and
+    /// with false right after. Never for the Recorder, live subtitles or files,
+    /// and never under a cloud text restriction.
     @objc(setLiveTranscriptionDictationContextAllowed:)
     public func setLiveTranscriptionDictationContextAllowed(_ allowed: NSNumber?) {
-        lock.withLock { _dictationContextAllowed = allowed?.boolValue ?? false }
+        let task = allowed?.boolValue == true ? Self.currentTaskIdentity() : nil
+        lock.withLock { _dictationContextTask = task }
     }
 
-    /// Whether the session created now may read the field; a second session
-    /// created meanwhile may not.
+    /// Whether the session created now may read the field: only the first one
+    /// created in the task TypeWhisper marked. A Recorder or subtitle session
+    /// that starts meanwhile runs in another task and cannot take it.
     private func takeDictationContextPermission() -> Bool {
-        lock.withLock {
-            defer { _dictationContextAllowed = false }
-            return _dictationContextAllowed
+        let task = Self.currentTaskIdentity()
+        return lock.withLock {
+            guard let marked = _dictationContextTask, marked == task else { return false }
+            _dictationContextTask = nil
+            return true
         }
+    }
+
+    /// Identifies the running task while it runs; nil outside a task.
+    private static func currentTaskIdentity() -> Int? {
+        withUnsafeCurrentTask { $0?.hashValue }
     }
 
     // MARK: API Key
@@ -404,6 +413,15 @@ public final class SpeechifyPlugin: NSObject,
     static let englishOnlyMessage = "Speechify Homer transcribes English only. Choose English or automatic detection as the language, or another engine for other languages."
 }
 
+// MARK: - Language
+
+extension SpeechifyPlugin: HostLanguageDetectionEnginePlugin {
+    /// Homer hears English only. Listing it here makes TypeWhisper reject a saved
+    /// language that Speechify does not offer, instead of leaving the language
+    /// out, which Homer would answer in English.
+    public var languagesForHostDetection: [String] { [Self.languageCode] }
+}
+
 // MARK: - Dictionary Terms
 
 enum SpeechifyTerms {
@@ -473,15 +491,19 @@ struct SpeechifySettingsView: View {
                 .fontWeight(.medium)
 
             HStack {
-                if showApiKey {
-                    TextField(String(localized: "API key from Speechify", bundle: bundle), text: $apiKeyInput)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel(Text("API Key", bundle: bundle))
-                } else {
-                    SecureField(String(localized: "API key from Speechify", bundle: bundle), text: $apiKeyInput)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel(Text("API Key", bundle: bundle))
+                // Locked while the key is checked, so the status beside it describes the key it shows.
+                Group {
+                    if showApiKey {
+                        TextField(String(localized: "API key from Speechify", bundle: bundle), text: $apiKeyInput)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(Text("API Key", bundle: bundle))
+                    } else {
+                        SecureField(String(localized: "API key from Speechify", bundle: bundle), text: $apiKeyInput)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(Text("API Key", bundle: bundle))
+                    }
                 }
+                .disabled(isValidating)
 
                 Button(action: { showApiKey.toggle() }) {
                     Image(systemName: showApiKey ? "eye.slash" : "eye")

@@ -78,12 +78,14 @@ enum SpeechifyContextReader {
         }
         let app = NSRunningApplication(processIdentifier: pid)
         let role = stringAttribute(kAXRoleAttribute, of: element)
-        let subrole = stringAttribute(kAXSubroleAttribute, of: element)
+        var subroleValue: AnyObject?
+        let subroleRead = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subroleValue)
+        let subrole = subroleRead == .success ? subroleValue as? String : nil
         var context = SpeechifyCursorContext(
             appName: app?.localizedName,
             fieldType: fieldType(bundleId: app?.bundleIdentifier, role: role, subrole: subrole)
         )
-        guard subrole != kAXSecureTextFieldSubrole as String,
+        guard mayReadText(subroleRead: subroleRead, subrole: subrole),
               let selection = selectedRange(of: element) else {
             return context
         }
@@ -91,6 +93,20 @@ enum SpeechifyContextReader {
         context.beforeCursor = surrounding.before
         context.afterCursor = surrounding.after
         return context
+    }
+
+    /// Whether the field's text may be read: not in a password field, and not
+    /// when the app did not say whether it is one (for example when it did not
+    /// answer in time). A field without a subrole is no password field.
+    static func mayReadText(subroleRead: AXError, subrole: String?) -> Bool {
+        switch subroleRead {
+        case .success:
+            return subrole != kAXSecureTextFieldSubrole as String
+        case .noValue, .attributeUnsupported:
+            return true
+        default:
+            return false
+        }
     }
 
     // MARK: Field Type

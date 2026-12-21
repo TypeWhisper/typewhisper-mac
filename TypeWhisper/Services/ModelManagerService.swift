@@ -1293,6 +1293,14 @@ final class ModelManagerService: ObservableObject {
             restoreCloudModelOverride(plugin: plugin, previousId: overrideRestoreId)
             throw modelNotLoadedError(for: plugin)
         }
+        // As for recordings: a saved language the engine does not offer fails instead of
+        // reaching the engine as no language, which an English-only engine answers in English.
+        do {
+            try throwIfSavedLanguageIsNotOffered(languageSelection, by: plugin)
+        } catch {
+            restoreCloudModelOverride(plugin: plugin, previousId: overrideRestoreId)
+            throw error
+        }
 
         // A cloud model override can change the supported languages, so normalize
         // against the model that will actually transcribe.

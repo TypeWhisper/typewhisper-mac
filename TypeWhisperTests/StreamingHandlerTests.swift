@@ -334,6 +334,14 @@ final class StreamingHandlerTests: XCTestCase {
         private(set) var liveSessionCreateCount = 0
         /// Holds the next session creation until released, then fails it.
         var failingCreationGate: SessionCreationGate?
+        private var dictationContextAllowed = false
+        /// Whether the host let each created session read the text field.
+        private(set) var dictationContextAllowedDuringCreation: [Bool] = []
+
+        @objc(setLiveTranscriptionDictationContextAllowed:)
+        func setLiveTranscriptionDictationContextAllowed(_ allowed: NSNumber?) {
+            dictationContextAllowed = allowed?.boolValue ?? false
+        }
 
         override init() {
             liveTranscriptionProgressMode = .rollingWindow
@@ -372,6 +380,7 @@ final class StreamingHandlerTests: XCTestCase {
             onProgress: @Sendable @escaping (String) -> Bool
         ) async throws -> any LiveTranscriptionSession {
             liveSessionCreateCount += 1
+            dictationContextAllowedDuringCreation.append(dictationContextAllowed)
             if let gate = failingCreationGate {
                 failingCreationGate = nil
                 await gate.wait()
@@ -584,6 +593,54 @@ final class StreamingHandlerTests: XCTestCase {
     override func tearDown() {
         PluginManager.shared = nil
         super.tearDown()
+    }
+
+    func testRecordingReplayNeverLetsTheEngineReadTheTextField() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let plugin = MockLivePlugin()
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: "com.typewhisper.mock.live",
+                    name: "Mock Live",
+                    version: "1.0.0",
+                    principalClass: "MockLivePlugin",
+                    requiresAPIKey: false
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: appSupportDirectory,
+                isEnabled: true
+            )
+        ]
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider(plugin.providerId)
+        let handler = StreamingHandler(
+            modelManager: modelManager,
+            bufferProvider: { [] },
+            recentBufferProvider: { _ in [] },
+            bufferDeltaProvider: { offset in ([], offset) },
+            bufferedDurationProvider: { 0 },
+            requestsSpeakerLabels: false,
+            allowsDictationContext: true
+        )
+
+        // The replay opens its session after the stop, when focus may be on another field.
+        _ = await handler.transcribeRecordingThroughLiveSession(
+            [Float](repeating: 0.1, count: 16_000),
+            streamPrompt: "",
+            dictionaryTermHints: [],
+            engineOverrideId: plugin.providerId,
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            cloudModelOverride: nil,
+            normalizeNumbers: nil
+        )
+
+        XCTAssertEqual(plugin.dictationContextAllowedDuringCreation, [false])
     }
 
     func testMeteredBatchPluginStillUsesIntermediatePreviewCalls() async throws {

@@ -368,7 +368,8 @@ final class StreamingHandler: @unchecked Sendable {
                     cloudModelOverride: cloudModelOverride,
                     prompt: streamPrompt,
                     dictionaryTermHints: dictionaryTermHints,
-                    allowsDictationContext: allowsDictationContext,
+                    // No field context: the session opens after the stop, when another field
+                    // may have focus than the one the text goes into.
                     onProgress: { _ in true }
                 )
             }) else {
