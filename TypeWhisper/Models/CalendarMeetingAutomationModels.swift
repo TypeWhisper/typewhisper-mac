@@ -462,13 +462,20 @@ struct AdHocMeetingSessionTracker: Sendable {
         let sourceID: String
         let occurrence: CalendarMeetingOccurrence
         var lastActivity: Date
-        var recordingEnded = false
+        var recordingEndedAt: Date?
         /// When the call app was first seen without the microphone.
         var inputLostAt: Date?
 
         func hasLongMicrophonePause(at now: Date) -> Bool {
             guard let inputLostAt else { return false }
             return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
+        }
+
+        /// A tab lookup can deliver a snapshot after the stop that was taken before it. The
+        /// microphone it shows still belongs to the recorded call.
+        func isFollowedByNewCall(at now: Date) -> Bool {
+            guard let recordingEndedAt, now > recordingEndedAt else { return false }
+            return hasLongMicrophonePause(at: now)
         }
     }
 
@@ -481,7 +488,7 @@ struct AdHocMeetingSessionTracker: Sendable {
     /// The call may go on after its recording was stopped by hand, so the session stays.
     mutating func recordingDidEnd(_ digest: String, now: Date) {
         guard let key = sessions.first(where: { $0.value.occurrence.id == digest })?.key else { return }
-        sessions[key]?.recordingEnded = true
+        sessions[key]?.recordingEndedAt = now
         sessions[key]?.lastActivity = now
     }
 
@@ -504,7 +511,7 @@ struct AdHocMeetingSessionTracker: Sendable {
         }
         for activity in activities where activity.isRunningInput || activity.isRunningOutput {
             let isNewCall = activity.isRunningInput
-                && sessions[activity.sessionKey].map { $0.recordingEnded && $0.hasLongMicrophonePause(at: now) } == true
+                && sessions[activity.sessionKey]?.isFollowedByNewCall(at: now) == true
             if !isNewCall, var session = sessions[activity.sessionKey] {
                 session.lastActivity = now
                 sessions[activity.sessionKey] = session

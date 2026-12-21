@@ -1751,6 +1751,28 @@ extension CalendarMeetingAutomationPolicyTests {
         }
     }
 
+    func testASnapshotFromBeforeTheStopDoesNotTurnTheStoppedCallIntoANewOne() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
+        let link = CalendarMeetingCanonicalLink(provider: .googleMeet, identity: "call")
+        let input = DetectedMeetingActivity(
+            sourceID: "browser:chrome", link: link, isRunningInput: true, isRunningOutput: true)
+        var sessions = AdHocMeetingSessionTracker()
+        sessions.update(activities: [input], now: at(0), activeRecordingDigest: nil)
+        let first = try XCTUnwrap(sessions.occurrence(for: input))
+        sessions.update(activities: [], now: at(10), activeRecordingDigest: first.id)
+        // The microphone returns after six seconds; the stop comes before its tab lookup ends.
+        sessions.recordingDidEnd(first.id, now: at(16.5))
+        sessions.update(activities: [input], now: at(16), activeRecordingDigest: nil)
+        XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id)
+        sessions.update(activities: [input], now: at(18), activeRecordingDigest: nil)
+        XCTAssertEqual(sessions.occurrence(for: input)?.id, first.id)
+        // A microphone that returns after the stop still starts a new call.
+        sessions.update(activities: [], now: at(20), activeRecordingDigest: nil)
+        sessions.update(activities: [input], now: at(26), activeRecordingDigest: nil)
+        XCTAssertNotEqual(sessions.occurrence(for: input)?.id, first.id)
+    }
+
     func testAnUnresolvedSourceDoesNotTurnAnOngoingCallIntoANewOne() throws {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         func at(_ offset: TimeInterval) -> Date { now.addingTimeInterval(offset) }
