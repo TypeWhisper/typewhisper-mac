@@ -97,6 +97,10 @@ final class GeminiLiveProviderTests: XCTestCase {
               let pauseSeconds = environment["TYPEWHISPER_GEMINI_LIVE_PAUSE_SECONDS"].flatMap(Double.init) else {
             throw XCTSkip("Opt-in Gemini pause test requires an API key, two WAV fixtures and a pause in seconds.")
         }
+        // The pool tests cover the limit itself with a controlled clock.
+        guard !(43.0..<47.0).contains(pauseSeconds) else {
+            throw XCTSkip("Choose a pause at least 2 seconds away from the 45-second standby limit.")
+        }
         let fixtures = try [firstPath, secondPath].map(Self.samples)
         let liveModelId = environment["TYPEWHISPER_GEMINI_LIVE_MODEL"] ?? "gemini-transcribe-live-1"
         let sockets = OSAllocatedUnfairLock(initialState: [GeminiRecordingWebSocket]())
