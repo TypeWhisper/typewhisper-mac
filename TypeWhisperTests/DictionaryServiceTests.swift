@@ -760,6 +760,47 @@ final class DictionaryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testEditingATermKeepsAThresholdOutsideTheSliderRange() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let service = DictionaryService(appSupportDirectory: directory)
+        let viewModel = DictionaryViewModel(dictionaryService: service)
+
+        for (index, stored) in ([0.2, 0.437, 1.0] as [Float]).enumerated() {
+            let name = "Term\(index)"
+            XCTAssertTrue(service.addEntry(type: .term, original: name, ctcMinSimilarity: stored))
+            let entry = try XCTUnwrap(service.entries.first { $0.original == name })
+
+            viewModel.startEditing(entry)
+            viewModel.editCaseSensitive = true
+            viewModel.saveEditing()
+            XCTAssertTrue(entry.caseSensitive, name)
+            XCTAssertEqual(entry.ctcMinSimilarity, stored, name)
+
+            // Another option and back to Advanced without moving the slider changes nothing.
+            viewModel.startEditing(entry)
+            viewModel.editTermBoostingMode = .strong
+            XCTAssertEqual(viewModel.editCtcMinSimilarity, 0.5, name)
+            viewModel.editTermBoostingMode = .advanced
+            XCTAssertEqual(viewModel.editCtcMinSimilarity, stored, name)
+
+            // The slider's own value applies once it moved, also when it moves back to its end.
+            let sliderStart = viewModel.editAdvancedCtcMinSimilarity
+            viewModel.editAdvancedCtcMinSimilarity = 0.6
+            viewModel.editAdvancedCtcMinSimilarity = sliderStart
+            viewModel.saveEditing()
+            XCTAssertEqual(entry.ctcMinSimilarity, Float(sliderStart), name)
+        }
+
+        // The next term starts with the default threshold, not with the last edited one.
+        viewModel.startEditing(try XCTUnwrap(service.entries.first))
+        viewModel.startCreating(type: .term)
+        XCTAssertNil(viewModel.editCtcMinSimilarity)
+        viewModel.editTermBoostingMode = .advanced
+        XCTAssertEqual(viewModel.editCtcMinSimilarity, 0.65)
+    }
+
+    @MainActor
     func testSyncRoundTripPreservesRegexAndDecodesLegacyEntriesAsLiteral() throws {
         let sourceDirectory = try TestSupport.makeTemporaryDirectory()
         let destinationDirectory = try TestSupport.makeTemporaryDirectory()
