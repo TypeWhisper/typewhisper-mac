@@ -4355,6 +4355,51 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(loadCount, 1)
     }
 
+    /// The task of a cancelled download can still have to run its next step.
+    func testDownloadCancelledBeforeItsTaskRunsLeavesNoStatus() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { _ in
+            XCTFail("The transcription was cancelled")
+            return []
+        }
+
+        viewModel.transcribeRecording(item)
+        viewModel.cancelCloudTranscription(of: item)
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertTrue(viewModel.cloudTranscriptions.isEmpty)
+        XCTAssertEqual(cloud.downloadStarts, 0)
+    }
+
+    /// iCloud Drive can remove the audio again, and the file can be deleted, while its
+    /// transcript waits for a recording to end.
+    func testWaitingTranscriptFollowsItsAudio() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        var loadCount = 0
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { url in
+            if url.lastPathComponent == "Old Meeting.wav" { loadCount += 1 }
+            return [0.25, -0.25]
+        }
+        viewModel.transcribeRecording(item)
+        let session = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        cloud.isLocal = true
+        try await waitUntil("the transcript waits") { viewModel.transcriptionStatus(for: item) == .waiting }
+
+        cloud.isLocal = false
+        try await waitUntil("the audio downloads again") { cloud.downloadStarts == 2 }
+        XCTAssertEqual(viewModel.transcriptionStatus(for: item), .downloading)
+        cloud.isLocal = true
+        try await waitUntil("the transcript waits again") { viewModel.transcriptionStatus(for: item) == .waiting }
+
+        try FileManager.default.removeItem(at: item.url)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: session, status: .completed)
+        try await waitUntil("the deleted recording is dropped") { viewModel.cloudTranscriptions.isEmpty }
+        XCTAssertEqual(loadCount, 0)
+        XCTAssertNil(viewModel.retranscribingRecordingURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: failureSidecarURL(for: item.url).path))
+    }
+
     /// The failure of a recording whose length nothing on this Mac records names no length.
     func testFailedICloudDownloadIsRecordedWithoutALength() async throws {
         let cloud = FakeICloudAudio(isLocal: false, failure: "The network is down")

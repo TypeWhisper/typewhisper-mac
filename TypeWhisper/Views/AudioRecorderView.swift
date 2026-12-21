@@ -620,6 +620,17 @@ private struct RecordingRow: View {
     @State private var showDeletionConfirmation = false
     @State private var showsMeetingPicker = false
 
+    private var cancelTranscriptionTitle: String {
+        localizedAppText(
+            "Cancel transcription",
+            de: "Transkription abbrechen",
+            ja: "文字起こしをキャンセル",
+            zh: "取消转录",
+            es: "Cancelar la transcripción",
+            ru: "Отменить расшифровку"
+        )
+    }
+
     /// The transcript is being made, or waits in the queue.
     private var transcriptionStatus: AudioRecorderViewModel.PendingTranscription.Status? {
         viewModel.transcriptionStatus(for: item)
@@ -778,14 +789,7 @@ private struct RecordingRow: View {
                             }
                             .buttonStyle(.borderless)
                             .foregroundStyle(.secondary)
-                            .help(localizedAppText(
-                                "Cancel transcription",
-                                de: "Transkription abbrechen",
-                                ja: "文字起こしをキャンセル",
-                                zh: "取消转录",
-                                es: "Cancelar la transcripción",
-                                ru: "Отменить расшифровку"
-                            ))
+                            .help(cancelTranscriptionTitle)
                             .accessibilityLabel(localizedAppText(
                                 "Cancel transcription of \(item.fileName)",
                                 de: "Transkription von \(item.fileName) abbrechen",
@@ -935,10 +939,16 @@ private struct RecordingRow: View {
                 }
                 Divider()
             }
-            Button(transcriptionActionTitle) {
-                requestTranscription()
+            if viewModel.isCloudTranscription(item) {
+                Button(cancelTranscriptionTitle) {
+                    viewModel.cancelCloudTranscription(of: item)
+                }
+            } else {
+                Button(transcriptionActionTitle) {
+                    requestTranscription()
+                }
+                .disabled(!viewModel.canTranscribeRecording(item))
             }
-            .disabled(!viewModel.canTranscribeRecording(item))
             Button(String(localized: "recorder.revealInFinder")) {
                 viewModel.revealInFinder(item)
             }

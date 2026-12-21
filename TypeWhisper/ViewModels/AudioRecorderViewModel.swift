@@ -1618,12 +1618,16 @@ final class AudioRecorderViewModel: ObservableObject {
         cloudTranscriptionTasks[path] = Task { [weak self] in
             do {
                 while true {
+                    // Before a status is set, which would put a cancelled one back on the list.
+                    try Task.checkCancellation()
                     // iCloud Drive can remove the audio again during a long recording.
                     if !downloader.isLocal(url) {
                         self?.setCloudTranscriptionStatus(.downloading, for: path)
                         try await downloader.ensureLocal(url)
+                        try Task.checkCancellation()
+                        // The list can read the audio's length now.
+                        self?.loadRecordings()
                     }
-                    try Task.checkCancellation()
                     guard let self else { return }
                     if self.isFreeToRetranscribe { break }
                     self.setCloudTranscriptionStatus(.waiting, for: path)
