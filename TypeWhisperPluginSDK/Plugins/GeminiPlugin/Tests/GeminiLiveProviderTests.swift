@@ -19,6 +19,7 @@ final class GeminiLiveProviderTests: XCTestCase {
         // and "Seven orange bicycles are waiting outside."
         let fixtures = try [firstPath, secondPath].map(Self.samples)
         let trailingSilenceSeconds = Double(environment["TYPEWHISPER_GEMINI_LIVE_SILENCE_SECONDS"] ?? "1") ?? 1
+        let liveModelId = environment["TYPEWHISPER_GEMINI_LIVE_MODEL"] ?? "gemini-transcribe-live-1"
         guard (0...5).contains(trailingSilenceSeconds) else {
             throw XCTSkip("Synthetic trailing silence must be between zero and five seconds.")
         }
@@ -34,7 +35,7 @@ final class GeminiLiveProviderTests: XCTestCase {
                 )
             }
             let configuration = GeminiLiveConfiguration(
-                apiKey: apiKey, modelId: "gemini-3.5-transcribe-live", mode: mode,
+                apiKey: apiKey, modelId: liveModelId, mode: mode,
                 languageCodes: ["en-US"], customVocabulary: ["TypeWhisper"]
             )
             do {
@@ -54,10 +55,13 @@ final class GeminiLiveProviderTests: XCTestCase {
                     let finishStart = ContinuousClock.now
                     let result = try await session.finish()
                     let finishDuration = finishStart.duration(to: .now)
-                    print("[Gemini live] mode=\(mode.rawValue) dictation=\(index + 1) connect=\(connectDuration) finish=\(finishDuration) beforeRelease=\(eventsBeforeRelease) events=\(socket.events) text=\(result.text)")
+                    print("[Gemini live] model=\(liveModelId) mode=\(mode.rawValue) dictation=\(index + 1) connect=\(connectDuration) finish=\(finishDuration) beforeRelease=\(eventsBeforeRelease) events=\(socket.events) text=\(result.text)")
                     XCTAssertLessThan(finishDuration, .milliseconds(3_300))
                     if eventsBeforeRelease.contains("generationComplete") || eventsBeforeRelease.contains("turnComplete") {
-                        XCTAssertLessThan(finishDuration, .milliseconds(750), "Digital silence after completion must not trigger the timeout")
+                        // Transcribe Live 1 completes within a second of the last word, before the
+                        // release, so the session waits the 0.8 s speech resume grace instead of
+                        // the 3 s timeout.
+                        XCTAssertLessThan(finishDuration, .milliseconds(1_000), "Digital silence after completion must not trigger the timeout")
                     }
                     XCTAssertTrue(result.text.lowercased().contains(index == 0 ? "umbrella" : "bicycle"))
                     XCTAssertFalse(result.text.lowercased().contains(index == 0 ? "bicycle" : "umbrella"))

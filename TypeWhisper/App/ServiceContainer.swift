@@ -551,8 +551,9 @@ final class ServiceContainer: ObservableObject {
         recorderSpeakerFilesSubscription = historyService.changes.sink {
             [historyService, audioRecorderViewModel] change in
             guard case .upserted(let ids) = change else { return }
-            for id in ids {
-                guard let record = historyService.record(withID: id), record.source == .recorder,
+            // One fetch for the whole change: a synced or imported batch reports every record.
+            for record in historyService.records(withIDs: Array(ids)) {
+                guard record.source == .recorder,
                       let recordingID = record.recorderRecordingID,
                       record.speakerTranscriptState != .pending,
                       // A record without speakers of a recording that is not on this Mac,

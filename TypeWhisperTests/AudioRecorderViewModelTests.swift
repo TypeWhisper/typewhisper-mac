@@ -904,8 +904,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
         history.onTranscriptionVersionPromoted = { [weak viewModel] in viewModel?.useHistoryTranscript(of: $0) }
         let subscription = history.changes.sink { [history, weak viewModel] change in
             guard case .upserted(let ids) = change else { return }
-            for id in ids {
-                guard let record = history.record(withID: id), record.source == .recorder,
+            for record in history.records(withIDs: Array(ids)) {
+                guard record.source == .recorder,
                       let recordingID = record.recorderRecordingID,
                       record.speakerTranscriptState != .pending,
                       record.speakerTranscriptState == .ready || record.audioFileName != nil
