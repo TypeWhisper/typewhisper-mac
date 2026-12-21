@@ -1149,8 +1149,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         return granted
     }
 
-    /// Prepares the system default or the selected input without starting capture. If the user explicitly opts in, an active Bluetooth
-    /// stream can also be kept ready and reused by the next recording.
+    /// Prepares the system default or the selected input without starting capture. If the user
+    /// explicitly opts in, an active Bluetooth stream can also be kept ready and reused by the next
+    /// recording.
     func prepareRecordingInputIfEligible() {
         scheduleRecordingInputPreparation(after: 0)
     }
