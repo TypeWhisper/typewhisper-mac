@@ -1518,6 +1518,8 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     private var finishTask: Task<PluginTranscriptionResult, Error>?
     private var expiryTask: Task<Void, Never>?
     private var standbyDeadline: ContinuousClock.Instant?
+    /// The connection waits for a dictation and its closing time is set.
+    var isStandby: Bool { standbyDeadline != nil }
     private var collector = GeminiLiveTranscriptCollector()
     private var setupComplete = false
     private var claimed = false

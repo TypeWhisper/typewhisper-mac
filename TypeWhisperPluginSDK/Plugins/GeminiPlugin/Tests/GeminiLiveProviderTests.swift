@@ -113,14 +113,23 @@ final class GeminiLiveProviderTests: XCTestCase {
             apiKey: apiKey, modelId: liveModelId, mode: .verbatim,
             languageCodes: ["en-US"], customVocabulary: ["TypeWhisper"]
         )
+        let standbyExpires = pauseSeconds >= 45
         do {
             for index in fixtures.indices {
                 if index == 1 {
+                    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+                    while !sockets.withLock({ $0.count > 1 && $0[1].setupComplete }), ContinuousClock.now < deadline {
+                        try await Task.sleep(for: .milliseconds(25))
+                    }
+                    guard sockets.withLock({ $0.count == 2 && $0[1].setupComplete }) else {
+                        XCTFail("The next connection was not ready within 10 seconds")
+                        break
+                    }
+                    // The pause counts from the ready connection, whose lifetime starts now.
                     try await Task.sleep(for: .seconds(pauseSeconds))
                     let standby = sockets.withLock { $0[1] }
-                    XCTAssertTrue(standby.setupComplete)
                     XCTAssertNil(standby.closedByServer, "Gemini must not close the standby first")
-                    if pauseSeconds > 45 {
+                    if standbyExpires {
                         XCTAssertNotNil(standby.closedByClientAfter, "The standby closes itself")
                     } else {
                         XCTAssertNil(standby.closedByClientAfter, "The standby is still ready")
@@ -129,6 +138,8 @@ final class GeminiLiveProviderTests: XCTestCase {
                 let connectStart = ContinuousClock.now
                 let session = try await pool.checkout(configuration: configuration, onProgress: { _ in true })
                 let connectDuration = connectStart.duration(to: .now)
+                // Counted before finish(), which already opens the connection after this one.
+                let socketsAfterCheckout = sockets.withLock { $0.count }
                 let samples = fixtures[index] + [Float](repeating: 0, count: 16_000)
                 for offset in stride(from: 0, to: samples.count, by: 1_600) {
                     try await session.appendAudio(samples: Array(samples[offset..<min(offset + 1_600, samples.count)]))
@@ -142,8 +153,7 @@ final class GeminiLiveProviderTests: XCTestCase {
                 XCTAssertLessThan(finishDuration, .milliseconds(3_300))
                 XCTAssertTrue(result.text.lowercased().contains(index == 0 ? "umbrella" : "bicycle"))
                 if index == 1 {
-                    let usedStandby = sockets.withLock { $0.count } == 2
-                    XCTAssertEqual(usedStandby, pauseSeconds < 45, "Ready connection used only within its lifetime")
+                    XCTAssertEqual(socketsAfterCheckout == 2, !standbyExpires, "Ready connection used only within its lifetime")
                 }
             }
             await pool.shutdown()

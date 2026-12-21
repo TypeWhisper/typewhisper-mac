@@ -76,7 +76,7 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
         let factory = GeminiTestSessionFactory(now: clock.now)
         let pool = GeminiLiveSessionPool(factory: factory.connect)
         await pool.prewarm(configuration: configuration())
-        try await waitUntil { factory.sessions.count == 1 }
+        try await waitForStandby(in: factory)
         clock.advance(by: .seconds(61))
 
         let session = try await pool.checkout(configuration: configuration(), onProgress: { _ in true })
@@ -101,7 +101,7 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
             let pool = lifetime.map { GeminiLiveSessionPool(standbyLifetime: $0, factory: factory.connect) }
                 ?? GeminiLiveSessionPool(factory: factory.connect)
             await pool.prewarm(configuration: configuration())
-            try await waitUntil { factory.sessions.count == 1 }
+            try await waitForStandby(in: factory)
             clock.advance(by: age)
 
             let session = try await pool.checkout(configuration: configuration(), onProgress: { _ in true })
@@ -120,7 +120,7 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
         let factory = GeminiTestSessionFactory(now: clock.now)
         let pool = GeminiLiveSessionPool(factory: factory.connect)
         await pool.prewarm(configuration: configuration())
-        try await waitUntil { factory.sessions.count == 1 }
+        try await waitForStandby(in: factory)
         clock.advance(by: .seconds(30))
 
         let session = try await pool.checkout(configuration: configuration(), onProgress: { _ in true })
@@ -259,6 +259,21 @@ final class GeminiLiveSessionPoolTests: XCTestCase {
         try await waitUntil { factory.sockets[0].isClosed }
         XCTAssertEqual(factory.sockets.count, 1)
         await pool.shutdown()
+    }
+}
+
+/// The factory returns the session before the pool sets its closing time. A test
+/// clock may only advance after that, or the closing time moves with it.
+private func waitForStandby(in factory: GeminiTestSessionFactory) async throws {
+    try await waitUntil { factory.sessions.count == 1 }
+    let session = factory.sessions[0]
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while await !session.isStandby {
+        guard ContinuousClock.now < deadline else {
+            XCTFail("Timed out waiting for the standby connection")
+            throw URLError(.timedOut)
+        }
+        try await Task.sleep(for: .milliseconds(5))
     }
 }
 
