@@ -50,6 +50,7 @@
       "description": "Cloud speech-to-text and text-to-speech via Cartesia APIs. Requires a Cartesia API key.",
       "descriptions": {
         "de": "Cloud Speech-to-Text und Text-to-Speech über Cartesia APIs. Erfordert einen Cartesia API-Key.",
+        "es": "Voz a texto y texto a voz en la nube con las API de Cartesia. Requiere una clave de API de Cartesia.",
         "ja": "Cartesia APIによるクラウド音声認識と音声合成です。Cartesia APIキーが必要です。",
         "ru": "Облачное распознавание и синтез речи через API Cartesia. Требуется ключ API Cartesia."
       },
@@ -91,6 +92,7 @@
       "description": "LLM provider via Anthropic Claude API. Requires API key.",
       "descriptions": {
         "de": "LLM-Anbieter über die Anthropic Claude API. Erfordert API-Key.",
+        "es": "Proveedor de LLM con la API de Anthropic Claude. Requiere una clave de API.",
         "ja": "Anthropic Claude APIによるLLMプロバイダーです。APIキーが必要です。",
         "ru": "Языковые модели через API Anthropic Claude. Требуется ключ API."
       },
@@ -109,6 +111,7 @@
       "description": "OpenAI-compatible transcription through a Cloudflare tunnel with service token authentication. Credentials stored in macOS Keychain.",
       "descriptions": {
         "de": "OpenAI-kompatible Transkription über einen Cloudflare-Tunnel mit Service-Token-Authentifizierung. Zugangsdaten werden im macOS-Schlüsselbund gespeichert.",
+        "es": "Transcripción compatible con OpenAI a través de un túnel de Cloudflare con autenticación por token de servicio. Las credenciales se guardan en el llavero de macOS.",
         "ja": "サービストークン認証付きのCloudflareトンネル経由でOpenAI互換の文字起こしを行います。認証情報はmacOSキーチェーンに保存されます。",
         "ru": "Распознавание речи через OpenAI-совместимый API с подключением по туннелю Cloudflare и авторизацией служебным токеном. Учётные данные хранятся в Связке ключей macOS."
       },
@@ -198,6 +201,7 @@
       "description": "Cloud transcription and LLM via Fireworks AI. Streaming transcription, fast inference, requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription und LLM über Fireworks AI. Streaming-Transkription, schnelle Inferenz, erfordert API-Key.",
+        "es": "Transcripción y LLM en la nube con Fireworks AI. Transcripción en tiempo real e inferencia rápida; requiere una clave de API.",
         "ja": "Fireworks AIによるクラウド文字起こしとLLMです。ストリーミング文字起こしと高速推論に対応し、APIキーが必要です。",
         "ru": "Облачное распознавание речи и языковые модели через Fireworks AI. Поддерживает потоковое распознавание и быструю обработку текста. Требуется ключ API."
       },
@@ -240,6 +244,7 @@
       "description": "LLM provider and cloud speech transcription via Google Gemini API. Requires API key.",
       "descriptions": {
         "de": "LLM-Anbieter und Cloud-Spracherkennung über die Google Gemini API. Erfordert API-Key.",
+        "es": "Proveedor de LLM y transcripción de voz en la nube con la API de Google Gemini. Requiere una clave de API.",
         "ja": "Google Gemini APIによるLLMプロバイダーとクラウド音声文字起こしです。APIキーが必要です。",
         "ru": "Языковые модели и облачное распознавание речи через API Google Gemini. Требуется ключ API."
       },
@@ -280,6 +285,7 @@
       "description": "Cloud transcription via Gladia Solaria API with real-time WebSocket streaming.",
       "descriptions": {
         "de": "Cloud-Transkription über die Gladia-Solaria-API mit Echtzeit-WebSocket-Streaming.",
+        "es": "Transcripción en la nube con la API Solaria de Gladia y streaming en tiempo real por WebSocket.",
         "ja": "Gladia Solaria APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応します。",
         "ru": "Облачное распознавание речи через API Gladia Solaria с потоковой передачей по WebSocket."
       },
@@ -358,6 +364,7 @@
       "description": "Create Linear issues from transcribed or processed text. Requires a Linear API key.",
       "descriptions": {
         "de": "Linear-Issues aus transkribiertem oder verarbeitetem Text erstellen. Erfordert einen Linear-API-Key.",
+        "es": "Crea incidencias de Linear a partir de texto transcrito o procesado. Requiere una clave de API de Linear.",
         "ja": "文字起こし済みまたは処理済みのテキストからLinearのIssueを作成します。Linear APIキーが必要です。",
         "ru": "Создавайте задачи в Linear из расшифрованного или обработанного текста. Требуется ключ API Linear."
       },
@@ -376,6 +383,7 @@
       "description": "Show a floating live transcript window during recording.",
       "descriptions": {
         "de": "Zeigt ein schwebendes Live-Transkript-Fenster während der Aufnahme.",
+        "es": "Muestra una ventana flotante con la transcripción en vivo durante la grabación.",
         "ja": "録音中の文字起こしを、他のウィンドウに重ねて表示します。",
         "ru": "Показывает расшифровку во всплывающем окне прямо во время записи."
       },
@@ -643,6 +651,7 @@
       "description": "Cloud transcription via the Smallest AI Pulse STT API. Requires a Smallest API key.",
       "descriptions": {
         "de": "Cloud-Transkription über die Smallest AI Pulse STT API. Erfordert einen Smallest API-Key.",
+        "es": "Transcripción en la nube con la API Pulse STT de Smallest AI. Requiere una clave de API de Smallest.",
         "ja": "Smallest AI Pulse STT APIによるクラウド文字起こしです。Smallest APIキーが必要です。",
         "ru": "Облачное распознавание речи через API Smallest AI Pulse. Требуется ключ API Smallest AI."
       },
@@ -704,6 +713,7 @@
       "description": "On-device speech recognition using Apple's Speech framework. Requires macOS 26+, streaming support.",
       "descriptions": {
         "de": "Gerätebasierte Spracherkennung mit Apples Speech-Framework. Erfordert macOS 26+, Streaming-Unterstützung.",
+        "es": "Reconocimiento de voz en el dispositivo con el framework Speech de Apple. Requiere macOS 26 o posterior; admite transcripción en tiempo real.",
         "ja": "Apple Speechフレームワークを使うオンデバイス音声認識です。macOS 26以降が必要で、ストリーミングに対応します。",
         "ru": "Распознавание речи на Mac с помощью фреймворка Apple Speech. Поддерживает потоковое распознавание. Требуется macOS 26 или новее."
       },
@@ -713,6 +723,31 @@
       "detailsURL": "https://www.typewhisper.com/addons/apple-speech/"
     },
     {
+      "id": "com.typewhisper.speechify",
+      "bundleName": "SpeechifyPlugin.bundle",
+      "name": "Speechify",
+      "author": "TypeWhisper",
+      "description": "Cloud dictation in English with Speechify Homer 1. The audio streams while you speak, so the text is ready right after you stop. Homer removes filler words and false starts and formats numbers and lists; a word-for-word style is also available. Uses dictionary terms. Requires an API key from Speechify.",
+      "descriptions": {
+        "de": "Cloud-Diktat auf Englisch mit Speechify Homer 1. Das Audio wird schon beim Sprechen übertragen, daher steht der Text direkt nach dem Stopp bereit. Homer entfernt Füllwörter und Fehlstarts und formatiert Zahlen und Listen; ein wortgetreuer Stil ist ebenfalls verfügbar. Nutzt Wörterbuchbegriffe. Erfordert einen API-Schlüssel von Speechify.",
+        "es": "Dictado en la nube en inglés con Speechify Homer 1. El audio se envía mientras hablas, así que el texto está listo en cuanto terminas. Homer elimina muletillas y comienzos fallidos y da formato a números y listas; también hay un estilo literal. Usa los términos del diccionario. Requiere una clave de API de Speechify.",
+        "ja": "Speechify Homer 1による英語のクラウド音声入力です。話している間に音声を送信するため、話し終えるとすぐにテキストが届きます。Homerはフィラーや言い直しを取り除き、数字やリストを整形します。逐語スタイルも選べます。辞書の用語に対応します。SpeechifyのAPIキーが必要です。",
+        "ru": "Облачная диктовка на английском через Speechify Homer 1. Звук передаётся прямо во время речи, поэтому текст готов сразу после остановки. Homer убирает слова-паразиты и оговорки, форматирует числа и списки; есть и дословный стиль. Учитывает словарь. Требуется ключ API Speechify.",
+        "zh-Hans": "使用 Speechify Homer 1 进行英语云端听写。说话时即上传音频，停止后文本立即就绪。Homer 会删除口头填充词和重说，并格式化数字和列表；也可选择逐字风格。支持词典术语。需要 Speechify 的 API 密钥。"
+      },
+      "category": "transcription",
+      "capabilities": [
+        "live-dictation"
+      ],
+      "iconSystemName": "waveform.badge.mic",
+      "requiresAPIKey": true,
+      "hosting": "cloud",
+      "locality": "cloud",
+      "detailsURL": "https://www.typewhisper.com/addons/speechify/",
+      "iconURL": "https://www.typewhisper.com/brand-logos/speechify/logo-light.svg",
+      "iconDarkURL": "https://www.typewhisper.com/brand-logos/speechify/logo-dark.svg"
+    },
+    {
       "id": "com.typewhisper.speechmatics",
       "bundleName": "SpeechmaticsPlugin.bundle",
       "name": "Speechmatics",
@@ -720,6 +755,7 @@
       "description": "Cloud transcription via Speechmatics API with real-time WebSocket streaming. Requires API key.",
       "descriptions": {
         "de": "Cloud-Transkription über die Speechmatics-API mit Echtzeit-WebSocket-Streaming. Erfordert API-Key.",
+        "es": "Transcripción en la nube con la API de Speechmatics y streaming en tiempo real por WebSocket. Requiere una clave de API.",
         "ja": "Speechmatics APIによるクラウド文字起こしです。リアルタイムWebSocketストリーミングに対応し、APIキーが必要です。",
         "ru": "Облачное распознавание речи через API Speechmatics с потоковой передачей по WebSocket. Требуется ключ API."
       },
@@ -737,6 +773,7 @@
       "description": "Experimental local text-to-speech with Supertonic 3 ONNX models. Requires accepting the OpenRAIL-M model license before downloading model assets.",
       "descriptions": {
         "de": "Experimentelles lokales Text-to-Speech mit Supertonic-3-ONNX-Modellen. Vor dem Download der Modellassets muss die OpenRAIL-M-Modelllizenz akzeptiert werden.",
+        "es": "Texto a voz local experimental con los modelos ONNX de Supertonic 3. Requiere aceptar la licencia del modelo OpenRAIL-M antes de descargar los archivos del modelo.",
         "ja": "Supertonic 3 ONNXモデルによる実験的なローカル音声合成です。モデルアセットのダウンロード前にOpenRAIL-Mモデルライセンスへの同意が必要です。",
         "ru": "Экспериментальный локальный синтез речи с моделями Supertonic 3 в формате ONNX. Перед скачиванием моделей нужно принять лицензию OpenRAIL-M."
       },
@@ -774,6 +811,7 @@
       "description": "Access speech-to-text models and hundreds of LLMs from OpenAI, Anthropic, Google, xAI and more through Vercel AI Gateway with a single API key. Shows model pricing and credit balance.",
       "descriptions": {
         "de": "Zugriff auf Spracherkennungsmodelle und Hunderte LLMs von OpenAI, Anthropic, Google, xAI und mehr über Vercel AI Gateway mit einem einzigen API-Schlüssel. Zeigt Modellpreise und Guthaben.",
+        "es": "Accede a modelos de voz a texto y a cientos de LLM de OpenAI, Anthropic, Google, xAI y más a través de Vercel AI Gateway con una sola clave de API. Muestra los precios de los modelos y el saldo de créditos.",
         "ja": "Vercel AI Gateway経由で、OpenAI、Anthropic、Google、xAIなどの音声認識モデルと数百のLLMに1つのAPIキーでアクセスできます。モデル料金とクレジット残高を表示します。",
         "ru": "Модели распознавания речи и сотни языковых моделей от OpenAI, Anthropic, Google, xAI и других разработчиков через Vercel AI Gateway. Достаточно одного ключа API. Показывает цены моделей и баланс."
       },
@@ -814,6 +852,7 @@
       "description": "Local speech-to-text powered by WhisperKit. 8 model sizes, 99 languages, streaming support.",
       "descriptions": {
         "de": "Lokale Spracherkennung mit WhisperKit. 8 Modellgrößen, 99 Sprachen, Streaming-Unterstützung.",
+        "es": "Voz a texto local con WhisperKit. 8 tamaños de modelo, 99 idiomas y transcripción en tiempo real.",
         "ja": "WhisperKitによるローカル音声認識です。8種類のモデルサイズ、99言語、ストリーミングに対応します。",
         "ru": "Локальное распознавание речи с WhisperKit. Восемь размеров моделей, 99 языков и поддержка потокового распознавания."
       },

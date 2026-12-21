@@ -243,6 +243,65 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertNil(plugin.turnEndHandlerDuringCreation, "sessions without silence stop get no handler")
     }
 
+    func testOnlyDictationsLetTheEngineReadTheTextField() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let plugin = LiveModelOverrideTranscriptionPlugin()
+        let modelManager = installLivePlugin(plugin, appSupportDirectory: appSupportDirectory)
+
+        _ = try await modelManager.createLiveTranscriptionSession(
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            allowsDictationContext: true,
+            onProgress: { _ in true }
+        )
+        XCTAssertTrue(plugin.dictationContextAllowedDuringCreation)
+        XCTAssertFalse(plugin.dictationContextAllowed, "the host withdraws it after creating the session")
+
+        _ = try await modelManager.createLiveTranscriptionSession(
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            onProgress: { _ in true }
+        )
+        XCTAssertFalse(plugin.dictationContextAllowedDuringCreation, "Recorder and subtitle sessions never get it")
+
+        // The text field is text too, so a cloud text restriction keeps it from the engine.
+        PluginManager.shared.applyProviderPolicy(ManagedProviderPolicy(allowsCloudTextProcessing: false))
+        _ = try await modelManager.createLiveTranscriptionSession(
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            allowsDictationContext: true,
+            onProgress: { _ in true }
+        )
+        XCTAssertFalse(plugin.dictationContextAllowedDuringCreation)
+    }
+
+    func testLiveSessionWithASavedLanguageTheEngineDoesNotOfferFails() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let engine = EnglishOnlyLivePlugin()
+        let modelManager = installBatchPlugin(engine, appSupportDirectory: appSupportDirectory)
+
+        // German must not reach an English-only engine as no language, which it would answer in English.
+        do {
+            _ = try await modelManager.createLiveTranscriptionSession(
+                languageSelection: .exact("de"),
+                task: .transcribe,
+                onProgress: { _ in true }
+            )
+            XCTFail("A saved language the engine does not offer must fail")
+        } catch TranscriptionEngineError.languageNotOffered(_, let languages, let engineLanguages) {
+            XCTAssertEqual(languages, ["de"])
+            XCTAssertEqual(engineLanguages, ["en"])
+        }
+        XCTAssertEqual(engine.openedSessions, 0)
+
+        _ = try await modelManager.createLiveTranscriptionSession(languageSelection: .auto, task: .transcribe, onProgress: { _ in true })
+        XCTAssertEqual(engine.openedSessions, 1)
+    }
+
     func testTurnEndReportsFollowTheModelTheDictationUses() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
@@ -1970,6 +2029,13 @@ private final class LiveModelOverrideTranscriptionPlugin: NSObject, Transcriptio
     private(set) var receivedDictionaryHints: [PluginDictionaryTermHint] = []
     private(set) var turnEndHandler: (() -> Void)?
     private(set) var turnEndHandlerDuringCreation: (() -> Void)?
+    private(set) var dictationContextAllowed = false
+    private(set) var dictationContextAllowedDuringCreation = false
+
+    @objc(setLiveTranscriptionDictationContextAllowed:)
+    func setLiveTranscriptionDictationContextAllowed(_ allowed: NSNumber?) {
+        dictationContextAllowed = allowed?.boolValue ?? false
+    }
 
     @objc(setLiveTranscriptionTurnEndHandler:)
     func setLiveTranscriptionTurnEndHandler(_ handler: (@convention(block) () -> Void)?) {
@@ -2033,6 +2099,7 @@ private final class LiveModelOverrideTranscriptionPlugin: NSObject, Transcriptio
     ) async throws -> any LiveTranscriptionSession {
         receivedLanguage = language
         turnEndHandlerDuringCreation = turnEndHandler
+        dictationContextAllowedDuringCreation = dictationContextAllowed
         return LiveModelOverrideSession(modelId: currentModelId)
     }
 
@@ -2097,6 +2164,42 @@ private final class ModelDependentLiveTranscriptionPlugin: NSObject, LiveTranscr
         XCTAssertEqual(selectedModelId, "streaming", "Only the streaming model opens live sessions")
         openedSessions += 1
         return LiveModelOverrideSession(modelId: selectedModelId)
+    }
+}
+
+/// An English-only engine like Speechify's Homer, which answers in English when it gets no language.
+private final class EnglishOnlyLivePlugin: NSObject, HostLanguageDetectionEnginePlugin, LiveTranscriptionCapablePlugin, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.mock.english-only-live"
+    static let pluginName = "English Only Live Mock"
+
+    private(set) var openedSessions = 0
+
+    var providerId: String { "mock-english-only-live" }
+    var providerDisplayName: String { Self.pluginName }
+    var isConfigured: Bool { true }
+    var selectedModelId: String? { nil }
+    var transcriptionModels: [PluginModelInfo] { [] }
+    var supportsTranslation: Bool { false }
+    var supportsStreaming: Bool { true }
+    var supportedLanguages: [String] { ["en"] }
+    var languagesForHostDetection: [String] { ["en"] }
+
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func selectModel(_ modelId: String) {}
+
+    func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
+        PluginTranscriptionResult(text: "batch", detectedLanguage: language)
+    }
+
+    func createLiveTranscriptionSession(
+        language: String?,
+        translate: Bool,
+        prompt: String?,
+        onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> any LiveTranscriptionSession {
+        openedSessions += 1
+        return LiveModelOverrideSession(modelId: nil)
     }
 }
 
