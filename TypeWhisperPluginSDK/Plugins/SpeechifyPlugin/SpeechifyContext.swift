@@ -208,10 +208,18 @@ enum SpeechifyContextReader {
     // MARK: Accessibility
 
     private static func focusedElement() -> AXUIElement? {
+        // The system-wide element keeps its timeout: a timeout set there applies to
+        // every Accessibility request of TypeWhisper. The focused app gets its own.
         let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, messagingTimeout)
+        var application: AnyObject?
+        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedApplicationAttribute as CFString, &application) == .success,
+              let application, CFGetTypeID(application) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        let app = application as! AXUIElement
+        AXUIElementSetMessagingTimeout(app, messagingTimeout)
         var focused: AnyObject?
-        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
             return nil
         }
