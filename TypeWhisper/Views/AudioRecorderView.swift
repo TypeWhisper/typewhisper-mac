@@ -340,6 +340,10 @@ struct AudioRecorderView: View {
                 viewModel.reconcileSelectionWithAvailablePlugins()
             }
 
+            if let liveSubtitles = LiveSubtitlesService.shared {
+                LiveSubtitlesSettingsSection(service: liveSubtitles)
+            }
+
             RecorderFolderSettingsSection(
                 store: ServiceContainer.shared.recorderFolderStore,
                 isLocked: isEditingLocked || viewModel.retranscribingRecordingURL != nil,
@@ -620,7 +624,7 @@ private struct RecordingRow: View {
                         .lineLimit(1)
 
                     HStack(spacing: 12) {
-                        Label(formattedDate(item.date), systemImage: "calendar")
+                        Label(formattedDate(item.startedAt), systemImage: "calendar")
                         if item.isDurationKnown {
                             Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
                                 .accessibilityLabel(localizedAppText(

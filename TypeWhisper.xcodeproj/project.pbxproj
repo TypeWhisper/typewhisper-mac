@@ -221,6 +221,7 @@
 			064D0B6D217C8D7AB2DBCA40 /* RecorderFolderStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95F44EF3EA282906B1B4D195 /* RecorderFolderStoreTests.swift */; };
 			533B00000000000000000002 /* FileTranscriptionViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533B00000000000000000001 /* FileTranscriptionViewModelTests.swift */; };
 		5B7E5B7E00000000000000A2 /* SubtitleExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E5B7E00000000000000A1 /* SubtitleExporterTests.swift */; };
+		5B7E5B7E0000000000005A12 /* LiveSubtitlesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E5B7E0000000000005A11 /* LiveSubtitlesTests.swift */; };
 			5A6490000000000000000002 /* ModelManagerAppleSpeechModelSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6490000000000000000001 /* ModelManagerAppleSpeechModelSelectionTests.swift */; };
 			5A6500000000000000000002 /* ModelManagerLiveSessionModelOverrideTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6500000000000000000001 /* ModelManagerLiveSessionModelOverrideTests.swift */; };
 			533C00000000000000000002 /* DictationRecoveryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533C00000000000000000001 /* DictationRecoveryViewModel.swift */; };
@@ -381,8 +382,11 @@
 		AA00000000000000000071 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000004 /* Sparkle */; settings = {ATTRIBUTES = (Weak, ); }; };
 		AA00000000000000000072 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000072 /* Assets.xcassets */; };
 		AA00000000000000000073 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000073 /* TranslationService.swift */; };
+		AA000000000000000000F5A1 /* LiveSubtitlesService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000F5A1 /* LiveSubtitlesService.swift */; };
 		AA00000000000000000074 /* AudioDuckingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000074 /* AudioDuckingService.swift */; };
 		AA00000000000000000075 /* TranslationHostWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000075 /* TranslationHostWindow.swift */; };
+		AA000000000000000000F5A3 /* LiveSubtitlesSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000F5A3 /* LiveSubtitlesSettingsSection.swift */; };
+		AA000000000000000000F5A2 /* LiveSubtitlesPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000000F5A2 /* LiveSubtitlesPanel.swift */; };
 		AA00000000000000000077 /* DictionaryEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000077 /* DictionaryEntry.swift */; };
 		AA00000000000000000078 /* TermPack.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000078 /* TermPack.swift */; };
 		A8070000000000000000A002 /* LocalTermPackFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8070000000000000000A001 /* LocalTermPackFile.swift */; };
@@ -1036,6 +1040,7 @@
 			95F44EF3EA282906B1B4D195 /* RecorderFolderStoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecorderFolderStoreTests.swift; sourceTree = "<group>"; };
 			533B00000000000000000001 /* FileTranscriptionViewModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FileTranscriptionViewModelTests.swift; sourceTree = "<group>"; };
 		5B7E5B7E00000000000000A1 /* SubtitleExporterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubtitleExporterTests.swift; sourceTree = "<group>"; };
+		5B7E5B7E0000000000005A11 /* LiveSubtitlesTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveSubtitlesTests.swift; sourceTree = "<group>"; };
 			5A6490000000000000000001 /* ModelManagerAppleSpeechModelSelectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ModelManagerAppleSpeechModelSelectionTests.swift; sourceTree = "<group>"; };
 			5A6500000000000000000001 /* ModelManagerLiveSessionModelOverrideTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ModelManagerLiveSessionModelOverrideTests.swift; sourceTree = "<group>"; };
 			3F476E4F05313F6BF4E696A5 /* HistoryServiceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HistoryServiceTests.swift; sourceTree = "<group>"; };
@@ -1224,8 +1229,11 @@
 		BB00000000000000000070 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		BB00000000000000000072 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BB00000000000000000073 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
+		BB000000000000000000F5A1 /* LiveSubtitlesService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSubtitlesService.swift; sourceTree = "<group>"; };
 		BB00000000000000000074 /* AudioDuckingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioDuckingService.swift; sourceTree = "<group>"; };
 		BB00000000000000000075 /* TranslationHostWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationHostWindow.swift; sourceTree = "<group>"; };
+		BB000000000000000000F5A3 /* LiveSubtitlesSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSubtitlesSettingsSection.swift; sourceTree = "<group>"; };
+		BB000000000000000000F5A2 /* LiveSubtitlesPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSubtitlesPanel.swift; sourceTree = "<group>"; };
 		BB00000000000000000077 /* DictionaryEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryEntry.swift; sourceTree = "<group>"; };
 		BB00000000000000000078 /* TermPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TermPack.swift; sourceTree = "<group>"; };
 		A8070000000000000000A001 /* LocalTermPackFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTermPackFile.swift; sourceTree = "<group>"; };
@@ -2542,6 +2550,7 @@
 				BB5C7E000000000000000001 /* ScreenContextService.swift */,
 				BB000000000000000A123602 /* WorkflowSegmentedPostProcessing.swift */,
 				BB00000000000000000073 /* TranslationService.swift */,
+				BB000000000000000000F5A1 /* LiveSubtitlesService.swift */,
 				BB00000000000000000074 /* AudioDuckingService.swift */,
 				BB00000000000000000273 /* MediaPlaybackService.swift */,
 				BB00000000000000000079 /* DictionaryService.swift */,
@@ -2714,6 +2723,8 @@
 				B26BFEA6D6999A0B24C2B23B /* SpeakerDetectionSettingsSection.swift */,
 				F83600000000000000000012 /* HistorySettingsView.swift */,
 				BB00000000000000000075 /* TranslationHostWindow.swift */,
+				BB000000000000000000F5A3 /* LiveSubtitlesSettingsSection.swift */,
+				BB000000000000000000F5A2 /* LiveSubtitlesPanel.swift */,
 				BB00000000000000000083 /* DictionarySettingsView.swift */,
 				E55F29B746864D4CA3108E92 /* AppVocabularyImportSheet.swift */,
 				3933C5004C31A5A91796DF65 /* ContactsDictionaryImportSheet.swift */,
@@ -3766,6 +3777,7 @@
 					533A00000000000000000001 /* DictationRecoveryAudioStoreTests.swift */,
 					533B00000000000000000001 /* FileTranscriptionViewModelTests.swift */,
 					5B7E5B7E00000000000000A1 /* SubtitleExporterTests.swift */,
+					5B7E5B7E0000000000005A11 /* LiveSubtitlesTests.swift */,
 					5A6490000000000000000001 /* ModelManagerAppleSpeechModelSelectionTests.swift */,
 					5A6500000000000000000001 /* ModelManagerLiveSessionModelOverrideTests.swift */,
 					AA8C1D4E5F60718293A4B5C6 /* DictationShortSpeechTests.swift */,
@@ -6028,6 +6040,7 @@
 					533A00000000000000000002 /* DictationRecoveryAudioStoreTests.swift in Sources */,
 					533B00000000000000000002 /* FileTranscriptionViewModelTests.swift in Sources */,
 				5B7E5B7E00000000000000A2 /* SubtitleExporterTests.swift in Sources */,
+				5B7E5B7E0000000000005A12 /* LiveSubtitlesTests.swift in Sources */,
 					5A6490000000000000000002 /* ModelManagerAppleSpeechModelSelectionTests.swift in Sources */,
 					5A6500000000000000000002 /* ModelManagerLiveSessionModelOverrideTests.swift in Sources */,
 					BB8C1D4E5F60718293A4B5C6 /* DictationShortSpeechTests.swift in Sources */,
@@ -6316,9 +6329,12 @@
 				AA16570000000000000002 /* InstalledAppsViewModel.swift in Sources */,
 				AA00000000000000000070 /* UpdateChecker.swift in Sources */,
 				AA00000000000000000073 /* TranslationService.swift in Sources */,
+				AA000000000000000000F5A1 /* LiveSubtitlesService.swift in Sources */,
 				AA00000000000000000074 /* AudioDuckingService.swift in Sources */,
 				AA00000000000000000285 /* MediaPlaybackService.swift in Sources */,
 				AA00000000000000000075 /* TranslationHostWindow.swift in Sources */,
+				AA000000000000000000F5A3 /* LiveSubtitlesSettingsSection.swift in Sources */,
+				AA000000000000000000F5A2 /* LiveSubtitlesPanel.swift in Sources */,
 				AA00000000000000000077 /* DictionaryEntry.swift in Sources */,
 				AA00000000000000000078 /* TermPack.swift in Sources */,
 				A8070000000000000000A002 /* LocalTermPackFile.swift in Sources */,
@@ -7053,7 +7069,7 @@
 				ICLOUD_CONTAINER_ID = iCloud.com.typewhisper.sync.dev;
 				INFOPLIST_FILE = TypeWhisperICloudBridge/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.dev.icloudbridge;
 				PRODUCT_NAME = TypeWhisperICloudBridge;
 				SKIP_INSTALL = YES;
@@ -7076,7 +7092,7 @@
 				ICLOUD_CONTAINER_ID = iCloud.com.typewhisper.sync;
 				INFOPLIST_FILE = TypeWhisperICloudBridge/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.typewhisper-mac;
 				PRODUCT_NAME = TypeWhisperICloudBridge;
 				PROVISIONING_PROFILE_SPECIFIER = "$(TYPEWHISPER_ICLOUD_HELPER_PROFILE_SPECIFIER)";
@@ -7284,7 +7300,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.dev;
 				PRODUCT_MODULE_NAME = TypeWhisper;
 				PRODUCT_NAME = "TypeWhisper Dev";
@@ -7318,7 +7334,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac;
 				PRODUCT_NAME = TypeWhisper;
 				SWIFT_OBJC_BRIDGING_HEADER = TypeWhisper/TypeWhisper-Bridging-Header.h;
@@ -7336,7 +7352,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_NAME = "typewhisper-cli";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 6.0;
@@ -7349,7 +7365,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_NAME = "typewhisper-cli";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 6.0;
@@ -8118,7 +8134,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.dev.transcribe-action;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -8145,7 +8161,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.transcribe-action;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -8171,7 +8187,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.dev.safari-extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -8197,7 +8213,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.safari-extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -8225,7 +8241,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.dev.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -8253,7 +8269,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 1.9.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.mac.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

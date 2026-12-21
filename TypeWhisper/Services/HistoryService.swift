@@ -217,6 +217,9 @@ final class HistoryService: ObservableObject {
     var onSpeakerNamesWillChange: ((TranscriptionRecord) throws -> Void)?
     /// A pending detector must finish before a version replaces the text it captured.
     var isSpeakerDetectionActive: ((UUID) -> Bool)?
+    /// Called with the record once a saved transcription version became its text, before
+    /// its change is sent, so a Recorder recording's files get that text first.
+    var onTranscriptionVersionPromoted: (@MainActor (TranscriptionRecord) -> Void)?
 
     /// Incremented by `clearAll()`. Records captured before a clear but added afterwards, such
     /// as dictations persisted after insertion, pass the generation they were captured in.
@@ -2051,10 +2054,14 @@ final class HistoryService: ObservableObject {
         return (ids, totalCount)
     }
 
-    /// Loads records for IDs found by a background scan, preserving the scan order.
-    /// Records deleted since the scan are skipped.
-    private func records(withIDs ids: [UUID]) -> [TranscriptionRecord] {
-        guard !ids.isEmpty else { return [] }
+    /// The records for `ids` in their order, found with one fetch instead of one per ID:
+    /// `id` has no index, so every `record(withID:)` scans the history. IDs without a
+    /// record, such as records deleted since a background scan, are skipped.
+    func records(withIDs ids: [UUID]) -> [TranscriptionRecord] {
+        guard ids.count > 1 else {
+            // One ID, as after a dictation: this fetch stops at the first match.
+            return ids.first.flatMap { record(withID: $0) }.map { [$0] } ?? []
+        }
         let descriptor = FetchDescriptor<TranscriptionRecord>(
             predicate: #Predicate { ids.contains($0.id) }
         )
@@ -2170,6 +2177,7 @@ final class HistoryService: ObservableObject {
             throw error
         }
         refreshRecentRecords()
+        onTranscriptionVersionPromoted?(record)
         changes.send(.upserted([record.id]))
     }
 

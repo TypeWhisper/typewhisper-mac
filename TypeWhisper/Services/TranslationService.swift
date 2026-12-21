@@ -23,6 +23,10 @@ final class TranslationService: ObservableObject {
     /// interactive mode when Translation.framework needs user approval/download UI.
     var setInteractiveHostMode: (@MainActor (Bool) -> Void)?
 
+    /// Set by AppDelegate: gives a service its own off-screen host window. A feature
+    /// that must not cancel other requests, such as live subtitles, runs its own service.
+    static var hostService: (@MainActor (TranslationService) -> Void)?
+
     private var sourceText = ""
     private var continuation: CheckedContinuation<String, Error>?
     private var pendingStrict = false
@@ -101,6 +105,8 @@ final class TranslationService: ObservableObject {
             target: target,
             requestId: requestId
         )
+        // A caller that gave up during the check gets no request and no download UI.
+        try Task.checkCancellation()
 
         if directStatus == .unsupported, target.minimalIdentifier != english.minimalIdentifier {
             Self.logger.warning("Translation[\(requestId)] direct \(target.minimalIdentifier) unsupported, trying via English")
@@ -392,6 +398,15 @@ final class TranslationService: ObservableObject {
     }
 
     /// Cancels any in-flight request, resuming it per its own strict flag.
+    /// Ends the running request, if any, as a cancellation. Its caller then gets the
+    /// source text back (or `TranslationError.cancelled` when strict), and an
+    /// interactive host returns off-screen.
+    func cancelAll(reason: String) {
+        cancelPending(reason: reason)
+        configuration = nil
+        activeRequestId = "-"
+    }
+
     private func cancelPending(reason: String) {
         if let pending = continuation {
             Self.logger.warning("Translation[\(self.activeRequestId)] cancelled by \(reason)")
@@ -445,6 +460,7 @@ final class TranslationService: ObservableObject {
         availabilityStatus: LanguageAvailability.Status?,
         strict: Bool
     ) async throws -> String {
+        try Task.checkCancellation()
         let needsInteractiveHost = availabilityStatus == .supported
         if needsInteractiveHost {
             Self.logger.notice("Translation[\(requestId)] assets for \(target.minimalIdentifier) need user action; enabling interactive host")

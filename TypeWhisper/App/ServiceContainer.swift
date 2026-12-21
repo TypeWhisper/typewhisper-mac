@@ -170,6 +170,7 @@ final class ServiceContainer: ObservableObject {
     let homeViewModel: HomeViewModel
     let statisticsViewModel: StatisticsViewModel
     let audioRecorderViewModel: AudioRecorderViewModel
+    let liveSubtitlesService: LiveSubtitlesService
     let watchFolderViewModel: WatchFolderViewModel
 
     private var managedPolicySubscription: AnyCancellable?
@@ -390,6 +391,8 @@ final class ServiceContainer: ObservableObject {
             audioDeviceService: audioDeviceService,
             accessibilityAnnouncementService: accessibilityAnnouncementService
         )
+        liveSubtitlesService = LiveSubtitlesService(modelManager: modelManagerService)
+        liveSubtitlesService.observeRecorder(audioRecorderViewModel.$state.eraseToAnyPublisher())
         let speakerCoordinator = SpeakerTranscriptCoordinator(
             historyService: historyService,
             providerSource: { PluginManager.shared?.speakerDiarizationProviders.first },
@@ -537,15 +540,26 @@ final class ServiceContainer: ObservableObject {
         audioRecorderViewModel.addingRecorderSpeakers = { [speakerCoordinator] payload, waits in
             await speakerCoordinator.addingSpeakers(to: payload, waitsForDetection: waits)
         }
-        // Speakers named, merged, confirmed or detected again reach the files beside
-        // the recording and plugins that keep a copy of its transcript.
+        // A transcript made again in History becomes the recording's own, so that
+        // the speakers detected for it reach its files too.
+        historyService.onTranscriptionVersionPromoted = { [weak audioRecorderViewModel] record in
+            audioRecorderViewModel?.useHistoryTranscript(of: record)
+        }
+        // Text edited in History, and speakers named, merged, confirmed or detected
+        // again, reach the files beside the recording and plugins that keep a copy
+        // of its transcript. Speakers being detected write the files once they are done.
         recorderSpeakerFilesSubscription = historyService.changes.sink {
             [historyService, audioRecorderViewModel] change in
             guard case .upserted(let ids) = change else { return }
-            for id in ids {
-                guard let record = historyService.record(withID: id), record.source == .recorder,
+            // One fetch for the whole change: a synced or imported batch reports every record.
+            for record in historyService.records(withIDs: Array(ids)) {
+                guard record.source == .recorder,
                       let recordingID = record.recorderRecordingID,
-                      record.speakerTranscriptState == .ready else { continue }
+                      record.speakerTranscriptState != .pending,
+                      // A record without speakers of a recording that is not on this Mac,
+                      // as one synced from another, has no files here to write.
+                      record.speakerTranscriptState == .ready || record.audioFileName != nil
+                        || record.recorderAudioAvailable else { continue }
                 audioRecorderViewModel.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
             }
         }
@@ -736,6 +750,7 @@ final class ServiceContainer: ObservableObject {
         HomeViewModel._shared = homeViewModel
         StatisticsViewModel._shared = statisticsViewModel
         AudioRecorderViewModel._shared = audioRecorderViewModel
+        LiveSubtitlesService._shared = liveSubtitlesService
         WatchFolderViewModel._shared = watchFolderViewModel
 
         // License
