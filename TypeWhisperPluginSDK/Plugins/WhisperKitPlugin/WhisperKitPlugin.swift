@@ -1126,6 +1126,8 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
             downloadBase: downloadBase,
             modelToken: _hfToken,
             modelFolder: model.directory.path,
+            audioEncoder: WhisperKitReusingAudioEncoder(),
+            textDecoder: WhisperKitPromptPrefillingDecoder(),
             verbose: false,
             logLevel: .error,
             prewarm: false,
