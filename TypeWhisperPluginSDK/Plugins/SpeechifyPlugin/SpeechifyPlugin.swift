@@ -100,7 +100,11 @@ public final class SpeechifyPlugin: NSObject,
 
     public override init() {
         socketFactory = { request in URLSessionSpeechifyDictationSocket(request: request) }
+        #if APPSTORE
+        cursorContextReader = { SpeechifyCursorContext() }
+        #else
         cursorContextReader = { SpeechifyContextReader.read() }
+        #endif
         retryDelays = Self.retryDelays
         super.init()
     }
@@ -142,9 +146,19 @@ public final class SpeechifyPlugin: NSObject,
         host?.setUserDefault(style.rawValue, forKey: Self.styleKey)
     }
 
+    /// The App Store edition reads no other app's text field through
+    /// Accessibility, so it offers no cursor context.
+    static let offersCursorContext: Bool = {
+        #if APPSTORE
+        false
+        #else
+        true
+        #endif
+    }()
+
     /// Whether dictations send the app, the kind of field and the text around
     /// the cursor. Off unless the user turns it on.
-    var sendsCursorContext: Bool { lock.withLock { _sendsCursorContext } }
+    var sendsCursorContext: Bool { Self.offersCursorContext && lock.withLock { _sendsCursorContext } }
 
     func setSendsCursorContext(_ sends: Bool) {
         lock.withLock { _sendsCursorContext = sends }
@@ -435,8 +449,10 @@ struct SpeechifySettingsView: View {
             if hasApiKey {
                 Divider()
                 styleSection
-                Divider()
-                contextSection
+                if SpeechifyPlugin.offersCursorContext {
+                    Divider()
+                    contextSection
+                }
             }
         }
         .padding()

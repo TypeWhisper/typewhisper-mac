@@ -52,6 +52,7 @@ struct SpeechifyDictationContext: Sendable, Equatable {
     }
 }
 
+#if !APPSTORE
 /// Reads the cursor context of the focused field through the Accessibility API.
 /// Called only for dictations that TypeWhisper allows it for, when the setting is
 /// on. Password fields are never read.
@@ -241,3 +242,4 @@ enum SpeechifyContextReader {
         return value as? String
     }
 }
+#endif

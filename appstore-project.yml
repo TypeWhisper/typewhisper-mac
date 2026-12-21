@@ -220,6 +220,10 @@ targets:
         embed: true
         copy:
           destination: plugins
+      - target: SpeechifyPlugin
+        embed: true
+        copy:
+          destination: plugins
       - target: SpeechmaticsPlugin
         embed: true
         copy:
@@ -441,6 +445,10 @@ targets:
     templates: [AppStorePlugin]
     templateAttributes:
       bundleId: com.typewhisper.soniox
+  SpeechifyPlugin:
+    templates: [AppStorePlugin]
+    templateAttributes:
+      bundleId: com.typewhisper.speechify
   SpeechmaticsPlugin:
     templates: [AppStorePlugin]
     templateAttributes:
