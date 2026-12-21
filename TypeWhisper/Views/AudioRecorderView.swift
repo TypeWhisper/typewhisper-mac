@@ -1003,6 +1003,38 @@ func recordingMeetingSpokenTitle(_ meeting: CalendarMeetingTranscriptMetadata) -
     )
 }
 
+/// The button that opens the fields for a meeting entered by hand.
+func recordingMeetingManualEntryTitle(isEdit: Bool) -> String {
+    isEdit
+        ? localizedAppText(
+            "Edit Meeting…",
+            de: "Meeting bearbeiten…",
+            ja: "会議を編集…",
+            zh: "编辑会议…",
+            es: "Editar reunión…",
+            ru: "Редактировать встречу…"
+        )
+        : localizedAppText(
+            "Enter Meeting Manually…",
+            de: "Meeting von Hand eintragen…",
+            ja: "会議を手動で入力…",
+            zh: "手动输入会议…",
+            es: "Introducir reunión manualmente…",
+            ru: "Указать встречу вручную…"
+        )
+}
+
+private var recordingMeetingSaveFailedText: String {
+    localizedAppText(
+        "The meeting could not be saved. Try again.",
+        de: "Das Meeting konnte nicht gespeichert werden. Versuche es noch einmal.",
+        ja: "会議を保存できませんでした。もう一度お試しください。",
+        zh: "无法保存会议。请重试。",
+        es: "No se pudo guardar la reunión. Inténtalo de nuevo.",
+        ru: "Не удалось сохранить встречу. Попробуйте ещё раз."
+    )
+}
+
 var recordingMeetingRemoveTitle: String {
     localizedAppText(
         "Remove Meeting",
@@ -1068,12 +1100,15 @@ struct RecordingMeetingPicker: View {
         _current = State(initialValue: current)
     }
 
-    /// The meeting being entered by hand, while its fields are shown.
-    @State private var manualDraft: ManualMeetingDraft?
+    @State private var entersMeeting = false
+    /// The meeting being entered by hand. Not optional: the fields still read it while
+    /// they disappear, and a binding to an unwrapped optional crashes then.
+    @State private var manualDraft = ManualMeetingDraft()
 
     private struct ManualMeetingDraft {
-        var title: String
-        var attendees: String
+        var title = ""
+        var attendees = ""
+        var couldNotSave = false
     }
 
     var body: some View {
@@ -1088,18 +1123,22 @@ struct RecordingMeetingPicker: View {
             ))
             .font(.headline)
 
-            if let draft = Binding($manualDraft) {
-                manualForm(draft)
+            if entersMeeting {
+                manualForm
             } else {
                 content
 
                 if offersManualEntry {
                     Divider()
-                    RecordingMeetingActionButton(title: manualEntryTitle, systemImage: "square.and.pencil") {
+                    RecordingMeetingActionButton(
+                        title: recordingMeetingManualEntryTitle(isEdit: current?.isManual == true),
+                        systemImage: "square.and.pencil"
+                    ) {
                         manualDraft = ManualMeetingDraft(
                             title: current?.isManual == true ? current?.title ?? "" : "",
                             attendees: current?.isManual == true ? ManualMeetingAttendees.text(of: current?.attendees ?? []) : ""
                         )
+                        entersMeeting = true
                     }
                 }
 
@@ -1127,45 +1166,31 @@ struct RecordingMeetingPicker: View {
         }
     }
 
-    private var manualEntryTitle: String {
-        current?.isManual == true
-            ? localizedAppText(
-                "Edit Meeting…",
-                de: "Meeting bearbeiten…",
-                ja: "会議を編集…",
-                zh: "编辑会议…",
-                es: "Editar reunión…",
-                ru: "Редактировать встречу…"
-            )
-            : localizedAppText(
-                "Enter Meeting Manually…",
-                de: "Meeting von Hand eintragen…",
-                ja: "会議を手動で入力…",
-                zh: "手动输入会议…",
-                es: "Introducir reunión manualmente…",
-                ru: "Указать встречу вручную…"
-            )
-    }
-
     /// Title and attendees of a meeting entered by hand. Its time is the recording's.
-    private func manualForm(_ draft: Binding<ManualMeetingDraft>) -> some View {
+    private var manualForm: some View {
         let meeting = CalendarMeetingTranscriptMetadata.manual(
-            title: draft.wrappedValue.title,
-            attendees: ManualMeetingAttendees.parse(draft.wrappedValue.attendees),
+            title: manualDraft.title,
+            attendees: ManualMeetingAttendees.parse(manualDraft.attendees),
             recording: recording,
             identifier: current?.isManual == true ? current?.eventIdentifier : nil
         )
         let save = {
             guard let meeting else { return }
-            manualDraft = nil
-            select(meeting)
+            // A failed save keeps the fields, so nothing has to be typed again.
+            guard choose(meeting) else {
+                manualDraft.couldNotSave = true
+                return
+            }
+            current = meeting
+            entersMeeting = false
+            close()
         }
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.titleLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField(Self.titleLabel, text: draft.title)
+                TextField(Self.titleLabel, text: $manualDraft.title)
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(save)
@@ -1176,7 +1201,7 @@ struct RecordingMeetingPicker: View {
                     .foregroundStyle(.secondary)
                 TextField(
                     Self.attendeesLabel,
-                    text: draft.attendees,
+                    text: $manualDraft.attendees,
                     prompt: Text(localizedAppText(
                         "Names or email addresses, separated by commas",
                         de: "Namen oder E-Mail-Adressen, durch Kommas getrennt",
@@ -1205,9 +1230,15 @@ struct RecordingMeetingPicker: View {
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+            if manualDraft.couldNotSave {
+                Label(recordingMeetingSaveFailedText, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
-                Button(String(localized: "Cancel")) { manualDraft = nil }
+                Button(String(localized: "Cancel")) { entersMeeting = false }
                     .keyboardShortcut(.cancelAction)
                 Button(String(localized: "Save"), action: save)
                     .keyboardShortcut(.defaultAction)

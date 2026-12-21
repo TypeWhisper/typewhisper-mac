@@ -6361,6 +6361,53 @@ final class RecordingMeetingPickerTests: XCTestCase {
         XCTAssertFalse(try isSelected("Standup", in: root))
     }
 
+    /// Saving used to crash: the fields still read the entered meeting while they
+    /// disappeared, after it had been cleared.
+    func testAMeetingEnteredByHandIsSavedAndChecked() async throws {
+        let root = try await showPicker(current: nil)
+        try press(recordingMeetingManualEntryTitle(isEdit: false), in: root)
+        try await waitUntil("the fields appear") { self.textFields(in: root).count == 2 }
+        XCTAssertFalse(try isEnabled(String(localized: "Save"), in: root), "A meeting needs a title")
+
+        try type("Roadmap", into: textFields(in: root)[0])
+        try type("Anna Berg, ben@example.com", into: textFields(in: root)[1])
+        try await waitUntil("the meeting can be saved") { (try? self.isEnabled(String(localized: "Save"), in: root)) == true }
+        try press(String(localized: "Save"), in: root)
+
+        let meeting = try XCTUnwrap(chosen.first ?? nil)
+        XCTAssertEqual(chosen.count, 1)
+        XCTAssertTrue(meeting.isManual)
+        XCTAssertEqual(meeting.title, "Roadmap")
+        XCTAssertEqual(meeting.attendees.map { $0.name ?? $0.emailAddress }, ["Anna Berg", "ben@example.com"])
+        XCTAssertEqual(meeting.startDate, review.startDate)
+        XCTAssertEqual(closes, 1)
+        try await waitUntil("the meeting is checked") { (try? self.isSelected("Roadmap", in: root)) == true }
+    }
+
+    /// The fields used to disappear with the picker, so the meeting had to be typed again.
+    func testAMeetingThatCannotBeSavedStaysInTheFields() async throws {
+        let manual = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "manual:1", title: "Roadmap")
+        let root = try await showPicker(current: manual, saves: false)
+        try press(recordingMeetingManualEntryTitle(isEdit: true), in: root)
+        try await waitUntil("the fields appear") { self.textFields(in: root).count == 2 }
+
+        try type("Roadmap 2027", into: textFields(in: root)[0])
+        // The form takes the typed text over with its next update.
+        try await Task.sleep(for: .milliseconds(100))
+        try press(String(localized: "Save"), in: root)
+
+        XCTAssertEqual(chosen.map { $0?.title }, ["Roadmap 2027"])
+        XCTAssertEqual(chosen.map { $0?.eventIdentifier }, ["manual:1"])
+        XCTAssertEqual(closes, 0)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(textFields(in: root).first?.stringValue, "Roadmap 2027")
+
+        try press(String(localized: "Cancel"), in: root)
+        try await waitUntil("the fields disappear") { self.textFields(in: root).isEmpty }
+        XCTAssertTrue(try isSelected("Roadmap", in: root))
+        XCTAssertEqual(closes, 0)
+    }
+
     private func showPicker(current: CalendarMeetingTranscriptMetadata?, saves: Bool = true) async throws -> NSView {
         let events = [review, standup]
         let picker = RecordingMeetingPicker(
@@ -6408,6 +6455,32 @@ final class RecordingMeetingPickerTests: XCTestCase {
     private func isSelected(_ label: String, in root: NSView) throws -> Bool {
         let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
         return element.isAccessibilitySelected?() == true
+    }
+
+    private func isEnabled(_ label: String, in root: NSView) throws -> Bool {
+        let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
+        return element.isAccessibilityEnabled?() == true
+    }
+
+    /// The editable fields from top to bottom.
+    private func textFields(in root: NSView) -> [NSTextField] {
+        var fields: [NSTextField] = []
+        func collect(_ view: NSView) {
+            if let field = view as? NSTextField, field.isEditable { fields.append(field) }
+            view.subviews.forEach(collect)
+        }
+        collect(root)
+        return fields.sorted {
+            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+        }
+    }
+
+    /// Replaces a field's text as typing does.
+    private func type(_ text: String, into field: NSTextField) throws {
+        XCTAssertEqual(window?.makeFirstResponder(field), true)
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText(text, replacementRange: editor.selectedRange())
     }
 
     /// The first button whose label starts with `label`. SwiftUI's accessibility
