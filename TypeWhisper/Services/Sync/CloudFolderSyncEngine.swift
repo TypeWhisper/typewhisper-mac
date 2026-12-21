@@ -1499,8 +1499,8 @@ enum CloudFolderSyncEngine {
                     diagnostics.append(.init(kind: .malformedOperation, fileName: file.lastPathComponent))
                 case .unreadable:
                     diagnostics.append(.init(kind: .unreadableFile, fileName: file.lastPathComponent))
-                case .unknownHistoryComponent:
-                    // Written by a newer client (speaker transcripts, for example); not a fault.
+                case .fromNewerClient:
+                    // Speaker transcripts or a new collection, for example; not a fault.
                     break
                 }
             }
@@ -1514,7 +1514,8 @@ enum CloudFolderSyncEngine {
         case unsupportedSchema
         case malformed
         case unreadable
-        case unknownHistoryComponent
+        /// Complete, but about a collection or history component this version does not know.
+        case fromNewerClient
     }
 
     /// Decodes an operation file once and reuses the result while the file is unchanged.
@@ -1547,11 +1548,13 @@ enum CloudFolderSyncEngine {
             return .malformed
         }
         if envelope.schemaVersion > 2 { return .unsupportedSchema }
-        if envelope.schemaVersion == 1,
-           envelope.collection == .string(UserDataSyncCollection.history.rawValue),
-           let component = envelope.historyComponent,
-           UserDataSyncHistoryComponent(rawValue: component) == nil {
-            return .unknownHistoryComponent
+        if case .string(let name) = envelope.collection {
+            guard let collection = UserDataSyncCollection(rawValue: name) else { return .fromNewerClient }
+            if envelope.schemaVersion == 1, collection == .history,
+               let component = envelope.historyComponent,
+               UserDataSyncHistoryComponent(rawValue: component) == nil {
+                return .fromNewerClient
+            }
         }
         return .malformed
     }

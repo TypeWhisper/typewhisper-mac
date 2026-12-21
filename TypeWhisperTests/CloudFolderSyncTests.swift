@@ -6403,6 +6403,49 @@ final class CloudFolderSyncTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testUnknownCollectionIsSkippedWithoutBlockingTheRegexUpgrade() async throws {
+        for schemaVersion in [1, 2] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncUnknownCollection")
+            defer { TestSupport.remove(folder) }
+            let directory = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/newer-client")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let file = directory.appendingPathComponent("note.json")
+            var object: [String: Any] = [
+                "schemaVersion": schemaVersion, "operationId": "note-op", "deviceId": "newer-client",
+                "collection": "notes", "itemId": "note:1", "kind": "upsert", "updatedAt": "2023-11-14T22:13:25.000Z",
+                "note": ["title": "Example"],
+            ]
+            try JSONSerialization.data(withJSONObject: object).write(to: file)
+
+            // The state of a Mac that last synced before regex support.
+            let entry = Self.dictionaryEntry(
+                entryType: .correction, original: "teh", replacement: "the", updatedAt: Self.date(10)
+            )
+            let itemID = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
+            let store = InMemoryUserDataSyncStore(dictionaryEntries: [entry])
+            var state = CloudFolderSyncState(
+                deviceId: "mac",
+                knownLocalItemIDs: [itemID],
+                exportedItemVersions: [itemID: "dictionary-v2|2023-11-14T22:13:30.000Z"],
+                appliedOperationIDs: ["replaced-package"]
+            )
+
+            let result = try await Self.sync(folder, store, &state, at: 20)
+
+            XCTAssertEqual(result.diagnostics, [])
+            XCTAssertEqual(result.operationsWritten, 1)
+            XCTAssertEqual(store.dictionaryEntries, [entry])
+            XCTAssertFalse(state.appliedOperationIDs.contains("note-op"))
+
+            // Without its common metadata the file could be half downloaded.
+            object.removeValue(forKey: "updatedAt")
+            try JSONSerialization.data(withJSONObject: object).write(to: file)
+            let incomplete = try await Self.sync(folder, store, &state, at: 30)
+            XCTAssertEqual(incomplete.diagnostics.map(\.kind), [.malformedOperation])
+        }
+    }
+
     private static func dictionaryEntry(
         entryType: UserDataSyncDictionaryEntryType = .term,
         original: String,
