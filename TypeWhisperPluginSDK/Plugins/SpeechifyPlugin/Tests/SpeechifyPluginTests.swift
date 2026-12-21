@@ -303,15 +303,19 @@ final class SpeechifyPluginTests: XCTestCase {
 
     func testPasswordFieldsAndFieldsThatDoNotAnswerAreNotRead() {
         typealias Reader = SpeechifyContextReader
-        XCTAssertFalse(Reader.mayReadText(subroleRead: .success, subrole: kAXSecureTextFieldSubrole as String))
+        let field = kAXTextFieldRole as String
+        let area = kAXTextAreaRole as String
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .success, subrole: kAXSecureTextFieldSubrole as String, role: field))
         // An app that does not say whether the field is a password field gets no text read.
-        XCTAssertFalse(Reader.mayReadText(subroleRead: .cannotComplete, subrole: nil))
-        XCTAssertFalse(Reader.mayReadText(subroleRead: .failure, subrole: nil))
-        XCTAssertFalse(Reader.mayReadText(subroleRead: .success, subrole: nil), "a subrole that is not text")
-        XCTAssertTrue(Reader.mayReadText(subroleRead: .success, subrole: kAXSearchFieldSubrole as String))
-        // Most text fields and areas have no subrole at all.
-        XCTAssertTrue(Reader.mayReadText(subroleRead: .noValue, subrole: nil))
-        XCTAssertTrue(Reader.mayReadText(subroleRead: .attributeUnsupported, subrole: nil))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .cannotComplete, subrole: nil, role: area))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .failure, subrole: nil, role: area))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .success, subrole: nil, role: area), "a subrole that is not text")
+        XCTAssertTrue(Reader.mayReadText(subroleRead: .success, subrole: kAXSearchFieldSubrole as String, role: field))
+        // Without a subrole only a text area is read: a home-made password field may have none.
+        XCTAssertTrue(Reader.mayReadText(subroleRead: .noValue, subrole: nil, role: area))
+        XCTAssertTrue(Reader.mayReadText(subroleRead: .attributeUnsupported, subrole: nil, role: area))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .noValue, subrole: nil, role: field))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .attributeUnsupported, subrole: nil, role: nil))
     }
 
     func testFieldTypesComeFromTheAppAndTheField() {
