@@ -2889,18 +2889,36 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         let keptPrerollInput = !keptPreparedInput
             && bluetoothBehavior == .keepPrepared
             && keepBuiltInPrerollInputArmed(engine)
+        let restoreAudioGuards = { [self] in
+            outputVolumeGuard.restoreIfRaised(reason: "recording-stop")
+            outputVolumeGuard.clear()
+            if !keptPreparedInput {
+                inputActivationGuard.restore(reason: "recording-stop")
+            }
+        }
         if !keptPreparedInput && !keptPrerollInput {
             processingQueue.sync {
                 bluetoothInputStartupTracker.reset()
             }
-            teardownEngine(engine)
-            // CoreAudio teardown callbacks can outlive the stopped engine.
-            engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
-        }
-        outputVolumeGuard.restoreIfRaised(reason: "recording-stop")
-        outputVolumeGuard.clear()
-        if !keptPreparedInput {
-            inputActivationGuard.restore(reason: "recording-stop")
+            let tearDown = { [self] in
+                teardownEngine(engine)
+                // CoreAudio teardown callbacks can outlive the stopped engine.
+                engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
+                restoreAudioGuards()
+            }
+            if bluetoothBehavior == .keepPrepared,
+               !engineUsesVoiceProcessing(engine),
+               defaultInputPreparationDeviceID() != nil {
+                // Stopping an engine that is bound to its input takes 20 to 30 ms, and the
+                // recording is complete by now: its transcription starts meanwhile. Starts and
+                // preparations use the same queue, so the next one still waits for the stop.
+                retireCaptureStream(engine)
+                recordingStartQueue.async(execute: tearDown)
+            } else {
+                tearDown()
+            }
+        } else {
+            restoreAudioGuards()
         }
 
         // Flush pending audio processing before grabbing the buffer
