@@ -26,6 +26,18 @@ final class DictationRecoveryAudioStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: successes[1].path))
     }
 
+    func testRecordingStartedInBackgroundKeepsTheAudioAppendedRightAfterwards() throws {
+        let store = DictationRecoveryAudioStore(directory: makeTemporaryDirectory(), compressor: nil)
+        let reportedURLs = OSAllocatedUnfairLock(initialState: [[URL]]())
+        store.startNewRecordingInBackground { urls in reportedURLs.withLock { $0.append(urls) } }
+        store.append([0.1, 0.2, 0.3])
+
+        let recovery = try XCTUnwrap(store.preserveActiveRecording())
+
+        XCTAssertEqual(readUInt32(try Data(contentsOf: recovery), at: 40), 6)
+        XCTAssertEqual(reportedURLs.withLock { $0 }, [[]])
+    }
+
     func testSuccessfulRetryBufferExpiresAfterOneDayEvenWithNeverRetention() throws {
         let directory = makeTemporaryDirectory()
         let now = Date()
