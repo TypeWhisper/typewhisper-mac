@@ -363,6 +363,33 @@ final class HistoryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testRecordsWithIDsReturnsTheRecordsThatExistInTheOrderAskedFor() throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let service = HistoryService(appSupportDirectory: directory)
+        let ids = (0..<3).map { _ in UUID() }
+        for (index, id) in ids.enumerated() {
+            XCTAssertTrue(service.addRecord(
+                id: id,
+                rawText: "Transcript \(index)",
+                finalText: "Transcript \(index)",
+                appName: "Notes",
+                appBundleIdentifier: "com.apple.Notes",
+                durationSeconds: 1,
+                language: "en",
+                engineUsed: "test"
+            ))
+        }
+
+        let found = service.records(withIDs: [ids[0], ids[2], UUID()])
+
+        XCTAssertEqual(found.map(\.id), [ids[0], ids[2]])
+        XCTAssertEqual(found.last?.finalText, "Transcript 2")
+        XCTAssertEqual(service.records(withIDs: [ids[1]]).map(\.id), [ids[1]])
+        XCTAssertTrue(service.records(withIDs: []).isEmpty)
+    }
+
+    @MainActor
     func testAudioWrittenInBackgroundIsStoredWithRecordOrRemovedWithRejectedRecord() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }

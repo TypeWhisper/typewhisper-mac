@@ -2054,10 +2054,14 @@ final class HistoryService: ObservableObject {
         return (ids, totalCount)
     }
 
-    /// Loads records for IDs found by a background scan, preserving the scan order.
-    /// Records deleted since the scan are skipped.
-    private func records(withIDs ids: [UUID]) -> [TranscriptionRecord] {
-        guard !ids.isEmpty else { return [] }
+    /// The records for `ids` in their order, found with one fetch instead of one per ID:
+    /// `id` has no index, so every `record(withID:)` scans the history. IDs without a
+    /// record, such as records deleted since a background scan, are skipped.
+    func records(withIDs ids: [UUID]) -> [TranscriptionRecord] {
+        guard ids.count > 1 else {
+            // One ID, as after a dictation: this fetch stops at the first match.
+            return ids.first.flatMap { record(withID: $0) }.map { [$0] } ?? []
+        }
         let descriptor = FetchDescriptor<TranscriptionRecord>(
             predicate: #Predicate { ids.contains($0.id) }
         )
