@@ -629,6 +629,13 @@
 		F15A0A0D0000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = F15A0A0D0000000000000012 /* manifest.json */; };
 		F15A0A0D0000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F15A0A0D0000000000000013 /* Localizable.xcstrings */; };
 		F15A0A0D0000000000000004 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = F15A0A0D0000000000000026 /* TypeWhisperPluginSDK */; };
+		5BEEC4F10000000000000001 /* SpeechifyPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000011 /* SpeechifyPlugin.swift */; };
+		5BEEC4F10000000000000005 /* SpeechifyLiveTranscriptionSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000015 /* SpeechifyLiveTranscriptionSession.swift */; };
+		5BEEC4F10000000000000007 /* SpeechifyDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000017 /* SpeechifyDictation.swift */; };
+		5BEEC4F10000000000000009 /* SpeechifyContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000019 /* SpeechifyContext.swift */; };
+		5BEEC4F10000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000012 /* manifest.json */; };
+		5BEEC4F10000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000013 /* Localizable.xcstrings */; };
+		5BEEC4F10000000000000004 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 5BEEC4F10000000000000026 /* TypeWhisperPluginSDK */; };
 		5A1100000000000000000001 /* SmallestAIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1100000000000000000010 /* SmallestAIPlugin.swift */; };
 		5A1100000000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 5A1100000000000000000011 /* manifest.json */; };
 		5A1100000000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1100000000000000000012 /* Localizable.xcstrings */; };
@@ -1479,6 +1486,13 @@
 		F15A0A0D0000000000000012 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		F15A0A0D0000000000000013 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		F15A0A0D0000000000000014 /* FishAudioPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FishAudioPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
+		5BEEC4F10000000000000011 /* SpeechifyPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyPlugin.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000015 /* SpeechifyLiveTranscriptionSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyLiveTranscriptionSession.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000017 /* SpeechifyDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyDictation.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000019 /* SpeechifyContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyContext.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000012 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		5BEEC4F10000000000000013 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		5BEEC4F10000000000000014 /* SpeechifyPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpeechifyPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A1100000000000000000010 /* SmallestAIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallestAIPlugin.swift; sourceTree = "<group>"; };
 		5A1100000000000000000011 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		5A1100000000000000000012 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -2007,6 +2021,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5BEEC4F10000000000000024 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BEEC4F10000000000000004 /* TypeWhisperPluginSDK in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5A1100000000000000000051 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -2397,6 +2419,7 @@
 				RESG00000000000000001 /* Reson8Plugin */,
 				5A4F4F4D0000000000000020 /* ZoomPlugin */,
 				F15A0A0D0000000000000020 /* FishAudioPlugin */,
+				5BEEC4F10000000000000020 /* SpeechifyPlugin */,
 				5A1100000000000000000020 /* SmallestAIPlugin */,
 				5B2200000000000000000020 /* SaluteSpeechPlugin */,
 				5C3300000000000000000020 /* R2T2Plugin */,
@@ -3234,6 +3257,20 @@
 			path = TypeWhisperPluginSDK/Plugins/FishAudioPlugin;
 			sourceTree = "<group>";
 		};
+		5BEEC4F10000000000000020 /* SpeechifyPlugin */ = {
+			isa = PBXGroup;
+			children = (
+				5BEEC4F10000000000000011 /* SpeechifyPlugin.swift */,
+				5BEEC4F10000000000000015 /* SpeechifyLiveTranscriptionSession.swift */,
+				5BEEC4F10000000000000017 /* SpeechifyDictation.swift */,
+				5BEEC4F10000000000000019 /* SpeechifyContext.swift */,
+				5BEEC4F10000000000000012 /* manifest.json */,
+				5BEEC4F10000000000000013 /* Localizable.xcstrings */,
+			);
+			name = SpeechifyPlugin;
+			path = TypeWhisperPluginSDK/Plugins/SpeechifyPlugin;
+			sourceTree = "<group>";
+		};
 		5A1100000000000000000020 /* SmallestAIPlugin */ = {
 			isa = PBXGroup;
 			children = (
@@ -3726,6 +3763,7 @@
 				RESS00000000000000004 /* Reson8Plugin.bundle */,
 				5A4F4F4D0000000000000014 /* ZoomPlugin.bundle */,
 				F15A0A0D0000000000000014 /* FishAudioPlugin.bundle */,
+				5BEEC4F10000000000000014 /* SpeechifyPlugin.bundle */,
 				BB00000000000000000188 /* TypeWhisperWidgetExtension.appex */,
 				E1A000000000000000000023 /* TypeWhisperTranscribeAction.appex */,
 				5AF000000000000000000023 /* TypeWhisperSafariExtension.appex */,
@@ -4492,6 +4530,26 @@
 			);
 			productName = FishAudioPlugin;
 			productReference = F15A0A0D0000000000000014 /* FishAudioPlugin.bundle */;
+			productType = "com.apple.product-type.bundle";
+		};
+		5BEEC4F10000000000000021 /* SpeechifyPlugin */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5BEEC4F10000000000000022 /* Build configuration list for PBXNativeTarget "SpeechifyPlugin" */;
+			buildPhases = (
+				5BEEC4F10000000000000023 /* Sources */,
+				5BEEC4F10000000000000024 /* Frameworks */,
+				5BEEC4F10000000000000025 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SpeechifyPlugin;
+			packageProductDependencies = (
+				5BEEC4F10000000000000026 /* TypeWhisperPluginSDK */,
+			);
+			productName = SpeechifyPlugin;
+			productReference = 5BEEC4F10000000000000014 /* SpeechifyPlugin.bundle */;
 			productType = "com.apple.product-type.bundle";
 		};
 		5A1100000000000000000040 /* SmallestAIPlugin */ = {
@@ -5369,6 +5427,7 @@
 				RESN00000000000000001 /* Reson8Plugin */,
 				5A4F4F4D0000000000000021 /* ZoomPlugin */,
 				F15A0A0D0000000000000021 /* FishAudioPlugin */,
+				5BEEC4F10000000000000021 /* SpeechifyPlugin */,
 				DD00000000000000000014 /* TypeWhisperWidgetExtension */,
 				E1A000000000000000000050 /* TypeWhisperTranscribeAction */,
 				5AF000000000000000000050 /* TypeWhisperSafariExtension */,
@@ -5623,6 +5682,15 @@
 			files = (
 				F15A0A0D0000000000000002 /* manifest.json in Resources */,
 				F15A0A0D0000000000000003 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5BEEC4F10000000000000025 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BEEC4F10000000000000002 /* manifest.json in Resources */,
+				5BEEC4F10000000000000003 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6717,6 +6785,17 @@
 				F15A0A0D0000000000000001 /* FishAudioPlugin.swift in Sources */,
 				F15A0A0D0000000000000005 /* FishAudioLiveTranscriptionSession.swift in Sources */,
 				F15A0A0D0000000000000007 /* FishAudioMessagePack.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5BEEC4F10000000000000023 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BEEC4F10000000000000001 /* SpeechifyPlugin.swift in Sources */,
+				5BEEC4F10000000000000005 /* SpeechifyLiveTranscriptionSession.swift in Sources */,
+				5BEEC4F10000000000000007 /* SpeechifyDictation.swift in Sources */,
+				5BEEC4F10000000000000009 /* SpeechifyContext.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -8511,6 +8590,29 @@
 			};
 			name = Debug;
 		};
+		5BEEC4F10000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Speechify;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = SpeechifyPlugin;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.speechify;
+				PRODUCT_NAME = SpeechifyPlugin;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				WRAPPER_EXTENSION = bundle;
+			};
+			name = Debug;
+		};
 		RESCONF00000000000002 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -8573,6 +8675,29 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.typewhisper.fish-audio";
 				PRODUCT_NAME = FishAudioPlugin;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				WRAPPER_EXTENSION = bundle;
+			};
+			name = Release;
+		};
+		5BEEC4F10000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Speechify;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = SpeechifyPlugin;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.speechify;
+				PRODUCT_NAME = SpeechifyPlugin;
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
@@ -10742,6 +10867,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		5BEEC4F10000000000000022 /* Build configuration list for PBXNativeTarget "SpeechifyPlugin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5BEEC4F10000000000000027 /* Debug */,
+				5BEEC4F10000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		5A1100000000000000000062 /* Build configuration list for PBXNativeTarget "SmallestAIPlugin" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -11518,6 +11652,10 @@
 			productName = TypeWhisperPluginSDK;
 		};
 		F15A0A0D0000000000000026 /* TypeWhisperPluginSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TypeWhisperPluginSDK;
+		};
+		5BEEC4F10000000000000026 /* TypeWhisperPluginSDK */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TypeWhisperPluginSDK;
 		};

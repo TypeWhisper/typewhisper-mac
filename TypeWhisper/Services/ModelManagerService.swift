@@ -112,6 +112,7 @@ private let supportsDictionaryTermsForModelSelector = NSSelectorFromString("supp
 private let translationTargetLanguagesForModelSelector = NSSelectorFromString("translationTargetLanguagesForModelId:")
 private let setLiveTranscriptionTurnEndHandlerSelector = NSSelectorFromString("setLiveTranscriptionTurnEndHandler:")
 private let reportsLiveTranscriptionTurnEndsSelector = NSSelectorFromString("reportsLiveTranscriptionTurnEndsForModelId:")
+private let setLiveTranscriptionDictationContextAllowedSelector = NSSelectorFromString("setLiveTranscriptionDictationContextAllowed:")
 private let currentModelIdForModelSelector = NSSelectorFromString("currentModelIdForModelId:")
 
 /// The language the user picked to translate into, for engines that translate into more
@@ -227,6 +228,21 @@ extension TranscriptionEnginePlugin {
         // inside a closure crashed in _Block_copy.
         let block: @convention(block) () -> Void = { handler() }
         object.perform(setLiveTranscriptionTurnEndHandlerSelector, with: unsafeBitCast(block, to: AnyObject.self))
+        return true
+    }
+
+    /// Tells the engine whether the live session it creates next is a dictation into the focused
+    /// app, which may read the text field the dictation goes into, or removes the permission with
+    /// false. Plugins opt in through the Objective-C selector `setLiveTranscriptionDictationContextAllowed:`,
+    /// which takes an `NSNumber`, so they stay loadable by older hosts. Returns whether the engine
+    /// takes it.
+    @discardableResult
+    func setLiveTranscriptionDictationContextAllowed(_ allowed: Bool) -> Bool {
+        guard let object = self as? NSObject,
+              object.responds(to: setLiveTranscriptionDictationContextAllowedSelector) else {
+            return false
+        }
+        object.perform(setLiveTranscriptionDictationContextAllowedSelector, with: NSNumber(value: allowed))
         return true
     }
 
@@ -1208,6 +1224,7 @@ final class ModelManagerService: ObservableObject {
         prompt: String? = nil,
         dictionaryTermHints: [PluginDictionaryTermHint] = [],
         turnEndHandler: (@Sendable () -> Void)? = nil,
+        allowsDictationContext: Bool = false,
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> LiveTranscriptionSessionHandle? {
         let cloudModelOverride = effectiveModelOverride(cloudModelOverride)
@@ -1219,12 +1236,15 @@ final class ModelManagerService: ObservableObject {
             prompt: prompt,
             dictionaryTermHints: dictionaryTermHints,
             turnEndHandler: turnEndHandler,
+            allowsDictationContext: allowsDictationContext,
             onProgress: onProgress
         )
     }
 
     /// `turnEndHandler` is called when the session's engine heard the speaker finish a turn;
-    /// engines that cannot tell never call it.
+    /// engines that cannot tell never call it. `allowsDictationContext` marks a dictation into
+    /// the focused app, for which an engine may read the text field it goes into; it does not
+    /// apply under a cloud text restriction.
     func createLiveTranscriptionSession(
         languageSelection: LanguageSelection,
         task: TranscriptionTask,
@@ -1233,6 +1253,7 @@ final class ModelManagerService: ObservableObject {
         prompt: String? = nil,
         dictionaryTermHints: [PluginDictionaryTermHint] = [],
         turnEndHandler: (@Sendable () -> Void)? = nil,
+        allowsDictationContext: Bool = false,
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> LiveTranscriptionSessionHandle? {
         let cloudModelOverride = effectiveModelOverride(cloudModelOverride)
@@ -1272,6 +1293,14 @@ final class ModelManagerService: ObservableObject {
             restoreCloudModelOverride(plugin: plugin, previousId: overrideRestoreId)
             throw modelNotLoadedError(for: plugin)
         }
+        // As for recordings: a saved language the engine does not offer fails instead of
+        // reaching the engine as no language, which an English-only engine answers in English.
+        do {
+            try throwIfSavedLanguageIsNotOffered(languageSelection, by: plugin)
+        } catch {
+            restoreCloudModelOverride(plugin: plugin, previousId: overrideRestoreId)
+            throw error
+        }
 
         // A cloud model override can change the supported languages, so normalize
         // against the model that will actually transcribe.
@@ -1290,6 +1319,14 @@ final class ModelManagerService: ObservableObject {
         defer {
             if takesTurnEndHandler {
                 livePlugin.setLiveTranscriptionTurnEndHandler(nil)
+            }
+        }
+        // The field around the cursor is text too, so a cloud text restriction keeps it local.
+        let takesDictationContext = allowsDictationContext && promptTextAllowed
+            && livePlugin.setLiveTranscriptionDictationContextAllowed(true)
+        defer {
+            if takesDictationContext {
+                livePlugin.setLiveTranscriptionDictationContextAllowed(false)
             }
         }
 
