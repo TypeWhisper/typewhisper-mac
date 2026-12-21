@@ -13,16 +13,17 @@ models - or use cloud APIs for faster processing.
   <img src=".github/screenshots/app-store/01-indicator.png" width="800" alt="TypeWhisper settings window under the headline &quot;Dictate into any Mac app&quot;">
 </p>
 
-TypeWhisper `1.8.2` is the current stable release for macOS, available as a
-direct download and on the Mac App Store. The `1.8` line adds Premium speaker
-detection, transcription for paired iPhones with this Mac's models, managed
-settings for organizations, History re-transcription, the Language Detection
-plugin, Correct Last Dictation, and imports of custom Parakeet models.
+TypeWhisper `1.9.0` is the current stable release for macOS, available as a
+direct download. The Mac App Store edition of 1.9.0 follows when Apple has
+approved it. The `1.9` line adds Ask History
+(Premium), Cohere Transcribe 2 and new cloud engines, an optional Accessibility
+permission, API key sync through iCloud Keychain, the built-in Safari
+extension, and Russian as an app language.
 
-Development on `main` continues the `1.8` line; release candidates and daily
+Development on `main` continues the `1.9` line; release candidates and daily
 builds are published as GitHub prereleases.
 
-See the [1.8.2 release notes](docs/release-notes/1.8.2.md),
+See the [1.9.0 release notes](docs/release-notes/1.9.0.md),
 [release readiness guide](docs/release-readiness.md),
 [support matrix](docs/support-matrix.md), and
 [release validation process](docs/release-checklist.md) for the shipped feature
@@ -95,34 +96,34 @@ candidate with the
 
 The localized macOS screenshot workflow is documented in [docs/screenshot-automation.md](docs/screenshot-automation.md).
 
-## What's New in 1.8
+## What's New in 1.9
 
-Highlights from 1.8.0 to 1.8.2. Full details are in the
-[1.8.0](docs/release-notes/1.8.0.md), [1.8.1](docs/release-notes/1.8.1.md), and
-[1.8.2](docs/release-notes/1.8.2.md) release notes.
+Highlights from 1.9.0. Full details are in the
+[1.9.0 release notes](docs/release-notes/1.9.0.md); the 1.8 line is covered in
+the [1.8.0](docs/release-notes/1.8.0.md) to [1.8.3](docs/release-notes/1.8.3.md)
+release notes.
 
-- **Speaker detection (Premium)** - See who said what, play recordings with a
-  speaker-colored scrubber, show transcripts as a conversation, and rename,
-  merge, or split speakers. Detection runs on the Mac
-- **iPhone and iPad (Premium)** - A paired iPhone running TypeWhisper for iOS
-  can transcribe with this Mac's speech models, and optionally use the Mac's
-  language models and workflows, over an encrypted local connection
-- **Mac App Store** - TypeWhisper is available on the Mac App Store, built from
-  the same commit and version as the direct download
-- **Managed settings** - Administrators can configure TypeWhisper through macOS
-  configuration profiles, see the [managed settings guide](docs/mdm/managed-settings.md)
-- **History re-transcription** - Re-run saved recordings with another engine,
-  model, language, or workflow and compare the results side by side
-- **Language Detection plugin** - Detects which of your selected languages you
-  speak, on the Mac, for engines that accept only one language
-- **Correct Last Dictation** - A menu bar action and shortcut to fix the latest
-  dictation, update History, and learn the corrected word
-- **Models** - Granite Speech 5.0, the Local LLM (llama.cpp) plugin, GigaAM for
-  Russian, Fluid Speech Mini, Parakeet Ultra as default, and imports of your own
-  Parakeet models
-- **Local API and CLI** - API token required by default, word timestamps in
-  `verbose_json`, text processing with this Mac's models and workflows, and
-  shell completion for the `typewhisper` CLI
+- **Ask History (Premium)** - Ask questions about your dictations and Recorder
+  transcripts in a floating panel. Answers cite the recordings they come from,
+  and you can ask about one recording or a selection from History
+- **New engines and models** - Cohere Transcribe 2 and 2 Nano in the cloud and
+  on the Mac, Fish Audio, Zoom Scribe, SOV-Transcribe, ElevenLabs Scribe v3,
+  AssemblyAI-STT-3.7, MAI-Transcribe-2.5, GigaAM v4, and Qwen4 35B-A3B for the
+  llama.cpp plugin
+- **Optional Accessibility permission** - Without it, dictations go to the
+  clipboard with a hint to press ⌘V, and a guide next to System Settings shows
+  where to turn the permission on
+- **API key sync** - API keys of TypeWhisper's own plugins can sync with your
+  other Macs and TypeWhisper for iOS through iCloud Keychain
+- **Recorder and speakers** - Link a recording to a calendar event afterwards
+  (Premium), pick speaker names from the meeting's attendees, and get transcript
+  files that show who said what
+- **Files and automation** - File Transcription saves text and Markdown, can
+  save every transcript automatically, and hands transcripts to webhooks and
+  other file automation plugins
+- **Safari extension and API** - The Safari extension ships inside the app, and
+  the local HTTP API always requires its token
+- **Russian** - TypeWhisper is available in Russian
 
 ## Features
 
@@ -729,7 +730,15 @@ curl http://127.0.0.1:8978/v1/rules
 
 # Toggle a workflow-backed rule on/off
 curl -X PUT "http://127.0.0.1:8978/v1/rules/toggle?id=<uuid>"
+
+# List the enabled workflows that can process text through the API
+curl http://127.0.0.1:8978/v1/workflows
+
+# Delete a workflow
+curl -X DELETE "http://127.0.0.1:8978/v1/workflows/<uuid>"
 ```
+
+`DELETE /v1/workflows/{id}` deletes a workflow permanently, like Settings > Workflows, and releases its shortcuts. It takes the `id` from `GET /v1/workflows` or `GET /v1/rules`, which also lists disabled workflows, and returns the deleted `id`. A malformed ID gets `400`, an unknown one `404`.
 
 ### Dictation Control
 
