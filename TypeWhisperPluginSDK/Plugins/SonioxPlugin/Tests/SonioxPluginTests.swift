@@ -1765,6 +1765,56 @@ final class SonioxPluginTests: XCTestCase {
         XCTAssertEqual(result.text, "done")
     }
 
+    func testLiveSessionFinishEndsAtFinWithoutWaitingForFinished() async throws {
+        let server = try LocalWebSocketServer { text, server in
+            guard text.contains("finalize") else { return }
+            server.sendText(#"{"tokens":[{"text":"hello world.","is_final":true},{"text":"<fin>","is_final":true}]}"#)
+        }
+        defer { server.stop() }
+
+        let (result, elapsed) = try await finishLiveSession(on: server, translate: false)
+
+        XCTAssertEqual(result.text, "hello world.")
+        XCTAssertLessThan(elapsed, 5, "finish() ran into its timeout")
+    }
+
+    func testLiveSessionFinishEndsATranslationWithAnEmptyTextFrame() async throws {
+        let server = try LocalWebSocketServer { text, server in
+            if text.contains("finalize") {
+                server.sendText(#"{"tokens":[{"text":"<fin>","is_final":true}]}"#)
+            } else if text.isEmpty {
+                server.sendText(#"{"tokens":[{"text":"Hello","is_final":true,"translation_status":"translation","source_language":"de"}],"finished":true}"#)
+            }
+        }
+        defer { server.stop() }
+
+        let (result, elapsed) = try await finishLiveSession(on: server, translate: true)
+
+        XCTAssertEqual(result.text, "Hello")
+        XCTAssertLessThan(elapsed, 5, "finish() ran into its timeout")
+    }
+
+    private func finishLiveSession(
+        on server: LocalWebSocketServer,
+        translate: Bool
+    ) async throws -> (result: PluginTranscriptionResult, elapsed: TimeInterval) {
+        let port = try await server.start()
+        let session = try await SonioxLiveTranscriptionSession.connect(
+            apiKey: "test-key",
+            region: .unitedStates,
+            modelId: "stt-rt-v6",
+            languageSelection: PluginLanguageSelection(requestedLanguage: "de"),
+            translate: translate,
+            prompt: nil,
+            onProgress: { _ in true },
+            webSocketURLOverride: URL(string: "ws://127.0.0.1:\(port)")!,
+            finishTimeout: .seconds(20)
+        )
+        let start = CFAbsoluteTimeGetCurrent()
+        let result = try await session.finish()
+        return (result, CFAbsoluteTimeGetCurrent() - start)
+    }
+
     private func configuredPlugin() throws -> SonioxPlugin {
         let host = try PluginTestHostServices(secrets: ["api-key": "soniox-key"])
         let plugin = SonioxPlugin()
@@ -2015,10 +2065,12 @@ private final class LocalWebSocketServer: @unchecked Sendable {
     }
 
     private func receiveNextMessage(on connection: NWConnection) {
-        connection.receiveMessage { [weak self] data, _, _, error in
+        connection.receiveMessage { [weak self] data, context, _, error in
             guard let self, error == nil else { return }
-            if let data, let text = String(data: data, encoding: .utf8), !text.isEmpty {
-                self.onText(text, self)
+            let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
+            // An empty text frame ends a Soniox stream; binary frames are audio.
+            if (metadata as? NWProtocolWebSocket.Metadata)?.opcode == .text {
+                self.onText(String(decoding: data ?? Data(), as: UTF8.self), self)
             }
             self.receiveNextMessage(on: connection)
         }

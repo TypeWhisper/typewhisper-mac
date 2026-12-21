@@ -601,25 +601,27 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
         var cancelled = false
     }
 
-    private static let finishTimeoutNanoseconds: UInt64 = 800_000_000
     private static let logger = Logger(subsystem: "com.typewhisper.soniox", category: "LiveSession")
 
     private let webSocketTask: URLSessionWebSocketTask
     private let receiveTask: Task<Void, Never>
     private let collector: SonioxTranscriptCollector
     private let language: String?
+    private let finishTimeout: Duration
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     private init(
         webSocketTask: URLSessionWebSocketTask,
         receiveTask: Task<Void, Never>,
         collector: SonioxTranscriptCollector,
-        language: String?
+        language: String?,
+        finishTimeout: Duration
     ) {
         self.webSocketTask = webSocketTask
         self.receiveTask = receiveTask
         self.collector = collector
         self.language = language
+        self.finishTimeout = finishTimeout
     }
 
     static func connect(
@@ -631,7 +633,8 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
         prompt: String?,
         contextText: String? = nil,
         onProgress: @Sendable @escaping (String) -> Bool,
-        webSocketURLOverride: URL? = nil
+        webSocketURLOverride: URL? = nil,
+        finishTimeout: Duration = .milliseconds(800)
     ) async throws -> SonioxLiveTranscriptionSession {
         try PluginHTTPClient.ensureNetworkAccessIsAllowed()
         guard let url = webSocketURLOverride ?? URL(string: region.sttRealtimeWebSocketURL) else {
@@ -650,7 +653,7 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
                        !text.isEmpty {
                         _ = onProgress(text)
                     }
-                    if Self.isFinishedResponse(data) {
+                    if Self.endsTranscript(data, translating: translate) {
                         break
                     }
                 }
@@ -691,7 +694,8 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
             webSocketTask: webSocketTask,
             receiveTask: receiveTask,
             collector: collector,
-            language: languageSelection.requestedLanguage
+            language: languageSelection.requestedLanguage,
+            finishTimeout: finishTimeout
         )
     }
 
@@ -728,7 +732,9 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
             let finishStart = CFAbsoluteTimeGetCurrent()
             do {
                 try await webSocketTask.send(.string(#"{"type":"finalize"}"#))
-                try await webSocketTask.send(.data(Data()))
+                // Only an empty text frame ends the stream. Soniox takes an empty binary
+                // frame for an empty audio chunk and never answers with `finished`.
+                try await webSocketTask.send(.string(""))
             } catch {
                 if let collectorError = await collector.error {
                     throw PluginTranscriptionError.apiError(collectorError)
@@ -742,11 +748,11 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
             let finishedCleanly = await waitForReceiveTask()
             let elapsedMs = (CFAbsoluteTimeGetCurrent() - finishStart) * 1000
             if finishedCleanly {
-                Self.logger.info("Live finish: server confirmed finished in \(String(format: "%.0f", elapsedMs), privacy: .public)ms")
+                Self.logger.info("Live finish: transcript final in \(String(format: "%.0f", elapsedMs), privacy: .public)ms")
             } else {
                 // The finalize response tokens have already been collected; do not
                 // block insertion on the server closing the socket.
-                Self.logger.warning("Live finish: server did not send finished within timeout, returning collected transcript after \(String(format: "%.0f", elapsedMs), privacy: .public)ms")
+                Self.logger.warning("Live finish: server did not confirm the end within timeout, returning collected transcript after \(String(format: "%.0f", elapsedMs), privacy: .public)ms")
             }
         }
 
@@ -770,7 +776,7 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
         webSocketTask.cancel(with: .goingAway, reason: nil)
     }
 
-    /// Waits for the receive loop to observe the server's terminal `finished` response.
+    /// Waits for the receive loop to observe the response that ends the transcript.
     /// Returns `false` on timeout. The task group cannot exit while the receive
     /// loop is still blocked in `receive()` — awaiting `receiveTask.value` does
     /// not react to cancellation — so on timeout the socket is torn down first
@@ -782,8 +788,8 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
                 await receiveTask.value
                 return true
             }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: Self.finishTimeoutNanoseconds)
+            group.addTask { [finishTimeout] in
+                try? await Task.sleep(for: finishTimeout)
                 return false
             }
 
@@ -808,11 +814,17 @@ final class SonioxLiveTranscriptionSession: LiveTranscriptionSession, @unchecked
         }
     }
 
-    private static func isFinishedResponse(_ data: Data) -> Bool {
+    /// Whether `data` is the last response the transcript needs. `<fin>` answers the
+    /// finalize message `finish()` sends and marks all audio before it as final, so a
+    /// transcription ends there, some 170 ms before `finished`. Soniox does not say whether
+    /// translated tokens can follow `<fin>`, so a translation waits for `finished`.
+    private static func endsTranscript(_ data: Data, translating: Bool) -> Bool {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return false
         }
-        return json["finished"] as? Bool == true
+        if json["finished"] as? Bool == true { return true }
+        guard !translating, let tokens = json["tokens"] as? [[String: Any]] else { return false }
+        return tokens.contains { ($0["text"] as? String)?.trimmingCharacters(in: .whitespaces) == "<fin>" }
     }
 }
 
