@@ -58,7 +58,11 @@ enum UserDataSyncIdentity {
         let unencoded = prefix + normalizedKey(value)
         // ASCII keys never differed between Windows and the Mac.
         guard value.utf8.contains(where: { $0 >= 0x80 }) else { return [unencoded] }
-        return [unencoded, prefix + encodedKey(legacyWindowsNormalizedKey(value))]
+        let windowsKey = legacyWindowsNormalizedKey(value)
+        // Windows removed marks that tell entries apart, so its key for "が" is the current key
+        // of "か". A delete under such an ID names the other entry.
+        guard normalizedKey(windowsKey) != windowsKey else { return [unencoded] }
+        return [unencoded, prefix + windowsKey, prefix + encodedKey(windowsKey)]
     }
 
     /// The key Windows derived before typewhisper-win#836: `Trim()`, `ToLowerInvariant()`, NFD,

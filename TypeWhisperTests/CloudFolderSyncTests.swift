@@ -6713,8 +6713,7 @@ final class CloudFolderSyncTests: XCTestCase {
         // The Windows IDs come from .NET, for words whose key differs from the Mac's.
         let snippetIDs = [
             (";Sig", "snippet:;sig"), ("Stra\u{DF}e", "snippet:c3RyYcOfZQ"),
-            ("\u{130}stanbul", "snippet:SXN0YW5idWw"), ("\u{FB01}le", "snippet:76yBbGU"),
-            ("\u{5E9}\u{5B8}\u{5C1}\u{5DC}\u{5D5}\u{5B9}\u{5DD}", "snippet:16nXnNeV150"),
+            ("\u{130}stanbul", "snippet:SXN0YW5idWw"), ("\u{FB01}le", "snippet:76yBbGU"), ("\u{FB01}le", "snippet:\u{FB01}le"),
         ]
         let dictionaryKeys = [
             ("Recieve", "recieve"), ("Stra\u{DF}e", "c3RyYcOfZQ"), ("\u{130}stanbul", "SXN0YW5idWw"), ("\u{FB01}le", "76yBbGU"),
@@ -6764,37 +6763,28 @@ final class CloudFolderSyncTests: XCTestCase {
 
     @MainActor
     func testDeleteUnderAnAmbiguousWindowsIDKeepsTheEntriesItMayNotMean() async throws {
-        // Windows dropped Thai tone marks, so both words had the ID of the unmarked one.
-        let unmarked = "\u{E44}\u{E21}"
-        let marked = [unmarked + "\u{E48}", unmarked + "\u{E49}"]
-        let deletion = CloudFolderSyncOperation.delete(
-            collection: .snippets, itemID: UserDataSyncIdentity.snippetItemID(trigger: unmarked),
-            deviceId: "peer", deletedAt: Self.date(20), operationId: "delete"
-        )
-        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAmbiguousID")
-        defer { TestSupport.remove(folder) }
-        try Self.writeOperation(deletion, to: folder)
-        let store = InMemoryUserDataSyncStore(snippets: marked.map {
-            Self.snippet(trigger: $0, replacement: "Text", updatedAt: Self.date(10))
-        })
-        var state = CloudFolderSyncState(deviceId: "mac")
-        _ = try await Self.sync(folder, store, &state, at: 30)
-        XCTAssertEqual(store.snippets.map(\.trigger), marked)
-
-        // The folder knows the unmarked word, so the delete means that one.
-        let otherFolder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncCurrentID")
-        defer { TestSupport.remove(otherFolder) }
-        try Self.writeOperation(.upsertSnippet(
-            Self.snippet(trigger: unmarked, replacement: "Text", updatedAt: Self.date(10)),
-            itemID: deletion.itemId, deviceId: "peer", operationId: "upsert"
-        ), to: otherFolder)
-        try Self.writeOperation(deletion, to: otherFolder)
-        let single = InMemoryUserDataSyncStore(snippets: [
-            Self.snippet(trigger: marked[0], replacement: "Text", updatedAt: Self.date(10)),
-        ])
-        var singleState = CloudFolderSyncState(deviceId: "mac")
-        _ = try await Self.sync(otherFolder, single, &singleState, at: 30)
-        XCTAssertEqual(single.snippets.map(\.trigger), [marked[0]])
+        // Windows dropped the voicing mark, so its key for "が" was "か", the current key of
+        // another entry, and "ßが" and "ßか" shared the old key "ßか".
+        let cases = [
+            (deletedID: "snippet:44GL", triggers: ["\u{304C}"], remaining: ["\u{304C}"]),
+            (deletedID: "snippet:44GL", triggers: ["\u{304C}", "\u{304B}"], remaining: ["\u{304C}"]),
+            (deletedID: "snippet:w5_jgYs", triggers: ["\u{DF}\u{304C}", "\u{DF}\u{304B}"], remaining: ["\u{DF}\u{304C}", "\u{DF}\u{304B}"]),
+            (deletedID: "snippet:w5_jgYs", triggers: ["\u{DF}\u{304C}"], remaining: []),
+        ]
+        for (deletedID, triggers, remaining) in cases {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAmbiguousID")
+            defer { TestSupport.remove(folder) }
+            try Self.writeOperation(.delete(
+                collection: .snippets, itemID: deletedID, deviceId: "peer",
+                deletedAt: Self.date(20), operationId: "delete"
+            ), to: folder)
+            let store = InMemoryUserDataSyncStore(snippets: triggers.map {
+                Self.snippet(trigger: $0, replacement: "Text", updatedAt: Self.date(10))
+            })
+            var state = CloudFolderSyncState(deviceId: "mac")
+            _ = try await Self.sync(folder, store, &state, at: 30)
+            XCTAssertEqual(store.snippets.map(\.trigger), remaining, "\(deletedID) \(triggers)")
+        }
     }
 
     @MainActor

@@ -971,8 +971,7 @@ enum CloudFolderSyncEngine {
         }
 
         func resolve(_ itemID: String) -> String {
-            // Windows removed marks that tell entries apart on the Mac, Thai tone marks for
-            // example. Its ID for one entry can be the current ID of another, or stand for
+            // An older client's ID for one entry can be the current ID of another, or stand for
             // several entries. A delete must not reach an entry it may not mean.
             if canonicalIDs.contains(itemID) { return itemID }
             if let candidates = canonicalIDsByAlias[itemID], candidates.count == 1, let canonicalID = candidates.first {
