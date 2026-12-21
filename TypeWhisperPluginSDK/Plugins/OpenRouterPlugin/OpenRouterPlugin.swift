@@ -230,6 +230,12 @@ final class OpenRouterPlugin: NSObject,
         }
     }
 
+    /// Microsoft's speech-to-text models, such as MAI-Transcribe 2.5 and Azure
+    /// LLM Speech, which OpenRouter serves through Azure Speech.
+    static func isMicrosoftModel(_ modelId: String) -> Bool {
+        modelId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("microsoft/")
+    }
+
     static func isFishAudioModel(_ modelId: String) -> Bool {
         modelId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("fish-audio/")
     }
@@ -440,10 +446,14 @@ final class OpenRouterPlugin: NSObject,
         if let trimmedLanguage, !trimmedLanguage.isEmpty {
             body["language"] = trimmedLanguage
         }
-        // OpenRouter forwards provider options only to the matching provider and
-        // drops keys it does not know, so other models never see this.
+        // OpenRouter forwards provider options only to the provider they are
+        // keyed by, so other models never see these.
         if Self.isElevenLabsModel(modelId) {
             body["provider"] = ["options": ["elevenlabs": ["no_verbatim": cleanTranscript]]]
+        } else if Self.isMicrosoftModel(modelId) {
+            // Azure replaces swear words with asterisks unless told otherwise.
+            // The Microsoft AI plugin keeps them the same way.
+            body["provider"] = ["options": ["azure": ["profanityFilterMode": "None"]]]
         }
 
         var request = URLRequest(url: url)

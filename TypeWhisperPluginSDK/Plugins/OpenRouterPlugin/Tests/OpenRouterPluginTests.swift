@@ -654,8 +654,26 @@ final class OpenRouterPluginTests: XCTestCase {
         XCTAssertEqual(body["language"] as? String, "pl")
     }
 
+    func testMicrosoftModelsTurnOffAzureProfanityFilter() throws {
+        for modelId in ["microsoft/mai-transcribe-2.5", "microsoft/azure-llm-speech", "Microsoft/MAI-Transcribe-2"] {
+            let request = try OpenRouterPlugin.makeTranscriptionRequest(
+                uploadFile: Self.m4aUpload(),
+                apiKey: "openrouter-key",
+                modelId: modelId,
+                language: nil,
+                timeout: 120
+            )
+
+            let body = try Self.jsonBody(from: request)
+            let options = (body["provider"] as? [String: Any])?["options"] as? [String: Any]
+            XCTAssertEqual(options?.keys.sorted(), ["azure"], modelId)
+            let azure = options?["azure"] as? [String: Any]
+            XCTAssertEqual(azure?["profanityFilterMode"] as? String, "None", modelId)
+        }
+    }
+
     func testOtherModelsSendNoProviderOptions() throws {
-        for modelId in ["openai/whisper-1", "deepgram/nova-3", "microsoft/mai-transcribe-2", "assemblyai/universal-3-6-pro"] {
+        for modelId in ["openai/whisper-1", "deepgram/nova-3", "assemblyai/universal-3-6-pro"] {
             for cleanTranscript in [true, false] {
                 let request = try OpenRouterPlugin.makeTranscriptionRequest(
                     uploadFile: Self.m4aUpload(),
