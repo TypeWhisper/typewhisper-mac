@@ -1,3 +1,4 @@
+import CoreML
 import Foundation
 import XCTest
 import WhisperKit
@@ -46,8 +47,304 @@ private final class FailingChunkWhisperKit: WhisperKit, @unchecked Sendable {
     }
 }
 
+/// One token per character, so a prompt's token count is its length.
+private final class CharacterTokenizer: WhisperTokenizer {
+    let specialTokens = SpecialTokens(
+        endToken: 50257, englishToken: 50259, noSpeechToken: 50363, noTimestampsToken: 50364,
+        specialTokenBegin: 50257, startOfPreviousToken: 50362, startOfTranscriptToken: 50258,
+        timeTokenBegin: 50365, transcribeToken: 50360, translateToken: 50359, whitespaceToken: 220
+    )
+    let allLanguageTokens: Set<Int> = [50259]
+
+    func encode(text: String) -> [Int] { text.unicodeScalars.map { Int($0.value) } }
+    func decode(tokens: [Int]) -> String {
+        String(String.UnicodeScalarView(tokens.compactMap { UnicodeScalar(UInt32($0)) }))
+    }
+    func convertTokenToId(_ token: String) -> Int? { nil }
+    func convertIdToToken(_ id: Int) -> String? { nil }
+    func splitToWordTokens(tokenIds: [Int]) -> (words: [String], wordTokens: [[Int]]) { ([], []) }
+}
+
+/// Answers with `heard` without a prompt and with `heardWithTerms` with one, or fails
+/// with a prompt when `failsWithTerms` is set.
+private final class DictionaryTermsWhisperKit: WhisperKit, @unchecked Sendable {
+    var heard = ""
+    var heardWithTerms = ""
+    var failsWithTerms = false
+    private let state = OSAllocatedUnfairLock(initialState: [DecodingOptions]())
+    var requests: [DecodingOptions] { state.withLock { $0 } }
+
+    override func runTranscribeTask(
+        audioArray: [Float],
+        decodeOptions: DecodingOptions? = nil,
+        callback: TranscriptionCallback = nil,
+        segmentCallback: SegmentDiscoveryCallback? = nil
+    ) async throws -> [TranscriptionResult] {
+        if let decodeOptions { state.withLock { $0.append(decodeOptions) } }
+        if failsWithTerms, decodeOptions?.promptTokens != nil {
+            throw WhisperError.decodingLogitsFailed("Unable to decode logits from the model output")
+        }
+        let text = decodeOptions?.promptTokens == nil ? heard : heardWithTerms
+        let segment = TranscriptionSegment(start: 0, end: 2, text: text)
+        return [TranscriptionResult(text: text, segments: [segment], language: "no", timings: TranscriptionTimings())]
+    }
+}
+
+/// Counts how often it encodes and answers each time with a new array.
+private final class CountingAudioEncoder: AudioEncoding, WhisperMLModel {
+    var model: MLModel?
+    var embedSize: Int? { 1 }
+    private(set) var encodings = 0
+
+    func encodeFeatures(_ features: any FeatureExtractorOutputType) async throws -> (any AudioEncoderOutputType)? {
+        encodings += 1
+        return try MLMultiArray(shape: [1], dataType: .float32)
+    }
+}
+
 @MainActor
 final class WhisperKitPluginLifecycleTests: XCTestCase {
+    private static let homelabTerms = "RayNAS, Proxmox, OPNsense, Mosjøen, Home Assistant, TrueNAS, Grafana, WireGuard"
+
+    private func makeDictionaryTermsEngine(heard: String, heardWithTerms: String) async throws -> DictionaryTermsWhisperKit {
+        let engine = try await DictionaryTermsWhisperKit(WhisperKitConfig(load: false, download: false))
+        engine.tokenizer = CharacterTokenizer()
+        engine.heard = heard
+        engine.heardWithTerms = heardWithTerms
+        return engine
+    }
+
+    func testDictationWithoutWordsCloseToATermIsTranscribedOnceWithoutThem() async throws {
+        let engine = try await makeDictionaryTermsEngine(
+            heard: "Jeg skal handle melk og brød etter jobb i dag.",
+            heardWithTerms: "unexpected"
+        )
+
+        let result = try await WhisperKitPlugin.transcribe(
+            with: engine,
+            samples: [Float](repeating: 0, count: 3 * WhisperKit.sampleRate),
+            options: WhisperKitPlugin.decodingOptions(language: "no", translate: false),
+            prompt: Self.homelabTerms
+        )
+
+        XCTAssertEqual(result.text, "Jeg skal handle melk og brød etter jobb i dag.")
+        XCTAssertEqual(engine.requests.count, 1)
+        XCTAssertNil(engine.requests.first?.promptTokens)
+    }
+
+    func testDictationCloseToTermsIsTranscribedAgainWithOnlyThoseTerms() async throws {
+        let engine = try await makeDictionaryTermsEngine(
+            heard: "Kan du sjekke opp en sense før vi kjører til Morsjøen?",
+            heardWithTerms: "Kan du sjekke OPNsense før vi kjører til Mosjøen?"
+        )
+
+        let result = try await WhisperKitPlugin.transcribe(
+            with: engine,
+            samples: [Float](repeating: 0, count: 3 * WhisperKit.sampleRate),
+            options: WhisperKitPlugin.decodingOptions(language: "no", translate: false),
+            prompt: Self.homelabTerms
+        )
+
+        XCTAssertEqual(result.text, "Kan du sjekke OPNsense før vi kjører til Mosjøen?")
+        XCTAssertEqual(engine.requests.count, 2)
+        let prompt = engine.requests.last?.promptTokens.map { CharacterTokenizer().decode(tokens: $0) }
+        XCTAssertEqual(
+            prompt?.trimmingCharacters(in: .whitespaces),
+            "The audio may contain these names or technical terms: OPNsense, Mosjøen."
+        )
+    }
+
+    func testDictationKeepsTheFirstPassWhenTheSecondComesBackEmpty() async throws {
+        let engine = try await makeDictionaryTermsEngine(
+            heard: "Kan du sjekke opp en sense før vi kjører til Morsjøen?",
+            heardWithTerms: ""
+        )
+
+        let result = try await WhisperKitPlugin.transcribe(
+            with: engine,
+            samples: [Float](repeating: 0, count: 3 * WhisperKit.sampleRate),
+            options: WhisperKitPlugin.decodingOptions(language: "no", translate: false),
+            prompt: Self.homelabTerms
+        )
+
+        XCTAssertEqual(result.text, "Kan du sjekke opp en sense før vi kjører til Morsjøen?")
+        XCTAssertEqual(engine.requests.count, 2)
+    }
+
+    func testDictationKeepsTheFirstPassWhenTheSecondFails() async throws {
+        let engine = try await makeDictionaryTermsEngine(
+            heard: "Kan du sjekke opp en sense før vi kjører til Morsjøen?",
+            heardWithTerms: "unexpected"
+        )
+        engine.failsWithTerms = true
+
+        let result = try await WhisperKitPlugin.transcribe(
+            with: engine,
+            samples: [Float](repeating: 0, count: 3 * WhisperKit.sampleRate),
+            options: WhisperKitPlugin.decodingOptions(language: "no", translate: false),
+            prompt: Self.homelabTerms
+        )
+
+        XCTAssertEqual(result.text, "Kan du sjekke opp en sense før vi kjører til Morsjøen?")
+        XCTAssertEqual(engine.requests.count, 2)
+    }
+
+    func testTermWithACommaFromTheHostsHintsStaysOneTerm() async throws {
+        let engine = try await makeDictionaryTermsEngine(
+            heard: "Ich rufe bei Smith Jones und Co an.",
+            heardWithTerms: "Ich rufe bei Smith, Jones & Co an."
+        )
+
+        let result = try await WhisperKitPlugin.transcribe(
+            with: engine,
+            samples: [Float](repeating: 0, count: 3 * WhisperKit.sampleRate),
+            options: WhisperKitPlugin.decodingOptions(language: "de", translate: false),
+            prompt: "Smith, Jones & Co, OPNsense",
+            dictionaryTermHints: [PluginDictionaryTermHint(text: "Smith, Jones & Co"), PluginDictionaryTermHint(text: "OPNsense")]
+        )
+
+        XCTAssertEqual(result.text, "Ich rufe bei Smith, Jones & Co an.")
+        XCTAssertEqual(engine.requests.count, 2)
+        let prompt = engine.requests.last?.promptTokens.map { CharacterTokenizer().decode(tokens: $0) }
+        XCTAssertEqual(
+            prompt?.trimmingCharacters(in: .whitespaces),
+            "The audio may contain these names or technical terms: Smith, Jones & Co."
+        )
+    }
+
+    func testHintsOnlyCountForAPromptThatListsTheSameTerms() {
+        let hints = [PluginDictionaryTermHint(text: "Smith, Jones & Co"), PluginDictionaryTermHint(text: "OPNsense")]
+
+        XCTAssertEqual(
+            WhisperKitPlugin.dictionaryTerms(fromPrompt: "Smith, Jones & Co, OPNsense", hints: hints),
+            ["Smith, Jones & Co", "OPNsense"]
+        )
+        XCTAssertNil(WhisperKitPlugin.dictionaryTerms(fromPrompt: "Use British spelling.\nSmith, Jones & Co, OPNsense", hints: hints))
+    }
+
+    func testDictationThatAlreadyWritesItsTermsIsNotTranscribedAgain() async throws {
+        let engine = try await makeDictionaryTermsEngine(
+            heard: "Home Assistant viser at Grafana er nede.",
+            heardWithTerms: "unexpected"
+        )
+
+        let result = try await WhisperKitPlugin.transcribe(
+            with: engine,
+            samples: [Float](repeating: 0, count: 3 * WhisperKit.sampleRate),
+            options: WhisperKitPlugin.decodingOptions(language: "no", translate: false),
+            prompt: Self.homelabTerms
+        )
+
+        XCTAssertEqual(result.text, "Home Assistant viser at Grafana er nede.")
+        XCTAssertEqual(engine.requests.count, 1)
+    }
+
+    func testTermPromptKeepsTheInstructionAndFirstTermsWithinWhisperKitsPromptTokens() throws {
+        let terms = (1...20).map { "Term\($0)Name" }
+
+        let conditioning = try XCTUnwrap(WhisperKitPlugin.termConditioning(terms, tokenizer: CharacterTokenizer()))
+
+        // WhisperKit keeps only the last 111 prompt tokens, so a longer prompt lost its start.
+        XCTAssertLessThanOrEqual(conditioning.tokens.count, WhisperKitPlugin.maxPromptTokens)
+        XCTAssertEqual(WhisperKitPlugin.maxPromptTokens, 111)
+        XCTAssertEqual(
+            conditioning.text,
+            "The audio may contain these names or technical terms: Term1Name, Term2Name, Term3Name, Term4Name, Term5Name."
+        )
+    }
+
+    func testTermSelectionFindsMisheardTermsButNotOrdinaryWords() {
+        let terms = ["RayNAS", "OPNsense", "WireGuard", "Vaultwarden", "Immich", "AWS"]
+
+        XCTAssertEqual(
+            WhisperKitTermSelection.termsToCondition(terms, transcript: "Kan du sjekke opp en sense i dag?"),
+            ["OPNsense"]
+        )
+        XCTAssertEqual(
+            WhisperKitTermSelection.termsToCondition(terms, transcript: "Jeg bruker Veiergard og Væltvarden."),
+            ["WireGuard", "Vaultwarden"]
+        )
+        XCTAssertEqual(WhisperKitTermSelection.termsToCondition(terms, transcript: "Ich melde mich morgen."), [])
+        // Short terms need their spelling, so "was" does not bring in "AWS".
+        XCTAssertEqual(WhisperKitTermSelection.termsToCondition(terms, transcript: "Was ist das?"), [])
+        XCTAssertEqual(WhisperKitTermSelection.termsToCondition(terms, transcript: "Das läuft auf aws."), ["AWS"])
+    }
+
+    func testTermSelectionFindsTermsInTextWithoutSpaces() {
+        XCTAssertEqual(
+            WhisperKitTermSelection.termsToCondition(["Kubernetes"], transcript: "我们使用Kubernets来管理所有的服务器和容器"),
+            ["Kubernetes"]
+        )
+        XCTAssertEqual(
+            WhisperKitTermSelection.termsToCondition(["Kubernetes"], transcript: "我们使用Kubernetes来管理所有的服务器和容器"),
+            []
+        )
+    }
+
+    func testTermSelectionFindsShortTermsSpelledLetterByLetter() {
+        let terms = ["NASA", "HTTP", "GPT4"]
+
+        XCTAssertEqual(WhisperKitTermSelection.termsToCondition(terms, transcript: "This is an N A S A project."), ["NASA"])
+        XCTAssertEqual(WhisperKitTermSelection.termsToCondition(terms, transcript: "Please use G P T 4 for this."), ["GPT4"])
+        XCTAssertEqual(WhisperKitTermSelection.termsToCondition(terms, transcript: "Use H T T here."), [])
+    }
+
+    func testTermInsideALongerWordDoesNotCountAsWritten() {
+        XCTAssertEqual(
+            WhisperKitTermSelection.termsToCondition(["Xcode"], transcript: "The Xcodebuild script launches xcode."),
+            ["Xcode"]
+        )
+        XCTAssertEqual(
+            WhisperKitTermSelection.termsToCondition(["Xcode"], transcript: "The Xcodebuild script launches Xcode."),
+            []
+        )
+    }
+
+    func testPromptPrefillingDecoderFeedsEveryForcedTokenButTheLast() {
+        let tokenizer = CharacterTokenizer()
+        let special = tokenizer.specialTokens
+
+        // WhisperKit's loop then starts at the last forced token, as it does without a
+        // prompt, so its checks see the first token it writes.
+        XCTAssertEqual(
+            WhisperKitPromptPrefillingDecoder.tokensToPrefill(
+                of: [special.startOfPreviousToken, 70, 71, special.startOfTranscriptToken, 50288, special.transcribeToken, special.timeTokenBegin],
+                tokenizer: tokenizer
+            ),
+            [special.startOfPreviousToken, 70, 71, special.startOfTranscriptToken, 50288, special.transcribeToken]
+        )
+        XCTAssertNil(
+            WhisperKitPromptPrefillingDecoder.tokensToPrefill(
+                of: [special.startOfTranscriptToken, 50288, special.transcribeToken, special.timeTokenBegin],
+                tokenizer: tokenizer
+            )
+        )
+    }
+
+    nonisolated func testAudioEncoderReusesItsOutputOnlyForTheSameFeatures() async throws {
+        func features(_ values: [Float]) throws -> MLMultiArray {
+            let array = try MLMultiArray(shape: [NSNumber(value: values.count)], dataType: .float32)
+            for (index, value) in values.enumerated() { array[index] = NSNumber(value: value) }
+            return array
+        }
+        let base = CountingAudioEncoder()
+        let encoder = WhisperKitReusingAudioEncoder(base: base)
+
+        // The dictionary retry computes the same features again, in a new array.
+        let first = try await encoder.encodeFeatures(features([0.1, 0.2, 0.3])) as? MLMultiArray
+        let again = try await encoder.encodeFeatures(features([0.1, 0.2, 0.3])) as? MLMultiArray
+        XCTAssertEqual(base.encodings, 1)
+        XCTAssertTrue(first === again)
+
+        let other = try await encoder.encodeFeatures(features([0.1, 0.2, 0.4])) as? MLMultiArray
+        XCTAssertEqual(base.encodings, 2)
+        XCTAssertFalse(other === first)
+
+        encoder.unloadModel()
+        _ = try await encoder.encodeFeatures(features([0.1, 0.2, 0.4]))
+        XCTAssertEqual(base.encodings, 3)
+    }
+
     private final class MockEventBus: EventBusProtocol {
         @discardableResult
         func subscribe(handler: @escaping @Sendable (TypeWhisperEvent) async -> Void) -> UUID { UUID() }
