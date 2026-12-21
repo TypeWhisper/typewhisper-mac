@@ -14,7 +14,8 @@ models - or use cloud APIs for faster processing.
 </p>
 
 TypeWhisper `1.9.0` is the current stable release for macOS, available as a
-direct download and on the Mac App Store. The `1.9` line adds Ask History
+direct download. The Mac App Store edition of 1.9.0 follows when Apple has
+approved it. The `1.9` line adds Ask History
 (Premium), Cohere Transcribe 2 and new cloud engines, an optional Accessibility
 permission, API key sync through iCloud Keychain, the built-in Safari
 extension, and Russian as an app language.
