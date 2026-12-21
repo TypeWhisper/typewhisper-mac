@@ -871,45 +871,80 @@ enum CloudFolderSyncEngine {
         return record.itemID
     }
 
-    private static func legacyDictionaryAliases(
-        from operations: [CloudFolderSyncOperation], localRecords: [String: CloudFolderSyncRecord] = [:]
-    ) -> [String: String] {
-        var legacyAliases: [String: String] = [:]
-        func remember(_ entry: UserDataSyncDictionaryEntry, transmittedID: String? = nil) {
-            // Always map to the folded v1 namespace, never to an exact regex ID.
-            let key = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
-            if let transmittedID { legacyAliases[transmittedID] = key }
-            legacyAliases["dictionary:\(entry.entryType.rawValue):\(UserDataSyncIdentity.normalizedKey(entry.original))"] = key
-        }
-        for record in localRecords.values {
-            if let entry = record.dictionary { remember(entry) }
-        }
-        for operation in operations where operation.schemaVersion == 1 && operation.kind == .upsert && operationIsValid(operation) {
-            if let entry = operation.dictionary { remember(entry, transmittedID: operation.itemId) }
-        }
-        return legacyAliases
-    }
+    /// The items that IDs from schema 1 deletes stand for.
+    private struct LegacyItemIDs {
+        private var canonicalIDs = Set<String>()
+        private var canonicalIDsByAlias: [String: Set<String>] = [:]
 
-    private static func legacyItemID(_ itemID: String, aliases: [String: String]) -> String {
-        if let canonical = aliases[itemID] { return canonical }
-        // A v1 Base64URL suffix cannot contain a colon. In schema 1 this tag is
-        // part of a raw literal, never an exact-pattern v2 identity.
-        guard itemID.hasPrefix(UserDataSyncIdentity.regexCorrectionPrefix) else { return itemID }
-        return UserDataSyncIdentity.dictionaryItemID(
-            entryType: UserDataSyncDictionaryEntryType.correction,
-            original: String(itemID.dropFirst("dictionary:correction:".count))
-        )
+        init(operations: [CloudFolderSyncOperation], localRecords: [String: CloudFolderSyncRecord] = [:]) {
+            for record in localRecords.values {
+                remember(dictionary: record.dictionary, snippet: record.snippet)
+            }
+            for operation in operations
+            where operation.schemaVersion == 1 && operation.kind == .upsert && operationIsValid(operation) {
+                remember(
+                    dictionary: operation.dictionary,
+                    snippet: operation.snippet,
+                    transmittedID: operation.itemId
+                )
+            }
+        }
+
+        private mutating func remember(
+            dictionary: UserDataSyncDictionaryEntry?,
+            snippet: UserDataSyncSnippet?,
+            transmittedID: String? = nil
+        ) {
+            let canonicalID: String
+            var aliases: [String]
+            if let dictionary {
+                // Always the folded v1 namespace, never an exact regex ID.
+                canonicalID = UserDataSyncIdentity.dictionaryItemID(
+                    entryType: dictionary.entryType, original: dictionary.original
+                )
+                aliases = UserDataSyncIdentity.legacyDictionaryItemIDs(
+                    entryType: dictionary.entryType, original: dictionary.original
+                )
+            } else if let snippet {
+                canonicalID = UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)
+                aliases = UserDataSyncIdentity.legacySnippetItemIDs(trigger: snippet.trigger)
+            } else {
+                return
+            }
+            if let transmittedID { aliases.append(transmittedID) }
+            canonicalIDs.insert(canonicalID)
+            for alias in aliases where alias != canonicalID {
+                canonicalIDsByAlias[alias, default: []].insert(canonicalID)
+            }
+        }
+
+        func resolve(_ itemID: String) -> String {
+            // Windows removed marks that tell entries apart on the Mac, Thai tone marks for
+            // example. Its ID for one entry can be the current ID of another, or stand for
+            // several entries. A delete must not reach an entry it may not mean.
+            if canonicalIDs.contains(itemID) { return itemID }
+            if let candidates = canonicalIDsByAlias[itemID], candidates.count == 1, let canonicalID = candidates.first {
+                return canonicalID
+            }
+            // A v1 Base64URL suffix cannot contain a colon. In schema 1 this tag is
+            // part of a raw literal, never an exact-pattern v2 identity.
+            guard itemID.hasPrefix(UserDataSyncIdentity.regexCorrectionPrefix) else { return itemID }
+            return UserDataSyncIdentity.dictionaryItemID(
+                entryType: UserDataSyncDictionaryEntryType.correction,
+                original: String(itemID.dropFirst("dictionary:correction:".count))
+            )
+        }
     }
 
     private static func legacyWinningOperations(from operations: [CloudFolderSyncOperation]) -> [String: CloudFolderSyncOperation] {
         // Resolve the old namespace before migrating regex upserts. Otherwise an old
         // tombstone or a renamed pattern would resurrect superseded v1 regex records.
-        let legacyAliases = legacyDictionaryAliases(from: operations)
+        let legacyItemIDs = LegacyItemIDs(operations: operations)
         return operations.filter { $0.schemaVersion == 1 && operationIsValid($0) }
             .reduce(into: [String: CloudFolderSyncOperation]()) { result, operation in
                 let key = operation.dictionary.map {
                     UserDataSyncIdentity.dictionaryItemID(entryType: $0.entryType, original: $0.original)
-                } ?? legacyItemID(operation.itemId, aliases: legacyAliases)
+                } ?? legacyItemIDs.resolve(operation.itemId)
                 if let existing = result[key], !prefers(operation, over: existing) { return }
                 result[key] = operation
             }
@@ -971,7 +1006,7 @@ enum CloudFolderSyncEngine {
         // before they can suppress a valid older correction.
         let operations = operations.filter(operationRegexIsSupported)
         let legacyWinners = legacyWinningOperations(from: operations)
-        let legacyAliases = legacyDictionaryAliases(from: operations, localRecords: localRecords)
+        let legacyItemIDs = LegacyItemIDs(operations: operations, localRecords: localRecords)
         return operations.reduce(into: [:]) { result, operation in
             guard operationSchemaIsSupported(operation) else { return }
             guard operationIsValid(operation) else { return }
@@ -981,9 +1016,9 @@ enum CloudFolderSyncEngine {
                 guard legacyWinners[oldKey]?.operationId == operation.operationId else { return }
             }
             var operation = operation
-            if operation.schemaVersion == 1, operation.collection == .dictionary, operation.kind == .delete,
+            if operation.schemaVersion == 1, operation.collection != .history, operation.kind == .delete,
                operation.itemId.hasPrefix(UserDataSyncIdentity.regexCorrectionPrefix) || localRecords[operation.itemId] == nil {
-                operation.itemId = legacyItemID(operation.itemId, aliases: legacyAliases)
+                operation.itemId = legacyItemIDs.resolve(operation.itemId)
             }
             if operation.kind == .upsert, let entry = operation.dictionary {
                 var effectiveEntry = entry

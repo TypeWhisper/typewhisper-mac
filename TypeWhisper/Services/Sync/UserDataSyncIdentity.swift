@@ -43,6 +43,40 @@ enum UserDataSyncIdentity {
             .precomposedStringWithCanonicalMapping
     }
 
+    /// IDs older clients derived for the same literal entry. Deletes in the folder can still
+    /// carry them.
+    static func legacyDictionaryItemIDs(entryType: UserDataSyncDictionaryEntryType, original: String) -> [String] {
+        legacyItemIDs(prefix: "dictionary:\(entryType.rawValue):", value: original)
+    }
+
+    static func legacySnippetItemIDs(trigger: String) -> [String] {
+        legacyItemIDs(prefix: "snippet:", value: trigger)
+    }
+
+    private static func legacyItemIDs(prefix: String, value: String) -> [String] {
+        // The first clients put the normalized key into the ID without encoding it.
+        let unencoded = prefix + normalizedKey(value)
+        // ASCII keys never differed between Windows and the Mac.
+        guard value.utf8.contains(where: { $0 >= 0x80 }) else { return [unencoded] }
+        return [unencoded, prefix + encodedKey(legacyWindowsNormalizedKey(value))]
+    }
+
+    /// The key Windows derived before typewhisper-win#836: `Trim()`, `ToLowerInvariant()`, NFD,
+    /// non-spacing marks removed, NFC. It differs from `normalizedKey` for words such as "Straße".
+    private static func legacyWindowsNormalizedKey(_ value: String) -> String {
+        var scalars = Array(value.unicodeScalars)
+        while scalars.last?.properties.isWhitespace == true { scalars.removeLast() }
+        let lowercased = scalars.drop { $0.properties.isWhitespace }.map { scalar in
+            // .NET keeps "İ", the only scalar whose lowercase form has more than one scalar.
+            let mapping = scalar.properties.lowercaseMapping.unicodeScalars
+            return mapping.count == 1 ? mapping[mapping.startIndex] : scalar
+        }
+        // .NET looked at UTF-16 code units, so marks outside the BMP stayed.
+        let unmarked = String(String.UnicodeScalarView(lowercased)).decomposedStringWithCanonicalMapping
+            .unicodeScalars.filter { $0.value > 0xFFFF || $0.properties.generalCategory != .nonspacingMark }
+        return String(String.UnicodeScalarView(unmarked)).precomposedStringWithCanonicalMapping
+    }
+
     private static func encodedKey(_ value: String) -> String {
         Data(value.utf8)
             .base64EncodedString()
