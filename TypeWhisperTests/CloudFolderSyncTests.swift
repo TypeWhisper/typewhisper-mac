@@ -6571,6 +6571,89 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertEqual(single.snippets.map(\.trigger), [marked[0]])
     }
 
+    @MainActor
+    func testOperationsDatedInTheFutureWaitUntilTheirDate() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFutureOperations")
+        defer { TestSupport.remove(folder) }
+        let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
+        try Self.writeOperation(.delete(
+            collection: .snippets, itemID: itemID, deviceId: "peer", deletedAt: Self.date(5000), operationId: "future-delete"
+        ), to: folder)
+        try Self.writeOperation(.upsertSnippet(
+            Self.snippet(trigger: ";soon", replacement: "Soon", updatedAt: Self.date(299)),
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: ";soon"), deviceId: "peer", operationId: "within-tolerance"
+        ), to: folder)
+        // Only the payload carries the later date.
+        let current = CloudFolderSyncOperation.upsertSnippet(
+            Self.snippet(trigger: ";payload", replacement: "Payload", updatedAt: Self.date(10)),
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: ";payload"), deviceId: "peer", operationId: "future-payload"
+        )
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Self.entitlementEncoder.encode(current)) as? [String: Any]
+        )
+        var payload = try XCTUnwrap(object["snippet"] as? [String: Any])
+        payload["updatedAt"] = "2099-01-01T00:00:00.000Z"
+        object["snippet"] = payload
+        try JSONSerialization.data(withJSONObject: object).write(
+            to: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/peer/future-payload.json")
+        )
+        let store = InMemoryUserDataSyncStore(snippets: [
+            Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(-10)),
+        ])
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        let result = try await Self.sync(folder, store, &state, at: 0)
+
+        XCTAssertEqual(store.snippets.map(\.trigger).sorted(), [";sig", ";soon"])
+        XCTAssertTrue(state.appliedOperationIDs.contains("within-tolerance"))
+        XCTAssertTrue(state.appliedOperationIDs.isDisjoint(with: ["future-delete", "future-payload"]))
+        XCTAssertEqual(result.diagnostics, [])
+        // Without other changes, the controller syncs again once the delete is due.
+        XCTAssertEqual(result.heldBackUntil, Self.date(4700))
+
+        _ = try await Self.sync(folder, store, &state, at: 4701)
+        XCTAssertEqual(store.snippets.map(\.trigger), [";soon"])
+        XCTAssertTrue(state.appliedOperationIDs.contains("future-delete"))
+    }
+
+    @MainActor
+    func testLocalItemDatedInTheFutureLosesAgainstAnyOperation() async throws {
+        let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
+        let pinned = Self.snippet(trigger: ";sig", replacement: "Wrong clock", updatedAt: Self.date(1_000_000))
+        // Before dates were checked, the Mac skipped an older edit but counted it as applied.
+        for wasCountedAsApplied in [false, true] {
+            for wasEditedHere in [false, true] {
+                let context = "applied: \(wasCountedAsApplied), edited here: \(wasEditedHere)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPinnedItem")
+                defer { TestSupport.remove(folder) }
+                try Self.writeOperation(.upsertSnippet(
+                    pinned, itemID: itemID, deviceId: wasEditedHere ? "mac" : "wrong-clock", operationId: "pinned"
+                ), to: folder)
+                try Self.writeOperation(.upsertSnippet(
+                    Self.snippet(trigger: ";sig", replacement: "Current", updatedAt: Self.date(10)),
+                    itemID: itemID, deviceId: "peer", operationId: "current"
+                ), to: folder)
+                let store = InMemoryUserDataSyncStore(snippets: [pinned])
+                var state = CloudFolderSyncState(
+                    deviceId: "mac",
+                    knownLocalItemIDs: [itemID],
+                    exportedItemVersions: [itemID: "2023-11-26T12:00:00.000Z"],
+                    appliedOperationIDs: wasCountedAsApplied ? ["pinned", "current"] : ["pinned"]
+                )
+
+                let result = try await Self.sync(folder, store, &state, at: 20)
+
+                // An edit made on this Mac only gives way to an operation it has not seen.
+                let keepsEdit = wasCountedAsApplied && wasEditedHere
+                XCTAssertEqual(store.snippets.map(\.replacement), [keepsEdit ? "Wrong clock" : "Current"], context)
+                XCTAssertEqual(result.operationsWritten, 0, context)
+                let repeated = try await Self.sync(folder, store, &state, at: 30)
+                XCTAssertEqual(repeated.mutationsApplied, 0, context)
+                XCTAssertEqual(repeated.operationsWritten, 0, context)
+            }
+        }
+    }
+
     private static func dictionaryEntry(
         entryType: UserDataSyncDictionaryEntryType = .term,
         original: String,

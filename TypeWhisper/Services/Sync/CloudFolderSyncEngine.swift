@@ -103,6 +103,9 @@ struct CloudFolderSyncResult: Equatable, Sendable {
     /// Set when applied remote changes must be republished by another sync, even though the
     /// package did not change since this one.
     let requiresFollowUpSync: Bool
+    /// When the first operation held back for its date can take part, even though the package
+    /// did not change since this sync.
+    let heldBackUntil: Date?
 }
 
 struct CloudFolderSyncDiagnostic: Equatable, Sendable {
@@ -363,6 +366,10 @@ enum CloudFolderSyncEngine {
     private static let assetsDirectoryName = "assets"
     private static let tombstoneRetentionInterval: TimeInterval = 90 * 24 * 60 * 60
 
+    /// How far ahead of this Mac's clock a date may be. Applied at once, a later operation would
+    /// outrank every edit until its date. Windows and iOS use the same tolerance.
+    private static let futureDateTolerance: TimeInterval = 5 * 60
+
     static func packageURL(for folderURL: URL) -> URL {
         folderURL.appendingPathComponent(packageDirectoryName, isDirectory: true)
     }
@@ -503,26 +510,36 @@ enum CloudFolderSyncEngine {
             let fingerprint = packageFingerprint(packageURL: packageURL)
             let readResult = try readOperations(from: operationsURL, cache: syncCache)
             let deviceReadResult = try readDevices(from: devicesURL)
-            let winners = winningOperations(from: readResult.operations, localRecords: initialRecords)
+            let acceptedUntil = now.addingTimeInterval(futureDateTolerance)
+            let operations = readResult.operations.filter { latestDate(of: $0) <= acceptedUntil }
+            let heldBackOperations = readResult.operations.filter { latestDate(of: $0) > acceptedUntil }
+            let winners = winningOperations(from: operations, localRecords: initialRecords)
             let mutations = makeMutations(
                 from: winners,
                 localRecords: initialRecords,
                 localDeviceId: stateSnapshot.deviceId,
                 historyGeneration: stateSnapshot.historyGeneration,
-                appliedOperationIDs: stateSnapshot.appliedOperationIDs
+                appliedOperationIDs: stateSnapshot.appliedOperationIDs,
+                acceptedUntil: acceptedUntil,
+                itemIDsEditedHere: Set(heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId }.map(\.itemId))
             )
             return (
                 initialRecords: initialRecords,
                 withheldKeys: withheldKeys,
                 localOperations: localOperations,
-                readResult: readResult,
+                operationsRead: readResult.operations.count,
+                operations: operations,
+                heldBackUntil: heldBackOperations
+                    .filter { !stateSnapshot.appliedOperationIDs.contains($0.operationId) }
+                    .map { latestDate(of: $0).addingTimeInterval(-futureDateTolerance) }.min(),
+                operationDiagnostics: readResult.diagnostics,
                 deviceReadResult: deviceReadResult,
                 mutations: mutations,
                 assetDiagnostics: assetPreparation.diagnostics,
                 packageFingerprint: fingerprint
             )
         }.value
-        let operations = fileResult.readResult.operations
+        let operations = fileResult.operations
         let mutations = fileResult.mutations
 
         await afterFileIO?()
@@ -589,16 +606,17 @@ enum CloudFolderSyncEngine {
         state.lastSyncAt = now
 
         return CloudFolderSyncResult(
-            operationsRead: operations.count,
+            operationsRead: fileResult.operationsRead,
             operationsWritten: fileResult.localOperations.count,
             mutationsApplied: mutations.count + preparation.repairs,
             syncedAt: now,
-            diagnostics: fileResult.readResult.diagnostics
+            diagnostics: fileResult.operationDiagnostics
                 + fileResult.deviceReadResult.diagnostics
                 + fileResult.assetDiagnostics,
             devices: fileResult.deviceReadResult.devices,
             packageFingerprint: fileResult.packageFingerprint,
-            requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty
+            requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty,
+            heldBackUntil: fileResult.heldBackUntil
         )
     }
 
@@ -1140,7 +1158,9 @@ enum CloudFolderSyncEngine {
         localRecords: [String: CloudFolderSyncRecord],
         localDeviceId: String,
         historyGeneration: String,
-        appliedOperationIDs: Set<String> = []
+        appliedOperationIDs: Set<String>,
+        acceptedUntil: Date,
+        itemIDsEditedHere: Set<String>
     ) -> [UserDataSyncMutation] {
         var mutations: [UserDataSyncMutation] = []
 
@@ -1148,7 +1168,13 @@ enum CloudFolderSyncEngine {
             .filter({ $0.collection != .history })
             .sorted(by: { $0.itemId < $1.itemId }) {
             let local = localRecords[operation.itemId]
-            guard !appliedOperationIDs.contains(operation.operationId) else {
+            // This Mac once took over dates beyond the limit and then ignored every edit from
+            // other devices, but counted those edits as applied. The winner replaces such an
+            // item. An item edited here while this Mac's clock was wrong keeps its edit until
+            // another device sends a new one.
+            let replacesFutureDate = local.map { $0.updatedAt > acceptedUntil } == true
+                && !itemIDsEditedHere.contains(operation.itemId)
+            guard replacesFutureDate || !appliedOperationIDs.contains(operation.operationId) else {
                 // Macs before tag support applied this snippet without its tags.
                 // Restore them so the next edit here does not clear them elsewhere.
                 if operation.kind == .upsert, let snippet = operation.snippet,
@@ -1157,7 +1183,7 @@ enum CloudFolderSyncEngine {
                 }
                 continue
             }
-            guard shouldApply(operation, over: local, localDeviceId: localDeviceId) else { continue }
+            guard shouldApply(operation, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil) else { continue }
 
             switch (operation.kind, operation.collection) {
             case (.delete, .dictionary):
@@ -1195,7 +1221,8 @@ enum CloudFolderSyncEngine {
                shouldApply(
                    deletion,
                    over: localComponents.max(by: { $0.updatedAt < $1.updatedAt }),
-                   localDeviceId: localDeviceId
+                   localDeviceId: localDeviceId,
+                   acceptedUntil: acceptedUntil
                ) {
                 mutations.append(.deleteHistory(recordID: recordID))
                 continue
@@ -1207,7 +1234,9 @@ enum CloudFolderSyncEngine {
                       operation.historyGeneration == historyGeneration,
                       !appliedOperationIDs.contains(operation.operationId),
                       deletion.map({ prefers($0, over: operation) }) != true,
-                      shouldApply(operation, over: localRecords[key], localDeviceId: localDeviceId) else {
+                      shouldApply(
+                          operation, over: localRecords[key], localDeviceId: localDeviceId, acceptedUntil: acceptedUntil
+                      ) else {
                     continue
                 }
                 switch component {
@@ -1356,12 +1385,40 @@ enum CloudFolderSyncEngine {
         "\(itemID)#delete"
     }
 
+    /// The latest of the dates that decide which change wins: the operation's own and those its
+    /// payload brings into the local data.
+    private static func latestDate(of operation: CloudFolderSyncOperation) -> Date {
+        var dates: [Date?] = [
+            operation.updatedAt,
+            operation.deletedAt,
+            operation.dictionary?.updatedAt,
+            operation.snippet?.updatedAt,
+            operation.historyContent?.updatedAt,
+            operation.historyContent?.alignmentResetAt,
+            operation.historyInbox?.updatedAt,
+            operation.historyAudio?.updatedAt,
+            operation.historyTranscript?.updatedAt,
+            operation.historySpeakers?.updatedAt,
+        ]
+        if let speakers = operation.historySpeakers {
+            dates += speakers.names.map(\.updatedAt)
+            dates += speakers.cleared.map(\.updatedAt)
+        }
+        return dates.compactMap(\.self).max() ?? operation.updatedAt
+    }
+
     private static func shouldApply(
         _ operation: CloudFolderSyncOperation,
         over local: CloudFolderSyncRecord?,
-        localDeviceId: String
+        localDeviceId: String,
+        acceptedUntil: Date
     ) -> Bool {
         guard let local else { return operation.kind == .upsert }
+        // Such a date was taken over before dates were checked, or comes from a wrong clock. It
+        // must not outrank current changes. The History store compares its dates itself.
+        if local.collection != .history, local.updatedAt > acceptedUntil {
+            return true
+        }
         if operation.updatedAt > local.updatedAt {
             return true
         }
