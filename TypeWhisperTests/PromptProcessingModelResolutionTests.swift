@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 @testable import TypeWhisper
-import TypeWhisperPluginSDK
+@_spi(Testing) import TypeWhisperPluginSDK
 
 @MainActor
 final class PromptProcessingModelResolutionTests: XCTestCase {
@@ -467,4 +467,118 @@ private final class LocalPageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMM
     func activate(host: HostServices) {}
     func deactivate() {}
     func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
+}
+
+/// While a dictation records, the host connects to the cloud servers the last one used.
+@MainActor
+final class CloudConnectionPreparationTests: XCTestCase {
+    func testDictationConnectsToTheServersOfTheLastOneWhileItRecords() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "CloudConnectionPreparation")
+        let previousManager = PluginManager.shared
+        let suiteName = "CloudConnectionPreparationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let session = RecordingHTTPSession()
+        PluginHTTPClient.configureForTesting { _ in session }
+        addTeardownBlock { @MainActor in
+            PluginHTTPClient.resetTestingHooks()
+            PluginManager.shared = previousManager
+            defaults.removePersistentDomain(forName: suiteName)
+            TestSupport.remove(directory)
+        }
+        let plugin = CloudServerPlugin()
+        let manager = PluginManager(appSupportDirectory: directory)
+        manager.loadedPlugins = [
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: CloudServerPlugin.pluginId, name: CloudServerPlugin.pluginName, version: "1.0.0",
+                    principalClass: "CloudServerPlugin", categories: ["transcription", "llm"], locality: "cloud"
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: directory,
+                isEnabled: true
+            )
+        ]
+        PluginManager.shared = manager
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider(plugin.providerId)
+        addTeardownBlock { @MainActor in modelManager.endDictationModelPrewarm() }
+        let prompts = PromptProcessingService(userDefaults: defaults)
+
+        _ = try await modelManager.transcribe(
+            audioSamples: [Float](repeating: 0.1, count: 16_000), languageSelection: .auto, task: .transcribe
+        )
+        _ = try await prompts.process(
+            prompt: "Fix the text", text: "hello", providerOverride: plugin.llmProviderId, skipMemoryInjection: true
+        )
+        XCTAssertEqual(session.requests, ["POST https://speech.example.test/v1", "POST https://llm.example.test/v1"])
+
+        modelManager.beginDictationModelPrewarm()
+        try await waitForRequest("HEAD https://speech.example.test/", in: session)
+        prompts.prewarmWorkflowLLMProvider(providerOverride: plugin.llmProviderId)
+        try await waitForRequest("HEAD https://llm.example.test/", in: session)
+        XCTAssertEqual(session.requests.count, 4)
+    }
+
+    private func waitForRequest(_ request: String, in session: RecordingHTTPSession) async throws {
+        for _ in 0..<300 where !session.requests.contains(request) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(session.requests.contains(request), "\(request) is missing in \(session.requests)")
+    }
+}
+
+private final class RecordingHTTPSession: PluginHTTPClientSession, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [String] = []
+    var requests: [String] { lock.withLock { recorded } }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let url = request.url!
+        lock.withLock { recorded.append("\(request.httpMethod ?? "GET") \(url.absoluteString)") }
+        return (Data(), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    func finishTasksAndInvalidate() {}
+}
+
+/// A cloud plugin that transcribes on one server and processes text on another.
+private final class CloudServerPlugin: NSObject, TranscriptionEnginePlugin, LLMProviderPlugin, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.tests.cloud-server"
+    static let pluginName = "Cloud Server"
+
+    required override init() {}
+
+    var providerId: String { "cloud-server" }
+    var providerDisplayName: String { Self.pluginName }
+    var isConfigured: Bool { true }
+    var transcriptionModels: [PluginModelInfo] { [PluginModelInfo(id: "speech", displayName: "Speech")] }
+    var selectedModelId: String? { "speech" }
+    var supportsTranslation: Bool { false }
+    var supportedLanguages: [String] { ["en"] }
+    var providerName: String { Self.pluginName }
+    var isAvailable: Bool { true }
+    var supportedModels: [PluginModelInfo] { [PluginModelInfo(id: "chat", displayName: "Chat")] }
+
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func selectModel(_ modelId: String) {}
+
+    func transcribe(
+        audio: AudioData, language: String?, translate: Bool, prompt: String?
+    ) async throws -> PluginTranscriptionResult {
+        try await post(to: "https://speech.example.test/v1")
+        return PluginTranscriptionResult(text: "hello", detectedLanguage: "en")
+    }
+
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
+        try await post(to: "https://llm.example.test/v1")
+        return userText
+    }
+
+    private func post(to url: String) async throws {
+        var request = URLRequest(url: URL(string: url)!)
+        request.httpMethod = "POST"
+        _ = try await PluginHTTPClient.data(for: request)
+    }
 }

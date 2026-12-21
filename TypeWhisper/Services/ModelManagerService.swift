@@ -1,6 +1,6 @@
 import Foundation
 import Combine
-import TypeWhisperPluginSDK
+@_spi(Host) import TypeWhisperPluginSDK
 
 enum TranscriptionEngineError: LocalizedError {
     case noEngineSelected
@@ -1541,14 +1541,16 @@ final class ModelManagerService: ObservableObject {
         // Speaker detection for the API and watch folders needs the word times too.
         let wordTimings = PluginWordTimingCollector()
         let result = try await PluginWordTimings.$collector.withValue(wordTimings) {
-            try await transcribeWithResolvedLanguageSelection(
-                plugin: plugin,
-                audio: audio,
-                languageSelection: runtimeSelection,
-                task: task,
-                prompt: prompt,
-                dictionaryTermHints: dictionaryTermHints
-            )
+            try await PluginHTTPClient.$connectionPurpose.withValue(Self.connectionPurpose(of: plugin)) {
+                try await transcribeWithResolvedLanguageSelection(
+                    plugin: plugin,
+                    audio: audio,
+                    languageSelection: runtimeSelection,
+                    task: task,
+                    prompt: prompt,
+                    dictionaryTermHints: dictionaryTermHints
+                )
+            }
         }
 
         let processingTime = CFAbsoluteTimeGetCurrent() - startTime
@@ -1741,16 +1743,18 @@ final class ModelManagerService: ObservableObject {
 
         let wordTimings = PluginWordTimingCollector()
         let result = try await PluginWordTimings.$collector.withValue(wordTimings) {
-            try await transcribeWithResolvedLanguageSelection(
-                plugin: plugin,
-                audio: audio,
-                languageSelection: runtimeSelection,
-                task: task,
-                prompt: prompt,
-                dictionaryTermHints: dictionaryTermHints,
-                onProgress: onProgress,
-                onSourceProgress: onSourceProgress
-            )
+            try await PluginHTTPClient.$connectionPurpose.withValue(Self.connectionPurpose(of: plugin)) {
+                try await transcribeWithResolvedLanguageSelection(
+                    plugin: plugin,
+                    audio: audio,
+                    languageSelection: runtimeSelection,
+                    task: task,
+                    prompt: prompt,
+                    dictionaryTermHints: dictionaryTermHints,
+                    onProgress: onProgress,
+                    onSourceProgress: onSourceProgress
+                )
+            }
         }
 
         let processingTime = CFAbsoluteTimeGetCurrent() - startTime
@@ -1801,8 +1805,9 @@ final class ModelManagerService: ObservableObject {
         beginAutoUnloadProtectedUse(of: plugin)
         dictationModelOverride = cloudModelOverride
         dictationPrewarm = (key, plugin)
-        // The dictation's model loads while the dictation records.
+        // The dictation's model loads while the dictation records, and a cloud engine connects.
         yieldIdleEngineModelHold(on: plugin.providerId)
+        PluginHTTPClient.prepareConnection(for: Self.connectionPurpose(of: plugin))
 
         // A model override goes through selectModel() at transcription time, and Apple
         // Speech prepares per language; both keep their existing on-demand path.
@@ -1832,6 +1837,10 @@ final class ModelManagerService: ObservableObject {
             followsModelOverride: cloudModelOverride != nil,
             followsConfiguredPreparation: preparesConfiguredModel
         )
+    }
+
+    private static func connectionPurpose(of plugin: TranscriptionEnginePlugin) -> String {
+        "transcription:\(plugin.providerId)"
     }
 
     func endDictationModelPrewarm() {
