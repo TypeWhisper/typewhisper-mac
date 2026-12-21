@@ -2575,7 +2575,11 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         clearRecordingBuffer(requestUptimeNanoseconds: requestUptimeNanoseconds)
         // The store's queue opens the file before it appends the audio that arrives meanwhile.
         recoveryAudioStore.startNewRecordingInBackground { [weak self] recoveryURLs in
-            self?.publishRecoverableRecordingURLs(recoveryURLs)
+            DispatchQueue.main.async {
+                // A discard on the main thread can be newer than this list, so read it again.
+                guard let self, self.recoverableRecordingURLs != recoveryURLs else { return }
+                self.publishRecoverableRecordingURLs(self.recoveryAudioStore.recoveryURLs)
+            }
         }
 
         let routeActivationRequest = selectedRouteActivationRequest

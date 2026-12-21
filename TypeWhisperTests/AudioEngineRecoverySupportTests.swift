@@ -3945,16 +3945,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
 
     private func assertPreparedDefaultInputIsBoundToTheDevice(transport: UInt32) async {
         let deviceID = AudioDeviceID(733)
-        let preferenceKey = UserDefaultsKeys.microphonePrerollEnabled
-        let originalPreference = UserDefaults.standard.object(forKey: preferenceKey)
-        UserDefaults.standard.set(false, forKey: preferenceKey)
-        defer {
-            if let originalPreference {
-                UserDefaults.standard.set(originalPreference, forKey: preferenceKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: preferenceKey)
-            }
-        }
+        turnOffMicrophonePrerollForThisTest()
         let service = AudioRecordingService(
             defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
             inputTransportResolver: FakeAudioDeviceTransportResolver(
@@ -3980,6 +3971,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
     /// The pre-roll keeps a USB system default running in the input-only session, which a
     /// second, engine-based preparation must not replace.
     func testStopReturnsTheRecordingBeforeTheDefaultInputEngineHasStopped() async {
+        turnOffMicrophonePrerollForThisTest()
         let deviceID = AudioDeviceID(735)
         let service = AudioRecordingService(
             defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
@@ -5229,6 +5221,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
     }
 
     func testPreparedInputWhoseFormatChangedFallsBackToFreshColdCapture() async throws {
+        turnOffMicrophonePrerollForThisTest()
         let deviceID = AudioDeviceID(735)
         let inputCaptureFactory = FakeAudioInputCaptureFactory()
         let service = AudioRecordingService(
@@ -8661,6 +8654,21 @@ private func fill(_ buffer: AVAudioPCMBuffer, with channels: [[Float]]) throws {
         for (index, channel) in channels.enumerated() {
             for frame in 0..<frameCount {
                 channelData[index][frame] = channel[frame]
+            }
+        }
+    }
+}
+
+private extension XCTestCase {
+    func turnOffMicrophonePrerollForThisTest() {
+        let key = UserDefaultsKeys.microphonePrerollEnabled
+        let original = UserDefaults.standard.object(forKey: key) as? Bool
+        UserDefaults.standard.set(false, forKey: key)
+        addTeardownBlock {
+            if let original {
+                UserDefaults.standard.set(original, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
             }
         }
     }
