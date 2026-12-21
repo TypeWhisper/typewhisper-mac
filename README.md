@@ -734,7 +734,7 @@ curl -X PUT "http://127.0.0.1:8978/v1/rules/toggle?id=<uuid>"
 curl http://127.0.0.1:8978/v1/workflows
 
 # Delete a workflow
-curl -X DELETE http://127.0.0.1:8978/v1/workflows/<uuid>
+curl -X DELETE "http://127.0.0.1:8978/v1/workflows/<uuid>"
 ```
 
 `DELETE /v1/workflows/{id}` deletes a workflow permanently, like Settings > Workflows, and releases its shortcuts. It takes the `id` from `GET /v1/workflows` or `GET /v1/rules`, which also lists disabled workflows, and returns the deleted `id`. A malformed ID gets `400`, an unknown one `404`.
