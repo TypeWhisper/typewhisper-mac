@@ -1667,13 +1667,18 @@ final class AudioRecorderViewModel: ObservableObject {
         return cloudTranscriptions[item.url.resolvingSymlinksInPath().path] != nil
     }
 
-    /// Gives up the transcript. iCloud Drive may still finish the download by itself.
+    /// Gives up the transcript. iCloud Drive may still finish the download by itself;
+    /// the list then shows the recording as local.
     func cancelCloudTranscription(of item: RecordingItem) {
         let path = item.url.resolvingSymlinksInPath().path
-        guard cloudTranscriptions[path] != nil else { return }
+        guard let status = cloudTranscriptions[path] else { return }
         cloudTranscriptionTasks[path]?.cancel()
         endCloudTranscription(path)
-        loadRecordings()
+        guard status == .downloading else { return }
+        Task { [weak self, fileDownloader, url = item.url] in
+            guard (try? await fileDownloader.waitUntilLocal(url)) != nil else { return }
+            self?.loadRecordings()
+        }
     }
 
     private func startRetranscription(of url: URL) {
@@ -3488,15 +3493,18 @@ final class AudioRecorderViewModel: ObservableObject {
         let savedStart = (try? recordingIdentity(for: audioURL))?.startedAt
         // The audio's own length, as the Recorder list takes it, else the receipt's.
         // Reading audio that is only in iCloud Drive would block until it is downloaded.
-        let audioDuration = fileDownloader.isLocal(audioURL) ? Self.audioDuration(for: audioURL) : 0
+        let isAudioLocal = fileDownloader.isLocal(audioURL)
+        let audioDuration = isAudioLocal ? Self.audioDuration(for: audioURL) : 0
         let recordedAt = Self.recordingStart(
             ofAudio: audioURL,
             saved: savedStart,
             receipt: saved.recordedAt,
             duration: audioDuration > 0 ? audioDuration : saved.durationSeconds ?? 0
         )
-        // A start the receipt kept goes back into the ID file, as in saveTranscript.
-        let startedAt = savedStart ?? (recordedAt == saved.recordedAt ? recordedAt : nil)
+        // A start the receipt kept goes back into the ID file, as in saveTranscript, unless
+        // audio in iCloud Drive could still tell an earlier one by a length nothing else has.
+        let isLengthPending = !isAudioLocal && (saved.durationSeconds ?? 0) <= 0
+        let startedAt = savedStart ?? (recordedAt == saved.recordedAt && !isLengthPending ? recordedAt : nil)
         let payload = RecorderTranscriptReadyPayload(
             recordingID: recordingID,
             text: transcript.text,

@@ -93,6 +93,12 @@ struct UbiquitousFileDownloader: Sendable {
         } catch {
             throw DownloadError.failed(fileName: name, reason: error.localizedDescription)
         }
+        try await waitUntilLocal(url)
+    }
+
+    /// Waits like `ensureLocal` for a download that runs already, without starting one.
+    func waitUntilLocal(_ url: URL) async throws {
+        let name = url.lastPathComponent
         var waited: Duration = .zero
         while true {
             try Task.checkCancellation()

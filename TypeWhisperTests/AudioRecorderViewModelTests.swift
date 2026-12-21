@@ -1167,6 +1167,36 @@ final class AudioRecorderViewModelTests: XCTestCase {
         )
     }
 
+    /// Without a length, a receipt from an earlier version may hold the stop. The ID file
+    /// keeps no start then, so the audio can still tell it once it is on this Mac.
+    func testTranscriptMadeAgainInHistoryKeepsNoStartWhileTheLengthIsInICloud() async throws {
+        let cloud = FakeICloudAudio(isLocal: true)
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord(
+            fileDownloader: cloud.downloader
+        )
+        await viewModel.waitForSpeakerTranscriptFiles()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let identityURL = audioURL.appendingPathExtension("recording-id.json")
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        let stopped = Date(timeIntervalSince1970: 1_797_000_000)
+        try JSONSerialization.data(withJSONObject: ["recording_id": completion.recordingID.uuidString]).write(to: identityURL)
+        var receiptObject = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+        receiptObject["recorded_at"] = stopped.timeIntervalSince1970
+        receiptObject["duration_seconds"] = nil
+        try JSONSerialization.data(withJSONObject: receiptObject).write(to: receiptURL)
+        try FileManager.default.setAttributes([.creationDate: stopped, .modificationDate: stopped], ofItemAtPath: audioURL.path)
+        cloud.isLocal = false
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let receipt = try JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL))
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(receipt.recordedAt, stopped)
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: identityURL)) as? [String: Any])
+        XCTAssertNil(identity["started_at"])
+    }
+
     /// A transcript made again in History without word timestamps removes the older
     /// timestamps file; one made for a recording whose audio is gone still reaches
     /// the files beside it.
@@ -4342,9 +4372,10 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.transcriptionStatus(for: item))
         XCTAssertTrue(viewModel.canTranscribeRecording(item))
 
-        // iCloud Drive finishes the download by itself.
+        // iCloud Drive finishes the download by itself, and the list notices.
         cloud.isLocal = true
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil("the recording is shown as local") { viewModel.recordings.first?.isAudioInCloud == false }
+        XCTAssertEqual(cloud.downloadStarts, 1)
         XCTAssertEqual(loadCount, 0)
         XCTAssertNil(viewModel.retranscribingRecordingURL)
         XCTAssertNil(viewModel.errorMessage)
