@@ -12,6 +12,11 @@ extension HTTPRequest {
     init(head: HTTPRequestHead, body: Data) {
         self.init(method: head.method, path: head.path, queryParams: head.queryParams, headers: head.headers, body: body)
     }
+
+    /// The value of a `{placeholder}` route such as `/v1/workflows/{id}`.
+    var lastPathSegment: String {
+        path.split(separator: "/").last.map(String.init) ?? ""
+    }
 }
 
 /// Request line and headers, known before any of the body is read.
