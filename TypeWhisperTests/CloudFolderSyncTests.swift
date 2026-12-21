@@ -6446,6 +6446,42 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testLegacyAndCanonicalUpsertsOfOneSnippetKeepTheNewerText() async throws {
+        for legacyIsNewer in [true, false] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSnippetIDs")
+            defer { TestSupport.remove(folder) }
+            let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";hello")
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: ";hello", replacement: "Legacy", updatedAt: Self.date(legacyIsNewer ? 20 : 10)),
+                itemID: "snippet:;hello", deviceId: "old-client", operationId: "legacy"
+            ), to: folder)
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: ";hello", replacement: "Canonical", updatedAt: Self.date(legacyIsNewer ? 10 : 20)),
+                itemID: itemID, deviceId: "windows", operationId: "canonical"
+            ), to: folder)
+            let store = InMemoryUserDataSyncStore()
+            var state = CloudFolderSyncState(deviceId: "mac")
+
+            let result = try await Self.sync(folder, store, &state, at: 30)
+
+            XCTAssertEqual(store.snippets.map(\.replacement), [legacyIsNewer ? "Legacy" : "Canonical"])
+            XCTAssertEqual(result.mutationsApplied, 1)
+            XCTAssertEqual(state.knownLocalItemIDs, [itemID])
+            let repeated = try await Self.sync(folder, store, &state, at: 40)
+            XCTAssertEqual(repeated.mutationsApplied, 0)
+            XCTAssertEqual(repeated.operationsWritten, 0)
+        }
+    }
+
+    private static func writeOperation(_ operation: CloudFolderSyncOperation, to folder: URL) throws {
+        let directory = CloudFolderSyncEngine.packageURL(for: folder)
+            .appendingPathComponent("ops/\(operation.deviceId)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try entitlementEncoder.encode(operation)
+            .write(to: directory.appendingPathComponent("\(operation.operationId).json"))
+    }
+
     private static func dictionaryEntry(
         entryType: UserDataSyncDictionaryEntryType = .term,
         original: String,

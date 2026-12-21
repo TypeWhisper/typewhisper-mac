@@ -1004,6 +1004,9 @@ enum CloudFolderSyncEngine {
                     isRegex: effectiveEntry.isRegex
                 )
             }
+            if operation.kind == .upsert, operation.collection == .snippets, let snippet = operation.snippet {
+                operation.itemId = UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)
+            }
             // A legacy tombstone suppresses legacy upserts above, but cannot delete a
             // migrated v2 rule: its folded ID cannot distinguish \d from \D.
             let key = operationStateKey(operation)
