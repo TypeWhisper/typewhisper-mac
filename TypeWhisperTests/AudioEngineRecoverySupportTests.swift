@@ -3979,6 +3979,35 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
 
     /// The pre-roll keeps a USB system default running in the input-only session, which a
     /// second, engine-based preparation must not replace.
+    func testStopReturnsTheRecordingBeforeTheDefaultInputEngineHasStopped() async {
+        let deviceID = AudioDeviceID(735)
+        let service = AudioRecordingService(
+            defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [deviceID: kAudioDeviceTransportTypeUSB]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        let engine = AVAudioEngine()
+        let tornDownEngine = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
+        service.engineTeardownOverride = { stopped in
+            tornDownEngine.withLock { $0 = ObjectIdentifier(stopped) }
+        }
+        service.testingSetAudioEngine(engine)
+        // Starts and preparations wait on this queue, so they stay behind the engine's stop.
+        let queueGate = DispatchSemaphore(value: 0)
+        service.testingBlockRecordingStartQueue(until: queueGate)
+
+        _ = await service.stopRecording(policy: .immediate)
+
+        XCTAssertNil(tornDownEngine.withLock { $0 })
+        // Keeps the preparation after the stop from binding an input in the test host.
+        service.hasMicrophonePermissionOverride = false
+        queueGate.signal()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+        XCTAssertEqual(tornDownEngine.withLock { $0 }, ObjectIdentifier(engine))
+    }
+
     func testPrerollPreparesAUSBDefaultInputThroughTheInputOnlySession() async {
         let deviceID = AudioDeviceID(736)
         let preferenceKey = UserDefaultsKeys.microphonePrerollEnabled
