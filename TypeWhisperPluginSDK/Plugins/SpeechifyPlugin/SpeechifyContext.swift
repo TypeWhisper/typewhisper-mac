@@ -97,10 +97,14 @@ enum SpeechifyContextReader {
 
     /// Whether the field's text may be read: not in a password field, and not
     /// when the app did not say whether it is one (for example when it did not
-    /// answer in time). A field without a subrole is no password field.
+    /// answer in time, or answered with something other than text). Password
+    /// fields, native and in browsers, report the secure text field subrole; a
+    /// field that reports having no subrole, as most text fields and areas do,
+    /// is no password field.
     static func mayReadText(subroleRead: AXError, subrole: String?) -> Bool {
         switch subroleRead {
         case .success:
+            guard let subrole else { return false }
             return subrole != kAXSecureTextFieldSubrole as String
         case .noValue, .attributeUnsupported:
             return true

@@ -307,6 +307,7 @@ final class SpeechifyPluginTests: XCTestCase {
         // An app that does not say whether the field is a password field gets no text read.
         XCTAssertFalse(Reader.mayReadText(subroleRead: .cannotComplete, subrole: nil))
         XCTAssertFalse(Reader.mayReadText(subroleRead: .failure, subrole: nil))
+        XCTAssertFalse(Reader.mayReadText(subroleRead: .success, subrole: nil), "a subrole that is not text")
         XCTAssertTrue(Reader.mayReadText(subroleRead: .success, subrole: kAXSearchFieldSubrole as String))
         // Most text fields and areas have no subrole at all.
         XCTAssertTrue(Reader.mayReadText(subroleRead: .noValue, subrole: nil))
