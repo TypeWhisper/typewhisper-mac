@@ -743,7 +743,9 @@
       "requiresAPIKey": true,
       "hosting": "cloud",
       "locality": "cloud",
-      "detailsURL": "https://www.typewhisper.com/addons/speechify/"
+      "detailsURL": "https://www.typewhisper.com/addons/speechify/",
+      "iconURL": "https://www.typewhisper.com/brand-logos/speechify/logo-light.svg",
+      "iconDarkURL": "https://www.typewhisper.com/brand-logos/speechify/logo-dark.svg"
     },
     {
       "id": "com.typewhisper.speechmatics",
