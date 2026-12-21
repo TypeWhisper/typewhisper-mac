@@ -1,0 +1,25 @@
+{
+    "id": "com.typewhisper.speechify",
+    "name": "Speechify",
+    "version": "1.0.0",
+    "minHostVersion": "1.9.0",
+    "sdkCompatibilityVersion": "v1",
+    "minOSVersion": "14.0",
+    "author": "TypeWhisper",
+    "description": "Cloud dictation in English with Speechify Homer 1, live while you speak. Homer removes filler words and false starts and formats numbers and lists; a word-for-word style is also available. Uses dictionary terms. Requires an API key from Speechify.",
+    "descriptions": {
+        "de": "Cloud-Diktat auf Englisch mit Speechify Homer 1, live während du sprichst. Homer entfernt Füllwörter und Fehlstarts und formatiert Zahlen und Listen; ein wortgetreuer Stil ist ebenfalls verfügbar. Nutzt Wörterbuchbegriffe. Erfordert einen API-Schlüssel von Speechify.",
+        "es": "Dictado en la nube en inglés con Speechify Homer 1, en directo mientras hablas. Homer elimina muletillas y comienzos fallidos y da formato a números y listas; también hay un estilo literal. Usa los términos del diccionario. Requiere una clave de API de Speechify.",
+        "ja": "Speechify Homer 1による英語のクラウド音声入力です。話している間にリアルタイムで文字起こしします。Homerはフィラーや言い直しを取り除き、数字やリストを整形します。逐語スタイルも選べます。辞書の用語に対応します。SpeechifyのAPIキーが必要です。",
+        "ru": "Облачная диктовка на английском через Speechify Homer 1 в реальном времени. Homer убирает слова-паразиты и оговорки, форматирует числа и списки; есть и дословный стиль. Учитывает словарь. Требуется ключ API Speechify.",
+        "zh-Hans": "使用 Speechify Homer 1 进行英语云端听写，边说边转写。Homer 会删除口头填充词和重说，并格式化数字和列表；也可选择逐字风格。支持词典术语。需要 Speechify 的 API 密钥。"
+    },
+    "capabilities": ["live-dictation"],
+    "category": "transcription",
+    "hosting": "cloud",
+    "locality": "cloud",
+    "iconSystemName": "waveform.badge.mic",
+    "principalClass": "SpeechifyPlugin",
+    "requiresAPIKey": true,
+    "detailsURL": "https://www.typewhisper.com/addons/speechify/"
+}

@@ -243,6 +243,40 @@ final class ModelManagerLiveSessionModelOverrideTests: XCTestCase {
         XCTAssertNil(plugin.turnEndHandlerDuringCreation, "sessions without silence stop get no handler")
     }
 
+    func testOnlyDictationsLetTheEngineReadTheTextField() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let plugin = LiveModelOverrideTranscriptionPlugin()
+        let modelManager = installLivePlugin(plugin, appSupportDirectory: appSupportDirectory)
+
+        _ = try await modelManager.createLiveTranscriptionSession(
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            allowsDictationContext: true,
+            onProgress: { _ in true }
+        )
+        XCTAssertTrue(plugin.dictationContextAllowedDuringCreation)
+        XCTAssertFalse(plugin.dictationContextAllowed, "the host withdraws it after creating the session")
+
+        _ = try await modelManager.createLiveTranscriptionSession(
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            onProgress: { _ in true }
+        )
+        XCTAssertFalse(plugin.dictationContextAllowedDuringCreation, "Recorder and subtitle sessions never get it")
+
+        // The text field is text too, so a cloud text restriction keeps it from the engine.
+        PluginManager.shared.applyProviderPolicy(ManagedProviderPolicy(allowsCloudTextProcessing: false))
+        _ = try await modelManager.createLiveTranscriptionSession(
+            languageSelection: .exact("en"),
+            task: .transcribe,
+            allowsDictationContext: true,
+            onProgress: { _ in true }
+        )
+        XCTAssertFalse(plugin.dictationContextAllowedDuringCreation)
+    }
+
     func testTurnEndReportsFollowTheModelTheDictationUses() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
@@ -1970,6 +2004,13 @@ private final class LiveModelOverrideTranscriptionPlugin: NSObject, Transcriptio
     private(set) var receivedDictionaryHints: [PluginDictionaryTermHint] = []
     private(set) var turnEndHandler: (() -> Void)?
     private(set) var turnEndHandlerDuringCreation: (() -> Void)?
+    private(set) var dictationContextAllowed = false
+    private(set) var dictationContextAllowedDuringCreation = false
+
+    @objc(setLiveTranscriptionDictationContextAllowed:)
+    func setLiveTranscriptionDictationContextAllowed(_ allowed: NSNumber?) {
+        dictationContextAllowed = allowed?.boolValue ?? false
+    }
 
     @objc(setLiveTranscriptionTurnEndHandler:)
     func setLiveTranscriptionTurnEndHandler(_ handler: (@convention(block) () -> Void)?) {
@@ -2033,6 +2074,7 @@ private final class LiveModelOverrideTranscriptionPlugin: NSObject, Transcriptio
     ) async throws -> any LiveTranscriptionSession {
         receivedLanguage = language
         turnEndHandlerDuringCreation = turnEndHandler
+        dictationContextAllowedDuringCreation = dictationContextAllowed
         return LiveModelOverrideSession(modelId: currentModelId)
     }
 

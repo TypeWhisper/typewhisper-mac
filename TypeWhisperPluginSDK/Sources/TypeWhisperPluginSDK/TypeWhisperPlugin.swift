@@ -820,6 +820,15 @@ public protocol DictionaryTermsSettingEnabling: DictionaryTermsCapabilityProvidi
 // shown. The host looks both methods up through the Objective-C runtime, so plugins stay
 // loadable by older hosts, which never call them.
 
+// Dictation context: an engine that can use the text field a dictation goes into, such as the
+// app and the text around the cursor, implements the Objective-C method
+// `setLiveTranscriptionDictationContextAllowed:`, which takes an `NSNumber`. TypeWhisper
+// versions after 1.9.0 pass true right before they create a live session for a dictation into
+// the focused app, and false right after. Sessions for the Recorder, live subtitles or files
+// never get true, and neither does any session while a cloud text restriction applies to the
+// engine. Read the value once when the session is created; a plugin that reads the field also
+// needs a setting of its own that the user turns on.
+
 public protocol LiveTranscriptionSession: AnyObject, Sendable {
     func appendAudio(samples: [Float]) async throws
     func finish() async throws -> PluginTranscriptionResult

@@ -98,6 +98,9 @@ final class StreamingHandler: @unchecked Sendable {
     /// False for dictations, whose text has no speaker labels, so engines leave out the
     /// diarization they bill for.
     private let requestsSpeakerLabels: Bool
+    /// Whether live sessions are dictations into the focused app, for which an engine may read
+    /// the text field the text goes into.
+    private let allowsDictationContext: Bool
     private let bufferProvider: () -> [Float]
     private let recentBufferProvider: (TimeInterval) -> [Float]
     private let bufferDeltaProvider: (Int) -> (samples: [Float], nextOffset: Int)
@@ -112,10 +115,12 @@ final class StreamingHandler: @unchecked Sendable {
         recentBufferProvider: @escaping (TimeInterval) -> [Float],
         bufferDeltaProvider: @escaping (Int) -> (samples: [Float], nextOffset: Int),
         bufferedDurationProvider: @escaping () -> Double,
-        requestsSpeakerLabels: Bool = true
+        requestsSpeakerLabels: Bool = true,
+        allowsDictationContext: Bool = false
     ) {
         self.modelManager = modelManager
         self.requestsSpeakerLabels = requestsSpeakerLabels
+        self.allowsDictationContext = allowsDictationContext
         self.bufferProvider = bufferProvider
         self.recentBufferProvider = recentBufferProvider
         self.bufferDeltaProvider = bufferDeltaProvider
@@ -165,6 +170,7 @@ final class StreamingHandler: @unchecked Sendable {
         onStreamingStateChange?(true)
 
         let requestsSpeakerLabels = self.requestsSpeakerLabels
+        let allowsDictationContext = self.allowsDictationContext
         streamingTask = Task { [weak self] in
             await PluginSpeakerLabels.$areRequested.withValue(requestsSpeakerLabels) {
                 await pendingStopTask?.value
@@ -179,6 +185,7 @@ final class StreamingHandler: @unchecked Sendable {
                     prompt: streamPrompt,
                     dictionaryTermHints: dictionaryTermHints,
                     turnEndHandler: turnEndHandler,
+                    allowsDictationContext: allowsDictationContext,
                     onProgress: { [weak self] text in
                         guard let self else { return false }
                         // Text the preview suppresses during sustained silence is likely a
@@ -361,6 +368,7 @@ final class StreamingHandler: @unchecked Sendable {
                     cloudModelOverride: cloudModelOverride,
                     prompt: streamPrompt,
                     dictionaryTermHints: dictionaryTermHints,
+                    allowsDictationContext: allowsDictationContext,
                     onProgress: { _ in true }
                 )
             }) else {

@@ -920,7 +920,8 @@ final class DictationViewModel: ObservableObject {
             bufferedDurationProvider: { [weak audioRecordingService] in
                 audioRecordingService?.totalBufferDuration ?? 0
             },
-            requestsSpeakerLabels: false
+            requestsSpeakerLabels: false,
+            allowsDictationContext: true
         )
         self.silenceEndpointMonitor = DictationSilenceEndpointMonitor { [weak audioRecordingService] offset in
             audioRecordingService?.getBufferDelta(since: offset) ?? ([], offset)

@@ -142,6 +142,7 @@ jobs:
             reson8) TARGET="Reson8Plugin" ;;
             zoom) TARGET="ZoomPlugin" ;;
             fish-audio) TARGET="FishAudioPlugin" ;;
+            speechify) TARGET="SpeechifyPlugin" ;;
             cohere) TARGET="CoherePlugin" ;;
             cohere-transcribe) TARGET="CohereLocalPlugin" ;;
             speechmatics) TARGET="SpeechmaticsPlugin" ;;
