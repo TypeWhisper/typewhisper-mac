@@ -466,16 +466,12 @@ struct AdHocMeetingSessionTracker: Sendable {
         /// When the call app was first seen without the microphone.
         var inputLostAt: Date?
 
-        func hasLongMicrophonePause(at now: Date) -> Bool {
-            guard let inputLostAt else { return false }
-            return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
-        }
-
-        /// A tab lookup can deliver a snapshot after the stop that was taken before it. The
-        /// microphone it shows still belongs to the recorded call.
+        /// Whether microphone use at `now` belongs to a new call. A tab lookup can deliver a
+        /// snapshot after the stop that was taken before it; the microphone it shows still
+        /// belongs to the recorded call.
         func isFollowedByNewCall(at now: Date) -> Bool {
-            guard let recordingEndedAt, now > recordingEndedAt else { return false }
-            return hasLongMicrophonePause(at: now)
+            guard let recordingEndedAt, now > recordingEndedAt, let inputLostAt else { return false }
+            return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
         }
     }
 
@@ -544,9 +540,9 @@ struct AdHocMeetingSessionTracker: Sendable {
             if inputKeys.contains(key) {
                 sessions[key]?.inputLostAt = nil
             } else if inputSources.contains(session.sourceID) {
-                // The app uses the microphone, but not provably for this call. A short pause
-                // is over; a long one still counts once the call is recognized again.
-                if !session.hasLongMicrophonePause(at: now) { sessions[key]?.inputLostAt = nil }
+                // The app uses the microphone, but not provably for this call. The pause is
+                // over, unless a new call follows it once the call is recognized.
+                if !session.isFollowedByNewCall(at: now) { sessions[key]?.inputLostAt = nil }
             } else if session.inputLostAt == nil, !unresolvedSources.contains(session.sourceID) {
                 sessions[key]?.inputLostAt = now
             }
