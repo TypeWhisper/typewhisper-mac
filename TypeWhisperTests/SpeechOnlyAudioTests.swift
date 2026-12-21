@@ -1,5 +1,6 @@
 import AVFoundation
 import os
+import TypeWhisperPluginSDK
 import XCTest
 @testable import TypeWhisper
 
@@ -105,6 +106,25 @@ final class SpeechOnlyAudioTests: XCTestCase {
         XCTAssertEqual(audio.originalEnd(12), 41.5)
         XCTAssertEqual(audio.originalStart(99), 45)
         XCTAssertEqual(audio.originalEnd(-1), 10)
+    }
+
+    func testEngineProgressIsShownOnTheRecordingsTimeline() throws {
+        let audio = try XCTUnwrap(SpeechOnlyAudio(
+            samples: [Float](repeating: 0.25, count: Int(60 * sampleRate)),
+            sampleRate: sampleRate,
+            speechRegions: [10...20, 40...45]
+        ))
+        func progress(_ processed: TimeInterval) -> PluginTranscriptionSourceProgress {
+            audio.restoringOriginalTimes(of: PluginTranscriptionSourceProgress(
+                processedDuration: processed, totalDuration: 15.5, previewText: "One."
+            ))
+        }
+
+        XCTAssertEqual(
+            progress(12.5),
+            PluginTranscriptionSourceProgress(processedDuration: 42, totalDuration: 60, previewText: "One.")
+        )
+        XCTAssertEqual(progress(15.5).fractionCompleted, 1)
     }
 
     func testRestoringTimesMovesSegmentsAndWordsBackToTheRecording() throws {

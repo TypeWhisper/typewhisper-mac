@@ -177,6 +177,7 @@ final class FileTranscriptionViewModel: ObservableObject {
     private let transcriptFolderPicker: TranscriptFolderPicker
     private let accessibilityAnnouncementService: AccessibilityAnnouncementService?
     private let fileJobAutomationPipeline: FileJobAutomationPipeline
+    private let speechRegionDetector: any SpeechRegionDetecting
     private var cancellables = Set<AnyCancellable>()
     private var isInitialized = false
     private var activeBatchTask: Task<Void, Never>?
@@ -200,8 +201,10 @@ final class FileTranscriptionViewModel: ObservableObject {
         transcriptFileSaver: TranscriptFileSaver? = nil,
         transcriptFolderPicker: TranscriptFolderPicker? = nil,
         accessibilityAnnouncementService: AccessibilityAnnouncementService? = nil,
-        fileJobAutomationPipeline: FileJobAutomationPipeline? = nil
+        fileJobAutomationPipeline: FileJobAutomationPipeline? = nil,
+        speechRegionDetector: any SpeechRegionDetecting = SoundAnalysisSpeechRegionDetector()
     ) {
+        self.speechRegionDetector = speechRegionDetector
         self.accessibilityAnnouncementService = accessibilityAnnouncementService
         self.fileJobAutomationPipeline = fileJobAutomationPipeline ?? FileJobAutomationPipeline(
             automationsProvider: { PluginManager.shared?.fileJobAutomations ?? [] }
@@ -597,53 +600,71 @@ final class FileTranscriptionViewModel: ObservableObject {
                 for: TranscriptionTranslationTarget.requested,
                 forModel: modelManager.effectiveModelOverride(modelOverride)
             ) ?? "en"
-            let result = try await transcriptionRunner(
-                samples,
-                languageSelection,
-                task,
-                availableSelectedEngine,
-                modelOverride,
-                { [weak self] text in
-                    guard let self,
-                          !cancellationFlag.isCancelled,
-                          self.files.indices.contains(index),
-                          self.files[index].state == .transcribing else {
-                        return false
-                    }
-                    self.files[index].phaseDescription = String(localized: "Transcribing")
-                    let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if self.files[index].sourceProgress != nil {
-                        self.files[index].progressText = Self.stableProgressPreviewText(
-                            current: self.files[index].progressText,
-                            candidate: trimmedText
-                        )
-                    } else {
-                        self.files[index].progressText = trimmedText
-                    }
-                    return true
-                },
-                { [weak self] progress in
-                    guard let self,
-                          !cancellationFlag.isCancelled,
-                          self.files.indices.contains(index),
-                          self.files[index].state == .transcribing,
-                          let normalized = Self.normalizedSourceProgress(progress) else {
-                        return false
-                    }
-                    self.files[index].phaseDescription = String(localized: "Transcribing")
-                    self.files[index].sourceProgress = normalized
-                    self.files[index].progressFraction = normalized.fractionCompleted
-                    if let previewText = normalized.previewText?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !previewText.isEmpty {
-                        self.files[index].progressText = Self.stableProgressPreviewText(
-                            current: self.files[index].progressText,
-                            candidate: previewText
-                        )
-                    }
-                    return true
-                },
-                { cancellationFlag.isCancelled }
-            )
+            // The pickers can change while speech is detected.
+            let engineOverride = availableSelectedEngine
+            let requestedSelection = languageSelection
+            // The engine gets only the parts that hold speech; progress and result are on
+            // the file's timeline again.
+            let selection = try await speechRegionDetector.selectSpeech(in: samples, logger: fileTranscriptionLogger)
+            let speechOnlyAudio = selection.speechOnlyAudio
+            let result: TranscriptionResult
+            if case .noSpeech = selection {
+                result = .withoutSpeech(
+                    samples: samples,
+                    engineUsed: modelManager.effectiveEngineId(engineOverride) ?? ""
+                )
+            } else {
+                let engineResult = try await transcriptionRunner(
+                    speechOnlyAudio?.samples ?? samples,
+                    requestedSelection,
+                    task,
+                    engineOverride,
+                    modelOverride,
+                    { [weak self] text in
+                        guard let self,
+                              !cancellationFlag.isCancelled,
+                              self.files.indices.contains(index),
+                              self.files[index].state == .transcribing else {
+                            return false
+                        }
+                        self.files[index].phaseDescription = String(localized: "Transcribing")
+                        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if self.files[index].sourceProgress != nil {
+                            self.files[index].progressText = Self.stableProgressPreviewText(
+                                current: self.files[index].progressText,
+                                candidate: trimmedText
+                            )
+                        } else {
+                            self.files[index].progressText = trimmedText
+                        }
+                        return true
+                    },
+                    { [weak self] progress in
+                        guard let self,
+                              !cancellationFlag.isCancelled,
+                              self.files.indices.contains(index),
+                              self.files[index].state == .transcribing,
+                              let normalized = Self.normalizedSourceProgress(
+                                speechOnlyAudio?.restoringOriginalTimes(of: progress) ?? progress
+                              ) else {
+                            return false
+                        }
+                        self.files[index].phaseDescription = String(localized: "Transcribing")
+                        self.files[index].sourceProgress = normalized
+                        self.files[index].progressFraction = normalized.fractionCompleted
+                        if let previewText = normalized.previewText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                           !previewText.isEmpty {
+                            self.files[index].progressText = Self.stableProgressPreviewText(
+                                current: self.files[index].progressText,
+                                candidate: previewText
+                            )
+                        }
+                        return true
+                    },
+                    { cancellationFlag.isCancelled }
+                )
+                result = speechOnlyAudio?.restoringOriginalTimes(of: engineResult) ?? engineResult
+            }
 
             guard files.indices.contains(index) else { return }
             guard !cancellationFlag.isCancelled else {

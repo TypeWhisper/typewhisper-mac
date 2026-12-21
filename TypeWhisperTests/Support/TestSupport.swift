@@ -211,3 +211,34 @@ struct WholeRecordingSpeechDetector: SpeechRegionDetecting {
         [0...(Double(samples.count) / AudioRecorderService.transcriptionSampleRate)]
     }
 }
+
+/// Reports fixed regions, whatever the audio holds.
+struct FixedSpeechDetector: SpeechRegionDetecting {
+    let regions: [ClosedRange<TimeInterval>]
+
+    func speechRegions(in samples: [Float]) async throws -> [ClosedRange<TimeInterval>] { regions }
+}
+
+struct FailingSpeechDetector: SpeechRegionDetecting {
+    struct Failure: Error {}
+
+    func speechRegions(in samples: [Float]) async throws -> [ClosedRange<TimeInterval>] { throw Failure() }
+}
+
+extension DictationSpeechGate {
+    private final class FixedClassifier: DictationSpeechClassifying {
+        let holdsSpeech: Bool
+        init(holdsSpeech: Bool) { self.holdsSpeech = holdsSpeech }
+        func append(_ samples: ArraySlice<Float>) throws -> Bool { false }
+        func finish() throws -> Bool? { holdsSpeech }
+    }
+
+    /// A classifier that fails, so dictations of synthetic test audio go by their level.
+    static var withoutClassifier: DictationSpeechGate {
+        DictationSpeechGate { throw FailingSpeechDetector.Failure() }
+    }
+
+    static func answering(holdsSpeech: Bool) -> DictationSpeechGate {
+        DictationSpeechGate { FixedClassifier(holdsSpeech: holdsSpeech) }
+    }
+}
