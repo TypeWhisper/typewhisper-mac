@@ -2050,6 +2050,11 @@ private struct DictionaryEditorSheet: View {
             : String(localized: "Edit Correction")
     }
 
+    /// The threshold Save writes, which can lie outside the slider's range.
+    private var advancedThresholdText: String {
+        String(format: "%.2f", viewModel.editCtcMinSimilarity ?? 0)
+    }
+
     private var originalFieldTitle: String {
         if viewModel.editType == .term {
             return String(localized: "Term")
@@ -2173,9 +2178,9 @@ private struct DictionaryEditorSheet: View {
                                         ja: "しきい値",
                                         zh: "阈值"
                                     ))
-                                    .accessibilityValue(String(format: "%.2f", viewModel.editAdvancedCtcMinSimilarity))
+                                    .accessibilityValue(advancedThresholdText)
 
-                                    Text(String(format: "%.2f", viewModel.editAdvancedCtcMinSimilarity))
+                                    Text(advancedThresholdText)
                                         .font(.caption)
                                         .monospacedDigit()
                                         .frame(width: 36, alignment: .trailing)
