@@ -4875,32 +4875,338 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
-    func testExpiredLocalTombstonesArePrunedAfterRetentionWindow() async throws {
-        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTombstoneRetention")
+    func testSupersededOwnOperationsAndLoneDeletesExpireAfterRetentionWindow() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRetention")
         defer { TestSupport.remove(folder) }
+        let snippetID = UserDataSyncIdentity.snippetItemID
+        func upsert(_ trigger: String, _ deviceId: String, at seconds: TimeInterval, _ id: String) throws {
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: trigger, replacement: id, updatedAt: Self.date(seconds)),
+                itemID: snippetID(trigger), deviceId: deviceId, operationId: id
+            ), to: folder)
+        }
+        func delete(_ trigger: String, _ deviceId: String, at seconds: TimeInterval, _ id: String) throws {
+            try Self.writeOperation(.delete(
+                collection: .snippets, itemID: snippetID(trigger), deviceId: deviceId,
+                deletedAt: Self.date(seconds), operationId: id
+            ), to: folder)
+        }
+        let expiry: TimeInterval = 90 * 24 * 60 * 60
+        // Another device's older upsert would bring the snippet back without the delete.
+        try upsert(";kept", "peer", at: 10, "kept-upsert")
+        try delete(";kept", "mac", at: 20, "kept-delete")
+        try upsert(";gone", "mac", at: 10, "gone-upsert")
+        try delete(";gone", "mac", at: 20, "gone-delete")
+        try upsert(";edited", "mac", at: 10, "edited-old")
+        try upsert(";edited", "peer", at: 20, "edited-new")
+        try upsert(";current", "mac", at: 10, "current")
+        try delete(";recent", "mac", at: 1000, "recent-delete")
+        // An operation held back for its date does not supersede the current upsert yet.
+        try upsert(";clock", "mac", at: 10, "clock-current")
+        try upsert(";clock", "peer", at: 10 * expiry, "clock-future")
+        func ownOperationIDs() -> Set<String> {
+            Set(Self.operationFiles(folder: folder, deviceId: "mac").map { $0.deletingPathExtension().lastPathComponent })
+        }
+        let all = ownOperationIDs()
+        XCTAssertEqual(all.count, 7)
 
-        let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
         let store = InMemoryUserDataSyncStore()
-        var state = CloudFolderSyncState(deviceId: "mac-a", knownLocalItemIDs: [itemID])
+        var state = CloudFolderSyncState(deviceId: "mac", appliedOperationIDs: ["gone-upsert"])
+        _ = try await Self.sync(folder, store, &state, at: 10 + expiry)
+        XCTAssertEqual(ownOperationIDs(), all)
 
-        _ = try await CloudFolderSyncEngine.sync(
-            folderURL: folder,
-            store: store,
-            state: &state,
-            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
-            now: Self.date(10)
+        let first = try await Self.sync(folder, store, &state, at: 500 + expiry)
+        XCTAssertEqual(ownOperationIDs(), all.subtracting(["gone-upsert", "edited-old"]))
+        // The removal is part of this sync, so it does not make the package look changed.
+        XCTAssertEqual(first.packageFingerprint, CloudFolderSyncEngine.packageFingerprint(folderURL: folder))
+
+        // Nothing else about ;gone is left, so its delete goes as well.
+        _ = try await Self.sync(folder, store, &state, at: 600 + expiry)
+        XCTAssertEqual(ownOperationIDs(), ["kept-delete", "current", "recent-delete", "clock-current"])
+        _ = try await Self.sync(folder, store, &state, at: 700 + expiry)
+        XCTAssertEqual(ownOperationIDs(), ["kept-delete", "current", "recent-delete", "clock-current"])
+
+        let newcomer = InMemoryUserDataSyncStore()
+        var newcomerState = CloudFolderSyncState(deviceId: "newcomer")
+        _ = try await Self.sync(folder, newcomer, &newcomerState, at: 800 + expiry)
+        XCTAssertEqual(newcomer.snippets.map(\.replacement).sorted(), ["clock-current", "current", "edited-new"])
+    }
+
+    @MainActor
+    func testExpiredOperationsThatOlderOnesDependOnAreKept() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDependencies")
+        defer { TestSupport.remove(folder) }
+        let expired: TimeInterval = 91 * 24 * 60 * 60
+        func correction(_ replacement: String, at seconds: TimeInterval, isRegex: Bool = false) -> UserDataSyncDictionaryEntry {
+            Self.dictionaryEntry(
+                entryType: .correction, original: #"\d+"#, replacement: replacement,
+                updatedAt: Self.date(seconds), isRegex: isRegex
+            )
+        }
+        let foldedID = UserDataSyncIdentity.dictionaryItemID(entryType: UserDataSyncDictionaryEntryType.correction, original: #"\d+"#)
+        // The older literal hides the regex.
+        let legacyRegex: CloudFolderSyncOperation = try Self.decodeFixture("upsert-dictionary-regex-v1")
+        XCTAssertEqual(legacyRegex.dictionary?.original, #"\d+"#)
+        try Self.writeOperation(legacyRegex, to: folder)
+        try Self.writeOperation(.upsertDictionary(
+            correction("literal", at: 20), itemID: foldedID, deviceId: "mac", operationId: "literal"
+        ), to: folder)
+        try Self.writeOperation(.upsertDictionary(
+            correction("newer literal", at: 30), itemID: foldedID, deviceId: "peer", operationId: "newer-literal"
+        ), to: folder)
+        // This delete only finds its term through the ID of the own upsert.
+        func term(at seconds: TimeInterval) -> UserDataSyncDictionaryEntry {
+            Self.dictionaryEntry(original: "Teh", updatedAt: Self.date(seconds))
+        }
+        try Self.writeOperation(.upsertDictionary(
+            term(at: 10), itemID: "dictionary:term:TEH", deviceId: "mac", operationId: "alias"
+        ), to: folder)
+        try Self.writeOperation(.upsertDictionary(
+            term(at: 20),
+            itemID: UserDataSyncIdentity.dictionaryItemID(entryType: UserDataSyncDictionaryEntryType.term, original: "Teh"),
+            deviceId: "peer", operationId: "canonical"
+        ), to: folder)
+        try Self.writeOperation(.delete(
+            collection: .dictionary, itemID: "dictionary:term:TEH", deviceId: "peer",
+            deletedAt: Self.date(30), operationId: "alias-delete"
+        ), to: folder)
+
+        // Without the own upsert, the delete of "か" would mean "が", which an old Windows
+        // version wrote under the same ID.
+        for (trigger, deviceId) in [("\u{304B}", "mac"), ("\u{304C}", "peer")] {
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: trigger, replacement: "Text", updatedAt: Self.date(10)),
+                itemID: "snippet:44GL", deviceId: deviceId, operationId: "kana-\(deviceId)"
+            ), to: folder)
+        }
+        try Self.writeOperation(.delete(
+            collection: .snippets, itemID: "snippet:44GL",
+            deviceId: "peer", deletedAt: Self.date(30), operationId: "kana-delete"
+        ), to: folder)
+        // This regex moved to its own ID in schema 2, but still hides an older literal.
+        let movedID = UserDataSyncIdentity.dictionaryItemID(entryType: UserDataSyncDictionaryEntryType.correction, original: #"\w+"#)
+        for (isRegex, seconds, deviceId, id) in [
+            (true, 20.0, "mac", "moved-regex"), (true, 30, "peer", "moved"), (false, 10, "peer", "moved-literal"),
+        ] {
+            let entry = Self.dictionaryEntry(
+                entryType: .correction, original: #"\w+"#, replacement: id, updatedAt: Self.date(seconds), isRegex: isRegex
+            )
+            let operation = CloudFolderSyncOperation.upsertDictionary(
+                entry,
+                itemID: id == "moved"
+                    ? UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original, isRegex: true)
+                    : movedID,
+                deviceId: deviceId, operationId: id
+            )
+            try Self.writeOperation(operation, to: folder)
+            guard id == "moved-regex" else { continue }
+            let file = try XCTUnwrap(
+                Self.operationFiles(folder: folder, deviceId: deviceId).first { $0.lastPathComponent == "\(id).json" }
+            )
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            object["schemaVersion"] = 1
+            try JSONSerialization.data(withJSONObject: object).write(to: file)
+        }
+
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+        for seconds in [expired, expired + 10] {
+            _ = try await Self.sync(folder, store, &state, at: seconds)
+        }
+
+        XCTAssertEqual(
+            Set(Self.operationFiles(folder: folder, deviceId: "mac").map(\.lastPathComponent)),
+            ["literal.json", "alias.json", "kana-mac.json", "moved-regex.json"]
         )
-        XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac-a").count, 1)
+        XCTAssertEqual(store.snippets.map(\.trigger), ["\u{304C}"])
+        XCTAssertEqual(store.dictionaryEntries.compactMap(\.replacement).sorted(), ["moved", "newer literal"])
+    }
 
-        _ = try await CloudFolderSyncEngine.sync(
-            folderURL: folder,
-            store: store,
-            state: &state,
-            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
-            now: Self.date(10 + 91 * 24 * 60 * 60)
+    @MainActor
+    func testDeleteOfALegacyRegexStaysWhileTheRegexRemains() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRegexDelete")
+        defer { TestSupport.remove(folder) }
+        let legacyRegex: CloudFolderSyncOperation = try Self.decodeFixture("upsert-dictionary-regex-v1")
+        try Self.writeOperation(legacyRegex, to: folder)
+        try Self.writeOperation(.delete(
+            collection: .dictionary, itemID: legacyRegex.itemId, deviceId: "mac", deletedAt: Self.date(20), operationId: "delete"
+        ), to: folder)
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        for seconds: TimeInterval in [91 * 24 * 60 * 60, 92 * 24 * 60 * 60] {
+            _ = try await Self.sync(folder, store, &state, at: seconds)
+        }
+
+        XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, 1)
+        XCTAssertTrue(store.dictionaryEntries.isEmpty)
+    }
+
+    @MainActor
+    func testNothingExpiresWhileAFileCannotBeRead() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartialFolder")
+        defer { TestSupport.remove(folder) }
+        try Self.writeOperation(.delete(
+            collection: .snippets, itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig"),
+            deviceId: "mac", deletedAt: Self.date(20), operationId: "delete"
+        ), to: folder)
+        // This could be the older upsert the delete has to hide.
+        let partial = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/peer/partial.json")
+        try FileManager.default.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: partial)
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        _ = try await Self.sync(folder, store, &state, at: 91 * 24 * 60 * 60)
+        XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, 1)
+
+        try FileManager.default.removeItem(at: partial)
+        _ = try await Self.sync(folder, store, &state, at: 92 * 24 * 60 * 60)
+        XCTAssertTrue(Self.operationFiles(folder: folder, deviceId: "mac").isEmpty)
+    }
+
+    @MainActor
+    func testHistoryDeleteStaysWhileTheRecordRemainsInTheFolder() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncHistoryRetention")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let record = Self.historyRecord(
+            recordID: recordID, finalText: "Deleted", contentUpdatedAt: Self.date(10),
+            inboxState: "none", inboxUpdatedAt: Self.date(10)
         )
+        for deviceId in ["mac", "peer"] {
+            try Self.writeOperation(.upsertHistory(
+                itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+                generation: "history-v1", deviceId: deviceId, content: record.content, operationId: "\(deviceId)-content"
+            ), to: folder)
+        }
+        try Self.writeOperation(.deleteHistory(
+            recordID: recordID, generation: "history-v1", deviceId: "mac", deletedAt: Self.date(20), operationId: "delete"
+        ), to: folder)
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+        func ownFiles() -> [String] {
+            Self.operationFiles(folder: folder, deviceId: "mac").map(\.lastPathComponent)
+        }
 
-        XCTAssertTrue(Self.operationFiles(folder: folder, deviceId: "mac-a").isEmpty)
+        for day: TimeInterval in [91, 92] {
+            _ = try await Self.sync(folder, store, &state, at: day * 24 * 60 * 60)
+            XCTAssertEqual(ownFiles(), ["delete.json"])
+        }
+        let newcomer = InMemoryUserDataSyncStore()
+        var newcomerState = CloudFolderSyncState(deviceId: "newcomer")
+        _ = try await Self.sync(folder, newcomer, &newcomerState, at: 93 * 24 * 60 * 60)
+        XCTAssertTrue(newcomer.historyRecords.isEmpty)
+
+        try FileManager.default.removeItem(
+            at: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/peer/peer-content.json")
+        )
+        _ = try await Self.sync(folder, store, &state, at: 94 * 24 * 60 * 60)
+        XCTAssertEqual(ownFiles(), [])
+    }
+
+    @MainActor
+    func testJournaledHistoryDeletionIsWrittenOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletionJournal")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let deleteKey = "\(UserDataSyncIdentity.historyItemID(recordID: recordID))#delete"
+        let store = InMemoryUserDataSyncStore(deletedHistoryRecords: [.init(recordID: recordID, deletedAt: Self.date(10))])
+        var state = CloudFolderSyncState(deviceId: "mac")
+        func ownFileCount(_ folder: URL) -> Int {
+            Self.operationFiles(folder: folder, deviceId: "mac").count
+        }
+
+        for (seconds, written) in [(20.0, 1), (30, 0), (40, 0), (50, 0), (60, 0)] {
+            let result = try await Self.sync(folder, store, &state, at: seconds)
+            XCTAssertEqual(result.operationsWritten, written, "\(seconds)")
+        }
+        XCTAssertEqual(ownFileCount(folder), 1)
+
+        // The record was synced back and deleted again.
+        store.deletedHistoryRecords = [.init(recordID: recordID, deletedAt: Self.date(70))]
+        for (seconds, written) in [(80.0, 1), (90, 0), (100, 0)] {
+            let result = try await Self.sync(folder, store, &state, at: seconds)
+            XCTAssertEqual(result.operationsWritten, written, "\(seconds)")
+        }
+        XCTAssertEqual(ownFileCount(folder), 2)
+
+        // The app can run on with the journal entry after the file has expired.
+        let expired: TimeInterval = 91 * 24 * 60 * 60
+        for (offset, remaining) in [(0.0, 1), (10, 0), (20, 0), (30, 0)] {
+            let result = try await Self.sync(folder, store, &state, at: expired + offset)
+            XCTAssertEqual(result.operationsWritten, 0, "\(offset)")
+            XCTAssertEqual(ownFileCount(folder), remaining, "\(offset)")
+        }
+
+        // Another folder starts with a new state, another generation with the current one.
+        let otherFolder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletionJournalOther")
+        defer { TestSupport.remove(otherFolder) }
+        var otherState = CloudFolderSyncState(deviceId: "mac")
+        for (generation, count) in [("history-v1", 1), ("history-v2", 2)] {
+            otherState.historyGeneration = generation
+            for seconds: TimeInterval in [110, 120, 130] {
+                _ = try await Self.sync(otherFolder, store, &otherState, at: seconds)
+                XCTAssertEqual(ownFileCount(otherFolder), count, "\(generation) \(seconds)")
+            }
+        }
+
+        XCTAssertNotNil(state.exportedItemVersions[deleteKey])
+        store.deletedHistoryRecords = []
+        _ = try await Self.sync(folder, store, &state, at: expired + 40)
+        XCTAssertNil(state.exportedItemVersions[deleteKey])
+    }
+
+    @MainActor
+    func testRepeatedHistoryDeletesOfEarlierVersionsExpireDownToOne() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRepeatedDeletes")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let record = Self.historyRecord(
+            recordID: recordID, finalText: "Deleted", contentUpdatedAt: Self.date(10),
+            inboxState: "none", inboxUpdatedAt: Self.date(10)
+        )
+        try Self.writeOperation(.upsertHistory(
+            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+            generation: "history-v1", deviceId: "peer", content: record.content, operationId: "content"
+        ), to: folder)
+        for index in 1...4 {
+            try Self.writeOperation(.deleteHistory(
+                recordID: recordID, generation: "history-v1", deviceId: "mac", deletedAt: Self.date(20), operationId: "delete-\(index)"
+            ), to: folder)
+        }
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        for (day, remaining) in [(89.0, 4), (91, 1), (92, 1)] {
+            _ = try await Self.sync(folder, store, &state, at: day * 24 * 60 * 60)
+            XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, remaining, "\(day)")
+        }
+        XCTAssertTrue(store.historyRecords.isEmpty)
+    }
+
+    @MainActor
+    func testFutureDatesOfLocalHistoryStayWithHistory() async throws {
+        // HistoryService compares the dates of its components itself.
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFutureHistory")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        func record(_ text: String, at seconds: TimeInterval) -> UserDataSyncHistoryRecord {
+            Self.historyRecord(
+                recordID: recordID, finalText: text, contentUpdatedAt: Self.date(seconds),
+                inboxState: "none", inboxUpdatedAt: Self.date(10)
+            )
+        }
+        try Self.writeOperation(.upsertHistory(
+            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+            generation: "history-v1", deviceId: "peer", content: record("Older", at: 10).content, operationId: "older"
+        ), to: folder)
+        let store = InMemoryUserDataSyncStore(historyRecords: [record("Wrong clock", at: 1_000_000)])
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        _ = try await Self.sync(folder, store, &state, at: 20)
+
+        XCTAssertEqual(store.historyRecords.map(\.content.finalText), ["Wrong clock"])
     }
 
     @MainActor
@@ -6307,6 +6613,341 @@ final class CloudFolderSyncTests: XCTestCase {
         legacy.itemId = rawID
         let rawDelete = CloudFolderSyncOperation.delete(collection: .dictionary, itemID: rawID, deviceId: "new", deletedAt: Self.date(90))
         XCTAssertEqual(CloudFolderSyncEngine.winningOperations(from: [legacy, rawDelete])[rawID]?.kind, .delete)
+    }
+
+    @MainActor
+    func testNewerPackageFormatStopsTheSyncAndKeepsTheManifest() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNewerManifest")
+        defer { TestSupport.remove(folder) }
+        let package = CloudFolderSyncEngine.packageURL(for: folder)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let manifestURL = package.appendingPathComponent("manifest.json")
+        let newer = Data(#"{"schemaVersion":2,"layout":"unknown to this version"}"#.utf8)
+        try newer.write(to: manifestURL)
+        let store = InMemoryUserDataSyncStore(snippets: [
+            Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(10)),
+        ])
+        var state = CloudFolderSyncState(deviceId: "mac")
+        let previousState = state
+
+        do {
+            _ = try await Self.sync(folder, store, &state, at: 20)
+            XCTFail("A newer package format must stop the sync")
+        } catch CloudFolderSyncError.newerPackageFormat {}
+
+        XCTAssertEqual(try Data(contentsOf: manifestURL), newer)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: package.path), ["manifest.json"])
+        XCTAssertEqual(state, previousState)
+    }
+
+    @MainActor
+    func testManifestIsWrittenOnlyWhenMissingBrokenOrOlder() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncManifest")
+        defer { TestSupport.remove(folder) }
+        let manifestURL = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("manifest.json")
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+        func manifest() throws -> CloudFolderSyncManifest {
+            try Self.fixtureDecoder.decode(CloudFolderSyncManifest.self, from: Data(contentsOf: manifestURL))
+        }
+
+        _ = try await Self.sync(folder, store, &state, at: 20)
+        XCTAssertEqual(try manifest().schemaVersion, 1)
+        XCTAssertEqual(try manifest().updatedAt, Self.date(20))
+
+        // A current manifest keeps its date and the fields this version does not know.
+        let current = Data(#"{"schemaVersion":1,"createdBy":"TypeWhisper","updatedAt":"2023-11-14T22:13:25.000Z","extra":true}"#.utf8)
+        try current.write(to: manifestURL)
+        _ = try await Self.sync(folder, store, &state, at: 30)
+        XCTAssertEqual(try Data(contentsOf: manifestURL), current)
+
+        var seconds: TimeInterval = 40
+        for replaced in [#"{"schemaVersion":"#, #"{"createdBy":"TypeWhisper"}"#, #"{"schemaVersion":0}"#] {
+            try Data(replaced.utf8).write(to: manifestURL)
+            _ = try await Self.sync(folder, store, &state, at: seconds)
+            XCTAssertEqual(try manifest().schemaVersion, 1, replaced)
+            XCTAssertEqual(try manifest().updatedAt, Self.date(seconds), replaced)
+            seconds += 10
+        }
+    }
+
+    @MainActor
+    func testUnreadableManifestStopsTheSyncInsteadOfBeingReplaced() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncUnreadableManifest")
+        defer { TestSupport.remove(folder) }
+        let package = CloudFolderSyncEngine.packageURL(for: folder)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let manifestURL = package.appendingPathComponent("manifest.json")
+        let newer = Data(#"{"schemaVersion":2}"#.utf8)
+        try newer.write(to: manifestURL)
+        try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0)], ofItemAtPath: manifestURL.path)
+        let store = InMemoryUserDataSyncStore()
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        do {
+            _ = try await Self.sync(folder, store, &state, at: 20)
+            XCTFail("An unreadable manifest might be a newer one")
+        } catch {}
+
+        try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: manifestURL.path)
+        XCTAssertEqual(try Data(contentsOf: manifestURL), newer)
+    }
+
+    @MainActor
+    private static func sync(
+        _ folder: URL,
+        _ store: InMemoryUserDataSyncStore,
+        _ state: inout CloudFolderSyncState,
+        at seconds: TimeInterval
+    ) async throws -> CloudFolderSyncResult {
+        try await CloudFolderSyncEngine.sync(
+            folderURL: folder,
+            store: store,
+            state: &state,
+            entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+            now: date(seconds)
+        )
+    }
+
+    @MainActor
+    func testUnknownCollectionIsSkippedWithoutBlockingTheRegexUpgrade() async throws {
+        for schemaVersion in [1, 2] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncUnknownCollection")
+            defer { TestSupport.remove(folder) }
+            let directory = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/newer-client")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let file = directory.appendingPathComponent("note.json")
+            var object: [String: Any] = [
+                "schemaVersion": schemaVersion, "operationId": "note-op", "deviceId": "newer-client",
+                "collection": "notes", "itemId": "note:1", "kind": "upsert", "updatedAt": "2023-11-14T22:13:25.000Z",
+                "note": ["title": "Example"],
+            ]
+            try JSONSerialization.data(withJSONObject: object).write(to: file)
+
+            // The state of a Mac that last synced before regex support.
+            let entry = Self.dictionaryEntry(
+                entryType: .correction, original: "teh", replacement: "the", updatedAt: Self.date(10)
+            )
+            let itemID = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
+            let store = InMemoryUserDataSyncStore(dictionaryEntries: [entry])
+            var state = CloudFolderSyncState(
+                deviceId: "mac",
+                knownLocalItemIDs: [itemID],
+                exportedItemVersions: [itemID: "dictionary-v2|2023-11-14T22:13:30.000Z"],
+                appliedOperationIDs: ["replaced-package"]
+            )
+
+            let result = try await Self.sync(folder, store, &state, at: 20)
+
+            XCTAssertEqual(result.diagnostics, [])
+            XCTAssertEqual(result.operationsWritten, 1)
+            XCTAssertEqual(store.dictionaryEntries, [entry])
+            XCTAssertFalse(state.appliedOperationIDs.contains("note-op"))
+
+            // Without its common metadata the file could be half downloaded.
+            object.removeValue(forKey: "updatedAt")
+            try JSONSerialization.data(withJSONObject: object).write(to: file)
+            let incomplete = try await Self.sync(folder, store, &state, at: 30)
+            XCTAssertEqual(incomplete.diagnostics.map(\.kind), [.malformedOperation])
+        }
+    }
+
+    @MainActor
+    func testLegacyAndCanonicalUpsertsOfOneSnippetKeepTheNewerText() async throws {
+        for legacyIsNewer in [true, false] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSnippetIDs")
+            defer { TestSupport.remove(folder) }
+            let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";hello")
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: ";hello", replacement: "Legacy", updatedAt: Self.date(legacyIsNewer ? 20 : 10)),
+                itemID: "snippet:;hello", deviceId: "old-client", operationId: "legacy"
+            ), to: folder)
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: ";hello", replacement: "Canonical", updatedAt: Self.date(legacyIsNewer ? 10 : 20)),
+                itemID: itemID, deviceId: "windows", operationId: "canonical"
+            ), to: folder)
+            let store = InMemoryUserDataSyncStore()
+            var state = CloudFolderSyncState(deviceId: "mac")
+
+            let result = try await Self.sync(folder, store, &state, at: 30)
+
+            XCTAssertEqual(store.snippets.map(\.replacement), [legacyIsNewer ? "Legacy" : "Canonical"])
+            XCTAssertEqual(result.mutationsApplied, 1)
+            XCTAssertEqual(state.knownLocalItemIDs, [itemID])
+            let repeated = try await Self.sync(folder, store, &state, at: 40)
+            XCTAssertEqual(repeated.mutationsApplied, 0)
+            XCTAssertEqual(repeated.operationsWritten, 0)
+        }
+    }
+
+    private static func writeOperation(_ operation: CloudFolderSyncOperation, to folder: URL) throws {
+        let directory = CloudFolderSyncEngine.packageURL(for: folder)
+            .appendingPathComponent("ops/\(operation.deviceId)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try entitlementEncoder.encode(operation)
+            .write(to: directory.appendingPathComponent("\(operation.operationId).json"))
+    }
+
+    @MainActor
+    func testDeletesUnderOlderItemIDsReachTheirItems() async throws {
+        // The Windows IDs come from .NET, for words whose key differs from the Mac's.
+        let snippetIDs = [
+            (";Sig", "snippet:;sig"), ("Stra\u{DF}e", "snippet:c3RyYcOfZQ"),
+            ("\u{130}stanbul", "snippet:SXN0YW5idWw"), ("\u{FB01}le", "snippet:76yBbGU"), ("\u{FB01}le", "snippet:\u{FB01}le"),
+        ]
+        let dictionaryKeys = [
+            ("Recieve", "recieve"), ("Stra\u{DF}e", "c3RyYcOfZQ"), ("\u{130}stanbul", "SXN0YW5idWw"), ("\u{FB01}le", "76yBbGU"),
+        ]
+        var cases = snippetIDs.map { trigger, itemID in
+            (operation: CloudFolderSyncOperation.upsertSnippet(
+                Self.snippet(trigger: trigger, replacement: "Text", updatedAt: Self.date(10)),
+                itemID: UserDataSyncIdentity.snippetItemID(trigger: trigger), deviceId: "peer", operationId: "upsert"
+            ), deletedID: itemID)
+        }
+        for entryType in [UserDataSyncDictionaryEntryType.term, .correction] {
+            cases += dictionaryKeys.map { original, key in
+                (operation: .upsertDictionary(
+                    Self.dictionaryEntry(
+                        entryType: entryType, original: original,
+                        replacement: entryType == .correction ? "Text" : nil, updatedAt: Self.date(10)
+                    ),
+                    itemID: UserDataSyncIdentity.dictionaryItemID(entryType: entryType, original: original),
+                    deviceId: "peer", operationId: "upsert"
+                ), deletedID: "dictionary:\(entryType.rawValue):\(key)")
+            }
+        }
+        for (upsert, deletedID) in cases {
+            XCTAssertNotEqual(upsert.itemId, deletedID)
+            for isLocal in [true, false] {
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOlderIDs")
+                defer { TestSupport.remove(folder) }
+                // The item is either stored here or known from an upsert in the folder.
+                if !isLocal { try Self.writeOperation(upsert, to: folder) }
+                try Self.writeOperation(.delete(
+                    collection: upsert.collection, itemID: deletedID, deviceId: "windows",
+                    deletedAt: Self.date(20), operationId: "delete"
+                ), to: folder)
+                let store = InMemoryUserDataSyncStore(
+                    dictionaryEntries: isLocal ? [upsert.dictionary].compactMap(\.self) : [],
+                    snippets: isLocal ? [upsert.snippet].compactMap(\.self) : []
+                )
+                var state = CloudFolderSyncState(deviceId: "mac")
+
+                _ = try await Self.sync(folder, store, &state, at: 30)
+
+                XCTAssertTrue(store.snippets.isEmpty, "\(deletedID), local: \(isLocal)")
+                XCTAssertTrue(store.dictionaryEntries.isEmpty, "\(deletedID), local: \(isLocal)")
+            }
+        }
+    }
+
+    @MainActor
+    func testDeleteUnderAnAmbiguousWindowsIDKeepsTheEntriesItMayNotMean() async throws {
+        // Windows dropped the voicing mark, so its key for "が" was "か", the current key of
+        // another entry, and "ßが" and "ßか" shared the old key "ßか".
+        let cases = [
+            (deletedID: "snippet:44GL", triggers: ["\u{304C}"], remaining: ["\u{304C}"]),
+            (deletedID: "snippet:44GL", triggers: ["\u{304C}", "\u{304B}"], remaining: ["\u{304C}"]),
+            (deletedID: "snippet:w5_jgYs", triggers: ["\u{DF}\u{304C}", "\u{DF}\u{304B}"], remaining: ["\u{DF}\u{304C}", "\u{DF}\u{304B}"]),
+            (deletedID: "snippet:w5_jgYs", triggers: ["\u{DF}\u{304C}"], remaining: []),
+        ]
+        for (deletedID, triggers, remaining) in cases {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAmbiguousID")
+            defer { TestSupport.remove(folder) }
+            try Self.writeOperation(.delete(
+                collection: .snippets, itemID: deletedID, deviceId: "peer",
+                deletedAt: Self.date(20), operationId: "delete"
+            ), to: folder)
+            let store = InMemoryUserDataSyncStore(snippets: triggers.map {
+                Self.snippet(trigger: $0, replacement: "Text", updatedAt: Self.date(10))
+            })
+            var state = CloudFolderSyncState(deviceId: "mac")
+            _ = try await Self.sync(folder, store, &state, at: 30)
+            XCTAssertEqual(store.snippets.map(\.trigger), remaining, "\(deletedID) \(triggers)")
+        }
+    }
+
+    @MainActor
+    func testOperationsDatedInTheFutureWaitUntilTheirDate() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFutureOperations")
+        defer { TestSupport.remove(folder) }
+        let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
+        try Self.writeOperation(.delete(
+            collection: .snippets, itemID: itemID, deviceId: "peer", deletedAt: Self.date(5000), operationId: "future-delete"
+        ), to: folder)
+        try Self.writeOperation(.upsertSnippet(
+            Self.snippet(trigger: ";soon", replacement: "Soon", updatedAt: Self.date(299)),
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: ";soon"), deviceId: "peer", operationId: "within-tolerance"
+        ), to: folder)
+        // Only the payload carries the later date.
+        let current = CloudFolderSyncOperation.upsertSnippet(
+            Self.snippet(trigger: ";payload", replacement: "Payload", updatedAt: Self.date(10)),
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: ";payload"), deviceId: "peer", operationId: "future-payload"
+        )
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Self.entitlementEncoder.encode(current)) as? [String: Any]
+        )
+        var payload = try XCTUnwrap(object["snippet"] as? [String: Any])
+        payload["updatedAt"] = "2099-01-01T00:00:00.000Z"
+        object["snippet"] = payload
+        try JSONSerialization.data(withJSONObject: object).write(
+            to: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/peer/future-payload.json")
+        )
+        let store = InMemoryUserDataSyncStore(snippets: [
+            Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(-10)),
+        ])
+        var state = CloudFolderSyncState(deviceId: "mac")
+
+        let result = try await Self.sync(folder, store, &state, at: 0)
+
+        XCTAssertEqual(store.snippets.map(\.trigger).sorted(), [";sig", ";soon"])
+        XCTAssertTrue(state.appliedOperationIDs.contains("within-tolerance"))
+        XCTAssertTrue(state.appliedOperationIDs.isDisjoint(with: ["future-delete", "future-payload"]))
+        XCTAssertEqual(result.diagnostics, [])
+        // Without other changes, the controller syncs again once the delete is due.
+        XCTAssertEqual(result.heldBackUntil, Self.date(4700))
+
+        _ = try await Self.sync(folder, store, &state, at: 4701)
+        XCTAssertEqual(store.snippets.map(\.trigger), [";soon"])
+        XCTAssertTrue(state.appliedOperationIDs.contains("future-delete"))
+    }
+
+    @MainActor
+    func testLocalItemDatedInTheFutureLosesAgainstAnyOperation() async throws {
+        let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
+        let pinned = Self.snippet(trigger: ";sig", replacement: "Wrong clock", updatedAt: Self.date(1_000_000))
+        // Before dates were checked, the Mac skipped an older edit but counted it as applied.
+        for wasCountedAsApplied in [false, true] {
+            for wasEditedHere in [false, true] {
+                let context = "applied: \(wasCountedAsApplied), edited here: \(wasEditedHere)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPinnedItem")
+                defer { TestSupport.remove(folder) }
+                try Self.writeOperation(.upsertSnippet(
+                    pinned, itemID: itemID, deviceId: wasEditedHere ? "mac" : "wrong-clock", operationId: "pinned"
+                ), to: folder)
+                try Self.writeOperation(.upsertSnippet(
+                    Self.snippet(trigger: ";sig", replacement: "Current", updatedAt: Self.date(10)),
+                    itemID: itemID, deviceId: "peer", operationId: "current"
+                ), to: folder)
+                let store = InMemoryUserDataSyncStore(snippets: [pinned])
+                var state = CloudFolderSyncState(
+                    deviceId: "mac",
+                    knownLocalItemIDs: [itemID],
+                    exportedItemVersions: [itemID: "2023-11-26T12:00:00.000Z"],
+                    appliedOperationIDs: wasCountedAsApplied ? ["pinned", "current"] : ["pinned"]
+                )
+
+                let result = try await Self.sync(folder, store, &state, at: 20)
+
+                // An edit made on this Mac only gives way to an operation it has not seen.
+                let keepsEdit = wasCountedAsApplied && wasEditedHere
+                XCTAssertEqual(store.snippets.map(\.replacement), [keepsEdit ? "Wrong clock" : "Current"], context)
+                XCTAssertEqual(result.operationsWritten, 0, context)
+                let repeated = try await Self.sync(folder, store, &state, at: 30)
+                XCTAssertEqual(repeated.mutationsApplied, 0, context)
+                XCTAssertEqual(repeated.operationsWritten, 0, context)
+            }
+        }
     }
 
     private static func dictionaryEntry(
