@@ -739,6 +739,7 @@
 		AA00000000000000000336 /* PunctuationVerificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000336 /* PunctuationVerificationService.swift */; };
 		AA00000000000000000337 /* de.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000337 /* de.json */; };
 		AA00000000000000000338 /* en.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000338 /* en.json */; };
+		AA0000000000000000F0EF01 /* fr.json in Resources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000F0EF01 /* fr.json */; };
 		AA00000000000000000339 /* it.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000339 /* it.json */; };
 		AA00000000000000000341 /* ja.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000341 /* ja.json */; };
 		AA00000000000000000250 /* AudioRecorderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000238 /* AudioRecorderService.swift */; };
@@ -1117,6 +1118,7 @@
 		BB00000000000000000336 /* PunctuationVerificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunctuationVerificationService.swift; sourceTree = "<group>"; };
 		BB00000000000000000337 /* de.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/de.json; sourceTree = "<group>"; };
 		BB00000000000000000338 /* en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/en.json; sourceTree = "<group>"; };
+		BB0000000000000000F0EF01 /* fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/fr.json; sourceTree = "<group>"; };
 		BB00000000000000000339 /* it.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/it.json; sourceTree = "<group>"; };
 		BB00000000000000000341 /* ja.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/ja.json; sourceTree = "<group>"; };
 		BB00000000000000000009 /* ModelManagerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelManagerService.swift; sourceTree = "<group>"; };
@@ -2825,6 +2827,7 @@
 				BB00000000000000000052 /* Localizable.xcstrings */,
 				BB00000000000000000337 /* de.json */,
 				BB00000000000000000338 /* en.json */,
+				BB0000000000000000F0EF01 /* fr.json */,
 				BB00000000000000000339 /* it.json */,
 				BB00000000000000000341 /* ja.json */,
 				BB00000000000000000072 /* Assets.xcassets */,
@@ -5484,6 +5487,7 @@
 				AA00000000000000000052 /* Localizable.xcstrings in Resources */,
 				AA00000000000000000337 /* de.json in Resources */,
 				AA00000000000000000338 /* en.json in Resources */,
+				AA0000000000000000F0EF01 /* fr.json in Resources */,
 				AA00000000000000000339 /* it.json in Resources */,
 				AA00000000000000000341 /* ja.json in Resources */,
 				AA00000000000000000072 /* Assets.xcassets in Resources */,

@@ -157,12 +157,14 @@ enum NumberWordNormalizer {
     }
 
     private static func parseDigitDecimal(startingAt index: Int, in tokens: [Token], languageCode: String) -> ParsedNumber? {
-        guard let decimalSeparator = digitDecimalSeparator(for: languageCode),
+        guard languageCode == "fr",
               index + 4 < tokens.count,
               tokens[index].isDigit,
               isWordConnector(tokens[index + 1].text),
               tokens[index + 2].isWord,
-              normalizedDecimalWord(tokens[index + 2].text, languageCode: languageCode) == "point",
+              let decimalSeparator = FrenchNumberWordParser.decimalSeparator(
+                  for: FrenchNumberWordParser.normalizeWord(tokens[index + 2].text)
+              ),
               isWordConnector(tokens[index + 3].text),
               tokens[index + 4].isDigit else {
             return nil
@@ -176,20 +178,6 @@ enum NumberWordNormalizer {
             ),
             endIndex: index + 5
         )
-    }
-
-    private static func digitDecimalSeparator(for languageCode: String) -> String? {
-        switch languageCode {
-        case "fr":
-            return "."
-        default:
-            return nil
-        }
-    }
-
-    private static func normalizedDecimalWord(_ word: String, languageCode: String) -> String {
-        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: languageCode))
-            .lowercased()
     }
 
     /// A Latin-script parser and the word normalization it expects.
