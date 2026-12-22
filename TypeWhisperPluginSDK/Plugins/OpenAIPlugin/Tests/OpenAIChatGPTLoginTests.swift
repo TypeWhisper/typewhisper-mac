@@ -475,6 +475,19 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual((body["reasoning"] as? [String: String]), ["effort": "high"])
     }
 
+    func testPromptOfAnotherProgramDoesNotReachThePlan() async throws {
+        let openAI = FakeOpenAI()
+        let plugin = makeOpenAIPlugin()
+        plugin.activate(host: try Self.signedInHost(expiresIn: 3_600))
+        do {
+            _ = try await PluginLLMRequestOrigin.$isOtherProgram.withValue(true) {
+                try await plugin.process(systemPrompt: "", userText: "hello", model: nil)
+            }
+            XCTFail("Expected the plan to be refused")
+        } catch is PluginPersonalPlanRefusal {}
+        XCTAssertTrue(openAI.requests.isEmpty)
+    }
+
     func testRejectedTokenIsRenewedOnce() async throws {
         let openAI = FakeOpenAI()
         openAI.configure { $0.rejectedAccessTokens = ["saved-access"] }

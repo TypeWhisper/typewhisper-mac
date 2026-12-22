@@ -2485,6 +2485,7 @@ final class OpenAIPlugin: NSObject,
             #if APPSTORE
             throw PluginChatError.notConfigured
             #else
+            guard !PluginLLMRequestOrigin.isOtherProgram else { throw PluginPersonalPlanRefusal() }
             return try await processWithChatGPT(
                 systemPrompt: systemPrompt,
                 userText: userText,
@@ -2615,8 +2616,8 @@ final class OpenAIPlugin: NSObject,
     }
 
     /// Whether requests use the ChatGPT plan of the signed-in user, which OpenAI allows for
-    /// TypeWhisper itself but not for other programs. The host asks before it passes on a prompt it
-    /// got through its API. It finds the method by its name, so the plugin needs no new SDK.
+    /// TypeWhisper itself but not for other programs. The host finds this method by its name and
+    /// leaves the plugin out for them.
     @objc func usesPersonalLLMPlan() -> NSNumber {
         NSNumber(value: _authMode == .chatGPT)
     }

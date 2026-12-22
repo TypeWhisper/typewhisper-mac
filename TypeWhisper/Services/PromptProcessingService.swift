@@ -554,17 +554,19 @@ class PromptProcessingService: ObservableObject {
         effortOverride: String? = nil,
         isForOtherProgram: Bool = false
     ) async throws -> String {
-        try await execute(
-            prompt: prompt,
-            text: text,
-            providerOverride: providerOverride,
-            cloudModelOverride: cloudModelOverride,
-            temperatureDirective: temperatureDirective,
-            effortOverride: effortOverride,
-            skipMemoryInjection: true,
-            processingKind: .workflow(originalText: text),
-            isForOtherProgram: isForOtherProgram
-        )
+        // The plugin sees it too: the user can switch it to their plan until it sends the request.
+        try await PluginLLMRequestOrigin.$isOtherProgram.withValue(isForOtherProgram) {
+            try await execute(
+                prompt: prompt,
+                text: text,
+                providerOverride: providerOverride,
+                cloudModelOverride: cloudModelOverride,
+                temperatureDirective: temperatureDirective,
+                effortOverride: effortOverride,
+                skipMemoryInjection: true,
+                processingKind: .workflow(originalText: text)
+            )
+        }
     }
 
     static func requiresProcessActivityBudget(for plugin: any LLMProviderPlugin) -> Bool {
@@ -743,8 +745,7 @@ class PromptProcessingService: ObservableObject {
         temperatureDirective: PluginLLMTemperatureDirective,
         effortOverride: String?,
         skipMemoryInjection: Bool,
-        processingKind: ProcessingKind,
-        isForOtherProgram: Bool = false
+        processingKind: ProcessingKind
     ) async throws -> String {
         let totalStart = ContinuousClock.now
         var effectivePrompt = prompt
@@ -775,14 +776,9 @@ class PromptProcessingService: ObservableObject {
         guard !candidates.isEmpty else {
             throw LLMFallbackExhaustedError(failures: [])
         }
-        if isForOtherProgram {
+        if PluginLLMRequestOrigin.isOtherProgram {
             candidates.removeAll { usesPersonalPlan($0.providerId) }
             guard !candidates.isEmpty else { throw PersonalLLMPlanRefusal() }
-        }
-
-        // The user can switch a provider to their plan while an earlier one works on the prompt.
-        func refusePersonalPlan(of providerId: String) throws {
-            if isForOtherProgram, usesPersonalPlan(providerId) { throw PersonalLLMPlanRefusal() }
         }
 
         var localProvidersUsed: [any LLMProviderPlugin] = []
@@ -817,7 +813,6 @@ class PromptProcessingService: ObservableObject {
                     prompt: effectivePrompt,
                     text: attemptText,
                     temperatureDirective: temperatureDirective,
-                    checkBeforeDispatch: { try refusePersonalPlan(of: providerId) },
                     onLocalProviderUsed: { provider in
                         let identity = ObjectIdentifier(provider)
                         guard localProviderIdentities.insert(identity).inserted else { return }
@@ -847,7 +842,6 @@ class PromptProcessingService: ObservableObject {
                             prompt: effectivePrompt,
                             text: attemptText,
                             temperatureDirective: temperatureDirective,
-                            checkBeforeDispatch: { try refusePersonalPlan(of: providerId) },
                             onLocalProviderUsed: { provider in
                                 let identity = ObjectIdentifier(provider)
                                 guard localProviderIdentities.insert(identity).inserted else { return }
@@ -936,7 +930,6 @@ class PromptProcessingService: ObservableObject {
                     prompt: effectivePrompt,
                     text: inputText(for: processingKind, providerId: retryProviderId, fallbackText: text),
                     temperatureDirective: temperatureDirective,
-                    checkBeforeDispatch: { try refusePersonalPlan(of: retryProviderId) },
                     onLocalProviderUsed: { provider in
                         let identity = ObjectIdentifier(provider)
                         guard localProviderIdentities.insert(identity).inserted else { return }
@@ -1559,7 +1552,7 @@ class PromptProcessingService: ObservableObject {
                 )
             }
             logger.error("Prompt provider call failed after \(ContinuousClock.now - providerStart): \(error.localizedDescription)")
-            throw error
+            throw error is PluginPersonalPlanRefusal ? PersonalLLMPlanRefusal() : error
         }
     }
 

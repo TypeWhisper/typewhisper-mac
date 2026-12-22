@@ -425,6 +425,15 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         let ownAnswer = try await process(providerId: nil, isForOtherProgram: false)
         XCTAssertEqual(ownAnswer, "plan")
 
+        // The user switches to the plan after the app has chosen the provider.
+        plan.usesPlan = false
+        plan.onProcess = { plan.usesPlan = true }
+        do {
+            _ = try await process(providerId: plan.llmProviderId, isForOtherProgram: true)
+            XCTFail("Expected the plan to be refused")
+        } catch is PersonalLLMPlanRefusal {}
+        plan.onProcess = {}
+
         // With an API key, the same provider is open to other programs.
         plan.usesPlan = false
         let withKey = try await process(providerId: plan.llmProviderId, isForOtherProgram: true)
@@ -545,6 +554,7 @@ private final class PersonalPlanTestLLM: NSObject, LLMProviderPlugin, PluginAuth
     static let pluginName = "Personal Plan LLM"
     var usesPlan = true
     var available = true
+    var onProcess: () -> Void = {}
 
     required override init() {}
 
@@ -557,7 +567,11 @@ private final class PersonalPlanTestLLM: NSObject, LLMProviderPlugin, PluginAuth
     }
     func activate(host: HostServices) {}
     func deactivate() {}
-    func process(systemPrompt: String, userText: String, model: String?) async throws -> String { "plan" }
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
+        onProcess()
+        if usesPlan, PluginLLMRequestOrigin.isOtherProgram { throw PluginPersonalPlanRefusal() }
+        return "plan"
+    }
 }
 
 /// A local plugin that still serves model "a" after a switch to "b" was cancelled.
