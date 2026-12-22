@@ -194,7 +194,7 @@ final class GeminiLiveProviderTests: XCTestCase {
             print("[Gemini live correction] model=\(liveModelId) languageCodes=\(languageCodes) text=\(result.text)")
             let text = result.text.lowercased()
             XCTAssertEqual(text.components(separatedBy: "book a table").count - 1, 1, result.text)
-            XCTAssertFalse(text.contains("three"), result.text)
+            XCTAssertFalse(text.contains("three") || text.contains("3"), result.text)
             XCTAssertTrue(text.contains("four") || text.contains("4"), result.text)
             XCTAssertTrue(text.contains("friday"), result.text)
         }
