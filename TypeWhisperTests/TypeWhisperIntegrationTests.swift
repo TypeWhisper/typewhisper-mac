@@ -27756,6 +27756,16 @@ extension TypeWhisperIntegrationTests {
         )
     }
 
+    @MainActor
+    func testAdHocMeetingStopWarningUsesTheChosenLength() async throws {
+        try await exerciseMeetingAutoStopWithoutNotifications(adHoc: true, browser: false, stopWarning: 5)
+    }
+
+    @MainActor
+    func testACallStoppedByHandStartsAgainOnlyAfterTheAppReleasedTheMicrophone() async throws {
+        try await exerciseMeetingAutoStopWithoutNotifications(adHoc: true, browser: true, stopsByHandMidCall: true)
+    }
+
     /// Without countdowns and indicator, a meeting still starts and stops at the
     /// same deadlines, with nothing on screen (#1079).
     @MainActor
@@ -27769,7 +27779,9 @@ extension TypeWhisperIntegrationTests {
         nativeBundleIdentifier: String = "us.zoom.xos",
         meetingTabURL: URL = URL(string: "https://meet.google.com/abc-defg-hij")!,
         storedProviderIDs: [String]? = nil,
-        showsIndicator: Bool = true
+        showsIndicator: Bool = true,
+        stopWarning: TimeInterval? = nil,
+        stopsByHandMidCall: Bool = false
     ) async throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         let suite = "MeetingRuntime-\(UUID().uuidString)"
@@ -27787,6 +27799,9 @@ extension TypeWhisperIntegrationTests {
         }
         if !showsIndicator {
             defaults.set(false, forKey: UserDefaultsKeys.calendarMeetingShowsIndicator)
+        }
+        if stopWarning != nil {
+            defaults.set(7, forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds)
         }
         let context = Self.makeDictationContext(appSupportDirectory: directory)
         let recorderService = AudioRecorderService()
@@ -27833,13 +27848,19 @@ extension TypeWhisperIntegrationTests {
             premiumAccessProvider: { true }, nowProvider: { now }
         )
         defer { controller.shutdown() }
-        if deferForComparison { controller.initialize() }
+        if deferForComparison || stopsByHandMidCall { controller.initialize() }
         await controller.testingRefresh()
         XCTAssertEqual(controller.calendarAuthorization, adHoc ? .denied : .fullAccess)
         XCTAssertTrue(controller.isAutomationActive)
         XCTAssertTrue(controller.autoStopEnabled, "Permission refresh must not erase the saved preference")
         XCTAssertTrue(controller.canEnableAutoStop)
         XCTAssertTrue(defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled))
+        XCTAssertEqual(controller.autoStopCountdown, 15, "A stored length outside the choices uses the default")
+        if let stopWarning {
+            controller.setAutoStopCountdown(stopWarning)
+            XCTAssertEqual(controller.autoStopCountdown, stopWarning)
+            XCTAssertEqual(defaults.double(forKey: UserDefaultsKeys.calendarMeetingAutoStopCountdownSeconds), stopWarning)
+        }
 
         let process = MeetingAudioProcess(audioObjectID: 1, processID: 123,
             bundleIdentifier: browser ? SupportedMeetingBrowser.chrome : nativeBundleIdentifier,
@@ -27875,6 +27896,43 @@ extension TypeWhisperIntegrationTests {
         XCTAssertEqual(recorder.isIndicatorHidden, !showsIndicator)
         XCTAssertEqual(recorder.indicatorState, showsIndicator ? .recording : .idle)
 
+        if stopsByHandMidCall {
+            now = now.addingTimeInterval(200)
+            recorder.stopRecording()
+            for _ in 0..<100 where recorder.state != .idle || controller.testingHasActiveRecording {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(recorder.state, .idle)
+            // The call goes on. While a second meeting tab is open, and while the tab lookup
+            // fails, the call cannot be told; that is not the microphone being released.
+            for tabs in [
+                [meetingTabURL, URL(string: "https://meet.google.com/xyz-abcd-efg")!], nil, [meetingTabURL]
+            ] as [[URL]?] {
+                await browserResolver.setMeetingTabs(tabs)
+                for _ in 0..<4 {
+                    now = now.addingTimeInterval(7)
+                    await controller.testingAdvanceTime()
+                    XCTAssertNil(countdown.presentation, "The call was already recorded")
+                }
+            }
+            // Hung up, then the next call in the same room six seconds later.
+            await controller.testingActivity(MeetingActivitySnapshot(capturedAt: now, availability: .available, processes: []))
+            now = now.addingTimeInterval(6)
+            await controller.testingActivity(MeetingActivitySnapshot(capturedAt: now, availability: .available, processes: [process]))
+            now = now.addingTimeInterval(20)
+            await controller.testingAdvanceTime()
+            XCTAssertEqual(countdown.presentation?.kind.isStart, true)
+            now = now.addingTimeInterval(5)
+            await controller.testingAdvanceTime()
+            XCTAssertEqual(recorder.state, .recording)
+            recorder.stopRecording()
+            for _ in 0..<100 where recorder.state != .idle {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(recorder.state, .idle)
+            return
+        }
+
         // Switching away from the meeting did not prevent the start; removing
         // its background tab is observed even though browser audio is unchanged.
         if browser {
@@ -27888,7 +27946,7 @@ extension TypeWhisperIntegrationTests {
         // call shows the stop warning at once instead of after 90 seconds (#1777).
         if !showsIndicator {
             XCTAssertNil(countdown.presentation)
-            XCTAssertEqual(notifications.autoStopAttempts, 0)
+            XCTAssertTrue(notifications.autoStopSeconds.isEmpty)
             // Shown again, the pending countdown returns with its deadline.
             controller.setShowsMeetingIndicator(true)
             XCTAssertEqual(countdown.presentation?.kind, .autoStop)
@@ -27905,7 +27963,8 @@ extension TypeWhisperIntegrationTests {
             return
         }
         XCTAssertEqual(countdown.presentation?.kind, .autoStop)
-        XCTAssertEqual(notifications.autoStopAttempts, 1)
+        XCTAssertEqual(countdown.presentation?.deadline, now.addingTimeInterval(stopWarning ?? 15))
+        XCTAssertEqual(notifications.autoStopSeconds, [Int(stopWarning ?? 15)])
         XCTAssertTrue(controller.autoStopEnabled)
         XCTAssertTrue(defaults.bool(forKey: UserDefaultsKeys.calendarMeetingAutoStopEnabled))
         countdown.continueRecording()
@@ -28288,24 +28347,23 @@ private actor MeetingRuntimeCameraCollector: MeetingCameraActivityCollecting {
 }
 
 private actor MeetingRuntimeBrowserResolver: BrowserURLResolving {
-    private let meetingURL: URL
-    private var hasMeeting = true
+    /// `nil` fails the lookup.
+    private var meetingTabs: [URL]?
     init(meetingURL: URL = URL(string: "https://meet.google.com/abc-defg-hij")!) {
-        self.meetingURL = meetingURL
+        meetingTabs = [meetingURL]
     }
-    func removeMeetingTab() { hasMeeting = false }
+    func setMeetingTabs(_ urls: [URL]?) { meetingTabs = urls }
+    func removeMeetingTab() { meetingTabs = [] }
     func activeURL(for bundleIdentifier: String) -> URL? { URL(string: "https://example.com/document") }
     func meetingTabURLs(for bundleIdentifier: String) -> [URL]? {
-        var urls = [URL(string: "https://example.com/document")!]
-        if hasMeeting { urls.append(meetingURL) }
-        return urls
+        meetingTabs.map { [URL(string: "https://example.com/document")!] + $0 }
     }
 }
 
 @MainActor
 private final class MeetingRuntimeNotifications: CalendarMeetingNotifying {
     let authorization: CalendarMeetingNotificationAuthorization
-    private(set) var autoStopAttempts = 0
+    private(set) var autoStopSeconds: [Int] = []
     private(set) var scheduledReminders: [CalendarMeetingUpcomingReminder] = []
     private(set) var detectedDigests: [String] = []
     private(set) var removedStartDigests: [String] = []
@@ -28333,8 +28391,8 @@ private final class MeetingRuntimeNotifications: CalendarMeetingNotifying {
     func allowReminderRestoration(occurrenceDigest: String) {
         restoredReminderDigests.append(occurrenceDigest)
     }
-    func publishAutoStopWarning(occurrenceDigest: String, now: Date) async -> Bool {
-        autoStopAttempts += 1
+    func publishAutoStopWarning(occurrenceDigest: String, stopsInSeconds: Int, now: Date) async -> Bool {
+        autoStopSeconds.append(stopsInSeconds)
         return false
     }
     func removeAutoStopWarning(occurrenceDigest: String) {}

@@ -199,6 +199,8 @@ final class PremiumSettingsViewTests: XCTestCase {
             "calendarMeeting.settings.stopping",
             "calendarMeeting.settings.howItWorks",
             "calendarMeeting.settings.autoStop",
+            "calendarMeeting.settings.autoStopCountdown",
+            "calendarMeeting.settings.autoStopCountdown.seconds",
             "calendarMeeting.settings.autoStopHelp",
             "calendarMeeting.settings.autoStopNotificationsOptional",
             "calendarMeeting.settings.detectAdHoc",
@@ -238,7 +240,10 @@ final class PremiumSettingsViewTests: XCTestCase {
                     localizations[locale] as? [String: Any],
                     "Missing \(locale) for \(key)"
                 )
-                let stringUnit = try XCTUnwrap(localization["stringUnit"] as? [String: Any])
+                let variations = localization["variations"] as? [String: Any]
+                let plural = variations?["plural"] as? [String: Any]
+                let text = plural?["other"] as? [String: Any] ?? localization
+                let stringUnit = try XCTUnwrap(text["stringUnit"] as? [String: Any], "Missing \(locale) text for \(key)")
                 let value = try XCTUnwrap(stringUnit["value"] as? String)
                 XCTAssertFalse(value.isEmpty, "Empty \(locale) value for \(key)")
             }
