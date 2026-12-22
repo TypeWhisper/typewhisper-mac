@@ -1,7 +1,7 @@
 {
     "id": "com.typewhisper.fish-audio",
     "name": "Fish Audio",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "minHostVersion": "1.8.3",
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "14.0",

@@ -106,7 +106,8 @@ actor FishAudioLiveTranscriptionSession: LiveTranscriptionSession {
     private let socket: any FishAudioLiveSocket
     private let pinnedLanguage: String?
     private let onProgress: @Sendable (String) -> Bool
-    private var receiveTask: Task<Void, Never>?
+    /// Ends when the session stops reading, which tests wait for.
+    private(set) var receiveTask: Task<Void, Never>?
 
     private var isStarted = false
     private var isDone = false
@@ -292,7 +293,8 @@ actor FishAudioLiveTranscriptionSession: LiveTranscriptionSession {
         let socket = self.socket
         receiveTask = Task {
             do {
-                while true {
+                // A message that waits behind an unreadable one must not complete the session.
+                while !self.isClosed {
                     let message = try await socket.receive()
                     self.handle(message)
                 }
