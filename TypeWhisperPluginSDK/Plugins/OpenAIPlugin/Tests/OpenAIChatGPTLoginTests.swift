@@ -519,6 +519,32 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
     }
 
+    @MainActor
+    func testTurningThePluginOffWaitsForASaveInProgress() async throws {
+        let host = try Self.signedInHost(expiresIn: 3_600)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let isSaving = DispatchSemaphore(value: 0)
+        host.willStoreSecret = {
+            isSaving.signal()
+            // Time to uninstall the plugin before the save is done.
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        let save = Task.detached {
+            account.planUsageWasRefused(for: .init(value: "saved-access", clientID: "oaiapp_1"))
+        }
+
+        func uninstall() throws {
+            XCTAssertEqual(isSaving.wait(timeout: .now() + 10), .success)
+            host.willStoreSecret = nil
+            account.deactivate()
+            try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        }
+        try uninstall()
+        await save.value
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
+    }
+
     func testALoginThatWasNeitherSavedNorKeptDoesNotComeBack() async throws {
         let openAI = FakeOpenAI()
         let host = try Self.signedInHost(expiresIn: -10)

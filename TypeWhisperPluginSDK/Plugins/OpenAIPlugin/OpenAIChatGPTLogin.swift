@@ -238,10 +238,13 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
 
     func deactivate() {
         saveAgainIfNeeded()
-        let server = state.withLockUnchecked { state in
-            state.host = nil
-            defer { state.loginServer = nil }
-            return state.loginServer
+        // Waits for a save in progress. Uninstalling the plugin deletes the login right after this.
+        let server = storageLock.withLock {
+            state.withLockUnchecked { state in
+                state.host = nil
+                defer { state.loginServer = nil }
+                return state.loginServer
+            }
         }
         if let server {
             Task { await server.stop() }
