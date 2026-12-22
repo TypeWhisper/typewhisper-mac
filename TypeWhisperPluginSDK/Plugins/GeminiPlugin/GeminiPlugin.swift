@@ -1520,7 +1520,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     private var standbyDeadline: ContinuousClock.Instant?
     /// The connection waits for a dictation and its closing time is set.
     var isStandby: Bool { standbyDeadline != nil }
-    private var collector = GeminiLiveTranscriptCollector()
+    private var collector: GeminiLiveTranscriptCollector
     private var setupComplete = false
     private var claimed = false
     private var audioRevision = 0
@@ -1556,6 +1556,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
 
     private init(
         socket: any GeminiLiveWebSocket,
+        mode: GeminiTranscriptionMode,
         finishTimeout: Duration,
         maximumFinishTime: Duration,
         completionSettleTime: Duration,
@@ -1564,6 +1565,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         onProgress: (@Sendable (String) -> Bool)?
     ) {
         self.socket = socket
+        self.collector = GeminiLiveTranscriptCollector(mode: mode)
         self.finishTimeout = finishTimeout
         self.maximumFinishTime = max(finishTimeout, maximumFinishTime)
         self.completionSettleTime = completionSettleTime
@@ -1598,6 +1600,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
 
         let session = GeminiLiveTranscriptionSession(
             socket: suppliedSocket ?? GeminiURLSessionWebSocket(url: url),
+            mode: mode,
             finishTimeout: finishTimeout,
             maximumFinishTime: maximumFinishTime,
             completionSettleTime: completionSettleTime,
@@ -1907,9 +1910,14 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
             break
         }
         guard let content = response.serverContent else { return }
+        // Smart leaves the text out when a spoken edit such as "Delete everything"
+        // cleared the transcript.
+        let finalText = collector.mode == .smart
+            ? content.inputTranscription.map { $0.text ?? "" }
+            : content.inputTranscription?.text
         let preview = collector.apply(
             interimText: content.interimInputTranscription?.text,
-            finalText: content.inputTranscription?.text
+            finalText: finalText
         )
         if preview != nil { lastTranscriptAt = now() }
         let receivedAt = now()
@@ -1917,7 +1925,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
             && (lastNonSilentAudioSentAt.map {
                 receivedAt >= $0.advanced(by: Self.completionAttributionDelay)
             } ?? true)
-        if content.inputTranscription?.text?.contains(where: { !$0.isWhitespace }) == true {
+        if let finalText, collector.mode == .smart || finalText.contains(where: { !$0.isWhitespace }) {
             serverTurnHasFinalTranscript = true
         }
         if content.interrupted == true { interruptedTurnCompletesAwaited += 1 }
@@ -2032,9 +2040,18 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     }
 }
 
+/// Verbatim finals hold only the latest speech segment. A Smart final holds the
+/// whole transcript so far, in which Gemini may have changed earlier sentences,
+/// for example after "no, four people", so it replaces everything before it.
+/// Interim text is the current segment in both modes.
 struct GeminiLiveTranscriptCollector: Sendable {
+    let mode: GeminiTranscriptionMode
     private var committedText = ""
     private var interimText = ""
+
+    init(mode: GeminiTranscriptionMode) {
+        self.mode = mode
+    }
 
     var resultText: String {
         Self.combined(committed: committedText, interim: interimText)
@@ -2045,6 +2062,12 @@ struct GeminiLiveTranscriptCollector: Sendable {
     }
 
     mutating func apply(interimText newInterim: String?, finalText newFinal: String?) -> String? {
+        if mode == .smart, let final = Self.normalized(newFinal) {
+            committedText = final
+            interimText = ""
+            return resultText
+        }
+
         if let final = Self.normalized(newFinal), !final.isEmpty {
             if committedText.isEmpty || final.hasPrefix(committedText) {
                 committedText = final

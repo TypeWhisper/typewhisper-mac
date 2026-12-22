@@ -167,6 +167,39 @@ final class GeminiLiveProviderTests: XCTestCase {
         }
     }
 
+    /// Smart sends the whole transcript with every final and may change earlier
+    /// sentences in it, so a correction after a pause must not leave the first
+    /// version in the text. The fixture says "Please book a table for um three",
+    /// "no, four people." and "The dinner is on Friday evening." with pauses of 2 to
+    /// 4 seconds between them, long enough for Gemini to end each turn.
+    func testSmartCorrectionAfterAPauseReplacesTheEarlierText() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["TYPEWHISPER_GEMINI_LIVE_TEST"] == "1",
+              let apiKey = environment["TYPEWHISPER_GEMINI_LIVE_API_KEY"], !apiKey.isEmpty,
+              let path = environment["TYPEWHISPER_GEMINI_LIVE_CORRECTION_WAV"] else {
+            throw XCTSkip("Opt-in Gemini correction test requires an API key and a WAV fixture.")
+        }
+        let samples = try Self.samples(path: path)
+        let liveModelId = environment["TYPEWHISPER_GEMINI_LIVE_MODEL"] ?? "gemini-transcribe-live-1"
+        for languageCodes in [[], ["en-US"]] {
+            let session = try await GeminiLiveTranscriptionSession.connect(
+                apiKey: apiKey, modelId: liveModelId, mode: .smart,
+                languageCodes: languageCodes, customVocabulary: ["TypeWhisper"]
+            )
+            for offset in stride(from: 0, to: samples.count, by: 1_600) {
+                try await session.appendAudio(samples: Array(samples[offset..<min(offset + 1_600, samples.count)]))
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let result = try await session.finish()
+            print("[Gemini live correction] model=\(liveModelId) languageCodes=\(languageCodes) text=\(result.text)")
+            let text = result.text.lowercased()
+            XCTAssertEqual(text.components(separatedBy: "book a table").count - 1, 1, result.text)
+            XCTAssertFalse(text.contains("three"), result.text)
+            XCTAssertTrue(text.contains("four") || text.contains("4"), result.text)
+            XCTAssertTrue(text.contains("friday"), result.text)
+        }
+    }
+
     private static func samples(path: String) throws -> [Float] {
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         XCTAssertEqual(file.processingFormat.sampleRate, 16_000)

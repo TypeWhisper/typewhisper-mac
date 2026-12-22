@@ -1178,7 +1178,7 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertEqual(audio["mimeType"] as? String, "audio/pcm;rate=16000")
         XCTAssertEqual(audio["data"] as? String, pcm.base64EncodedString())
 
-        var collector = GeminiLiveTranscriptCollector()
+        var collector = GeminiLiveTranscriptCollector(mode: .verbatim)
         XCTAssertFalse(collector.hasUncommittedInterimText)
         XCTAssertEqual(collector.apply(interimText: "Hello", finalText: nil), "Hello")
         XCTAssertTrue(collector.hasUncommittedInterimText)

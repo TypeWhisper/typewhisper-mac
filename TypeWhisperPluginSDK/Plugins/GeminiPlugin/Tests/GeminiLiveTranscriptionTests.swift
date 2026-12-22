@@ -59,10 +59,100 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         XCTAssertEqual(result.text, "Hello world")
     }
 
+    /// Messages of gemini-transcribe-live-1 for "Please book a table for um three",
+    /// a pause, "no, four people", a pause, "The dinner is on Friday evening."
+    func testSmartFinalReplacesTheTranscriptItCorrects() async throws {
+        let session = try await makeImmediateCompletionSession(socket: GeminiTestWebSocket(), mode: .smart)
+        let previews = OSAllocatedUnfairLock(initialState: [String]())
+        let claimed = await session.claim(
+            onProgress: { preview in previews.withLock { $0.append(preview) }; return true },
+            onFinished: {}
+        )
+        XCTAssertTrue(claimed)
+
+        try await handle([
+            activity("ACTIVITY_START"),
+            #"{"serverContent":{"interimInputTranscription":{"text":"Please book a table for um"}}}"#,
+            #"{"serverContent":{"inputTranscription":{"text":"Please book a table for three."}}}"#,
+            #"{"serverContent":{"generationComplete":true}}"#,
+            activity("ACTIVITY_END"),
+            activity("ACTIVITY_START"),
+            #"{"serverContent":{"interimInputTranscription":{"text":" No, four people."}}}"#,
+            #"{"serverContent":{"inputTranscription":{"text":"Please book a table for four people."}}}"#,
+            #"{"serverContent":{"generationComplete":true}}"#,
+            activity("ACTIVITY_END"),
+            activity("ACTIVITY_START"),
+            #"{"serverContent":{"interimInputTranscription":{"text":" The dinner is on"}}}"#,
+            #"{"serverContent":{"inputTranscription":{"text":"Please book a table for four people. The dinner is on Friday evening."}}}"#,
+            #"{"serverContent":{"generationComplete":true}}"#,
+            activity("ACTIVITY_END"),
+        ], in: session)
+        let result = try await finishWithWatchdog(session)
+
+        XCTAssertEqual(result.text, "Please book a table for four people. The dinner is on Friday evening.")
+        XCTAssertEqual(previews.withLock { $0 }, [
+            "Please book a table for um",
+            "Please book a table for three.",
+            "Please book a table for three. No, four people.",
+            "Please book a table for four people.",
+            "Please book a table for four people. The dinner is on",
+            "Please book a table for four people. The dinner is on Friday evening.",
+        ])
+    }
+
+    /// Gemini sends the final without text after "Delete everything."
+    func testSmartFinalWithoutTextClearsTheTranscript() async throws {
+        let cleared = [
+            activity("ACTIVITY_START"),
+            #"{"serverContent":{"inputTranscription":{"text":"This sentence is only a short test."}}}"#,
+            #"{"serverContent":{"generationComplete":true}}"#,
+            activity("ACTIVITY_END"),
+            activity("ACTIVITY_START"),
+            #"{"serverContent":{"interimInputTranscription":{"text":" Delete everything."}}}"#,
+            #"{"serverContent":{"inputTranscription":{}}}"#,
+            #"{"serverContent":{"generationComplete":true}}"#,
+            activity("ACTIVITY_END"),
+        ]
+        let continued = try await makeImmediateCompletionSession(socket: GeminiTestWebSocket(), mode: .smart)
+        try await handle(cleared + [
+            activity("ACTIVITY_START"),
+            #"{"serverContent":{"inputTranscription":{"text":"The train leaves at seven."}}}"#,
+            #"{"serverContent":{"generationComplete":true}}"#,
+            activity("ACTIVITY_END"),
+        ], in: continued)
+        let result = try await finishWithWatchdog(continued)
+        XCTAssertEqual(result.text, "The train leaves at seven.")
+
+        // TypeWhisper inserts the live preview when a live session returns empty text,
+        // which would bring the deleted sentence back. The error prevents that.
+        let endsCleared = try await makeSession(socket: GeminiTestWebSocket(), mode: .smart)
+        try await handle(cleared, in: endsCleared)
+        do {
+            let result = try await finishWithWatchdog(endsCleared)
+            XCTFail("Deleted text must not become the transcript: \(result.text)")
+        } catch is PluginTranscriptionError {}
+    }
+
+    func testVerbatimFinalWithoutTextKeepsTheTranscript() async throws {
+        let session = try await makeSession(socket: GeminiTestWebSocket())
+        try await handle([
+            #"{"serverContent":{"inputTranscription":{"text":"Hello"}}}"#,
+            #"{"serverContent":{"inputTranscription":{}}}"#,
+        ], in: session)
+
+        let result = try await finishWithWatchdog(session)
+
+        XCTAssertEqual(result.text, "Hello")
+    }
+
     func testOnlyInterimTextForTheEndFailsSoTheWholeRecordingIsTranscribed() async throws {
-        for connectionDrops in [false, true] {
+        for (mode, connectionDrops) in [
+            (GeminiTranscriptionMode.verbatim, false), (.verbatim, true), (.smart, false), (.smart, true),
+        ] {
             let socket = GeminiTestWebSocket()
-            let session = try await makeSession(socket: socket, clock: connectionDrops ? GeminiTestClock() : nil)
+            let session = try await makeSession(
+                socket: socket, mode: mode, clock: connectionDrops ? GeminiTestClock() : nil
+            )
             try await session.handle(.string(#"{"serverContent":{"inputTranscription":{"text":"Hello"}}}"#))
             try await session.handle(.string(#"{"serverContent":{"interimInputTranscription":{"text":"world"}}}"#))
             if connectionDrops {
@@ -71,7 +161,7 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
 
             do {
                 _ = try await finishWithWatchdog(session)
-                XCTFail("Interim text for the end must not become the transcript (connection drops: \(connectionDrops))")
+                XCTFail("Interim text for the end must not become the transcript (\(mode), connection drops: \(connectionDrops))")
             } catch is PluginTranscriptionError {
                 XCTAssertTrue(socket.isClosed)
             }
@@ -740,15 +830,23 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
     // A frozen deadline requires completion itself to end the wait. The watchdog
     // allows slow CI scheduling without letting a timeout pass as completion.
     // Settling and speech-resume windows have separate tests with an advanced clock.
-    private func makeImmediateCompletionSession(socket: GeminiTestWebSocket) async throws -> GeminiLiveTranscriptionSession {
+    private func makeImmediateCompletionSession(
+        socket: GeminiTestWebSocket,
+        mode: GeminiTranscriptionMode = .verbatim
+    ) async throws -> GeminiLiveTranscriptionSession {
         try await makeSession(
-            socket: socket, clock: GeminiTestClock(),
+            socket: socket, mode: mode, clock: GeminiTestClock(),
             completionSettleTime: .zero, speechResumeGrace: .zero
         )
     }
 
+    private func handle(_ messages: [String], in session: GeminiLiveTranscriptionSession) async throws {
+        for message in messages { try await session.handle(.string(message)) }
+    }
+
     private func makeSession(
         socket: GeminiTestWebSocket,
+        mode: GeminiTranscriptionMode = .verbatim,
         clock: GeminiTestClock? = nil,
         finishTimeout: Duration = .milliseconds(400),
         maximumFinishTime: Duration = .milliseconds(400),
@@ -756,7 +854,7 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         speechResumeGrace: Duration = .milliseconds(100)
     ) async throws -> GeminiLiveTranscriptionSession {
         try await GeminiLiveTranscriptionSession.connect(
-            apiKey: "test-key", modelId: "gemini-3.5-transcribe-live", mode: .verbatim,
+            apiKey: "test-key", modelId: "gemini-3.5-transcribe-live", mode: mode,
             languageCodes: ["ru-RU"], customVocabulary: ["TypeWhisper"],
             socket: socket, finishTimeout: finishTimeout, maximumFinishTime: maximumFinishTime,
             completionSettleTime: completionSettleTime, speechResumeGrace: speechResumeGrace,
