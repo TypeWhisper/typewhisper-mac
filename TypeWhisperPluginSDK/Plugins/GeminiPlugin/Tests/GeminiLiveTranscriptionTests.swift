@@ -114,6 +114,12 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
             activity("ACTIVITY_END"),
         ]
         let continued = try await makeImmediateCompletionSession(socket: GeminiTestWebSocket(), mode: .smart)
+        let previews = OSAllocatedUnfairLock(initialState: [String]())
+        let claimed = await continued.claim(
+            onProgress: { preview in previews.withLock { $0.append(preview) }; return true },
+            onFinished: {}
+        )
+        XCTAssertTrue(claimed)
         try await handle(cleared + [
             activity("ACTIVITY_START"),
             #"{"serverContent":{"inputTranscription":{"text":"The train leaves at seven."}}}"#,
@@ -122,6 +128,12 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         ], in: continued)
         let result = try await finishWithWatchdog(continued)
         XCTAssertEqual(result.text, "The train leaves at seven.")
+        XCTAssertEqual(previews.withLock { $0 }, [
+            "This sentence is only a short test.",
+            "This sentence is only a short test. Delete everything.",
+            "",
+            "The train leaves at seven.",
+        ])
 
         // TypeWhisper inserts the live preview when a live session returns empty text,
         // which would bring the deleted sentence back. The error prevents that.

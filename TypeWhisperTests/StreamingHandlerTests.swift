@@ -1274,7 +1274,7 @@ final class StreamingHandlerTests: XCTestCase {
         finalText: String,
         normalizeNumbers: Bool? = nil,
         progressMode: LiveTranscriptionProgressMode = .rollingWindow
-    ) async throws -> (outcome: StreamingHandler.FinishOutcome, cancelCallCount: Int) {
+    ) async throws -> (outcome: StreamingHandler.FinishOutcome, cancelCallCount: Int, previews: [String]) {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
 
@@ -1319,6 +1319,8 @@ final class StreamingHandlerTests: XCTestCase {
             },
             bufferedDurationProvider: { Double(chunks.joined().count) / 16_000 }
         )
+        let previews = OSAllocatedUnfairLock(initialState: [String]())
+        handler.onPartialTextUpdate = { text in previews.withLock { $0.append(text) } }
 
         handler.start(
             streamPrompt: "Live Terms",
@@ -1341,7 +1343,7 @@ final class StreamingHandlerTests: XCTestCase {
         XCTAssertEqual(recordedChunks, chunks.map(\.count))
         let outcome = await handler.finish()
         let cancellation = await plugin.session.cancellationSnapshot()
-        return (outcome, cancellation.callCount)
+        return (outcome, cancellation.callCount, previews.withLock { $0 })
     }
 
     func testFinishFailsWhenLiveSessionStopsReturningTextDuringSpeech() async throws {
@@ -1502,6 +1504,34 @@ final class StreamingHandlerTests: XCTestCase {
         guard case .failed = run.outcome else {
             return XCTFail("Expected a failed live session, got \(run.outcome)")
         }
+    }
+
+    func testEmptySnapshotClearsPreview() async throws {
+        let speech = Array(repeating: Float(0.2), count: 16_000)
+        let texts = ["This sentence gets deleted by a spoken command", "", "OK."]
+        let snapshotRun = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech, speech, speech],
+            texts: texts,
+            finalText: "OK.",
+            progressMode: .completeSnapshot
+        )
+        XCTAssertEqual(snapshotRun.previews, texts)
+
+        // The deleted sentence is gone before the stop, so it cannot replace the short text.
+        let clearedRun = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech, speech],
+            texts: Array(texts.prefix(2)),
+            finalText: "OK.",
+            progressMode: .completeSnapshot
+        )
+        XCTAssertEqual(clearedRun.outcome.result?.text, "OK.")
+
+        let rollingRun = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech, speech],
+            texts: Array(texts.prefix(2)),
+            finalText: texts[0]
+        )
+        XCTAssertEqual(rollingRun.previews, [texts[0]])
     }
 
     func testFinishFailsWhenShortFinalReplacesLongSnapshot() async throws {

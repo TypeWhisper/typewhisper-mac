@@ -1958,7 +1958,8 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
             completionAudioRevision = lastNonSilentAudioRevision
             completionReceivedAt = receivedAt
         }
-        if let preview, !preview.isEmpty { _ = onProgress?(preview) }
+        // Empty after "Delete everything", so the app can clear its preview.
+        if let preview { _ = onProgress?(preview) }
     }
 
     private func finalResult() throws -> PluginTranscriptionResult {

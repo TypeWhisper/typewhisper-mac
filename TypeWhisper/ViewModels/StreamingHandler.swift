@@ -666,9 +666,11 @@ final class StreamingHandler: @unchecked Sendable {
         replacesPreviousPreview: Bool = false
     ) -> String? {
         let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !preview.isEmpty else { return nil }
-
         let confirmed = progressText.withLock { $0 }
+        // An empty complete snapshot clears the preview, for example after a spoken
+        // "Delete everything". An empty recent window says nothing about earlier text.
+        guard !preview.isEmpty || (replacesPreviousPreview && !confirmed.isEmpty) else { return nil }
+
         let stable = replacesPreviousPreview
             ? preview
             : Self.stabilizeText(confirmed: confirmed, new: preview)
