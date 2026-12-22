@@ -28345,6 +28345,12 @@
     },
     "Clear Statistics" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statistik löschen"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28407,6 +28413,12 @@
     },
     "Clear Usage Statistics?" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzungsstatistik löschen?"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29625,6 +29637,12 @@
     },
     "Configure Voice & Speed…" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stimme und Sprechtempo einstellen…"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -55943,6 +55961,12 @@
     },
     "Recover Last Recording" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Aufnahme wiederherstellen"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -60791,6 +60815,12 @@
     },
     "Speech Provider" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anbieter für Sprachausgabe"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -61184,6 +61214,12 @@
     },
     "Start dictation, search history and switch profiles directly from Raycast. Requires the API server to be running." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starte ein Diktat, durchsuche den Verlauf und wechsle Profile direkt in Raycast. Dazu muss der API-Server laufen."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -65832,6 +65868,12 @@
     },
     "This will permanently delete aggregate word, app, time-saved, and activity statistics. Transcription history entries are unchanged." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die zusammengefassten Statistiken zu Wortzahl, App-Nutzung, Zeitersparnis und Aktivität werden dauerhaft gelöscht. Die Einträge im Transkriptionsverlauf bleiben erhalten."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -68666,6 +68708,12 @@
     },
     "TypeWhisper works with Raycast. Start dictation and more directly from your launcher. Requires the API server to be running." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TypeWhisper funktioniert mit Raycast. Starte Diktate und weitere Aktionen direkt über deinen Launcher. Dazu muss der API-Server laufen."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
