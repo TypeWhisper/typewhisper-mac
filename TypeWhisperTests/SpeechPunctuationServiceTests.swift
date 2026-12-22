@@ -168,6 +168,8 @@ final class SpeechPunctuationServiceTests: XCTestCase {
             "un nombre à virgule flottante",
             "c'est un point d'interrogation",
             "il a oublié le point-virgule",
+            "il reste un très grand point-virgule ici",
+            "un très gros point d'interrogation",
             "pour fermer la parenthèse",
             "des points et des virgules",
         ] {
@@ -181,6 +183,9 @@ final class SpeechPunctuationServiceTests: XCTestCase {
             ("deux virgule cinq", "deux virgule cinq"),
             ("12 virgule 50 euros", "12 virgule 50 euros"),
             ("trois point six", "trois point six"),
+            ("deux cents virgule cinq", "deux cents virgule cinq"),
+            ("quatre-vingts point cinq", "quatre-vingts point cinq"),
+            ("un très grand point-virgule virgule merci", "un très grand point-virgule, merci"),
             ("il en reste 3 virgule merci", "il en reste 3, merci"),
         ])
     }

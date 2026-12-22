@@ -53,7 +53,7 @@ final class SpeechPunctuationService {
         mode: PunctuationApplicationMode
     ) -> String {
         var result = text
-        var replacementApplied = false
+        var preservedPhrases: [String] = []
         let spacedMarks = Set(ruleSet.spacedMarks ?? "")
         let absorbsAdjacentMarks = ruleSet.absorbsAdjacentMarks ?? false
 
@@ -90,12 +90,13 @@ final class SpeechPunctuationService {
         }
 
         for compiled in rules {
-            let updated = replaceWholePhrase(compiled, in: result)
-            if updated != result {
-                replacementApplied = true
-                result = updated
-            }
+            result = replaceWholePhrase(compiled, in: result, preservedPhrases: &preservedPhrases)
         }
+        for (index, phrase) in preservedPhrases.enumerated() {
+            guard let mask = Self.preservedPhraseMask(index) else { continue }
+            result = result.replacingOccurrences(of: mask, with: phrase)
+        }
+        let replacementApplied = result != text
 
         switch mode {
         case .selectiveFallback where !replacementApplied:
@@ -122,6 +123,12 @@ final class SpeechPunctuationService {
     // Start of Supplementary Private Use Area-A; speech engines never emit these scalars.
     private static let placeholderBase: UInt32 = 0xF0000
 
+    /// Hides a phrase an exception kept from the shorter rules, so `point` does not match inside a
+    /// kept "point-virgule".
+    private static func preservedPhraseMask(_ index: Int) -> String? {
+        Unicode.Scalar(placeholderBase + 0x1000 + UInt32(index)).map { String(Character($0)) }
+    }
+
     func removeSpacesBeforeFullWidthPunctuation(in text: String) -> String {
         spaceBeforeFullWidthPunctuationRegex.stringByReplacingMatches(
             in: text,
@@ -132,20 +139,31 @@ final class SpeechPunctuationService {
 
     private func replaceWholePhrase(
         _ compiled: CompiledRule,
-        in text: String
+        in text: String,
+        preservedPhrases: inout [String]
     ) -> String {
         let range = NSRange(text.startIndex..., in: text)
-        let matches = compiled.regex.matches(in: text, options: [], range: range).filter { match in
-            guard let exceptions = compiled.rule.exceptions,
-                  let phraseRange = Range(match.range(at: 1), in: text) else { return true }
-            return !isOrdinaryWord(at: phraseRange, in: text, exceptions: exceptions)
-        }
+        let matches = compiled.regex.matches(in: text, options: [], range: range)
         guard !matches.isEmpty else {
             return text
         }
 
+        // A single word has no shorter rule inside it and stays visible as context for its neighbors.
+        let masksPreservedPhrase = compiled.rule.phrase.contains { !$0.isLetter }
         var result = text
+        var replaced = false
         for match in matches.reversed() {
+            if let exceptions = compiled.rule.exceptions,
+               let phraseRange = Range(match.range(at: 1), in: text),
+               isOrdinaryWord(at: phraseRange, in: text, exceptions: exceptions) {
+                if masksPreservedPhrase,
+                   let mask = Self.preservedPhraseMask(preservedPhrases.count),
+                   let resultRange = Range(match.range(at: 1), in: result) {
+                    preservedPhrases.append(String(text[phraseRange]))
+                    result.replaceSubrange(resultRange, with: mask)
+                }
+                continue
+            }
             guard let originalMatchRange = Range(match.range, in: text) else { continue }
             guard let matchRange = Range(match.range, in: result) else { continue }
             let effectiveReplacement: String
@@ -163,9 +181,10 @@ final class SpeechPunctuationService {
             }
 
             result.replaceSubrange(matchRange, with: effectiveReplacement)
+            replaced = true
         }
 
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+        return replaced ? result.trimmingCharacters(in: .whitespacesAndNewlines) : result
     }
 
     /// Whether the words around the phrase show that it was meant as a word, as in "un point".

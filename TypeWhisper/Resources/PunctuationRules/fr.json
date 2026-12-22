@@ -19,7 +19,7 @@
       "after": ["le", "un", "vingt", "trente", "quarante", "cinquante", "soixante"]
     } },
     { "phrase": "deux points", "replacement": ":", "category": "punctuation", "exceptions": {
-      "after": ["les", "des", "ces", "mes", "tes", "ses", "nos", "vos", "leurs", "de", "en", "sur", "par", "à", "a", "ai", "as", "avons", "avez", "ont", "avait", "avaient", "aura", "auront", "avoir", "reste", "restent", "restait", "manque", "aborder", "marquer", "marqué", "marque", "gagner", "gagné", "perdre", "perdu", "obtenu", "obtenir", "soulever", "souligner", "évoquer", "préciser", "clarifier", "discuter", "ajouter", "relier", "entre", "vingt", "trente", "quarante", "cinquante", "soixante", "cent", "mille"],
+      "after": ["les", "des", "ces", "mes", "tes", "ses", "nos", "vos", "leurs", "de", "en", "sur", "par", "à", "a", "ai", "as", "avons", "avez", "ont", "avait", "avaient", "aura", "auront", "avoir", "reste", "restent", "restait", "manque", "aborder", "marquer", "marqué", "marque", "gagner", "gagné", "perdre", "perdu", "obtenu", "obtenir", "soulever", "souligner", "évoquer", "préciser", "clarifier", "discuter", "ajouter", "relier", "entre", "vingt", "trente", "quarante", "cinquante", "soixante", "vingts", "cent", "cents", "mille", "million", "millions"],
       "before": ["de", "d", "à", "en", "importants", "essentiels", "principaux", "clés", "suivants", "supplémentaires", "positifs", "négatifs", "faibles", "forts", "sont", "seulement", "que", "qui", "où", "sur", "entre"],
       "atClauseStart": true
     } },
@@ -56,7 +56,7 @@
     { "phrase": "virgule", "replacement": ",", "category": "punctuation", "exceptions": {
       "after": ["la", "une", "cette", "d'une", "à", "de", "sans", "chaque", "point"],
       "before": ["flottante", "fixe"],
-      "betweenNumbers": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt", "trente", "quarante", "cinquante", "soixante", "cent", "mille"]
+      "betweenNumbers": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt", "trente", "quarante", "cinquante", "soixante", "vingts", "cent", "cents", "mille", "million", "millions"]
     } },
     { "phrase": "point final", "replacement": ".", "category": "punctuation", "exceptions": {
       "after": ["un", "le", "ce", "du", "au", "d'un"]
@@ -65,7 +65,7 @@
       "after": ["un", "le", "ce", "du", "au", "de", "en", "à", "par", "sans", "avec", "comme", "chaque", "aucun", "quel", "quelque", "certain", "tel", "mon", "ton", "son", "notre", "votre", "leur", "d'un", "qu'un", "l'autre", "rond", "mi", "ne", "n'est", "n'a", "n'ai", "premier", "second", "deuxième", "troisième", "quatrième", "cinquième", "dernier", "prochain", "autre", "principal", "un bon", "un même", "un seul", "un petit", "un grand", "un gros", "un nouveau", "un mauvais", "un meilleur", "un vrai", "le bon", "le même", "le seul", "le petit", "le grand", "le gros", "le nouveau", "le mauvais", "le meilleur", "le vrai", "ce bon", "ce même", "ce seul", "ce petit", "ce grand", "ce gros", "ce nouveau", "ce mauvais", "ce meilleur", "ce vrai", "au même", "du même", "très bon", "en tout"],
       "before": ["de", "d", "par", "g", "à la ligne", "com", "fr", "org", "net", "be", "ch", "ca", "eu", "io"],
       "atClauseStart": true,
-      "betweenNumbers": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt", "trente", "quarante", "cinquante", "soixante", "cent", "mille"]
+      "betweenNumbers": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt", "trente", "quarante", "cinquante", "soixante", "vingts", "cent", "cents", "mille", "million", "millions"]
     } }
   ],
   "verificationScenarios": [
