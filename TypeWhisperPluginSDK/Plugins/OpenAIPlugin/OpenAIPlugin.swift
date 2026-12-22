@@ -101,11 +101,12 @@ private enum OpenAIOAuthConfig {
     }
 }
 
-private enum OpenAIOAuthError: LocalizedError {
+enum OpenAIOAuthError: LocalizedError {
     case callbackPortUnavailable
     case invalidCallback
     case missingAuthorizationCode
     case invalidState
+    case timedOut
     case exchangeFailed(Int)
     case refreshFailed(Int)
     case missingCredentials
@@ -122,6 +123,8 @@ private enum OpenAIOAuthError: LocalizedError {
             "The OAuth callback did not include an authorization code."
         case .invalidState:
             "The OAuth callback state did not match."
+        case .timedOut:
+            "The ChatGPT login was not completed in time. Please try again."
         case .exchangeFailed(let status):
             "OpenAI token exchange failed with status \(status)."
         case .refreshFailed(let status):
@@ -179,52 +182,148 @@ private struct OpenAIOAuthMetadata: Sendable {
     let expiresAt: Date?
 }
 
-private final class OpenAILoopbackOAuthServer: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.typewhisper.openai.oauth")
-    private let expectedState: String
-    private var listener: NWListener?
-    private var continuation: CheckedContinuation<String, Error>?
-    private var pendingResult: Result<String, Error>?
-
-    init(expectedState: String) {
-        self.expectedState = expectedState
+/// Receives the browser's redirect at the end of a ChatGPT login.
+///
+/// Only this Mac can reach the port, but every web page open in its browser can still send requests
+/// to it. A request without this login's `state` is therefore answered and otherwise ignored: only
+/// OpenAI's redirect ends the login.
+final class OpenAILoopbackOAuthServer: @unchecked Sendable {
+    struct Limits: Sendable {
+        /// The request's header, which includes the cookies of every other server on localhost.
+        var headerBytes = 64 * 1024
+        var connections = 16
+        var requestTimeout: TimeInterval = 10
+        var loginTimeout: TimeInterval = 10 * 60
     }
 
-    func start() throws {
-        let params = NWParameters.tcp
-        let listener = try NWListener(
-            using: params,
-            on: NWEndpoint.Port(rawValue: OpenAIOAuthConfig.callbackPort)!
+    private let queue = DispatchQueue(label: "com.typewhisper.openai.oauth")
+    private let expectedState: String
+    private let limits: Limits
+
+    // Everything below is used on `queue` only.
+    private var listener: NWListener?
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var startContinuation: CheckedContinuation<UInt16, Error>?
+    private var codeContinuation: CheckedContinuation<String, Error>?
+    private var stopContinuations: [CheckedContinuation<Void, Never>] = []
+    private var result: Result<String, Error>?
+
+    init(expectedState: String, limits: Limits = Limits()) {
+        self.expectedState = expectedState
+        self.limits = limits
+    }
+
+    /// Listens on 127.0.0.1 and returns the port once it is bound. Throws if the port is taken.
+    @discardableResult
+    func start(port: UInt16) async throws -> UInt16 {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(
+            host: .ipv4(.loopback),
+            port: NWEndpoint.Port(rawValue: port) ?? .any
         )
+        let listener = try NWListener(using: parameters)
+        listener.stateUpdateHandler = { [weak self] state in
+            self?.listenerChanged(to: state)
+        }
         listener.newConnectionHandler = { [weak self] connection in
             self?.handle(connection)
         }
-        listener.start(queue: queue)
-        self.listener = listener
-    }
-
-    func waitForCode() async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             queue.async {
-                if let pendingResult = self.pendingResult {
-                    continuation.resume(with: pendingResult)
-                    self.pendingResult = nil
+                guard self.result == nil else {
+                    continuation.resume(throwing: CancellationError())
                     return
                 }
-                self.continuation = continuation
+                self.listener = listener
+                self.startContinuation = continuation
+                listener.start(queue: self.queue)
             }
         }
     }
 
-    func stop() {
-        queue.async {
-            self.listener?.cancel()
-            self.listener = nil
+    func waitForCode() async throws -> String {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    if let result = self.result {
+                        continuation.resume(with: result)
+                    } else {
+                        self.codeContinuation = continuation
+                    }
+                }
+            }
+        } onCancel: {
+            queue.async { self.finish(.failure(CancellationError())) }
         }
     }
 
+    /// Ends the login if it still waits, and returns once the port is free again.
+    func stop() async {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                self.finish(.failure(CancellationError()))
+                self.connections.values.forEach { $0.cancel() }
+                if self.listener == nil {
+                    continuation.resume()
+                } else {
+                    self.stopContinuations.append(continuation)
+                }
+            }
+        }
+    }
+
+    private func listenerChanged(to state: NWListener.State) {
+        switch state {
+        case .ready:
+            startContinuation?.resume(returning: listener?.port?.rawValue ?? 0)
+            startContinuation = nil
+            queue.asyncAfter(deadline: .now() + limits.loginTimeout) { [weak self] in
+                self?.finish(.failure(OpenAIOAuthError.timedOut))
+            }
+        case .failed, .waiting:
+            startContinuation?.resume(throwing: OpenAIOAuthError.callbackPortUnavailable)
+            startContinuation = nil
+            finish(.failure(OpenAIOAuthError.callbackPortUnavailable))
+        case .cancelled:
+            startContinuation?.resume(throwing: CancellationError())
+            startContinuation = nil
+            listener = nil
+            stopContinuations.forEach { $0.resume() }
+            stopContinuations = []
+        default:
+            break
+        }
+    }
+
+    private func finish(_ result: Result<String, Error>) {
+        guard self.result == nil else { return }
+        self.result = result
+        listener?.cancel()
+        codeContinuation?.resume(with: result)
+        codeContinuation = nil
+    }
+
     private func handle(_ connection: NWConnection) {
+        guard result == nil, connections.count < limits.connections else {
+            connection.cancel()
+            return
+        }
+        let id = ObjectIdentifier(connection)
+        connections[id] = connection
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            switch state {
+            case .failed:
+                connection?.cancel()
+            case .cancelled:
+                self?.connections[id] = nil
+            default:
+                break
+            }
+        }
         connection.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + limits.requestTimeout) { [weak connection] in
+            connection?.cancel()
+        }
         receive(on: connection, buffer: Data())
     }
 
@@ -235,93 +334,76 @@ private final class OpenAILoopbackOAuthServer: @unchecked Sendable {
                 return
             }
 
-            var accumulated = buffer
+            var buffer = buffer
             if let content {
-                accumulated.append(content)
+                buffer.append(content)
             }
 
-            if let requestLine = Self.requestLine(from: accumulated) {
-                let result = self.parseRequestLine(requestLine)
-                let html = Self.responseHTML(for: result)
-                self.sendHTML(html, on: connection)
-                self.finish(result)
+            // The whole header is read first: closing a connection with unread data can cost the
+            // browser the answer.
+            if buffer.count <= self.limits.headerBytes, buffer.range(of: Data("\r\n\r\n".utf8)) != nil {
+                let requestLine = buffer[..<(buffer.range(of: Data("\r\n".utf8))?.lowerBound ?? buffer.endIndex)]
+                self.respond(to: String(decoding: requestLine, as: UTF8.self), on: connection)
                 return
             }
 
-            if isComplete || error != nil {
-                self.sendHTML(Self.errorHTML("Incomplete callback request."), on: connection)
-                self.finish(.failure(OpenAIOAuthError.invalidCallback))
+            // Browsers also open spare connections and close them without a request.
+            guard !isComplete, error == nil, buffer.count < self.limits.headerBytes else {
+                connection.cancel()
                 return
             }
-
-            self.receive(on: connection, buffer: accumulated)
+            self.receive(on: connection, buffer: buffer)
         }
     }
 
-    private func parseRequestLine(_ requestLine: String) -> Result<String, Error> {
-        let parts = requestLine.split(separator: " ", maxSplits: 2)
-        guard parts.count >= 2 else { return .failure(OpenAIOAuthError.invalidCallback) }
-
-        let rawTarget = String(parts[1])
-        guard let components = URLComponents(string: "http://localhost\(rawTarget)"),
+    private func respond(to requestLine: String, on connection: NWConnection) {
+        let parts = requestLine.split(separator: " ")
+        guard parts.count == 3, parts[0] == "GET",
+              let components = URLComponents(string: "http://localhost\(parts[1])"),
               components.path == OpenAIOAuthConfig.callbackPath else {
-            return .failure(OpenAIOAuthError.invalidCallback)
+            // For example the browser asking for /favicon.ico.
+            send(status: "404 Not Found", html: "", on: connection)
+            return
         }
 
-        let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        if let error = query["error"], !error.isEmpty {
-            return .failure(OpenAIOAuthError.invalidCallback)
+        // OAuth allows each parameter once.
+        func parameter(_ name: String) -> String? {
+            let values = (components.queryItems ?? []).filter { $0.name == name }
+            guard values.count == 1, let value = values[0].value, !value.isEmpty else { return nil }
+            return value
         }
 
-        guard query["state"] == expectedState else {
-            return .failure(OpenAIOAuthError.invalidState)
+        guard parameter("state") == expectedState else {
+            send(
+                status: "400 Bad Request",
+                html: Self.errorHTML(OpenAIOAuthError.invalidState.localizedDescription),
+                on: connection
+            )
+            return
         }
 
-        guard let code = query["code"], !code.isEmpty else {
-            return .failure(OpenAIOAuthError.missingAuthorizationCode)
+        let result: Result<String, Error> = if parameter("error") != nil {
+            .failure(OpenAIOAuthError.invalidCallback)
+        } else if let code = parameter("code") {
+            .success(code)
+        } else {
+            .failure(OpenAIOAuthError.missingAuthorizationCode)
         }
-
-        return .success(code)
+        send(status: "200 OK", html: Self.responseHTML(for: result), on: connection)
+        finish(result)
     }
 
-    private func sendHTML(_ html: String, on connection: NWConnection) {
+    private func send(status: String, html: String, on connection: NWConnection) {
         let body = Data(html.utf8)
-        let header = """
-        HTTP/1.1 200 OK\r
-        Content-Type: text/html; charset=utf-8\r
-        Content-Length: \(body.count)\r
-        Connection: close\r
-        \r
-        """
-
-        var data = Data(header.utf8)
-        data.append(body)
-        connection.send(content: data, completion: .contentProcessed { _ in
+        let header = [
+            "HTTP/1.1 \(status)",
+            "Content-Type: text/html; charset=utf-8",
+            "Content-Length: \(body.count)",
+            "Connection: close",
+        ].joined(separator: "\r\n") + "\r\n\r\n"
+        connection.send(content: Data(header.utf8) + body, completion: .contentProcessed { _ in
             connection.cancel()
         })
-    }
-
-    private func finish(_ result: Result<String, Error>) {
-        queue.async {
-            self.listener?.cancel()
-            self.listener = nil
-
-            if let continuation = self.continuation {
-                self.continuation = nil
-                continuation.resume(with: result)
-            } else {
-                self.pendingResult = result
-            }
-        }
-    }
-
-    private static func requestLine(from data: Data) -> String? {
-        guard let request = String(data: data, encoding: .utf8),
-              let line = request.components(separatedBy: "\r\n").first,
-              line.contains("HTTP/1.1") else {
-            return nil
-        }
-        return line
     }
 
     private static func responseHTML(for result: Result<String, Error>) -> String {
@@ -2187,6 +2269,10 @@ final class OpenAIPlugin: NSObject,
     fileprivate var _transcriptionContext: String = ""
     fileprivate var _liveTranscriptionDelay: OpenAILiveTranscriptionDelay = .low
     fileprivate var _authMode: OpenAIAuthMode = .apiKey
+    #if !APPSTORE
+    /// The callback server of the ChatGPT login that is waiting for the browser.
+    fileprivate let loginServer = OSAllocatedUnfairLock<OpenAILoopbackOAuthServer?>(initialState: nil)
+    #endif
     fileprivate var _reasoningEffort: OpenAIReasoningEffort = .medium
     fileprivate var _llmTemperatureModeRaw: String = PluginLLMTemperatureMode.providerDefault.rawValue
     fileprivate var _llmTemperatureValue: Double = 0.3
@@ -2330,6 +2416,11 @@ final class OpenAIPlugin: NSObject,
 
     func deactivate() {
         host = nil
+        #if !APPSTORE
+        if let server = loginServer.withLock({ $0 }) {
+            Task { await server.stop() }
+        }
+        #endif
     }
 
     // MARK: - PluginAuthRoleStatusProviding
@@ -3323,23 +3414,25 @@ final class OpenAIPlugin: NSObject,
         let pkce = generatePKCECodes()
         let server = OpenAILoopbackOAuthServer(expectedState: state)
 
-        do {
-            try server.start()
-        } catch {
-            throw OpenAIOAuthError.callbackPortUnavailable
+        // A login the user gave up in the browser still holds the port.
+        let abandonedServer = loginServer.withLock { current in
+            defer { current = server }
+            return current
         }
+        defer {
+            loginServer.withLock { current in
+                if current === server { current = nil }
+            }
+        }
+        await abandonedServer?.stop()
+        try await server.start(port: OpenAIOAuthConfig.callbackPort)
 
         let authURL = buildOAuthAuthorizeURL(state: state, pkce: pkce)
         NSWorkspace.shared.open(authURL)
 
-        do {
-            let code = try await server.waitForCode()
-            let tokens = try await exchangeAuthorizationCode(code, pkce: pkce)
-            storeOAuthTokens(tokens)
-        } catch {
-            server.stop()
-            throw error
-        }
+        let code = try await server.waitForCode()
+        let tokens = try await exchangeAuthorizationCode(code, pkce: pkce)
+        storeOAuthTokens(tokens)
     }
 
     fileprivate func importCodexLogin() throws {
@@ -4494,9 +4587,16 @@ private struct OpenAISettingsView: View {
                     syncReasoningEffortWithSelectedModel()
                     refreshLLMModels(showStatus: false)
                 }
+            } catch is CancellationError {
+                // A newer login took over, or the plugin was turned off.
+                await MainActor.run {
+                    oauthBusy = false
+                    oauthStatusMessage = nil
+                }
             } catch {
                 await MainActor.run {
                     oauthBusy = false
+                    oauthStatusMessage = nil
                     oauthErrorMessage = error.localizedDescription
                 }
             }
