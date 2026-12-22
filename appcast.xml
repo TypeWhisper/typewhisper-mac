@@ -23,12 +23,12 @@
       <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-rc1/TypeWhisper-v1.9.0-rc1.zip" sparkle:edSignature="ioDbCyhoiKRJKHM6e+9efadOWKBT5PgbWvOfuF8M2lolYCLrXcUwWtdZwrt7RDk1VAC48vZpP1UEV2Ure17MDA==" length="26969549" type="application/octet-stream" />
     </item>
     <item>
-      <title>Version 1.8.3</title>
-      <pubDate>Thu, 12 Nov 2026 19:26:00 +0000</pubDate>
-      <sparkle:version>1628</sparkle:version>
-      <sparkle:shortVersionString>1.8.3</sparkle:shortVersionString>
+      <title>Version 1.9.0</title>
+      <pubDate>Tue, 22 Dec 2026 04:07:35 +0000</pubDate>
+      <sparkle:version>1841</sparkle:version>
+      <sparkle:shortVersionString>1.9.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.8.3/TypeWhisper-v1.8.3.zip" sparkle:edSignature="BnvQHSDC6K/ynduGM+ShykTRbYmnQCOyDn6JWjB3OFI25cIl86rvWo/O56io02zxdBnmV/OW2rZJtp626bLGBg==" length="25202303" type="application/octet-stream" />
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0/TypeWhisper-v1.9.0.zip" sparkle:edSignature="N8Hr+zAKZtev35u7Cj+/f2PcvnsEd4baQb3cNlj2ukNE4jXe7859rXRvyn8mjrM+I9tV284oonELaIJZdzDOBQ==" length="26969603" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
