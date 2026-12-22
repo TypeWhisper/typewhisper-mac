@@ -137,6 +137,111 @@ final class PluginManifestValidationTests: XCTestCase {
         }
     }
 
+    /// Every slug here needs a target on app.typewhisper.com, so a new plugin with a provider's key
+    /// has to be added here and there.
+    func testPluginsWithAProviderKeyOpenItsForwardingPage() throws {
+        let expectedSlugs = [
+            "com.minerale.mistralai": "mistral", "com.typewhisper.assemblyai": "assemblyai",
+            "com.typewhisper.cartesia": "cartesia", "com.typewhisper.claude": "claude",
+            "com.typewhisper.cohere": "cohere", "com.typewhisper.deepgram": "deepgram",
+            "com.typewhisper.elevenlabs": "elevenlabs", "com.typewhisper.fireworks": "fireworks",
+            "com.typewhisper.fish-audio": "fish-audio", "com.typewhisper.gemini": "gemini",
+            "com.typewhisper.gladia": "gladia", "com.typewhisper.google-cloud-stt": "google-cloud-stt",
+            "com.typewhisper.groq": "groq", "com.typewhisper.linear": "linear",
+            "com.typewhisper.memory.openai-vector": "openai-vector-memory", "com.typewhisper.meta": "meta",
+            "com.typewhisper.microsoft-ai": "microsoft-ai", "com.typewhisper.openai": "openai",
+            "com.typewhisper.reson8": "reson8", "com.typewhisper.smallest-pulse": "smallest-pulse",
+            "com.typewhisper.soniox": "soniox", "com.typewhisper.speechify": "speechify",
+            "com.typewhisper.speechmatics": "speechmatics", "com.typewhisper.xai": "xai-grok",
+            "com.typewhisper.zoom": "zoom",
+        ]
+        // MemPalace runs on the user's own server, SaluteSpeech has no TypeWhisper add-on page.
+        let withoutPage: Set<String> = ["com.mempalace.memory", "com.typewhisper.sber-salutespeech"]
+        let manifestURLs = try FileManager.default.contentsOfDirectory(
+            at: TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins"),
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        )
+        .map { $0.appendingPathComponent("manifest.json") }
+        .filter { FileManager.default.fileExists(atPath: $0.path) }
+
+        var slugs: [String: String] = [:]
+        for manifestURL in manifestURLs {
+            let manifest = try JSONDecoder().decode(PluginManifest.self, from: Data(contentsOf: manifestURL))
+            let url = PluginAPIKeyPage.url(
+                pluginId: manifest.id,
+                requiresAPIKey: manifest.requiresAPIKey == true,
+                registryDetailsURL: nil,
+                manifestDetailsURL: manifest.detailsURL
+            )
+            slugs[manifest.id] = url?.absoluteString.replacingOccurrences(
+                of: "https://app.typewhisper.com/go/api-key/",
+                with: ""
+            )
+            if manifest.requiresAPIKey == true, url == nil {
+                XCTAssertTrue(
+                    withoutPage.contains(manifest.id) || PluginAPIKeyPage.pluginIDsWithOwnLink.contains(manifest.id),
+                    manifest.id
+                )
+            }
+        }
+
+        XCTAssertEqual(slugs, expectedSlugs)
+    }
+
+    func testPluginsWithTheirOwnKeyLinkOpenTheForwardingPage() throws {
+        let sources = [
+            "com.typewhisper.cerebras": ("CerebrasPlugin", "cerebras"),
+            "com.typewhisper.openrouter": ("OpenRouterPlugin", "openrouter"),
+            "com.typewhisper.vercel-ai-gateway": ("VercelAIGatewayPlugin", "vercel-ai-gateway"),
+        ]
+        XCTAssertEqual(Set(sources.keys), PluginAPIKeyPage.pluginIDsWithOwnLink)
+        for (name, slug) in sources.values {
+            let source = try String(
+                contentsOf: TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins/\(name)/\(name).swift"),
+                encoding: .utf8
+            )
+            XCTAssertTrue(source.contains("\"https://app.typewhisper.com/go/api-key/\(slug)\""), name)
+            XCTAssertTrue(source.contains("Link(String(localized: \"Get API Key\""), name)
+        }
+    }
+
+    func testAPIKeyPageComesFromTheAddOnPage() {
+        func slug(registry: String? = nil, manifest: String? = nil, requiresAPIKey: Bool = true) -> String? {
+            PluginAPIKeyPage.url(
+                pluginId: "com.example.provider",
+                requiresAPIKey: requiresAPIKey,
+                registryDetailsURL: registry,
+                manifestDetailsURL: manifest
+            )?.absoluteString
+        }
+        let page = "https://app.typewhisper.com/go/api-key/example"
+
+        XCTAssertEqual(slug(manifest: "https://www.typewhisper.com/addons/example/"), page)
+        XCTAssertEqual(slug(manifest: "https://typewhisper.com/addons/example"), page)
+        XCTAssertEqual(slug(manifest: "https://www.typewhisper.com/de/addons/example/macos/"), page)
+        XCTAssertEqual(slug(registry: "https://www.typewhisper.com/addons/example/"), page)
+        // An older installed version may still name another page.
+        XCTAssertEqual(
+            slug(
+                registry: "https://www.typewhisper.com/addons/example/",
+                manifest: "https://www.typewhisper.com/addons/old-example/"
+            ),
+            page
+        )
+        XCTAssertEqual(
+            slug(registry: "https://example.com/docs", manifest: "https://www.typewhisper.com/addons/example/"),
+            page
+        )
+
+        XCTAssertNil(slug(manifest: "https://www.typewhisper.com/addons/example/", requiresAPIKey: false))
+        XCTAssertNil(slug())
+        XCTAssertNil(slug(manifest: "https://example.com/addons/example/"))
+        XCTAssertNil(slug(manifest: "https://typewhisper.com.example.com/addons/example/"))
+        XCTAssertNil(slug(manifest: "https://www.typewhisper.com/addons/"))
+        XCTAssertNil(slug(manifest: "https://www.typewhisper.com/addons/..%2Fexample/"))
+    }
+
     func testAppleSiliconOnlyPluginsDeclareArm64Compatibility() throws {
         let manifestPaths = [
             "TypeWhisperPluginSDK/Plugins/WhisperKitPlugin/manifest.json",

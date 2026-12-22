@@ -1276,7 +1276,7 @@ private struct OpenRouterSettingsView: View {
                 }
 
                 Link(String(localized: "Get API Key", bundle: bundle),
-                     destination: URL(string: "https://openrouter.ai/keys")!)
+                     destination: URL(string: "https://app.typewhisper.com/go/api-key/openrouter")!)
                     .font(.caption)
             }
 

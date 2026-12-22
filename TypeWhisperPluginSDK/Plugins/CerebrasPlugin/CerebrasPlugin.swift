@@ -466,7 +466,7 @@ private struct CerebrasSettingsView: View {
                 }
 
                 Link(String(localized: "Get API Key", bundle: bundle),
-                     destination: URL(string: "https://cloud.cerebras.ai/")!)
+                     destination: URL(string: "https://app.typewhisper.com/go/api-key/cerebras")!)
                     .font(.caption)
             }
 
