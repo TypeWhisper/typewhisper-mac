@@ -118,6 +118,15 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         var email: String?
         /// Tells OpenAI which account signs in again. Removed on sign-out.
         var idToken: String?
+        /// OpenAI does not name the workspace, so registrations of the same account are numbered.
+        /// Missing for the first one.
+        var number: Int?
+
+        /// What the settings call it.
+        var name: String? {
+            guard let email, let number else { return email }
+            return "\(email) #\(number)"
+        }
     }
 
     struct Credentials: Codable, Equatable, Sendable {
@@ -284,13 +293,21 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
 
     /// Whether the last request ended at the plan's limit or at the one set for TypeWhisper.
     var isUsageLimitReached: Bool {
-        get { state.withLockUnchecked { $0.isUsageLimitReached } }
-        set { state.withLockUnchecked { $0.isUsageLimitReached = newValue } }
+        state.withLockUnchecked { $0.isUsageLimitReached }
     }
 
-    private func persist() throws {
+    /// An answer that arrives after the user changed the account says nothing about the new one.
+    func setUsageLimitReached(_ isReached: Bool, for token: AccessToken) {
+        state.withLockUnchecked { state in
+            guard state.stored.credentials?.clientID == token.clientID else { return }
+            state.isUsageLimitReached = isReached
+        }
+    }
+
+    /// - Parameter earlierHost: Still takes the change when the plugin was turned off meanwhile.
+    private func persist(to earlierHost: HostServices? = nil) throws {
         try storageLock.withLock {
-            let (host, stored) = state.withLockUnchecked { ($0.host, $0.stored) }
+            let (host, stored) = state.withLockUnchecked { ($0.host ?? earlierHost, $0.stored) }
             guard let host else { return }
             let data = try JSONEncoder().encode(stored)
             do {
@@ -428,17 +445,24 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
             expiresAt: tokens.expiry(from: now())
         )
         try updateStored(by: server) { stored in
+            let number = Self.number(for: clientID, of: identity.subject, in: stored.registrations)
             stored.registrations.removeAll { $0.clientID == clientID }
             stored.registrations.insert(
-                Registration(clientID: clientID, subject: identity.subject, email: identity.email, idToken: idToken),
+                Registration(clientID: clientID, subject: identity.subject, email: identity.email, idToken: idToken, number: number),
                 at: 0
             )
             stored.credentials = credentials
             if registration == nil { stored.pendingClientID = nil }
         }
-        isUsageLimitReached = false
+        state.withLockUnchecked { $0.isUsageLimitReached = false }
         setNotice(nil)
         notifyHost()
+    }
+
+    /// A registration keeps its number when the user signs in again.
+    private static func number(for clientID: String, of subject: String, in registrations: [Registration]) -> Int? {
+        if let known = registrations.first(where: { $0.clientID == clientID }) { return known.number }
+        return registrations.filter { $0.subject == subject }.map { $0.number ?? 1 }.max().map { $0 + 1 }
     }
 
     /// Ends a sign-in that waits for the browser or, after its callback, for the tokens.
@@ -469,7 +493,7 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
             Self.logger.error("Could not delete the ChatGPT sign-in: \(error.localizedDescription)")
             throw OpenAIChatGPTError.signOutFailed
         }
-        isUsageLimitReached = false
+        state.withLockUnchecked { $0.isUsageLimitReached = false }
         setNotice(nil)
         notifyHost()
 
@@ -550,7 +574,9 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
             // A refresh token works once, so requests at the same time share one renewal. It also
             // goes on when the request that started it is cancelled.
             if let refresh = state.refresh { return .renewal(refresh) }
-            let refresh = Task { try await self.renew(credentials) }
+            // Without the plugin turned on, the new refresh token could not be saved.
+            guard let host = state.host else { return .unavailable }
+            let refresh = Task { try await self.renew(credentials, savingTo: host) }
             state.refresh = refresh
             return .renewal(refresh)
         }
@@ -562,7 +588,9 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         }
     }
 
-    private func renew(_ credentials: Credentials) async throws -> AccessToken {
+    /// - Parameter host: Saves the new refresh token even when the plugin is turned off meanwhile,
+    ///   because the one in the Keychain is used up.
+    private func renew(_ credentials: Credentials, savingTo host: HostServices) async throws -> AccessToken {
         let result: Result<OpenAITokenResponse, Error>
         do {
             guard let refreshToken = credentials.refreshToken else { throw OpenAITokenRequestError.grantEnded }
@@ -577,26 +605,29 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         }
 
         enum Outcome {
-            case renewed(AccessToken)
+            case renewed(AccessToken, changesPlanUsage: Bool)
             case replaced(AccessToken?)
             case ended
             case failed(Error)
         }
         let outcome = state.withLockUnchecked { state -> Outcome in
             state.refresh = nil
-            // Signed out or in again meanwhile.
-            guard state.stored.credentials == credentials else {
+            // Signed out or in again meanwhile. The scopes may differ: OpenAI can refuse the use of
+            // the plan during the renewal, and the new refresh token is needed all the same.
+            guard var renewed = state.stored.credentials,
+                  renewed.clientID == credentials.clientID,
+                  renewed.refreshToken == credentials.refreshToken else {
                 return .replaced(state.stored.credentials?.token)
             }
             switch result {
             case .success(let tokens):
-                var renewed = credentials
+                let allowedPlanUsage = renewed.allowsPlanUsage
                 renewed.accessToken = tokens.access_token
-                renewed.refreshToken = tokens.refresh_token ?? credentials.refreshToken
-                renewed.scopes = tokens.scopes ?? credentials.scopes
+                renewed.refreshToken = tokens.refresh_token ?? renewed.refreshToken
+                renewed.scopes = tokens.scopes ?? renewed.scopes
                 renewed.expiresAt = tokens.expiry(from: now())
                 state.stored.credentials = renewed
-                return .renewed(renewed.token)
+                return .renewed(renewed.token, changesPlanUsage: renewed.allowsPlanUsage != allowedPlanUsage)
             case .failure(let error as OpenAITokenRequestError):
                 state.stored.credentials = nil
                 if error == .clientRemoved {
@@ -611,8 +642,9 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         }
 
         switch outcome {
-        case .renewed(let token):
-            persistOrLog()
+        case .renewed(let token, let changesPlanUsage):
+            persistOrLog(to: host)
+            if changesPlanUsage { notifyHost() }
             return token
         case .replaced(let token):
             guard let token else { throw OpenAIChatGPTError.notSignedIn }
@@ -641,9 +673,9 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         notifyHost()
     }
 
-    private func persistOrLog() {
+    private func persistOrLog(to earlierHost: HostServices? = nil) {
         do {
-            try persist()
+            try persist(to: earlierHost)
         } catch {
             Self.logger.error("Could not save the ChatGPT sign-in: \(error.localizedDescription)")
         }
