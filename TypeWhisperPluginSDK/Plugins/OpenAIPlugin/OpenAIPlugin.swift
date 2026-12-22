@@ -1758,7 +1758,8 @@ final class OpenAIPlugin: NSObject,
     fileprivate var _liveTranscriptionDelay: OpenAILiveTranscriptionDelay = .low
     fileprivate var _authMode: OpenAIAuthMode = .apiKey
     #if !APPSTORE
-    let chatGPT = OpenAIChatGPTAccount()
+    /// Tests replace it, so that they do not share an account.
+    var chatGPT = OpenAIChatGPTAccount.shared
     #endif
     fileprivate var _reasoningEffort: OpenAIReasoningEffort = .medium
     fileprivate var _llmTemperatureModeRaw: String = PluginLLMTemperatureMode.providerDefault.rawValue
@@ -2950,10 +2951,10 @@ final class OpenAIPlugin: NSObject,
                 throw OpenAIChatGPTReply.error(from: data, statusCode: response.statusCode)
             }
             let text = try OpenAIChatGPTReply.text(fromEventStream: data)
-            chatGPT.isUsageLimitReached = false
+            chatGPT.setUsageLimitReached(false, for: token)
             return text
         } catch OpenAIChatGPTError.usageLimitReached {
-            chatGPT.isUsageLimitReached = true
+            chatGPT.setUsageLimitReached(true, for: token)
             throw OpenAIChatGPTError.usageLimitReached
         } catch OpenAIChatGPTError.planUsageNotAllowed {
             chatGPT.planUsageWasRefused(for: token)
@@ -3573,8 +3574,8 @@ private struct OpenAISettingsView: View {
                 signOutOfChatGPT()
             }
             .buttonStyle(.bordered)
-            if let email = registration?.email {
-                Text(email)
+            if let name = registration?.name {
+                Text(name)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
@@ -3595,7 +3596,7 @@ private struct OpenAISettingsView: View {
             if !registrations.isEmpty {
                 Menu(String(localized: "Other Account", bundle: bundle)) {
                     ForEach(registrations.dropFirst(), id: \.clientID) { registration in
-                        Button(registration.email ?? registration.clientID) {
+                        Button(registration.name ?? registration.clientID) {
                             signInWithChatGPT(registration)
                         }
                     }
@@ -3608,8 +3609,8 @@ private struct OpenAISettingsView: View {
         }
         .disabled(chatGPTActivity != nil)
 
-        if let email = registrations.first?.email {
-            Text("Last used: \(email)", bundle: bundle)
+        if let name = registrations.first?.name {
+            Text("Last used: \(name)", bundle: bundle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -87,6 +87,8 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(account.registrations.map(\.clientID), ["oaiapp_2", "oaiapp_1"])
         XCTAssertEqual(account.activeRegistration?.clientID, "oaiapp_2")
 
+        XCTAssertEqual(account.registrations.map(\.name), ["two@example.com", "user+1@example.com"])
+
         // The user picks the second account although the first one was chosen in TypeWhisper.
         openAI.configure { $0.callbackClientID = .omitted }
         do {
@@ -303,6 +305,28 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertNil(host.userDefault(forKey: "oauthExpiresAt"))
     }
 
+    func testWorkspacesOfOneAccountAreNumbered() async throws {
+        let openAI = FakeOpenAI()
+        let host = try Self.signedInHost(expiresIn: 3_600)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+
+        openAI.configure { $0.email = "user@example.com"; $0.clientID = "oaiapp_2" }
+        try await account.signIn(with: nil, openURL: openAI.browser)
+        openAI.configure { $0.clientID = "oaiapp_3" }
+        try await account.signIn(with: nil, openURL: openAI.browser)
+        XCTAssertEqual(account.registrations.map(\.name), ["user@example.com #3", "user@example.com #2", "user@example.com"])
+
+        // Signing in again changes the order, not the names.
+        for clientID in ["oaiapp_1", "oaiapp_2"] {
+            try await account.signIn(with: account.registrations.first { $0.clientID == clientID }, openURL: openAI.browser)
+        }
+        let restarted = OpenAIChatGPTAccount()
+        restarted.activate(host: host)
+        XCTAssertEqual(restarted.registrations.map(\.clientID), ["oaiapp_2", "oaiapp_1", "oaiapp_3"])
+        XCTAssertEqual(restarted.registrations.map(\.name), ["user@example.com #2", "user@example.com", "user@example.com #3"])
+    }
+
     // MARK: Tokens
 
     func testRequestsAtTheSameTimeShareOneRenewal() async throws {
@@ -376,6 +400,187 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(openAI.revocations.map { $0["token"] }, ["refresh-1"])
         XCTAssertNil(try Self.stored(in: host).credentials)
         XCTAssertEqual(account.status, .signedOut)
+    }
+
+    func testARenewalIsSavedAfterThePluginWasTurnedOff() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(200) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        account.deactivate()
+        _ = try await request.value
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "refresh-1")
+
+        // A renewal that starts now could not be saved.
+        do {
+            _ = try await account.accessToken(replacing: .init(value: "access-1", clientID: "oaiapp_1"))
+            XCTFail("Expected no renewal while the plugin is turned off")
+        } catch OpenAIChatGPTError.notSignedIn {}
+        XCTAssertEqual(openAI.tokenRequests.count, 1)
+    }
+
+    func testTurningThePluginOffAndOnDuringARenewalKeepsTheNewestLogin() async throws {
+        XCTAssertTrue(OpenAIPlugin().chatGPT === OpenAIPlugin().chatGPT, "Every instance has to know about the renewal")
+
+        for signsOut in [false, true] {
+            let openAI = FakeOpenAI()
+            openAI.configure { $0.tokenDelay = .milliseconds(200) }
+            let host = try Self.signedInHost(expiresIn: -10)
+            let account = OpenAIChatGPTAccount()
+            account.activate(host: host)
+            let request = Task { try await account.accessToken() }
+            while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+            account.deactivate()
+            account.activate(host: host)
+            if signsOut {
+                _ = try await account.signOut()
+            } else {
+                let token = try await account.accessToken()
+                XCTAssertEqual(token.value, "access-1")
+            }
+            _ = try await request.value
+            XCTAssertEqual(openAI.tokenRequests.count, 1)
+            XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, signsOut ? nil : "refresh-1")
+        }
+    }
+
+    func testARenewalThatWasNotSavedIsKnownWhenThePluginIsTurnedOnAgain() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(200) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        account.deactivate()
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        _ = try await request.value
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
+
+        host.storeSecretError = nil
+        account.activate(host: host)
+        let token = try await account.accessToken()
+        XCTAssertEqual(token.value, "access-1")
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "refresh-1")
+        XCTAssertEqual(openAI.tokenRequests.count, 1)
+    }
+
+    func testARenewalDoesNotBringTheLoginBackAfterThePluginWasUninstalled() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(200) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        account.deactivate()
+        try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        _ = try await request.value
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey) ?? "", "")
+
+        account.activate(host: host)
+        XCTAssertEqual(account.status, .signedOut)
+    }
+
+    @MainActor
+    func testARenewalIsNotSavedWhileThePluginIsBeingUninstalled() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(300) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let hasNewTokens = DispatchSemaphore(value: 0)
+        let account = OpenAIChatGPTAccount(now: {
+            // Read for the last time when the new tokens are there, right before they are saved.
+            if !openAI.tokenRequests.isEmpty { hasNewTokens.signal() }
+            return Date()
+        })
+        account.activate(host: host)
+        let request = Task.detached { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        // The app does this in one step on the main thread. Here the renewal ends in the middle of it.
+        func uninstall() throws {
+            account.deactivate()
+            XCTAssertEqual(hasNewTokens.wait(timeout: .now() + 10), .success)
+            // Time for a save that does not wait for the main thread. It would be found here.
+            Thread.sleep(forTimeInterval: 0.1)
+            XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
+            try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        }
+        try uninstall()
+        let token = try await request.value
+        XCTAssertEqual(token.value, "access-1")
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
+    }
+
+    @MainActor
+    func testTurningThePluginOffWaitsForASaveInProgress() async throws {
+        let host = try Self.signedInHost(expiresIn: 3_600)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let isSaving = DispatchSemaphore(value: 0)
+        host.willStoreSecret = {
+            isSaving.signal()
+            // Time to uninstall the plugin before the save is done.
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        let save = Task.detached {
+            account.planUsageWasRefused(for: .init(value: "saved-access", clientID: "oaiapp_1"))
+        }
+
+        func uninstall() throws {
+            XCTAssertEqual(isSaving.wait(timeout: .now() + 10), .success)
+            host.willStoreSecret = nil
+            account.deactivate()
+            try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        }
+        try uninstall()
+        await save.value
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
+    }
+
+    func testALoginThatWasNeitherSavedNorKeptDoesNotComeBack() async throws {
+        let openAI = FakeOpenAI()
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        // The app deletes an item before it writes the new one.
+        try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        _ = try await account.accessToken()
+        account.deactivate()
+
+        host.storeSecretError = nil
+        account.activate(host: host)
+        XCTAssertEqual(account.status, .signedOut)
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
+        XCTAssertEqual(openAI.tokenRequests.count, 1)
+    }
+
+    func testARenewalIsKeptWhenPlanUsageIsRefusedMeanwhile() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(200) }
+        let host = try Self.signedInHost(expiresIn: 30)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        account.planUsageWasRefused(for: .init(value: "saved-access", clientID: "oaiapp_1"))
+        XCTAssertEqual(account.status, .planUsageNotAllowed)
+
+        let token = try await request.value
+        XCTAssertEqual(token.value, "access-1")
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "refresh-1")
+        // The new token may use the plan, and the app hears about both changes.
+        XCTAssertEqual(account.status, .connected)
+        XCTAssertEqual(host.capabilitiesChangedCount, 2)
     }
 
     func testSignOutThatCannotDeleteTheTokensCanBeRepeated() async throws {
@@ -549,6 +754,12 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         openAI.configure { $0.reply = FakeOpenAI.Behavior().reply }
         _ = try await plugin.process(systemPrompt: "", userText: "hello", model: nil)
         XCTAssertFalse(plugin.chatGPT.isUsageLimitReached)
+
+        // A late answer to a request of the account used before.
+        openAI.configure { $0.clientID = "oaiapp_2"; $0.subject = "user-2" }
+        try await plugin.chatGPT.signIn(with: nil, openURL: openAI.browser)
+        plugin.chatGPT.setUsageLimitReached(true, for: .init(value: "saved-access", clientID: "oaiapp_1"))
+        XCTAssertFalse(plugin.chatGPT.isUsageLimitReached)
     }
 
     func testOnlyACompletedReplyCounts() throws {
@@ -561,8 +772,15 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
             try text(#"{"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"Done"}]}]}}"#),
             "Done"
         )
+        // A damaged event may have carried a part of the text, but the last event has all of it.
+        XCTAssertEqual(
+            try text(delta, "{", #"{"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"One two three"}]}]}}"#),
+            "One two three"
+        )
         for (events, expected) in [
             ([delta], OpenAIChatGPTError.replyInterrupted),
+            ([delta, #"{"type":"response.output_text.delta","delta":" thr"#, #"{"type":"response.completed","response":{}}"#], .replyInterrupted),
+            ([delta, "{", #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#], .usageLimitReached),
             ([delta, #"{"type":"response.incomplete","response":{"status":"incomplete"}}"#], .replyInterrupted),
             ([delta, #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#], .usageLimitReached),
             ([#"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_unavailable"}}}"#], .temporarilyUnavailable),

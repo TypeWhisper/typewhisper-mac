@@ -15,6 +15,7 @@ enum OpenAITestDates {
 func makeOpenAIPlugin(at date: Date = OpenAITestDates.beforeLegacyShutdown) -> OpenAIPlugin {
     let plugin = OpenAIPlugin()
     plugin.currentDate = { date }
+    plugin.chatGPT = OpenAIChatGPTAccount()
     return plugin
 }
 
