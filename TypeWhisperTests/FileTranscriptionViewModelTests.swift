@@ -61,7 +61,9 @@ final class FileTranscriptionViewModelTests: XCTestCase {
                     segments: []
                 )
             },
-            engineReadinessChecker: { _ in true }
+            engineReadinessChecker: { _ in true },
+            // The fixture is a tone.
+            speechRegionDetector: WholeRecordingSpeechDetector()
         )
 
         viewModel.addFiles([url, url])
@@ -74,6 +76,76 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertTrue(receivedSamples.allSatisfy(\.isFinite))
         XCTAssertGreaterThan(receivedSamples.map { abs($0) }.max() ?? 0, 0.05)
         XCTAssertEqual(viewModel.files.first?.result?.text, "Decoded Opus audio")
+    }
+
+    // MARK: - Speech only (#2238)
+
+    /// Transcribes a 60 s file whose engine labels one segment in each kept part.
+    private func transcribedFile(
+        detector: any SpeechRegionDetecting
+    ) async throws -> (item: FileTranscriptionViewModel.FileItem, engineDurations: [Double]) {
+        var engineDurations: [Double] = []
+        let viewModel = FileTranscriptionViewModel(
+            modelManager: ModelManagerService(),
+            audioFileService: AudioFileService(),
+            dictionaryService: makeDictionaryService(),
+            defaults: try makeDefaults(),
+            audioSamplesLoader: { _, _, _ in [Float](repeating: 0.1, count: 60 * 16_000) },
+            transcriptionRunner: { samples, _, _, _, _, _, _, _ in
+                engineDurations.append(Double(samples.count) / 16_000)
+                return TranscriptionResult(
+                    text: "First part. Second part.",
+                    detectedLanguage: "en",
+                    duration: Double(samples.count) / 16_000,
+                    processingTime: 0.1,
+                    engineUsed: "test",
+                    segments: [
+                        TranscriptionSegment(text: "First part.", start: 1, end: 9, speakerLabel: "A"),
+                        TranscriptionSegment(text: "Second part.", start: 11.5, end: 14.5, speakerLabel: "B"),
+                    ],
+                    words: [TranscriptionWord(text: "Second", start: 11.5, end: 12)]
+                )
+            },
+            engineReadinessChecker: { _ in true },
+            speechRegionDetector: detector
+        )
+        viewModel.addFiles([makeTemporaryFile(named: "interview.wav")])
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+        return (try XCTUnwrap(viewModel.files.first), engineDurations)
+    }
+
+    func testEngineGetsOnlySpeechAndTimesStayOnTheFilesTimeline() async throws {
+        let (item, engineDurations) = try await transcribedFile(
+            detector: FixedSpeechDetector(regions: [10...20, 40...45])
+        )
+
+        XCTAssertEqual(engineDurations, [15.5])
+        let result = try XCTUnwrap(item.result)
+        XCTAssertEqual(result.duration, 60)
+        XCTAssertEqual(result.segments.map(\.start), [11, 41])
+        XCTAssertEqual(result.segments.map(\.end), [19, 44])
+        XCTAssertEqual(result.segments.map(\.speakerLabel), ["A", "B"])
+        XCTAssertEqual(result.words, [TranscriptionWord(text: "Second", start: 41, end: 41.5)])
+        let subtitles = SubtitleExporter.exportSRT(segments: result.segments)
+        XCTAssertTrue(subtitles.contains("00:00:11,000 --> 00:00:19,000"), subtitles)
+        XCTAssertTrue(subtitles.contains("00:00:41,000 --> 00:00:44,000"), subtitles)
+    }
+
+    func testFileWithoutSpeechIsDoneWithoutTextAndSkipsTheEngine() async throws {
+        let (item, engineDurations) = try await transcribedFile(detector: FixedSpeechDetector(regions: []))
+
+        XCTAssertEqual(engineDurations, [])
+        XCTAssertEqual(item.state, .done)
+        XCTAssertTrue(item.hasEmptyTranscript)
+        XCTAssertEqual(item.result?.duration, 60)
+    }
+
+    func testWholeFileIsTranscribedWhenSpeechDetectionFails() async throws {
+        let (item, engineDurations) = try await transcribedFile(detector: FailingSpeechDetector())
+
+        XCTAssertEqual(engineDurations, [60])
+        XCTAssertEqual(item.result?.segments.map(\.start), [1, 11.5])
     }
 
     /// Results only appear on the page, so VoiceOver users hear failures and the end of the batch.
@@ -679,6 +751,41 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.files.first?.historyRecordID)
         XCTAssertEqual(transcriptions, 2)
         XCTAssertTrue(intakeResults.isEmpty)
+    }
+
+    /// Issue #2238: a speaker record without text would have its audio transcribed again
+    /// for timestamps, so a file without speech gets none.
+    func testFileWithoutSpeechOnTheSpeakersPageGetsNoSpeakerRecord() async throws {
+        let viewModel = FileTranscriptionViewModel(
+            modelManager: ModelManagerService(),
+            audioFileService: AudioFileService(),
+            dictionaryService: makeDictionaryService(),
+            defaults: try makeDefaults(),
+            detectsSpeakers: true,
+            audioSamplesLoader: { _, _, _ in [Float](repeating: 0.1, count: 16_000) },
+            transcriptionRunner: { _, _, _, _, _, _, _, _ in
+                XCTFail("A file without speech reached the engine")
+                throw CancellationError()
+            },
+            engineReadinessChecker: { _ in true },
+            speechRegionDetector: FixedSpeechDetector(regions: [])
+        )
+        viewModel.speakerRecordIntake = { _ in
+            XCTFail("A file without speech was added for speaker detection")
+            return nil
+        }
+        viewModel.addFiles([makeTemporaryFile(named: "typing.wav")])
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+        // Done, so another batch leaves it alone.
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+
+        let item = try XCTUnwrap(viewModel.files.first)
+        XCTAssertEqual(item.state, .done)
+        XCTAssertTrue(item.hasNoSpeech)
+        XCTAssertNil(item.errorMessage)
+        XCTAssertNil(item.historyRecordID)
     }
 
     func testTranscribePendingLeavesFailedFilesAlone() async throws {

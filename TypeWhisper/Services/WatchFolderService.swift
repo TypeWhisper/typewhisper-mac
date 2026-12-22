@@ -104,9 +104,11 @@ enum WatchFolderExportBuilder {
 
     /// `audioPath` and `timestampsPath` go into the Markdown's frontmatter, so a
     /// manuscript that links the note leads to the recording and its word timestamps.
+    /// A file without speech gets subtitles without cues instead of failing on each scan.
     static func build(
         format: WatchFolderOutputFormat,
         result: TranscriptionResult,
+        hasSpeech: Bool = true,
         fileName: String,
         engineName: String,
         date: Date,
@@ -129,7 +131,7 @@ enum WatchFolderExportBuilder {
             return WatchFolderExportArtifact(fileExtension: format.fileExtension, content: result.text)
 
         case .srt:
-            guard !result.segments.isEmpty else {
+            guard !result.segments.isEmpty || !hasSpeech else {
                 throw Error.missingSubtitleSegments
             }
             return WatchFolderExportArtifact(
@@ -138,7 +140,7 @@ enum WatchFolderExportBuilder {
             )
 
         case .vtt:
-            guard !result.segments.isEmpty else {
+            guard !result.segments.isEmpty || !hasSpeech else {
                 throw Error.missingSubtitleSegments
             }
             return WatchFolderExportArtifact(
@@ -333,6 +335,7 @@ final class WatchFolderService: ObservableObject {
     private let appSupportDirectory: URL
     private let modelManagerService: ModelManagerService
     private let fileJobAutomationPipeline: FileJobAutomationPipeline
+    private let speechRegionDetector: any SpeechRegionDetecting
     private let logger = Logger(subsystem: AppConstants.loggerSubsystem, category: "WatchFolder")
 
     init(
@@ -340,8 +343,10 @@ final class WatchFolderService: ObservableObject {
         modelManagerService: ModelManagerService,
         fileJobAutomationPipeline: FileJobAutomationPipeline = FileJobAutomationPipeline(),
         appSupportDirectory: URL = AppConstants.appSupportDirectory,
-        audioSamplesLoader: (@MainActor (URL) async throws -> [Float])? = nil
+        audioSamplesLoader: (@MainActor (URL) async throws -> [Float])? = nil,
+        speechRegionDetector: any SpeechRegionDetecting = SoundAnalysisSpeechRegionDetector()
     ) {
+        self.speechRegionDetector = speechRegionDetector
         self.loadAudio = audioSamplesLoader ?? { try await audioFileService.loadAudioSamples(from: $0) }
         self.appSupportDirectory = appSupportDirectory
         self.modelManagerService = modelManagerService
@@ -521,14 +526,32 @@ final class WatchFolderService: ObservableObject {
             try await HistoryRetranscriptionActivity.waitForEngineAvailability()
             let samples = try await loadAudio(url)
             try Task.checkCancellation()
-            var result = try await modelManagerService.transcribe(
-                audioSamples: samples,
-                languageSelection: overrides.languageSelection,
-                task: .transcribe,
-                engineOverrideId: overrides.engineId,
-                cloudModelOverride: overrides.modelId
-            )
-            if overrides.detectSpeakers, let speakerLabeler {
+            // The engine gets only the parts that hold speech; the result's times are on
+            // the file's timeline again.
+            let selection = try await speechRegionDetector.selectSpeech(in: samples, logger: logger)
+            var result: TranscriptionResult
+            let hasSpeech: Bool
+            if case .noSpeech = selection {
+                hasSpeech = false
+                result = .withoutSpeech(
+                    samples: samples,
+                    engineUsed: modelManagerService.effectiveEngineId(overrides.engineId) ?? ""
+                )
+            } else {
+                hasSpeech = true
+                let speechOnlyAudio = selection.speechOnlyAudio
+                result = try await modelManagerService.transcribe(
+                    audioSamples: speechOnlyAudio?.samples ?? samples,
+                    languageSelection: overrides.languageSelection,
+                    task: .transcribe,
+                    engineOverrideId: overrides.engineId,
+                    cloudModelOverride: overrides.modelId
+                )
+                result = speechOnlyAudio?.restoringOriginalTimes(of: result) ?? result
+            }
+            // The check can be wrong about a file, so its only copy is not deleted.
+            let deletesSource = deleteSource && hasSpeech
+            if hasSpeech, overrides.detectSpeakers, let speakerLabeler {
                 // Without Premium or without speakers the file is still written, unlabelled.
                 do {
                     let labelled = try await speakerLabeler(result, samples)
@@ -554,16 +577,17 @@ final class WatchFolderService: ObservableObject {
             // A Markdown transcript gets the word timestamps in a file of their own,
             // named in its frontmatter, for tools that cut audio by the transcript.
             let timestampsURL = format == .markdown
-                ? writeTimestampsFile(for: url, result: result, modelId: modelId, outputFolder: outputFolder, keepsSource: !deleteSource)
+                ? writeTimestampsFile(for: url, result: result, modelId: modelId, outputFolder: outputFolder, keepsSource: !deletesSource)
                 : nil
 
             let artifact = try WatchFolderExportBuilder.build(
                 format: format,
                 result: result,
+                hasSpeech: hasSpeech,
                 fileName: fileName,
                 engineName: engineName,
                 date: exportDate,
-                audioPath: deleteSource ? nil : url.path,
+                audioPath: deletesSource ? nil : url.path,
                 timestampsPath: timestampsURL?.path
             )
             let outputURL = outputFolder
@@ -598,7 +622,7 @@ final class WatchFolderService: ObservableObject {
 
             try automationResult.artifact.content.write(to: outputURL, atomically: true, encoding: .utf8)
 
-            if deleteSource {
+            if deletesSource {
                 try? FileManager.default.removeItem(at: url)
             }
 

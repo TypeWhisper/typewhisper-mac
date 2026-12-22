@@ -216,7 +216,7 @@ enum FrenchNumberWordParser {
         return (digits, index)
     }
 
-    private static func decimalSeparator(for word: String) -> String? {
+    static func decimalSeparator(for word: String) -> String? {
         switch word {
         case "virgule":
             return ","

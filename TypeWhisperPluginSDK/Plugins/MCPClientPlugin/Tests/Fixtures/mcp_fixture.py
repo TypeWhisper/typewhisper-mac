@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import os
 import pathlib
 import sys
 import time
@@ -74,7 +75,7 @@ for line in sys.stdin:
                 "method": "notifications/tools/list_changed",
             })
         if mode == "exit-after-first-list" and marker_path and not marker_path.exists():
-            marker_path.write_text("exited", encoding="utf-8")
+            marker_path.write_text(str(os.getpid()), encoding="utf-8")
             time.sleep(0.1)
             sys.exit(0)
     elif method == "tools/call":

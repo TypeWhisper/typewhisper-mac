@@ -37,6 +37,10 @@ final class APIRouter: Sendable {
         self.tokenProvider = tokenProvider
     }
 
+    /// Registers a route. A last path segment in braces, as in
+    /// `/v1/workflows/{id}`, matches any single non-empty segment, which the
+    /// handler reads with `HTTPRequest.lastPathSegment`. An exact path wins
+    /// over a placeholder.
     func register(_ method: String, _ path: String, requiresToken: Bool = false, handler: @escaping APIHandler) {
         routes.withLock { routes in
             routes.append((method: method.uppercased(), path: path, requiresToken: requiresToken, handler: handler))
@@ -87,9 +91,7 @@ final class APIRouter: Sendable {
             return .respond(HTTPResponse(status: 204, contentType: "text/plain", body: Data()))
         }
 
-        let registeredRoutes = routes.withLock { $0 }
-
-        for route in registeredRoutes where route.method == method && route.path == path {
+        if let route = registeredRoute(method: method, path: path) {
             switch authorization(method: method, path: path, headers: headers, requiresToken: route.requiresToken) {
             case .denied:
                 return .respond(.error(
@@ -129,14 +131,27 @@ final class APIRouter: Sendable {
     }
 
     func routeTrusted(_ request: HTTPRequest) async -> HTTPResponse {
-        let registeredRoutes = routes.withLock { $0 }
-        guard let route = registeredRoutes.first(where: { $0.method == request.method && $0.path == request.path }) else {
+        guard let route = registeredRoute(method: request.method, path: request.path) else {
             return .error(status: 404, message: "Not found: \(request.method) \(request.path)")
         }
         guard !route.requiresToken else {
             return .error(status: 403, message: "This operation requires the local API token")
         }
         return await route.handler(request)
+    }
+
+    private func registeredRoute(method: String, path: String) -> RouteEntry? {
+        let candidates = routes.withLock { $0 }.filter { $0.method == method }
+        return candidates.first { $0.path == path }
+            ?? candidates.first { Self.matchesPlaceholder(pattern: $0.path, path: path) }
+    }
+
+    private static func matchesPlaceholder(pattern: String, path: String) -> Bool {
+        guard pattern.hasSuffix("}"), let placeholder = pattern.range(of: "/{", options: .backwards) else { return false }
+        let prefix = pattern[..<placeholder.lowerBound] + "/"
+        guard path.hasPrefix(prefix) else { return false }
+        let segment = path.dropFirst(prefix.count)
+        return !segment.isEmpty && !segment.contains("/")
     }
 
     private enum Authorization {

@@ -28,6 +28,14 @@
 		4D0D00000000000000000011 /* ModuleHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0D00000000000000000010 /* ModuleHostTests.swift */; };
 		6A6A00000000000000000001 /* GigaAMPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000009 /* GigaAMPlugin.swift */; };
 		6A6A00000000000000000002 /* GigaAMRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A0000000000000000000A /* GigaAMRuntime.swift */; };
+		6A6A00000000000000000035 /* GigaAMAdaptivePreparation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000045 /* GigaAMAdaptivePreparation.swift */; };
+		6A6A00000000000000000034 /* GigaAMAdaptiveRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000044 /* GigaAMAdaptiveRuntime.swift */; };
+		6A6A00000000000000000037 /* GigaAMAccelerationInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000047 /* GigaAMAccelerationInstaller.swift */; };
+		6A6A00000000000000000048 /* GigaAMV4ModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000049 /* GigaAMV4ModelStore.swift */; };
+		6A6A00000000000000000033 /* GigaAMAdaptiveAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000043 /* GigaAMAdaptiveAssets.swift */; };
+		6A6A00000000000000000032 /* GigaAMAdaptiveDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000042 /* GigaAMAdaptiveDecoder.swift */; };
+		6A6A00000000000000000031 /* GigaAMAdaptiveFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000041 /* GigaAMAdaptiveFeatures.swift */; };
+		6A6A00000000000000000030 /* GigaAMAdaptivePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A6A00000000000000000040 /* GigaAMAdaptivePolicy.swift */; };
 		6A6A00000000000000000003 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A6A0000000000000000000B /* manifest.json */; };
 		6A6A00000000000000000004 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6A6A0000000000000000000C /* Localizable.xcstrings */; };
 		6A6A00000000000000000005 /* gigaam_v3_preprocessor.onnx in Resources */ = {isa = PBXBuildFile; fileRef = 6A6A0000000000000000000D /* gigaam_v3_preprocessor.onnx */; };
@@ -189,6 +197,8 @@
 		C2300000000000000000000C /* MLXAudioCore in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000013 /* MLXAudioCore */; };
 		C2300000000000000000000D /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000015 /* WhisperKit */; };
 		C2300000000000000000000E /* WhisperKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000154 /* WhisperKitPlugin.swift */; };
+		WKIM00000000000000000003 /* WhisperKitModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = WKIM00000000000000000001 /* WhisperKitModelImport.swift */; };
+		WKIM00000000000000000005 /* WhisperKitModelImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = WKIM00000000000000000004 /* WhisperKitModelImportTests.swift */; };
 		C23000000000000000000011 /* ParakeetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000157 /* ParakeetPlugin.swift */; };
 		PKIM00000000000000000003 /* ParakeetModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = PKIM00000000000000000001 /* ParakeetModelImport.swift */; };
 		C23000000000000000000012 /* TypeWhisperFluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000017 /* TypeWhisperFluidAudio */; };
@@ -229,6 +239,7 @@
 			6A9D1EE0C163693B1A798779 /* HistoryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F476E4F05313F6BF4E696A5 /* HistoryServiceTests.swift */; };
 			E04F3BC001E2391E6C2C130F /* SpeakerAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 519F87550CCFA65F007A9B2B /* SpeakerAlignmentTests.swift */; };
 		15C2087BBD6C1F119BC489B9 /* SpeechOnlyAudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 416A0A9CE286386A82A946CD /* SpeechOnlyAudioTests.swift */; };
+		AA2238000000000000000002 /* DictationSpeechGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2238000000000000000002 /* DictationSpeechGateTests.swift */; };
 			343490F99337D2835B2C2CE0 /* SpeakerSyncHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97070DFC6B00826CBA67BE25 /* SpeakerSyncHistoryTests.swift */; };
 			B6C2E690A4C76857A9A8CD73 /* VoiceProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C143E8755CF578D1A031D6D /* VoiceProfileTests.swift */; };
 			F92ADEC58CD75E4A7F7104BE /* SpeakerWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DB6D5FB6E1D82AED2AEFA14 /* SpeakerWorkspaceTests.swift */; };
@@ -348,6 +359,7 @@
 		92EAA19836C01760FDD524B9 /* SpeakerTranscriptCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2CA9E7E9C79CF5DC92AB80 /* SpeakerTranscriptCoordinator.swift */; };
 		9BD021FDA7532FB8F4BED577 /* SpeakerChannelAttribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD82E08C9E72006C3E69EB21 /* SpeakerChannelAttribution.swift */; };
 		4E178FC0150B420DAFE81535 /* SpeechOnlyAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 157377CE5838E4AC7754DD8D /* SpeechOnlyAudio.swift */; };
+		AA2238000000000000000001 /* DictationSpeechGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2238000000000000000001 /* DictationSpeechGate.swift */; };
 		8A5179466B2187F3914A66E3 /* SpeakerVoiceProfileService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82EB79AA78EB8142724EBD7F /* SpeakerVoiceProfileService.swift */; };
 		CF7F5CBF7EF922A33274D889 /* VoiceProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB7BA2F1E6B31930B232DF80 /* VoiceProfileStore.swift */; };
 		42969572CC898F814DC2CC92 /* SpeakerPlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22EA25CFE76E45EA9092FAAC /* SpeakerPlaybackController.swift */; };
@@ -489,6 +501,7 @@
 		AA00000000000000000158 /* MLXAudioCore in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000013 /* MLXAudioCore */; };
 		AA00000000000000000160 /* PluginRegistryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000152 /* PluginRegistryService.swift */; };
 		AA00000000000000000161 /* WhisperKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000154 /* WhisperKitPlugin.swift */; };
+		WKIM00000000000000000002 /* WhisperKitModelImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = WKIM00000000000000000001 /* WhisperKitModelImport.swift */; };
 		AA00000000000000000162 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000155 /* manifest.json */; };
 		AA00000000000000000163 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000014 /* TypeWhisperPluginSDK */; };
 		AA00000000000000000164 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000015 /* WhisperKit */; };
@@ -621,6 +634,13 @@
 		F15A0A0D0000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = F15A0A0D0000000000000012 /* manifest.json */; };
 		F15A0A0D0000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F15A0A0D0000000000000013 /* Localizable.xcstrings */; };
 		F15A0A0D0000000000000004 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = F15A0A0D0000000000000026 /* TypeWhisperPluginSDK */; };
+		5BEEC4F10000000000000001 /* SpeechifyPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000011 /* SpeechifyPlugin.swift */; };
+		5BEEC4F10000000000000005 /* SpeechifyLiveTranscriptionSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000015 /* SpeechifyLiveTranscriptionSession.swift */; };
+		5BEEC4F10000000000000007 /* SpeechifyDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000017 /* SpeechifyDictation.swift */; };
+		5BEEC4F10000000000000009 /* SpeechifyContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000019 /* SpeechifyContext.swift */; };
+		5BEEC4F10000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000012 /* manifest.json */; };
+		5BEEC4F10000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5BEEC4F10000000000000013 /* Localizable.xcstrings */; };
+		5BEEC4F10000000000000004 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 5BEEC4F10000000000000026 /* TypeWhisperPluginSDK */; };
 		5A1100000000000000000001 /* SmallestAIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1100000000000000000010 /* SmallestAIPlugin.swift */; };
 		5A1100000000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 5A1100000000000000000011 /* manifest.json */; };
 		5A1100000000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1100000000000000000012 /* Localizable.xcstrings */; };
@@ -719,6 +739,7 @@
 		AA00000000000000000336 /* PunctuationVerificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000336 /* PunctuationVerificationService.swift */; };
 		AA00000000000000000337 /* de.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000337 /* de.json */; };
 		AA00000000000000000338 /* en.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000338 /* en.json */; };
+		AA0000000000000000F0EF01 /* fr.json in Resources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000F0EF01 /* fr.json */; };
 		AA00000000000000000339 /* it.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000339 /* it.json */; };
 		AA00000000000000000341 /* ja.json in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000341 /* ja.json */; };
 		AA00000000000000000250 /* AudioRecorderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000238 /* AudioRecorderService.swift */; };
@@ -979,6 +1000,14 @@
 		4D0D00000000000000000010 /* ModuleHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleHostTests.swift; sourceTree = "<group>"; };
 		6A6A00000000000000000009 /* GigaAMPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMPlugin.swift; sourceTree = "<group>"; };
 		6A6A0000000000000000000A /* GigaAMRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMRuntime.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000045 /* GigaAMAdaptivePreparation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAdaptivePreparation.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000044 /* GigaAMAdaptiveRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAdaptiveRuntime.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000047 /* GigaAMAccelerationInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAccelerationInstaller.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000049 /* GigaAMV4ModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMV4ModelStore.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000043 /* GigaAMAdaptiveAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAdaptiveAssets.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000042 /* GigaAMAdaptiveDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAdaptiveDecoder.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000041 /* GigaAMAdaptiveFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAdaptiveFeatures.swift; sourceTree = "<group>"; };
+		6A6A00000000000000000040 /* GigaAMAdaptivePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaAMAdaptivePolicy.swift; sourceTree = "<group>"; };
 		6A6A0000000000000000000B /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		6A6A0000000000000000000C /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		6A6A0000000000000000000D /* gigaam_v3_preprocessor.onnx */ = {isa = PBXFileReference; lastKnownFileType = file; path = gigaam_v3_preprocessor.onnx; sourceTree = "<group>"; };
@@ -1044,6 +1073,7 @@
 			3F476E4F05313F6BF4E696A5 /* HistoryServiceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HistoryServiceTests.swift; sourceTree = "<group>"; };
 			519F87550CCFA65F007A9B2B /* SpeakerAlignmentTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeakerAlignmentTests.swift; sourceTree = "<group>"; };
 		416A0A9CE286386A82A946CD /* SpeechOnlyAudioTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeechOnlyAudioTests.swift; sourceTree = "<group>"; };
+		BB2238000000000000000002 /* DictationSpeechGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationSpeechGateTests.swift; sourceTree = "<group>"; };
 			97070DFC6B00826CBA67BE25 /* SpeakerSyncHistoryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeakerSyncHistoryTests.swift; sourceTree = "<group>"; };
 			6C143E8755CF578D1A031D6D /* VoiceProfileTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceProfileTests.swift; sourceTree = "<group>"; };
 			4DB6D5FB6E1D82AED2AEFA14 /* SpeakerWorkspaceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeakerWorkspaceTests.swift; sourceTree = "<group>"; };
@@ -1088,6 +1118,7 @@
 		BB00000000000000000336 /* PunctuationVerificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PunctuationVerificationService.swift; sourceTree = "<group>"; };
 		BB00000000000000000337 /* de.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/de.json; sourceTree = "<group>"; };
 		BB00000000000000000338 /* en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/en.json; sourceTree = "<group>"; };
+		BB0000000000000000F0EF01 /* fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/fr.json; sourceTree = "<group>"; };
 		BB00000000000000000339 /* it.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/it.json; sourceTree = "<group>"; };
 		BB00000000000000000341 /* ja.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PunctuationRules/ja.json; sourceTree = "<group>"; };
 		BB00000000000000000009 /* ModelManagerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelManagerService.swift; sourceTree = "<group>"; };
@@ -1188,6 +1219,7 @@
 		AA2CA9E7E9C79CF5DC92AB80 /* SpeakerTranscriptCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerTranscriptCoordinator.swift; sourceTree = "<group>"; };
 		DD82E08C9E72006C3E69EB21 /* SpeakerChannelAttribution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerChannelAttribution.swift; sourceTree = "<group>"; };
 		157377CE5838E4AC7754DD8D /* SpeechOnlyAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechOnlyAudio.swift; sourceTree = "<group>"; };
+		BB2238000000000000000001 /* DictationSpeechGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationSpeechGate.swift; sourceTree = "<group>"; };
 		82EB79AA78EB8142724EBD7F /* SpeakerVoiceProfileService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerVoiceProfileService.swift; sourceTree = "<group>"; };
 		DB7BA2F1E6B31930B232DF80 /* VoiceProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceProfileStore.swift; sourceTree = "<group>"; };
 		22EA25CFE76E45EA9092FAAC /* SpeakerPlaybackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerPlaybackController.swift; sourceTree = "<group>"; };
@@ -1336,6 +1368,8 @@
 		BB00000000000000000321 /* Qwen3ContextBiasFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Qwen3ContextBiasFormatter.swift; sourceTree = "<group>"; };
 		BB00000000000000000153 /* WhisperKitPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WhisperKitPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB00000000000000000154 /* WhisperKitPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperKitPlugin.swift; sourceTree = "<group>"; };
+		WKIM00000000000000000001 /* WhisperKitModelImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperKitModelImport.swift; sourceTree = "<group>"; };
+		WKIM00000000000000000004 /* WhisperKitModelImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperKitModelImportTests.swift; sourceTree = "<group>"; };
 		BB00000000000000000155 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		BB00000000000000000156 /* ParakeetPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ParakeetPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB00000000000000000157 /* ParakeetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetPlugin.swift; sourceTree = "<group>"; };
@@ -1463,6 +1497,13 @@
 		F15A0A0D0000000000000012 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		F15A0A0D0000000000000013 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		F15A0A0D0000000000000014 /* FishAudioPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FishAudioPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
+		5BEEC4F10000000000000011 /* SpeechifyPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyPlugin.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000015 /* SpeechifyLiveTranscriptionSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyLiveTranscriptionSession.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000017 /* SpeechifyDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyDictation.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000019 /* SpeechifyContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechifyContext.swift; sourceTree = "<group>"; };
+		5BEEC4F10000000000000012 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		5BEEC4F10000000000000013 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		5BEEC4F10000000000000014 /* SpeechifyPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpeechifyPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A1100000000000000000010 /* SmallestAIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallestAIPlugin.swift; sourceTree = "<group>"; };
 		5A1100000000000000000011 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		5A1100000000000000000012 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -1991,6 +2032,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5BEEC4F10000000000000024 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BEEC4F10000000000000004 /* TypeWhisperPluginSDK in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5A1100000000000000000051 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -2310,6 +2359,14 @@
 			children = (
 				6A6A00000000000000000009 /* GigaAMPlugin.swift */,
 				6A6A0000000000000000000A /* GigaAMRuntime.swift */,
+				6A6A00000000000000000045 /* GigaAMAdaptivePreparation.swift */,
+				6A6A00000000000000000044 /* GigaAMAdaptiveRuntime.swift */,
+				6A6A00000000000000000047 /* GigaAMAccelerationInstaller.swift */,
+				6A6A00000000000000000049 /* GigaAMV4ModelStore.swift */,
+				6A6A00000000000000000043 /* GigaAMAdaptiveAssets.swift */,
+				6A6A00000000000000000042 /* GigaAMAdaptiveDecoder.swift */,
+				6A6A00000000000000000041 /* GigaAMAdaptiveFeatures.swift */,
+				6A6A00000000000000000040 /* GigaAMAdaptivePolicy.swift */,
 				6A6A0000000000000000000D /* gigaam_v3_preprocessor.onnx */,
 				6A6A0000000000000000001A /* THIRD_PARTY_LICENSE.txt */,
 				6A6A0000000000000000001C /* sber.svg */,
@@ -2373,6 +2430,7 @@
 				RESG00000000000000001 /* Reson8Plugin */,
 				5A4F4F4D0000000000000020 /* ZoomPlugin */,
 				F15A0A0D0000000000000020 /* FishAudioPlugin */,
+				5BEEC4F10000000000000020 /* SpeechifyPlugin */,
 				5A1100000000000000000020 /* SmallestAIPlugin */,
 				5B2200000000000000000020 /* SaluteSpeechPlugin */,
 				5C3300000000000000000020 /* R2T2Plugin */,
@@ -2527,6 +2585,7 @@
 				AA2CA9E7E9C79CF5DC92AB80 /* SpeakerTranscriptCoordinator.swift */,
 				DD82E08C9E72006C3E69EB21 /* SpeakerChannelAttribution.swift */,
 				157377CE5838E4AC7754DD8D /* SpeechOnlyAudio.swift */,
+				BB2238000000000000000001 /* DictationSpeechGate.swift */,
 				82EB79AA78EB8142724EBD7F /* SpeakerVoiceProfileService.swift */,
 				DB7BA2F1E6B31930B232DF80 /* VoiceProfileStore.swift */,
 				22EA25CFE76E45EA9092FAAC /* SpeakerPlaybackController.swift */,
@@ -2768,6 +2827,7 @@
 				BB00000000000000000052 /* Localizable.xcstrings */,
 				BB00000000000000000337 /* de.json */,
 				BB00000000000000000338 /* en.json */,
+				BB0000000000000000F0EF01 /* fr.json */,
 				BB00000000000000000339 /* it.json */,
 				BB00000000000000000341 /* ja.json */,
 				BB00000000000000000072 /* Assets.xcassets */,
@@ -2973,6 +3033,7 @@
 			isa = PBXGroup;
 			children = (
 				BB00000000000000000154 /* WhisperKitPlugin.swift */,
+				WKIM00000000000000000001 /* WhisperKitModelImport.swift */,
 				BB00000000000000000155 /* manifest.json */,
 				BB00000000000000000168 /* Localizable.xcstrings */,
 				4D980A5CFE1A4217A10C2105 /* Tests */,
@@ -2986,6 +3047,7 @@
 			children = (
 				4D980A5CFE1A4217A10C2103 /* WhisperKitPluginCompatibilityTests.swift */,
 				4D980A5CFE1A4217A10C2102 /* WhisperKitPluginLifecycleTests.swift */,
+				WKIM00000000000000000004 /* WhisperKitModelImportTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -3208,6 +3270,20 @@
 			);
 			name = FishAudioPlugin;
 			path = TypeWhisperPluginSDK/Plugins/FishAudioPlugin;
+			sourceTree = "<group>";
+		};
+		5BEEC4F10000000000000020 /* SpeechifyPlugin */ = {
+			isa = PBXGroup;
+			children = (
+				5BEEC4F10000000000000011 /* SpeechifyPlugin.swift */,
+				5BEEC4F10000000000000015 /* SpeechifyLiveTranscriptionSession.swift */,
+				5BEEC4F10000000000000017 /* SpeechifyDictation.swift */,
+				5BEEC4F10000000000000019 /* SpeechifyContext.swift */,
+				5BEEC4F10000000000000012 /* manifest.json */,
+				5BEEC4F10000000000000013 /* Localizable.xcstrings */,
+			);
+			name = SpeechifyPlugin;
+			path = TypeWhisperPluginSDK/Plugins/SpeechifyPlugin;
 			sourceTree = "<group>";
 		};
 		5A1100000000000000000020 /* SmallestAIPlugin */ = {
@@ -3702,6 +3778,7 @@
 				RESS00000000000000004 /* Reson8Plugin.bundle */,
 				5A4F4F4D0000000000000014 /* ZoomPlugin.bundle */,
 				F15A0A0D0000000000000014 /* FishAudioPlugin.bundle */,
+				5BEEC4F10000000000000014 /* SpeechifyPlugin.bundle */,
 				BB00000000000000000188 /* TypeWhisperWidgetExtension.appex */,
 				E1A000000000000000000023 /* TypeWhisperTranscribeAction.appex */,
 				5AF000000000000000000023 /* TypeWhisperSafariExtension.appex */,
@@ -3803,6 +3880,7 @@
 				AC62D284F14D4F42AD78E35C /* WatchFolderServiceTests.swift */,
 				519F87550CCFA65F007A9B2B /* SpeakerAlignmentTests.swift */,
 				416A0A9CE286386A82A946CD /* SpeechOnlyAudioTests.swift */,
+				BB2238000000000000000002 /* DictationSpeechGateTests.swift */,
 				97070DFC6B00826CBA67BE25 /* SpeakerSyncHistoryTests.swift */,
 				6C143E8755CF578D1A031D6D /* VoiceProfileTests.swift */,
 				4DB6D5FB6E1D82AED2AEFA14 /* SpeakerWorkspaceTests.swift */,
@@ -4468,6 +4546,26 @@
 			);
 			productName = FishAudioPlugin;
 			productReference = F15A0A0D0000000000000014 /* FishAudioPlugin.bundle */;
+			productType = "com.apple.product-type.bundle";
+		};
+		5BEEC4F10000000000000021 /* SpeechifyPlugin */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5BEEC4F10000000000000022 /* Build configuration list for PBXNativeTarget "SpeechifyPlugin" */;
+			buildPhases = (
+				5BEEC4F10000000000000023 /* Sources */,
+				5BEEC4F10000000000000024 /* Frameworks */,
+				5BEEC4F10000000000000025 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SpeechifyPlugin;
+			packageProductDependencies = (
+				5BEEC4F10000000000000026 /* TypeWhisperPluginSDK */,
+			);
+			productName = SpeechifyPlugin;
+			productReference = 5BEEC4F10000000000000014 /* SpeechifyPlugin.bundle */;
 			productType = "com.apple.product-type.bundle";
 		};
 		5A1100000000000000000040 /* SmallestAIPlugin */ = {
@@ -5345,6 +5443,7 @@
 				RESN00000000000000001 /* Reson8Plugin */,
 				5A4F4F4D0000000000000021 /* ZoomPlugin */,
 				F15A0A0D0000000000000021 /* FishAudioPlugin */,
+				5BEEC4F10000000000000021 /* SpeechifyPlugin */,
 				DD00000000000000000014 /* TypeWhisperWidgetExtension */,
 				E1A000000000000000000050 /* TypeWhisperTranscribeAction */,
 				5AF000000000000000000050 /* TypeWhisperSafariExtension */,
@@ -5388,6 +5487,7 @@
 				AA00000000000000000052 /* Localizable.xcstrings in Resources */,
 				AA00000000000000000337 /* de.json in Resources */,
 				AA00000000000000000338 /* en.json in Resources */,
+				AA0000000000000000F0EF01 /* fr.json in Resources */,
 				AA00000000000000000339 /* it.json in Resources */,
 				AA00000000000000000341 /* ja.json in Resources */,
 				AA00000000000000000072 /* Assets.xcassets in Resources */,
@@ -5599,6 +5699,15 @@
 			files = (
 				F15A0A0D0000000000000002 /* manifest.json in Resources */,
 				F15A0A0D0000000000000003 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5BEEC4F10000000000000025 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BEEC4F10000000000000002 /* manifest.json in Resources */,
+				5BEEC4F10000000000000003 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5973,6 +6082,14 @@
 			files = (
 				6A6A00000000000000000001 /* GigaAMPlugin.swift in Sources */,
 				6A6A00000000000000000002 /* GigaAMRuntime.swift in Sources */,
+				6A6A00000000000000000035 /* GigaAMAdaptivePreparation.swift in Sources */,
+				6A6A00000000000000000034 /* GigaAMAdaptiveRuntime.swift in Sources */,
+				6A6A00000000000000000037 /* GigaAMAccelerationInstaller.swift in Sources */,
+				6A6A00000000000000000048 /* GigaAMV4ModelStore.swift in Sources */,
+				6A6A00000000000000000033 /* GigaAMAdaptiveAssets.swift in Sources */,
+				6A6A00000000000000000032 /* GigaAMAdaptiveDecoder.swift in Sources */,
+				6A6A00000000000000000031 /* GigaAMAdaptiveFeatures.swift in Sources */,
+				6A6A00000000000000000030 /* GigaAMAdaptivePolicy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6070,6 +6187,7 @@
 				18BC79E19C68403992E7786A /* WatchFolderServiceTests.swift in Sources */,
 				E04F3BC001E2391E6C2C130F /* SpeakerAlignmentTests.swift in Sources */,
 				15C2087BBD6C1F119BC489B9 /* SpeechOnlyAudioTests.swift in Sources */,
+				AA2238000000000000000002 /* DictationSpeechGateTests.swift in Sources */,
 				343490F99337D2835B2C2CE0 /* SpeakerSyncHistoryTests.swift in Sources */,
 				B6C2E690A4C76857A9A8CD73 /* VoiceProfileTests.swift in Sources */,
 				F92ADEC58CD75E4A7F7104BE /* SpeakerWorkspaceTests.swift in Sources */,
@@ -6098,6 +6216,7 @@
 				3CDF1305CF9D40B5AA359371 /* CanaryPluginTests.swift in Sources */,
 				9955C123AB7F4A40A50720CF /* CanaryPlugin.swift in Sources */,
 				C2300000000000000000000E /* WhisperKitPlugin.swift in Sources */,
+				WKIM00000000000000000003 /* WhisperKitModelImport.swift in Sources */,
 				C23000000000000000000011 /* ParakeetPlugin.swift in Sources */,
 				PKIM00000000000000000003 /* ParakeetModelImport.swift in Sources */,
 				C2300000000000000000000F /* SpeechAnalyzerPlugin.swift in Sources */,
@@ -6135,6 +6254,7 @@
 				204C804898EAE1127B62EC98 /* TestSupport.swift in Sources */,
 				76858B5B28A121356A5D9599 /* TextDiffServiceTests.swift in Sources */,
 				4D980A5CFE1A4217A10C2101 /* WhisperKitPluginLifecycleTests.swift in Sources */,
+				WKIM00000000000000000005 /* WhisperKitModelImportTests.swift in Sources */,
 				4D980A5CFE1A4217A10C2104 /* WhisperKitPluginCompatibilityTests.swift in Sources */,
 				0B58B3B8ACBA76118C3B54C2 /* ModelManagerRestoreAfterAutoUnloadTests.swift in Sources */,
 				E2DA879FDEFA04FBD013E837 /* OutputFormatter.swift in Sources */,
@@ -6263,6 +6383,7 @@
 				92EAA19836C01760FDD524B9 /* SpeakerTranscriptCoordinator.swift in Sources */,
 				9BD021FDA7532FB8F4BED577 /* SpeakerChannelAttribution.swift in Sources */,
 				4E178FC0150B420DAFE81535 /* SpeechOnlyAudio.swift in Sources */,
+				AA2238000000000000000001 /* DictationSpeechGate.swift in Sources */,
 				8A5179466B2187F3914A66E3 /* SpeakerVoiceProfileService.swift in Sources */,
 				CF7F5CBF7EF922A33274D889 /* VoiceProfileStore.swift in Sources */,
 				42969572CC898F814DC2CC92 /* SpeakerPlaybackController.swift in Sources */,
@@ -6558,6 +6679,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA00000000000000000161 /* WhisperKitPlugin.swift in Sources */,
+				WKIM00000000000000000002 /* WhisperKitModelImport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6685,6 +6807,17 @@
 				F15A0A0D0000000000000001 /* FishAudioPlugin.swift in Sources */,
 				F15A0A0D0000000000000005 /* FishAudioLiveTranscriptionSession.swift in Sources */,
 				F15A0A0D0000000000000007 /* FishAudioMessagePack.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5BEEC4F10000000000000023 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BEEC4F10000000000000001 /* SpeechifyPlugin.swift in Sources */,
+				5BEEC4F10000000000000005 /* SpeechifyLiveTranscriptionSession.swift in Sources */,
+				5BEEC4F10000000000000007 /* SpeechifyDictation.swift in Sources */,
+				5BEEC4F10000000000000009 /* SpeechifyContext.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -8479,6 +8612,29 @@
 			};
 			name = Debug;
 		};
+		5BEEC4F10000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Speechify;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = SpeechifyPlugin;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.speechify;
+				PRODUCT_NAME = SpeechifyPlugin;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				WRAPPER_EXTENSION = bundle;
+			};
+			name = Debug;
+		};
 		RESCONF00000000000002 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -8541,6 +8697,29 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.typewhisper.fish-audio";
 				PRODUCT_NAME = FishAudioPlugin;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				WRAPPER_EXTENSION = bundle;
+			};
+			name = Release;
+		};
+		5BEEC4F10000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Speechify;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = SpeechifyPlugin;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.speechify;
+				PRODUCT_NAME = SpeechifyPlugin;
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
@@ -10710,6 +10889,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		5BEEC4F10000000000000022 /* Build configuration list for PBXNativeTarget "SpeechifyPlugin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5BEEC4F10000000000000027 /* Debug */,
+				5BEEC4F10000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		5A1100000000000000000062 /* Build configuration list for PBXNativeTarget "SmallestAIPlugin" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -11486,6 +11674,10 @@
 			productName = TypeWhisperPluginSDK;
 		};
 		F15A0A0D0000000000000026 /* TypeWhisperPluginSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TypeWhisperPluginSDK;
+		};
+		5BEEC4F10000000000000026 /* TypeWhisperPluginSDK */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TypeWhisperPluginSDK;
 		};
