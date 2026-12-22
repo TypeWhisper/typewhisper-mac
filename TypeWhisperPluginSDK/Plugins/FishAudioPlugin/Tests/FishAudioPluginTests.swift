@@ -393,8 +393,9 @@ final class FishAudioPluginTests: XCTestCase {
         // 0xC1 is not a MessagePack type; the frame may have held a committed turn.
         let socket = FakeFishAudioSocket(
             answers: ["audio_done": Self.finishedTurn("Draft only.", language: "en")],
-            audioFrames: [Data([0xC1])],
-            // The session reads `session_done` before `finish` starts to wait for it.
+            // `session_done` already waits behind the unreadable frame, and the delay leaves
+            // the session time to read both before `finish` checks the outcome.
+            framesBeforeAudioDoneAnswer: [Data([0xC1])],
             audioDoneDelay: .milliseconds(100)
         )
         let plugin = try Self.plugin(sockets: [socket])
@@ -554,28 +555,31 @@ final class FishAudioPluginTests: XCTestCase {
 
 /// Plays Fish Audio's realtime API: answers `config` with `session_started`
 /// (unless told otherwise), each sent message type with scripted messages, and
-/// each audio message with the next scripted message, then the next raw frame.
+/// each audio message with the next scripted message. Messages of one answer
+/// arrive together and stay readable after `close`.
 private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendable {
     private struct State {
         var sent: [MessagePackValue] = []
         var answers: [String: [MessagePackValue]]
         var audioAnswers: [Data]
+        var arrived: [Data] = []
         var isClosed = false
     }
 
     private let state: OSAllocatedUnfairLock<State>
     private let refusal: FishAudioUpgradeRefusal?
     private let closesOnAudioDone: Bool
+    private let framesBeforeAudioDoneAnswer: [Data]
     private let audioDoneDelay: Duration?
-    private let stream: AsyncThrowingStream<Data, Error>
-    private let continuation: AsyncThrowingStream<Data, Error>.Continuation
+    private let stream: AsyncThrowingStream<[Data], Error>
+    private let continuation: AsyncThrowingStream<[Data], Error>.Continuation
 
     init(
         answers: [String: [MessagePackValue]] = [:],
         audioAnswers: [MessagePackValue] = [],
-        audioFrames: [Data] = [],
         startsSession: Bool = true,
         closesOnAudioDone: Bool = false,
+        framesBeforeAudioDoneAnswer: [Data] = [],
         audioDoneDelay: Duration? = nil,
         refusal: FishAudioUpgradeRefusal? = nil
     ) {
@@ -583,12 +587,13 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         if startsSession, answers["config"] == nil {
             answers["config"] = [["type": "session_started", "session_id": "s_1", "config": ["model": "transcribe-stream-2"]]]
         }
-        let audioReplies = audioAnswers.map { try! MessagePack.encode($0) } + audioFrames
+        let audioReplies = audioAnswers.map { try! MessagePack.encode($0) }
         state = OSAllocatedUnfairLock(initialState: State(answers: answers, audioAnswers: audioReplies))
         self.refusal = refusal
         self.closesOnAudioDone = closesOnAudioDone
+        self.framesBeforeAudioDoneAnswer = framesBeforeAudioDoneAnswer
         self.audioDoneDelay = audioDoneDelay
-        (stream, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+        (stream, continuation) = AsyncThrowingStream<[Data], Error>.makeStream()
         if let refusal {
             continuation.finish(throwing: refusal)
         }
@@ -608,10 +613,11 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
             }
             let replies = state.answers[type] ?? []
             state.answers[type] = nil
-            return try replies.map { try MessagePack.encode($0) }
+            let frames = type == "audio_done" ? framesBeforeAudioDoneAnswer : []
+            return try frames + replies.map { try MessagePack.encode($0) }
         }
-        for reply in replies {
-            continuation.yield(reply)
+        if !replies.isEmpty {
+            continuation.yield(replies)
         }
         if type == "audio_done", closesOnAudioDone {
             continuation.finish(throwing: URLError(.networkConnectionLost))
@@ -622,9 +628,13 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
     }
 
     func receive() async throws -> Data {
+        if let message = state.withLock({ $0.arrived.isEmpty ? nil : $0.arrived.removeFirst() }) {
+            return message
+        }
         var iterator = stream.makeAsyncIterator()
-        guard let message = try await iterator.next() else { throw URLError(.cancelled) }
-        return message
+        guard let messages = try await iterator.next() else { throw URLError(.cancelled) }
+        state.withLock { $0.arrived = Array(messages.dropFirst()) }
+        return messages[0]
     }
 
     func close() {
