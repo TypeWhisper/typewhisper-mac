@@ -139,6 +139,7 @@ final class RemoteLinkTests: XCTestCase {
         let router = APIRouter(authenticationProvider: { .required(token: "local-token") })
         router.register("GET", "/v1/models") { _ in .json(["ok": true]) }
         router.register("GET", "/v1/history") { _ in .json(["history": true]) }
+        router.register("DELETE", "/v1/workflows/{id}") { _ in .json(["deleted": true]) }
 
         let allowed = await RemoteLinkServer.response(
             for: Data("GET /v1/models HTTP/1.1\r\nHost: 192.168.1.20\r\n\r\n".utf8),
@@ -150,6 +151,11 @@ final class RemoteLinkTests: XCTestCase {
             router: router,
             deviceID: "device"
         )
+        let blockedDeletion = await RemoteLinkServer.response(
+            for: Data("DELETE /v1/workflows/42 HTTP/1.1\r\n\r\n".utf8),
+            router: router,
+            deviceID: "device"
+        )
         let malformed = await RemoteLinkServer.response(for: Data("nonsense\r\n\r\n".utf8), router: router, deviceID: "device")
         let viaLoopbackAPI = await router.route(
             HTTPRequest(method: "GET", path: "/v1/models", queryParams: [:], headers: [:], body: Data())
@@ -157,6 +163,7 @@ final class RemoteLinkTests: XCTestCase {
 
         XCTAssertEqual(allowed.status, 200)
         XCTAssertEqual(blocked.status, 403)
+        XCTAssertEqual(blockedDeletion.status, 403)
         XCTAssertEqual(malformed.status, 400)
         XCTAssertEqual(viaLoopbackAPI.status, 401)
     }

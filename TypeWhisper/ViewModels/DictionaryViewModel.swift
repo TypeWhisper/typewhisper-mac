@@ -237,7 +237,11 @@ class DictionaryViewModel: ObservableObject {
     @Published var editCaseSensitive = false
     @Published var editIsRegex = false
     @Published var editTermBoostingMode: TermBoostingMode = .automatic
-    @Published var editAdvancedCtcMinSimilarity: Double = 0.65
+    @Published var editAdvancedCtcMinSimilarity: Double = 0.65 {
+        didSet {
+            if editAdvancedCtcMinSimilarity != oldValue { storedAdvancedCtcMinSimilarity = nil }
+        }
+    }
     @Published private(set) var lockedCorrectionReplacement: String?
 
     // Term Packs
@@ -270,6 +274,9 @@ class DictionaryViewModel: ObservableObject {
     private let transcriptionEngineLookup: @MainActor (String) -> (any TranscriptionEnginePlugin)?
     private var cancellables = Set<AnyCancellable>()
     private var selectedEntry: DictionaryEntry?
+    /// The edited entry's own threshold until the slider moves. The API or another device can
+    /// store a value outside the slider's range, and saving another field must not change it.
+    private var storedAdvancedCtcMinSimilarity: Float?
 
     // Every view update of the Dictionary page reads the list rows, including updates for
     // typing in the search field or the editor sheet. Building a row reads several SwiftData
@@ -355,6 +362,7 @@ class DictionaryViewModel: ObservableObject {
         case .precise:
             return Float(Self.preciseCtcMinSimilarity)
         case .advanced:
+            if let storedAdvancedCtcMinSimilarity { return storedAdvancedCtcMinSimilarity }
             let value = min(
                 max(editAdvancedCtcMinSimilarity, Self.minimumAdvancedCtcMinSimilarity),
                 Self.maximumAdvancedCtcMinSimilarity
@@ -755,6 +763,7 @@ class DictionaryViewModel: ObservableObject {
     private func resetTermBoostingEditor() {
         editTermBoostingMode = .automatic
         editAdvancedCtcMinSimilarity = Self.balancedCtcMinSimilarity
+        storedAdvancedCtcMinSimilarity = nil
     }
 
     private func setTermBoostingEditor(to threshold: Float?) {
@@ -767,6 +776,7 @@ class DictionaryViewModel: ObservableObject {
         } else {
             editAdvancedCtcMinSimilarity = Self.balancedCtcMinSimilarity
         }
+        storedAdvancedCtcMinSimilarity = editTermBoostingMode == .advanced ? threshold : nil
     }
 
     private func termBoostingMode(for threshold: Float?) -> TermBoostingMode {

@@ -1027,7 +1027,8 @@ final class CloudFolderSyncController: ObservableObject {
     private var synchronizedPackage: (
         mode: PremiumSyncMode,
         folderURL: URL,
-        fingerprint: CloudFolderSyncPackageFingerprint?
+        fingerprint: CloudFolderSyncPackageFingerprint?,
+        heldBackUntil: Date?
     )?
     private let syncCache = CloudFolderSyncCache()
     private(set) var initialSyncTask: Task<Void, Never>?
@@ -1371,7 +1372,7 @@ final class CloudFolderSyncController: ObservableObject {
             // that become readable or finish downloading often keep their size and date, and a
             // requested republish does not change the package either.
             if !result.requiresFollowUpSync, !diagnostics.contains(where: \.isTransient) {
-                synchronizedPackage = (syncMode, folderURL, result.packageFingerprint)
+                synchronizedPackage = (syncMode, folderURL, result.packageFingerprint, result.heldBackUntil)
             }
             lastSyncDate = result.syncedAt
             pendingChanges = 0
@@ -1605,7 +1606,9 @@ final class CloudFolderSyncController: ObservableObject {
             devices = packageDevices
             deviceCount = packageDevices.count
         }
-        if releasesSpeakerComponents {
+        // Operations held back for a date ahead of this Mac's clock are released by that date.
+        let releasesOperations = self.synchronizedPackage?.heldBackUntil.map { $0 <= now } == true
+        if releasesSpeakerComponents || releasesOperations {
             await syncNow()
             return true
         }

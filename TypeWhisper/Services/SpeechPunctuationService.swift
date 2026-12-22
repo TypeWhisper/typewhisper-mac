@@ -14,6 +14,9 @@ final class SpeechPunctuationService {
         /// Private-use stand-in for rules with explicit spacing, swapped back after spacing is normalized.
         /// Keeps a dictated `"` or `#` attached without changing how transcribed `"` or `C#` are spaced.
         let placeholder: Character?
+        /// What replaces the phrase, including a no-break space where the language wants one.
+        let insertion: String
+        let absorbsAdjacentMarks: Bool
     }
     private var compiledRules: [String: [CompiledRule]] = [:]
     // Engines such as Apple Speech emit "ですか ？": full-width punctuation never takes a leading space.
@@ -50,7 +53,9 @@ final class SpeechPunctuationService {
         mode: PunctuationApplicationMode
     ) -> String {
         var result = text
-        var replacementApplied = false
+        var preservedPhrases: [String] = []
+        let spacedMarks = Set(ruleSet.spacedMarks ?? "")
+        let absorbsAdjacentMarks = ruleSet.absorbsAdjacentMarks ?? false
 
         let rules: [CompiledRule]
         if let cached = compiledRules[languageCode] {
@@ -58,29 +63,37 @@ final class SpeechPunctuationService {
         } else {
             rules = ruleSet.rules.sorted(by: { $0.phrase.count > $1.phrase.count }).enumerated().compactMap { index, rule in
                 guard let regex = try? NSRegularExpression(
-                    pattern: wholePhrasePattern(for: rule.phrase),
+                    pattern: phrasePattern(for: rule, absorbsAdjacentMarks: absorbsAdjacentMarks),
                     options: [.caseInsensitive]
                 ) else { return nil }
                 let placeholder = rule.spacing.flatMap { _ in
                     Unicode.Scalar(Self.placeholderBase + UInt32(index)).map(Character.init)
                 }
-                return CompiledRule(rule: rule, regex: regex, placeholder: placeholder)
+                let mark = rule.replacement.count == 1 ? rule.replacement.first : nil
+                let leadingSpace = if let mark, spacedMarks.contains(mark) {
+                    "\u{A0}"
+                } else if absorbsAdjacentMarks, isOpening(rule) {
+                    // The match can include the space after an absorbed comma; doubles collapse later.
+                    " "
+                } else {
+                    ""
+                }
+                return CompiledRule(
+                    rule: rule,
+                    regex: regex,
+                    placeholder: placeholder,
+                    insertion: leadingSpace + (placeholder.map(String.init) ?? rule.replacement),
+                    absorbsAdjacentMarks: absorbsAdjacentMarks
+                )
             }
             compiledRules[languageCode] = rules
         }
 
         for compiled in rules {
-            let updated = replaceWholePhrase(
-                compiled.regex,
-                with: compiled.placeholder.map(String.init) ?? compiled.rule.replacement,
-                category: compiled.rule.category,
-                in: result
-            )
-            if updated != result {
-                replacementApplied = true
-                result = updated
-            }
+            result = replaceWholePhrase(compiled, in: result, preservedPhrases: &preservedPhrases)
         }
+        result = Self.unmasking(preservedPhrases, in: result)
+        let replacementApplied = result != text
 
         switch mode {
         case .selectiveFallback where !replacementApplied:
@@ -91,7 +104,11 @@ final class SpeechPunctuationService {
                 guard let placeholder = compiled.placeholder, let spacing = compiled.rule.spacing else { continue }
                 placeholderBehaviors[placeholder] = spacing == .opening ? .opening : .closing
             }
-            var spaced = normalizeSpacing(in: result, placeholderBehaviors: placeholderBehaviors)
+            var spaced = normalizeSpacing(
+                in: result,
+                placeholderBehaviors: placeholderBehaviors,
+                spacedMarks: spacedMarks
+            )
             for compiled in rules {
                 guard let placeholder = compiled.placeholder else { continue }
                 spaced = spaced.replacingOccurrences(of: String(placeholder), with: compiled.rule.replacement)
@@ -103,6 +120,19 @@ final class SpeechPunctuationService {
     // Start of Supplementary Private Use Area-A; speech engines never emit these scalars.
     private static let placeholderBase: UInt32 = 0xF0000
 
+    /// Hides a phrase an exception kept from the shorter rules, so `point` does not match inside a
+    /// kept "point-virgule".
+    private static func preservedPhraseMask(_ index: Int) -> String? {
+        Unicode.Scalar(placeholderBase + 0x1000 + UInt32(index)).map { String(Character($0)) }
+    }
+
+    private static func unmasking(_ preservedPhrases: [String], in text: String) -> String {
+        preservedPhrases.enumerated().reduce(text) { result, preserved in
+            guard let mask = preservedPhraseMask(preserved.offset) else { return result }
+            return result.replacingOccurrences(of: mask, with: preserved.element)
+        }
+    }
+
     func removeSpacesBeforeFullWidthPunctuation(in text: String) -> String {
         spaceBeforeFullWidthPunctuationRegex.stringByReplacingMatches(
             in: text,
@@ -112,44 +142,156 @@ final class SpeechPunctuationService {
     }
 
     private func replaceWholePhrase(
-        _ regex: NSRegularExpression,
-        with replacement: String,
-        category: PunctuationRuleCategory,
-        in text: String
+        _ compiled: CompiledRule,
+        in text: String,
+        preservedPhrases: inout [String]
     ) -> String {
         let range = NSRange(text.startIndex..., in: text)
-        let matches = regex.matches(in: text, options: [], range: range)
+        let matches = compiled.regex.matches(in: text, options: [], range: range)
         guard !matches.isEmpty else {
             return text
         }
 
+        // A single word has no shorter rule inside it and stays visible as context for its neighbors.
+        let masksPreservedPhrase = compiled.rule.phrase.contains { !$0.isLetter }
         var result = text
+        var replaced = false
         for match in matches.reversed() {
+            if let exceptions = compiled.rule.exceptions,
+               let phraseRange = Range(match.range(at: 1), in: text),
+               isOrdinaryWord(
+                   at: phraseRange,
+                   in: text,
+                   exceptions: exceptions,
+                   preservedPhrases: preservedPhrases
+               ) {
+                if masksPreservedPhrase,
+                   let mask = Self.preservedPhraseMask(preservedPhrases.count),
+                   let resultRange = Range(match.range(at: 1), in: result) {
+                    preservedPhrases.append(String(text[phraseRange]))
+                    result.replaceSubrange(resultRange, with: mask)
+                }
+                continue
+            }
             guard let originalMatchRange = Range(match.range, in: text) else { continue }
             guard let matchRange = Range(match.range, in: result) else { continue }
             let effectiveReplacement: String
 
-            if shouldSuppressDuplicateReplacement(
+            // A rule that absorbs adjacent marks has already taken the duplicate into its match.
+            if !compiled.absorbsAdjacentMarks, shouldSuppressDuplicateReplacement(
                 in: text,
                 range: originalMatchRange,
-                replacement: replacement,
-                category: category
+                replacement: compiled.rule.replacement,
+                category: compiled.rule.category
             ) {
                 effectiveReplacement = ""
             } else {
-                effectiveReplacement = replacement
+                effectiveReplacement = compiled.insertion
             }
 
             result.replaceSubrange(matchRange, with: effectiveReplacement)
+            replaced = true
         }
 
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+        return replaced ? result.trimmingCharacters(in: .whitespacesAndNewlines) : result
+    }
+
+    /// Whether the words around the phrase show that it was meant as a word, as in "un point".
+    private func isOrdinaryWord(
+        at range: Range<String.Index>,
+        in text: String,
+        exceptions: PunctuationRuleExceptions,
+        preservedPhrases: [String]
+    ) -> Bool {
+        // Kept phrases still count as context: "deux" in "trois virgule deux points de pourcentage".
+        let textBefore = Self.unmasking(preservedPhrases, in: String(text[..<range.lowerBound]))
+        let textAfter = Self.unmasking(preservedPhrases, in: String(text[range.upperBound...]))
+        let preceding = adjacentWords(in: textBefore.reversed(), joiningElisions: true)
+            .map { String($0.reversed()) }
+        let following = adjacentWords(in: textAfter, joiningElisions: false)
+
+        func matches(_ entries: [String]?, _ words: [String]) -> Bool {
+            (entries ?? []).contains { entry in
+                let entryWords = entry.split(separator: " ").map(String.init)
+                return words.starts(with: entryWords)
+            }
+        }
+        // Preceding words are collected from the phrase backwards.
+        let precedingEntries = exceptions.after?.map { $0.split(separator: " ").reversed().joined(separator: " ") }
+        if matches(precedingEntries, preceding) || matches(exceptions.before, following) {
+            return true
+        }
+
+        if let numberWords = exceptions.betweenNumbers,
+           let previous = preceding.first,
+           let next = following.first,
+           [previous, next].allSatisfy({ word in numberWords.contains(word) || word.allSatisfy(\.isNumber) }) {
+            return true
+        }
+
+        if exceptions.atClauseStart == true, !following.isEmpty {
+            let previous = previousNonWhitespaceCharacter(in: text, before: range.lowerBound)
+            return previous.map { ",.;:!?".contains($0) } ?? true
+        }
+        return false
+    }
+
+    /// Up to three lowercased words with only spaces, hyphens or apostrophes between them.
+    /// `joiningElisions` keeps "d'un" as one word instead of "d" and "un".
+    private func adjacentWords(
+        in characters: some Sequence<Character>,
+        joiningElisions: Bool
+    ) -> [String] {
+        var words: [String] = []
+        var word = ""
+        for character in characters {
+            if character.isLetter || character.isNumber {
+                word.append(character)
+            } else if joiningElisions, "'’".contains(character), !word.isEmpty {
+                word.append("'")
+            } else if character.isNewline || !(character.isWhitespace || "-\u{2011}'’".contains(character)) {
+                break
+            } else if !word.isEmpty {
+                words.append(word.lowercased())
+                word = ""
+                if words.count == 3 { return words }
+            }
+        }
+        if !word.isEmpty { words.append(word.lowercased()) }
+        return words
+    }
+
+    private func isOpening(_ rule: PunctuationReplacementRule) -> Bool {
+        rule.spacing == .opening || ["(", "[", "{"].contains(rule.replacement)
+    }
+
+    /// Group 1 is the phrase itself, without the marks it absorbs.
+    private func phrasePattern(for rule: PunctuationReplacementRule, absorbsAdjacentMarks: Bool) -> String {
+        let phrase = "(\(wholePhrasePattern(for: rule.phrase)))"
+        guard absorbsAdjacentMarks else { return phrase }
+
+        // Engines put a comma or period where the speaker paused around the command.
+        let before: String
+        let after: String
+        if rule.category == .punctuation {
+            let mark = NSRegularExpression.escapedPattern(for: rule.replacement)
+            // A period before a dictated comma can belong to an abbreviation ("etc.").
+            before = rule.replacement == "," ? "," : "[,.\(mark)]"
+            after = "[,.\(mark)]"
+        } else {
+            before = ","
+            after = isOpening(rule) ? "," : "(?!)"
+        }
+        return #"(?:(?<!\.)\#(before)\h*)?\#(phrase)(?:\h*\#(after)(?![.\p{N}]))?"#
     }
 
     private func wholePhrasePattern(for phrase: String) -> String {
         let escapedWords = phrase
             .split(whereSeparator: \.isWhitespace)
-            .map { NSRegularExpression.escapedPattern(for: String($0)) }
+            .map {
+                NSRegularExpression.escapedPattern(for: String($0))
+                    .replacingOccurrences(of: "'", with: "['’]")
+            }
             .joined(separator: #"\s+"#)
         // A phrase glued to "#" or "@" is a tag or handle ("#hashtag", "@period"), not a dictated symbol.
         return #"(?<![\p{L}\p{N}#@])\#(escapedWords)(?![\p{L}\p{N}])"#
@@ -157,7 +299,8 @@ final class SpeechPunctuationService {
 
     private func normalizeSpacing(
         in text: String,
-        placeholderBehaviors: [Character: TokenBehavior]
+        placeholderBehaviors: [Character: TokenBehavior],
+        spacedMarks: Set<Character>
     ) -> String {
         let openingTokens = CharacterSet(charactersIn: "([{")
         let closingTokens = CharacterSet(charactersIn: ")]}")
@@ -188,6 +331,15 @@ final class SpeechPunctuationService {
                 if let previous = result.last,
                    behavior(for: previous, opening: openingTokens, closing: closingTokens, inline: inlineTokens, placeholders: placeholderBehaviors) == .opening {
                     index = nextIndex
+                    continue
+                }
+
+                if let followingNonWhitespace, spacedMarks.contains(followingNonWhitespace) {
+                    let run = text[index..<nextNonWhitespaceIndex]
+                    if let previous = result.last, !previous.isWhitespace, !spacedMarks.contains(previous) {
+                        result.append(run.last { $0 == "\u{A0}" || $0 == "\u{202F}" } ?? " ")
+                    }
+                    index = nextNonWhitespaceIndex
                     continue
                 }
 
@@ -225,7 +377,7 @@ final class SpeechPunctuationService {
             }
 
             if let behavior = behavior(for: character, opening: openingTokens, closing: closingTokens, inline: inlineTokens, placeholders: placeholderBehaviors) {
-                if behavior == .closing || behavior == .inline {
+                if (behavior == .closing || behavior == .inline) && !spacedMarks.contains(character) {
                     while result.last == " " {
                         result.removeLast()
                     }

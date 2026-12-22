@@ -1,6 +1,686 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "For frequent dictation, choose Never in Advanced → Recording → Auto-unload model to keep local models in memory and avoid warming up GigaAM again after a pause. A timer uses less memory between sessions.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du häufig diktierst, wähle unter Erweitert → Aufnahme → Modell automatisch entladen die Option „Nie“. Dann bleiben lokale Modelle im Speicher und GigaAM ist nach einer Pause ohne erneutes Aufwärmen bereit. Ein Zeitlimit spart zwischen Sitzungen Speicher."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si dictas a menudo, elige «Nunca» en Avanzado → Grabación → Liberar el modelo automáticamente. Así los modelos locales permanecen en la memoria y GigaAM no necesita prepararse otra vez después de una pausa. Un temporizador ahorra memoria entre sesiones."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頻繁に音声入力する場合は、「詳細 → 録音 → モデルを自動でアンロード」で「しない」を選ぶと、ローカルモデルがメモリに残り、休止後に GigaAM を再びウォームアップする必要がありません。時間を指定すると、使用していない間のメモリを節約できます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если часто диктуете, выберите «Дополнительно → Запись → Автоматически выгружать модель → Никогда». Локальные модели останутся в памяти, и после паузы GigaAM не придётся прогревать заново. Таймер экономит память между сеансами."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果经常听写，可在“高级 → 录音 → 自动卸载模型”中选择“从不”，使本地模型留在内存中，暂停后无需再次预热 GigaAM。使用定时器可以在两次使用之间节省内存。"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Checking Core ML files…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML-Dateien werden überprüft …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando archivos de Core ML…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ファイルを確認中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка файлов Core ML…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 Core ML 文件…"
+          }
+        }
+      }
+    },
+    "Core ML files failed verification. Download them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Core ML-Dateien konnten nicht verifiziert werden. Lade sie erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron verificar los archivos de Core ML. Vuelve a descargarlos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ファイルの検証に失敗しました。もう一度ダウンロードしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы Core ML не прошли проверку. Скачайте их ещё раз."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML 文件未通过验证。请重新下载。"
+          }
+        }
+      }
+    },
+    "Could not install Core ML acceleration. Check your connection and available disk space.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Core ML-Beschleunigung konnte nicht installiert werden. Prüfe deine Verbindung und den verfügbaren Speicherplatz."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo instalar la aceleración Core ML. Comprueba la conexión y el espacio disponible en disco."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML アクセラレーションをインストールできませんでした。接続とディスクの空き容量を確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось установить ускорение Core ML. Проверьте подключение к интернету и свободное место на диске."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装 Core ML 加速包。请检查网络连接和可用磁盘空间。"
+          }
+        }
+      }
+    },
+    "Download Core ML acceleration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML-Beschleunigung laden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargar aceleración Core ML"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML アクセラレーションをダウンロード"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать ускорение Core ML"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 Core ML 加速包"
+          }
+        }
+      }
+    },
+    "Downloading Core ML acceleration…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML-Beschleunigung wird geladen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando la aceleración Core ML…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML アクセラレーションをダウンロード中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка ускорения Core ML…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 Core ML 加速包…"
+          }
+        }
+      }
+    },
+    "Optional download from Hugging Face (484 MB). GigaAM v4 can use the CPU without it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionaler Download von Hugging Face (484 MB). GigaAM v4 kann auch ohne ihn die CPU verwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descarga opcional de Hugging Face (484 MB). GigaAM v4 puede usar la CPU sin ella."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face からのダウンロードは任意です（484 MB）。ダウンロードしなくても GigaAM v4 は CPU で動作します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дополнительный пакет с Hugging Face (484 МБ). Без него GigaAM v4 работает на CPU."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可从 Hugging Face 选择下载（484 MB）。无需下载即可在 CPU 上运行 GigaAM v4。"
+          }
+        }
+      }
+    },
+    "Repair": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reparieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reparar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修復"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修复"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Preview and live insertion": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau und Live-Einfügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa e inserción en vivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューとリアルタイム入力"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предпросмотр и вставка во время диктовки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览和实时插入"
+          }
+        }
+      }
+    },
+    "GigaAM does not support streaming recognition. When selected as the preview engine in TypeWhisper, it reprocesses up to the last 10 seconds of audio about every 3 seconds. The preview may change. The selected dictation engine produces the final transcript after recording.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM unterstützt keine Streaming-Spracherkennung. Als Vorschau-Engine von TypeWhisper verarbeitet es etwa alle 3 Sekunden bis zu 10 Sekunden der neuesten Aufnahme erneut. Die Vorschau kann sich ändern. Nach der Aufnahme erstellt die gewählte Diktat-Engine das endgültige Transkript."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM no admite el reconocimiento en continuo. Si se selecciona como motor de vista previa en TypeWhisper, vuelve a procesar hasta los últimos 10 segundos de audio aproximadamente cada 3 segundos. La vista previa puede cambiar. El motor de dictado seleccionado genera la transcripción final al terminar la grabación."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAMはストリーミング音声認識に対応していません。TypeWhisperでプレビューエンジンに選ぶと、約3秒ごとに直近の最大10秒分の音声を処理し直します。プレビューは変わることがあります。録音後の確定テキストは、選択したディクテーションエンジンが生成します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM не поддерживает потоковое распознавание. Если в TypeWhisper он выбран для предпросмотра, примерно каждые 3 секунды заново обрабатываются до 10 последних секунд записи. Предварительный текст может меняться. Итоговую расшифровку после остановки записи создаёт выбранный движок диктовки."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM 不支持流式识别。在 TypeWhisper 中选为预览引擎时，它大约每 3 秒重新处理最近最多 10 秒的音频。预览文本可能变化。录音结束后，所选的听写引擎生成最终转录。"
+          }
+        }
+      }
+    },
+    "Hide the draft in Appearance → Indicator → Show live transcript preview. If you do not see the preview setting, choose an indicator style that shows text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blenden Sie den Entwurf unter Darstellung → Indikator → Live-Transkriptionsvorschau anzeigen aus. Falls die Option fehlt, wählen Sie einen Indikatorstil, der Text anzeigt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculta el borrador en Apariencia → Indicador → Mostrar la vista previa de la transcripción en vivo. Si no ves esa opción, elige un estilo de indicador que muestre texto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "途中のテキストを隠すには「外観 → インジケーター → ライブ文字起こしのプレビューを表示」をオフにします。設定が見つからない場合は、テキストを表示するインジケーターのスタイルを選びます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы скрыть черновик, выключите «Оформление → Индикатор → Показывать предпросмотр расшифровки в реальном времени». Если переключателя нет, выберите стиль индикатора с текстом."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“外观 → 指示器 → 显示实时转录预览”中关闭草稿显示。如果没有预览设置，请选择支持显示文本的指示器样式。"
+          }
+        }
+      }
+    },
+    "To insert only the final transcript, turn off Advanced → Recording → Show live transcript in the active text field in TypeWhisper. The indicator preview is independent and can stay enabled.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn nur das endgültige Transkript eingefügt werden soll, deaktivieren Sie in TypeWhisper Erweitert → Aufnahme → Live-Transkript im aktiven Textfeld anzeigen. Die Vorschau im Indikator lässt sich unabhängig davon eingeschaltet lassen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para insertar solo la transcripción final, desactiva Avanzado → Grabación → Mostrar la transcripción en vivo en el campo de texto activo en TypeWhisper. La vista previa del indicador es independiente y puede mantenerse activada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確定したテキストだけを挿入するには、TypeWhisperの「詳細 → 録音 → アクティブなテキストフィールドにライブ文字起こしを表示」をオフにします。インジケーターのプレビューは別の設定で、オンのままにできます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы в поле ввода вставлялась только итоговая расшифровка, выключите в TypeWhisper «Дополнительно → Запись → Показывать расшифровку в реальном времени в активном текстовом поле». Предпросмотр в индикаторе настраивается отдельно и может оставаться включённым."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果只希望插入最终转录，请在 TypeWhisper 中关闭“高级 → 录音 → 在当前文本字段中显示实时转录”。指示器预览可独立保持开启。"
+          }
+        }
+      }
+    },
+    "Speech recognition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spracherkennung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconocimiento de voz"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声認識"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распознавание речи"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别"
+          }
+        }
+      }
+    },
+    "Uses only the CPU (ONNX). No Core ML warm-up is needed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwendet nur die CPU (ONNX). Core ML muss nicht vorbereitet werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se usa la CPU (ONNX). No hace falta preparar Core ML."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU（ONNX）のみを使用します。Core MLの準備は不要です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распознавание идёт только на CPU через ONNX. Прогрев Core ML не нужен."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅使用 CPU（ONNX），无需预热 Core ML。"
+          }
+        }
+      }
+    },
+    "Core ML prepares when GigaAM v4 loads. Until then, recognition uses the CPU.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML wird beim Laden von GigaAM v4 vorbereitet. Bis dahin läuft die Erkennung auf der CPU."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML se prepara al cargar GigaAM v4. Hasta que esté listo, se usará la CPU."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4の読み込み時にCore MLを準備します。準備が完了するまではCPUで認識します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прогрев Core ML начнётся при загрузке GigaAM v4. Пока он идёт, речь распознаёт CPU."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载 GigaAM v4 时会预热 Core ML。预热完成前使用 CPU 识别语音。"
+          }
+        }
+      }
+    },
+    "Preparing Core ML. Recognition uses the CPU until it is ready.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML wird vorbereitet. Bis dahin läuft die Erkennung auf der CPU."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando Core ML. Hasta que esté listo, el reconocimiento usará la CPU."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core MLを準備中です。準備が完了するまではCPUで認識します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт прогрев Core ML. Пока он не завершится, речь распознаёт CPU."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在预热 Core ML。预热完成前使用 CPU 识别语音。"
+          }
+        }
+      }
+    },
+    "Core ML is ready. It can use the Neural Engine for the encoder. Other steps use the CPU.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ist bereit. Für den Encoder kann es die Neural Engine nutzen. Die übrigen Schritte laufen auf der CPU."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML está listo. Puede usar Neural Engine para el codificador. El resto se procesa en la CPU."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core MLの準備ができました。エンコーダーにはNeural Engineを使用できます。その他の処理はCPUで行います。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML готов. Для кодирования звука он может использовать Neural Engine. Остальные этапы выполняет CPU."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML 已就绪。编码器可使用神经网络引擎，其他步骤使用 CPU。"
+          }
+        }
+      }
+    },
+    "Core ML failed. Using the CPU. Switch to CPU and back to retry.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ist fehlgeschlagen. Die CPU wird verwendet. Zum Wiederholen zur CPU und wieder zurück wechseln."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML ha fallado. Se usa la CPU. Para reintentar, elige CPU y vuelve a Neural Engine."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core MLでエラーが発生したため、CPUを使用します。再試行するにはCPUを選んでからNeural Engineに戻してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка Core ML. Распознавание идёт на CPU. Для повтора выберите CPU, затем снова Neural Engine."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core ML 出错，正在使用 CPU。要重试，请切换到 CPU 后再切回神经网络引擎。"
+          }
+        }
+      }
+    },
     "Preparing model": {
       "localizations": {
         "ru": {
@@ -247,6 +927,132 @@
             "state": "translated",
             "value": "GigaAM"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM"
+          }
+        }
+      }
+    },
+    "GigaAM v4 could not safely repair these files. Check the model folder before retrying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 konnte diese Dateien nicht sicher reparieren. Prüfe den Modellordner und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 no pudo reparar estos archivos de forma segura. Revisa la carpeta del modelo antes de volver a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 でファイルを安全に修復できませんでした。再試行する前にモデルフォルダを確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось безопасно восстановить файлы GigaAM v4. Проверьте папку модели перед повторной попыткой."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 无法安全修复这些文件。请检查模型文件夹后重试。"
+          }
+        }
+      }
+    },
+    "GigaAM v4 files are damaged. Choose Repair in the GigaAM settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die GigaAM-v4-Dateien sind beschädigt. Wähle in den GigaAM-Einstellungen „Reparieren“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los archivos de GigaAM v4 están dañados. Elige «Reparar» en los ajustes de GigaAM."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 のファイルが破損しています。GigaAM の設定で「修復」を選択してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы GigaAM v4 повреждены. Нажмите «Восстановить» в настройках GigaAM."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 文件已损坏。请在 GigaAM 设置中选择“修复”。"
+          }
+        }
+      }
+    },
+    "GigaAM v4 files failed verification. Try downloading again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die GigaAM-v4-Dateien konnten nicht verifiziert werden. Versuche den Download erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron verificar los archivos de GigaAM v4. Intenta descargarlos de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 のファイルを検証できませんでした。もう一度ダウンロードしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы GigaAM v4 не прошли проверку. Попробуйте загрузить их снова."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM v4 文件未通过验证。请重新下载。"
+          }
         }
       }
     },
@@ -280,6 +1086,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть токен Hugging Face"
+          }
+        }
+      }
+    },
+    "Hugging Face is limiting downloads. Wait before retrying or save a Hugging Face token.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face begrenzt Downloads. Warte vor dem nächsten Versuch oder speichere einen Hugging-Face-Token."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face está limitando las descargas. Espera antes de volver a intentarlo o guarda un token de Hugging Face."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face がダウンロードを制限しています。時間をおいて再試行するか、Hugging Face トークンを保存してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face ограничивает загрузки. Подождите перед повторной попыткой или сохраните токен Hugging Face."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face 正在限制下载。请稍后重试，或保存 Hugging Face 令牌。"
           }
         }
       }
@@ -488,36 +1328,36 @@
         }
       }
     },
-    "GigaAM by Sber transcribes locally on the CPU with punctuation and capitalization. Choose v3 for Russian, v4 for Russian and English, or Multilingual v2 for 21 languages.": {
+    "GigaAM by Sber transcribes locally with punctuation and capitalization. Choose v3 for Russian, v4 for Russian and English, or Multilingual v2 for 21 languages.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "GigaAM von Sber transkribiert lokal auf der CPU mit Satzzeichen und Großschreibung. Wähle v3 für Russisch, v4 für Russisch und Englisch oder Multilingual v2 für 21 Sprachen."
+            "value": "GigaAM von Sber transkribiert lokal mit Satzzeichen und Großschreibung. Wähle v3 für Russisch, v4 für Russisch und Englisch oder Multilingual v2 für 21 Sprachen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "GigaAM de Sber transcribe localmente en la CPU con puntuación y mayúsculas. Elige v3 para ruso, v4 para ruso e inglés o Multilingual v2 para 21 idiomas."
+            "value": "GigaAM de Sber transcribe localmente con puntuación y mayúsculas. Elige v3 para ruso, v4 para ruso e inglés o Multilingual v2 para 21 idiomas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SberのGigaAMはCPU上でローカルに文字起こしを行い、句読点と大文字を補います。ロシア語にはv3、ロシア語と英語にはv4、21言語にはMultilingual v2を選べます。"
+            "value": "SberのGigaAMは端末上で文字起こしを行い、句読点と大文字を補います。ロシア語にはv3、ロシア語と英語にはv4、21言語にはMultilingual v2を選べます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sber 的 GigaAM 在本机 CPU 上转写语音，并自动添加标点和处理大小写。v3 支持俄语，v4 支持俄语和英语，Multilingual v2 支持 21 种语言。"
+            "value": "Sber 的 GigaAM 在本机转写语音，并自动添加标点和处理大小写。v3 支持俄语，v4 支持俄语和英语，Multilingual v2 支持 21 种语言。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "GigaAM от Сбера распознаёт речь локально на процессоре, восстанавливает пунктуацию и регистр букв. Модель v3 поддерживает русский, v4 — русский и английский, Multilingual v2 — 21 язык."
+            "value": "GigaAM от Сбера распознаёт речь локально, восстанавливает пунктуацию и регистр букв. Модель v3 поддерживает русский, v4 — русский и английский, Multilingual v2 — 21 язык."
           }
         }
       }
@@ -1020,6 +1860,18 @@
             "state": "translated",
             "value": "GigaAM 不支持翻译。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM kann nicht übersetzen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM は翻訳に対応していません。"
+          }
         }
       }
     },
@@ -1041,6 +1893,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "GigaAM 转录失败：%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM-Transkription fehlgeschlagen: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM の文字起こしに失敗しました: %@"
           }
         }
       }
@@ -1064,6 +1928,18 @@
             "state": "translated",
             "value": "仓库 ID 无效：%@"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungültige Repository-ID: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リポジトリ ID が無効です: %@"
+          }
         }
       }
     },
@@ -1085,6 +1961,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载的模型不完整：%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das heruntergeladene Modell ist unvollständig: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードしたモデルが不完全です: %@"
           }
         }
       }
@@ -1108,6 +1996,18 @@
             "state": "translated",
             "value": "GigaAM 未返回 %@ 输出。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM hat keine Ausgabe für %@ zurückgegeben."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM から %@ の出力が返されませんでした。"
+          }
         }
       }
     },
@@ -1130,6 +2030,18 @@
             "state": "translated",
             "value": "GigaAM 返回了意外的张量形状：%@。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM hat eine unerwartete Tensorform zurückgegeben: %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM から予期しないテンソル形状 %@ が返されました。"
+          }
         }
       }
     },
@@ -1151,6 +2063,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "GigaAM 词表文件无效。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Vokabulardatei von GigaAM ist ungültig."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GigaAM の語彙ファイルが無効です。"
           }
         }
       }

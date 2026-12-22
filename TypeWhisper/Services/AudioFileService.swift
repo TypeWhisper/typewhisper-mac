@@ -29,6 +29,12 @@ final class AudioFileService: Sendable {
 
     static let sampleRate: Double = 16000
 
+    private let downloader: UbiquitousFileDownloader
+
+    init(downloader: UbiquitousFileDownloader = .live) {
+        self.downloader = downloader
+    }
+
     static let supportedExtensions: Set<String> = [
         "wav", "mp3", "m4a", "flac", "aac", "ogg", "opus", "wma",
         "mp4", "mov", "mkv", "avi"
@@ -38,7 +44,8 @@ final class AudioFileService: Sendable {
     /// The decoded audio is held in memory, and a small file can decode to
     /// many hours. Callers that take files from other processes or devices
     /// pass `maxDuration`; longer audio then fails with `.tooLong` instead
-    /// of being decoded to the end.
+    /// of being decoded to the end. A file that iCloud Drive keeps only in
+    /// the cloud is downloaded first.
     func loadAudioSamples(
         from url: URL,
         maxDuration: TimeInterval? = nil,
@@ -52,6 +59,8 @@ final class AudioFileService: Sendable {
         guard Self.supportedExtensions.contains(ext) else {
             throw AudioFileError.unsupportedFormat
         }
+
+        try await downloader.ensureLocal(url)
 
         return try await extractSamples(from: url, maxDuration: maxDuration, onProgress: onProgress)
     }

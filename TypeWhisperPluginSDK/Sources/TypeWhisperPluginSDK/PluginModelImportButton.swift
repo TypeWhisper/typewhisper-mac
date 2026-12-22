@@ -138,8 +138,12 @@ private struct PluginModelImportSheet: View {
         error = nil
         status = String(localized: "Checking model compatibility…", bundle: bundle)
         let source: PluginModelImportSource
+        // A link to a folder of a repository, for plugins whose repositories hold several models.
+        let folderInspector = importer as? any PluginCustomModelImportFolderInspecting
+        let folderLink = useFolder ? nil : folderInspector.flatMap { _ in PluginModelImportFolderLink.parse(repository) }
         do {
             if useFolder, let folder { source = .folder(folder) }
+            else if let folderLink { source = .huggingFace(folderLink.repository) }
             else { source = try .huggingFaceInput(repository) }
         } catch { self.error = error.localizedDescription; return }
         let importToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -151,7 +155,9 @@ private struct PluginModelImportSheet: View {
                 importTask = nil
             }
             do {
-                let candidate = if let inspector = importer as? any PluginCustomModelImportInspecting {
+                let candidate = if let folderLink, let folderInspector {
+                    try await folderInspector.inspectImportFolder(folderLink, token: importToken)
+                } else if let inspector = importer as? any PluginCustomModelImportInspecting {
                     try await inspector.inspectImportSource(source, token: importToken)
                 } else {
                     try await PluginModelImportCandidate.inspect(source, token: importToken)

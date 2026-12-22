@@ -83,6 +83,90 @@ final class GeminiLiveProviderTests: XCTestCase {
         }
     }
 
+    /// Gemini closes a session 60 s after setup without client input, and pings
+    /// do not count. A dictation within the 45-second standby uses the ready
+    /// connection. After a longer pause it must not land on a connection Gemini
+    /// closed: the ready connection closes itself first, and the next dictation
+    /// connects anew. Both finish live.
+    func testDictationAfterAPauseStaysLive() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["TYPEWHISPER_GEMINI_LIVE_TEST"] == "1",
+              let apiKey = environment["TYPEWHISPER_GEMINI_LIVE_API_KEY"], !apiKey.isEmpty,
+              let firstPath = environment["TYPEWHISPER_GEMINI_LIVE_FIRST_WAV"],
+              let secondPath = environment["TYPEWHISPER_GEMINI_LIVE_SECOND_WAV"],
+              let pauseSeconds = environment["TYPEWHISPER_GEMINI_LIVE_PAUSE_SECONDS"].flatMap(Double.init) else {
+            throw XCTSkip("Opt-in Gemini pause test requires an API key, two WAV fixtures and a pause in seconds.")
+        }
+        // The pool tests cover the limit itself with a controlled clock.
+        guard !(43.0..<47.0).contains(pauseSeconds) else {
+            throw XCTSkip("Choose a pause at least 2 seconds away from the 45-second standby limit.")
+        }
+        let fixtures = try [firstPath, secondPath].map(Self.samples)
+        let liveModelId = environment["TYPEWHISPER_GEMINI_LIVE_MODEL"] ?? "gemini-transcribe-live-1"
+        let sockets = OSAllocatedUnfairLock(initialState: [GeminiRecordingWebSocket]())
+        let pool = GeminiLiveSessionPool { configuration in
+            let socket = try GeminiRecordingWebSocket(apiKey: configuration.apiKey)
+            sockets.withLock { $0.append(socket) }
+            return try await GeminiLiveTranscriptionSession.connect(
+                apiKey: configuration.apiKey, modelId: configuration.modelId, mode: configuration.mode,
+                languageCodes: configuration.languageCodes, customVocabulary: configuration.customVocabulary,
+                socket: socket
+            )
+        }
+        let configuration = GeminiLiveConfiguration(
+            apiKey: apiKey, modelId: liveModelId, mode: .verbatim,
+            languageCodes: ["en-US"], customVocabulary: ["TypeWhisper"]
+        )
+        let standbyExpires = pauseSeconds >= 45
+        do {
+            for index in fixtures.indices {
+                if index == 1 {
+                    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+                    while !sockets.withLock({ $0.count > 1 && $0[1].setupComplete }), ContinuousClock.now < deadline {
+                        try await Task.sleep(for: .milliseconds(25))
+                    }
+                    guard sockets.withLock({ $0.count == 2 && $0[1].setupComplete }) else {
+                        XCTFail("The next connection was not ready within 10 seconds")
+                        break
+                    }
+                    // The pause counts from the ready connection, whose lifetime starts now.
+                    try await Task.sleep(for: .seconds(pauseSeconds))
+                    let standby = sockets.withLock { $0[1] }
+                    XCTAssertNil(standby.closedByServer, "Gemini must not close the standby first")
+                    if standbyExpires {
+                        XCTAssertNotNil(standby.closedByClientAfter, "The standby closes itself")
+                    } else {
+                        XCTAssertNil(standby.closedByClientAfter, "The standby is still ready")
+                    }
+                }
+                let connectStart = ContinuousClock.now
+                let session = try await pool.checkout(configuration: configuration, onProgress: { _ in true })
+                let connectDuration = connectStart.duration(to: .now)
+                // Counted before finish(), which already opens the connection after this one.
+                let socketsAfterCheckout = sockets.withLock { $0.count }
+                let samples = fixtures[index] + [Float](repeating: 0, count: 16_000)
+                for offset in stride(from: 0, to: samples.count, by: 1_600) {
+                    try await session.appendAudio(samples: Array(samples[offset..<min(offset + 1_600, samples.count)]))
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let finishStart = ContinuousClock.now
+                let result = try await session.finish()
+                let finishDuration = finishStart.duration(to: .now)
+                let standbyState = sockets.withLock { $0.count > 1 ? $0[1].closeDescription : "none" }
+                print("[Gemini live pause] model=\(liveModelId) pause=\(pauseSeconds)s dictation=\(index + 1) connect=\(connectDuration) finish=\(finishDuration) sockets=\(sockets.withLock { $0.count }) standby=\(standbyState) text=\(result.text)")
+                XCTAssertLessThan(finishDuration, .milliseconds(3_300))
+                XCTAssertTrue(result.text.lowercased().contains(index == 0 ? "umbrella" : "bicycle"))
+                if index == 1 {
+                    XCTAssertEqual(socketsAfterCheckout == 2, !standbyExpires, "Ready connection used only within its lifetime")
+                }
+            }
+            await pool.shutdown()
+        } catch {
+            await pool.shutdown()
+            throw error
+        }
+    }
+
     private static func samples(path: String) throws -> [Float] {
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         XCTAssertEqual(file.processingFormat.sampleRate, 16_000)
@@ -98,8 +182,17 @@ private final class GeminiRecordingWebSocket: GeminiLiveWebSocket, @unchecked Se
     private let session: URLSession
     private let socket: URLSessionWebSocketTask
     private let recorded = OSAllocatedUnfairLock(initialState: [String]())
+    private let openedAt = ContinuousClock.now
+    private let closing = OSAllocatedUnfairLock(initialState: (client: Duration?.none, server: String?.none))
     var events: [String] { recorded.withLock { $0 } }
     var setupComplete: Bool { events.contains("setupComplete") }
+    var closedByClientAfter: Duration? { closing.withLock { $0.client } }
+    var closedByServer: String? { closing.withLock { $0.server } }
+    var closeDescription: String {
+        closing.withLock { state in
+            "client=\(state.client.map { "\($0)" } ?? "open") server=\(state.server ?? "none")"
+        }
+    }
 
     init(apiKey: String) throws {
         var url = try XCTUnwrap(URLComponents(string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"))
@@ -111,7 +204,17 @@ private final class GeminiRecordingWebSocket: GeminiLiveWebSocket, @unchecked Se
     func resume() { socket.resume() }
     func send(_ message: URLSessionWebSocketTask.Message) async throws { try await socket.send(message) }
     func receive() async throws -> URLSessionWebSocketTask.Message {
-        let message = try await socket.receive()
+        let message: URLSessionWebSocketTask.Message
+        do {
+            message = try await socket.receive()
+        } catch {
+            let code = socket.closeCode
+            let reason = socket.closeReason.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            closing.withLock { state in
+                if state.client == nil, code != .invalid { state.server = "\(code.rawValue) \(reason)" }
+            }
+            throw error
+        }
         let data: Data
         switch message {
         case .string(let text): data = Data(text.utf8)
@@ -125,10 +228,11 @@ private final class GeminiRecordingWebSocket: GeminiLiveWebSocket, @unchecked Se
         }
         return message
     }
-    func ping() async throws {
-        try await GeminiWebSocketPing.send { socket.sendPing(pongReceiveHandler: $0) }
-    }
     func close(code: URLSessionWebSocketTask.CloseCode) {
+        let openedAt = openedAt
+        closing.withLock { state in
+            if state.client == nil { state.client = openedAt.duration(to: .now) }
+        }
         socket.cancel(with: code, reason: nil)
         session.invalidateAndCancel()
     }

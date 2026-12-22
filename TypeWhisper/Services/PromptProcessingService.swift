@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 import Foundation
-import TypeWhisperPluginSDK
+@_spi(Host) import TypeWhisperPluginSDK
 import os.log
 
 private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "TypeWhisper", category: "PromptProcessingService")
@@ -583,15 +583,25 @@ class PromptProcessingService: ObservableObject {
             .map { ($0, displayName(for: $0)) }
     }
 
-    /// Prewarms Apple Intelligence when a workflow request with `providerOverride` tries it
-    /// first, so its model loads while recording instead of after the stop.
+    /// Prepares the provider that a workflow request with `providerOverride` tries first while
+    /// the user still records: Apple Intelligence loads its model, a cloud provider connects.
     func prewarmWorkflowLLMProvider(providerOverride: String?) {
-        guard let first = candidates(providerOverride: providerOverride, cloudModelOverride: nil, effortOverride: nil).first,
-              normalizeProviderId(first.providerId) == Self.appleIntelligenceId,
-              let provider = appleIntelligenceProvider, provider.isAvailable else {
+        guard let first = candidates(providerOverride: providerOverride, cloudModelOverride: nil, effortOverride: nil).first else {
+            return
+        }
+        let providerId = normalizeProviderId(first.providerId)
+        guard providerId == Self.appleIntelligenceId else {
+            PluginHTTPClient.prepareConnection(for: Self.connectionPurpose(ofProvider: providerId))
+            return
+        }
+        guard let provider = appleIntelligenceProvider, provider.isAvailable else {
             return
         }
         provider.prewarm()
+    }
+
+    private static func connectionPurpose(ofProvider providerId: String) -> String {
+        "llm:\(providerId)"
     }
 
 #if DEBUG
@@ -1468,14 +1478,16 @@ class PromptProcessingService: ObservableObject {
         do {
             let result = try await withProcessActivityIfNeeded(for: plugin, providerId: providerId) {
                 try await PluginLLMUsageReporting.$collector.withValue(usageCollector) {
-                    try await processWithPlugin(
-                        plugin,
-                        prompt: prompt,
-                        text: text,
-                        model: model,
-                        temperatureDirective: temperatureDirective,
-                        effort: effort
-                    )
+                    try await PluginHTTPClient.$connectionPurpose.withValue(Self.connectionPurpose(ofProvider: providerId)) {
+                        try await processWithPlugin(
+                            plugin,
+                            prompt: prompt,
+                            text: text,
+                            model: model,
+                            temperatureDirective: temperatureDirective,
+                            effort: effort
+                        )
+                    }
                 }
             }
             logger.info("Prompt provider call finished in \(ContinuousClock.now - providerStart)")

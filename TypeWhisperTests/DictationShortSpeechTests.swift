@@ -223,6 +223,51 @@ final class DictationShortSpeechTests: XCTestCase {
         )
     }
 
+    // MARK: - Issue #2238: the sound classifier decides from one second on
+
+    func testSpeechVerdict_winsOverTheLevelFromOneSecondOn() {
+        for aggressive in [true, false] {
+            for duration in [1.0, 3.0, 12.0, 90.0] {
+                func decision(peak: Float, _ verdict: DictationSpeechGate.Verdict) -> ShortSpeechDecision {
+                    classifyShortSpeech(
+                        rawDuration: duration,
+                        peakLevel: peak,
+                        hasConfirmedText: false,
+                        speechVerdict: verdict,
+                        transcribeShortQuietClipsAggressively: aggressive
+                    )
+                }
+                // A quiet voice is transcribed and a loud key click is not.
+                XCTAssertEqual(decision(peak: 0.001, .speech), .transcribe)
+                XCTAssertEqual(decision(peak: 0.2, .noSpeech), .discardNoSpeech)
+            }
+        }
+    }
+
+    func testUnavailableSpeechVerdict_leavesTheLevelRulesInPlace() {
+        for aggressive in [true, false] {
+            for (duration, peak) in [(0.4, 0.002), (1.2, 0.0059), (3.0, 0.004), (3.0, 0.002), (3.0, 0.02), (10.0, 0.004), (90.0, 0.002)] {
+                func decision(_ verdict: DictationSpeechGate.Verdict?) -> ShortSpeechDecision {
+                    classifyShortSpeech(
+                        rawDuration: duration,
+                        peakLevel: Float(peak),
+                        hasConfirmedText: false,
+                        speechVerdict: verdict,
+                        transcribeShortQuietClipsAggressively: aggressive
+                    )
+                }
+                XCTAssertEqual(decision(.unavailable), decision(nil), "duration=\(duration), peak=\(peak)")
+            }
+        }
+    }
+
+    func testConfirmedLiveText_winsOverTheSpeechVerdict() {
+        XCTAssertEqual(
+            classifyShortSpeech(rawDuration: 3.0, peakLevel: 0.02, hasConfirmedText: true, speechVerdict: .noSpeech),
+            .transcribe
+        )
+    }
+
     func testLongTakeOfZeros_isStillDigitalSilence() {
         XCTAssertEqual(
             classifyShortSpeech(rawDuration: 300, peakLevel: 0, hasConfirmedText: false, isDigitalSilence: true),
@@ -244,9 +289,10 @@ final class DictationShortSpeechTests: XCTestCase {
                 rawDuration: 11.485,
                 peakLevel: 0.002,
                 inputTransport: "builtIn",
-                usedVoiceProcessing: true
+                usedVoiceProcessing: true,
+                speechVerdict: .noSpeech
             ),
-            "no-speech-detected; duration=11.5s; peakLevel=0.0020; input=builtIn; voiceProcessing=true"
+            "no-speech-detected; duration=11.5s; peakLevel=0.0020; input=builtIn; voiceProcessing=true; speechCheck=noSpeech"
         )
     }
 

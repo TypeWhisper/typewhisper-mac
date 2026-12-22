@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@_spi(Testing) @testable import TypeWhisperPluginSDK
+@_spi(Testing) @_spi(Host) @testable import TypeWhisperPluginSDK
 
 final class PluginHTTPClientTests: XCTestCase {
     override func tearDown() {
@@ -19,6 +19,63 @@ final class PluginHTTPClientTests: XCTestCase {
 
         XCTAssertEqual(store.sessions.count, 1)
         XCTAssertEqual(store.sessions.first?.requestedPaths, ["/first", "/second"])
+    }
+
+    func testPreparedConnectionGoesToTheServerOfTheLastCallWithoutItsContents() async throws {
+        let store = MockHTTPSessionStore()
+        PluginHTTPClient.configureForTesting { _ in
+            store.makeSession(outcomes: [.success(Self.okResponse())])
+        }
+        var upload = Self.request(path: "/v1/audio/transcriptions?key=secret")
+        upload.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+        try await PluginHTTPClient.$connectionPurpose.withValue("transcription:test") {
+            _ = try await PluginHTTPClient.data(for: upload)
+        }
+        let session = try XCTUnwrap(store.sessions.first)
+
+        PluginHTTPClient.prepareConnection(for: "transcription:other")
+        PluginHTTPClient.prepareConnection(for: "transcription:test")
+        // A second dictation before the next upload does not connect again.
+        PluginHTTPClient.prepareConnection(for: "transcription:test")
+        try await waitUntil("the connection is prepared") { session.requestCount == 2 }
+        _ = try await PluginHTTPClient.data(for: Self.request(path: "/untagged"))
+
+        XCTAssertEqual(store.sessions.count, 1)
+        let requests = session.requestedRequests
+        XCTAssertEqual(requests.map { $0.httpMethod ?? "GET" }, ["POST", "HEAD", "POST"])
+        XCTAssertEqual(requests[1].url?.absoluteString, "https://example.test/")
+        XCTAssertNil(requests[1].httpBody)
+        XCTAssertNil(requests[1].value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func testConnectionThatNoLongerAnswersIsDroppedBeforeTheUpload() async throws {
+        let store = MockHTTPSessionStore()
+        PluginHTTPClient.configureForTesting { _ in
+            store.makeSession(outcomes: store.sessions.isEmpty
+                ? [.success(Self.okResponse()), .failure(URLError(.timedOut))]
+                : [.success(Self.okResponse())])
+        }
+        try await PluginHTTPClient.$connectionPurpose.withValue("transcription:test") {
+            _ = try await PluginHTTPClient.data(for: Self.request(path: "/first"))
+        }
+        let staleSession = try XCTUnwrap(store.sessions.first)
+
+        PluginHTTPClient.prepareConnection(for: "transcription:test")
+        try await waitUntil("the stale session is dropped") { staleSession.isInvalidated }
+        _ = try await PluginHTTPClient.data(for: Self.request(path: "/second"))
+
+        XCTAssertEqual(store.sessions.count, 2)
+        XCTAssertEqual(store.sessions[1].requestedPaths, ["/second"])
+    }
+
+    func testOnlyServersReachedOverTLSArePrepared() throws {
+        func origin(_ string: String) throws -> String? {
+            PluginHTTPClient.preparableOrigin(of: try XCTUnwrap(URL(string: string)))?.absoluteString
+        }
+
+        XCTAssertEqual(try origin("https://user:secret@api.example.com/v1/chat?key=1#a"), "https://api.example.com/")
+        XCTAssertEqual(try origin("https://api.example.com:8443/v1"), "https://api.example.com:8443/")
+        XCTAssertNil(try origin("http://localhost:11434/v1"))
     }
 
     func testHTTPClientResetInvalidatesSharedSessionAndCreatesNewOne() async throws {
@@ -84,11 +141,81 @@ final class PluginHTTPClientTests: XCTestCase {
         XCTAssertEqual(String(data: data, encoding: .utf8), "ok")
         XCTAssertEqual(store.sessions.count, 2)
         guard store.sessionCount == 2 else { return }
-        XCTAssertTrue(store.sessions[0].didInvalidate)
         XCTAssertEqual(store.sessions[0].requestedPaths, ["/preview"])
         XCTAssertEqual(store.sessions[1].requestedPaths, ["/final"])
+        // The preview's session is invalidated once the preview has ended.
         let previewResult = await preview.result
         XCTAssertThrowsError(try previewResult.get())
+        XCTAssertTrue(store.sessions[0].didInvalidate)
+    }
+
+    func testRequestInACancelledTaskStartsBeforeItsSessionIsInvalidated() async throws {
+        let store = MockHTTPSessionStore()
+        PluginHTTPClient.configureForTesting { _ in
+            // What a URLSession answers for a task that is already cancelled.
+            store.makeSession(outcomes: [.failure(URLError(.cancelled))])
+        }
+
+        // A request started after the dictation's stop cancelled its preview task.
+        let request = Self.request(path: "/after-stop")
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try await PluginHTTPClient.data(for: request)
+        }
+        let result = await cancelled.result
+
+        XCTAssertThrowsError(try result.get())
+        XCTAssertEqual(store.sessionCount, 1)
+        XCTAssertEqual(store.sessions[0].requestedPaths, ["/after-stop"])
+        XCTAssertFalse(store.sessions[0].startedAfterInvalidation)
+        XCTAssertTrue(store.sessions[0].didInvalidate)
+    }
+
+    func testDedicatedRequestInACancelledTaskStartsBeforeItsSessionIsInvalidated() async throws {
+        let store = MockHTTPSessionStore()
+        PluginHTTPClient.configureForTesting { configuration in
+            store.makeSession(outcomes: [.failure(URLError(.cancelled))], configuration: configuration)
+        }
+
+        let request = Self.request(path: "/long-after-stop")
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            // Above the shared session's 600 s, so the request gets its own session.
+            _ = try await PluginHTTPClient.data(for: request, resourceTimeout: 1_650)
+        }
+        let result = await cancelled.result
+
+        XCTAssertThrowsError(try result.get())
+        XCTAssertEqual(store.sessionCount, 1)
+        XCTAssertEqual(store.configurations.map(\.timeoutIntervalForResource), [1_650])
+        XCTAssertFalse(store.sessions[0].startedAfterInvalidation)
+        XCTAssertTrue(store.sessions[0].didInvalidate)
+    }
+
+    func testResetWhileARequestRunsInvalidatesTheSessionWhenTheRequestEnds() async throws {
+        let store = MockHTTPSessionStore()
+        let invalidatedDuringRequest = LockedFlag()
+        PluginHTTPClient.configureForTesting { _ in
+            guard store.sessionCount == 0 else {
+                return store.makeSession(outcomes: [.success(Self.okResponse())])
+            }
+            return store.makeSession(
+                outcomes: [.success(Self.okResponse())],
+                beforeResponding: {
+                    PluginHTTPClient.resetSharedSession(reason: "macOS wake")
+                    invalidatedDuringRequest.value = store.sessions[0].didInvalidate
+                }
+            )
+        }
+
+        _ = try await PluginHTTPClient.data(for: Self.request(path: "/during-wake"))
+        _ = try await PluginHTTPClient.data(for: Self.request(path: "/after-wake"))
+
+        XCTAssertFalse(invalidatedDuringRequest.value)
+        XCTAssertEqual(store.sessionCount, 2)
+        XCTAssertTrue(store.sessions[0].didInvalidate)
+        XCTAssertEqual(store.sessions[1].requestedPaths, ["/after-wake"])
+        XCTAssertFalse(store.sessions[1].didInvalidate)
     }
 
     func testCompletedRequestsKeepTheSharedSession() async throws {
@@ -922,6 +1049,18 @@ final class PluginHTTPClientTests: XCTestCase {
         return (Data("status-\(code)".utf8), response)
     }
 
+    /// Throws when the condition does not come true, so the test ends instead of hanging.
+    private func waitUntil(_ description: String, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                XCTFail("Timed out waiting until \(description)")
+                throw CancellationError()
+            }
+            await Task.yield()
+        }
+    }
+
     private static func request(path: String) -> URLRequest {
         var request = URLRequest(url: URL(string: "https://example.test\(path)")!)
         request.httpMethod = "POST"
@@ -977,6 +1116,8 @@ private final class MockHTTPSession: PluginHTTPClientSession, @unchecked Sendabl
     private(set) var requestedPaths: [String] = []
     private(set) var requestedRequests: [URLRequest] = []
     private(set) var didInvalidate = false
+    /// A `URLSession` raises an Objective-C exception here, which ends the app.
+    private(set) var startedAfterInvalidation = false
     private let hangsUntilCancelled: Bool
     private let beforeResponding: (@Sendable () -> Void)?
 
@@ -992,6 +1133,9 @@ private final class MockHTTPSession: PluginHTTPClientSession, @unchecked Sendabl
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let outcome = lock.withLock {
+            if didInvalidate {
+                startedAfterInvalidation = true
+            }
             requestedRequests.append(request)
             requestedPaths.append(request.url?.path ?? "")
             if outcomes.count > 1 {
@@ -1011,10 +1155,28 @@ private final class MockHTTPSession: PluginHTTPClientSession, @unchecked Sendabl
         lock.withLock { !requestedPaths.isEmpty }
     }
 
+    var requestCount: Int {
+        lock.withLock { requestedPaths.count }
+    }
+
+    var isInvalidated: Bool {
+        lock.withLock { didInvalidate }
+    }
+
     func finishTasksAndInvalidate() {
         lock.withLock {
             didInvalidate = true
         }
+    }
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedValue = false
+
+    var value: Bool {
+        get { lock.withLock { storedValue } }
+        set { lock.withLock { storedValue = newValue } }
     }
 }
 

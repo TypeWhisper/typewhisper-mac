@@ -2,13 +2,14 @@ import AVFoundation
 import Foundation
 import os
 import SoundAnalysis
+import TypeWhisperPluginSDK
 
 /// Finds where a recording holds speech.
 ///
 /// Whisper-style engines write text for stretches without speech: the quiet minute
 /// before a call starts comes back as subtitle credits, names from the dictionary
-/// prompt or a sentence in another language (#1553). The Recorder sends only the
-/// parts this detector reports.
+/// prompt or a sentence in another language (#1553). The Recorder, File Transcription
+/// and the Watch Folder send only the parts this detector reports.
 protocol SpeechRegionDetecting: Sendable {
     /// The parts of 16 kHz mono `samples` that hold speech, in seconds and in order.
     /// No regions means no speech.
@@ -44,14 +45,15 @@ enum SpeechRegionPolicy {
     /// Shorter stretches without speech stay in the audio.
     static let minimumRemovedStretch: TimeInterval = 3
 
+    static func holdsSpeech(_ windows: [SpeechActivityWindow]) -> Bool {
+        windows.contains { $0.speechConfidence >= evidenceThreshold }
+    }
+
     static func regions(
         from windows: [SpeechActivityWindow],
         duration: TimeInterval
     ) -> [ClosedRange<TimeInterval>] {
-        guard duration > 0,
-              windows.contains(where: { $0.speechConfidence >= evidenceThreshold }) else {
-            return []
-        }
+        guard duration > 0, holdsSpeech(windows) else { return [] }
 
         var regions: [ClosedRange<TimeInterval>] = []
         for window in windows.sorted(by: { $0.start < $1.start })
@@ -118,11 +120,7 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
         let partStarts = Array(stride(from: 0, to: samples.count, by: partLength))
         // The classifier only reports whole windows. Silence after the recording
         // completes the last one, so the end is judged on its own audio.
-        let windowLength = Int(windowDuration * sampleRate)
-        let hopLength = Int(windowDuration * (1 - overlapFactor) * sampleRate)
-        let trailingSilence = samples.count < windowLength
-            ? 0
-            : (hopLength - (samples.count - windowLength) % hopLength) % hopLength
+        let trailingSilence = trailingSilenceLength(sampleCount: samples.count, sampleRate: sampleRate)
         let isCancelled = OSAllocatedUnfairLock(initialState: false)
 
         let parts: [[SpeechActivityWindow]] = try await withTaskCancellationHandler {
@@ -187,6 +185,15 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
         return windows
     }
 
+    /// The silence that completes the last window of a recording. Audio shorter than one
+    /// window gets none and stays without a window.
+    static func trailingSilenceLength(sampleCount: Int, sampleRate: Double) -> Int {
+        let windowLength = Int(windowDuration * sampleRate)
+        let hopLength = Int(windowDuration * (1 - overlapFactor) * sampleRate)
+        guard sampleCount >= windowLength else { return 0 }
+        return (hopLength - (sampleCount - windowLength) % hopLength) % hopLength
+    }
+
     private static func classify(
         _ samples: ArraySlice<Float>,
         trailingSilence: Int,
@@ -194,6 +201,32 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
         sampleRate: Double,
         isCancelled: () -> Bool
     ) throws -> [SpeechActivityWindow] {
+        let stream = try SpeechClassifierStream(offset: offset, sampleRate: sampleRate)
+        let blockLength = Int(10 * sampleRate)
+        var position = samples.startIndex
+        while position < samples.endIndex {
+            guard !isCancelled() else { throw CancellationError() }
+            let end = min(samples.endIndex, position + blockLength)
+            try stream.append(samples[position..<end])
+            position = end
+        }
+        if trailingSilence > 0 {
+            try stream.append([Float](repeating: 0, count: trailingSilence)[...])
+        }
+        try stream.complete()
+        return stream.windows
+    }
+}
+
+/// The macOS sound classifier, fed with consecutive audio. It reports a window as soon
+/// as the audio appended so far completes it. Not safe for use from two threads at once.
+final class SpeechClassifierStream {
+    private let analyzer: SNAudioStreamAnalyzer
+    private let format: AVAudioFormat
+    private let collector: SpeechWindowCollector
+    private var framePosition: AVAudioFramePosition = 0
+
+    init(offset: TimeInterval = 0, sampleRate: Double) throws {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: sampleRate,
@@ -202,49 +235,45 @@ struct SoundAnalysisSpeechRegionDetector: SpeechRegionDetecting {
         ) else {
             throw SpeechDetectionError.unsupportedFormat
         }
-        let analyzer = SNAudioStreamAnalyzer(format: format)
+        self.format = format
+        analyzer = SNAudioStreamAnalyzer(format: format)
         let request = try SNClassifySoundRequest(classifierIdentifier: .version1)
-        request.windowDuration = CMTime(seconds: windowDuration, preferredTimescale: CMTimeScale(sampleRate))
-        request.overlapFactor = overlapFactor
-        let collector = SpeechWindowCollector(offset: offset, speechLabels: speechLabels)
+        request.windowDuration = CMTime(
+            seconds: SoundAnalysisSpeechRegionDetector.windowDuration,
+            preferredTimescale: CMTimeScale(sampleRate)
+        )
+        request.overlapFactor = SoundAnalysisSpeechRegionDetector.overlapFactor
+        collector = SpeechWindowCollector(
+            offset: offset,
+            speechLabels: SoundAnalysisSpeechRegionDetector.speechLabels
+        )
         try analyzer.add(request, withObserver: collector)
+    }
 
-        var framePosition: AVAudioFramePosition = 0
-        func analyze(count: Int, fill: (UnsafeMutablePointer<Float>) -> Void) throws {
-            guard let buffer = AVAudioPCMBuffer(
-                pcmFormat: format,
-                frameCapacity: AVAudioFrameCount(count)
-            ), let channel = buffer.floatChannelData?[0] else {
-                throw SpeechDetectionError.unsupportedFormat
-            }
-            buffer.frameLength = AVAudioFrameCount(count)
-            fill(channel)
-            analyzer.analyze(buffer, atAudioFramePosition: framePosition)
-            framePosition += AVAudioFramePosition(count)
-        }
+    var windows: [SpeechActivityWindow] { collector.windows }
 
-        let blockLength = Int(10 * sampleRate)
-        var position = samples.startIndex
-        while position < samples.endIndex {
-            guard !isCancelled() else { throw CancellationError() }
-            let count = min(blockLength, samples.endIndex - position)
-            try analyze(count: count) { channel in
-                samples[position..<(position + count)].withUnsafeBufferPointer { source in
-                    if let baseAddress = source.baseAddress {
-                        channel.update(from: baseAddress, count: count)
-                    }
-                }
+    func append(_ samples: ArraySlice<Float>) throws {
+        guard !samples.isEmpty else { return }
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: format,
+            frameCapacity: AVAudioFrameCount(samples.count)
+        ), let channel = buffer.floatChannelData?[0] else {
+            throw SpeechDetectionError.unsupportedFormat
+        }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { source in
+            if let baseAddress = source.baseAddress {
+                channel.update(from: baseAddress, count: samples.count)
             }
-            position += count
         }
-        if trailingSilence > 0 {
-            try analyze(count: trailingSilence) { $0.update(repeating: 0, count: trailingSilence) }
-        }
+        analyzer.analyze(buffer, atAudioFramePosition: framePosition)
+        framePosition += AVAudioFramePosition(samples.count)
+        if let error = collector.error { throw error }
+    }
+
+    func complete() throws {
         analyzer.completeAnalysis()
-        if let error = collector.error {
-            throw error
-        }
-        return collector.windows
+        if let error = collector.error { throw error }
     }
 }
 
@@ -418,6 +447,19 @@ struct SpeechOnlyAudio: Sendable {
         )
     }
 
+    /// An engine's progress through `samples` as progress through the recording.
+    func restoringOriginalTimes(
+        of progress: PluginTranscriptionSourceProgress
+    ) -> PluginTranscriptionSourceProgress {
+        PluginTranscriptionSourceProgress(
+            processedDuration: progress.processedDuration >= progress.totalDuration
+                ? originalDuration
+                : originalEnd(progress.processedDuration),
+            totalDuration: originalDuration,
+            previewText: progress.previewText
+        )
+    }
+
     /// Text that lies entirely in a pause keeps a zero length.
     private func originalRange(
         _ start: TimeInterval,
@@ -429,6 +471,85 @@ struct SpeechOnlyAudio: Sendable {
             return (originalStart, originalEnd)
         }
         return (originalStart, max(originalStart, originalEnd))
+    }
+}
+
+/// What a recording sends to its engine after speech detection.
+enum SpeechSelection: Sendable {
+    /// It is speech throughout, or detection failed.
+    case wholeRecording
+    case speechOnly(SpeechOnlyAudio)
+    case noSpeech
+
+    var speechOnlyAudio: SpeechOnlyAudio? {
+        if case .speechOnly(let audio) = self { audio } else { nil }
+    }
+}
+
+extension TranscriptionResult {
+    /// The result for a file without speech, as an engine returns it that hears nothing.
+    static func withoutSpeech(samples: [Float], engineUsed: String) -> TranscriptionResult {
+        TranscriptionResult(
+            text: "",
+            detectedLanguage: nil,
+            duration: Double(samples.count) / AudioRecorderService.transcriptionSampleRate,
+            processingTime: 0,
+            engineUsed: engineUsed,
+            segments: []
+        )
+    }
+}
+
+extension SpeechRegionDetecting {
+    /// Picks the speech of 16 kHz mono `samples`. Only a cancellation throws: when
+    /// detection fails, the whole recording is transcribed.
+    func selectSpeech(in samples: [Float], logger: Logger) async throws -> SpeechSelection {
+        let regions: [ClosedRange<TimeInterval>]
+        do {
+            regions = try await speechRegions(in: samples)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            logger.warning(
+                "Speech detection failed; transcribing the whole recording: \(error.localizedDescription, privacy: .public)"
+            )
+            return .wholeRecording
+        }
+        try Task.checkCancellation()
+        guard !regions.isEmpty else {
+            logger.info("Speech detection found no speech")
+            return .noSpeech
+        }
+
+        // Copying a long recording would hold up the main actor.
+        let speechOnlyAudio = await Task.detached(priority: .userInitiated) {
+            SpeechOnlyAudio(
+                samples: samples,
+                sampleRate: AudioRecorderService.transcriptionSampleRate,
+                speechRegions: regions
+            )
+        }.value
+        try Task.checkCancellation()
+        guard let speechOnlyAudio else { return .wholeRecording }
+        logger.info(
+            "Transcribing speech only [parts=\(speechOnlyAudio.parts.count, privacy: .public), speechDuration=\(Double(speechOnlyAudio.samples.count) / AudioRecorderService.transcriptionSampleRate, privacy: .public), audioDuration=\(speechOnlyAudio.originalDuration, privacy: .public)]"
+        )
+        return .speechOnly(speechOnlyAudio)
+    }
+
+    /// Transcribes a recording that already has its text again, for the times of its words.
+    /// An engine writes text into long pauses, which would move those times, so it gets
+    /// only the speech. The text says that there is speech, so when none is detected, the
+    /// engine gets the whole recording.
+    @MainActor
+    func transcribingSpeechOnly(
+        of samples: [Float],
+        logger: Logger,
+        transcribe: @MainActor ([Float]) async throws -> TranscriptionResult
+    ) async throws -> TranscriptionResult {
+        let speechOnlyAudio = try await selectSpeech(in: samples, logger: logger).speechOnlyAudio
+        let result = try await transcribe(speechOnlyAudio?.samples ?? samples)
+        return speechOnlyAudio?.restoringOriginalTimes(of: result) ?? result
     }
 }
 

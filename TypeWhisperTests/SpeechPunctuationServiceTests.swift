@@ -78,6 +78,175 @@ final class SpeechPunctuationServiceTests: XCTestCase {
         )
     }
 
+    @MainActor
+    private func assertFrench(
+        _ cases: [(spoken: String, expected: String)],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let service = SpeechPunctuationService(
+            rulesLoader: PunctuationRulesLoader(bundle: Bundle(for: SpeechPunctuationService.self))
+        )
+        for (spoken, expected) in cases {
+            XCTAssertEqual(
+                service.normalize(text: spoken, language: "fr", mode: .selectiveFallback),
+                expected,
+                spoken,
+                file: file,
+                line: line
+            )
+        }
+    }
+
+    @MainActor
+    func testBundledVerificationScenariosMatchTheirRules() throws {
+        let loader = PunctuationRulesLoader(bundle: Bundle(for: SpeechPunctuationService.self))
+        let service = SpeechPunctuationService(rulesLoader: loader)
+        for language in ["de", "en", "fr", "it", "ja"] {
+            let ruleSet = try XCTUnwrap(loader.ruleSet(for: language), language)
+            XCTAssertFalse(ruleSet.verificationScenarios.isEmpty, language)
+            for scenario in ruleSet.verificationScenarios {
+                XCTAssertEqual(service.normalize(text: scenario.spoken, language: language), scenario.expected)
+            }
+        }
+    }
+
+    @MainActor
+    func testBundledFrenchRulesAcceptEngineSpellings() {
+        assertFrench([
+            ("Bonjour virgule merci", "Bonjour, merci"),
+            ("tu viens point d'interrogation", "tu viens\u{A0}?"),
+            ("tu viens Point d’interrogation", "tu viens\u{A0}?"),
+            ("bravo point d’exclamation", "bravo\u{A0}!"),
+            ("il pleut point virgule je reste", "il pleut\u{A0}; je reste"),
+            ("il pleut point-virgule je reste", "il pleut\u{A0}; je reste"),
+            ("titre deux-points exemple", "titre\u{A0}: exemple"),
+            ("la liste deux points du pain", "la liste\u{A0}: du pain"),
+            ("voir parenthèse ouvrante note parenthèse fermante", "voir (note)"),
+            ("voir crochet ouvrant note crochet fermant", "voir [note]"),
+            ("c'est terminé point final", "c'est terminé."),
+        ])
+    }
+
+    /// Transcripts of Parakeet, Cohere Transcribe and Whisper for commands spoken by French voices.
+    @MainActor
+    func testFrenchCommandsReplaceTheMarksEnginesWriteAroundThem() {
+        assertFrench([
+            ("Bonjour virgule, je voulais savoir si tu viens demain point d'interrogation.",
+             "Bonjour, je voulais savoir si tu viens demain\u{A0}?"),
+            ("C'est une très bonne nouvelle, point d'exclamation, je suis content, point.",
+             "C'est une très bonne nouvelle\u{A0}! je suis content."),
+            ("C'est une très bonne nouvelle. Point d'exclamation, je suis content.",
+             "C'est une très bonne nouvelle\u{A0}! je suis content."),
+            ("Je suis arrivé, ouvrez la parenthèse en retard, fermez la parenthèse, point, à demain.",
+             "Je suis arrivé (en retard). à demain."),
+            ("Je suis arrivé ouvrir la parenthèse en retard fermer la parenthèse point à demain.",
+             "Je suis arrivé (en retard). à demain."),
+            ("Il a dit deux points, ouvrez les guillemets, bonjour, fermez les guillemets.",
+             "Il a dit\u{A0}: «\u{A0}bonjour\u{A0}»."),
+            ("Le taux est de 2,5 % virgule comme prévu.", "Le taux est de 2,5 %, comme prévu."),
+            ("du pain, etc. virgule du lait", "du pain, etc., du lait"),
+        ])
+    }
+
+    @MainActor
+    func testFrenchOrdinaryWordsStayWords() {
+        for text in [
+            "C'est un point important de notre point de vue",
+            "Point de vue",
+            "Bonjour, point suivant",
+            "au même point",
+            "le rond-point est fermé",
+            "c'est d’un point à l'autre",
+            "le deuxième point",
+            "exemple point com",
+            "Il a marqué deux points hier soir",
+            "Deux points importants",
+            "vingt-deux points",
+            "J'ai deux points à aborder",
+            "il manque une virgule ici",
+            "un nombre à virgule flottante",
+            "c'est un point d'interrogation",
+            "il a oublié le point-virgule",
+            "il reste un très grand point-virgule ici",
+            "un très gros point d'interrogation",
+            "pour fermer la parenthèse",
+            "des points et des virgules",
+        ] {
+            assertFrench([(text, text)])
+        }
+    }
+
+    @MainActor
+    func testFrenchDecimalNumbersKeepTheirSeparatorWord() {
+        assertFrench([
+            ("deux virgule cinq", "deux virgule cinq"),
+            ("12 virgule 50 euros", "12 virgule 50 euros"),
+            ("trois point six", "trois point six"),
+            ("deux cents virgule cinq", "deux cents virgule cinq"),
+            ("quatre-vingts point cinq", "quatre-vingts point cinq"),
+            ("il reste trois virgule deux points de pourcentage", "il reste trois virgule deux points de pourcentage"),
+            ("il reste trois point deux points de pourcentage", "il reste trois point deux points de pourcentage"),
+            ("un très grand point-virgule virgule merci", "un très grand point-virgule, merci"),
+            ("il en reste 3 virgule merci", "il en reste 3, merci"),
+        ])
+    }
+
+    @MainActor
+    func testFrenchKeepsEngineSpacingBeforeMarks() {
+        assertFrench([
+            ("Bonjour virgule ça va ? Oui !", "Bonjour, ça va ? Oui !"),
+            ("Bonjour virgule ça va\u{202F}?", "Bonjour, ça va\u{202F}?"),
+            ("Bonjour virgule rendez-vous à 10:30", "Bonjour, rendez-vous à 10:30"),
+            ("Bonjour virgule voir https://example.com", "Bonjour, voir https://example.com"),
+            ("quoi point d'interrogation point d'exclamation", "quoi\u{A0}?!"),
+        ])
+    }
+
+    @MainActor
+    func testPipelineConvertsFrenchDecimalsBeforeSpokenPunctuation() async throws {
+        let appSupportDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: appSupportDirectory) }
+
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        let defaults = UserDefaults(suiteName: #function)!
+        defaults.removePersistentDomain(forName: #function)
+        defer { defaults.removePersistentDomain(forName: #function) }
+        let pipeline = PostProcessingPipeline(
+            snippetService: SnippetService(),
+            dictionaryService: DictionaryService(appSupportDirectory: appSupportDirectory),
+            appFormatterService: nil,
+            speechPunctuationService: SpeechPunctuationService(
+                rulesLoader: PunctuationRulesLoader(bundle: Bundle(for: SpeechPunctuationService.self))
+            ),
+            punctuationStrategyResolver: PunctuationStrategyResolver(
+                profileStore: DictationPunctuationProfileStore(defaults: defaults, storageKey: #function)
+            )
+        )
+
+        for (spoken, normalizeNumbers, expected) in [
+            ("le taux est de deux virgule cinq virgule comme prévu", true, "le taux est de 2,5, comme prévu"),
+            ("le taux est de 2 virgule 5 virgule comme prévu", true, "le taux est de 2,5, comme prévu"),
+            ("le taux est de deux virgule cinq virgule comme prévu", false,
+             "le taux est de deux virgule cinq, comme prévu"),
+        ] {
+            let result = try await pipeline.process(
+                text: spoken,
+                context: PostProcessingContext(language: "fr"),
+                dictationContext: DictationRuntimeContext(
+                    engineId: "parakeet",
+                    modelId: "parakeet-v3",
+                    configuredLanguage: "fr",
+                    detectedLanguage: nil
+                ),
+                normalizeNumbers: normalizeNumbers
+            )
+            XCTAssertEqual(result.text, expected)
+        }
+    }
+
     private func makeRulesLoader() -> PunctuationRulesLoader {
         PunctuationRulesLoader { languageCode in
             switch languageCode {

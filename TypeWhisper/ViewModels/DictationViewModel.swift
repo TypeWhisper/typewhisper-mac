@@ -649,6 +649,7 @@ final class DictationViewModel: ObservableObject {
     var endRecordingDisplayActivity: (NSObjectProtocol) -> Void = { ProcessInfo.processInfo.endActivity($0) }
     private var recordingDisplayActivity: NSObjectProtocol?
     private let silenceEndpointMonitor: DictationSilenceEndpointMonitor
+    private let speechGate: DictationSpeechGate
     private let streamingHandler: StreamingHandler
     private let promptPaletteHandler: PromptPaletteHandler
     private let recentTranscriptionPaletteHandler: RecentTranscriptionPaletteHandler
@@ -821,8 +822,10 @@ final class DictationViewModel: ObservableObject {
         primaryTranscriptionRunner: PrimaryTranscriptionRunner? = nil,
         primaryModelLoadWaiter: PrimaryModelLoadWaiter? = nil,
         transcriptionDeadlineProvider: TranscriptionDeadlineProvider? = nil,
-        lastDictationCorrectionPresenter: (any LastDictationCorrectionPresenting)? = nil
+        lastDictationCorrectionPresenter: (any LastDictationCorrectionPresenting)? = nil,
+        speechGate: DictationSpeechGate = DictationSpeechGate()
     ) {
+        self.speechGate = speechGate
         self.audioRecordingService = audioRecordingService
         self.textInsertionService = textInsertionService
         self.hotkeyService = hotkeyService
@@ -920,7 +923,8 @@ final class DictationViewModel: ObservableObject {
             bufferedDurationProvider: { [weak audioRecordingService] in
                 audioRecordingService?.totalBufferDuration ?? 0
             },
-            requestsSpeakerLabels: false
+            requestsSpeakerLabels: false,
+            allowsDictationContext: true
         )
         self.silenceEndpointMonitor = DictationSilenceEndpointMonitor { [weak audioRecordingService] offset in
             audioRecordingService?.getBufferDelta(since: offset) ?? ([], offset)
@@ -1857,6 +1861,7 @@ final class DictationViewModel: ObservableObject {
         endTargetAppAccessibilityObservation()
         cancelLiveFieldTranscriptSession()
         streamingHandler.stop()
+        speechGate.cancel()
         stopRecordingTimer()
         let previousCleanup = recordingCleanupTask
         recordingCleanupTask = Task {
@@ -2621,6 +2626,9 @@ final class DictationViewModel: ObservableObject {
         recordingStartTime = Date()
         startRecordingTimer()
         startSilenceEndpointMonitorIfNeeded(sessionID: sessionID)
+        speechGate.start { [weak audioRecordingService] offset in
+            audioRecordingService?.getBufferDelta(since: offset) ?? ([], 0)
+        }
 
         let contextStartTimestamp = CFAbsoluteTimeGetCurrent()
         // Match the rule after the audio engine is live. When live-field insertion
@@ -3216,6 +3224,7 @@ final class DictationViewModel: ObservableObject {
             pendingPushToTalkDiscardMessage = nil
             cancelLiveFieldTranscriptSession()
             streamingHandler.stop()
+            speechGate.cancel()
             lastStreamingParams = nil
             skippedCloudPreviewParams = nil
             stopRecordingTimer()
@@ -3265,6 +3274,14 @@ final class DictationViewModel: ObservableObject {
         }
         logger.info("Stop timing: stopRecording done elapsedMs=\(stopElapsedMs(), privacy: .public), previewTextLength=\(previewText.count, privacy: .public)")
         let recordingIsDigitalSilence = !samples.isEmpty && isDigitalSilence(samples)
+        let rawDuration = Double(samples.count) / AudioRecordingService.targetSampleRate
+        let speechCheckApplies = !recordingIsDigitalSilence && rawDuration >= DictationSpeechGate.minimumDuration
+        var speechVerdict: DictationSpeechGate.Verdict?
+        if hiddenLiveSessionWasDeferred, speechCheckApplies {
+            // This take reaches its engine only now, so a take without speech is not sent.
+            speechVerdict = await speechGate.verdict(for: samples)
+            guard !Task.isCancelled else { return }
+        }
         let liveSessionResultBeforePreviewFallback: TranscriptionResult?
         // A live session that lost audio, failed to finalize or stopped returning text
         // leaves a preview that may miss part of the recording, so the full recording
@@ -3276,6 +3293,7 @@ final class DictationViewModel: ObservableObject {
             streamingHandler.stop()
             liveSessionResultBeforePreviewFallback = nil
         } else if hiddenLiveSessionWasDeferred,
+           speechVerdict != .noSpeech,
            let replayedResult = await transcribeRecordingThroughDeferredLiveSession(samples) {
             liveSessionResultBeforePreviewFallback = replayedResult
         } else if previewFollowedDictationEngine {
@@ -3310,7 +3328,6 @@ final class DictationViewModel: ObservableObject {
         }
 
         let peakLevel = audioRecordingService.peakRawAudioLevel
-        let rawDuration = Double(samples.count) / AudioRecordingService.targetSampleRate
         updateLatencyTrace(sessionID: sessionID) { $0.recordingSeconds = rawDuration }
         if previewFollowedDictationEngine,
            !streamingPreviewWasHidden,
@@ -3333,11 +3350,18 @@ final class DictationViewModel: ObservableObject {
             )
         let hasConfirmedText = hasConfirmedTranscriptionResultText(liveSessionResult)
             || previewEngineConfirmedSpeech
+        if speechCheckApplies, !hasConfirmedText, speechVerdict == nil {
+            speechVerdict = await speechGate.verdict(for: samples)
+            guard !Task.isCancelled else { return }
+        } else {
+            speechGate.cancel()
+        }
         let decision = classifyShortSpeech(
             rawDuration: rawDuration,
             peakLevel: peakLevel,
             hasConfirmedText: hasConfirmedText,
             isDigitalSilence: recordingIsDigitalSilence,
+            speechVerdict: speechVerdict,
             transcribeShortQuietClipsAggressively: transcribeShortQuietClipsAggressively
         )
         let graceApplied = audioRecordingService.lastStopGraceCaptureApplied
@@ -3348,7 +3372,7 @@ final class DictationViewModel: ObservableObject {
         // Notice level, unlike the other stop lines: info lines are not written to the
         // persistent log store, and this one is what a lost take is diagnosed from (#2239).
         logger.notice(
-            "Stop finalized: rawDuration=\(String(format: "%.3f", rawDuration), privacy: .public)s, bufferedSamples=\(samples.count, privacy: .public), peakLevel=\(String(format: "%.4f", peakLevel), privacy: .public), inputTransport=\(inputTransport, privacy: .public), voiceProcessing=\(usedVoiceProcessing, privacy: .public), hasPreviewText=\(hasPreviewText, privacy: .public), previewTextLength=\(previewText.count, privacy: .public), hasConfirmedText=\(hasConfirmedText, privacy: .public), stopPolicy=\(stopPolicy.logDescription, privacy: .public), graceApplied=\(graceApplied, privacy: .public), releaseTail=\(releaseTail.logDescription, privacy: .public), decision=\(decision.logDescription, privacy: .public)"
+            "Stop finalized: rawDuration=\(String(format: "%.3f", rawDuration), privacy: .public)s, bufferedSamples=\(samples.count, privacy: .public), peakLevel=\(String(format: "%.4f", peakLevel), privacy: .public), inputTransport=\(inputTransport, privacy: .public), voiceProcessing=\(usedVoiceProcessing, privacy: .public), hasPreviewText=\(hasPreviewText, privacy: .public), previewTextLength=\(previewText.count, privacy: .public), hasConfirmedText=\(hasConfirmedText, privacy: .public), speechCheck=\(speechVerdict?.rawValue ?? "none", privacy: .public), elapsedMs=\(stopElapsedMs(), privacy: .public), stopPolicy=\(stopPolicy.logDescription, privacy: .public), graceApplied=\(graceApplied, privacy: .public), releaseTail=\(releaseTail.logDescription, privacy: .public), decision=\(decision.logDescription, privacy: .public)"
         )
 
         if decision != .transcribe {
@@ -3388,14 +3412,15 @@ final class DictationViewModel: ObservableObject {
                 )
                 return
             }
-            // Issue #2239: the level check can be wrong about a take this long, so its
-            // audio stays recoverable, and the error log keeps what the check read.
+            // Issue #2239: the check can be wrong about a take this long, so its audio
+            // stays recoverable, and the error log keeps what the check read.
             let recoveryPreservation = audioRecordingService.preserveActiveRecoveryRecordingResult()
             let diagnosticCode = Self.noSpeechDiagnosticCode(
                 rawDuration: rawDuration,
                 peakLevel: peakLevel,
                 inputTransport: inputTransport,
-                usedVoiceProcessing: usedVoiceProcessing
+                usedVoiceProcessing: usedVoiceProcessing,
+                speechVerdict: speechVerdict
             )
             logger.notice("No speech detected in a long take, recording kept=\(recoveryPreservation.newlyPreservedURL != nil, privacy: .public): \(diagnosticCode, privacy: .public)")
             errorLogService.addEntry(message: errorMessage, category: "recording", code: diagnosticCode)
@@ -4652,6 +4677,7 @@ final class DictationViewModel: ObservableObject {
         activeDictationSessionID = nil
         pendingPushToTalkDiscardMessage = nil
         stopSilenceEndpointMonitor()
+        speechGate.cancel()
         // A reset can come while a recording runs, such as a prompt palette error that
         // arrives after a dictation started, so the display is not kept awake past it.
         releaseRecordingDisplayActivity()
@@ -6223,9 +6249,10 @@ final class DictationViewModel: ObservableObject {
         rawDuration: TimeInterval,
         peakLevel: Float,
         inputTransport: String,
-        usedVoiceProcessing: Bool
+        usedVoiceProcessing: Bool,
+        speechVerdict: DictationSpeechGate.Verdict?
     ) -> String {
-        "no-speech-detected; duration=\(String(format: "%.1f", rawDuration))s; peakLevel=\(String(format: "%.4f", peakLevel)); input=\(inputTransport); voiceProcessing=\(usedVoiceProcessing)"
+        "no-speech-detected; duration=\(String(format: "%.1f", rawDuration))s; peakLevel=\(String(format: "%.4f", peakLevel)); input=\(inputTransport); voiceProcessing=\(usedVoiceProcessing); speechCheck=\(speechVerdict?.rawValue ?? "none")"
     }
 
     nonisolated static func errorFeedbackDuration(message: String, baseDuration: TimeInterval) -> TimeInterval {
@@ -6895,6 +6922,8 @@ private let digitalSilenceMinimumDuration: TimeInterval = 1.0
 // seconds costs no more than saying them again.
 let noSpeechRecoveryMinimumDuration: TimeInterval = 5.0
 
+// The levels below decide only for takes without an answer from `DictationSpeechGate`.
+
 // Issue #2239: from this length on a quiet take goes to the engine even below the
 // no-speech level. Nobody holds a dictation open this long without speaking, and in that
 // time a working input picks up speech, breathing or room sound well above the level. A
@@ -6922,11 +6951,14 @@ func isRecordingInputSilentSoFar(recordingDuration: TimeInterval, peakLevel: Flo
     recordingDuration >= digitalSilenceMinimumDuration && peakLevel == 0
 }
 
+/// `speechVerdict` is the sound classifier's answer for a take of a second or more. Without
+/// one, because the classifier failed or did not run, the take is judged by its level.
 func classifyShortSpeech(
     rawDuration: TimeInterval,
     peakLevel: Float,
     hasConfirmedText: Bool,
     isDigitalSilence: Bool = false,
+    speechVerdict: DictationSpeechGate.Verdict? = nil,
     transcribeShortQuietClipsAggressively: Bool = true
 ) -> ShortSpeechDecision {
     guard rawDuration >= 0.04 else { return .discardTooShort }
@@ -6943,6 +6975,13 @@ func classifyShortSpeech(
             return transcribeShortQuietClipsAggressively ? .transcribe : .discardNoSpeech
         }
         return .transcribe
+    }
+
+    // Issue #2238: a key click is loud enough for the level check, and a quiet voice is not.
+    switch speechVerdict {
+    case .speech: return .transcribe
+    case .noSpeech: return .discardNoSpeech
+    case .unavailable, nil: break
     }
 
     if peakLevel < noSpeechPeakLevel {

@@ -452,10 +452,27 @@ struct DetectedMeetingActivity: Equatable, Sendable {
 
 /// Ephemeral identities for calls that have no matching selected calendar event.
 /// A short mute/reconnect retains the session, including its cancellation veto.
+/// Once a session's recording has ended, the call app using the microphone again
+/// after at least five seconds without it is a new call: two calls in a row in one app
+/// get two recordings, while a device switch or a missed snapshot keeps the session.
 struct AdHocMeetingSessionTracker: Sendable {
+    private static let newCallAfterMicrophonePause: TimeInterval = 5
+
     private struct Session: Sendable {
+        let sourceID: String
         let occurrence: CalendarMeetingOccurrence
         var lastActivity: Date
+        var recordingEndedAt: Date?
+        /// When the call app was first seen without the microphone.
+        var inputLostAt: Date?
+
+        /// Whether microphone use at `now` belongs to a new call. A tab lookup can deliver a
+        /// snapshot after the stop that was taken before it; the microphone it shows still
+        /// belongs to the recorded call.
+        func isFollowedByNewCall(at now: Date) -> Bool {
+            guard let recordingEndedAt, now > recordingEndedAt, let inputLostAt else { return false }
+            return now.timeIntervalSince(inputLostAt) >= AdHocMeetingSessionTracker.newCallAfterMicrophonePause
+        }
     }
 
     private var sessions: [String: Session] = [:]
@@ -464,17 +481,58 @@ struct AdHocMeetingSessionTracker: Sendable {
         sessions.values.map(\.occurrence).sorted { $0.id < $1.id }
     }
 
+    /// The call may go on after its recording was stopped by hand, so the session stays.
+    mutating func recordingDidEnd(_ digest: String, now: Date) {
+        guard let key = sessions.first(where: { $0.value.occurrence.id == digest })?.key else { return }
+        sessions[key]?.recordingEndedAt = now
+        sessions[key]?.lastActivity = now
+    }
+
+    /// Notes what a snapshot shows without its tab lookups, because a newer snapshot can
+    /// replace one that still waits for them. A source that does not run at all has
+    /// released the microphone; one that only plays sound may need its tab to tell.
+    mutating func observeSources(running: Set<String>, usingMicrophone: Set<String>, now: Date) {
+        endPauses(of: usingMicrophone, now: now)
+        for (key, session) in sessions
+        where session.inputLostAt == nil && !running.contains(session.sourceID) {
+            sessions[key]?.inputLostAt = now
+        }
+    }
+
+    /// Ends the pause of a call whose app uses the microphone again, unless that use belongs
+    /// to a new call.
+    private mutating func endPauses(of sources: Set<String>, now: Date) {
+        for (key, session) in sessions
+        where sources.contains(session.sourceID) && !session.isFollowedByNewCall(at: now) {
+            sessions[key]?.inputLostAt = nil
+        }
+    }
+
+    /// - Parameters:
+    ///   - microphoneSources: sources that use the microphone, also those without an
+    ///     entry in `activities`.
+    ///   - unresolvedSources: running sources whose call could not be told: several
+    ///     meeting tabs, a failed tab lookup or a matching calendar event. They say
+    ///     nothing about a session's microphone.
     mutating func update(
         activities: [DetectedMeetingActivity],
         now: Date,
-        activeRecordingDigest: String?
+        activeRecordingDigest: String?,
+        microphoneSources: Set<String> = [],
+        unresolvedSources: Set<String> = []
     ) {
         sessions = sessions.filter {
             $0.value.occurrence.id == activeRecordingDigest
                 || now.timeIntervalSince($0.value.lastActivity) < 90
         }
+        let inputActivities = activities.filter(\.isRunningInput)
+        let inputSources = microphoneSources.union(inputActivities.map(\.sourceID))
+        // The app may use the microphone, but not provably for this call.
+        endPauses(of: inputSources, now: now)
         for activity in activities where activity.isRunningInput || activity.isRunningOutput {
-            if var session = sessions[activity.sessionKey] {
+            let isNewCall = activity.isRunningInput
+                && sessions[activity.sessionKey]?.isFollowedByNewCall(at: now) == true
+            if !isNewCall, var session = sessions[activity.sessionKey] {
                 session.lastActivity = now
                 sessions[activity.sessionKey] = session
             } else if activity.isRunningInput {
@@ -493,7 +551,19 @@ struct AdHocMeetingSessionTracker: Sendable {
                     meetingLinks: [activity.link],
                     isAdHoc: true
                 )
-                sessions[activity.sessionKey] = Session(occurrence: occurrence, lastActivity: now)
+                sessions[activity.sessionKey] = Session(
+                    sourceID: activity.sourceID, occurrence: occurrence, lastActivity: now
+                )
+            }
+        }
+
+        let inputKeys = Set(inputActivities.map(\.sessionKey))
+        for (key, session) in sessions {
+            if inputKeys.contains(key) {
+                sessions[key]?.inputLostAt = nil
+            } else if session.inputLostAt == nil, !inputSources.contains(session.sourceID),
+                      !unresolvedSources.contains(session.sourceID) {
+                sessions[key]?.inputLostAt = now
             }
         }
     }

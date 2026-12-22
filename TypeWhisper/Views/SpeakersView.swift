@@ -391,7 +391,7 @@ struct SpeakersView: View {
             onRetry = isProcessing ? nil : { viewModel.transcribeAll() }
             onRemove = remove
         case .done:
-            phase = .failed(String(localized: "speakers.page.file.notSaved"))
+            phase = item.hasNoSpeech ? .ready([]) : .failed(String(localized: "speakers.page.file.notSaved"))
             onRemove = remove
         }
         return SpeakerRecordingRow(

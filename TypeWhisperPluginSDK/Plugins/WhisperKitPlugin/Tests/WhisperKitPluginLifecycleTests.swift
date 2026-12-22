@@ -90,6 +90,17 @@ private final class DictionaryTermsWhisperKit: WhisperKit, @unchecked Sendable {
     }
 }
 
+/// Records how its models are loaded, without loading any.
+private final class LoadRecordingWhisperKit: WhisperKit, @unchecked Sendable {
+    private let loads = OSAllocatedUnfairLock(initialState: [Bool]())
+    /// One entry per load: whether it only prewarmed the models.
+    var recordedPrewarmModes: [Bool] { loads.withLock { $0 } }
+
+    override func loadModels(prewarmMode: Bool = false) async throws {
+        loads.withLock { $0.append(prewarmMode) }
+    }
+}
+
 /// Counts how often it encodes and answers each time with a new array.
 private final class CountingAudioEncoder: AudioEncoding, WhisperMLModel {
     var model: MLModel?
@@ -361,7 +372,16 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         var activeAppName: String?
         var availableRuleNames: [String] = []
         var shouldRestoreLoadedModelsPassively: Bool
-        var modelDownloadRefusal: String?
+        var refusalReason: String?
+        /// Runs when the plugin checks whether it may download, which happens during a model load.
+        var onModelDownloadCheck: (() -> Void)?
+        var modelDownloadRefusal: String? {
+            get {
+                onModelDownloadCheck?()
+                return refusalReason
+            }
+            set { refusalReason = newValue }
+        }
         private(set) var capabilitiesChangedCount = 0
 
         init(
@@ -792,6 +812,28 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         plugin.deactivate()
     }
 
+    func testImportWithMissingFilesStaysListedAndCanBeRemoved() async throws {
+        let host = try makeHost(shouldRestoreLoadedModelsPassively: false)
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        let modelId = "custom-\(UUID().uuidString.lowercased())"
+        let directory = host.pluginDataDirectory.appendingPathComponent("custom-models/\(modelId)")
+        // AudioEncoder and MelSpectrogram went missing outside the app.
+        try FileManager.default.createDirectory(
+            at: directory.appendingPathComponent("TextDecoder.mlmodelc"), withIntermediateDirectories: true
+        )
+        let metadata = #"{"id":"\#(modelId)","displayName":"Broken","modelType":"whisperkit_coreml","origin":"local","bytes":0}"#
+        try Data(metadata.utf8).write(to: directory.appendingPathComponent("typewhisper-import.json"))
+
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertEqual(plugin.availableModels.first { $0.id == modelId }?.downloaded, false)
+        XCTAssertFalse(plugin.downloadedModels.contains { $0.id == modelId })
+        try await plugin.deleteDownloadedModel(modelId)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        XCTAssertFalse(plugin.availableModels.contains { $0.id == modelId })
+    }
+
     func testWhisperKitExposesPreferredModelRestoreSelector() {
         let plugin = WhisperKitPlugin()
 
@@ -863,6 +905,107 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertEqual(plugin.activeModelUseCountForTesting, 0)
         XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, modelId)
         XCTAssertEqual(host.capabilitiesChangedCount, 1)
+    }
+
+    @MainActor
+    func testRejectedImportStaysLoadedUntilItsTranscriptionEnds() async throws {
+        let modelId = "custom-\(UUID().uuidString.lowercased())"
+        let host = try makeHost(shouldRestoreLoadedModelsPassively: false)
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+        plugin.setModelStateForTesting(.ready(modelId), loadedModelId: modelId)
+        plugin.beginModelUseForTesting()
+
+        let unload = Task { await plugin.unloadModelWhenIdleForTesting(modelId) }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(plugin.loadedModelIdForTesting, modelId)
+
+        plugin.endModelUseForTesting()
+        await unload.value
+        XCTAssertNil(plugin.loadedModelIdForTesting)
+        XCTAssertEqual(plugin.activeModelUseCountForTesting, 0)
+    }
+
+    /// Imports a folder whose load fails offline: without a tokenizer it needs a download, which
+    /// the host refuses. `duringLoad` runs while the validation load checks that download; it can
+    /// unload the model or cancel the import.
+    @MainActor
+    private func importModelThatFailsToLoad(
+        previousModelId: String,
+        duringLoad: ((WhisperKitPlugin, _ cancelImport: () -> Void) -> Void)? = nil
+    ) async throws -> (MockHostServices, WhisperKitPlugin) {
+        // Passive restores run; the previous model is not downloaded, so they load nothing.
+        let host = try makeHost(
+            defaults: ["selectedModel": previousModelId, "loadedModel": previousModelId],
+            shouldRestoreLoadedModelsPassively: true
+        )
+        host.modelDownloadRefusal = "Your organization does not allow model downloads."
+        let folder = host.pluginDataDirectory.appendingPathComponent("source/NBWhisper")
+        for name in WhisperKitModelImport.requiredModelNames {
+            let model = folder.appendingPathComponent("\(name).mlmodelc")
+            try FileManager.default.createDirectory(at: model, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: model.appendingPathComponent("coremldata.bin"))
+        }
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+        await waitForRestoreLoadedModelInvocationCount(plugin, toBecome: 1)
+        let candidate = try await plugin.inspectImportSource(.folder(folder), token: nil)
+        final class TaskBox { var task: Task<PluginModelInfo, Error>? }
+        let box = TaskBox()
+        if let duringLoad {
+            host.onModelDownloadCheck = { [weak host] in
+                host?.onModelDownloadCheck = nil
+                duringLoad(plugin) { box.task?.cancel() }
+            }
+        }
+        box.task = Task { try await plugin.importModel(candidate, token: nil) }
+        if case .success = await box.task!.result {
+            XCTFail("The import should fail")
+        }
+        XCTAssertTrue(plugin.importedModels.isEmpty)
+        return (host, plugin)
+    }
+
+    @MainActor
+    func testImportThatFailsToLoadGivesBackTheSavedModel() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId)
+        defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
+
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, previousModelId)
+        XCTAssertEqual(plugin.selectedModelId, previousModelId)
+        // The previous model is asked to load again.
+        await waitForRestoreLoadedModelInvocationCount(plugin, toBecome: 2)
+    }
+
+    @MainActor
+    func testUnloadDuringAFailingImportStaysUnloaded() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId) { plugin, _ in
+            plugin.unloadModel()
+        }
+        defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
+
+        XCTAssertNil(host.userDefault(forKey: "loadedModel") as? String)
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
+        XCTAssertEqual(plugin.selectedModelId, previousModelId)
+        // The selection comes back without loading the model.
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(plugin.restoreLoadedModelInvocationCountForTesting, 1)
+    }
+
+    @MainActor
+    func testImportCancelledWhileItsLoadFailsGivesBackTheSavedModel() async throws {
+        let previousModelId = "openai_whisper-tiny"
+        let (host, plugin) = try await importModelThatFailsToLoad(previousModelId: previousModelId) { _, cancelImport in
+            cancelImport()
+        }
+        defer { plugin.deactivate(); TestSupport.remove(host.pluginDataDirectory) }
+
+        XCTAssertEqual(host.userDefault(forKey: "loadedModel") as? String, previousModelId)
+        XCTAssertEqual(host.userDefault(forKey: "selectedModel") as? String, previousModelId)
     }
 
     func testEndingModelUseCannotUnderflowActiveUseCount() {
@@ -1168,11 +1311,7 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         defer { TestSupport.remove(host.pluginDataDirectory) }
         host.modelDownloadRefusal = reason
         _ = try makeUsableWhisperModelDirectory(host: host, modelId: modelId)
-        // Where WhisperKit caches the tokenizer of every large-v3 variant on the first load.
-        let tokenizerDirectory = host.pluginDataDirectory
-            .appendingPathComponent("models/models/openai/whisper-large-v3", isDirectory: true)
-        try FileManager.default.createDirectory(at: tokenizerDirectory, withIntermediateDirectories: true)
-        try Data("{}".utf8).write(to: tokenizerDirectory.appendingPathComponent("tokenizer.json"))
+        try makeLocalLargeV3Tokenizer(host: host)
         let plugin = WhisperKitPlugin()
         plugin.activate(host: host)
         defer { plugin.deactivate() }
@@ -1184,6 +1323,40 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
             return XCTFail("Expected Core ML to reject the placeholder model: \(plugin.settingsModelState)")
         }
         XCTAssertNotEqual(message, reason)
+    }
+
+    func testModelIsLoadedOnceAndReadyForTheFirstTranscription() async throws {
+        let modelId = "openai_whisper-large-v3_turbo"
+        let host = try makeHost(defaults: ["loadedModel": modelId],
+                                shouldRestoreLoadedModelsPassively: false)
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        // Keeps the test offline: the files are loaded as they are.
+        host.modelDownloadRefusal = "Your organization does not allow model downloads."
+        _ = try makeUsableWhisperModelDirectory(host: host, modelId: modelId)
+        try makeLocalLargeV3Tokenizer(host: host)
+        let plugin = WhisperKitPlugin()
+        var kit: LoadRecordingWhisperKit?
+        plugin.makeWhisperKit = { config in
+            let made = try await LoadRecordingWhisperKit(config)
+            kit = made
+            return made
+        }
+        plugin.activate(host: host)
+        defer { plugin.deactivate() }
+
+        await plugin.restoreLoadedModel(allowDownloads: true)
+
+        XCTAssertEqual(plugin.settingsModelState, .ready(modelId))
+        // After a prewarm, WhisperKit would load the models again for the first transcription.
+        XCTAssertEqual(kit?.recordedPrewarmModes, [false])
+    }
+
+    /// Where WhisperKit caches the tokenizer of every large-v3 variant on the first load.
+    private func makeLocalLargeV3Tokenizer(host: MockHostServices) throws {
+        let directory = host.pluginDataDirectory
+            .appendingPathComponent("models/models/openai/whisper-large-v3", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("tokenizer.json"))
     }
 
     private func makeUsableWhisperModelDirectory(
