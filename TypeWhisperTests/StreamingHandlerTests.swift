@@ -1504,6 +1504,30 @@ final class StreamingHandlerTests: XCTestCase {
         }
     }
 
+    func testFinishFailsWhenShortFinalReplacesLongSnapshot() async throws {
+        let speech = Array(repeating: Float(0.2), count: 16_000)
+        let preview = "This sentence gets replaced after the stop"
+        // "Seventeen" is long enough to be kept, but the final result says "17".
+        let snapshotRun = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech],
+            texts: [preview],
+            finalText: "Seventeen",
+            normalizeNumbers: true,
+            progressMode: .completeSnapshot
+        )
+        guard case .failed = snapshotRun.outcome else {
+            return XCTFail("Expected a failed live session, got \(snapshotRun.outcome)")
+        }
+
+        let rollingRun = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech],
+            texts: [preview],
+            finalText: "Seventeen",
+            normalizeNumbers: true
+        )
+        XCTAssertEqual(rollingRun.outcome.result?.text, preview)
+    }
+
     func testFinishKeepsLiveResultWhenOnlyQuietAudioFollowsLastText() async throws {
         let speech = Array(repeating: Float(0.2), count: 16_000)
         let quiet = Array(repeating: Float(0.001), count: 48_000)

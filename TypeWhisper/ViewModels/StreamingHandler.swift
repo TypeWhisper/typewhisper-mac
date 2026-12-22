@@ -26,6 +26,8 @@ final class StreamingHandler: @unchecked Sendable {
         var configuredLanguage: String?
         var configuredLanguageCandidates: [String] = []
         var task: TranscriptionTask = .transcribe
+        /// The engine reports complete snapshots, so a shorter text replaces a longer one.
+        var replacesLiveSessionPreview = false
         var livePreviewAudioGate = LivePreviewAudioGate()
         var sampleCursor = 0
         var liveSessionAppendFailed = false
@@ -169,6 +171,7 @@ final class StreamingHandler: @unchecked Sendable {
             state.configuredLanguage = languageSelection.requestedLanguage
             state.configuredLanguageCandidates = languageSelection.selectedCodes
             state.task = task
+            state.replacesLiveSessionPreview = replacesLiveSessionPreview
             return state.sessionGeneration
         }
         onStreamingStateChange?(true)
@@ -289,7 +292,9 @@ final class StreamingHandler: @unchecked Sendable {
             return .failed
         }
 
-        let stablePreviewBeforeFinish = sharedState.withLock { $0.confirmedStreamingText }
+        let (stablePreviewBeforeFinish, replacesLiveSessionPreview) = sharedState.withLock {
+            ($0.confirmedStreamingText, $0.replacesLiveSessionPreview)
+        }
         let (sessionGeneration, language, languageCandidates, task, normalizeNumbers) = sharedState.withLock {
             ($0.sessionGeneration, $0.configuredLanguage, $0.configuredLanguageCandidates, $0.task, $0.normalizeNumbers)
         }
@@ -325,6 +330,17 @@ final class StreamingHandler: @unchecked Sendable {
                 normalizeNumbers: normalizeNumbers
             ) {
                 logger.warning("Live session returned no text for the last \(String(format: "%.1f", unansweredSpeechDuration), privacy: .public)s of speech, transcribing the full recording [resultTextLength=\(result.text.count, privacy: .public), elapsedMs=\(elapsedMs(), privacy: .public)]")
+                clearStreamingState(notifyStreamingStopped: true)
+                return .failed
+            }
+            // A spoken edit may have replaced a long snapshot with a few characters, or the
+            // engine returned only the tail. Neither the preview nor the result is certain.
+            if replacesLiveSessionPreview,
+               Self.shouldPreferStablePreview(
+                   final: result.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                   preview: stablePreviewBeforeFinish.trimmingCharacters(in: .whitespacesAndNewlines)
+               ) {
+                logger.warning("Live session replaced a much longer preview at the end, transcribing the full recording [resultTextLength=\(result.text.count, privacy: .public), elapsedMs=\(elapsedMs(), privacy: .public)]")
                 clearStreamingState(notifyStreamingStopped: true)
                 return .failed
             }
@@ -562,6 +578,7 @@ final class StreamingHandler: @unchecked Sendable {
             state.configuredLanguage = nil
             state.configuredLanguageCandidates = []
             state.task = .transcribe
+            state.replacesLiveSessionPreview = false
             state.sampleCursor = 0
             state.liveSessionAppendFailed = false
             state.lastLiveSessionText = ""
