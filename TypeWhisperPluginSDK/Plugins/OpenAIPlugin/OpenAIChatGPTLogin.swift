@@ -895,9 +895,10 @@ enum OpenAIChatGPTReply {
     static func text(fromEventStream data: Data) throws -> String {
         var text = ""
         for line in data.split(whereSeparator: { $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }) {
-            guard line.starts(with: Data("data:".utf8)),
-                  let event = try? JSONSerialization.jsonObject(with: line.dropFirst(5)) as? [String: Any] else {
-                continue
+            guard line.starts(with: Data("data:".utf8)) else { continue }
+            guard let event = try? JSONSerialization.jsonObject(with: line.dropFirst(5)) as? [String: Any] else {
+                // A damaged event may have carried a part of the text.
+                break
             }
             switch event["type"] as? String {
             case "response.output_text.delta":

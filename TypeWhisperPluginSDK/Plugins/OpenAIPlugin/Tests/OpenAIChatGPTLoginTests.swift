@@ -634,6 +634,7 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         )
         for (events, expected) in [
             ([delta], OpenAIChatGPTError.replyInterrupted),
+            ([delta, #"{"type":"response.output_text.delta","delta":" thr"#, #"{"type":"response.completed","response":{}}"#], .replyInterrupted),
             ([delta, #"{"type":"response.incomplete","response":{"status":"incomplete"}}"#], .replyInterrupted),
             ([delta, #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#], .usageLimitReached),
             ([#"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_unavailable"}}}"#], .temporarilyUnavailable),
