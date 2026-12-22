@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@_spi(Testing) @testable import TypeWhisperPluginSDK
+@_spi(Testing) @_spi(Host) @testable import TypeWhisperPluginSDK
 
 final class PluginHTTPClientTests: XCTestCase {
     override func tearDown() {
@@ -19,6 +19,63 @@ final class PluginHTTPClientTests: XCTestCase {
 
         XCTAssertEqual(store.sessions.count, 1)
         XCTAssertEqual(store.sessions.first?.requestedPaths, ["/first", "/second"])
+    }
+
+    func testPreparedConnectionGoesToTheServerOfTheLastCallWithoutItsContents() async throws {
+        let store = MockHTTPSessionStore()
+        PluginHTTPClient.configureForTesting { _ in
+            store.makeSession(outcomes: [.success(Self.okResponse())])
+        }
+        var upload = Self.request(path: "/v1/audio/transcriptions?key=secret")
+        upload.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+        try await PluginHTTPClient.$connectionPurpose.withValue("transcription:test") {
+            _ = try await PluginHTTPClient.data(for: upload)
+        }
+        let session = try XCTUnwrap(store.sessions.first)
+
+        PluginHTTPClient.prepareConnection(for: "transcription:other")
+        PluginHTTPClient.prepareConnection(for: "transcription:test")
+        // A second dictation before the next upload does not connect again.
+        PluginHTTPClient.prepareConnection(for: "transcription:test")
+        try await waitUntil("the connection is prepared") { session.requestCount == 2 }
+        _ = try await PluginHTTPClient.data(for: Self.request(path: "/untagged"))
+
+        XCTAssertEqual(store.sessions.count, 1)
+        let requests = session.requestedRequests
+        XCTAssertEqual(requests.map { $0.httpMethod ?? "GET" }, ["POST", "HEAD", "POST"])
+        XCTAssertEqual(requests[1].url?.absoluteString, "https://example.test/")
+        XCTAssertNil(requests[1].httpBody)
+        XCTAssertNil(requests[1].value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func testConnectionThatNoLongerAnswersIsDroppedBeforeTheUpload() async throws {
+        let store = MockHTTPSessionStore()
+        PluginHTTPClient.configureForTesting { _ in
+            store.makeSession(outcomes: store.sessions.isEmpty
+                ? [.success(Self.okResponse()), .failure(URLError(.timedOut))]
+                : [.success(Self.okResponse())])
+        }
+        try await PluginHTTPClient.$connectionPurpose.withValue("transcription:test") {
+            _ = try await PluginHTTPClient.data(for: Self.request(path: "/first"))
+        }
+        let staleSession = try XCTUnwrap(store.sessions.first)
+
+        PluginHTTPClient.prepareConnection(for: "transcription:test")
+        try await waitUntil("the stale session is dropped") { staleSession.isInvalidated }
+        _ = try await PluginHTTPClient.data(for: Self.request(path: "/second"))
+
+        XCTAssertEqual(store.sessions.count, 2)
+        XCTAssertEqual(store.sessions[1].requestedPaths, ["/second"])
+    }
+
+    func testOnlyServersReachedOverTLSArePrepared() throws {
+        func origin(_ string: String) throws -> String? {
+            PluginHTTPClient.preparableOrigin(of: try XCTUnwrap(URL(string: string)))?.absoluteString
+        }
+
+        XCTAssertEqual(try origin("https://user:secret@api.example.com/v1/chat?key=1#a"), "https://api.example.com/")
+        XCTAssertEqual(try origin("https://api.example.com:8443/v1"), "https://api.example.com:8443/")
+        XCTAssertNil(try origin("http://localhost:11434/v1"))
     }
 
     func testHTTPClientResetInvalidatesSharedSessionAndCreatesNewOne() async throws {
@@ -992,6 +1049,18 @@ final class PluginHTTPClientTests: XCTestCase {
         return (Data("status-\(code)".utf8), response)
     }
 
+    /// Throws when the condition does not come true, so the test ends instead of hanging.
+    private func waitUntil(_ description: String, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                XCTFail("Timed out waiting until \(description)")
+                throw CancellationError()
+            }
+            await Task.yield()
+        }
+    }
+
     private static func request(path: String) -> URLRequest {
         var request = URLRequest(url: URL(string: "https://example.test\(path)")!)
         request.httpMethod = "POST"
@@ -1084,6 +1153,14 @@ private final class MockHTTPSession: PluginHTTPClientSession, @unchecked Sendabl
 
     var hasRequests: Bool {
         lock.withLock { !requestedPaths.isEmpty }
+    }
+
+    var requestCount: Int {
+        lock.withLock { requestedPaths.count }
+    }
+
+    var isInvalidated: Bool {
+        lock.withLock { didInvalidate }
     }
 
     func finishTasksAndInvalidate() {

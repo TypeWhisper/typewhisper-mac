@@ -179,10 +179,34 @@ public extension HostServices {
 
 @_spi(Testing) public protocol PluginHTTPClientSession: AnyObject {
     func data(for request: URLRequest) async throws -> (Data, URLResponse)
+    /// Sends a request whose answer does not matter, only the connection it opens.
+    func openConnection(for request: URLRequest) async throws
     func finishTasksAndInvalidate()
 }
 
-@_spi(Testing) extension URLSession: PluginHTTPClientSession {}
+@_spi(Testing) extension PluginHTTPClientSession {
+    public func openConnection(for request: URLRequest) async throws {
+        _ = try await data(for: request)
+    }
+}
+
+@_spi(Testing) extension URLSession: PluginHTTPClientSession {
+    public func openConnection(for request: URLRequest) async throws {
+        _ = try await data(for: request, delegate: RedirectRefusingDelegate())
+    }
+}
+
+/// The root of an API host often redirects to a website, which is not worth a connection.
+private final class RedirectRefusingDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        nil
+    }
+}
 
 /// Whether a request rides the transient-failure retry ladder.
 ///
@@ -446,6 +470,78 @@ public enum PluginHTTPClient {
             sessionFactory = { URLSession(configuration: $0) }
             _sleeper = { try await Task.sleep(for: $0) }
             _jitterFraction = { Double.random(in: 0...1) }
+            rememberedOrigins = [:]
+        }
+    }
+
+    // MARK: Preparing the next connection
+
+    /// What the requests in the current task are for, such as transcribing with one engine.
+    /// The host sets it around a provider call, and the client remembers which servers
+    /// answered, so `prepareConnection(for:)` can connect to them before the next call.
+    @_spi(Host) @TaskLocal public static var connectionPurpose: String?
+
+    /// Origins that answered on the shared session, by `connectionPurpose`.
+    nonisolated(unsafe) private static var rememberedOrigins: [String: [URL]] = [:]
+    private static let connectionPreparationTimeout: TimeInterval = 5
+
+    /// Connects to the servers that answered the last call with this purpose.
+    ///
+    /// Servers close idle connections, some within seconds, so the upload after a dictation
+    /// usually waited for DNS, TCP and TLS first. The host calls this when a dictation
+    /// starts, and the connection is up before the user stops speaking. It sends a `HEAD`
+    /// request for the root of the host, without credentials, audio or text.
+    ///
+    /// Each call uses the remembered servers up. A call that no request follows, for example
+    /// because the dictation was cancelled or a live session transcribed it, is not repeated.
+    @_spi(Host) public static func prepareConnection(for purpose: String) {
+        guard (try? ensureNetworkAccessIsAllowed()) != nil else { return }
+        let origins = lock.withLock { rememberedOrigins.removeValue(forKey: purpose) } ?? []
+        for origin in origins {
+            Task.detached(priority: .userInitiated) {
+                await openConnection(to: origin)
+            }
+        }
+    }
+
+    private static func rememberConnection(to url: URL?) {
+        guard let connectionPurpose, let origin = url.flatMap(preparableOrigin(of:)) else { return }
+        lock.withLock {
+            var origins = rememberedOrigins[connectionPurpose] ?? []
+            guard !origins.contains(origin) else { return }
+            origins.append(origin)
+            rememberedOrigins[connectionPurpose] = origins
+        }
+    }
+
+    /// Only TLS makes a new connection slow. A server without it is on this Mac or in the
+    /// local network, and an unexpected request would only show up in its log.
+    static func preparableOrigin(of url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "https", let host = url.host() else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = host
+        components.port = url.port
+        components.path = "/"
+        return components.url
+    }
+
+    private static func openConnection(to origin: URL) async {
+        var request = URLRequest(url: origin)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = connectionPreparationTimeout
+        let session = takeSharedSession()
+        defer { endRequest(onSharedSession: session) }
+        let start = ContinuousClock.now
+        do {
+            try await session.openConnection(for: request)
+            logger.info("Prepared the connection to \(origin.absoluteString) (\(ContinuousClock.now - start))")
+        } catch {
+            logger.info("Could not prepare the connection to \(origin.absoluteString): \(error.localizedDescription)")
+            // A pooled connection that no longer answers would stall the upload as well.
+            if isTransientNetworkError(error) {
+                resetSharedSession(matching: session, reason: "connection could not be prepared")
+            }
         }
     }
 
@@ -509,6 +605,9 @@ public enum PluginHTTPClient {
                 let elapsed = ContinuousClock.now - start
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 logger.info("\(method) \(url) -> \(status) (\(elapsed))")
+                if dedicatedConfiguration == nil {
+                    rememberConnection(to: request.url)
+                }
 
                 guard policy.laddersTransientFailures,
                       let http = response as? HTTPURLResponse
