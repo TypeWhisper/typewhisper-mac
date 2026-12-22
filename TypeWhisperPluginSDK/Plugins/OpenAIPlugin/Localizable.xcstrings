@@ -171,40 +171,6 @@
         }
       }
     },
-    "Remove ChatGPT login": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT-Login entfernen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar el inicio de sesión de ChatGPT"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPTログインを削除"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отключить учётную запись ChatGPT"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除 ChatGPT 登录"
-          }
-        }
-      }
-    },
     "Save API key": {
       "localizations": {
         "de": {
@@ -337,40 +303,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "温度模式"
-          }
-        }
-      }
-    },
-    "ChatGPT login uses the supported ChatGPT/Codex model list. Use API Key mode for the full OpenAI API catalog.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El inicio de sesión de ChatGPT usa la lista de modelos compatibles de ChatGPT/Codex. Usa el modo Clave de API para el catálogo completo de la API de OpenAI."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPTログインでは、対応するChatGPT/Codexモデルの一覧を使用します。OpenAI APIの全モデルを使用するには、APIキーモードを選んでください。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die ChatGPT-Anmeldung verwendet die unterstützte ChatGPT-/Codex-Modellliste. Verwende den API-Schlüssel-Modus für den vollständigen OpenAI-API-Katalog."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "При входе через ChatGPT доступен список поддерживаемых моделей ChatGPT и Codex. Чтобы получить доступ ко всему каталогу OpenAI, выберите «Ключ API»."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT 登录使用受支持的 ChatGPT/Codex 模型列表。如需完整的 OpenAI API 模型目录，请使用 API 密钥模式。"
           }
         }
       }
@@ -647,74 +579,6 @@
         }
       }
     },
-    "Updated ChatGPT/Codex model list.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lista de modelos de ChatGPT/Codex actualizada."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT/Codexモデルの一覧を更新しました。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT-/Codex-Modellliste aktualisiert."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Список моделей ChatGPT и Codex обновлён."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已更新 ChatGPT/Codex 模型列表。"
-          }
-        }
-      }
-    },
-    "Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription and text-to-speech still require an API key.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa tu inicio de sesión actual de ChatGPT Plus/Pro o Codex para procesar prompts. La transcripción y la conversión de texto a voz siguen requiriendo una clave de API."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "既存のChatGPT Plus/ProまたはCodexのログインでプロンプト処理を利用できます。文字起こしと読み上げには引き続きAPIキーが必要です。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verwende deine bestehende ChatGPT-Plus-/Pro- oder Codex-Anmeldung für die Prompt-Verarbeitung. Transkription und Sprachausgabe benötigen weiterhin einen API-Schlüssel."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Для обработки запросов войдите в свою учётную запись ChatGPT Plus, ChatGPT Pro или Codex. Для распознавания и озвучивания по-прежнему требуется ключ API."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用现有的 ChatGPT Plus/Pro 或 Codex 登录来处理提示词。转录和语音合成功能仍需要 API 密钥。"
-          }
-        }
-      }
-    },
     "API Key": {
       "localizations": {
         "de": {
@@ -847,176 +711,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ChatGPT 登录"
-          }
-        }
-      }
-    },
-    "ChatGPT login connected": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT-Login verbunden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión de ChatGPT conectada"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPTログインが接続済み"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Учётная запись ChatGPT подключена"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT 登录已连接"
-          }
-        }
-      }
-    },
-    "ChatGPT login connected.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT-Login verbunden."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión de ChatGPT conectada."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPTログインが接続済み。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Учётная запись ChatGPT подключена."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT 登录已连接。"
-          }
-        }
-      }
-    },
-    "ChatGPT login exposes only the supported ChatGPT/Codex models.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der ChatGPT-Login zeigt nur die unterstützten ChatGPT-/Codex-Modelle an."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El inicio de sesión de ChatGPT solo muestra los modelos compatibles de ChatGPT/Codex."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPTログインはサポートされているChatGPT/Codexモデルのみを表示します。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "При входе через ChatGPT доступны только поддерживаемые модели ChatGPT и Codex."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ChatGPT 登录仅显示支持的 ChatGPT/Codex 模型。"
-          }
-        }
-      }
-    },
-    "Complete the OpenAI login in your browser. TypeWhisper will finish the connection automatically.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schließe den OpenAI-Login im Browser ab. TypeWhisper verbindet den Account danach automatisch."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Completa el inicio de sesión de OpenAI en tu navegador. TypeWhisper terminará la conexión automáticamente."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブラウザでOpenAIログインを完了してください。TypeWhisperはその後自動でアカウントを接続します。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Завершите вход в OpenAI в браузере. TypeWhisper автоматически установит подключение."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在浏览器中完成 OpenAI 登录。TypeWhisper 会自动完成连接。"
-          }
-        }
-      }
-    },
-    "Connected plan: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbundener Plan: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plan conectado: %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接続済みプラン: %@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Подключённый тариф: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连接套餐：%@"
           }
         }
       }
@@ -1463,74 +1157,6 @@
         }
       }
     },
-    "Imported your existing Codex login.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bestehender Codex-Login importiert."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se importó tu inicio de sesión actual de Codex."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "既存のCodexログインがインポートされました。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Данные для входа в Codex импортированы."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已导入您现有的 Codex 登录。"
-          }
-        }
-      }
-    },
-    "Import Codex Login": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex-Login importieren"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importar inicio de sesión de Codex"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codexログインをインポート"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Импортировать данные для входа в Codex"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入 Codex 登录"
-          }
-        }
-      }
-    },
     "Invalid API Key": {
       "localizations": {
         "de": {
@@ -1905,40 +1531,6 @@
         }
       }
     },
-    "Sign In In Browser": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Browser anmelden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Iniciar sesión en el navegador"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブラウザでログイン"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Войти в браузере"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在浏览器中登录"
-          }
-        }
-      }
-    },
     "Transcription Model": {
       "localizations": {
         "de": {
@@ -1969,40 +1561,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "转录模型"
-          }
-        }
-      }
-    },
-    "Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription still requires an API key.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nutze deinen bestehenden ChatGPT-Plus-/Pro- oder Codex-Login für Prompt-Verarbeitung. Für Transkription ist weiterhin ein API-Schlüssel nötig."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa tu inicio de sesión actual de ChatGPT Plus/Pro o Codex para procesar prompts. La transcripción sigue requiriendo una clave de API."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "既存のChatGPT Plus/ProまたはCodexログインを使用してプロンプト処理を行います。音声認識には引き続きAPIキーが必要です。"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Для обработки запросов войдите в свою учётную запись ChatGPT Plus, ChatGPT Pro или Codex. Для распознавания по-прежнему требуется ключ API."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用您现有的 ChatGPT Plus/Pro 或 Codex 登录来处理提示词。转录仍需 API 密钥。"
           }
         }
       }
@@ -2109,36 +1667,1362 @@
         }
       }
     },
-    "Waiting for OpenAI login...": {
+    "Use Your ChatGPT Plan": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warte auf OpenAI-Login ..."
+            "value": "Dein ChatGPT-Abo nutzen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esperando el inicio de sesión de OpenAI..."
+            "value": "Usa tu plan de ChatGPT"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenAIログインを待機中..."
+            "value": "ChatGPTプランを利用"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ожидание входа в OpenAI…"
+            "value": "Использовать тариф ChatGPT"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在等待 OpenAI 登录..."
+            "value": "使用您的 ChatGPT 套餐"
+          }
+        }
+      }
+    },
+    "Workflows and prompts use the usage included in your ChatGPT plan. Transcription and text-to-speech still require an API key.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workflows und Prompts nutzen das Kontingent deines ChatGPT-Abos. Transkription und Sprachausgabe benötigen weiterhin einen API-Schlüssel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los flujos de trabajo y los prompts usan el uso incluido en tu plan de ChatGPT. La transcripción y la conversión de texto a voz siguen requiriendo una clave de API."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークフローとプロンプトは、ChatGPTプランに含まれる利用枠を使用します。文字起こしと読み上げには引き続きAPIキーが必要です。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарии и промпты расходуют лимит вашего тарифа ChatGPT. Для распознавания и озвучивания по-прежнему требуется ключ API."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流和提示词使用您的 ChatGPT 套餐所含的用量。转录和语音合成功能仍需要 API 密钥。"
+          }
+        }
+      }
+    },
+    "Using ChatGPT plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT-Abo wird genutzt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usando el plan de ChatGPT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTプランを使用中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используется тариф ChatGPT"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用 ChatGPT 套餐"
+          }
+        }
+      }
+    },
+    "Manage Usage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzung verwalten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestionar uso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用状況を管理"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управление использованием"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理用量"
+          }
+        }
+      }
+    },
+    "Usage limit reached. Choose Manage Usage to check the limits of your plan and of TypeWhisper.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzungslimit erreicht. Unter „Nutzung verwalten“ siehst du die Limits deines Abos und von TypeWhisper."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de uso alcanzado. Elige «Gestionar uso» para consultar los límites de tu plan y de TypeWhisper."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用上限に達しました。「利用状況を管理」で、プランとTypeWhisperの上限を確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лимит использования исчерпан. Лимиты тарифа и TypeWhisper можно посмотреть в разделе «Управление использованием»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到用量上限。请选择“管理用量”查看套餐和 TypeWhisper 的上限。"
+          }
+        }
+      }
+    },
+    "TypeWhisper is not allowed to use your ChatGPT plan. Allow it, or choose API Key above.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper darf dein ChatGPT-Abo nicht nutzen. Erlaube es oder wähle oben „API-Schlüssel“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper no tiene permiso para usar tu plan de ChatGPT. Permítelo o elige «Clave de API» arriba."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisperにはChatGPTプランの利用が許可されていません。許可するか、上で「APIキー」を選んでください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper не разрешено использовать ваш тариф ChatGPT. Разрешите это или выберите выше «Ключ API»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper 未获准使用您的 ChatGPT 套餐。请允许使用，或在上方选择“API 密钥”。"
+          }
+        }
+      }
+    },
+    "OpenAI has a new sign-in for apps. Sign in once more to keep using ChatGPT.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI hat eine neue Anmeldung für Apps. Melde dich noch einmal an, um ChatGPT weiter zu nutzen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI tiene un nuevo inicio de sesión para apps. Inicia sesión una vez más para seguir usando ChatGPT."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAIのアプリ向けログイン方法が新しくなりました。ChatGPTを引き続き利用するには、もう一度ログインしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI ввела новый способ входа для приложений. Чтобы и дальше пользоваться ChatGPT, войдите ещё раз."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 为应用推出了新的登录方式。请重新登录一次以继续使用 ChatGPT。"
+          }
+        }
+      }
+    },
+    "Your ChatGPT sign-in is no longer valid. Sign in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine ChatGPT-Anmeldung ist nicht mehr gültig. Melde dich erneut an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu sesión de ChatGPT ya no es válida. Inicia sesión de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTのログインが無効になりました。もう一度ログインしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в ChatGPT больше не действителен. Войдите снова."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的 ChatGPT 登录已失效。请重新登录。"
+          }
+        }
+      }
+    },
+    "Continue in your browser. TypeWhisper then connects automatically.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mach im Browser weiter. TypeWhisper verbindet sich danach automatisch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continúa en tu navegador. Después, TypeWhisper se conectará automáticamente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザで続けてください。完了すると、TypeWhisperが自動的に接続します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжите в браузере. После этого TypeWhisper подключится автоматически."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在浏览器中继续。完成后 TypeWhisper 会自动连接。"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Signing out...": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden ..."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrando sesión..."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウト中..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выход…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在退出登录..."
+          }
+        }
+      }
+    },
+    "You're using your ChatGPT plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du nutzt jetzt dein ChatGPT-Abo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estás usando tu plan de ChatGPT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTプランを使用しています"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы используете свой тариф ChatGPT"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您正在使用 ChatGPT 套餐"
+          }
+        }
+      }
+    },
+    "Got It": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstanden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendido"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Понятно"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知道了"
+          }
+        }
+      }
+    },
+    "Workflows and prompts in TypeWhisper now count toward the usage of your ChatGPT plan. You can manage it in ChatGPT's settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workflows und Prompts in TypeWhisper zählen jetzt zur Nutzung deines ChatGPT-Abos. Verwalten kannst du sie in den Einstellungen von ChatGPT."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los flujos de trabajo y los prompts de TypeWhisper cuentan ahora para el uso de tu plan de ChatGPT. Puedes gestionarlo en los ajustes de ChatGPT."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisperのワークフローとプロンプトは、ChatGPTプランの利用枠に含まれるようになりました。利用状況はChatGPTの設定で管理できます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сценарии и промпты в TypeWhisper теперь расходуют лимит вашего тарифа ChatGPT. Управлять использованием можно в настройках ChatGPT."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper 中的工作流和提示词现在会计入您的 ChatGPT 套餐用量。您可以在 ChatGPT 的设置中管理用量。"
+          }
+        }
+      }
+    },
+    "Allow in ChatGPT": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ChatGPT erlauben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir en ChatGPT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTで許可"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить в ChatGPT"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 ChatGPT 中允许"
+          }
+        }
+      }
+    },
+    "Sign Out": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウト"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出登录"
+          }
+        }
+      }
+    },
+    "Continue with ChatGPT": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit ChatGPT fortfahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar con ChatGPT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTで続ける"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить с ChatGPT"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 ChatGPT 继续"
+          }
+        }
+      }
+    },
+    "Other Account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderes Konto"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra cuenta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアカウント"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая учётная запись"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他账户"
+          }
+        }
+      }
+    },
+    "Add Account...": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto hinzufügen ..."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir cuenta..."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを追加..."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить учётную запись…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加账户..."
+          }
+        }
+      }
+    },
+    "Last used: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt verwendet: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última cuenta usada: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回使用: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя учётная запись: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次使用：%@"
+          }
+        }
+      }
+    },
+    "Shows the models your ChatGPT plan offers for apps. Use API Key mode for the full OpenAI API catalog.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Modelle, die dein ChatGPT-Abo für Apps anbietet. Verwende den API-Schlüssel-Modus für den vollständigen OpenAI-API-Katalog."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra los modelos que tu plan de ChatGPT ofrece para apps. Usa el modo Clave de API para el catálogo completo de la API de OpenAI."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTプランでアプリから使えるモデルを表示します。OpenAI APIの全モデルを使用するには、APIキーモードを選んでください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показаны модели, которые тариф ChatGPT предлагает для приложений. Чтобы получить доступ ко всему каталогу OpenAI, выберите «Ключ API»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示您的 ChatGPT 套餐为应用提供的模型。如需完整的 OpenAI API 模型目录，请使用 API 密钥模式。"
+          }
+        }
+      }
+    },
+    "Updated the ChatGPT model list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT-Modellliste aktualisiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de modelos de ChatGPT actualizada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTモデルの一覧を更新しました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список моделей ChatGPT обновлён."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 ChatGPT 模型列表。"
+          }
+        }
+      }
+    },
+    "Signed out on this Mac, but OpenAI did not confirm it. Also disconnect TypeWhisper in ChatGPT's settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac abgemeldet, aber OpenAI hat es nicht bestätigt. Trenne TypeWhisper auch in den Einstellungen von ChatGPT."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerró la sesión en este Mac, pero OpenAI no lo confirmó. Desconecta también TypeWhisper en los ajustes de ChatGPT."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacではログアウトしましたが、OpenAIから確認を得られませんでした。ChatGPTの設定でもTypeWhisperの接続を解除してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выход на этом Mac выполнен, но OpenAI его не подтвердила. Отключите TypeWhisper также в настройках ChatGPT."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在此 Mac 上退出登录，但 OpenAI 未确认。请同时在 ChatGPT 的设置中断开 TypeWhisper。"
+          }
+        }
+      }
+    },
+    "TypeWhisper could not wait for the ChatGPT sign-in on this Mac. Please try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper konnte auf diesem Mac nicht auf die ChatGPT-Anmeldung warten. Bitte versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper no pudo esperar el inicio de sesión de ChatGPT en este Mac. Inténtalo de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacでChatGPTのログインを待機できませんでした。もう一度お試しください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper не удалось дождаться входа в ChatGPT на этом Mac. Повторите попытку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper 无法在此 Mac 上等待 ChatGPT 登录。请重试。"
+          }
+        }
+      }
+    },
+    "The connection to ChatGPT was not allowed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung mit ChatGPT wurde nicht erlaubt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se permitió la conexión con ChatGPT."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTとの接続は許可されませんでした。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение к ChatGPT не было разрешено."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未允许与 ChatGPT 建立连接。"
+          }
+        }
+      }
+    },
+    "OpenAI did not complete the sign-in. Please try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI hat die Anmeldung nicht abgeschlossen. Bitte versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI no completó el inicio de sesión. Inténtalo de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAIでログインが完了しませんでした。もう一度お試しください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI не завершила вход. Повторите попытку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 未完成登录。请重试。"
+          }
+        }
+      }
+    },
+    "This page belongs to an earlier sign-in. Start again in TypeWhisper.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite gehört zu einer früheren Anmeldung. Starte in TypeWhisper neu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página pertenece a un inicio de sesión anterior. Empieza de nuevo en TypeWhisper."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは以前のログインのものです。TypeWhisperでもう一度始めてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта страница относится к предыдущей попытке входа. Начните заново в TypeWhisper."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面属于之前的登录。请在 TypeWhisper 中重新开始。"
+          }
+        }
+      }
+    },
+    "The ChatGPT sign-in was not completed in time. Please try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ChatGPT-Anmeldung wurde nicht rechtzeitig abgeschlossen. Bitte versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El inicio de sesión de ChatGPT no se completó a tiempo. Inténtalo de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTのログインが時間内に完了しませんでした。もう一度お試しください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в ChatGPT не был завершён вовремя. Повторите попытку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 登录未能及时完成。请重试。"
+          }
+        }
+      }
+    },
+    "You signed in with a different ChatGPT account. To use it, choose Other Account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast dich mit einem anderen ChatGPT-Konto angemeldet. Wähle „Anderes Konto“, um es zu nutzen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciaste sesión con otra cuenta de ChatGPT. Para usarla, elige «Otra cuenta»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のChatGPTアカウントでログインしました。そのアカウントを使うには「別のアカウント」を選んでください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы вошли с другой учётной записью ChatGPT. Чтобы использовать её, выберите «Другая учётная запись»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您登录了另一个 ChatGPT 账户。如需使用，请选择“其他账户”。"
+          }
+        }
+      }
+    },
+    "ChatGPT is not connected. Sign in from the OpenAI plugin settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT ist nicht verbunden. Melde dich in den Einstellungen des OpenAI-Plugins an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT no está conectado. Inicia sesión en los ajustes del plugin de OpenAI."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTに接続されていません。OpenAIプラグインの設定でログインしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT не подключён. Войдите в настройках плагина OpenAI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 未连接。请在 OpenAI 插件设置中登录。"
+          }
+        }
+      }
+    },
+    "OpenAI has a new sign-in for apps. Sign in with ChatGPT again in the OpenAI plugin settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI hat eine neue Anmeldung für Apps. Melde dich in den Einstellungen des OpenAI-Plugins erneut mit ChatGPT an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI tiene un nuevo inicio de sesión para apps. Vuelve a iniciar sesión con ChatGPT en los ajustes del plugin de OpenAI."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAIのアプリ向けログイン方法が新しくなりました。OpenAIプラグインの設定で、もう一度ChatGPTにログインしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI ввела новый способ входа для приложений. Снова войдите в ChatGPT в настройках плагина OpenAI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 为应用推出了新的登录方式。请在 OpenAI 插件设置中重新登录 ChatGPT。"
+          }
+        }
+      }
+    },
+    "Your ChatGPT sign-in is no longer valid. Sign in again in the OpenAI plugin settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine ChatGPT-Anmeldung ist nicht mehr gültig. Melde dich in den Einstellungen des OpenAI-Plugins erneut an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu sesión de ChatGPT ya no es válida. Inicia sesión de nuevo en los ajustes del plugin de OpenAI."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTのログインが無効になりました。OpenAIプラグインの設定でもう一度ログインしてください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в ChatGPT больше не действителен. Войдите снова в настройках плагина OpenAI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的 ChatGPT 登录已失效。请在 OpenAI 插件设置中重新登录。"
+          }
+        }
+      }
+    },
+    "TypeWhisper is not allowed to use your ChatGPT plan. Allow it in the OpenAI plugin settings or use an API key.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper darf dein ChatGPT-Abo nicht nutzen. Erlaube es in den Einstellungen des OpenAI-Plugins oder verwende einen API-Schlüssel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper no tiene permiso para usar tu plan de ChatGPT. Permítelo en los ajustes del plugin de OpenAI o usa una clave de API."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisperにはChatGPTプランの利用が許可されていません。OpenAIプラグインの設定で許可するか、APIキーを使用してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper не разрешено использовать ваш тариф ChatGPT. Разрешите это в настройках плагина OpenAI или используйте ключ API."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisper 未获准使用您的 ChatGPT 套餐。请在 OpenAI 插件设置中允许，或使用 API 密钥。"
+          }
+        }
+      }
+    },
+    "OpenAI does not offer ChatGPT plan usage in apps for this account. Use an API key instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI bietet die Nutzung des ChatGPT-Abos in Apps für dieses Konto nicht an. Verwende stattdessen einen API-Schlüssel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI no ofrece el uso del plan de ChatGPT en apps para esta cuenta. Usa una clave de API en su lugar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントでは、アプリでのChatGPTプランの利用が提供されていません。代わりにAPIキーを使用してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этой учётной записи OpenAI не предлагает использование тарифа ChatGPT в приложениях. Используйте ключ API."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 未向此账户提供在应用中使用 ChatGPT 套餐的功能。请改用 API 密钥。"
+          }
+        }
+      }
+    },
+    "Your ChatGPT usage limit is reached. Check it at chatgpt.com/settings/usage.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein ChatGPT-Nutzungslimit ist erreicht. Du findest es unter chatgpt.com/settings/usage."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has alcanzado tu límite de uso de ChatGPT. Consúltalo en chatgpt.com/settings/usage."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTの利用上限に達しました。chatgpt.com/settings/usageで確認してください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лимит использования ChatGPT исчерпан. Проверьте его на странице chatgpt.com/settings/usage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您已达到 ChatGPT 用量上限。请前往 chatgpt.com/settings/usage 查看。"
+          }
+        }
+      }
+    },
+    "ChatGPT plan usage is temporarily unavailable. Please try again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Nutzung des ChatGPT-Abos ist vorübergehend nicht verfügbar. Bitte versuche es später erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El uso del plan de ChatGPT no está disponible temporalmente. Inténtalo más tarde."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTプランは一時的に利用できません。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование тарифа ChatGPT временно недоступно. Повторите попытку позже."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 套餐用量暂时不可用。请稍后重试。"
+          }
+        }
+      }
+    },
+    "ChatGPT stopped before the text was finished.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT hat aufgehört, bevor der Text fertig war."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT se detuvo antes de terminar el texto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキストが完成する前にChatGPTが停止しました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT прервал ответ до того, как текст был готов."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT 在文本完成之前停止了。"
+          }
+        }
+      }
+    },
+    "Back to TypeWhisper": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zu TypeWhisper"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a TypeWhisper"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TypeWhisperに戻ってください"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернитесь в TypeWhisper"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回 TypeWhisper"
+          }
+        }
+      }
+    },
+    "Sign-in failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung fehlgeschlagen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインに失敗しました"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось войти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录失败"
+          }
+        }
+      }
+    },
+    "You can close this window. TypeWhisper finishes the sign-in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst dieses Fenster schließen. TypeWhisper schließt die Anmeldung ab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes cerrar esta ventana. TypeWhisper completará el inicio de sesión."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このウインドウは閉じてかまいません。TypeWhisperがログインを完了します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это окно можно закрыть. TypeWhisper завершит вход."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您可以关闭此窗口。TypeWhisper 会完成登录。"
           }
         }
       }

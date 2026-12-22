@@ -202,7 +202,7 @@ Some bundled plugins are reduced in the App Store edition (`#if APPSTORE`):
 
 | Plugin | App Store edition |
 |---|---|
-| OpenAI | API key only. The ChatGPT login (localhost OAuth callback, Codex login import) is not compiled in. |
+| OpenAI | API key only. The ChatGPT login, which receives its callback on a local port, is not compiled in. |
 | System TTS | Speaks in-process with `NSSpeechSynthesizer` instead of launching `/usr/bin/say`. |
 | Obsidian | The vault is picked in an open panel and kept as a security-scoped bookmark; no auto-detection from Obsidian's config. |
 | MCP Client | Streamable HTTP servers only; the stdio transport is not compiled in. |

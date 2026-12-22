@@ -38,8 +38,10 @@ struct TextProcessingAPI: Sendable {
     static let maxResponseBytes = 1024 * 1024
     static let processingDeadline: TimeInterval = 120
 
-    let listModels: @MainActor @Sendable () -> [LLMModel]
-    let processPrompt: @MainActor @Sendable (_ systemPrompt: String, _ text: String, _ providerID: String?, _ modelID: String?) async throws -> String
+    /// A prompt of another program must not use a personal plan, such as the user's ChatGPT plan.
+    /// The user's paired iPhone is TypeWhisper itself.
+    let listModels: @MainActor @Sendable (_ isForOtherProgram: Bool) -> [LLMModel]
+    let processPrompt: @MainActor @Sendable (_ systemPrompt: String, _ text: String, _ providerID: String?, _ modelID: String?, _ isForOtherProgram: Bool) async throws -> String
     let listWorkflows: @MainActor @Sendable () -> [WorkflowSummary]
     let runWorkflow: @MainActor @Sendable (_ id: UUID, _ text: String, _ language: String?) async throws -> WorkflowResult
     /// Whether paired devices may use these routes. Local tools are not affected.
@@ -69,7 +71,7 @@ struct TextProcessingAPI: Sendable {
         }
         struct Response: Encodable { let models: [Entry] }
 
-        let models = await listModels()
+        let models = await listModels(Self.isFromOtherProgram(request))
         return .json(Response(models: models.map {
             Entry(provider_id: $0.providerID, provider_name: $0.providerName, model_id: $0.modelID, name: $0.name, ready: $0.isReady)
         }))
@@ -96,8 +98,9 @@ struct TextProcessingAPI: Sendable {
         }
 
         let processPrompt = self.processPrompt
+        let isForOtherProgram = Self.isFromOtherProgram(request)
         return await limited(request) {
-            let output = try await processPrompt(body.system_prompt, body.text, providerID, modelID)
+            let output = try await processPrompt(body.system_prompt, body.text, providerID, modelID, isForOtherProgram)
             return try Self.cappedResponse(Response(text: output), text: output)
         }
     }
@@ -212,6 +215,10 @@ struct TextProcessingAPI: Sendable {
         request.headers[RemoteLinkServer.remoteDeviceHeader]
     }
 
+    private static func isFromOtherProgram(_ request: HTTPRequest) -> Bool {
+        remoteDeviceID(of: request) == nil
+    }
+
     static func sizeRejection(for request: HTTPRequest) -> HTTPResponse? {
         guard request.body.count > maxBodyBytes else { return nil }
         return .error(status: 413, message: "The request is larger than 512 KiB", code: "payload_too_large")
@@ -248,6 +255,8 @@ struct TextProcessingAPI: Sendable {
             return .error(status: 409, message: "Workflow is disabled", code: "workflow_disabled")
         case WorkflowRunError.notRunnable:
             return .error(status: 409, message: "Workflow does not process text", code: "workflow_not_runnable")
+        case let refusal as PersonalLLMPlanRefusal:
+            return .error(status: 403, message: refusal.localizedDescription, code: "personal_plan_not_allowed")
         case is ProcessingTimedOut:
             return .error(status: 504, message: "The Mac did not finish in time", code: "timeout")
         case is ResponseTooLarge:
@@ -389,8 +398,9 @@ extension TextProcessingAPI {
         isRemoteWritingAllowed: @escaping @Sendable () -> Bool
     ) -> TextProcessingAPI {
         TextProcessingAPI(
-            listModels: {
+            listModels: { isForOtherProgram in
                 promptProcessingService.availableProviders.flatMap { provider -> [LLMModel] in
+                    guard !(isForOtherProgram && promptProcessingService.usesPersonalPlan(provider.id)) else { return [] }
                     let isReady = promptProcessingService.isProviderReady(provider.id)
                     let models = promptProcessingService.modelsForProvider(provider.id)
                     guard !models.isEmpty else {
@@ -401,13 +411,14 @@ extension TextProcessingAPI {
                     }
                 }
             },
-            processPrompt: { systemPrompt, text, providerID, modelID in
+            processPrompt: { systemPrompt, text, providerID, modelID, isForOtherProgram in
                 try await promptProcessingService.processWorkflow(
                     prompt: systemPrompt,
                     text: text,
                     providerOverride: providerID,
                     cloudModelOverride: modelID,
-                    temperatureDirective: .inheritProviderSetting
+                    temperatureDirective: .inheritProviderSetting,
+                    isForOtherProgram: isForOtherProgram
                 )
             },
             listWorkflows: {

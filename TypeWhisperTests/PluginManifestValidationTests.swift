@@ -237,13 +237,14 @@ final class PluginManifestValidationTests: XCTestCase {
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
     }
 
-    func testOpenAIPlugin152RequiresHost183AndDeclaresCloudHosting() throws {
+    func testOpenAIPlugin160RequiresHost191AndDeclaresCloudHosting() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins/OpenAIPlugin/manifest.json")
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.5.2")
-        XCTAssertEqual(manifest.minHostVersion, "1.8.3")
+        XCTAssertEqual(manifest.version, "1.6.0")
+        // Earlier hosts pass prompts from other programs to the ChatGPT plan, which OpenAI does not allow.
+        XCTAssertEqual(manifest.minHostVersion, "1.9.1")
         XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
         XCTAssertEqual(manifest.hosting, .cloud)
         XCTAssertEqual(manifest.requiresAPIKey, false)

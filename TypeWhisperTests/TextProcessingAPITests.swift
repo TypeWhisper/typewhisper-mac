@@ -11,6 +11,7 @@ final class TextProcessingAPITests: XCTestCase {
         var text: String?
         var providerID: String?
         var modelID: String?
+        var isForOtherProgram: Bool?
     }
 
     private let workflowID = UUID(uuidString: "6F1C2B8E-0000-4000-8000-000000000010")!
@@ -24,14 +25,17 @@ final class TextProcessingAPITests: XCTestCase {
         cancelled: RemoteLinkLockedValue<Bool> = RemoteLinkLockedValue(false)
     ) -> TextProcessingAPI {
         TextProcessingAPI(
-            listModels: {
-                [
+            listModels: { isForOtherProgram in
+                captured.set(Captured(isForOtherProgram: isForOtherProgram))
+                return [
                     .init(providerID: "appleIntelligence", providerName: "Apple Intelligence", modelID: nil, name: "Apple Intelligence", isReady: true),
                     .init(providerID: "groq", providerName: "Groq", modelID: "llama-3.3", name: "Llama 3.3", isReady: false),
                 ]
             },
-            processPrompt: { systemPrompt, text, providerID, modelID in
-                captured.set(Captured(systemPrompt: systemPrompt, text: text, providerID: providerID, modelID: modelID))
+            processPrompt: { systemPrompt, text, providerID, modelID, isForOtherProgram in
+                captured.set(Captured(
+                    systemPrompt: systemPrompt, text: text, providerID: providerID, modelID: modelID, isForOtherProgram: isForOtherProgram
+                ))
                 if let processDelay {
                     do {
                         try await Task.sleep(for: processDelay)
@@ -161,6 +165,23 @@ final class TextProcessingAPITests: XCTestCase {
         XCTAssertEqual(local.status, 200)
     }
 
+    func testOnlyOtherProgramsAreKeptOffPersonalPlans() async {
+        for (device, isForOtherProgram) in [(nil, true), ("phone", false)] {
+            let captured = RemoteLinkLockedValue(Captured())
+            let api = makeAPI(captured: captured)
+            _ = await api.handleModels(request("GET", "/v1/llm/models", device: device))
+            XCTAssertEqual(captured.get().isForOtherProgram, isForOtherProgram)
+            _ = await api.handleProcess(request("POST", "/v1/llm/process", json: promptBody, device: device))
+            XCTAssertEqual(captured.get().text, "hello")
+            XCTAssertEqual(captured.get().isForOtherProgram, isForOtherProgram)
+        }
+
+        let refused = await makeAPI(processResult: .failure(PersonalLLMPlanRefusal()))
+            .handleProcess(request("POST", "/v1/llm/process", json: promptBody))
+        XCTAssertEqual(refused.status, 403)
+        XCTAssertEqual(errorCode(refused), "personal_plan_not_allowed")
+    }
+
     func testOneRequestPerDeviceAtATimeAndAPerMinuteLimit() async {
         let limiter = TextProcessingLimiter(perClient: 1, overall: 2, perMinute: 3)
         let first = await limiter.acquire(client: "a")
@@ -201,8 +222,8 @@ final class TextProcessingAPITests: XCTestCase {
 
     func testDeadlineAnswersEvenIfTheWorkIgnoresCancellationAndKeepsItsSlot() async {
         var api = TextProcessingAPI(
-            listModels: { [] },
-            processPrompt: { _, _, _, _ in
+            listModels: { _ in [] },
+            processPrompt: { _, _, _, _, _ in
                 // Work that cannot be cancelled, like a translation waiting on
                 // a continuation without a cancellation handler.
                 await withCheckedContinuation { continuation in
