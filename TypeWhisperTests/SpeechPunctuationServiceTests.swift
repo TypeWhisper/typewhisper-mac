@@ -185,6 +185,8 @@ final class SpeechPunctuationServiceTests: XCTestCase {
             ("trois point six", "trois point six"),
             ("deux cents virgule cinq", "deux cents virgule cinq"),
             ("quatre-vingts point cinq", "quatre-vingts point cinq"),
+            ("il reste trois virgule deux points de pourcentage", "il reste trois virgule deux points de pourcentage"),
+            ("il reste trois point deux points de pourcentage", "il reste trois point deux points de pourcentage"),
             ("un très grand point-virgule virgule merci", "un très grand point-virgule, merci"),
             ("il en reste 3 virgule merci", "il en reste 3, merci"),
         ])

@@ -92,10 +92,7 @@ final class SpeechPunctuationService {
         for compiled in rules {
             result = replaceWholePhrase(compiled, in: result, preservedPhrases: &preservedPhrases)
         }
-        for (index, phrase) in preservedPhrases.enumerated() {
-            guard let mask = Self.preservedPhraseMask(index) else { continue }
-            result = result.replacingOccurrences(of: mask, with: phrase)
-        }
+        result = Self.unmasking(preservedPhrases, in: result)
         let replacementApplied = result != text
 
         switch mode {
@@ -129,6 +126,13 @@ final class SpeechPunctuationService {
         Unicode.Scalar(placeholderBase + 0x1000 + UInt32(index)).map { String(Character($0)) }
     }
 
+    private static func unmasking(_ preservedPhrases: [String], in text: String) -> String {
+        preservedPhrases.enumerated().reduce(text) { result, preserved in
+            guard let mask = preservedPhraseMask(preserved.offset) else { return result }
+            return result.replacingOccurrences(of: mask, with: preserved.element)
+        }
+    }
+
     func removeSpacesBeforeFullWidthPunctuation(in text: String) -> String {
         spaceBeforeFullWidthPunctuationRegex.stringByReplacingMatches(
             in: text,
@@ -155,7 +159,12 @@ final class SpeechPunctuationService {
         for match in matches.reversed() {
             if let exceptions = compiled.rule.exceptions,
                let phraseRange = Range(match.range(at: 1), in: text),
-               isOrdinaryWord(at: phraseRange, in: text, exceptions: exceptions) {
+               isOrdinaryWord(
+                   at: phraseRange,
+                   in: text,
+                   exceptions: exceptions,
+                   preservedPhrases: preservedPhrases
+               ) {
                 if masksPreservedPhrase,
                    let mask = Self.preservedPhraseMask(preservedPhrases.count),
                    let resultRange = Range(match.range(at: 1), in: result) {
@@ -191,11 +200,15 @@ final class SpeechPunctuationService {
     private func isOrdinaryWord(
         at range: Range<String.Index>,
         in text: String,
-        exceptions: PunctuationRuleExceptions
+        exceptions: PunctuationRuleExceptions,
+        preservedPhrases: [String]
     ) -> Bool {
-        let preceding = adjacentWords(in: text[..<range.lowerBound].reversed(), joiningElisions: true)
+        // Kept phrases still count as context: "deux" in "trois virgule deux points de pourcentage".
+        let textBefore = Self.unmasking(preservedPhrases, in: String(text[..<range.lowerBound]))
+        let textAfter = Self.unmasking(preservedPhrases, in: String(text[range.upperBound...]))
+        let preceding = adjacentWords(in: textBefore.reversed(), joiningElisions: true)
             .map { String($0.reversed()) }
-        let following = adjacentWords(in: text[range.upperBound...], joiningElisions: false)
+        let following = adjacentWords(in: textAfter, joiningElisions: false)
 
         func matches(_ entries: [String]?, _ words: [String]) -> Bool {
             (entries ?? []).contains { entry in
