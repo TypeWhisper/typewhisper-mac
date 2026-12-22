@@ -780,6 +780,11 @@ class PromptProcessingService: ObservableObject {
             guard !candidates.isEmpty else { throw PersonalLLMPlanRefusal() }
         }
 
+        // The user can switch a provider to their plan while an earlier one works on the prompt.
+        func refusePersonalPlan(of providerId: String) throws {
+            if isForOtherProgram, usesPersonalPlan(providerId) { throw PersonalLLMPlanRefusal() }
+        }
+
         var localProvidersUsed: [any LLMProviderPlugin] = []
         var localProviderIdentities: Set<ObjectIdentifier> = []
         defer {
@@ -789,8 +794,8 @@ class PromptProcessingService: ObservableObject {
         }
 
         var failures: [LLMFallbackAttemptFailure] = []
-        // When the managed settings refuse every candidate, the refusal is the answer, not exhaustion.
-        var policyRefusals: [ManagedPolicyRefusal] = []
+        // When every candidate is refused, the refusal is the answer, not exhaustion.
+        var refusals: [Error] = []
         var emptyResultCount = 0
         var emptyProviderIds: Set<String> = []
         var firstEmptyCandidate: LLMFallbackPriorityItem?
@@ -812,6 +817,7 @@ class PromptProcessingService: ObservableObject {
                     prompt: effectivePrompt,
                     text: attemptText,
                     temperatureDirective: temperatureDirective,
+                    checkBeforeDispatch: { try refusePersonalPlan(of: providerId) },
                     onLocalProviderUsed: { provider in
                         let identity = ObjectIdentifier(provider)
                         guard localProviderIdentities.insert(identity).inserted else { return }
@@ -841,6 +847,7 @@ class PromptProcessingService: ObservableObject {
                             prompt: effectivePrompt,
                             text: attemptText,
                             temperatureDirective: temperatureDirective,
+                            checkBeforeDispatch: { try refusePersonalPlan(of: providerId) },
                             onLocalProviderUsed: { provider in
                                 let identity = ObjectIdentifier(provider)
                                 guard localProviderIdentities.insert(identity).inserted else { return }
@@ -873,8 +880,8 @@ class PromptProcessingService: ObservableObject {
                     throw error
                 }
 
-                if let refusal = error as? ManagedPolicyRefusal {
-                    policyRefusals.append(refusal)
+                if error is ManagedPolicyRefusal || error is PersonalLLMPlanRefusal {
+                    refusals.append(error)
                 }
                 if case LLMFallbackAttemptError.emptyResult = error {
                     emptyResultCount += 1
@@ -929,6 +936,7 @@ class PromptProcessingService: ObservableObject {
                     prompt: effectivePrompt,
                     text: inputText(for: processingKind, providerId: retryProviderId, fallbackText: text),
                     temperatureDirective: temperatureDirective,
+                    checkBeforeDispatch: { try refusePersonalPlan(of: retryProviderId) },
                     onLocalProviderUsed: { provider in
                         let identity = ObjectIdentifier(provider)
                         guard localProviderIdentities.insert(identity).inserted else { return }
@@ -965,7 +973,7 @@ class PromptProcessingService: ObservableObject {
             }
         }
 
-        if let refusal = policyRefusals.first, policyRefusals.count == failures.count {
+        if let refusal = refusals.first, refusals.count == failures.count {
             throw refusal
         }
         throw LLMFallbackExhaustedError(failures: failures)

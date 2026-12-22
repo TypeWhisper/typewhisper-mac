@@ -2798,12 +2798,12 @@ final class OpenAIPlugin: NSObject,
     private func chatGPTData(
         for request: URLRequest,
         send: (URLRequest) async throws -> (Data, URLResponse)
-    ) async throws -> (data: Data, response: HTTPURLResponse, token: String) {
-        var rejectedToken: String?
+    ) async throws -> (data: Data, response: HTTPURLResponse, token: OpenAIChatGPTAccount.AccessToken) {
+        var rejectedToken: OpenAIChatGPTAccount.AccessToken?
         while true {
             let token = try await chatGPT.accessToken(replacing: rejectedToken)
             var request = request
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer \(token.value)", forHTTPHeaderField: "Authorization")
             let (data, response) = try await send(request)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw PluginChatError.networkError("Invalid response")
@@ -2883,9 +2883,11 @@ final class OpenAIPlugin: NSObject,
         clearFetchedChatGPTModels()
     }
 
-    fileprivate func signOutOfChatGPT() async -> Bool {
+    fileprivate func signOutOfChatGPT() async throws -> Bool {
+        let isConfirmed = try await chatGPT.signOut()
         clearFetchedChatGPTModels()
-        return await chatGPT.signOut()
+        host?.notifyCapabilitiesChanged()
+        return isConfirmed
     }
 
     private func clearFetchedChatGPTModels() {
@@ -3885,11 +3887,18 @@ private struct OpenAISettingsView: View {
         chatGPTActivity = .signingOut
         chatGPTMessage = nil
         Task {
-            let isConfirmed = await plugin.signOutOfChatGPT()
-            finishChatGPTActivity(message: isConfirmed ? nil : String(
-                localized: "Signed out on this Mac, but OpenAI did not confirm it. Also disconnect TypeWhisper in ChatGPT's settings.",
-                bundle: bundle
-            ))
+            var message: String?
+            do {
+                if try await !plugin.signOutOfChatGPT() {
+                    message = String(
+                        localized: "Signed out on this Mac, but OpenAI did not confirm it. Also disconnect TypeWhisper in ChatGPT's settings.",
+                        bundle: bundle
+                    )
+                }
+            } catch {
+                message = error.localizedDescription
+            }
+            finishChatGPTActivity(message: message)
         }
     }
 

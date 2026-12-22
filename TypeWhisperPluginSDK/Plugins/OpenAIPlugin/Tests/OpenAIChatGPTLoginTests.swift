@@ -50,7 +50,7 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(account.status, .connected)
         XCTAssertEqual(account.activeRegistration?.email, "user+1@example.com")
         XCTAssertGreaterThan(host.capabilitiesChangedCount, 0)
-        let isRevoked = await account.signOut()
+        let isRevoked = try await account.signOut()
         XCTAssertTrue(isRevoked)
         XCTAssertEqual(openAI.revocations, [["token": "refresh-1", "token_type_hint": "refresh_token", "client_id": "oaiapp_1"]])
         let afterSignOut = try Self.stored(in: host)
@@ -257,6 +257,23 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(restarted.chatGPT.status, .signInChanged)
     }
 
+    func testEarlierCodexLoginIsDeletedLaterWhenTheKeychainRefuses() throws {
+        let host = try PluginTestHostServices(
+            defaults: ["authMode": "chatgpt", "oauthExpiresAt": Date()],
+            secrets: ["oauth-refresh-token": "old"]
+        )
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        XCTAssertEqual(account.status, .signInChanged)
+        XCTAssertEqual(host.loadSecret(key: "oauth-refresh-token"), "old")
+
+        host.storeSecretError = nil
+        OpenAIChatGPTAccount().activate(host: host)
+        XCTAssertEqual(host.loadSecret(key: "oauth-refresh-token"), "")
+        XCTAssertNil(host.userDefault(forKey: "oauthExpiresAt"))
+    }
+
     // MARK: Tokens
 
     func testRequestsAtTheSameTimeShareOneRenewal() async throws {
@@ -265,12 +282,12 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         let account = OpenAIChatGPTAccount()
         account.activate(host: host)
 
-        let tokens = try await withThrowingTaskGroup(of: String.self) { group in
+        let tokens = try await withThrowingTaskGroup(of: OpenAIChatGPTAccount.AccessToken.self) { group in
             for _ in 0..<8 { group.addTask { try await account.accessToken() } }
             return try await group.reduce(into: []) { $0.append($1) }
         }
 
-        XCTAssertEqual(Set(tokens), ["access-1"])
+        XCTAssertEqual(tokens, Array(repeating: .init(value: "access-1", clientID: "oaiapp_1"), count: 8))
         XCTAssertEqual(openAI.tokenRequests, [[
             "grant_type": "refresh_token",
             "client_id": "oaiapp_1",
@@ -323,13 +340,66 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
 
         openAI.configure { $0.revocationStatus = 400 }
-        let isRevoked = await account.signOut()
+        let isRevoked = try await account.signOut()
 
         XCTAssertFalse(isRevoked)
         _ = try await request.value
         XCTAssertEqual(openAI.revocations.map { $0["token"] }, ["refresh-1"])
         XCTAssertNil(try Self.stored(in: host).credentials)
         XCTAssertEqual(account.status, .signedOut)
+    }
+
+    func testSignOutThatCannotDeleteTheTokensCanBeRepeated() async throws {
+        let openAI = FakeOpenAI()
+        let host = try Self.signedInHost(expiresIn: 3_600)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        do {
+            _ = try await account.signOut()
+            XCTFail("Expected the sign-out to fail")
+        } catch OpenAIChatGPTError.signOutFailed {}
+        XCTAssertEqual(account.status, .connected)
+        XCTAssertTrue(openAI.revocations.isEmpty)
+
+        host.storeSecretError = nil
+        let isRevoked = try await account.signOut()
+        XCTAssertTrue(isRevoked)
+        XCTAssertEqual(account.status, .signedOut)
+        XCTAssertNil(try Self.stored(in: host).credentials)
+    }
+
+    func testRenewedTokensAreSavedOnceTheKeychainTakesThem() async throws {
+        let openAI = FakeOpenAI()
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        let token = try await account.accessToken()
+        XCTAssertEqual(token.value, "access-1")
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
+
+        host.storeSecretError = nil
+        let next = try await account.accessToken()
+        XCTAssertEqual(next, token)
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "refresh-1")
+        XCTAssertEqual(openAI.tokenRequests.count, 1)
+    }
+
+    func testARequestDoesNotMoveOnToAnotherAccount() async throws {
+        let openAI = FakeOpenAI()
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: try Self.signedInHost(expiresIn: 3_600))
+        let first = try await account.accessToken()
+
+        openAI.configure { $0.clientID = "oaiapp_2"; $0.subject = "user-2" }
+        try await account.signIn(with: nil, openURL: openAI.browser)
+        do {
+            _ = try await account.accessToken(replacing: first)
+            XCTFail("Expected no token of the other account")
+        } catch OpenAIChatGPTError.signInEnded {}
+        let second = try await account.accessToken()
+        XCTAssertEqual(second.clientID, "oaiapp_2")
     }
 
     // MARK: Requests
@@ -394,7 +464,7 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         try await plugin.chatGPT.signIn(with: plugin.chatGPT.activeRegistration, asksForConsent: true, openURL: openAI.browser)
         XCTAssertEqual(plugin.chatGPT.status, .connected)
         // A late answer to a request from before does not count anymore.
-        plugin.chatGPT.planUsageWasRefused(for: "saved-access")
+        plugin.chatGPT.planUsageWasRefused(for: .init(value: "saved-access", clientID: "oaiapp_1"))
         XCTAssertEqual(plugin.chatGPT.status, .connected)
 
         // The model list finds out as well.

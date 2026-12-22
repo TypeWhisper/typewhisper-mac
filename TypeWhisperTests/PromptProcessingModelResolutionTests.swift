@@ -407,6 +407,24 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         let answer = try await process(providerId: nil, isForOtherProgram: true)
         XCTAssertNotEqual(answer, "plan")
 
+        // The user switches to the plan while the provider before it works on the prompt.
+        plan.usesPlan = false
+        service.fallbackPriorityList.forEach(service.removeLLMFallback)
+        service.addLLMFallback(providerId: other.llmProviderId)
+        service.addLLMFallback(providerId: plan.llmProviderId)
+        other.onProcess = {
+            plan.usesPlan = true
+            throw URLError(.notConnectedToInternet)
+        }
+        do {
+            _ = try await process(providerId: nil, isForOtherProgram: true)
+            XCTFail("Expected no answer from the plan")
+        } catch let error as LLMFallbackExhaustedError {
+            XCTAssertEqual(error.failures.count, 2)
+        }
+        let ownAnswer = try await process(providerId: nil, isForOtherProgram: false)
+        XCTAssertEqual(ownAnswer, "plan")
+
         // With an API key, the same provider is open to other programs.
         plan.usesPlan = false
         let withKey = try await process(providerId: plan.llmProviderId, isForOtherProgram: true)
@@ -502,6 +520,7 @@ final class PromptProcessingPrewarmTests: XCTestCase {
 private final class PageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelSelectable, @unchecked Sendable {
     static let pluginId = "com.typewhisper.tests.page-selection"
     static let pluginName = "Page Selection LLM"
+    var onProcess: () throws -> Void = {}
     var preferred: String?
     var recommended: String?
     var available = true
@@ -515,7 +534,10 @@ private final class PageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelS
     @objc var defaultModelId: String? { recommended }
     func activate(host: HostServices) {}
     func deactivate() {}
-    func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
+        try onProcess()
+        return userText
+    }
 }
 
 private final class PersonalPlanTestLLM: NSObject, LLMProviderPlugin, PluginAuthRoleStatusProviding, @unchecked Sendable {

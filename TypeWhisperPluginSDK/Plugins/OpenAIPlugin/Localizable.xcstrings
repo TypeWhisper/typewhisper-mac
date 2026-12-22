@@ -2585,6 +2585,40 @@
         }
       }
     },
+    "The ChatGPT sign-in could not be deleted from the Keychain. Please try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ChatGPT-Anmeldung konnte nicht aus dem Schlüsselbund gelöscht werden. Bitte versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo eliminar del llavero el inicio de sesión de ChatGPT. Inténtalo de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPTのログイン情報をキーチェーンから削除できませんでした。もう一度お試しください。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось удалить данные входа в ChatGPT из Связки ключей. Повторите попытку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从钥匙串中删除 ChatGPT 登录信息。请重试。"
+          }
+        }
+      }
+    },
     "The ChatGPT sign-in was not completed in time. Please try again.": {
       "localizations": {
         "de": {
