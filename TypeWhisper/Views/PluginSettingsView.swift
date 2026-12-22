@@ -795,7 +795,7 @@ struct PluginSettingsView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: SettingsLayoutMetrics.sectionSpacing) {
                             ModuleEngineStatusView(adapter: moduleEngine)
-                            installedPluginSettings(settingsView)
+                            installedPluginSettings(settingsView, for: plugin)
                         }
                         .padding(SettingsLayoutMetrics.pagePadding)
                     }
@@ -812,7 +812,7 @@ struct PluginSettingsView: View {
                 } else if let settingsView, layout?.settingsViewManagesScrolling == true {
                     VStack(alignment: .leading, spacing: 0) {
                         installedPluginRow(plugin)
-                        installedPluginSettings(settingsView)
+                        installedPluginSettings(settingsView, for: plugin)
                             .frame(maxHeight: .infinity, alignment: .topLeading)
                     }
                     .padding(SettingsLayoutMetrics.pagePadding)
@@ -821,7 +821,7 @@ struct PluginSettingsView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             installedPluginRow(plugin)
                             if let settingsView {
-                                installedPluginSettings(settingsView)
+                                installedPluginSettings(settingsView, for: plugin)
                             }
                         }
                         .padding(SettingsLayoutMetrics.pagePadding)
@@ -1152,12 +1152,29 @@ struct PluginSettingsView: View {
         }
     }
 
-    private func installedPluginSettings(_ settingsView: AnyView) -> some View {
-        settingsView
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background {
-                integrationGroupedSurface(cornerRadius: 14)
+    private func installedPluginSettings(_ settingsView: AnyView, for plugin: LoadedPlugin) -> some View {
+        let registryPlugin = registryService.registry.first(where: { $0.id == plugin.id })
+        let apiKeyPageURL = PluginAPIKeyPage.url(
+            pluginId: plugin.id,
+            requiresAPIKey: registryPlugin?.requiresAPIKey == true || plugin.manifest.requiresAPIKey == true,
+            registryDetailsURL: registryPlugin?.detailsURL,
+            manifestDetailsURL: plugin.manifest.detailsURL
+        )
+
+        return VStack(alignment: .leading, spacing: 0) {
+            // The key field belongs to the plugin's own view and comes first there, so the top of
+            // the card is as close as the app gets without depending on any plugin's layout.
+            if let apiKeyPageURL {
+                PluginAPIKeyPageRow(pluginId: plugin.id, pluginName: plugin.manifest.name, url: apiKeyPageURL)
+                Divider()
             }
+
+            settingsView
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .background {
+            integrationGroupedSurface(cornerRadius: 14)
+        }
     }
 
     @ViewBuilder
@@ -1947,6 +1964,10 @@ private func typeWhisperWebsiteLocalePathComponent() -> String {
 }
 
 private func localizedTypeWhisperAddonURLString(from urlString: String?) -> String? {
+    typeWhisperAddonSlug(from: urlString).map(localizedTypeWhisperAddonURLString(slug:))
+}
+
+private func typeWhisperAddonSlug(from urlString: String?) -> String? {
     guard let url = validatedExternalURL(urlString),
           let host = url.host()?.lowercased(),
           host == "typewhisper.com" || host == "www.typewhisper.com" else {
@@ -1955,12 +1976,12 @@ private func localizedTypeWhisperAddonURLString(from urlString: String?) -> Stri
 
     let components = url.pathComponents.filter { $0 != "/" }
     if components.count >= 2, components[0] == "addons" {
-        return localizedTypeWhisperAddonURLString(slug: components[1])
+        return components[1]
     }
     if components.count >= 3,
        supportedTypeWhisperWebsiteLocalePathComponents.contains(components[0]),
        components[1] == "addons" {
-        return localizedTypeWhisperAddonURLString(slug: components[2])
+        return components[2]
     }
 
     return nil
@@ -1992,6 +2013,98 @@ private func pluginDetailURLString(
     }
 
     return nil
+}
+
+/// The page on which a provider issues API keys. app.typewhisper.com forwards to it by add-on slug,
+/// so a page that moves needs neither an app nor a plugin update.
+enum PluginAPIKeyPage {
+    /// They take a key from OpenAI, but their manifests do not say so: ChatGPT sign-in also works
+    /// for one of them, and the other never declared it.
+    private static let pluginIDsWithUndeclaredKey: Set<String> = [
+        "com.typewhisper.memory.openai-vector",
+        "com.typewhisper.openai"
+    ]
+
+    /// Their own settings already have this link right below the key field.
+    static let pluginIDsWithOwnLink: Set<String> = [
+        "com.typewhisper.cerebras",
+        "com.typewhisper.openrouter",
+        "com.typewhisper.vercel-ai-gateway"
+    ]
+
+    /// Nil for plugins without a key, without a TypeWhisper add-on page, or with a link of their own.
+    static func url(
+        pluginId: String,
+        requiresAPIKey: Bool,
+        registryDetailsURL: String?,
+        manifestDetailsURL: String?
+    ) -> URL? {
+        guard requiresAPIKey || pluginIDsWithUndeclaredKey.contains(pluginId),
+              !pluginIDsWithOwnLink.contains(pluginId),
+              let slug = typeWhisperAddonSlugsByPluginID[pluginId]
+                ?? typeWhisperAddonSlug(from: registryDetailsURL)
+                ?? typeWhisperAddonSlug(from: manifestDetailsURL),
+              slug.wholeMatch(of: /[a-z0-9-]+/) != nil else {
+            return nil
+        }
+        return URL(string: "https://app.typewhisper.com/go/api-key/\(slug)")
+    }
+}
+
+private struct PluginAPIKeyPageRow: View {
+    let pluginId: String
+    let pluginName: String
+    let url: URL
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(localizedAppText(
+                "Create or replace your key on the provider's website.",
+                de: "Erstelle oder ersetze deinen Schlüssel auf der Website des Anbieters.",
+                ja: "キーの作成や交換は、プロバイダーのウェブサイトで行います。",
+                zh: "在服务商网站上创建或更换密钥。",
+                es: "Crea o reemplaza tu clave en el sitio web del proveedor.",
+                ru: "Создайте или замените ключ на сайте поставщика."
+            ))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+
+            Link(destination: url) {
+                Label(title, systemImage: "arrow.up.right.square")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .fixedSize()
+            .accessibilityLabel("\(title), \(pluginName)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var title: String {
+        // Google Cloud takes the JSON key of a service account and rejects plain API keys.
+        if pluginId == "com.typewhisper.google-cloud-stt" {
+            return localizedAppText(
+                "Get Service Account Key",
+                de: "Dienstkontoschlüssel erstellen",
+                ja: "サービスアカウントキーを取得",
+                zh: "获取服务账号密钥",
+                es: "Obtener clave de cuenta de servicio",
+                ru: "Получить ключ сервисного аккаунта"
+            )
+        }
+        return localizedAppText(
+            "Get API Key",
+            de: "API-Schlüssel erstellen",
+            ja: "APIキーを取得",
+            zh: "获取 API 密钥",
+            es: "Obtener clave de API",
+            ru: "Получить ключ API"
+        )
+    }
 }
 
 private func integrationGroupedSurface(cornerRadius: CGFloat) -> some View {
