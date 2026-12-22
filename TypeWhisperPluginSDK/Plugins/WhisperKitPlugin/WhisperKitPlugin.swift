@@ -52,6 +52,8 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
 
     private let passiveRestoreController = PluginPassiveModelRestoreController()
     private let modelLoadGate = PluginLocalInferenceGate()
+    /// Replaced in tests, which have no real model to load.
+    var makeWhisperKit: (sending WhisperKitConfig) async throws -> WhisperKit = { try await WhisperKit($0) }
     /// A model the host uses in place of the user's selection, which is never saved.
     /// `_selectedModelId` follows it while it lasts.
     let transientSelection = PluginTransientModelSelection()
@@ -1324,7 +1326,7 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
                 download: false
             )
 
-            let kit = try await WhisperKit(config)
+            let kit = try await makeWhisperKit(config)
             guard isCurrentModelLoad(loadGeneration) else {
                 releaseWhisperKitResources(kit)
                 return
@@ -1349,13 +1351,9 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
                 }
             }
 
+            // Without `prewarmModels()` afterwards: it loads every model a second time and leaves
+            // the kit marked as not loaded, so the first transcription would load them once more.
             try await kit.loadModels()
-            guard isCurrentModelLoad(loadGeneration) else {
-                releaseWhisperKitResources(kit)
-                return
-            }
-            downloadProgress = 0.90
-            try await kit.prewarmModels()
             guard isCurrentModelLoad(loadGeneration) else {
                 releaseWhisperKitResources(kit)
                 return
