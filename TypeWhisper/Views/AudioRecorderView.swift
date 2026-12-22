@@ -1142,6 +1142,9 @@ func recordingMeetingActionTitle(hasMeeting: Bool) -> String {
 /// no calendar by hand, and a way to remove the link.
 struct RecordingMeetingPicker: View {
     let recording: DateInterval
+    /// False for audio in iCloud Drive whose length nothing on this Mac records;
+    /// `recording` then ends where it starts.
+    let isLengthKnown: Bool
     let load: () async -> RecordingMeetingCandidates
     let requestAccess: () async -> Void
     let openCalendarSettings: () -> Void
@@ -1155,6 +1158,7 @@ struct RecordingMeetingPicker: View {
     init(
         current: CalendarMeetingTranscriptMetadata?,
         recording: DateInterval,
+        isLengthKnown: Bool = true,
         load: @escaping () async -> RecordingMeetingCandidates,
         requestAccess: @escaping () async -> Void,
         openCalendarSettings: @escaping () -> Void,
@@ -1162,6 +1166,7 @@ struct RecordingMeetingPicker: View {
         close: @escaping () -> Void
     ) {
         self.recording = recording
+        self.isLengthKnown = isLengthKnown
         self.load = load
         self.requestAccess = requestAccess
         self.openCalendarSettings = openCalendarSettings
@@ -1200,15 +1205,26 @@ struct RecordingMeetingPicker: View {
 
                 if offersManualEntry {
                     Divider()
-                    RecordingMeetingActionButton(
-                        title: recordingMeetingManualEntryTitle(isEdit: current?.isManual == true),
-                        systemImage: "square.and.pencil"
-                    ) {
-                        manualDraft = ManualMeetingDraft(
-                            title: current?.isManual == true ? current?.title ?? "" : "",
-                            attendees: current?.isManual == true ? ManualMeetingAttendees.text(of: current?.attendees ?? []) : ""
-                        )
-                        entersMeeting = true
+                    if manualMeetingTime == nil {
+                        note(localizedAppText(
+                            "The audio is in iCloud Drive, and its length is not known yet. To enter a meeting by hand, transcribe the recording first.",
+                            de: "Die Audiodatei liegt in iCloud Drive, und ihre Länge ist noch nicht bekannt. Transkribiere die Aufnahme zuerst, um ein Meeting von Hand einzutragen.",
+                            ja: "音声はiCloud Driveにあり、長さはまだわかりません。会議を手動で入力するには、先に録音を文字起こししてください。",
+                            zh: "音频位于 iCloud 云盘中，时长尚不清楚。要手动输入会议，请先转录该录音。",
+                            es: "El audio está en iCloud Drive y todavía no se conoce su duración. Para introducir una reunión manualmente, transcribe primero la grabación.",
+                            ru: "Аудио находится в iCloud Drive, и его длительность пока неизвестна. Чтобы указать встречу вручную, сначала расшифруйте запись."
+                        ))
+                    } else {
+                        RecordingMeetingActionButton(
+                            title: recordingMeetingManualEntryTitle(isEdit: current?.isManual == true),
+                            systemImage: "square.and.pencil"
+                        ) {
+                            manualDraft = ManualMeetingDraft(
+                                title: current?.isManual == true ? current?.title ?? "" : "",
+                                attendees: current?.isManual == true ? ManualMeetingAttendees.text(of: current?.attendees ?? []) : ""
+                            )
+                            entersMeeting = true
+                        }
                     }
                 }
 
@@ -1236,14 +1252,25 @@ struct RecordingMeetingPicker: View {
         }
     }
 
-    /// Title and attendees of a meeting entered by hand. Its time is the recording's.
+    /// The time of a meeting entered by hand: the recording's. While its length is not
+    /// known, a meeting already entered keeps its time, and a new one has none.
+    private var manualMeetingTime: DateInterval? {
+        if isLengthKnown { return recording }
+        guard let current, current.isManual, current.endDate > current.startDate else { return nil }
+        return DateInterval(start: current.startDate, end: current.endDate)
+    }
+
+    /// Title and attendees of a meeting entered by hand.
     private var manualForm: some View {
-        let meeting = CalendarMeetingTranscriptMetadata.manual(
-            title: manualDraft.title,
-            attendees: ManualMeetingAttendees.parse(manualDraft.attendees),
-            recording: recording,
-            identifier: current?.isManual == true ? current?.eventIdentifier : nil
-        )
+        let meetingTime = manualMeetingTime
+        let meeting = meetingTime.flatMap {
+            CalendarMeetingTranscriptMetadata.manual(
+                title: manualDraft.title,
+                attendees: ManualMeetingAttendees.parse(manualDraft.attendees),
+                recording: $0,
+                identifier: current?.isManual == true ? current?.eventIdentifier : nil
+            )
+        }
         let save = {
             guard let meeting else { return }
             // A failed save keeps the fields, so nothing has to be typed again.
@@ -1286,7 +1313,7 @@ struct RecordingMeetingPicker: View {
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
             }
-            let time = recordingTimeRange
+            let time = timeRange(meetingTime ?? recording)
             Label(
                 localizedAppText(
                     "Time of the recording: \(time)",
@@ -1332,11 +1359,11 @@ struct RecordingMeetingPicker: View {
         )
     }
 
-    private var recordingTimeRange: String {
+    private func timeRange(_ interval: DateInterval) -> String {
         let formatter = DateIntervalFormatter()
         formatter.timeStyle = .short
         formatter.dateStyle = .none
-        return formatter.string(from: recording.start, to: recording.end)
+        return formatter.string(from: interval.start, to: interval.end)
     }
 
     @ViewBuilder
@@ -1489,6 +1516,7 @@ extension RecordingMeetingPicker {
         self.init(
             current: item.calendarEvent,
             recording: recording,
+            isLengthKnown: item.isDurationKnown,
             load: { await controller.meetingCandidates(forRecordingFrom: recording.start, duration: recording.duration) },
             requestAccess: { await controller.requestCalendarAccessForRecordings() },
             openCalendarSettings: { controller.openCalendarPrivacySettings() },

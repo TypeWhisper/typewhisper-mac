@@ -6663,11 +6663,42 @@ final class RecordingMeetingPickerTests: XCTestCase {
         XCTAssertEqual(closes, 0)
     }
 
-    private func showPicker(current: CalendarMeetingTranscriptMetadata?, saves: Bool = true) async throws -> NSView {
+    /// Audio that is only in iCloud Drive can have no known length. A new meeting would
+    /// end when it starts, and an edit used to replace the meeting's end with its start.
+    func testAnUnknownLengthAllowsOnlyEditsThatKeepTheMeetingsTime() async throws {
+        let unlinked = try await showPicker(current: nil, isLengthKnown: false)
+        XCTAssertNil(button(recordingMeetingManualEntryTitle(isEdit: false), in: unlinked))
+        try press("Standup", in: unlinked)
+        XCTAssertEqual(chosen, [standup])
+        window?.orderOut(nil)
+        chosen = []
+
+        let manual = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "manual:1", title: "Roadmap")
+        XCTAssertGreaterThan(manual.endDate, manual.startDate)
+        let root = try await showPicker(current: manual, isLengthKnown: false)
+        try press(recordingMeetingManualEntryTitle(isEdit: true), in: root)
+        try await waitUntil("the fields appear") { self.textFields(in: root).count == 2 }
+        try type("Roadmap 2027", into: textFields(in: root)[0])
+        // The form takes the typed text over with its next update.
+        try await Task.sleep(for: .milliseconds(100))
+        try press(String(localized: "Save"), in: root)
+
+        let edited = try XCTUnwrap(chosen.first ?? nil)
+        XCTAssertEqual(edited.title, "Roadmap 2027")
+        XCTAssertEqual(edited.startDate, manual.startDate)
+        XCTAssertEqual(edited.endDate, manual.endDate)
+    }
+
+    private func showPicker(
+        current: CalendarMeetingTranscriptMetadata?,
+        isLengthKnown: Bool = true,
+        saves: Bool = true
+    ) async throws -> NSView {
         let events = [review, standup]
         let picker = RecordingMeetingPicker(
             current: current,
-            recording: DateInterval(start: review.startDate, duration: 1_800),
+            recording: DateInterval(start: review.startDate, duration: isLengthKnown ? 1_800 : 0),
+            isLengthKnown: isLengthKnown,
             load: { .events(events) },
             requestAccess: {},
             openCalendarSettings: {},
