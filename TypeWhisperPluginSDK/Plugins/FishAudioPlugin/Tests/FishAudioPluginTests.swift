@@ -391,19 +391,24 @@ final class FishAudioPluginTests: XCTestCase {
 
     func testAnUnreadableLiveMessageEndsTheSession() async throws {
         // 0xC1 is not a MessagePack type; the frame may have held a committed turn.
+        // `session_done` already waits behind it.
+        let (audioDoneGate, gateOpener) = AsyncStream<Void>.makeStream()
         let socket = FakeFishAudioSocket(
             answers: ["audio_done": Self.finishedTurn("Draft only.", language: "en")],
-            // `session_done` already waits behind the unreadable frame, and the delay leaves
-            // the session time to read both before `finish` checks the outcome.
             framesBeforeAudioDoneAnswer: [Data([0xC1])],
-            audioDoneDelay: .milliseconds(100)
+            audioDoneGate: audioDoneGate
         )
         let plugin = try Self.plugin(sockets: [socket])
 
         let session = try await plugin.createLiveTranscriptionSession(language: "en", translate: false, prompt: nil, onProgress: { _ in true })
-        try await session.appendAudio(samples: [Float](repeating: 0.1, count: 1_600))
+        let liveSession = try XCTUnwrap(session as? FishAudioLiveTranscriptionSession)
+        try await liveSession.appendAudio(samples: [Float](repeating: 0.1, count: 1_600))
+        async let result = liveSession.finish()
+        // `finish` checks the outcome only after the session has read all it is going to read.
+        await liveSession.receiveTask?.value
+        gateOpener.finish()
         do {
-            _ = try await session.finish()
+            _ = try await result
             XCTFail("expected the session to fail")
         } catch PluginTranscriptionError.apiError(let message) {
             XCTAssertEqual(message, "Fish Audio sent a live message TypeWhisper could not read")
@@ -570,7 +575,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
     private let refusal: FishAudioUpgradeRefusal?
     private let closesOnAudioDone: Bool
     private let framesBeforeAudioDoneAnswer: [Data]
-    private let audioDoneDelay: Duration?
+    private let audioDoneGate: AsyncStream<Void>?
     private let stream: AsyncThrowingStream<[Data], Error>
     private let continuation: AsyncThrowingStream<[Data], Error>.Continuation
 
@@ -580,7 +585,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         startsSession: Bool = true,
         closesOnAudioDone: Bool = false,
         framesBeforeAudioDoneAnswer: [Data] = [],
-        audioDoneDelay: Duration? = nil,
+        audioDoneGate: AsyncStream<Void>? = nil,
         refusal: FishAudioUpgradeRefusal? = nil
     ) {
         var answers = answers
@@ -592,7 +597,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         self.refusal = refusal
         self.closesOnAudioDone = closesOnAudioDone
         self.framesBeforeAudioDoneAnswer = framesBeforeAudioDoneAnswer
-        self.audioDoneDelay = audioDoneDelay
+        self.audioDoneGate = audioDoneGate
         (stream, continuation) = AsyncThrowingStream<[Data], Error>.makeStream()
         if let refusal {
             continuation.finish(throwing: refusal)
@@ -622,8 +627,8 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         if type == "audio_done", closesOnAudioDone {
             continuation.finish(throwing: URLError(.networkConnectionLost))
         }
-        if type == "audio_done", let audioDoneDelay {
-            try await Task.sleep(for: audioDoneDelay)
+        if type == "audio_done", let audioDoneGate {
+            for await _ in audioDoneGate {}
         }
     }
 
