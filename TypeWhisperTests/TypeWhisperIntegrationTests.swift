@@ -14185,7 +14185,17 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
         context.textInsertionService.accessibilityGrantedOverride = true
         context.textInsertionService.selectedTextOverride = { nil }
-        context.textInsertionService.pasteSimulatorOverride = {}
+        // A word after the cursor would legitimately add a separator. Use an empty
+        // field rather than the focused text on the Mac running this test.
+        let field = AXUIElementCreateApplication(getpid())
+        var fieldText = ""
+        context.textInsertionService.focusedTextElementOverride = { field }
+        context.textInsertionService.focusedTextStateOverride = { _ in
+            (value: fieldText, selectedText: nil, selectedRange: NSRange(location: fieldText.utf16.count, length: 0))
+        }
+        context.textInsertionService.pasteSimulatorOverride = {
+            fieldText = pasteboard.string(forType: .string) ?? ""
+        }
 
         let sessionID = context.dictationViewModel.apiStartRecording()
         await context.dictationViewModel.testingWaitForRecordingStart()
@@ -14201,6 +14211,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let session = try XCTUnwrap(context.dictationViewModel.apiDictationSession(id: sessionID))
         XCTAssertEqual(session.status, .completed)
         XCTAssertEqual(pasteboard.string(forType: .string), "transcribed")
+        XCTAssertEqual(fieldText, "transcribed")
         XCTAssertEqual(session.transcription?.text, "transcribed")
         XCTAssertEqual(context.historyService.recentRecords.first?.finalText, "transcribed")
         XCTAssertEqual(
