@@ -112,6 +112,9 @@ the CodeQL Action omits the per-file extraction diagnostics on pull requests.
   under tracing. The Metal toolchain check also runs before initialization.
 - Xcode 27 ships arm64-only tools and does not run on the Intel runner. Moving this job
   to Xcode 27 means moving back to Apple Silicon and measuring again.
+- The app and every plugin therefore have to compile with Xcode 26.6 as well, although
+  releases use Xcode 27. Put code that needs the macOS 27 SDK behind
+  `#if compiler(>=6.4)`. Pull requests do not check this; the nightly run does.
 
 ## Runtime
 

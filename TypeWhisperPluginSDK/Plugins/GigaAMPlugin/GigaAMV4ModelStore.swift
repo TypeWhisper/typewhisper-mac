@@ -209,13 +209,13 @@ struct GigaAMV4ModelInstaller: Sendable {
 
         let stageName = ".gigaam-v4-onnx.download"
         let stage = parent.appendingPathComponent(stageName, isDirectory: true)
-        try Self.removeStage(named: stageName, parentFD: parentFD)
+        try Self.removeEntry(named: stageName, parentFD: parentFD)
         let size = TransferSize(total: replacements.reduce(0) { $0 + $1.bytes },
                                 largest: replacements.map(\.bytes).max() ?? 0)
         let reservation = try reserve(parent, stage, size, modelName)
         defer { reservation?.release() }
         guard mkdirat(parentFD, stageName, 0o700) == 0 else { throw Self.fileError() }
-        defer { try? Self.removeStage(named: stageName, parentFD: parentFD) }
+        defer { try? Self.removeEntry(named: stageName, parentFD: parentFD) }
 
         let staged = GigaAMV4ModelStore(snapshot: stage)
         var verified = retained
@@ -305,10 +305,21 @@ struct GigaAMV4ModelInstaller: Sendable {
         }
     }
 
-    private static func removeStage(named name: String, parentFD: Int32) throws {
+    /// Removes an entry with everything in it. A symlink is removed itself, never followed.
+    static func removeEntry(named name: String, parentFD: Int32) throws {
+        #if compiler(>=6.4)
         guard removefileat(parentFD, name, nil, UInt32(REMOVEFILE_RECURSIVE)) == 0 || errno == ENOENT else {
             throw fileError()
         }
+        #else
+        // The macOS 26 SDK does not offer removefileat to Swift. CodeQL builds with it; releases do not.
+        var parent = [CChar](repeating: 0, count: Int(PATH_MAX))
+        guard fcntl(parentFD, F_GETPATH, &parent) == 0 else { throw fileError() }
+        let directory = URL(fileURLWithFileSystemRepresentation: parent, isDirectory: true, relativeTo: nil)
+        do {
+            try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        } catch CocoaError.fileNoSuchFile {}
+        #endif
     }
 
     private static func fileError() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

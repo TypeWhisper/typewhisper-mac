@@ -106,9 +106,7 @@ struct GigaAMAccelerationInstaller: Sendable {
         if flock(directory, LOCK_EX | LOCK_NB) == 0 { names.append(stagingName) }
         try GigaAMAdaptiveAssets.cachePublication.withLock {
             for name in names {
-                if removefileat(directory, name, nil, UInt32(REMOVEFILE_RECURSIVE)) != 0, errno != ENOENT {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
+                try GigaAMV4ModelInstaller.removeEntry(named: name, parentFD: directory)
             }
         }
     }

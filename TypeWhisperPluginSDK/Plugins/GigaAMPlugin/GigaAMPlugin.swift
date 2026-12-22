@@ -229,7 +229,7 @@ final class GigaAMPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionMode
         try await PluginLocalInferenceGate.shared.withLock { [self] in
             // A settings change does not switch an in-flight request. An encoder failure can.
             let (runtime, accelerated) = activationLock.withLock {
-                (runtime, _processingMode == .neuralEngine && runtime?.files == .v4 ? adaptivePreparation.ready : nil)
+                (self.runtime, _processingMode == .neuralEngine && self.runtime?.files == .v4 ? adaptivePreparation.ready : nil)
             }
             guard let runtime else { throw PluginTranscriptionError.notConfigured }
             guard !translate else {
