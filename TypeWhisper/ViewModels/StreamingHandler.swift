@@ -31,13 +31,14 @@ final class StreamingHandler: @unchecked Sendable {
         var livePreviewAudioGate = LivePreviewAudioGate()
         var sampleCursor = 0
         var liveSessionAppendFailed = false
-        /// Latest text the live session reported, the longest its preview held so far or
-        /// since a spoken edit shortened it (letters and digits only), and how much
-        /// speech it was sent since that grew.
+        /// Latest text the live session reported, the most letters and digits its preview
+        /// held so far or since a spoken edit shortened it, and how much speech it was
+        /// sent since that grew.
         var lastLiveSessionText = ""
-        var longestLiveSessionText = ""
-        /// The longest text before a spoken edit shortened it.
-        var liveSessionTextBeforeEdit = ""
+        var longestLiveSessionTextLength = 0
+        /// Hashes of the texts the preview held. After an edit it can go back to one of
+        /// them, which adds nothing new.
+        var heldLiveSessionTextHashes: Set<Int> = []
         var speechSentSinceLiveSessionText: TimeInterval = 0
         /// Advances on every reset, so a replaced session's late append failure is
         /// not attributed to the session that follows it.
@@ -585,8 +586,8 @@ final class StreamingHandler: @unchecked Sendable {
             state.sampleCursor = 0
             state.liveSessionAppendFailed = false
             state.lastLiveSessionText = ""
-            state.longestLiveSessionText = ""
-            state.liveSessionTextBeforeEdit = ""
+            state.longestLiveSessionTextLength = 0
+            state.heldLiveSessionTextHashes = []
             state.speechSentSinceLiveSessionText = 0
             state.sessionGeneration &+= 1
         }
@@ -647,16 +648,15 @@ final class StreamingHandler: @unchecked Sendable {
         sharedState.withLock { state in
             guard state.sessionGeneration == sessionGeneration else { return }
             state.lastLiveSessionText = text
+            let isNewText = state.heldLiveSessionTextHashes.insert(preview.hashValue).inserted
             if replacesPreviousPreview,
-               state.longestLiveSessionText.count - preview.count >= Self.liveSessionEditMinimumLength {
-                state.liveSessionTextBeforeEdit = state.longestLiveSessionText
-                state.longestLiveSessionText = preview
+               state.longestLiveSessionTextLength - preview.count >= Self.liveSessionEditMinimumLength {
+                state.longestLiveSessionTextLength = preview.count
                 return
             }
-            guard preview.count > state.longestLiveSessionText.count else { return }
-            state.longestLiveSessionText = preview
-            // Going back to the text from before the edit adds nothing new.
-            guard preview != state.liveSessionTextBeforeEdit else { return }
+            guard preview.count > state.longestLiveSessionTextLength else { return }
+            state.longestLiveSessionTextLength = preview.count
+            guard isNewText else { return }
             state.speechSentSinceLiveSessionText = 0
         }
     }

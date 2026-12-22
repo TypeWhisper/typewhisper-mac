@@ -1506,19 +1506,28 @@ final class StreamingHandlerTests: XCTestCase {
         }
     }
 
-    func testFinishFailsWhenSnapshotsAlternateBetweenTwoFormsOfTheSameText() async throws {
+    func testFinishFailsWhenSnapshotsOnlyGoBackToEarlierTexts() async throws {
         let speech = Array(repeating: Float(0.2), count: 32_000)
-        let long = "one hundred twenty three people"
-        let short = "123 people"
-        let run = try await finishLiveSessionThatStopsReturningText(
-            chunks: [speech, speech, speech, speech, speech],
-            texts: [long, short, long, short, long],
-            finalText: long,
-            progressMode: .completeSnapshot
-        )
+        let words = "one hundred twenty three people"
+        let digits = "123 people"
+        let full = "alpha beta gamma delta epsilon zeta eta theta"
+        let half = "alpha beta gamma delta"
+        for texts in [
+            [words, digits, words, digits, words],
+            [full, half, "alpha", full],
+            [full, half, "alpha", half],
+        ] {
+            let run = try await finishLiveSessionThatStopsReturningText(
+                chunks: texts.map { _ in speech },
+                texts: texts,
+                finalText: try XCTUnwrap(texts.last),
+                progressMode: .completeSnapshot
+            )
 
-        guard case .failed = run.outcome else {
-            return XCTFail("Expected a failed live session, got \(run.outcome)")
+            guard case .failed = run.outcome else {
+                XCTFail("Expected a failed live session for \(texts), got \(run.outcome)")
+                continue
+            }
         }
     }
 
