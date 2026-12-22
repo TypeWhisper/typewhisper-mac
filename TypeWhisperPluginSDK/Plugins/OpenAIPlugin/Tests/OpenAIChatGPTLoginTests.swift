@@ -489,6 +489,28 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(account.status, .signedOut)
     }
 
+    @MainActor
+    func testARenewalIsNotSavedWhileThePluginIsBeingUninstalled() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(100) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task.detached { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        // The app does this in one step on the main thread. Here the renewal ends in the middle of it.
+        func uninstall() throws {
+            account.deactivate()
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
+            try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        }
+        try uninstall()
+        _ = try await request.value
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
+    }
+
     func testALoginThatWasNeitherSavedNorKeptDoesNotComeBack() async throws {
         let openAI = FakeOpenAI()
         let host = try Self.signedInHost(expiresIn: -10)

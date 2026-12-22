@@ -662,7 +662,12 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
 
         switch outcome {
         case .renewed(let token, let changesPlanUsage):
-            persistOrLog(to: host)
+            persistOrLog()
+            if state.withLockUnchecked({ $0.host == nil }) {
+                // The plugin was turned off meanwhile. Uninstalling it deletes the login on the main
+                // thread, so there the two cannot overlap and the login does not come back.
+                await MainActor.run { persistOrLog(to: host) }
+            }
             if changesPlanUsage { notifyHost() }
             return token
         case .replaced(let token):
