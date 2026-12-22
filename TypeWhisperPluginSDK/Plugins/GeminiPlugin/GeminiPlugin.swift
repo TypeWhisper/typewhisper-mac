@@ -18,6 +18,7 @@ final class GeminiPlugin: NSObject,
     TranscriptionEnginePlugin,
     LiveLanguageHintDictionaryTermHintTranscriptionCapablePlugin,
     LiveTranscriptionModelSupportProviding,
+    LiveTranscriptionProgressModeProviding,
     DictionaryTermsCapabilityProviding,
     DictionaryTermsBudgetProviding,
     @unchecked Sendable
@@ -479,6 +480,10 @@ final class GeminiPlugin: NSObject,
         _ = onProgress(result.text)
         return result
     }
+
+    /// Every update holds the whole transcript, and Smart may shorten it after a
+    /// spoken edit, so the preview must not keep text that is no longer in it.
+    var liveTranscriptionProgressMode: LiveTranscriptionProgressMode { .completeSnapshot }
 
     func createLiveTranscriptionSession(
         language: String?,

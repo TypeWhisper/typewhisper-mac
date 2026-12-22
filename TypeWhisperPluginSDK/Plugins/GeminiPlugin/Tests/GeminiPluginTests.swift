@@ -1189,6 +1189,10 @@ final class GeminiPluginTests: XCTestCase {
         XCTAssertEqual(collector.resultText, "Hello world")
     }
 
+    func testLiveProgressReplacesThePreview() {
+        XCTAssertEqual(GeminiPlugin().liveTranscriptionProgressMode, .completeSnapshot)
+    }
+
     func testTranscribeFailsWithoutAPIKey() async throws {
         let host = try PluginTestHostServices()
         let plugin = GeminiPlugin()
