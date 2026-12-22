@@ -24,6 +24,85 @@ final class OpenAIPluginTests: XCTestCase {
         super.tearDown()
     }
 
+    func testLoginCallbackIgnoresRequestsThatAreNotOpenAIsRedirect() async throws {
+        let server = OpenAILoopbackOAuthServer(expectedState: "expected")
+        let port = try await server.start(port: 0)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        func request(_ target: String, host: String = "127.0.0.1") async throws -> (status: Int?, body: String) {
+            let url = try XCTUnwrap(URL(string: "http://\(host):\(port)\(target)"))
+            let (data, response) = try await session.data(from: url)
+            return ((response as? HTTPURLResponse)?.statusCode, String(decoding: data, as: UTF8.self))
+        }
+
+        for (target, status) in [
+            ("/favicon.ico", 404),
+            ("/auth/callback?a=1&a=2", 400),
+            ("/auth/callback?code=foreign&state=wrong", 400),
+            ("/auth/callback?error=access_denied", 400),
+            ("/auth/callback?code=foreign&state=expected&state=expected", 400),
+        ] {
+            let answer = try await request(target)
+            XCTAssertEqual(answer.status, status, target)
+        }
+        do {
+            _ = try await request("/auth/callback", host: "[::1]")
+            XCTFail("Only 127.0.0.1 should be reachable")
+        } catch is URLError {}
+        var oversized = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/auth/callback")))
+        oversized.setValue(String(repeating: "x", count: 128 * 1024), forHTTPHeaderField: "X-Large")
+        do {
+            _ = try await session.data(for: oversized)
+            XCTFail("A header over the limit should not get an answer")
+        } catch is URLError {}
+
+        let redirect = try await request("/auth/callback?code=the-code&state=expected", host: "localhost")
+        XCTAssertEqual(redirect.status, 200)
+        XCTAssertTrue(redirect.body.hasPrefix("<!doctype html>"), redirect.body)
+        XCTAssertTrue(redirect.body.hasSuffix("</html>"), redirect.body)
+        let code = try await server.waitForCode()
+        XCTAssertEqual(code, "the-code")
+    }
+
+    func testUnfinishedLoginTimesOutAndFreesThePort() async throws {
+        var limits = OpenAILoopbackOAuthServer.Limits()
+        limits.loginTimeout = 0.2
+        let server = OpenAILoopbackOAuthServer(expectedState: "expected", limits: limits)
+        let port = try await server.start(port: 0)
+        do {
+            _ = try await server.waitForCode()
+            XCTFail("Expected the login to time out")
+        } catch OpenAIOAuthError.timedOut {}
+
+        await server.stop()
+        let next = OpenAILoopbackOAuthServer(expectedState: "next")
+        let nextPort = try await next.start(port: port)
+        XCTAssertEqual(nextPort, port)
+        await next.stop()
+    }
+
+    func testNewLoginTakesThePortFromAnAbandonedOne() async throws {
+        let abandoned = OpenAILoopbackOAuthServer(expectedState: "abandoned")
+        let port = try await abandoned.start(port: 0)
+        let waiting = Task { try await abandoned.waitForCode() }
+
+        let blocked = OpenAILoopbackOAuthServer(expectedState: "blocked")
+        do {
+            try await blocked.start(port: port)
+            XCTFail("Expected the port to be taken")
+        } catch OpenAIOAuthError.callbackPortUnavailable {}
+
+        await abandoned.stop()
+        do {
+            _ = try await waiting.value
+            XCTFail("Expected the abandoned login to end")
+        } catch is CancellationError {}
+        let next = OpenAILoopbackOAuthServer(expectedState: "next")
+        let nextPort = try await next.start(port: port)
+        XCTAssertEqual(nextPort, port)
+        await next.stop()
+    }
+
     func testStableHostCompatibilityAvoidsPost16NetworkGuardSDKSymbol() throws {
         let pluginDirectory = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
