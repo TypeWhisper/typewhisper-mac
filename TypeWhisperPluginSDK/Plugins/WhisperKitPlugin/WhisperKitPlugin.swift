@@ -2501,7 +2501,7 @@ private struct WhisperKitSettingsView: View {
                     .font(.subheadline)
                     .fontWeight(.medium)
 
-                Text("Optional. Increases download rate limits. Free at huggingface.co/settings/tokens", bundle: bundle)
+                Text("Optional. Increases download rate limits. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/whisperkit)", bundle: bundle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

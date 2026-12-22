@@ -1136,36 +1136,36 @@
         }
       }
     },
-    "Optional. Increases download rate limits. Free at huggingface.co/settings/tokens": {
+    "Optional. Increases download rate limits. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/parakeet)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Erhöht die Download-Rate-Limits. Kostenlos unter huggingface.co/settings/tokens"
+            "value": "Optional. Erhöht die Download-Rate-Limits. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/parakeet)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Aumenta los límites de descarga. Gratis en huggingface.co/settings/tokens"
+            "value": "Opcional. Aumenta los límites de descarga. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/parakeet)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "任意です。ダウンロードのレート制限を緩和できます。huggingface.co/settings/tokens で無料作成できます"
+            "value": "任意です。ダウンロードのレート制限を緩和できます。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/parakeet) で無料作成できます"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на huggingface.co/settings/tokens"
+            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/parakeet)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。提高下载速率限制。在 huggingface.co/settings/tokens 免费获取。"
+            "value": "可选。提高下载速率限制。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/parakeet) 免费获取。"
           }
         }
       }

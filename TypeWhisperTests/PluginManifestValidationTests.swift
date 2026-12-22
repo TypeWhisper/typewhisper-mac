@@ -91,6 +91,33 @@ final class PluginManifestValidationTests: XCTestCase {
         }
     }
 
+    /// The link sits in the text, so a translation without it would lose it unnoticed.
+    func testHuggingFaceTokenHintsLinkToTheForwardingPageInEveryLanguage() throws {
+        let slugs = [
+            "CanaryPlugin": "canary-asr", "CohereLocalPlugin": "cohere-local", "GigaAMPlugin": "gigaam",
+            "GranitePlugin": "granite", "LlamaCppPlugin": "local-llm-llamacpp", "LocalLLMPlugin": "local-llm-mlx",
+            "ParakeetPlugin": "parakeet", "Qwen3Plugin": "qwen3-asr", "SOVTranscribePlugin": "sov-transcribe",
+            "SupertonicPlugin": "supertonic", "VoxtralPlugin": "voxtral", "WhisperKitPlugin": "whisperkit",
+        ]
+        for (plugin, slug) in slugs {
+            let catalogURL = TestSupport.repoRoot
+                .appendingPathComponent("TypeWhisperPluginSDK/Plugins/\(plugin)/Localizable.xcstrings")
+            let catalog = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as? [String: Any],
+                plugin
+            )
+            let strings = try XCTUnwrap(catalog["strings"] as? [String: [String: Any]], plugin)
+            let link = "[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/\(slug))"
+            let hint = try XCTUnwrap(strings.first { $0.key.contains(link) }, plugin)
+            let localizations = try XCTUnwrap(hint.value["localizations"] as? [String: [String: Any]], plugin)
+            XCTAssertTrue(localizations.keys.contains("de"), plugin)
+            for (language, localization) in localizations {
+                let value = (localization["stringUnit"] as? [String: Any])?["value"] as? String
+                XCTAssertTrue(value?.contains(link) == true, "\(plugin) \(language)")
+            }
+        }
+    }
+
     func testPluginsThatDownloadModelsRequireTheHostWithTheDownloadPolicy() throws {
         let downloaders = [
             "CanaryPlugin", "CohereLocalPlugin", "GigaAMPlugin", "GranitePlugin", "LlamaCppPlugin", "LocalLLMPlugin", "ParakeetPlugin",

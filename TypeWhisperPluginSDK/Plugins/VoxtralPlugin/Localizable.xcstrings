@@ -1426,36 +1426,36 @@
         }
       }
     },
-    "Optional. Increases download rate limits. Free at huggingface.co/settings/tokens": {
+    "Optional. Increases download rate limits. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/voxtral)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Erhöht Download-Rate-Limits. Kostenlos unter huggingface.co/settings/tokens"
+            "value": "Optional. Erhöht Download-Rate-Limits. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/voxtral)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Aumenta los límites de descarga. Gratis en huggingface.co/settings/tokens"
+            "value": "Opcional. Aumenta los límites de descarga. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/voxtral)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オプション。ダウンロードレート制限を解除します。huggingface.co/settings/tokensで無料で取得可能です。"
+            "value": "オプション。ダウンロードレート制限を解除します。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/voxtral)で無料で取得可能です。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на huggingface.co/settings/tokens"
+            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/voxtral)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。提高下载速率限制。在 huggingface.co/settings/tokens 免费获取。"
+            "value": "可选。提高下载速率限制。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/voxtral) 免费获取。"
           }
         }
       }

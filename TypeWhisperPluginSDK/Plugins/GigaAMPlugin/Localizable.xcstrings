@@ -1396,36 +1396,36 @@
         }
       }
     },
-    "Optional. Increases download rate limits. Free at huggingface.co/settings/tokens": {
+    "Optional. Increases download rate limits. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/gigaam)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Erhöht Download-Rate-Limits. Kostenlos unter huggingface.co/settings/tokens"
+            "value": "Optional. Erhöht Download-Rate-Limits. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/gigaam)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Aumenta los límites de descarga. Gratis en huggingface.co/settings/tokens"
+            "value": "Opcional. Aumenta los límites de descarga. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/gigaam)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オプション。ダウンロードレート制限を引き上げます。huggingface.co/settings/tokensで無料で取得可能です。"
+            "value": "オプション。ダウンロードレート制限を引き上げます。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/gigaam)で無料で取得可能です。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。提高下载速率限制。在 huggingface.co/settings/tokens 免费获取。"
+            "value": "可选。提高下载速率限制。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/gigaam) 免费获取。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Повышает лимит скачивания. Бесплатный токен можно создать на huggingface.co/settings/tokens"
+            "value": "Необязательно. Повышает лимит скачивания. Бесплатный токен можно создать на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/gigaam)"
           }
         }
       }
