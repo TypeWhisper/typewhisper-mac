@@ -292,7 +292,8 @@ actor FishAudioLiveTranscriptionSession: LiveTranscriptionSession {
         let socket = self.socket
         receiveTask = Task {
             do {
-                while true {
+                // A message that waits behind an unreadable one must not complete the session.
+                while !self.isClosed {
                     let message = try await socket.receive()
                     self.handle(message)
                 }

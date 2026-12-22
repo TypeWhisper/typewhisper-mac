@@ -393,7 +393,9 @@ final class FishAudioPluginTests: XCTestCase {
         // 0xC1 is not a MessagePack type; the frame may have held a committed turn.
         let socket = FakeFishAudioSocket(
             answers: ["audio_done": Self.finishedTurn("Draft only.", language: "en")],
-            audioFrames: [Data([0xC1])]
+            audioFrames: [Data([0xC1])],
+            // The session reads `session_done` before `finish` starts to wait for it.
+            audioDoneDelay: .milliseconds(100)
         )
         let plugin = try Self.plugin(sockets: [socket])
 
@@ -564,6 +566,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
     private let state: OSAllocatedUnfairLock<State>
     private let refusal: FishAudioUpgradeRefusal?
     private let closesOnAudioDone: Bool
+    private let audioDoneDelay: Duration?
     private let stream: AsyncThrowingStream<Data, Error>
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
 
@@ -573,6 +576,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         audioFrames: [Data] = [],
         startsSession: Bool = true,
         closesOnAudioDone: Bool = false,
+        audioDoneDelay: Duration? = nil,
         refusal: FishAudioUpgradeRefusal? = nil
     ) {
         var answers = answers
@@ -583,6 +587,7 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         state = OSAllocatedUnfairLock(initialState: State(answers: answers, audioAnswers: audioReplies))
         self.refusal = refusal
         self.closesOnAudioDone = closesOnAudioDone
+        self.audioDoneDelay = audioDoneDelay
         (stream, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         if let refusal {
             continuation.finish(throwing: refusal)
@@ -610,6 +615,9 @@ private final class FakeFishAudioSocket: FishAudioLiveSocket, @unchecked Sendabl
         }
         if type == "audio_done", closesOnAudioDone {
             continuation.finish(throwing: URLError(.networkConnectionLost))
+        }
+        if type == "audio_done", let audioDoneDelay {
+            try await Task.sleep(for: audioDoneDelay)
         }
     }
 
