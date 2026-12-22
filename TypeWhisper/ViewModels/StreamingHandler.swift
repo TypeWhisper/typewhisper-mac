@@ -31,14 +31,16 @@ final class StreamingHandler: @unchecked Sendable {
         var livePreviewAudioGate = LivePreviewAudioGate()
         var sampleCursor = 0
         var liveSessionAppendFailed = false
-        /// Latest text the live session reported, the most letters and digits its preview
-        /// held so far or since a spoken edit shortened it, and how much speech it was
-        /// sent since that grew.
+        /// Latest text the live session reported, the longest its preview held so far or
+        /// since a spoken edit shortened it (letters and digits only), and how much
+        /// speech it was sent since that grew.
         var lastLiveSessionText = ""
-        var longestLiveSessionTextLength = 0
-        /// Hashes of the texts the preview held. After an edit it can go back to one of
-        /// them, which adds nothing new.
+        var longestLiveSessionText = ""
+        /// Hashes of the texts the preview held, and the longest text before each of the
+        /// latest edits. After an edit the preview can go back to one of them or to a
+        /// part of it, which adds nothing new.
         var heldLiveSessionTextHashes: Set<Int> = []
+        var liveSessionTextsBeforeEdits: [String] = []
         var speechSentSinceLiveSessionText: TimeInterval = 0
         /// Advances on every reset, so a replaced session's late append failure is
         /// not attributed to the session that follows it.
@@ -57,6 +59,8 @@ final class StreamingHandler: @unchecked Sendable {
     /// "delete the last sentence", took text out. Dictation regains a smaller loss well
     /// within `liveSessionStallSpeechDuration`.
     private static let liveSessionEditMinimumLength = 12
+    /// Keeps a long recording, whose engine often revises its text, from collecting copies.
+    private static let liveSessionRememberedEditCount = 16
     private static let recordingReplayChunkSize = 4_096
 
     private struct LivePreviewAudioActivity {
@@ -586,8 +590,9 @@ final class StreamingHandler: @unchecked Sendable {
             state.sampleCursor = 0
             state.liveSessionAppendFailed = false
             state.lastLiveSessionText = ""
-            state.longestLiveSessionTextLength = 0
+            state.longestLiveSessionText = ""
             state.heldLiveSessionTextHashes = []
+            state.liveSessionTextsBeforeEdits = []
             state.speechSentSinceLiveSessionText = 0
             state.sessionGeneration &+= 1
         }
@@ -648,15 +653,21 @@ final class StreamingHandler: @unchecked Sendable {
         sharedState.withLock { state in
             guard state.sessionGeneration == sessionGeneration else { return }
             state.lastLiveSessionText = text
-            let isNewText = state.heldLiveSessionTextHashes.insert(preview.hashValue).inserted
+            let wasHeldBefore = !state.heldLiveSessionTextHashes.insert(preview.hashValue).inserted
             if replacesPreviousPreview,
-               state.longestLiveSessionTextLength - preview.count >= Self.liveSessionEditMinimumLength {
-                state.longestLiveSessionTextLength = preview.count
+               state.longestLiveSessionText.count - preview.count >= Self.liveSessionEditMinimumLength {
+                state.liveSessionTextsBeforeEdits.append(state.longestLiveSessionText)
+                if state.liveSessionTextsBeforeEdits.count > Self.liveSessionRememberedEditCount {
+                    state.liveSessionTextsBeforeEdits.removeFirst()
+                }
+                state.longestLiveSessionText = preview
                 return
             }
-            guard preview.count > state.longestLiveSessionTextLength else { return }
-            state.longestLiveSessionTextLength = preview.count
-            guard isNewText else { return }
+            guard preview.count > state.longestLiveSessionText.count else { return }
+            state.longestLiveSessionText = preview
+            guard !wasHeldBefore, !state.liveSessionTextsBeforeEdits.contains(where: {
+                $0.utf8.count >= preview.utf8.count && $0.contains(preview)
+            }) else { return }
             state.speechSentSinceLiveSessionText = 0
         }
     }

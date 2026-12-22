@@ -1516,9 +1516,11 @@ final class StreamingHandlerTests: XCTestCase {
             [words, digits, words, digits, words],
             [full, half, "alpha", full],
             [full, half, "alpha", half],
+            [full, "alpha", half],
         ] {
+            // The last chunk brings no text.
             let run = try await finishLiveSessionThatStopsReturningText(
-                chunks: texts.map { _ in speech },
+                chunks: Array(repeating: speech, count: texts.count + 1),
                 texts: texts,
                 finalText: try XCTUnwrap(texts.last),
                 progressMode: .completeSnapshot
