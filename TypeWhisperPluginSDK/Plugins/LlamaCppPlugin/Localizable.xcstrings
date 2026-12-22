@@ -1701,36 +1701,36 @@
         }
       }
     },
-    "Optional. Increases download rate limits and opens private or gated models you have access to. Free at huggingface.co/settings/tokens": {
+    "Optional. Increases download rate limits and opens private or gated models you have access to. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Erhöht Download-Rate-Limits und öffnet private oder zugangsbeschränkte Modelle, auf die du Zugriff hast. Kostenlos unter huggingface.co/settings/tokens"
+            "value": "Optional. Erhöht Download-Rate-Limits und öffnet private oder zugangsbeschränkte Modelle, auf die du Zugriff hast. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Aumenta los límites de descarga y da acceso a modelos privados o restringidos a los que tienes acceso. Gratis en huggingface.co/settings/tokens"
+            "value": "Opcional. Aumenta los límites de descarga y da acceso a modelos privados o restringidos a los que tienes acceso. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オプション。ダウンロードのレート制限を緩和し、アクセス権のある非公開またはアクセス制限付きのモデルを利用できるようにします。huggingface.co/settings/tokensで無料で取得できます。"
+            "value": "オプション。ダウンロードのレート制限を緩和し、アクセス権のある非公開またはアクセス制限付きのモデルを利用できるようにします。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp)で無料で取得できます。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Повышает лимит скачивания и позволяет скачивать закрытые модели или модели с ограниченным доступом, если у вас есть права. Бесплатный токен можно создать на huggingface.co/settings/tokens"
+            "value": "Необязательно. Повышает лимит скачивания и позволяет скачивать закрытые модели или модели с ограниченным доступом, если у вас есть права. Бесплатный токен можно создать на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。提高下载速率限制，并可访问你有权限的私有或受限模型。在 huggingface.co/settings/tokens 免费获取。"
+            "value": "可选。提高下载速率限制，并可访问你有权限的私有或受限模型。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp) 免费获取。"
           }
         }
       }

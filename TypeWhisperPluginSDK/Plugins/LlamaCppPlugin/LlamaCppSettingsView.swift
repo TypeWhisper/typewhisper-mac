@@ -136,7 +136,7 @@ struct LlamaCppSettingsView: View {
                 .font(.subheadline)
                 .fontWeight(.medium)
 
-            Text("Optional. Increases download rate limits and opens private or gated models you have access to. Free at huggingface.co/settings/tokens", bundle: bundle)
+            Text("Optional. Increases download rate limits and opens private or gated models you have access to. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/local-llm-llamacpp)", bundle: bundle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

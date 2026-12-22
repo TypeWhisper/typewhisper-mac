@@ -1083,36 +1083,36 @@
         }
       }
     },
-    "Optional. Increases download rate limits and may speed up the model download. The token is stored securely in Keychain.": {
+    "Optional. Increases download rate limits and may speed up the model download. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local). The token is stored securely in Keychain.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Aumenta los límites de descarga y puede acelerar la descarga del modelo. El token se guarda de forma segura en el llavero."
+            "value": "Opcional. Aumenta los límites de descarga y puede acelerar la descarga del modelo. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local). El token se guarda de forma segura en el llavero."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "任意。ダウンロードのレート制限が緩和され、モデルのダウンロードが速くなる場合があります。トークンはキーチェーンに安全に保存されます。"
+            "value": "任意。ダウンロードのレート制限が緩和され、モデルのダウンロードが速くなる場合があります。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local)で無料で取得できます。トークンはキーチェーンに安全に保存されます。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Erhöht die Download-Limits und kann den Modelldownload beschleunigen. Der Token wird sicher im Schlüsselbund gespeichert."
+            "value": "Optional. Erhöht die Download-Limits und kann den Modelldownload beschleunigen. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local). Der Token wird sicher im Schlüsselbund gespeichert."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Токен повышает лимит скачивания и может ускорить загрузку модели. Токен защищён и хранится в Связке ключей."
+            "value": "Необязательно. Токен повышает лимит скачивания и может ускорить загрузку модели. Бесплатный токен можно создать на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local). Токен защищён и хранится в Связке ключей."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。提高下载速率限制并可能加速模型下载。令牌安全存储在钥匙串中。"
+            "value": "可选。提高下载速率限制并可能加速模型下载。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local) 免费获取。令牌安全存储在钥匙串中。"
           }
         }
       }

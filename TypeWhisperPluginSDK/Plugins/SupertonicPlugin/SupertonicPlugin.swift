@@ -484,7 +484,7 @@ private struct SupertonicSettingsView: View {
                 .font(.subheadline)
                 .fontWeight(.medium)
 
-            Text("Optional. It can increase download rate limits for the model download.", bundle: bundle)
+            Text("Optional. It can increase download rate limits for the model download. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic)", bundle: bundle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

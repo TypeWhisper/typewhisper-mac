@@ -701,36 +701,36 @@
         }
       }
     },
-    "Optional. Increases download rate limits. Free at huggingface.co/settings/tokens": {
+    "Optional. Increases download rate limits. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/sov-transcribe)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Erhöht Download-Rate-Limits. Kostenlos unter huggingface.co/settings/tokens"
+            "value": "Optional. Erhöht Download-Rate-Limits. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/sov-transcribe)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Aumenta los límites de descarga. Gratis en huggingface.co/settings/tokens"
+            "value": "Opcional. Aumenta los límites de descarga. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/sov-transcribe)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オプション。ダウンロードレート制限を引き上げます。huggingface.co/settings/tokensで無料で取得可能です。"
+            "value": "オプション。ダウンロードレート制限を引き上げます。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/sov-transcribe)で無料で取得可能です。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на huggingface.co/settings/tokens"
+            "value": "Необязательно. Токен повышает лимиты скачивания. Его можно бесплатно получить на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/sov-transcribe)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。提高下载速率限制。在 huggingface.co/settings/tokens 免费获取。"
+            "value": "可选。提高下载速率限制。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/sov-transcribe) 免费获取。"
           }
         }
       }

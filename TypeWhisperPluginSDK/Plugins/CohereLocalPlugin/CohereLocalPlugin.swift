@@ -1550,7 +1550,7 @@ private struct CohereLocalSettingsView: View {
                     .font(.headline)
 
                 Text(
-                    "Optional. Increases download rate limits and may speed up the model download. The token is stored securely in Keychain.",
+                    "Optional. Increases download rate limits and may speed up the model download. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/cohere-local). The token is stored securely in Keychain.",
                     bundle: bundle
                 )
                 .font(.caption)

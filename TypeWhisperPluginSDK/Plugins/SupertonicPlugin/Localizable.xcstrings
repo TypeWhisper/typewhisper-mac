@@ -589,36 +589,36 @@
         }
       }
     },
-    "Optional. It can increase download rate limits for the model download.": {
+    "Optional. It can increase download rate limits for the model download. Free at [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional. Das Token kann die Download-Limits für das Modell erhöhen."
+            "value": "Optional. Das Token kann die Download-Limits für das Modell erhöhen. Kostenlos unter [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opcional. Puede aumentar los límites de descarga del modelo."
+            "value": "Opcional. Puede aumentar los límites de descarga del modelo. Gratis en [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "任意です。モデルダウンロード時のレート制限を緩和できる場合があります。"
+            "value": "任意です。モデルダウンロード時のレート制限を緩和できる場合があります。[huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic)で無料で取得できます。"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. Токен может увеличить лимиты скачивания модели."
+            "value": "Необязательно. Токен может увеличить лимиты скачивания модели. Бесплатный токен можно создать на [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可选。可以提高模型下载的速率限制。"
+            "value": "可选。可以提高模型下载的速率限制。在 [huggingface.co/settings/tokens](https://app.typewhisper.com/go/api-key/supertonic) 免费获取。"
           }
         }
       }
