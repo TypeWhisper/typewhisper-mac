@@ -1792,7 +1792,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Управление использованием"
+            "value": "Использование"
           }
         },
         "zh-Hans": {
@@ -1826,7 +1826,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лимит использования исчерпан. Лимиты тарифа и TypeWhisper можно посмотреть в разделе «Управление использованием»."
+            "value": "Лимит использования исчерпан. Лимиты тарифа и TypeWhisper можно посмотреть в разделе «Использование»."
           }
         },
         "zh-Hans": {
@@ -1928,7 +1928,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вход в ChatGPT больше не действителен. Войдите снова."
+            "value": "Необходимо снова войти в ChatGPT."
           }
         },
         "zh-Hans": {
@@ -2472,7 +2472,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "TypeWhisper не удалось дождаться входа в ChatGPT на этом Mac. Повторите попытку."
+            "value": "Не удалось начать вход в ChatGPT на этом Mac. Повторите попытку."
           }
         },
         "zh-Hans": {
@@ -2506,7 +2506,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подключение к ChatGPT не было разрешено."
+            "value": "Подключение к ChatGPT отклонено."
           }
         },
         "zh-Hans": {
@@ -2744,7 +2744,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вход в ChatGPT больше не действителен. Войдите снова в настройках плагина OpenAI."
+            "value": "Необходимо снова войти в ChatGPT в настройках плагина OpenAI."
           }
         },
         "zh-Hans": {
