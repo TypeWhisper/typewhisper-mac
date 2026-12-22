@@ -174,10 +174,16 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         var stored = Stored()
         var notice: Notice?
         var refresh: Task<AccessToken, Error>?
-        /// The Keychain did not take the renewed tokens. The ones in it do not work anymore.
+        /// The Keychain did not take the last change. The host deletes an item before it writes the
+        /// new one, so the Keychain may hold nothing now.
         var isUnsaved = false
         var loginServer: OpenAILoopbackOAuthServer?
         var isUsageLimitReached = false
+
+        /// False once the sign-in was cancelled, turned off or replaced by a newer one.
+        func isCurrent(_ server: OpenAILoopbackOAuthServer) -> Bool {
+            host != nil && loginServer === server
+        }
     }
 
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
@@ -287,8 +293,13 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
             let (host, stored) = state.withLockUnchecked { ($0.host, $0.stored) }
             guard let host else { return }
             let data = try JSONEncoder().encode(stored)
-            try host.storeSecret(key: Self.storageKey, value: String(decoding: data, as: UTF8.self))
-            state.withLockUnchecked { $0.isUnsaved = false }
+            do {
+                try host.storeSecret(key: Self.storageKey, value: String(decoding: data, as: UTF8.self))
+                state.withLockUnchecked { $0.isUnsaved = false }
+            } catch {
+                state.withLockUnchecked { $0.isUnsaved = true }
+                throw error
+            }
         }
     }
 
@@ -408,9 +419,6 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         if let registration, registration.subject != identity.subject {
             throw OpenAIChatGPTError.differentAccount
         }
-        // Cancelled, turned off or replaced by a newer sign-in meanwhile.
-        try ensureCurrent(server)
-
         let credentials = Credentials(
             clientID: clientID,
             accessToken: tokens.access_token,
@@ -419,7 +427,7 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
             scopes: tokens.scopes ?? OpenAIChatGPTService.scopes.split(separator: " ").map(String.init),
             expiresAt: tokens.expiry(from: now())
         )
-        try updateStored { stored in
+        try updateStored(by: server) { stored in
             stored.registrations.removeAll { $0.clientID == clientID }
             stored.registrations.insert(
                 Registration(clientID: clientID, subject: identity.subject, email: identity.email, idToken: idToken),
@@ -476,9 +484,7 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
     }
 
     private func ensureCurrent(_ server: OpenAILoopbackOAuthServer) throws {
-        guard state.withLockUnchecked({ $0.host != nil && $0.loginServer === server }) else {
-            throw CancellationError()
-        }
+        guard state.withLockUnchecked({ $0.isCurrent(server) }) else { throw CancellationError() }
     }
 
     private func hostID() throws -> String {
@@ -489,8 +495,11 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
     }
 
     /// Changes nothing when the Keychain does not take it.
-    private func updateStored(_ change: (inout Stored) -> Void) throws {
-        let (before, after) = state.withLockUnchecked { state in
+    /// - Parameter server: The sign-in the change belongs to. It is checked in the same step, so a
+    ///   Cancel comes either before the change and prevents it, or after it.
+    private func updateStored(by server: OpenAILoopbackOAuthServer? = nil, _ change: (inout Stored) -> Void) throws {
+        let (before, after) = try state.withLockUnchecked { state in
+            if let server, !state.isCurrent(server) { throw CancellationError() }
             let before = state.stored
             change(&state.stored)
             return (before, state.stored)
@@ -636,7 +645,6 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         do {
             try persist()
         } catch {
-            state.withLockUnchecked { $0.isUnsaved = true }
             Self.logger.error("Could not save the ChatGPT sign-in: \(error.localizedDescription)")
         }
     }

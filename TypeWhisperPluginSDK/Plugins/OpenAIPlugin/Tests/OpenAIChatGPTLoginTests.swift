@@ -223,6 +223,35 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         }
     }
 
+    func testCancellingJustBeforeTheTokensAreStoredDoesNotSignIn() async throws {
+        let openAI = FakeOpenAI()
+        let host = try PluginTestHostServices()
+        let clockReads = OSAllocatedUnfairLock(initialState: 0)
+        let holder = OSAllocatedUnfairLock<OpenAIChatGPTAccount?>(uncheckedState: nil)
+        let account = OpenAIChatGPTAccount(now: {
+            // The first time is for the ID token, the second one for the tokens about to be stored.
+            if clockReads.withLock({ $0 += 1; return $0 }) == 2, let account = holder.withLockUnchecked({ $0 }) {
+                let isCancelled = DispatchSemaphore(value: 0)
+                Task.detached {
+                    await account.cancelSignIn()
+                    isCancelled.signal()
+                }
+                isCancelled.wait()
+            }
+            return Date()
+        })
+        holder.withLockUnchecked { $0 = account }
+        defer { holder.withLockUnchecked { $0 = nil } }
+        account.activate(host: host)
+        do {
+            try await account.signIn(with: nil, openURL: openAI.browser)
+            XCTFail("Expected the sign-in to be cancelled")
+        } catch is CancellationError {}
+        XCTAssertEqual(clockReads.withLock { $0 }, 2)
+        XCTAssertEqual(account.status, .signedOut)
+        XCTAssertNil(try Self.stored(in: host).credentials)
+    }
+
     func testEarlierCodexLoginIsRemovedAndExplained() throws {
         let openAI = FakeOpenAI()
         let host = try PluginTestHostServices(
@@ -367,6 +396,26 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertTrue(isRevoked)
         XCTAssertEqual(account.status, .signedOut)
         XCTAssertNil(try Self.stored(in: host).credentials)
+    }
+
+    func testFailedSignOutPutsTheTokensBackIntoTheKeychain() async throws {
+        let openAI = FakeOpenAI()
+        let host = try Self.signedInHost(expiresIn: 3_600)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        // The app deletes an item before it writes the new one.
+        try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        do {
+            _ = try await account.signOut()
+            XCTFail("Expected the sign-out to fail")
+        } catch OpenAIChatGPTError.signOutFailed {}
+
+        host.storeSecretError = nil
+        let token = try await account.accessToken()
+        XCTAssertEqual(token.value, "saved-access")
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
+        XCTAssertTrue(openAI.tokenRequests.isEmpty)
     }
 
     func testRenewedTokensAreSavedOnceTheKeychainTakesThem() async throws {
