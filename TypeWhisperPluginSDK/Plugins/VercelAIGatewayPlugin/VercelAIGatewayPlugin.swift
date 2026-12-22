@@ -27,7 +27,7 @@ final class VercelAIGatewayPlugin: NSObject,
     static let modelsURL = "\(baseURL)/v1/models"
     static let creditsURL = "\(baseURL)/v1/credits"
     static let transcriptionURL = "\(baseURL)/v4/ai/transcription-model"
-    static let apiKeysURL = "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys"
+    static let apiKeysURL = "https://app.typewhisper.com/go/api-key/vercel-ai-gateway"
 
     /// `transcribe`/`process` are nonisolated async and run off the caller's
     /// actor, while the settings view mutates configuration on the main actor.
