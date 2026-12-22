@@ -951,6 +951,36 @@ final class AudioRecorderViewModelTests: XCTestCase {
         return (viewModel, history, try XCTUnwrap(history.record(withID: recordID)), completion)
     }
 
+    /// An entry that is open in History reads its recording again when its meeting
+    /// changes in the Recorder, so it does not write the earlier one back.
+    func testAMeetingChangedInTheRecorderReachesTheOpenHistoryEntry() async throws {
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord()
+        let historyViewModel = HistoryViewModel(
+            historyService: history,
+            textDiffService: TextDiffService(),
+            dictionaryService: DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        )
+        let folder = URL(fileURLWithPath: completion.audioFilePath).deletingLastPathComponent()
+        historyViewModel.recorderFolders = { [folder] }
+        historyViewModel.observeRecorderRecordings(viewModel.$recordings.dropFirst().map { _ in })
+        viewModel.loadRecordingsIfNeeded()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        let before = await historyViewModel.recorderRecording(for: record)
+        XCTAssertNotNil(before)
+        XCTAssertNil(before?.calendarEvent)
+
+        var changes = 0
+        let subscription = historyViewModel.recorderRecordingsChanges.sink { changes += 1 }
+        defer { subscription.cancel() }
+        let meeting = makeCalendarMeetingTranscriptMetadata(title: "Weekly sync")
+        XCTAssertTrue(viewModel.setMeeting(meeting, for: try XCTUnwrap(viewModel.recordings.first)))
+        try await waitUntil("History hears of the change") { changes > 0 }
+
+        let after = await historyViewModel.recorderRecording(for: record)
+        XCTAssertEqual(after?.calendarEvent?.title, "Weekly sync")
+        await viewModel.waitForSpeakerTranscriptFiles()
+    }
+
     private func promote(_ rawText: String, words: [TranscriptionWord] = [], in record: TranscriptionRecord, of history: HistoryService) throws {
         var version = HistoryTranscriptionVersion(
             rawText: rawText, finalText: rawText, engineID: "other-engine", modelID: "other-model", modelName: "Other Model"
@@ -6586,11 +6616,89 @@ final class RecordingMeetingPickerTests: XCTestCase {
         XCTAssertFalse(try isSelected("Standup", in: root))
     }
 
-    private func showPicker(current: CalendarMeetingTranscriptMetadata?, saves: Bool = true) async throws -> NSView {
+    /// Saving used to crash: the fields still read the entered meeting while they
+    /// disappeared, after it had been cleared.
+    func testAMeetingEnteredByHandIsSavedAndChecked() async throws {
+        let root = try await showPicker(current: nil)
+        try press(recordingMeetingManualEntryTitle(isEdit: false), in: root)
+        try await waitUntil("the fields appear") { self.textFields(in: root).count == 2 }
+        XCTAssertFalse(try isEnabled(String(localized: "Save"), in: root), "A meeting needs a title")
+
+        try type("Roadmap", into: textFields(in: root)[0])
+        try type("Anna Berg, ben@example.com", into: textFields(in: root)[1])
+        try await waitUntil("the meeting can be saved") { (try? self.isEnabled(String(localized: "Save"), in: root)) == true }
+        try press(String(localized: "Save"), in: root)
+
+        let meeting = try XCTUnwrap(chosen.first ?? nil)
+        XCTAssertEqual(chosen.count, 1)
+        XCTAssertTrue(meeting.isManual)
+        XCTAssertEqual(meeting.title, "Roadmap")
+        XCTAssertEqual(meeting.attendees.map { $0.name ?? $0.emailAddress }, ["Anna Berg", "ben@example.com"])
+        XCTAssertEqual(meeting.startDate, review.startDate)
+        XCTAssertEqual(closes, 1)
+        try await waitUntil("the meeting is checked") { (try? self.isSelected("Roadmap", in: root)) == true }
+    }
+
+    /// The fields used to disappear with the picker, so the meeting had to be typed again.
+    func testAMeetingThatCannotBeSavedStaysInTheFields() async throws {
+        let manual = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "manual:1", title: "Roadmap")
+        let root = try await showPicker(current: manual, saves: false)
+        try press(recordingMeetingManualEntryTitle(isEdit: true), in: root)
+        try await waitUntil("the fields appear") { self.textFields(in: root).count == 2 }
+
+        try type("Roadmap 2027", into: textFields(in: root)[0])
+        // The form takes the typed text over with its next update.
+        try await Task.sleep(for: .milliseconds(100))
+        try press(String(localized: "Save"), in: root)
+
+        XCTAssertEqual(chosen.map { $0?.title }, ["Roadmap 2027"])
+        XCTAssertEqual(chosen.map { $0?.eventIdentifier }, ["manual:1"])
+        XCTAssertEqual(closes, 0)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(textFields(in: root).first?.stringValue, "Roadmap 2027")
+
+        try press(String(localized: "Cancel"), in: root)
+        try await waitUntil("the fields disappear") { self.textFields(in: root).isEmpty }
+        XCTAssertTrue(try isSelected("Roadmap", in: root))
+        XCTAssertEqual(closes, 0)
+    }
+
+    /// Audio that is only in iCloud Drive can have no known length. A new meeting would
+    /// end when it starts, and an edit used to replace the meeting's end with its start.
+    func testAnUnknownLengthAllowsOnlyEditsThatKeepTheMeetingsTime() async throws {
+        let unlinked = try await showPicker(current: nil, isLengthKnown: false)
+        XCTAssertNil(button(recordingMeetingManualEntryTitle(isEdit: false), in: unlinked))
+        try press("Standup", in: unlinked)
+        XCTAssertEqual(chosen, [standup])
+        window?.orderOut(nil)
+        chosen = []
+
+        let manual = makeCalendarMeetingTranscriptMetadata(eventIdentifier: "manual:1", title: "Roadmap")
+        XCTAssertGreaterThan(manual.endDate, manual.startDate)
+        let root = try await showPicker(current: manual, isLengthKnown: false)
+        try press(recordingMeetingManualEntryTitle(isEdit: true), in: root)
+        try await waitUntil("the fields appear") { self.textFields(in: root).count == 2 }
+        try type("Roadmap 2027", into: textFields(in: root)[0])
+        // The form takes the typed text over with its next update.
+        try await Task.sleep(for: .milliseconds(100))
+        try press(String(localized: "Save"), in: root)
+
+        let edited = try XCTUnwrap(chosen.first ?? nil)
+        XCTAssertEqual(edited.title, "Roadmap 2027")
+        XCTAssertEqual(edited.startDate, manual.startDate)
+        XCTAssertEqual(edited.endDate, manual.endDate)
+    }
+
+    private func showPicker(
+        current: CalendarMeetingTranscriptMetadata?,
+        isLengthKnown: Bool = true,
+        saves: Bool = true
+    ) async throws -> NSView {
         let events = [review, standup]
         let picker = RecordingMeetingPicker(
             current: current,
-            recording: DateInterval(start: review.startDate, duration: 1_800),
+            recording: DateInterval(start: review.startDate, duration: isLengthKnown ? 1_800 : 0),
+            isLengthKnown: isLengthKnown,
             load: { .events(events) },
             requestAccess: {},
             openCalendarSettings: {},
@@ -6633,6 +6741,33 @@ final class RecordingMeetingPickerTests: XCTestCase {
     private func isSelected(_ label: String, in root: NSView) throws -> Bool {
         let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
         return element.isAccessibilitySelected?() == true
+    }
+
+    private func isEnabled(_ label: String, in root: NSView) throws -> Bool {
+        let element = try XCTUnwrap(button(label, in: root), "No button labeled \(label)")
+        return element.isAccessibilityEnabled?() == true
+    }
+
+    /// The editable fields from top to bottom.
+    private func textFields(in root: NSView) -> [NSTextField] {
+        var fields: [NSTextField] = []
+        func collect(_ view: NSView) {
+            if let field = view as? NSTextField, field.isEditable { fields.append(field) }
+            view.subviews.forEach(collect)
+        }
+        collect(root)
+        return fields.sorted {
+            $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY
+        }
+    }
+
+    /// Replaces a field's text and reports the change as typing does, but without
+    /// focusing the field: saving removes the fields, and doing that to a focused one
+    /// logs a priority inversion warning, which fails the warning check in CI.
+    private func type(_ text: String, into field: NSTextField) throws {
+        let delegate = try XCTUnwrap(field.delegate)
+        field.stringValue = text
+        delegate.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
     }
 
     /// The first button whose label starts with `label`. SwiftUI's accessibility

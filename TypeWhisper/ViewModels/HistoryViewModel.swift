@@ -852,14 +852,15 @@ final class HistoryViewModel: ObservableObject {
         return url
     }
 
-    /// The calendar meeting of a Recorder recording, from the files beside its audio;
-    /// nil for other records and recordings without a meeting.
-    func recorderMeeting(for record: TranscriptionRecord) async -> CalendarMeetingTranscriptMetadata? {
+    /// The Recorder's recording of a record, with its start, length and calendar
+    /// meeting from the files beside its audio; nil for other records and when the
+    /// Recorder's folders no longer hold the recording.
+    func recorderRecording(for record: TranscriptionRecord) async -> AudioRecorderViewModel.RecordingItem? {
         guard let recordingID = record.recorderRecordingID, let recorderFolders else { return nil }
         let title = record.appName
         return await Task.detached(priority: .utility) {
             AudioRecorderViewModel.audioURL(ofRecordingID: recordingID, title: title, in: recorderFolders())
-                .flatMap { RecordingTranscriptDocument.load(besideAudio: $0)?.calendarEvent }
+                .flatMap { AudioRecorderViewModel.recordingItem(at: $0) }
         }.value
     }
 
@@ -885,10 +886,17 @@ final class HistoryViewModel: ObservableObject {
         }
     }
 
+    /// Sends when the Recorder's list of recordings changed, as after a meeting was
+    /// chosen there, so an open entry reads its recording again.
+    let recorderRecordingsChanges = PassthroughSubject<Void, Never>()
+
     /// Checks again when the Recorder's list of recordings changes while History is shown.
     func observeRecorderRecordings(_ changes: some Publisher<Void, Never>) {
         changes
-            .sink { [weak self] in self?.refreshRecorderAudioAvailability() }
+            .sink { [weak self] in
+                self?.refreshRecorderAudioAvailability()
+                self?.recorderRecordingsChanges.send()
+            }
             .store(in: &cancellables)
     }
 

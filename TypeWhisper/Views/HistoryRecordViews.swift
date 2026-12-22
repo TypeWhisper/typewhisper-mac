@@ -187,6 +187,12 @@ struct HistoryRecordDetailView: View {
         let foundFileIsGone: Bool
     }
 
+    /// The recording's files are read again after each change in the Recorder.
+    private struct RecorderRecordingInput: Equatable {
+        let recordID: UUID
+        let revision: Int
+    }
+
     let record: TranscriptionRecord
     @ObservedObject var viewModel: HistoryViewModel
     @ObservedObject private var coordinator: SpeakerTranscriptCoordinator
@@ -196,6 +202,10 @@ struct HistoryRecordDetailView: View {
     @State private var pendingSpeakerCount: SpeakerCountChoice?
     /// A Recorder recording saved as text only keeps its audio in the Recorder's folder.
     @State private var recorderAudioURL: URL?
+    /// The Recorder's recording of a Recorder record, with its meeting.
+    @State private var recorderRecording: AudioRecorderViewModel.RecordingItem?
+    @State private var recorderRecordingRevision = 0
+    @State private var showsMeetingPicker = false
 
     private enum SpeakerCountChoice: Identifiable, Equatable {
         case automatic
@@ -288,10 +298,10 @@ struct HistoryRecordDetailView: View {
         )) {
             recorderAudioURL = await viewModel.recorderAudioURL(for: record)
         }
-        // The meeting's attendees are offered as names for the speakers.
-        .task(id: record.id) {
-            speakers.meeting = await viewModel.recorderMeeting(for: record)
+        .task(id: RecorderRecordingInput(recordID: record.id, revision: recorderRecordingRevision)) {
+            await loadRecorderRecording()
         }
+        .onReceive(viewModel.recorderRecordingsChanges) { recorderRecordingRevision += 1 }
         .onChange(of: viewModel.recordTimeRequest) { revealRequestedTime() }
         .onDisappear { speakers.playback.unload() }
         .onChange(of: audioURL) { _, url in
@@ -324,6 +334,35 @@ struct HistoryRecordDetailView: View {
 
     private var hasSpeakerTranscript: Bool {
         record.speakerTranscriptData != nil
+    }
+
+    /// The meeting's attendees are offered as names for the speakers.
+    private func loadRecorderRecording() async {
+        let recording = await viewModel.recorderRecording(for: record)
+        guard !Task.isCancelled else { return }
+        recorderRecording = recording
+        if speakers.meeting != recording?.calendarEvent { speakers.meeting = recording?.calendarEvent }
+    }
+
+    /// Writes the meeting into the recording's files, as the Recorder's list does,
+    /// and offers its attendees as names for the speakers.
+    private func chooseMeeting(
+        _ meeting: CalendarMeetingTranscriptMetadata?,
+        for recording: AudioRecorderViewModel.RecordingItem
+    ) -> Bool {
+        guard ServiceContainer.shared.audioRecorderViewModel.setMeeting(meeting, for: recording) else { return false }
+        speakers.meeting = meeting
+        recorderRecordingRevision += 1
+        return true
+    }
+
+    /// Calendar recordings with Premium; a linked meeting can always be removed.
+    private var meetingChoiceRecording: AudioRecorderViewModel.RecordingItem? {
+        guard let recording = recorderRecording,
+              recording.calendarEvent != nil
+                || ServiceContainer.shared.calendarMeetingAutomationController.hasPremiumAccess
+        else { return nil }
+        return recording
     }
 
     /// Detection runs in the background and only changes the page, so
@@ -391,6 +430,14 @@ struct HistoryRecordDetailView: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .accessibilityElement(children: .combine)
+
+            if let meeting = recorderRecording?.calendarEvent {
+                Label(recordingMeetingTitle(meeting), systemImage: "person.2")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityLabel(recordingMeetingSpokenTitle(meeting))
+            }
 
             if let timing = record.dictationTimingForActiveText {
                 HistoryTimingLabel(dictationTiming: timing)
@@ -478,6 +525,30 @@ struct HistoryRecordDetailView: View {
 
             ForEach(ServiceContainer.shared.moduleRegistry.contributions.recordActions) { action in
                 ModuleRecordActionButton(action: action, recordIDs: [record.id], style: .icon)
+            }
+
+            if let recording = meetingChoiceRecording {
+                let title = recordingMeetingActionTitle(hasMeeting: recording.calendarEvent != nil)
+                Button {
+                    showsMeetingPicker = true
+                } label: {
+                    Label(
+                        title,
+                        systemImage: recording.calendarEvent == nil ? "calendar.badge.plus" : "calendar.badge.checkmark"
+                    )
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(title)
+                .disabled(!ServiceContainer.shared.audioRecorderViewModel.canChangeMeeting(of: recording))
+                .popover(isPresented: $showsMeetingPicker, arrowEdge: .bottom) {
+                    RecordingMeetingPicker(
+                        item: recording,
+                        choose: { chooseMeeting($0, for: recording) },
+                        // `dismiss` does not close a popover on macOS; its presenting state does.
+                        close: { showsMeetingPicker = false }
+                    )
+                }
             }
 
             if record.wasPostProcessed, !showsSpeakerTranscript {

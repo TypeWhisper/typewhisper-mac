@@ -1812,60 +1812,7 @@ final class AudioRecorderViewModel: ObservableObject {
         let audioExtensions: Set<String> = ["wav", "m4a", "mp3", "aac", "caf"]
         return files
             .filter { audioExtensions.contains($0.pathExtension.lowercased()) }
-            .compactMap { url in
-                guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
-                let created = attrs[.creationDate] as? Date
-                let date = created ?? Date.distantPast
-                let size = (attrs[.size] as? Int64) ?? 0
-                // Audio that iCloud Drive keeps only in the cloud is not read, which
-                // would fail or download it; the transcript's receipt has its length.
-                let isAudioInCloud = !downloader.isLocal(url)
-                let duration = isAudioInCloud
-                    ? savedTranscriptDuration(for: url, downloader: downloader) ?? 0
-                    : audioDuration(for: url)
-                // The start is not worth a download either; the file's dates stand in for it.
-                let identityURL = url.appendingPathExtension("recording-id.json")
-                let savedStart = downloader.isLocal(identityURL)
-                    ? (try? Data(contentsOf: identityURL))
-                        .flatMap { try? JSONDecoder().decode(RecordingIdentity.self, from: $0) }?
-                        .startedAt
-                    : nil
-                let receiptURL = url.appendingPathExtension("transcript-ready.json")
-                let startedAt = recordingStart(
-                    saved: savedStart,
-                    receipt: downloader.isLocal(receiptURL) ? receiptRecordedAt(receiptURL) : nil,
-                    estimated: created.map {
-                        recordingStart(created: $0, modified: attrs[.modificationDate] as? Date, duration: duration)
-                    }
-                ) ?? date
-                let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
-                let transcriptDocumentURL = url
-                    .deletingPathExtension()
-                    .appendingPathExtension("transcript.json")
-                let transcriptDocument = (try? Data(contentsOf: transcriptDocumentURL))
-                    .flatMap { data -> RecordingTranscriptDocument? in
-                        let decoder = JSONDecoder()
-                        decoder.dateDecodingStrategy = .iso8601
-                        return try? decoder.decode(RecordingTranscriptDocument.self, from: data)
-                    }
-                let transcript = (try? String(contentsOf: transcriptURL, encoding: .utf8))
-                    ?? transcriptDocument?.text
-                let failureURL = url.appendingPathExtension("transcription-failure.json")
-                let persistedFailure = (try? Data(contentsOf: failureURL))
-                    .flatMap { try? JSONDecoder().decode(RecordingTranscriptionFailure.self, from: $0) }
-                let failureKey = url.resolvingSymlinksInPath().path
-                return RecordingItem(
-                    url: url,
-                    date: date,
-                    duration: duration,
-                    fileSize: size,
-                    transcript: transcript,
-                    transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
-                    calendarEvent: transcriptDocument?.calendarEvent,
-                    startedAt: startedAt,
-                    isAudioInCloud: isAudioInCloud
-                )
-            }
+            .compactMap { recordingItem(at: $0, transientFailures: transientFailures, downloader: downloader) }
             .sorted { $0.startedAt > $1.startedAt }
     }
 
@@ -1882,6 +1829,60 @@ final class AudioRecorderViewModel: ObservableObject {
     nonisolated private static func recordingStart(created: Date, modified: Date?, duration: TimeInterval) -> Date {
         guard let modified, duration.isFinite, duration > 0 else { return created }
         return min(created, modified.addingTimeInterval(-duration))
+    }
+
+    /// The recording at `url` as the Recorder lists it, with its start, length,
+    /// transcript and meeting, or nil when the file is gone. Reads files, so call it
+    /// off the main actor. Downloads no audio from iCloud Drive.
+    nonisolated static func recordingItem(
+        at url: URL,
+        transientFailures: [String: RecordingTranscriptionFailure] = [:],
+        downloader: UbiquitousFileDownloader = .live
+    ) -> RecordingItem? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        let created = attrs[.creationDate] as? Date
+        let date = created ?? Date.distantPast
+        let size = (attrs[.size] as? Int64) ?? 0
+        // Audio that iCloud Drive keeps only in the cloud is not read, which
+        // would fail or download it; the transcript's receipt has its length.
+        let isAudioInCloud = !downloader.isLocal(url)
+        let duration = isAudioInCloud
+            ? savedTranscriptDuration(for: url, downloader: downloader) ?? 0
+            : audioDuration(for: url)
+        // The start is not worth a download either; the file's dates stand in for it.
+        let identityURL = url.appendingPathExtension("recording-id.json")
+        let savedStart = downloader.isLocal(identityURL)
+            ? (try? Data(contentsOf: identityURL))
+                .flatMap { try? JSONDecoder().decode(RecordingIdentity.self, from: $0) }?
+                .startedAt
+            : nil
+        let receiptURL = url.appendingPathExtension("transcript-ready.json")
+        let startedAt = recordingStart(
+            saved: savedStart,
+            receipt: downloader.isLocal(receiptURL) ? receiptRecordedAt(receiptURL) : nil,
+            estimated: created.map {
+                recordingStart(created: $0, modified: attrs[.modificationDate] as? Date, duration: duration)
+            }
+        ) ?? date
+        let transcriptURL = url.deletingPathExtension().appendingPathExtension("txt")
+        let transcriptDocument = RecordingTranscriptDocument.load(besideAudio: url)
+        let transcript = (try? String(contentsOf: transcriptURL, encoding: .utf8))
+            ?? transcriptDocument?.text
+        let failureURL = url.appendingPathExtension("transcription-failure.json")
+        let persistedFailure = (try? Data(contentsOf: failureURL))
+            .flatMap { try? JSONDecoder().decode(RecordingTranscriptionFailure.self, from: $0) }
+        let failureKey = url.resolvingSymlinksInPath().path
+        return RecordingItem(
+            url: url,
+            date: date,
+            duration: duration,
+            fileSize: size,
+            transcript: transcript,
+            transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
+            calendarEvent: transcriptDocument?.calendarEvent,
+            startedAt: startedAt,
+            isAudioInCloud: isAudioInCloud
+        )
     }
 
     /// The length saved in the recording's `.transcript-ready.json`, if any. A
