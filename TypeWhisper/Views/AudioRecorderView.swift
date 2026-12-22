@@ -346,7 +346,8 @@ struct AudioRecorderView: View {
 
             RecorderFolderSettingsSection(
                 store: ServiceContainer.shared.recorderFolderStore,
-                isLocked: isEditingLocked || viewModel.retranscribingRecordingURL != nil,
+                isLocked: isEditingLocked || viewModel.retranscribingRecordingURL != nil
+                    || !viewModel.cloudTranscriptions.isEmpty,
                 watchFolderPath: { ServiceContainer.shared.watchFolderViewModel.watchFolderPath },
                 onFoldersChanged: { viewModel.loadRecordings() }
             )
@@ -562,7 +563,7 @@ private struct PendingTranscriptionRow: View {
         HStack(spacing: 8) {
             Group {
                 switch pending.status {
-                case .transcribing:
+                case .transcribing, .downloading:
                     ProgressView()
                         .controlSize(.small)
                 case .waiting:
@@ -597,6 +598,15 @@ private func recorderTranscriptionStatusTitle(
         hasTranscript ? String(localized: "recorder.retranscribing") : String(localized: "recorder.transcribing")
     case .waiting:
         String(localized: "recorder.transcriptionWaiting")
+    case .downloading:
+        localizedAppText(
+            "Downloading from iCloud…",
+            de: "Wird aus iCloud geladen…",
+            ja: "iCloudからダウンロード中…",
+            zh: "正在从 iCloud 下载…",
+            es: "Descargando de iCloud…",
+            ru: "Загрузка из iCloud…"
+        )
     }
 }
 
@@ -609,6 +619,17 @@ private struct RecordingRow: View {
     @State private var showRetranscriptionConfirmation = false
     @State private var showDeletionConfirmation = false
     @State private var showsMeetingPicker = false
+
+    private var cancelTranscriptionTitle: String {
+        localizedAppText(
+            "Cancel transcription",
+            de: "Transkription abbrechen",
+            ja: "文字起こしをキャンセル",
+            zh: "取消转录",
+            es: "Cancelar la transcripción",
+            ru: "Отменить расшифровку"
+        )
+    }
 
     /// The transcript is being made, or waits in the queue.
     private var transcriptionStatus: AudioRecorderViewModel.PendingTranscription.Status? {
@@ -625,15 +646,38 @@ private struct RecordingRow: View {
 
                     HStack(spacing: 12) {
                         Label(formattedDate(item.startedAt), systemImage: "calendar")
-                        Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
-                            .accessibilityLabel(localizedAppText(
-                                "Duration \(recorderSpokenDuration(item.duration))",
-                                de: "Dauer \(recorderSpokenDuration(item.duration))",
-                                ja: "長さ \(recorderSpokenDuration(item.duration))",
-                                zh: "时长 \(recorderSpokenDuration(item.duration))",
-                                es: "Duración \(recorderSpokenDuration(item.duration))",
-                                ru: "Длительность: \(recorderSpokenDuration(item.duration))"
+                        if item.isDurationKnown {
+                            Label(viewModel.formattedDuration(item.duration), systemImage: "clock")
+                                .accessibilityLabel(localizedAppText(
+                                    "Duration \(recorderSpokenDuration(item.duration))",
+                                    de: "Dauer \(recorderSpokenDuration(item.duration))",
+                                    ja: "長さ \(recorderSpokenDuration(item.duration))",
+                                    zh: "时长 \(recorderSpokenDuration(item.duration))",
+                                    es: "Duración \(recorderSpokenDuration(item.duration))",
+                                    ru: "Длительность: \(recorderSpokenDuration(item.duration))"
+                                ))
+                        } else {
+                            // The length is read from the audio, which iCloud Drive keeps in the cloud.
+                            Label(
+                                localizedAppText(
+                                    "In iCloud",
+                                    de: "In iCloud",
+                                    ja: "iCloud内",
+                                    zh: "在 iCloud 中",
+                                    es: "En iCloud",
+                                    ru: "В iCloud"
+                                ),
+                                systemImage: "icloud"
+                            )
+                            .help(localizedAppText(
+                                "The audio is in iCloud Drive and downloads when you transcribe the recording.",
+                                de: "Die Audiodatei liegt in iCloud Drive und wird geladen, wenn du die Aufnahme transkribierst.",
+                                ja: "音声はiCloud Driveにあり、録音を文字起こしするときにダウンロードされます。",
+                                zh: "音频位于 iCloud 云盘中，转录录音时会下载。",
+                                es: "El audio está en iCloud Drive y se descarga al transcribir la grabación.",
+                                ru: "Аудио находится в iCloud Drive и загрузится, когда вы расшифруете запись."
                             ))
+                        }
                         Label(viewModel.formattedFileSize(item.fileSize), systemImage: "doc")
                         if item.transcript != nil {
                             Label(String(localized: "recorder.hasTranscript"), systemImage: "text.quote")
@@ -736,6 +780,26 @@ private struct RecordingRow: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityAddTraits(.isStaticText)
                         .accessibilityLabel(statusTitle)
+
+                        if viewModel.isCloudTranscription(item) {
+                            Button {
+                                viewModel.cancelCloudTranscription(of: item)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help(cancelTranscriptionTitle)
+                            .accessibilityLabel(localizedAppText(
+                                "Cancel transcription of \(item.fileName)",
+                                de: "Transkription von \(item.fileName) abbrechen",
+                                ja: "\(item.fileName)の文字起こしをキャンセル",
+                                zh: "取消转录\(item.fileName)",
+                                es: "Cancelar la transcripción de \(item.fileName)",
+                                ru: "Отменить расшифровку «\(item.fileName)»"
+                            ))
+                            .accessibilityIdentifier("recorder.recording.cancelTranscription")
+                        }
                     } else if item.transcript == nil {
                         Button {
                             requestTranscription()
@@ -835,7 +899,7 @@ private struct RecordingRow: View {
                 }
             }
 
-            if !viewModel.isRetranscribing(item),
+            if !viewModel.isRetranscribing(item), !viewModel.isCloudTranscription(item),
                let failureSummary = viewModel.transcriptionFailureSummary(for: item) {
                 Label(failureSummary, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -875,10 +939,16 @@ private struct RecordingRow: View {
                 }
                 Divider()
             }
-            Button(transcriptionActionTitle) {
-                requestTranscription()
+            if viewModel.isCloudTranscription(item) {
+                Button(cancelTranscriptionTitle) {
+                    viewModel.cancelCloudTranscription(of: item)
+                }
+            } else {
+                Button(transcriptionActionTitle) {
+                    requestTranscription()
+                }
+                .disabled(!viewModel.canTranscribeRecording(item))
             }
-            .disabled(!viewModel.canTranscribeRecording(item))
             Button(String(localized: "recorder.revealInFinder")) {
                 viewModel.revealInFinder(item)
             }

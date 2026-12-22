@@ -295,6 +295,8 @@ final class AudioRecorderViewModel: ObservableObject {
     struct PendingTranscription: Identifiable, Equatable, Sendable {
         enum Status: Equatable, Sendable {
             case transcribing, waiting
+            /// The audio is on its way from iCloud Drive.
+            case downloading
         }
 
         let id: UUID
@@ -357,7 +359,12 @@ final class AudioRecorderViewModel: ObservableObject {
         let transcript: String?
         let transcriptionFailure: RecordingTranscriptionFailure?
         let calendarEvent: CalendarMeetingTranscriptMetadata?
+        /// The audio is in iCloud Drive and not on this Mac. `duration` is then
+        /// the one saved with the transcript, or 0 when there is none.
+        let isAudioInCloud: Bool
         var fileName: String { url.lastPathComponent }
+        /// False for audio in iCloud Drive whose length nothing on this Mac records.
+        var isDurationKnown: Bool { !isAudioInCloud || duration > 0 }
 
         init(
             url: URL,
@@ -367,7 +374,8 @@ final class AudioRecorderViewModel: ObservableObject {
             transcript: String?,
             transcriptionFailure: RecordingTranscriptionFailure?,
             calendarEvent: CalendarMeetingTranscriptMetadata? = nil,
-            startedAt: Date? = nil
+            startedAt: Date? = nil,
+            isAudioInCloud: Bool = false
         ) {
             self.url = url
             self.date = date
@@ -377,6 +385,7 @@ final class AudioRecorderViewModel: ObservableObject {
             self.transcript = transcript
             self.transcriptionFailure = transcriptionFailure
             self.calendarEvent = calendarEvent
+            self.isAudioInCloud = isAudioInCloud
         }
     }
 
@@ -521,6 +530,11 @@ final class AudioRecorderViewModel: ObservableObject {
     /// The live preview runs, or a stopped recording's transcript is not saved yet.
     @Published var isTranscribing: Bool = false
     @Published private(set) var retranscribingRecordingURL: URL?
+    /// Recordings to transcribe whose audio iCloud Drive kept only in the cloud, by
+    /// path: the audio downloads, or waits until the Recorder is free. They hold
+    /// neither the Recorder nor an engine, as a download can take minutes or hang.
+    @Published private(set) var cloudTranscriptions: [String: PendingTranscription.Status] = [:]
+    private var cloudTranscriptionTasks: [String: Task<Void, Never>] = [:]
     /// Stopped recordings waiting for their transcripts, in the order they run.
     @Published private(set) var pendingTranscriptions: [PendingTranscription] = []
     /// The recording's live preview waits for a queued transcript on its engine.
@@ -627,6 +641,7 @@ final class AudioRecorderViewModel: ObservableObject {
     private let modelManager: ModelManagerService
     private let dictionaryService: DictionaryService
     private let audioSamplesLoader: AudioSamplesLoader
+    private let fileDownloader: UbiquitousFileDownloader
     private let recordingDurationReader: RecordingDurationReader
     private let speechRegionDetector: any SpeechRegionDetecting
     private let recordingsLoader: RecordingsLoader
@@ -677,6 +692,7 @@ final class AudioRecorderViewModel: ObservableObject {
         audioDeviceService: AudioDeviceService = AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false),
         defaults: UserDefaults = .standard,
         audioSamplesLoader: AudioSamplesLoader? = nil,
+        fileDownloader: UbiquitousFileDownloader = .live,
         recordingDurationReader: RecordingDurationReader? = nil,
         speechRegionDetector: (any SpeechRegionDetecting)? = nil,
         recordingsLoader: RecordingsLoader? = nil,
@@ -694,12 +710,13 @@ final class AudioRecorderViewModel: ObservableObject {
         self.audioSamplesLoader = audioSamplesLoader ?? { [audioFileService] url in
             try await audioFileService.loadAudioSamples(from: url)
         }
+        self.fileDownloader = fileDownloader
         self.recordingDurationReader = recordingDurationReader ?? { url in
             try await AudioRecorderViewModel.readRecordingDuration(url)
         }
         self.speechRegionDetector = speechRegionDetector ?? SoundAnalysisSpeechRegionDetector()
         self.recordingsLoader = recordingsLoader ?? { directory, transientFailures in
-            Self.readRecordings(from: directory, transientFailures: transientFailures)
+            Self.readRecordings(from: directory, transientFailures: transientFailures, downloader: fileDownloader)
         }
         self.recorderCompletionsLoader = recorderCompletionsLoader ?? readRecorderTranscriptCompletions
         self.recordingFileTrasher = recordingFileTrasher ?? { url in
@@ -1584,12 +1601,90 @@ final class AudioRecorderViewModel: ObservableObject {
 
     func transcribeRecording(_ item: RecordingItem) {
         guard canTranscribeRecording(item) else { return }
+        errorMessage = nil
+        if fileDownloader.isLocal(item.url) {
+            startRetranscription(of: item.url)
+        } else {
+            downloadAndTranscribe(item.url)
+        }
+    }
 
-        let url = item.url
+    /// Downloads the audio from iCloud Drive and transcribes it once the Recorder is
+    /// free. The Recorder can start a recording meanwhile.
+    private func downloadAndTranscribe(_ url: URL) {
+        let path = url.resolvingSymlinksInPath().path
+        let downloader = fileDownloader
+        cloudTranscriptions[path] = .downloading
+        cloudTranscriptionTasks[path] = Task { [weak self] in
+            do {
+                while true {
+                    // Before a status is set, which would put a cancelled one back on the list.
+                    try Task.checkCancellation()
+                    // iCloud Drive can remove the audio again during a long recording.
+                    if !downloader.isLocal(url) {
+                        self?.setCloudTranscriptionStatus(.downloading, for: path)
+                        try await downloader.ensureLocal(url)
+                        try Task.checkCancellation()
+                        // The list can read the audio's length now.
+                        self?.loadRecordings()
+                    }
+                    guard let self else { return }
+                    if self.isFreeToRetranscribe { break }
+                    self.setCloudTranscriptionStatus(.waiting, for: path)
+                    try await downloader.sleep(.seconds(1))
+                }
+            } catch {
+                // A cancelled one is out of the list already, or was started again.
+                guard !Task.isCancelled, let self else { return }
+                self.endCloudTranscription(path)
+                self.recordRetranscriptionFailure(phase: .preparingFinalAudio, error: error, for: url)
+                self.loadRecordings()
+                return
+            }
+            guard let self else { return }
+            self.endCloudTranscription(path)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                self.loadRecordings()
+                return
+            }
+            self.startRetranscription(of: url)
+        }
+    }
+
+    private func setCloudTranscriptionStatus(_ status: PendingTranscription.Status, for path: String) {
+        guard cloudTranscriptions[path] != status else { return }
+        cloudTranscriptions[path] = status
+    }
+
+    private func endCloudTranscription(_ path: String) {
+        cloudTranscriptions[path] = nil
+        cloudTranscriptionTasks[path] = nil
+    }
+
+    /// Whether the recording waits for its audio from iCloud Drive, or for the Recorder after that.
+    func isCloudTranscription(_ item: RecordingItem) -> Bool {
+        guard !cloudTranscriptions.isEmpty else { return false }
+        return cloudTranscriptions[item.url.resolvingSymlinksInPath().path] != nil
+    }
+
+    /// Gives up the transcript. iCloud Drive may still finish the download by itself;
+    /// the list then shows the recording as local.
+    func cancelCloudTranscription(of item: RecordingItem) {
+        let path = item.url.resolvingSymlinksInPath().path
+        guard let status = cloudTranscriptions[path] else { return }
+        cloudTranscriptionTasks[path]?.cancel()
+        endCloudTranscription(path)
+        guard status == .downloading else { return }
+        Task { [weak self, fileDownloader, url = item.url] in
+            guard (try? await fileDownloader.waitUntilLocal(url)) != nil else { return }
+            self?.loadRecordings()
+        }
+    }
+
+    private func startRetranscription(of url: URL) {
         // The meeting saved beside the recording: the row may be from before it changed.
         let calendarEvent = loadTranscriptDocument(for: url.resolvingSymlinksInPath())?.calendarEvent
         retranscribingRecordingURL = url
-        errorMessage = nil
 
         Task { [weak self] in
             guard let self else { return }
@@ -1641,18 +1736,22 @@ final class AudioRecorderViewModel: ObservableObject {
     /// Whether the recording's transcript is being made or waits for its turn.
     func transcriptionStatus(for item: RecordingItem) -> PendingTranscription.Status? {
         if isRetranscribing(item) { return .transcribing }
-        guard !pendingTranscriptions.isEmpty else { return nil }
+        guard !pendingTranscriptions.isEmpty || !cloudTranscriptions.isEmpty else { return nil }
         let path = item.url.resolvingSymlinksInPath().path
-        return pendingTranscriptions.first { $0.url.path == path }?.status
+        return cloudTranscriptions[path] ?? pendingTranscriptions.first { $0.url.path == path }?.status
     }
 
     func canTranscribeRecording(_ item: RecordingItem) -> Bool {
-        guard !isHistoryRetranscribing else { return false }
-        // Queued transcripts run first, on the same engines.
-        guard state == .idle, retranscribingRecordingURL == nil, finalTranscriptionJobs.isEmpty else { return false }
+        guard isFreeToRetranscribe, !isCloudTranscription(item) else { return false }
         guard FileManager.default.fileExists(atPath: item.url.path) else { return false }
         guard let engine = resolvedEngine else { return false }
         return modelManager.canPrepareForTranscription(engine)
+    }
+
+    /// Queued transcripts run first, on the same engines.
+    private var isFreeToRetranscribe: Bool {
+        !isHistoryRetranscribing && state == .idle && retranscribingRecordingURL == nil
+            && finalTranscriptionJobs.isEmpty
     }
 
     func openRecordingsFolder() {
@@ -1696,9 +1795,10 @@ final class AudioRecorderViewModel: ObservableObject {
         }
     }
 
-    nonisolated private static func readRecordings(
+    nonisolated static func readRecordings(
         from directory: URL,
-        transientFailures: [String: RecordingTranscriptionFailure]
+        transientFailures: [String: RecordingTranscriptionFailure],
+        downloader: UbiquitousFileDownloader = .live
     ) -> [RecordingItem] {
         guard FileManager.default.fileExists(atPath: directory.path),
               let files = try? FileManager.default.contentsOfDirectory(
@@ -1717,13 +1817,23 @@ final class AudioRecorderViewModel: ObservableObject {
                 let created = attrs[.creationDate] as? Date
                 let date = created ?? Date.distantPast
                 let size = (attrs[.size] as? Int64) ?? 0
-                let duration = audioDuration(for: url)
-                let savedStart = (try? Data(contentsOf: url.appendingPathExtension("recording-id.json")))
-                    .flatMap { try? JSONDecoder().decode(RecordingIdentity.self, from: $0) }?
-                    .startedAt
+                // Audio that iCloud Drive keeps only in the cloud is not read, which
+                // would fail or download it; the transcript's receipt has its length.
+                let isAudioInCloud = !downloader.isLocal(url)
+                let duration = isAudioInCloud
+                    ? savedTranscriptDuration(for: url, downloader: downloader) ?? 0
+                    : audioDuration(for: url)
+                // The start is not worth a download either; the file's dates stand in for it.
+                let identityURL = url.appendingPathExtension("recording-id.json")
+                let savedStart = downloader.isLocal(identityURL)
+                    ? (try? Data(contentsOf: identityURL))
+                        .flatMap { try? JSONDecoder().decode(RecordingIdentity.self, from: $0) }?
+                        .startedAt
+                    : nil
+                let receiptURL = url.appendingPathExtension("transcript-ready.json")
                 let startedAt = recordingStart(
                     saved: savedStart,
-                    receipt: receiptRecordedAt(url.appendingPathExtension("transcript-ready.json")),
+                    receipt: downloader.isLocal(receiptURL) ? receiptRecordedAt(receiptURL) : nil,
                     estimated: created.map {
                         recordingStart(created: $0, modified: attrs[.modificationDate] as? Date, duration: duration)
                     }
@@ -1752,7 +1862,8 @@ final class AudioRecorderViewModel: ObservableObject {
                     transcript: transcript,
                     transcriptionFailure: persistedFailure ?? transientFailures[failureKey],
                     calendarEvent: transcriptDocument?.calendarEvent,
-                    startedAt: startedAt
+                    startedAt: startedAt,
+                    isAudioInCloud: isAudioInCloud
                 )
             }
             .sorted { $0.startedAt > $1.startedAt }
@@ -1771,6 +1882,24 @@ final class AudioRecorderViewModel: ObservableObject {
     nonisolated private static func recordingStart(created: Date, modified: Date?, duration: TimeInterval) -> Date {
         guard let modified, duration.isFinite, duration > 0 else { return created }
         return min(created, modified.addingTimeInterval(-duration))
+    }
+
+    /// The length saved in the recording's `.transcript-ready.json`, if any. A
+    /// receipt that is itself only in iCloud Drive is not read, which would download it. A
+    /// length the list could not show as whole seconds in an `Int` counts as unknown.
+    nonisolated private static func savedTranscriptDuration(
+        for audioURL: URL,
+        downloader: UbiquitousFileDownloader
+    ) -> TimeInterval? {
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        guard downloader.isLocal(receiptURL),
+              let data = try? Data(contentsOf: receiptURL),
+              let receipt = try? JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: data),
+              let duration = receipt.durationSeconds,
+              duration.isFinite, duration > 0, duration.rounded() < Double(Int.max) else {
+            return nil
+        }
+        return duration
     }
 
     nonisolated private static func audioDuration(for url: URL) -> TimeInterval {
@@ -1797,12 +1926,25 @@ final class AudioRecorderViewModel: ObservableObject {
 
     func transcriptionFailureSummary(for item: RecordingItem) -> String? {
         guard let failure = item.transcriptionFailure else { return nil }
+        let size = formattedFileSize(item.fileSize)
+        let phase = failure.phase.displayName
+        let error = failure.providerError
+        guard item.isDurationKnown else {
+            return localizedAppText(
+                "Transcription failed for \(size) during \(phase): \(error)",
+                de: "Transkription fehlgeschlagen für \(size) während \(phase): \(error)",
+                ja: "文字起こしに失敗しました（サイズ \(size)、\(phase)中）: \(error)",
+                zh: "使用 \(size) 时在 \(phase) 阶段转录失败：\(error)",
+                es: "Error de transcripción de \(size) durante \(phase): \(error)",
+                ru: "Не удалось распознать \(size) на этапе \(phase): \(error)"
+            )
+        }
         return String(
             format: String(localized: "recorder.transcriptionFailureSummary"),
             formattedDuration(item.duration),
-            formattedFileSize(item.fileSize),
-            failure.phase.displayName,
-            failure.providerError
+            size,
+            phase,
+            error
         )
     }
 
@@ -3315,15 +3457,19 @@ final class AudioRecorderViewModel: ObservableObject {
         let calendarEvent = loadTranscriptDocument(for: audioURL)?.calendarEvent
         let savedStart = (try? recordingIdentity(for: audioURL))?.startedAt
         // The audio's own length, as the Recorder list takes it, else the receipt's.
-        let audioDuration = Self.audioDuration(for: audioURL)
+        // Reading audio that is only in iCloud Drive would block until it is downloaded.
+        let isAudioLocal = fileDownloader.isLocal(audioURL)
+        let audioDuration = isAudioLocal ? Self.audioDuration(for: audioURL) : 0
         let recordedAt = Self.recordingStart(
             ofAudio: audioURL,
             saved: savedStart,
             receipt: saved.recordedAt,
             duration: audioDuration > 0 ? audioDuration : saved.durationSeconds ?? 0
         )
-        // A start the receipt kept goes back into the ID file, as in saveTranscript.
-        let startedAt = savedStart ?? (recordedAt == saved.recordedAt ? recordedAt : nil)
+        // A start the receipt kept goes back into the ID file, as in saveTranscript, unless
+        // audio in iCloud Drive could still tell an earlier one by a length nothing else has.
+        let isLengthPending = !isAudioLocal && (saved.durationSeconds ?? 0) <= 0
+        let startedAt = savedStart ?? (recordedAt == saved.recordedAt && !isLengthPending ? recordedAt : nil)
         let payload = RecorderTranscriptReadyPayload(
             recordingID: recordingID,
             text: transcript.text,

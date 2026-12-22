@@ -151,6 +151,36 @@ private final class BlockingRecorderCompletionsLoader: @unchecked Sendable {
     }
 }
 
+/// Stands in for iCloud Drive: the audio of every recording is on this Mac or only in
+/// the cloud; the files beside it are always here.
+private final class FakeICloudAudio: Sendable {
+    private let local: OSAllocatedUnfairLock<Bool>
+    private let starts = OSAllocatedUnfairLock(initialState: 0)
+    private let failure: String?
+
+    init(isLocal: Bool, failure: String? = nil) {
+        local = OSAllocatedUnfairLock(initialState: isLocal)
+        self.failure = failure
+    }
+
+    var isLocal: Bool {
+        get { local.withLock { $0 } }
+        set { local.withLock { $0 = newValue } }
+    }
+    var downloadStarts: Int { starts.withLock { $0 } }
+
+    var downloader: UbiquitousFileDownloader {
+        UbiquitousFileDownloader(
+            status: { [self] url in
+                guard url.pathExtension == "wav", !isLocal else { return .local }
+                return failure.map { .failed($0) } ?? .notDownloaded
+            },
+            startDownload: { [self] _ in starts.withLock { $0 += 1 } },
+            sleep: { _ in try await Task.sleep(for: .milliseconds(5)) }
+        )
+    }
+}
+
 @MainActor
 final class AudioRecorderViewModelTests: XCTestCase {
     func testInputLevelsUpdateWithoutRepublishingTheViewModel() throws {
@@ -862,13 +892,16 @@ final class AudioRecorderViewModelTests: XCTestCase {
     /// A recorded recording without speakers, with its History record holding the
     /// speakers of its text, wired as the app wires them.
     private func makeRecordingWithHistoryRecord(
-        _ text: String = "Hello. Hi."
+        _ text: String = "Hello. Hi.",
+        fileDownloader: UbiquitousFileDownloader = .live
     ) async throws -> (viewModel: AudioRecorderViewModel, history: HistoryService, record: TranscriptionRecord, completion: RecorderTranscriptReadyPayload) {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success(text))
         let modelManager = ModelManagerService()
         modelManager.selectProvider("groq")
-        let viewModel = makeFinalTranscriptionViewModel(defaults: try makeDefaults(), modelManager: modelManager)
+        let viewModel = makeFinalTranscriptionViewModel(
+            defaults: try makeDefaults(), modelManager: modelManager, fileDownloader: fileDownloader
+        )
         var completions: [RecorderTranscriptReadyPayload] = []
         EventBus.shared.emissionObserverForTesting = { event in
             if case .recorderTranscriptReady(let payload) = event { completions.append(payload) }
@@ -1098,6 +1131,70 @@ final class AudioRecorderViewModelTests: XCTestCase {
         )
         let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: identityURL)) as? [String: Any])
         XCTAssertNil(identity["started_at"], "An estimate stays out of the ID file")
+    }
+
+    /// Reading audio that is only in iCloud Drive would block the main thread until it
+    /// is downloaded, so the start is counted back by the receipt's length.
+    func testTranscriptMadeAgainInHistoryDoesNotReadAudioInICloud() async throws {
+        let cloud = FakeICloudAudio(isLocal: true)
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord(
+            fileDownloader: cloud.downloader
+        )
+        await viewModel.waitForSpeakerTranscriptFiles()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        try writePCMFile(at: audioURL, frameCount: 32_000, sampleRate: 16_000, channelCount: 1, sample: 0.25)
+        let stopped = Date().addingTimeInterval(-600)
+        try JSONSerialization.data(withJSONObject: ["recording_id": completion.recordingID.uuidString])
+            .write(to: audioURL.appendingPathExtension("recording-id.json"))
+        var receiptObject = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+        receiptObject["recorded_at"] = stopped.timeIntervalSince1970
+        receiptObject["duration_seconds"] = 5
+        try JSONSerialization.data(withJSONObject: receiptObject).write(to: receiptURL)
+        try FileManager.default.setAttributes([.creationDate: stopped, .modificationDate: stopped], ofItemAtPath: audioURL.path)
+        cloud.isLocal = false
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let receipt = try JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL))
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(
+            try XCTUnwrap(receipt.recordedAt).timeIntervalSince1970,
+            stopped.timeIntervalSince1970 - 5,
+            accuracy: 0.05,
+            "The receipt's length, not the two seconds of the audio"
+        )
+    }
+
+    /// Without a length, a receipt from an earlier version may hold the stop. The ID file
+    /// keeps no start then, so the audio can still tell it once it is on this Mac.
+    func testTranscriptMadeAgainInHistoryKeepsNoStartWhileTheLengthIsInICloud() async throws {
+        let cloud = FakeICloudAudio(isLocal: true)
+        let (viewModel, history, record, completion) = try await makeRecordingWithHistoryRecord(
+            fileDownloader: cloud.downloader
+        )
+        await viewModel.waitForSpeakerTranscriptFiles()
+        let audioURL = URL(fileURLWithPath: completion.audioFilePath)
+        let identityURL = audioURL.appendingPathExtension("recording-id.json")
+        let receiptURL = audioURL.appendingPathExtension("transcript-ready.json")
+        let stopped = Date(timeIntervalSince1970: 1_797_000_000)
+        try JSONSerialization.data(withJSONObject: ["recording_id": completion.recordingID.uuidString]).write(to: identityURL)
+        var receiptObject = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+        receiptObject["recorded_at"] = stopped.timeIntervalSince1970
+        receiptObject["duration_seconds"] = nil
+        try JSONSerialization.data(withJSONObject: receiptObject).write(to: receiptURL)
+        try FileManager.default.setAttributes([.creationDate: stopped, .modificationDate: stopped], ofItemAtPath: audioURL.path)
+        cloud.isLocal = false
+
+        try promote("Good morning. Hello again.", in: record, of: history)
+        await viewModel.waitForSpeakerTranscriptFiles()
+
+        let receipt = try JSONDecoder().decode(RecorderTranscriptReadyPayload.self, from: Data(contentsOf: receiptURL))
+        XCTAssertEqual(receipt.text, "Good morning. Hello again.")
+        XCTAssertEqual(receipt.recordedAt, stopped)
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: identityURL)) as? [String: Any])
+        XCTAssertNil(identity["started_at"])
     }
 
     /// A transcript made again in History without word timestamps removes the older
@@ -4224,6 +4321,160 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.canToggleRecording)
     }
 
+    /// A download from iCloud Drive can take minutes or hang. It holds neither the
+    /// Recorder nor other transcripts, and its own transcript waits for a recording
+    /// that started meanwhile.
+    func testRecorderStaysFreeWhileARecordingDownloadsFromICloud() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        var loadCount = 0
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { url in
+            if url.lastPathComponent == "Old Meeting.wav" { loadCount += 1 }
+            return [0.25, -0.25]
+        }
+
+        viewModel.transcribeRecording(item)
+        XCTAssertEqual(viewModel.transcriptionStatus(for: item), .downloading)
+        XCTAssertNil(viewModel.retranscribingRecordingURL)
+        XCTAssertTrue(viewModel.canToggleRecording)
+        XCTAssertFalse(viewModel.canTranscribeRecording(item), "It is transcribed once")
+        viewModel.deleteRecording(item)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: item.url.path))
+
+        let session = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        cloud.isLocal = true
+        try await waitUntil("the transcript waits for the recording") {
+            viewModel.transcriptionStatus(for: item) == .waiting
+        }
+        XCTAssertEqual(loadCount, 0)
+        XCTAssertEqual(viewModel.state, .recording)
+
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: session, status: .completed)
+        try await waitUntil("the downloaded recording is transcribed") {
+            viewModel.recordings.first { $0.url == item.url }?.transcript != nil
+        }
+        XCTAssertEqual(loadCount, 1)
+        XCTAssertTrue(viewModel.cloudTranscriptions.isEmpty)
+        XCTAssertEqual(cloud.downloadStarts, 1)
+    }
+
+    func testCancelledICloudDownloadLeavesTheRecordingAsItWas() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        var loadCount = 0
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { url in
+            if url.lastPathComponent == "Old Meeting.wav" { loadCount += 1 }
+            return [0.25, -0.25]
+        }
+
+        viewModel.transcribeRecording(item)
+        try await waitUntil("the download started") { cloud.downloadStarts == 1 }
+        viewModel.cancelCloudTranscription(of: item)
+        XCTAssertNil(viewModel.transcriptionStatus(for: item))
+        XCTAssertTrue(viewModel.canTranscribeRecording(item))
+
+        // iCloud Drive finishes the download by itself, and the list notices.
+        cloud.isLocal = true
+        try await waitUntil("the recording is shown as local") { viewModel.recordings.first?.isAudioInCloud == false }
+        XCTAssertEqual(cloud.downloadStarts, 1)
+        XCTAssertEqual(loadCount, 0)
+        XCTAssertNil(viewModel.retranscribingRecordingURL)
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: failureSidecarURL(for: item.url).path))
+
+        viewModel.transcribeRecording(item)
+        try await waitForRetranscriptionToFinish(viewModel) { $0.recordings.first?.transcript != nil }
+        XCTAssertEqual(loadCount, 1)
+    }
+
+    /// The task of a cancelled download can still have to run its next step.
+    func testDownloadCancelledBeforeItsTaskRunsLeavesNoStatus() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { _ in
+            XCTFail("The transcription was cancelled")
+            return []
+        }
+
+        viewModel.transcribeRecording(item)
+        viewModel.cancelCloudTranscription(of: item)
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertTrue(viewModel.cloudTranscriptions.isEmpty)
+        XCTAssertEqual(cloud.downloadStarts, 0)
+    }
+
+    /// iCloud Drive can remove the audio again, and the file can be deleted, while its
+    /// transcript waits for a recording to end.
+    func testWaitingTranscriptFollowsItsAudio() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        var loadCount = 0
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { url in
+            if url.lastPathComponent == "Old Meeting.wav" { loadCount += 1 }
+            return [0.25, -0.25]
+        }
+        viewModel.transcribeRecording(item)
+        let session = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        cloud.isLocal = true
+        try await waitUntil("the transcript waits") { viewModel.transcriptionStatus(for: item) == .waiting }
+
+        cloud.isLocal = false
+        try await waitUntil("the audio downloads again") { cloud.downloadStarts == 2 }
+        XCTAssertEqual(viewModel.transcriptionStatus(for: item), .downloading)
+        cloud.isLocal = true
+        try await waitUntil("the transcript waits again") { viewModel.transcriptionStatus(for: item) == .waiting }
+
+        try FileManager.default.removeItem(at: item.url)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: session, status: .completed)
+        try await waitUntil("the deleted recording is dropped") { viewModel.cloudTranscriptions.isEmpty }
+        XCTAssertEqual(loadCount, 0)
+        XCTAssertNil(viewModel.retranscribingRecordingURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: failureSidecarURL(for: item.url).path))
+    }
+
+    /// The failure of a recording whose length nothing on this Mac records names no length.
+    func testFailedICloudDownloadIsRecordedWithoutALength() async throws {
+        let cloud = FakeICloudAudio(isLocal: false, failure: "The network is down")
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { _ in
+            XCTFail("There is no audio to load")
+            return []
+        }
+
+        viewModel.transcribeRecording(item)
+        try await waitUntil("the failure is shown") { viewModel.recordings.first?.transcriptionFailure != nil }
+
+        let failed = try XCTUnwrap(viewModel.recordings.first)
+        XCTAssertEqual(failed.transcriptionFailure?.phase, .preparingFinalAudio)
+        XCTAssertFalse(failed.isDurationKnown)
+        let summary = try XCTUnwrap(viewModel.transcriptionFailureSummary(for: failed))
+        XCTAssertTrue(summary.contains("The network is down"))
+        XCTAssertFalse(summary.contains("0:00"))
+        XCTAssertNil(viewModel.transcriptionStatus(for: failed))
+        XCTAssertTrue(viewModel.canTranscribeRecording(failed))
+    }
+
+    private func makeViewModelWithRecording(
+        downloader: UbiquitousFileDownloader,
+        audioSamplesLoader: @escaping AudioRecorderViewModel.AudioSamplesLoader
+    ) async throws -> (AudioRecorderViewModel, AudioRecorderViewModel.RecordingItem) {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Hello"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let recordingsDirectory = makeTemporaryDirectory()
+        try Data("audio".utf8).write(to: recordingsDirectory.appendingPathComponent("Old Meeting.wav"))
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: recordingsDirectory),
+            audioSamplesLoader: audioSamplesLoader,
+            fileDownloader: downloader
+        )
+        viewModel.livePreviewEnabled = false
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+        return (viewModel, try XCTUnwrap(viewModel.recordings.first))
+    }
+
     func testRecorderRetranscriptionCopyIsLocalized() throws {
         for key in [
             "recorder.retranscribe",
@@ -5057,6 +5308,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
         dictionaryService: DictionaryService? = nil,
         audioDeviceService: AudioDeviceService = AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false),
         audioSamplesLoader: AudioRecorderViewModel.AudioSamplesLoader? = nil,
+        fileDownloader: UbiquitousFileDownloader = .live,
         recordingDurationReader: AudioRecorderViewModel.RecordingDurationReader? = nil,
         speechRegionDetector: any SpeechRegionDetecting = WholeRecordingSpeechDetector(),
         recordingsLoader: AudioRecorderViewModel.RecordingsLoader? = nil,
@@ -5079,6 +5331,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             audioDeviceService: audioDeviceService,
             defaults: defaults,
             audioSamplesLoader: audioSamplesLoader,
+            fileDownloader: fileDownloader,
             recordingDurationReader: recordingDurationReader,
             speechRegionDetector: speechRegionDetector,
             recordingsLoader: recordingsLoader,
@@ -5130,6 +5383,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
         modelManager: ModelManagerService,
         recordingsDirectory: URL? = nil,
         samples: [Float] = Array(repeating: 0.25, count: Int(AudioRecorderService.transcriptionSampleRate)),
+        fileDownloader: UbiquitousFileDownloader = .live,
         speechRegionDetector: any SpeechRegionDetecting = WholeRecordingSpeechDetector()
     ) -> AudioRecorderViewModel {
         let recorderService = makeRecorderService(
@@ -5140,6 +5394,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             defaults: defaults,
             modelManager: modelManager,
             recorderService: recorderService,
+            fileDownloader: fileDownloader,
             speechRegionDetector: speechRegionDetector
         )
         viewModel.transcriptionEnabled = true
