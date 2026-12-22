@@ -5653,6 +5653,38 @@
         }
       ],
       "downloadCount": 80
+    },
+    {
+      "id": "com.typewhisper.speechify",
+      "name": "Speechify",
+      "author": "TypeWhisper",
+      "description": "Cloud dictation in English with Speechify Homer 1. The audio streams while you speak, so the text is ready right after you stop. Homer removes filler words and false starts and formats numbers and lists; a word-for-word style is also available. Uses dictionary terms. Requires an API key from Speechify.",
+      "category": "transcription",
+      "downloadCount": 0,
+      "descriptions": {
+        "de": "Cloud-Diktat auf Englisch mit Speechify Homer 1. Das Audio wird schon beim Sprechen \u00fcbertragen, daher steht der Text direkt nach dem Stopp bereit. Homer entfernt F\u00fcllw\u00f6rter und Fehlstarts und formatiert Zahlen und Listen; ein wortgetreuer Stil ist ebenfalls verf\u00fcgbar. Nutzt W\u00f6rterbuchbegriffe. Erfordert einen API-Schl\u00fcssel von Speechify.",
+        "es": "Dictado en la nube en ingl\u00e9s con Speechify Homer 1. El audio se env\u00eda mientras hablas, as\u00ed que el texto est\u00e1 listo en cuanto terminas. Homer elimina muletillas y comienzos fallidos y da formato a n\u00fameros y listas; tambi\u00e9n hay un estilo literal. Usa los t\u00e9rminos del diccionario. Requiere una clave de API de Speechify.",
+        "ja": "Speechify Homer 1\u306b\u3088\u308b\u82f1\u8a9e\u306e\u30af\u30e9\u30a6\u30c9\u97f3\u58f0\u5165\u529b\u3067\u3059\u3002\u8a71\u3057\u3066\u3044\u308b\u9593\u306b\u97f3\u58f0\u3092\u9001\u4fe1\u3059\u308b\u305f\u3081\u3001\u8a71\u3057\u7d42\u3048\u308b\u3068\u3059\u3050\u306b\u30c6\u30ad\u30b9\u30c8\u304c\u5c4a\u304d\u307e\u3059\u3002Homer\u306f\u30d5\u30a3\u30e9\u30fc\u3084\u8a00\u3044\u76f4\u3057\u3092\u53d6\u308a\u9664\u304d\u3001\u6570\u5b57\u3084\u30ea\u30b9\u30c8\u3092\u6574\u5f62\u3057\u307e\u3059\u3002\u9010\u8a9e\u30b9\u30bf\u30a4\u30eb\u3082\u9078\u3079\u307e\u3059\u3002\u8f9e\u66f8\u306e\u7528\u8a9e\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002Speechify\u306eAPI\u30ad\u30fc\u304c\u5fc5\u8981\u3067\u3059\u3002",
+        "ru": "\u041e\u0431\u043b\u0430\u0447\u043d\u0430\u044f \u0434\u0438\u043a\u0442\u043e\u0432\u043a\u0430 \u043d\u0430 \u0430\u043d\u0433\u043b\u0438\u0439\u0441\u043a\u043e\u043c \u0447\u0435\u0440\u0435\u0437 Speechify Homer 1. \u0417\u0432\u0443\u043a \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442\u0441\u044f \u043f\u0440\u044f\u043c\u043e \u0432\u043e \u0432\u0440\u0435\u043c\u044f \u0440\u0435\u0447\u0438, \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0442\u0435\u043a\u0441\u0442 \u0433\u043e\u0442\u043e\u0432 \u0441\u0440\u0430\u0437\u0443 \u043f\u043e\u0441\u043b\u0435 \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438. Homer \u0443\u0431\u0438\u0440\u0430\u0435\u0442 \u0441\u043b\u043e\u0432\u0430-\u043f\u0430\u0440\u0430\u0437\u0438\u0442\u044b \u0438 \u043e\u0433\u043e\u0432\u043e\u0440\u043a\u0438, \u0444\u043e\u0440\u043c\u0430\u0442\u0438\u0440\u0443\u0435\u0442 \u0447\u0438\u0441\u043b\u0430 \u0438 \u0441\u043f\u0438\u0441\u043a\u0438; \u0435\u0441\u0442\u044c \u0438 \u0434\u043e\u0441\u043b\u043e\u0432\u043d\u044b\u0439 \u0441\u0442\u0438\u043b\u044c. \u0423\u0447\u0438\u0442\u044b\u0432\u0430\u0435\u0442 \u0441\u043b\u043e\u0432\u0430\u0440\u044c. \u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043a\u043b\u044e\u0447 API Speechify.",
+        "zh-Hans": "\u4f7f\u7528 Speechify Homer 1 \u8fdb\u884c\u82f1\u8bed\u4e91\u7aef\u542c\u5199\u3002\u8bf4\u8bdd\u65f6\u5373\u4e0a\u4f20\u97f3\u9891\uff0c\u505c\u6b62\u540e\u6587\u672c\u7acb\u5373\u5c31\u7eea\u3002Homer \u4f1a\u5220\u9664\u53e3\u5934\u586b\u5145\u8bcd\u548c\u91cd\u8bf4\uff0c\u5e76\u683c\u5f0f\u5316\u6570\u5b57\u548c\u5217\u8868\uff1b\u4e5f\u53ef\u9009\u62e9\u9010\u5b57\u98ce\u683c\u3002\u652f\u6301\u8bcd\u5178\u672f\u8bed\u3002\u9700\u8981 Speechify \u7684 API \u5bc6\u94a5\u3002"
+      },
+      "iconSystemName": "waveform.badge.mic",
+      "requiresAPIKey": true,
+      "hosting": "cloud",
+      "detailsURL": "https://www.typewhisper.com/addons/speechify/",
+      "iconURL": "https://www.typewhisper.com/brand-logos/speechify/logo-light.svg",
+      "iconDarkURL": "https://www.typewhisper.com/brand-logos/speechify/logo-dark.svg",
+      "locality": "cloud",
+      "releases": [
+        {
+          "version": "1.0.0",
+          "minHostVersion": "1.9.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 351437,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-speechify-v1.0.0/SpeechifyPlugin.zip",
+          "minOSVersion": "14.0"
+        }
+      ]
     }
   ]
 }
