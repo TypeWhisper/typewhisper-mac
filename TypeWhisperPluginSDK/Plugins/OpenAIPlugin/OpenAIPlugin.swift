@@ -2775,8 +2775,13 @@ final class OpenAIPlugin: NSObject,
             var request = URLRequest(url: OpenAIChatGPTService.modelsURL)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.timeoutInterval = 10
-            let (data, response) = try await chatGPTData(for: request) { try await PluginHTTPClient.data(for: $0) }
-            guard response.statusCode == 200 else { return [] }
+            let (data, response, token) = try await chatGPTData(for: request) { try await PluginHTTPClient.data(for: $0) }
+            guard response.statusCode == 200 else {
+                if case OpenAIChatGPTError.planUsageNotAllowed = OpenAIChatGPTReply.error(from: data, statusCode: response.statusCode) {
+                    chatGPT.planUsageWasRefused(for: token)
+                }
+                return []
+            }
 
             // OpenAI's order is the one to show.
             var seenModelIDs = Set<String>()
@@ -2793,7 +2798,7 @@ final class OpenAIPlugin: NSObject,
     private func chatGPTData(
         for request: URLRequest,
         send: (URLRequest) async throws -> (Data, URLResponse)
-    ) async throws -> (Data, HTTPURLResponse) {
+    ) async throws -> (data: Data, response: HTTPURLResponse, token: String) {
         var rejectedToken: String?
         while true {
             let token = try await chatGPT.accessToken(replacing: rejectedToken)
@@ -2803,7 +2808,7 @@ final class OpenAIPlugin: NSObject,
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw PluginChatError.networkError("Invalid response")
             }
-            guard httpResponse.statusCode == 401, rejectedToken == nil else { return (data, httpResponse) }
+            guard httpResponse.statusCode == 401, rejectedToken == nil else { return (data, httpResponse, token) }
             rejectedToken = token
         }
     }
@@ -2931,13 +2936,13 @@ final class OpenAIPlugin: NSObject,
         request.timeoutInterval = OpenAIResponsesClient.requestTimeout
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        let (data, response, token) = try await chatGPTData(for: request) {
+            try await OpenAIResponsesClient.data(
+                for: $0,
+                endingAfter: .seconds(OpenAIResponsesClient.requestTimeout + 2)
+            )
+        }
         do {
-            let (data, response) = try await chatGPTData(for: request) {
-                try await OpenAIResponsesClient.data(
-                    for: $0,
-                    endingAfter: .seconds(OpenAIResponsesClient.requestTimeout + 2)
-                )
-            }
             guard response.statusCode == 200 else {
                 throw OpenAIChatGPTReply.error(from: data, statusCode: response.statusCode)
             }
@@ -2947,6 +2952,9 @@ final class OpenAIPlugin: NSObject,
         } catch OpenAIChatGPTError.usageLimitReached {
             chatGPT.isUsageLimitReached = true
             throw OpenAIChatGPTError.usageLimitReached
+        } catch OpenAIChatGPTError.planUsageNotAllowed {
+            chatGPT.planUsageWasRefused(for: token)
+            throw OpenAIChatGPTError.planUsageNotAllowed
         }
     }
     #endif

@@ -201,6 +201,28 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(account.status, .signedOut)
     }
 
+    func testCancellingAfterTheCallbackDoesNotSignIn() async throws {
+        for tokenError in [nil, (status: 503, body: "")] {
+            let openAI = FakeOpenAI()
+            openAI.configure { $0.tokenDelay = .milliseconds(300); $0.tokenError = tokenError }
+            let host = try PluginTestHostServices()
+            let account = OpenAIChatGPTAccount()
+            account.activate(host: host)
+            let signIn = Task { try await account.signIn(with: nil, openURL: openAI.browser) }
+            while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+            await account.cancelSignIn()
+            do {
+                try await signIn.value
+                XCTFail("Expected the sign-in to be cancelled")
+            } catch is CancellationError {}
+            XCTAssertEqual(account.status, .signedOut)
+
+            let restarted = OpenAIChatGPTAccount()
+            restarted.activate(host: host)
+            XCTAssertEqual(restarted.status, .signedOut)
+        }
+    }
+
     func testEarlierCodexLoginIsRemovedAndExplained() throws {
         let openAI = FakeOpenAI()
         let host = try PluginTestHostServices(
@@ -351,6 +373,35 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(openAI.requests.count, 6)
     }
 
+    func testRefusedPlanUsageCanBeAllowedAgain() async throws {
+        let openAI = FakeOpenAI()
+        let refusal = #"{"error":{"code":"chatpass_v2_scope_not_authorized","message":"Not allowed"}}"#
+        openAI.configure { $0.reply = (403, refusal); $0.models = (403, refusal) }
+
+        let host = try Self.signedInHost(expiresIn: 3_600)
+        let plugin = makeOpenAIPlugin()
+        plugin.activate(host: host)
+        do {
+            _ = try await plugin.process(systemPrompt: "", userText: "hello", model: nil)
+            XCTFail("Expected the request to be refused")
+        } catch OpenAIChatGPTError.planUsageNotAllowed {}
+        XCTAssertEqual(plugin.chatGPT.status, .planUsageNotAllowed)
+        XCTAssertFalse(plugin.isAvailable)
+        let restarted = OpenAIChatGPTAccount()
+        restarted.activate(host: host)
+        XCTAssertEqual(restarted.status, .planUsageNotAllowed)
+
+        try await plugin.chatGPT.signIn(with: plugin.chatGPT.activeRegistration, asksForConsent: true, openURL: openAI.browser)
+        XCTAssertEqual(plugin.chatGPT.status, .connected)
+        // A late answer to a request from before does not count anymore.
+        plugin.chatGPT.planUsageWasRefused(for: "saved-access")
+        XCTAssertEqual(plugin.chatGPT.status, .connected)
+
+        // The model list finds out as well.
+        _ = await plugin.refreshAvailableLLMModels()
+        XCTAssertEqual(plugin.chatGPT.status, .planUsageNotAllowed)
+    }
+
     func testUsageLimitIsShownUntilARequestWorksAgain() async throws {
         let openAI = FakeOpenAI()
         let limit = #"{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"Limit"}}"#
@@ -471,6 +522,7 @@ private final class FakeOpenAI: PluginHTTPClientSession, @unchecked Sendable {
         var tokenDelay: Duration?
         var revocationStatus = 200
         var rejectedAccessTokens: Set<String> = []
+        var models = (status: 200, body: #"{"models":[]}"#)
         var reply = (status: 200, body: """
         data: {"type":"response.output_text.delta","delta":"Hello "}
 
@@ -614,6 +666,8 @@ private final class FakeOpenAI: PluginHTTPClientSession, @unchecked Sendable {
             let token = request.value(forHTTPHeaderField: "Authorization")!.dropFirst("Bearer ".count)
             guard !behavior.rejectedAccessTokens.contains(String(token)) else { return (401, Data(#"{"detail":"Unauthorized"}"#.utf8)) }
             return (behavior.reply.status, Data(behavior.reply.body.utf8))
+        case "https://api.openai.com/v1/models":
+            return (behavior.models.status, Data(behavior.models.body.utf8))
         default:
             throw URLError(.unsupportedURL)
         }

@@ -303,6 +303,22 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
             }
         }
         await abandonedServer?.stop()
+        do {
+            try await signIn(attempt, through: server, with: registration, asksForConsent: asksForConsent, openURL: openURL)
+        } catch {
+            // Once it was cancelled, it does not matter what else went wrong.
+            try ensureCurrent(server)
+            throw error
+        }
+    }
+
+    private func signIn(
+        _ attempt: OpenAISignInAttempt,
+        through server: OpenAILoopbackOAuthServer,
+        with registration: Registration?,
+        asksForConsent: Bool,
+        openURL: @Sendable (URL) -> Void
+    ) async throws {
         let port = try await server.start(port: 0)
         try ensureCurrent(server)
 
@@ -371,7 +387,7 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         if let registration, registration.subject != identity.subject {
             throw OpenAIChatGPTError.differentAccount
         }
-        // Turned off or replaced by a newer sign-in meanwhile.
+        // Cancelled, turned off or replaced by a newer sign-in meanwhile.
         try ensureCurrent(server)
 
         let credentials = Credentials(
@@ -396,9 +412,13 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         notifyHost()
     }
 
-    /// Ends a sign-in that waits for the browser.
+    /// Ends a sign-in that waits for the browser or, after its callback, for the tokens.
     func cancelSignIn() async {
-        await state.withLockUnchecked { $0.loginServer }?.stop()
+        let server = state.withLockUnchecked { state in
+            defer { state.loginServer = nil }
+            return state.loginServer
+        }
+        await server?.stop()
     }
 
     /// Signs out on this Mac and ends the session at OpenAI. Returns whether OpenAI confirmed that.
@@ -557,11 +577,24 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         }
     }
 
+    /// OpenAI refused a token because the user took back the permission to use the plan. Without it
+    /// the settings offer to ask for it again.
+    func planUsageWasRefused(for token: String) {
+        let isCurrent = state.withLockUnchecked { state in
+            guard state.stored.credentials?.accessToken == token else { return false }
+            state.stored.credentials?.scopes.removeAll { $0 == OpenAIChatGPTService.planUsageScope }
+            return true
+        }
+        guard isCurrent else { return }
+        persistOrLog()
+        notifyHost()
+    }
+
     private func persistOrLog() {
         do {
             try persist()
         } catch {
-            Self.logger.error("Could not save the renewed ChatGPT sign-in: \(error.localizedDescription)")
+            Self.logger.error("Could not save the ChatGPT sign-in: \(error.localizedDescription)")
         }
     }
 
