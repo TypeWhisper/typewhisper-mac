@@ -46525,7 +46525,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "認識された言語がありません"
+            "value" : "音声が検出されませんでした"
           }
         },
         "zh-Hans" : {
@@ -46559,7 +46559,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "認識された言語がありません"
+            "value" : "音声を認識できませんでした"
           }
         },
         "zh-Hans" : {
