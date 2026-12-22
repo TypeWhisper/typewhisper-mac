@@ -2894,22 +2894,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         let keptPrerollInput = !keptPreparedInput
             && bluetoothBehavior == .keepPrepared
             && keepBuiltInPrerollInputArmed(engine)
-        let restoreAudioGuards = { [self] in
-            outputVolumeGuard.restoreIfRaised(reason: "recording-stop")
-            outputVolumeGuard.clear()
-            if !keptPreparedInput {
-                inputActivationGuard.restore(reason: "recording-stop")
-            }
-        }
         if !keptPreparedInput && !keptPrerollInput {
             processingQueue.sync {
                 bluetoothInputStartupTracker.reset()
-            }
-            let tearDown = { [self] in
-                teardownEngine(engine)
-                // CoreAudio teardown callbacks can outlive the stopped engine.
-                engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
-                restoreAudioGuards()
             }
             if bluetoothBehavior == .keepPrepared,
                !engineUsesVoiceProcessing(engine),
@@ -2918,12 +2905,14 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 // recording is complete by now: its transcription starts meanwhile. Starts and
                 // preparations use the same queue, so the next one still waits for the stop.
                 retireCaptureStream(engine)
-                recordingStartQueue.async(execute: tearDown)
+                recordingStartQueue.async { [self] in
+                    teardownStoppedRecordingEngine(engine)
+                }
             } else {
-                tearDown()
+                teardownStoppedRecordingEngine(engine)
             }
         } else {
-            restoreAudioGuards()
+            restoreAudioGuardsAfterStop(releasesInputActivation: !keptPreparedInput)
         }
 
         // Flush pending audio processing before grabbing the buffer
@@ -3720,6 +3709,21 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             } catch {
                 logger.warning("Could not disable voice processing on a stopped engine: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    private func teardownStoppedRecordingEngine(_ engine: AVAudioEngine) {
+        teardownEngine(engine)
+        // CoreAudio teardown callbacks can outlive the stopped engine.
+        engineTeardownRetainer.retain(engine, for: Self.engineTeardownRetentionInterval)
+        restoreAudioGuardsAfterStop(releasesInputActivation: true)
+    }
+
+    private func restoreAudioGuardsAfterStop(releasesInputActivation: Bool) {
+        outputVolumeGuard.restoreIfRaised(reason: "recording-stop")
+        outputVolumeGuard.clear()
+        if releasesInputActivation {
+            inputActivationGuard.restore(reason: "recording-stop")
         }
     }
 
