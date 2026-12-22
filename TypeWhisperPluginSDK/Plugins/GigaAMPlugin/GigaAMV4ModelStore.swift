@@ -305,21 +305,19 @@ struct GigaAMV4ModelInstaller: Sendable {
         }
     }
 
-    /// Removes an entry with everything in it. A symlink is removed itself, never followed.
+    /// Removes an entry of the opened directory with everything in it. Symlinks are removed, never followed.
     static func removeEntry(named name: String, parentFD: Int32) throws {
-        #if compiler(>=6.4)
+        #if compiler(<6.4)
+        // The macOS 26 SDK has removefileat but does not offer it to Swift. CodeQL builds with that SDK.
+        typealias RemoveFileAt = @convention(c) (Int32, UnsafePointer<CChar>, OpaquePointer?, UInt32) -> Int32
+        let loadedImages = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let symbol = dlsym(loadedImages, "removefileat") else { throw POSIXError(.ENOSYS) }
+        let removefileat = unsafeBitCast(symbol, to: RemoveFileAt.self)
+        let REMOVEFILE_RECURSIVE = 1
+        #endif
         guard removefileat(parentFD, name, nil, UInt32(REMOVEFILE_RECURSIVE)) == 0 || errno == ENOENT else {
             throw fileError()
         }
-        #else
-        // The macOS 26 SDK does not offer removefileat to Swift. CodeQL builds with it; releases do not.
-        var parent = [CChar](repeating: 0, count: Int(PATH_MAX))
-        guard fcntl(parentFD, F_GETPATH, &parent) == 0 else { throw fileError() }
-        let directory = URL(fileURLWithFileSystemRepresentation: parent, isDirectory: true, relativeTo: nil)
-        do {
-            try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
-        } catch CocoaError.fileNoSuchFile {}
-        #endif
     }
 
     private static func fileError() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
