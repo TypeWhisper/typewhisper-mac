@@ -52,6 +52,7 @@ final class NumberWordNormalizerTests: XCTestCase {
             ("de", "minus zwei komma fünf", "-2,5"),
             ("fr", "deux virgule cinq", "2,5"),
             ("fr", "3 point 14", "3.14"),
+            ("fr", "3 virgule 14", "3,14"),
             ("es", "dos coma cinco", "2,5"),
             ("nl", "twee komma vijf", "2,5"),
             ("zh", "二点五", "2.5"),

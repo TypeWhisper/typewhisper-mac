@@ -1,0 +1,80 @@
+{
+  "language": "fr",
+  "spacedMarks": "?!:;",
+  "absorbsAdjacentMarks": true,
+  "rules": [
+    { "phrase": "point d'interrogation", "replacement": "?", "category": "punctuation", "exceptions": {
+      "after": ["un", "le", "ce", "du", "au", "de", "d'un", "l'autre", "gros", "grand"]
+    } },
+    { "phrase": "point d'exclamation", "replacement": "!", "category": "punctuation", "exceptions": {
+      "after": ["un", "le", "ce", "du", "au", "de", "d'un", "l'autre", "gros", "grand"]
+    } },
+    { "phrase": "point-virgule", "replacement": ";", "category": "punctuation", "exceptions": {
+      "after": ["un", "le", "ce", "du", "au", "de", "d'un", "l'autre", "gros", "grand"]
+    } },
+    { "phrase": "point virgule", "replacement": ";", "category": "punctuation", "exceptions": {
+      "after": ["un", "le", "ce", "du", "au", "de", "d'un", "l'autre", "gros", "grand"]
+    } },
+    { "phrase": "deux-points", "replacement": ":", "category": "punctuation", "exceptions": {
+      "after": ["le", "un", "vingt", "trente", "quarante", "cinquante", "soixante"]
+    } },
+    { "phrase": "deux points", "replacement": ":", "category": "punctuation", "exceptions": {
+      "after": ["les", "des", "ces", "mes", "tes", "ses", "nos", "vos", "leurs", "de", "en", "sur", "par", "à", "a", "ai", "as", "avons", "avez", "ont", "avait", "avaient", "aura", "auront", "avoir", "reste", "restent", "restait", "manque", "aborder", "marquer", "marqué", "marque", "gagner", "gagné", "perdre", "perdu", "obtenu", "obtenir", "soulever", "souligner", "évoquer", "préciser", "clarifier", "discuter", "ajouter", "relier", "entre", "vingt", "trente", "quarante", "cinquante", "soixante", "cent", "mille"],
+      "before": ["de", "d", "à", "en", "importants", "essentiels", "principaux", "clés", "suivants", "supplémentaires", "positifs", "négatifs", "faibles", "forts", "sont", "seulement", "que", "qui", "où", "sur", "entre"],
+      "atClauseStart": true
+    } },
+    { "phrase": "ouvrir la parenthèse", "replacement": "(", "category": "brackets" },
+    { "phrase": "ouvrir parenthèse", "replacement": "(", "category": "brackets" },
+    { "phrase": "ouvrez la parenthèse", "replacement": "(", "category": "brackets" },
+    { "phrase": "ouvrez parenthèse", "replacement": "(", "category": "brackets" },
+    { "phrase": "ouvre la parenthèse", "replacement": "(", "category": "brackets" },
+    { "phrase": "ouvre parenthèse", "replacement": "(", "category": "brackets" },
+    { "phrase": "parenthèse ouvrante", "replacement": "(", "category": "brackets" },
+    { "phrase": "parenthèse ouverte", "replacement": "(", "category": "brackets" },
+    { "phrase": "fermer la parenthèse", "replacement": ")", "category": "brackets", "exceptions": {
+      "after": ["pour", "de"]
+    } },
+    { "phrase": "fermer parenthèse", "replacement": ")", "category": "brackets" },
+    { "phrase": "fermez la parenthèse", "replacement": ")", "category": "brackets" },
+    { "phrase": "fermez parenthèse", "replacement": ")", "category": "brackets" },
+    { "phrase": "ferme la parenthèse", "replacement": ")", "category": "brackets", "exceptions": {
+      "after": ["je", "on", "il", "elle"]
+    } },
+    { "phrase": "ferme parenthèse", "replacement": ")", "category": "brackets" },
+    { "phrase": "parenthèse fermante", "replacement": ")", "category": "brackets" },
+    { "phrase": "parenthèse fermée", "replacement": ")", "category": "brackets" },
+    { "phrase": "crochet ouvrant", "replacement": "[", "category": "brackets" },
+    { "phrase": "crochet fermant", "replacement": "]", "category": "brackets" },
+    { "phrase": "ouvrir les guillemets", "replacement": "«\u00a0", "category": "quotes", "spacing": "opening" },
+    { "phrase": "ouvrez les guillemets", "replacement": "«\u00a0", "category": "quotes", "spacing": "opening" },
+    { "phrase": "ouvre les guillemets", "replacement": "«\u00a0", "category": "quotes", "spacing": "opening" },
+    { "phrase": "guillemets ouvrants", "replacement": "«\u00a0", "category": "quotes", "spacing": "opening" },
+    { "phrase": "fermer les guillemets", "replacement": "\u00a0»", "category": "quotes", "spacing": "closing" },
+    { "phrase": "fermez les guillemets", "replacement": "\u00a0»", "category": "quotes", "spacing": "closing" },
+    { "phrase": "ferme les guillemets", "replacement": "\u00a0»", "category": "quotes", "spacing": "closing" },
+    { "phrase": "guillemets fermants", "replacement": "\u00a0»", "category": "quotes", "spacing": "closing" },
+    { "phrase": "virgule", "replacement": ",", "category": "punctuation", "exceptions": {
+      "after": ["la", "une", "cette", "d'une", "à", "de", "sans", "chaque", "point"],
+      "before": ["flottante", "fixe"],
+      "betweenNumbers": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt", "trente", "quarante", "cinquante", "soixante", "cent", "mille"]
+    } },
+    { "phrase": "point final", "replacement": ".", "category": "punctuation", "exceptions": {
+      "after": ["un", "le", "ce", "du", "au", "d'un"]
+    } },
+    { "phrase": "point", "replacement": ".", "category": "punctuation", "exceptions": {
+      "after": ["un", "le", "ce", "du", "au", "de", "en", "à", "par", "sans", "avec", "comme", "chaque", "aucun", "quel", "quelque", "certain", "tel", "mon", "ton", "son", "notre", "votre", "leur", "d'un", "qu'un", "l'autre", "rond", "mi", "ne", "n'est", "n'a", "n'ai", "premier", "second", "deuxième", "troisième", "quatrième", "cinquième", "dernier", "prochain", "autre", "principal", "un bon", "un même", "un seul", "un petit", "un grand", "un gros", "un nouveau", "un mauvais", "un meilleur", "un vrai", "le bon", "le même", "le seul", "le petit", "le grand", "le gros", "le nouveau", "le mauvais", "le meilleur", "le vrai", "ce bon", "ce même", "ce seul", "ce petit", "ce grand", "ce gros", "ce nouveau", "ce mauvais", "ce meilleur", "ce vrai", "au même", "du même", "très bon", "en tout"],
+      "before": ["de", "d", "par", "g", "à la ligne", "com", "fr", "org", "net", "be", "ch", "ca", "eu", "io"],
+      "atClauseStart": true,
+      "betweenNumbers": ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "vingt", "trente", "quarante", "cinquante", "soixante", "cent", "mille"]
+    } }
+  ],
+  "verificationScenarios": [
+    { "spoken": "bonjour virgule merci", "expected": "bonjour, merci" },
+    { "spoken": "comment vas-tu point d'interrogation", "expected": "comment vas-tu\u00a0?" },
+    { "spoken": "attention point d'exclamation", "expected": "attention\u00a0!" },
+    { "spoken": "titre deux points exemple", "expected": "titre\u00a0: exemple" },
+    { "spoken": "il pleut point-virgule je reste", "expected": "il pleut\u00a0; je reste" },
+    { "spoken": "bonjour ouvrez la parenthèse test fermez la parenthèse", "expected": "bonjour (test)" },
+    { "spoken": "je suis arrivé point", "expected": "je suis arrivé." }
+  ]
+}
