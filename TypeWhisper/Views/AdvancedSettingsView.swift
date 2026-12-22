@@ -1161,12 +1161,7 @@ struct AdvancedSettingsView: View {
     }
 
     private func installCLI() {
-        let target = cliBinaryPath
-        let link = Self.symlinkPath
-        let script = """
-            do shell script "mkdir -p /usr/local/bin && ln -sf '\(target)' '\(link)'" with administrator privileges
-            """
-        runOsascript(script) {
+        runOsascript(CommandLineToolInstallScript.arguments(target: cliBinaryPath, link: Self.symlinkPath)) {
             checkCLIInstallation()
         }
     }
@@ -1176,15 +1171,15 @@ struct AdvancedSettingsView: View {
         let script = """
             do shell script "rm -f '\(link)'" with administrator privileges
             """
-        runOsascript(script) {
+        runOsascript(["-e", script]) {
             checkCLIInstallation()
         }
     }
 
-    private func runOsascript(_ source: String, completion: @escaping @MainActor @Sendable () -> Void) {
+    private func runOsascript(_ arguments: [String], completion: @escaping @MainActor @Sendable () -> Void) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", source]
+        process.arguments = arguments
         process.terminationHandler = { _ in
             Task { @MainActor in completion() }
         }
@@ -1198,6 +1193,23 @@ struct AdvancedSettingsView: View {
         } else {
             _ = speechFeedbackService.disableIfNoProvidersAvailable()
         }
+    }
+}
+
+/// The osascript call that links the command line tool into `/usr/local/bin`.
+enum CommandLineToolInstallScript {
+    /// The paths travel as arguments and AppleScript quotes them for the shell. The app's location
+    /// must never become part of the script text, which runs with administrator privileges.
+    static func arguments(target: String, link: String, asAdministrator: Bool = true) -> [String] {
+        let script = """
+            on run argv
+                set targetPath to quoted form of item 1 of argv
+                set linkPath to quoted form of item 2 of argv
+                set linkFolder to quoted form of item 3 of argv
+                do shell script "mkdir -p " & linkFolder & " && ln -sf " & targetPath & " " & linkPath\(asAdministrator ? " with administrator privileges" : "")
+            end run
+            """
+        return ["-e", script, target, link, (link as NSString).deletingLastPathComponent]
     }
 }
 
