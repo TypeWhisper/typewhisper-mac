@@ -471,6 +471,25 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(openAI.tokenRequests.count, 1)
     }
 
+    func testALoginLostInTheKeychainIsSavedWhenThePluginIsTurnedOnAgain() async throws {
+        let openAI = FakeOpenAI()
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        // The app deletes an item before it writes the new one.
+        try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        _ = try await account.accessToken()
+        account.deactivate()
+
+        host.storeSecretError = nil
+        account.activate(host: host)
+        let token = try await account.accessToken()
+        XCTAssertEqual(token.value, "access-1")
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "refresh-1")
+        XCTAssertEqual(openAI.tokenRequests.count, 1)
+    }
+
     func testARenewalDoesNotBringTheLoginBackAfterThePluginWasUninstalled() async throws {
         let openAI = FakeOpenAI()
         openAI.configure { $0.tokenDelay = .milliseconds(200) }
