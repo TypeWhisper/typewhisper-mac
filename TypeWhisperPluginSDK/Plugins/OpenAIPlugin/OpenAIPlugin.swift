@@ -2417,7 +2417,11 @@ final class OpenAIPlugin: NSObject,
     func deactivate() {
         host = nil
         #if !APPSTORE
-        if let server = loginServer.withLock({ $0 }) {
+        let server = loginServer.withLock { current in
+            defer { current = nil }
+            return current
+        }
+        if let server {
             Task { await server.stop() }
         }
         #endif
@@ -3426,6 +3430,8 @@ final class OpenAIPlugin: NSObject,
         }
         await abandonedServer?.stop()
         try await server.start(port: OpenAIOAuthConfig.callbackPort)
+        // Turned off or replaced by a newer login meanwhile: do not open the browser anymore.
+        guard loginServer.withLock({ $0 === server }) else { throw CancellationError() }
 
         let authURL = buildOAuthAuthorizeURL(state: state, pkce: pkce)
         NSWorkspace.shared.open(authURL)
