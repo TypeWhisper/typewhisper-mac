@@ -22498,6 +22498,30 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
     }
 
+    /// The audio starts while the main thread draws the indicator, so a cancellation can come
+    /// before the task that finishes the start has run at all.
+    @MainActor
+    func testCancellationStopsTheAudioThatStartedBeforeTheMainThreadWasFree() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let startEntered = DispatchSemaphore(value: 0)
+        context.dictationViewModel.cancellationBehavior = .instant
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = { startEntered.signal() }
+        context.audioRecordingService.stopRecordingOverride = { _ in [] }
+
+        let session = context.dictationViewModel.apiStartRecording()
+        XCTAssertEqual(startEntered.wait(timeout: .now() + 5), .success)
+        context.dictationViewModel.handleCancelHotkey()
+        await context.dictationViewModel.testingWaitForRecordingCleanup()
+
+        XCTAssertFalse(context.audioRecordingService.isRecording)
+        XCTAssertEqual(context.dictationViewModel.state, .idle)
+        XCTAssertEqual(context.dictationViewModel.apiDictationSession(id: session)?.status, .failed)
+    }
+
     @MainActor
     func testInstantStopDuringRecordingPreparationClosesIndicator() async throws {
         let directory = try TestSupport.makeTemporaryDirectory()

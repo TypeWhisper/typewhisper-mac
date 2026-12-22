@@ -187,29 +187,40 @@ final class DictationRecoveryAudioStore: @unchecked Sendable {
     }
 
     func startNewRecording() {
-        queue.sync {
-            closeActiveHandle()
-            removeItemIfExists(at: activeFileURL)
-            activeSampleCount = 0
-            hasActiveRecording = false
-            applyRetentionPolicy()
+        queue.sync { openNewRecording() }
+    }
 
-            guard retentionPolicy.keepsRecoveryFiles else { return }
-            try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            guard !itemExists(at: activeFileURL) else { return }
+    /// Starts a new recording without waiting for the disk. Audio appended afterwards still goes
+    /// into the new file. The completion runs on the store's queue with the kept recordings.
+    func startNewRecordingInBackground(completion: @escaping @Sendable ([URL]) -> Void) {
+        queue.async { [self] in
+            openNewRecording()
+            completion(storedRecoveryURLs())
+        }
+    }
 
-            fileManager.createFile(
-                atPath: activeFileURL.path,
-                contents: Self.wavHeader(sampleCount: 0),
-                attributes: nil
-            )
-            activeHandle = try? FileHandle(forWritingTo: activeFileURL)
-            _ = try? activeHandle?.seekToEnd()
-            activeSampleCount = 0
-            hasActiveRecording = activeHandle != nil
-            if hasActiveRecording {
-                pendingPCMSamples.reserveCapacity(Self.writeBatchSampleCount + 4_096)
-            }
+    private func openNewRecording() {
+        closeActiveHandle()
+        removeItemIfExists(at: activeFileURL)
+        activeSampleCount = 0
+        hasActiveRecording = false
+        applyRetentionPolicy()
+
+        guard retentionPolicy.keepsRecoveryFiles else { return }
+        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard !itemExists(at: activeFileURL) else { return }
+
+        fileManager.createFile(
+            atPath: activeFileURL.path,
+            contents: Self.wavHeader(sampleCount: 0),
+            attributes: nil
+        )
+        activeHandle = try? FileHandle(forWritingTo: activeFileURL)
+        _ = try? activeHandle?.seekToEnd()
+        activeSampleCount = 0
+        hasActiveRecording = activeHandle != nil
+        if hasActiveRecording {
+            pendingPCMSamples.reserveCapacity(Self.writeBatchSampleCount + 4_096)
         }
     }
 

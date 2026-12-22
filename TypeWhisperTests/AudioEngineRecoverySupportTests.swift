@@ -237,21 +237,47 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         )
     }
 
-    func testBuiltInInputPreparationAllowsOnlyAutomaticBuiltInDefaultRoute() {
-        XCTAssertTrue(BuiltInRecordingInputPreparationPolicy.isEligible(
-            hasMicrophonePermission: true,
-            selectedDeviceID: nil,
-            hasExplicitDeviceSelection: false,
-            usesBluetoothTransport: false,
-            defaultInputDeviceID: AudioDeviceID(1),
-            defaultInputTransport: kAudioDeviceTransportTypeBuiltIn
-        ))
+    func testIdlePreparationAllowsLocalInputsAndLeavesOutRoutesThatCanWakeAnotherDevice() {
+        for transport in [
+            kAudioDeviceTransportTypeBuiltIn,
+            kAudioDeviceTransportTypeUSB,
+            kAudioDeviceTransportTypeVirtual,
+        ] {
+            XCTAssertTrue(IdleInputPreparationTransportPolicy.allows(transport), "\(transport)")
+        }
+        // An aggregate can contain AirPods, which switch to call-quality audio (#1958).
+        for transport in [
+            kAudioDeviceTransportTypeBluetooth,
+            kAudioDeviceTransportTypeBluetoothLE,
+            kAudioDeviceTransportTypeAggregate,
+            kAudioDeviceTransportTypeAutoAggregate,
+            kAudioDeviceTransportTypeAirPlay,
+            kAudioDeviceTransportTypeContinuityCaptureWired,
+            kAudioDeviceTransportTypeContinuityCaptureWireless,
+            kAudioDeviceTransportTypeUnknown,
+        ] {
+            XCTAssertFalse(IdleInputPreparationTransportPolicy.allows(transport), "\(transport)")
+        }
+        XCTAssertFalse(IdleInputPreparationTransportPolicy.allows(nil))
     }
 
-    func testBuiltInInputPreparationRejectsExplicitExternalAndBluetoothRoutes() {
+    func testDefaultInputPreparationAllowsOnlyTheAutomaticRoute() {
+        for transport in [kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeUSB] {
+            XCTAssertTrue(DefaultRecordingInputPreparationPolicy.isEligible(
+                hasMicrophonePermission: true,
+                selectedDeviceID: nil,
+                hasExplicitDeviceSelection: false,
+                usesBluetoothTransport: false,
+                defaultInputDeviceID: AudioDeviceID(1),
+                defaultInputTransport: transport
+            ))
+        }
+    }
+
+    func testDefaultInputPreparationRejectsExplicitAndBluetoothRoutes() {
         let defaultDeviceID = AudioDeviceID(1)
 
-        XCTAssertFalse(BuiltInRecordingInputPreparationPolicy.isEligible(
+        XCTAssertFalse(DefaultRecordingInputPreparationPolicy.isEligible(
             hasMicrophonePermission: true,
             selectedDeviceID: defaultDeviceID,
             hasExplicitDeviceSelection: true,
@@ -259,7 +285,7 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
             defaultInputDeviceID: defaultDeviceID,
             defaultInputTransport: kAudioDeviceTransportTypeBuiltIn
         ))
-        XCTAssertFalse(BuiltInRecordingInputPreparationPolicy.isEligible(
+        XCTAssertFalse(DefaultRecordingInputPreparationPolicy.isEligible(
             hasMicrophonePermission: true,
             selectedDeviceID: AudioDeviceID(2),
             hasExplicitDeviceSelection: false,
@@ -267,15 +293,15 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
             defaultInputDeviceID: AudioDeviceID(2),
             defaultInputTransport: kAudioDeviceTransportTypeBluetooth
         ))
-        XCTAssertFalse(BuiltInRecordingInputPreparationPolicy.isEligible(
+        XCTAssertFalse(DefaultRecordingInputPreparationPolicy.isEligible(
             hasMicrophonePermission: true,
             selectedDeviceID: nil,
             hasExplicitDeviceSelection: false,
             usesBluetoothTransport: false,
             defaultInputDeviceID: AudioDeviceID(3),
-            defaultInputTransport: kAudioDeviceTransportTypeUSB
+            defaultInputTransport: kAudioDeviceTransportTypeBluetooth
         ))
-        XCTAssertFalse(BuiltInRecordingInputPreparationPolicy.isEligible(
+        XCTAssertFalse(DefaultRecordingInputPreparationPolicy.isEligible(
             hasMicrophonePermission: false,
             selectedDeviceID: nil,
             hasExplicitDeviceSelection: false,
@@ -325,36 +351,22 @@ final class AudioEngineRecoverySupportTests: XCTestCase {
         ))
     }
 
-    func testUSBInputPreparationAllowsOnlyExplicitSelectedUSBRoute() {
-        XCTAssertTrue(USBRecordingInputPreparationPolicy.isEligible(
-            hasMicrophonePermission: true,
-            selectedDeviceID: AudioDeviceID(2),
-            hasExplicitDeviceSelection: true,
-            usesBluetoothTransport: false,
-            selectedInputTransport: kAudioDeviceTransportTypeUSB
-        ))
+    func testSelectedInputPreparationRequiresAnExplicitNonBluetoothSelection() {
+        func isEligible(explicit: Bool = true, bluetooth: Bool = false, transport: UInt32) -> Bool {
+            SelectedRecordingInputPreparationPolicy.isEligible(
+                hasMicrophonePermission: true,
+                selectedDeviceID: AudioDeviceID(2),
+                hasExplicitDeviceSelection: explicit,
+                usesBluetoothTransport: bluetooth,
+                selectedInputTransport: transport
+            )
+        }
 
-        XCTAssertFalse(USBRecordingInputPreparationPolicy.isEligible(
-            hasMicrophonePermission: true,
-            selectedDeviceID: AudioDeviceID(2),
-            hasExplicitDeviceSelection: false,
-            usesBluetoothTransport: false,
-            selectedInputTransport: kAudioDeviceTransportTypeUSB
-        ))
-        XCTAssertFalse(USBRecordingInputPreparationPolicy.isEligible(
-            hasMicrophonePermission: true,
-            selectedDeviceID: AudioDeviceID(3),
-            hasExplicitDeviceSelection: true,
-            usesBluetoothTransport: false,
-            selectedInputTransport: kAudioDeviceTransportTypeVirtual
-        ))
-        XCTAssertFalse(USBRecordingInputPreparationPolicy.isEligible(
-            hasMicrophonePermission: true,
-            selectedDeviceID: AudioDeviceID(4),
-            hasExplicitDeviceSelection: true,
-            usesBluetoothTransport: true,
-            selectedInputTransport: kAudioDeviceTransportTypeBluetooth
-        ))
+        XCTAssertTrue(isEligible(transport: kAudioDeviceTransportTypeUSB))
+        XCTAssertTrue(isEligible(transport: kAudioDeviceTransportTypeBuiltIn))
+        XCTAssertTrue(isEligible(transport: kAudioDeviceTransportTypeVirtual))
+        XCTAssertFalse(isEligible(explicit: false, transport: kAudioDeviceTransportTypeUSB))
+        XCTAssertFalse(isEligible(bluetooth: true, transport: kAudioDeviceTransportTypeBluetooth))
     }
 
     func testBluetoothInputPreparationRequiresExplicitOptInAndBluetoothRoute() {
@@ -3925,22 +3937,19 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
 
     /// An idle engine on the default route sits on an aggregate that follows the system default
     /// input, and that rebuild alone switches AirPods to call-quality audio (#1958).
-    func testPreparedBuiltInInputIsBoundToTheDeviceInsteadOfTheDefaultRoute() async {
-        let deviceID = AudioDeviceID(733)
-        let preferenceKey = UserDefaultsKeys.microphonePrerollEnabled
-        let originalPreference = UserDefaults.standard.object(forKey: preferenceKey)
-        UserDefaults.standard.set(false, forKey: preferenceKey)
-        defer {
-            if let originalPreference {
-                UserDefaults.standard.set(originalPreference, forKey: preferenceKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: preferenceKey)
-            }
+    func testPreparedDefaultInputIsBoundToTheDeviceInsteadOfTheDefaultRoute() async {
+        for transport in [kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeUSB] {
+            await assertPreparedDefaultInputIsBoundToTheDevice(transport: transport)
         }
+    }
+
+    private func assertPreparedDefaultInputIsBoundToTheDevice(transport: UInt32) async {
+        let deviceID = AudioDeviceID(733)
+        turnOffMicrophonePrerollForThisTest()
         let service = AudioRecordingService(
             defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
             inputTransportResolver: FakeAudioDeviceTransportResolver(
-                transports: [deviceID: kAudioDeviceTransportTypeBuiltIn]
+                transports: [deviceID: transport]
             )
         )
         service.hasMicrophonePermissionOverride = true
@@ -3959,6 +3968,70 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         XCTAssertEqual(boundDeviceIDs.withLock { $0 }, [deviceID])
     }
 
+    /// The pre-roll keeps a USB system default running in the input-only session, which a
+    /// second, engine-based preparation must not replace.
+    func testStopReturnsTheRecordingBeforeTheDefaultInputEngineHasStopped() async {
+        turnOffMicrophonePrerollForThisTest()
+        let deviceID = AudioDeviceID(735)
+        let service = AudioRecordingService(
+            defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [deviceID: kAudioDeviceTransportTypeUSB]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        let engine = AVAudioEngine()
+        let tornDownEngine = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
+        service.engineTeardownOverride = { stopped in
+            tornDownEngine.withLock { $0 = ObjectIdentifier(stopped) }
+        }
+        service.testingSetAudioEngine(engine)
+        // Starts and preparations wait on this queue, so they stay behind the engine's stop.
+        let queueGate = DispatchSemaphore(value: 0)
+        service.testingBlockRecordingStartQueue(until: queueGate)
+
+        _ = await service.stopRecording(policy: .immediate)
+
+        XCTAssertNil(tornDownEngine.withLock { $0 })
+        // Keeps the preparation after the stop from binding an input in the test host.
+        service.hasMicrophonePermissionOverride = false
+        queueGate.signal()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+        XCTAssertEqual(tornDownEngine.withLock { $0 }, ObjectIdentifier(engine))
+    }
+
+    func testPrerollPreparesAUSBDefaultInputThroughTheInputOnlySession() async {
+        let deviceID = AudioDeviceID(736)
+        let preferenceKey = UserDefaultsKeys.microphonePrerollEnabled
+        let originalPreference = UserDefaults.standard.object(forKey: preferenceKey)
+        UserDefaults.standard.set(true, forKey: preferenceKey)
+        defer {
+            if let originalPreference {
+                UserDefaults.standard.set(originalPreference, forKey: preferenceKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: preferenceKey)
+            }
+        }
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        let service = AudioRecordingService(
+            inputCaptureFactory: inputCaptureFactory,
+            defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: deviceID),
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [deviceID: kAudioDeviceTransportTypeUSB]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.pinnedInputDeviceBindingOverride = { _ in
+            XCTFail("the pre-roll does not use the engine for this input")
+            throw CancellationError()
+        }
+
+        service.prepareRecordingInputIfEligible()
+        await service.testingWaitForScheduledRecordingInputPreparation()
+
+        XCTAssertEqual(inputCaptureFactory.prepareCalls.map(\.deviceID), [deviceID])
+    }
+
     func testIneligibleBluetoothClaimPreservesPreparedBuiltInInputAcrossDictations() {
         let deviceID = AudioDeviceID(733)
         let service = AudioRecordingService(
@@ -3971,10 +4044,10 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
 
         for _ in 0..<3 {
             let engine = AVAudioEngine()
-            service.testingSetPreparedBuiltInInput(engine, deviceID: deviceID)
+            service.testingSetPreparedDefaultInput(engine, deviceID: deviceID)
 
             XCTAssertFalse(service.testingClaimPreparedBluetoothInputIfEligible())
-            XCTAssertTrue(service.testingClaimPreparedBuiltInInputIfEligible() === engine)
+            XCTAssertTrue(service.testingClaimPreparedDefaultInputIfEligible() === engine)
             XCTAssertTrue(service.testingCurrentAudioEngine() === engine)
             service.testingSetAudioEngine(nil)
         }
@@ -4150,7 +4223,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         service.hasMicrophonePermissionOverride = false
         service.engineTeardownOverride = { _ in }
         let oldEngine = AVAudioEngine()
-        service.testingSetPreparedBuiltInInput(oldEngine, deviceID: 1, isStreaming: true)
+        service.testingSetPreparedDefaultInput(oldEngine, deviceID: 1, isStreaming: true)
         let oldGeneration = service.testingPreparedInputGeneration()
 
         // An input change invalidates the old stream, then the replacement is armed.
@@ -4159,7 +4232,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
             hasExplicitDeviceSelection: true,
             usesBluetoothTransport: false
         )
-        service.testingSetPreparedBuiltInInput(AVAudioEngine(), deviceID: 1, isStreaming: true)
+        service.testingSetPreparedDefaultInput(AVAudioEngine(), deviceID: 1, isStreaming: true)
         let replacementGeneration = service.testingPreparedInputGeneration()
         XCTAssertNotEqual(oldGeneration, replacementGeneration)
 
@@ -4181,7 +4254,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         let service = AudioRecordingService()
         service.hasMicrophonePermissionOverride = false
         service.engineTeardownOverride = { _ in }
-        service.testingSetPreparedBuiltInInput(AVAudioEngine(), deviceID: 1, isStreaming: true)
+        service.testingSetPreparedDefaultInput(AVAudioEngine(), deviceID: 1, isStreaming: true)
         let generation = service.testingPreparedInputGeneration()
 
         service.testingHandlePrerollStreamFailure(reason: "configuration-change", streamGeneration: generation)
@@ -4211,13 +4284,13 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         service.engineTeardownOverride = { tornDownEngine = $0 }
         let recordingEngine = AVAudioEngine()
         service.testingSetAudioEngine(recordingEngine)
-        XCTAssertFalse(service.testingHasPreparedUSBInput(deviceID: usbDeviceID))
+        XCTAssertFalse(service.testingHasPreparedInputOnlyCapture(deviceID: usbDeviceID))
 
         service.testingFailActiveRecordingDueToRecovery(.engineStartFailed("test"))
 
         XCTAssertTrue(tornDownEngine === recordingEngine)
         let didPrepareAgain = await waitUntil(timeout: 2) {
-            service.testingHasPreparedUSBInput(deviceID: usbDeviceID)
+            service.testingHasPreparedInputOnlyCapture(deviceID: usbDeviceID)
         }
         XCTAssertTrue(didPrepareAgain)
     }
@@ -5085,7 +5158,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         await fulfillment(of: [prepared], timeout: 1.0)
         inputCaptureFactory.prepareHook = nil
         let didStorePreparedInput = await waitUntil(timeout: 1.0) {
-            service.testingHasPreparedUSBInput(deviceID: usbDeviceID)
+            service.testingHasPreparedInputOnlyCapture(deviceID: usbDeviceID)
         }
         XCTAssertTrue(didStorePreparedInput)
 
@@ -5130,7 +5203,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         await fulfillment(of: [prepared], timeout: 1.0)
         inputCaptureFactory.prepareHook = nil
         let didStorePreparedInput = await waitUntil(timeout: 1.0) {
-            service.testingHasPreparedUSBInput(deviceID: usbDeviceID)
+            service.testingHasPreparedInputOnlyCapture(deviceID: usbDeviceID)
         }
         XCTAssertTrue(didStorePreparedInput)
 
@@ -5140,11 +5213,63 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         XCTAssertEqual(inputCaptureFactory.createdSessions.first?.startCalls, 1)
         XCTAssertEqual(inputCaptureFactory.createdSessions.first?.stopCalls, 1)
         XCTAssertEqual(inputCaptureFactory.startCalls, [
-            .init(deviceID: usbDeviceID, label: "recording-usb-cold-fallback", bufferSize: 256)
+            .init(deviceID: usbDeviceID, label: "recording-cold-fallback", bufferSize: 256)
         ])
 
         _ = await service.stopRecording(policy: .immediate)
         XCTAssertEqual(inputCaptureFactory.createdSessions.last?.stopCalls, 1)
+    }
+
+    func testPreparedInputWhoseFormatChangedFallsBackToFreshColdCapture() async throws {
+        turnOffMicrophonePrerollForThisTest()
+        let deviceID = AudioDeviceID(735)
+        let inputCaptureFactory = FakeAudioInputCaptureFactory()
+        let service = AudioRecordingService(
+            inputCaptureFactory: inputCaptureFactory,
+            inputTransportResolver: FakeAudioDeviceTransportResolver(
+                transports: [deviceID: kAudioDeviceTransportTypeVirtual]
+            )
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.inputAvailabilityOverride = { $0 == deviceID }
+        service.configureInputSelection(
+            deviceID: deviceID,
+            hasExplicitDeviceSelection: true,
+            usesBluetoothTransport: false
+        )
+        service.prepareRecordingInputIfEligible()
+        let didStorePreparedInput = await waitUntil(timeout: 1.0) {
+            service.testingHasPreparedInputOnlyCapture(deviceID: deviceID)
+        }
+        XCTAssertTrue(didStorePreparedInput)
+
+        inputCaptureFactory.changedInputFormat = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)
+        try service.startRecording()
+
+        XCTAssertTrue(service.isRecording)
+        XCTAssertEqual(inputCaptureFactory.createdSessions.first?.startCalls, 0)
+        XCTAssertEqual(inputCaptureFactory.createdSessions.first?.stopCalls, 1)
+        XCTAssertEqual(inputCaptureFactory.startCalls, [
+            .init(deviceID: deviceID, label: "recording-cold-fallback", bufferSize: 256)
+        ])
+        _ = await service.stopRecording(policy: .immediate)
+    }
+
+    /// The main thread draws the indicator while the recording starts.
+    func testRecordingStartReachesTheMicrophoneWhileTheMainThreadIsBusy() async throws {
+        let service = AudioRecordingService()
+        service.hasMicrophonePermissionOverride = true
+        let reachedMicrophone = DispatchSemaphore(value: 0)
+        service.startRecordingOverride = { reachedMicrophone.signal() }
+
+        let start = await MainActor.run { () -> Task<Void, Error> in
+            let start = service.beginRecordingStart(requestUptimeNanoseconds: DispatchTime.now().uptimeNanoseconds)
+            XCTAssertEqual(reachedMicrophone.wait(timeout: .now() + 5), .success)
+            return start
+        }
+
+        try await start.value
+        XCTAssertTrue(service.isRecording)
     }
 
     func testRecordingRetriesSelectedInputUnderItsNewIDAfterCoreAudioRestart() async throws {
@@ -5206,7 +5331,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
 
         service.prepareRecordingInputIfEligible()
         let didPrepareCurrentDevice = await waitUntil(timeout: 1.0) {
-            service.testingHasPreparedUSBInput(deviceID: currentDeviceID)
+            service.testingHasPreparedInputOnlyCapture(deviceID: currentDeviceID)
         }
 
         XCTAssertTrue(didPrepareCurrentDevice)
@@ -7810,6 +7935,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
     private var _startError: Error?
     private var _preparedSessionStartError: Error?
     private var _deviceErrors: [AudioDeviceID: Error] = [:]
+    private var _changedInputFormat: AVAudioFormat?
     private var _prepareHook: (() -> Void)?
     private var _inputFormatCalls: [AudioDeviceID] = []
     private var _validateCalls: [ValidateCall] = []
@@ -7843,6 +7969,11 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
         get { lock.withLock { _deviceErrors } }
         set { lock.withLock { _deviceErrors = newValue } }
     }
+    /// Reported instead of `format` once set, like after another app changed the sample rate.
+    var changedInputFormat: AVAudioFormat? {
+        get { lock.withLock { _changedInputFormat } }
+        set { lock.withLock { _changedInputFormat = newValue } }
+    }
     var prepareHook: (() -> Void)? {
         get { lock.withLock { _prepareHook } }
         set { lock.withLock { _prepareHook = newValue } }
@@ -7868,7 +7999,7 @@ private final class FakeAudioInputCaptureFactory: AudioInputCaptureFactory, @unc
             return _inputFormatError
         }
         if let error { throw error }
-        return format
+        return changedInputFormat ?? format
     }
 
     func validateInputOnlyDevice(deviceID: AudioDeviceID, label: String) throws {
@@ -8523,6 +8654,21 @@ private func fill(_ buffer: AVAudioPCMBuffer, with channels: [[Float]]) throws {
         for (index, channel) in channels.enumerated() {
             for frame in 0..<frameCount {
                 channelData[index][frame] = channel[frame]
+            }
+        }
+    }
+}
+
+private extension XCTestCase {
+    func turnOffMicrophonePrerollForThisTest() {
+        let key = UserDefaultsKeys.microphonePrerollEnabled
+        let original = UserDefaults.standard.object(forKey: key) as? Bool
+        UserDefaults.standard.set(false, forKey: key)
+        addTeardownBlock {
+            if let original {
+                UserDefaults.standard.set(original, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
             }
         }
     }

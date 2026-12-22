@@ -2396,12 +2396,23 @@ final class DictationViewModel: ObservableObject {
             return trigger.appBundleIdentifiers.isEmpty
                 || trigger.appBundleIdentifiers.contains(initialActiveApp.bundleId ?? "")
         } || websiteExclusionCanChangeSubmit(bundleIdentifier: initialActiveApp.bundleId))
+        let previousCleanup = recordingCleanupTask
+        var immediateAudioStart: Task<Void, Error>?
         if resolveWebsiteBeforeRecording {
             state = .processing
             processingPhase = localizedAppText("Checking website…", de: "Website wird geprüft …")
         } else {
             guard ensureSubmitKeySuppressionAvailable() else { return }
             beginRecordingPreparation()
+            // The start task below runs once the main thread has drawn the indicator. With
+            // nothing to do before the microphone, the audio starts now.
+            if previousCleanup == nil, !needsEarlyWorkflowMatch, !selectedInputUsesBluetooth, !audioDuckingEnabled {
+                recordingUsesBluetoothInput = false
+                recordingRestoresSystemAudio = false
+                immediateAudioStart = audioRecordingService.beginRecordingStart(
+                    requestUptimeNanoseconds: requestUptimeNanoseconds
+                )
+            }
         }
         let requestToFeedbackMs = Self.elapsedMilliseconds(
             from: requestUptimeNanoseconds,
@@ -2411,8 +2422,10 @@ final class DictationViewModel: ObservableObject {
             "Preparing recording input without blocking the main actor: requestToFeedbackMs=\(Self.formatMilliseconds(requestToFeedbackMs), privacy: .public), bluetooth=\(selectedInputUsesBluetooth, privacy: .public)"
         )
         recordingStartTask?.cancel()
-        let previousCleanup = recordingCleanupTask
         recordingStartTask = Task { @MainActor [weak self] in
+            // Cancelling a dictation waits for this task before it stops the audio, so an audio
+            // start that is already running has to settle first.
+            let immediateAudioStartResult = await immediateAudioStart?.result
             guard let self else { return }
             defer {
                 if self.activeDictationSessionID == sessionID || self.activeDictationSessionID == nil {
@@ -2421,7 +2434,12 @@ final class DictationViewModel: ObservableObject {
             }
 
             do {
-                await previousCleanup?.value
+                if let previousCleanup {
+                    await previousCleanup.value
+                    if self.recordingCleanupTask == previousCleanup {
+                        self.recordingCleanupTask = nil
+                    }
+                }
                 try Task.checkCancellation()
                 guard self.activeDictationSessionID == sessionID else { return }
                 self.recordingUsesBluetoothInput = selectedInputUsesBluetooth
@@ -2463,9 +2481,13 @@ final class DictationViewModel: ObservableObject {
                     self.audioDuckingService.prepareDucking()
                     self.recordingRestoresSystemAudio = true
                 }
-                try await self.audioRecordingService.startRecordingAsync(
-                    requestUptimeNanoseconds: requestUptimeNanoseconds
-                )
+                if let immediateAudioStartResult {
+                    try immediateAudioStartResult.get()
+                } else {
+                    try await self.audioRecordingService.startRecordingAsync(
+                        requestUptimeNanoseconds: requestUptimeNanoseconds
+                    )
+                }
                 guard !Task.isCancelled,
                       self.activeDictationSessionID == sessionID,
                       self.state == .recording else {
