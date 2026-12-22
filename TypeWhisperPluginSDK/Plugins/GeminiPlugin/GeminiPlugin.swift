@@ -18,6 +18,7 @@ final class GeminiPlugin: NSObject,
     TranscriptionEnginePlugin,
     LiveLanguageHintDictionaryTermHintTranscriptionCapablePlugin,
     LiveTranscriptionModelSupportProviding,
+    LiveTranscriptionProgressModeProviding,
     DictionaryTermsCapabilityProviding,
     DictionaryTermsBudgetProviding,
     @unchecked Sendable
@@ -479,6 +480,10 @@ final class GeminiPlugin: NSObject,
         _ = onProgress(result.text)
         return result
     }
+
+    /// Every update holds the whole transcript, and Smart may shorten it after a
+    /// spoken edit, so the preview must not keep text that is no longer in it.
+    var liveTranscriptionProgressMode: LiveTranscriptionProgressMode { .completeSnapshot }
 
     func createLiveTranscriptionSession(
         language: String?,
@@ -1520,7 +1525,8 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     private var standbyDeadline: ContinuousClock.Instant?
     /// The connection waits for a dictation and its closing time is set.
     var isStandby: Bool { standbyDeadline != nil }
-    private var collector = GeminiLiveTranscriptCollector()
+    private var collector: GeminiLiveTranscriptCollector
+    private var longestPreviewLength = 0
     private var setupComplete = false
     private var claimed = false
     private var audioRevision = 0
@@ -1556,6 +1562,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
 
     private init(
         socket: any GeminiLiveWebSocket,
+        mode: GeminiTranscriptionMode,
         finishTimeout: Duration,
         maximumFinishTime: Duration,
         completionSettleTime: Duration,
@@ -1564,6 +1571,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         onProgress: (@Sendable (String) -> Bool)?
     ) {
         self.socket = socket
+        self.collector = GeminiLiveTranscriptCollector(mode: mode)
         self.finishTimeout = finishTimeout
         self.maximumFinishTime = max(finishTimeout, maximumFinishTime)
         self.completionSettleTime = completionSettleTime
@@ -1598,6 +1606,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
 
         let session = GeminiLiveTranscriptionSession(
             socket: suppliedSocket ?? GeminiURLSessionWebSocket(url: url),
+            mode: mode,
             finishTimeout: finishTimeout,
             maximumFinishTime: maximumFinishTime,
             completionSettleTime: completionSettleTime,
@@ -1907,17 +1916,25 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
             break
         }
         guard let content = response.serverContent else { return }
+        // Smart leaves the text out when a spoken edit such as "Delete everything"
+        // cleared the transcript.
+        let finalText = collector.mode == .smart
+            ? content.inputTranscription.map { $0.text ?? "" }
+            : content.inputTranscription?.text
         let preview = collector.apply(
             interimText: content.interimInputTranscription?.text,
-            finalText: content.inputTranscription?.text
+            finalText: finalText
         )
-        if preview != nil { lastTranscriptAt = now() }
+        if let preview {
+            lastTranscriptAt = now()
+            longestPreviewLength = max(longestPreviewLength, Self.contentLength(preview))
+        }
         let receivedAt = now()
         let canAttributeCompletion = nonSilentSendsInFlight == 0
             && (lastNonSilentAudioSentAt.map {
                 receivedAt >= $0.advanced(by: Self.completionAttributionDelay)
             } ?? true)
-        if content.inputTranscription?.text?.contains(where: { !$0.isWhitespace }) == true {
+        if let finalText, collector.mode == .smart || finalText.contains(where: { !$0.isWhitespace }) {
             serverTurnHasFinalTranscript = true
         }
         if content.interrupted == true { interruptedTurnCompletesAwaited += 1 }
@@ -1941,7 +1958,8 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
             completionAudioRevision = lastNonSilentAudioRevision
             completionReceivedAt = receivedAt
         }
-        if let preview, !preview.isEmpty { _ = onProgress?(preview) }
+        // Empty after "Delete everything", so the app can clear its preview.
+        if let preview { _ = onProgress?(preview) }
     }
 
     private func finalResult() throws -> PluginTranscriptionResult {
@@ -1953,7 +1971,18 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         guard !collector.hasUncommittedInterimText else {
             throw PluginTranscriptionError.apiError("Gemini Live returned only interim text for the end of the recording.")
         }
+        // TypeWhisper inserts the live preview instead of a final text of up to eight
+        // characters when the preview is at least four times as long. After a spoken edit,
+        // that preview can still hold the deleted text.
+        let length = Self.contentLength(text)
+        if collector.mode == .smart, length <= 8, longestPreviewLength >= max(12, 4 * length) {
+            throw PluginTranscriptionError.apiError("Gemini Live shortened the transcript to a few characters.")
+        }
         return PluginTranscriptionResult(text: text)
+    }
+
+    private static func contentLength(_ text: String) -> Int {
+        text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
     }
 
     private func closeSocket(code: URLSessionWebSocketTask.CloseCode) {
@@ -2032,9 +2061,18 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     }
 }
 
+/// Verbatim finals hold only the latest speech segment. A Smart final holds the
+/// whole transcript so far, in which Gemini may have changed earlier sentences,
+/// for example after "no, four people", so it replaces everything before it.
+/// Interim text is the current segment in both modes.
 struct GeminiLiveTranscriptCollector: Sendable {
+    let mode: GeminiTranscriptionMode
     private var committedText = ""
     private var interimText = ""
+
+    init(mode: GeminiTranscriptionMode) {
+        self.mode = mode
+    }
 
     var resultText: String {
         Self.combined(committed: committedText, interim: interimText)
@@ -2045,6 +2083,12 @@ struct GeminiLiveTranscriptCollector: Sendable {
     }
 
     mutating func apply(interimText newInterim: String?, finalText newFinal: String?) -> String? {
+        if mode == .smart, let final = Self.normalized(newFinal) {
+            committedText = final
+            interimText = ""
+            return resultText
+        }
+
         if let final = Self.normalized(newFinal), !final.isEmpty {
             if committedText.isEmpty || final.hasPrefix(committedText) {
                 committedText = final

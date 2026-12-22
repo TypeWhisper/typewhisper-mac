@@ -26,13 +26,21 @@ final class StreamingHandler: @unchecked Sendable {
         var configuredLanguage: String?
         var configuredLanguageCandidates: [String] = []
         var task: TranscriptionTask = .transcribe
+        /// The engine reports complete snapshots, so a shorter text replaces a longer one.
+        var replacesLiveSessionPreview = false
         var livePreviewAudioGate = LivePreviewAudioGate()
         var sampleCursor = 0
         var liveSessionAppendFailed = false
-        /// Latest text the live session reported, the most letters and digits its
-        /// preview held so far, and how much speech it was sent since that grew.
+        /// Latest text the live session reported, the longest its preview held so far or
+        /// since a spoken edit shortened it (letters and digits only), and how much
+        /// speech it was sent since that grew.
         var lastLiveSessionText = ""
-        var longestLiveSessionTextLength = 0
+        var longestLiveSessionText = ""
+        /// Hashes of the texts the preview held, and the longest text before each of the
+        /// latest edits. After an edit the preview can go back to one of them or to a
+        /// part of it, which adds nothing new.
+        var heldLiveSessionTextHashes: Set<Int> = []
+        var liveSessionTextsBeforeEdits: [String] = []
         var speechSentSinceLiveSessionText: TimeInterval = 0
         /// Advances on every reset, so a replaced session's late append failure is
         /// not attributed to the session that follows it.
@@ -47,6 +55,12 @@ final class StreamingHandler: @unchecked Sendable {
     /// Speech a live session may receive without new text before a final result that
     /// adds no text counts as a session that stopped transcribing.
     private static let liveSessionStallSpeechDuration: TimeInterval = 5
+    /// Letters and digits a complete snapshot loses at once when a spoken edit, such as
+    /// "delete the last sentence", took text out. Dictation regains a smaller loss well
+    /// within `liveSessionStallSpeechDuration`.
+    private static let liveSessionEditMinimumLength = 12
+    /// Keeps a long recording, whose engine often revises its text, from collecting copies.
+    private static let liveSessionRememberedEditCount = 16
     private static let recordingReplayChunkSize = 4_096
 
     private struct LivePreviewAudioActivity {
@@ -165,6 +179,7 @@ final class StreamingHandler: @unchecked Sendable {
             state.configuredLanguage = languageSelection.requestedLanguage
             state.configuredLanguageCandidates = languageSelection.selectedCodes
             state.task = task
+            state.replacesLiveSessionPreview = replacesLiveSessionPreview
             return state.sessionGeneration
         }
         onStreamingStateChange?(true)
@@ -199,6 +214,7 @@ final class StreamingHandler: @unchecked Sendable {
                             self.recordLiveSessionText(
                                 text,
                                 stablePreview: stablePreview,
+                                replacesPreviousPreview: replacesLiveSessionPreview,
                                 sessionGeneration: sessionGeneration
                             )
                         }
@@ -284,7 +300,9 @@ final class StreamingHandler: @unchecked Sendable {
             return .failed
         }
 
-        let stablePreviewBeforeFinish = sharedState.withLock { $0.confirmedStreamingText }
+        let (stablePreviewBeforeFinish, replacesLiveSessionPreview) = sharedState.withLock {
+            ($0.confirmedStreamingText, $0.replacesLiveSessionPreview)
+        }
         let (sessionGeneration, language, languageCandidates, task, normalizeNumbers) = sharedState.withLock {
             ($0.sessionGeneration, $0.configuredLanguage, $0.configuredLanguageCandidates, $0.task, $0.normalizeNumbers)
         }
@@ -320,6 +338,17 @@ final class StreamingHandler: @unchecked Sendable {
                 normalizeNumbers: normalizeNumbers
             ) {
                 logger.warning("Live session returned no text for the last \(String(format: "%.1f", unansweredSpeechDuration), privacy: .public)s of speech, transcribing the full recording [resultTextLength=\(result.text.count, privacy: .public), elapsedMs=\(elapsedMs(), privacy: .public)]")
+                clearStreamingState(notifyStreamingStopped: true)
+                return .failed
+            }
+            // A spoken edit may have replaced a long snapshot with a few characters, or the
+            // engine returned only the tail. Neither the preview nor the result is certain.
+            if replacesLiveSessionPreview,
+               Self.shouldPreferStablePreview(
+                   final: result.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                   preview: stablePreviewBeforeFinish.trimmingCharacters(in: .whitespacesAndNewlines)
+               ) {
+                logger.warning("Live session replaced a much longer preview at the end, transcribing the full recording [resultTextLength=\(result.text.count, privacy: .public), elapsedMs=\(elapsedMs(), privacy: .public)]")
                 clearStreamingState(notifyStreamingStopped: true)
                 return .failed
             }
@@ -557,10 +586,13 @@ final class StreamingHandler: @unchecked Sendable {
             state.configuredLanguage = nil
             state.configuredLanguageCandidates = []
             state.task = .transcribe
+            state.replacesLiveSessionPreview = false
             state.sampleCursor = 0
             state.liveSessionAppendFailed = false
             state.lastLiveSessionText = ""
-            state.longestLiveSessionTextLength = 0
+            state.longestLiveSessionText = ""
+            state.heldLiveSessionTextHashes = []
+            state.liveSessionTextsBeforeEdits = []
             state.speechSentSinceLiveSessionText = 0
             state.sessionGeneration &+= 1
         }
@@ -608,15 +640,34 @@ final class StreamingHandler: @unchecked Sendable {
     }
 
     /// The session still transcribes while its preview gains letters or digits. A
-    /// correction of capitalization, punctuation or earlier words gains none.
-    private func recordLiveSessionText(_ text: String, stablePreview: String, sessionGeneration: UInt64) {
+    /// correction of capitalization, punctuation or earlier words gains none. After a
+    /// spoken edit shortened a complete snapshot, the text grows from the shorter one.
+    private func recordLiveSessionText(
+        _ text: String,
+        stablePreview: String,
+        replacesPreviousPreview: Bool,
+        sessionGeneration: UInt64
+    ) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let previewLength = Self.compactNormalizedTranscript(stablePreview).count
+        let preview = Self.compactNormalizedTranscript(stablePreview)
         sharedState.withLock { state in
             guard state.sessionGeneration == sessionGeneration else { return }
             state.lastLiveSessionText = text
-            guard previewLength > state.longestLiveSessionTextLength else { return }
-            state.longestLiveSessionTextLength = previewLength
+            let wasHeldBefore = !state.heldLiveSessionTextHashes.insert(preview.hashValue).inserted
+            if replacesPreviousPreview,
+               state.longestLiveSessionText.count - preview.count >= Self.liveSessionEditMinimumLength {
+                state.liveSessionTextsBeforeEdits.append(state.longestLiveSessionText)
+                if state.liveSessionTextsBeforeEdits.count > Self.liveSessionRememberedEditCount {
+                    state.liveSessionTextsBeforeEdits.removeFirst()
+                }
+                state.longestLiveSessionText = preview
+                return
+            }
+            guard preview.count > state.longestLiveSessionText.count else { return }
+            state.longestLiveSessionText = preview
+            guard !wasHeldBefore, !state.liveSessionTextsBeforeEdits.contains(where: {
+                $0.utf8.count >= preview.utf8.count && $0.contains(preview)
+            }) else { return }
             state.speechSentSinceLiveSessionText = 0
         }
     }
@@ -633,9 +684,11 @@ final class StreamingHandler: @unchecked Sendable {
         replacesPreviousPreview: Bool = false
     ) -> String? {
         let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !preview.isEmpty else { return nil }
-
         let confirmed = progressText.withLock { $0 }
+        // An empty complete snapshot clears the preview, for example after a spoken
+        // "Delete everything". An empty recent window says nothing about earlier text.
+        guard !preview.isEmpty || (replacesPreviousPreview && !confirmed.isEmpty) else { return nil }
+
         let stable = replacesPreviousPreview
             ? preview
             : Self.stabilizeText(confirmed: confirmed, new: preview)
