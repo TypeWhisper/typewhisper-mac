@@ -30,7 +30,7 @@ final class StreamingHandler: @unchecked Sendable {
         var sampleCursor = 0
         var liveSessionAppendFailed = false
         /// Latest text the live session reported, the most letters and digits its
-        /// preview held so far, and how much speech it was sent since that grew.
+        /// preview held so far or since a spoken edit shortened it, and how much speech it was sent since that grew.
         var lastLiveSessionText = ""
         var longestLiveSessionTextLength = 0
         var speechSentSinceLiveSessionText: TimeInterval = 0
@@ -47,6 +47,10 @@ final class StreamingHandler: @unchecked Sendable {
     /// Speech a live session may receive without new text before a final result that
     /// adds no text counts as a session that stopped transcribing.
     private static let liveSessionStallSpeechDuration: TimeInterval = 5
+    /// Letters and digits a complete snapshot loses at once when a spoken edit, such as
+    /// "delete the last sentence", took text out. Dictation regains a smaller loss well
+    /// within `liveSessionStallSpeechDuration`.
+    private static let liveSessionEditMinimumLength = 12
     private static let recordingReplayChunkSize = 4_096
 
     private struct LivePreviewAudioActivity {
@@ -199,6 +203,7 @@ final class StreamingHandler: @unchecked Sendable {
                             self.recordLiveSessionText(
                                 text,
                                 stablePreview: stablePreview,
+                                replacesPreviousPreview: replacesLiveSessionPreview,
                                 sessionGeneration: sessionGeneration
                             )
                         }
@@ -608,13 +613,24 @@ final class StreamingHandler: @unchecked Sendable {
     }
 
     /// The session still transcribes while its preview gains letters or digits. A
-    /// correction of capitalization, punctuation or earlier words gains none.
-    private func recordLiveSessionText(_ text: String, stablePreview: String, sessionGeneration: UInt64) {
+    /// correction of capitalization, punctuation or earlier words gains none. After a
+    /// spoken edit shortened a complete snapshot, the text grows from the shorter one.
+    private func recordLiveSessionText(
+        _ text: String,
+        stablePreview: String,
+        replacesPreviousPreview: Bool,
+        sessionGeneration: UInt64
+    ) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let previewLength = Self.compactNormalizedTranscript(stablePreview).count
         sharedState.withLock { state in
             guard state.sessionGeneration == sessionGeneration else { return }
             state.lastLiveSessionText = text
+            if replacesPreviousPreview,
+               state.longestLiveSessionTextLength - previewLength >= Self.liveSessionEditMinimumLength {
+                state.longestLiveSessionTextLength = previewLength
+                return
+            }
             guard previewLength > state.longestLiveSessionTextLength else { return }
             state.longestLiveSessionTextLength = previewLength
             state.speechSentSinceLiveSessionText = 0

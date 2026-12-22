@@ -1526,6 +1526,7 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
     /// The connection waits for a dictation and its closing time is set.
     var isStandby: Bool { standbyDeadline != nil }
     private var collector: GeminiLiveTranscriptCollector
+    private var longestPreviewLength = 0
     private var setupComplete = false
     private var claimed = false
     private var audioRevision = 0
@@ -1924,7 +1925,10 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
             interimText: content.interimInputTranscription?.text,
             finalText: finalText
         )
-        if preview != nil { lastTranscriptAt = now() }
+        if let preview {
+            lastTranscriptAt = now()
+            longestPreviewLength = max(longestPreviewLength, Self.contentLength(preview))
+        }
         let receivedAt = now()
         let canAttributeCompletion = nonSilentSendsInFlight == 0
             && (lastNonSilentAudioSentAt.map {
@@ -1966,7 +1970,18 @@ actor GeminiLiveTranscriptionSession: LiveTranscriptionSession {
         guard !collector.hasUncommittedInterimText else {
             throw PluginTranscriptionError.apiError("Gemini Live returned only interim text for the end of the recording.")
         }
+        // TypeWhisper inserts the live preview instead of a final text of up to eight
+        // characters when the preview is at least four times as long. After a spoken edit,
+        // that preview can still hold the deleted text.
+        let length = Self.contentLength(text)
+        if collector.mode == .smart, length <= 8, longestPreviewLength >= max(12, 4 * length) {
+            throw PluginTranscriptionError.apiError("Gemini Live shortened the transcript to a few characters.")
+        }
         return PluginTranscriptionResult(text: text)
+    }
+
+    private static func contentLength(_ text: String) -> Int {
+        text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
     }
 
     private func closeSocket(code: URLSessionWebSocketTask.CloseCode) {

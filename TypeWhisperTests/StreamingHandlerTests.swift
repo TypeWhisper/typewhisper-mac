@@ -1272,12 +1272,13 @@ final class StreamingHandlerTests: XCTestCase {
         chunks: [[Float]],
         texts: [String] = ["Early words stay in the transcript"],
         finalText: String,
-        normalizeNumbers: Bool? = nil
+        normalizeNumbers: Bool? = nil,
+        progressMode: LiveTranscriptionProgressMode = .rollingWindow
     ) async throws -> (outcome: StreamingHandler.FinishOutcome, cancelCallCount: Int) {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
 
-        let plugin = MockLivePlugin(progressMode: .rollingWindow)
+        let plugin = MockLivePlugin(progressMode: progressMode)
         await plugin.session.setProgressUpdatesThenStop(texts)
         await plugin.session.setFinalResult(PluginTranscriptionResult(text: finalText, detectedLanguage: "en"))
         PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
@@ -1459,6 +1460,43 @@ final class StreamingHandlerTests: XCTestCase {
             chunks: [shortSpeech, shortSpeech, speech, speech],
             texts: ["alpha beta gamma delta", "epsilon zeta eta theta"],
             finalText: "alpha beta gamma delta epsilon zeta eta theta"
+        )
+
+        guard case .failed = run.outcome else {
+            return XCTFail("Expected a failed live session, got \(run.outcome)")
+        }
+    }
+
+    func testFinishKeepsLiveResultWhenSpokenEditShortenedSnapshot() async throws {
+        let speech = Array(repeating: Float(0.2), count: 32_000)
+        // After the edit, six seconds of speech keep adding text that stays shorter than
+        // the deleted sentences.
+        let run = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech, speech, speech, speech, speech],
+            texts: [
+                "This long first sentence and everything after it gets deleted by a spoken command",
+                "This long first",
+                "This long first plan",
+                "This long first plan starts",
+                "This long first plan starts today",
+            ],
+            finalText: "This long first plan starts today",
+            progressMode: .completeSnapshot
+        )
+
+        XCTAssertEqual(run.outcome.result?.text, "This long first plan starts today")
+    }
+
+    func testFinishFailsWhenSnapshotSessionStopsReturningTextAfterSpokenEdit() async throws {
+        let speech = Array(repeating: Float(0.2), count: 32_000)
+        let run = try await finishLiveSessionThatStopsReturningText(
+            chunks: [speech, speech, speech, speech, speech],
+            texts: [
+                "This long first sentence and everything after it gets deleted by a spoken command",
+                "This long first",
+            ],
+            finalText: "This long first",
+            progressMode: .completeSnapshot
         )
 
         guard case .failed = run.outcome else {

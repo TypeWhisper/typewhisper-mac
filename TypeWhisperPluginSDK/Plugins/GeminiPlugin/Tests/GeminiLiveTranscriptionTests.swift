@@ -133,6 +133,27 @@ final class GeminiLiveTranscriptionTests: XCTestCase {
         } catch is PluginTranscriptionError {}
     }
 
+    /// TypeWhisper would insert the longer preview, with the deleted sentence, instead
+    /// of such a short text.
+    func testSmartEditThatLeavesAFewCharactersTranscribesTheWholeRecording() async throws {
+        let short = #"{"serverContent":{"inputTranscription":{"text":"OK."},"generationComplete":true}}"#
+        let edited = try await makeImmediateCompletionSession(socket: GeminiTestWebSocket(), mode: .smart)
+        try await handle([
+            #"{"serverContent":{"inputTranscription":{"text":"This sentence is only a short test."}}}"#,
+            #"{"serverContent":{"inputTranscription":{}}}"#,
+            short,
+        ], in: edited)
+        do {
+            let result = try await finishWithWatchdog(edited)
+            XCTFail("The app would replace this text with the preview: \(result.text)")
+        } catch is PluginTranscriptionError {}
+
+        let dictatedShort = try await makeImmediateCompletionSession(socket: GeminiTestWebSocket(), mode: .smart)
+        try await handle([short], in: dictatedShort)
+        let result = try await finishWithWatchdog(dictatedShort)
+        XCTAssertEqual(result.text, "OK.")
+    }
+
     func testVerbatimFinalWithoutTextKeepsTheTranscript() async throws {
         let session = try await makeSession(socket: GeminiTestWebSocket())
         try await handle([
