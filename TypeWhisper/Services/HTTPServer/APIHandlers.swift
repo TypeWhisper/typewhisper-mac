@@ -83,6 +83,7 @@ final class APIHandlers: @unchecked Sendable {
         router.register("PUT", "/v1/rules/toggle", handler: handleToggleRule)
         router.register("GET", "/v1/profiles", handler: handleGetRules)
         router.register("PUT", "/v1/profiles/toggle", handler: handleToggleRule)
+        router.register("DELETE", "/v1/workflows/{id}", handler: handleDeleteWorkflow)
         router.register("POST", "/v1/dictation/start", handler: handleStartDictation)
         router.register("POST", "/v1/dictation/stop", handler: handleStopDictation)
         router.register("GET", "/v1/dictation/status", handler: handleDictationStatus)
@@ -1648,6 +1649,30 @@ final class APIHandlers: @unchecked Sendable {
                 profile_name: workflow.name,
                 is_enabled: workflow.isEnabled
             ))
+        }
+    }
+
+    // MARK: - DELETE /v1/workflows/{id}
+
+    /// Deletes any workflow, also a disabled one, the way Settings > Workflows does.
+    private func handleDeleteWorkflow(_ request: HTTPRequest) async -> HTTPResponse {
+        guard let id = UUID(uuidString: request.lastPathSegment) else {
+            return .error(status: 400, message: "Invalid workflow ID")
+        }
+
+        let workflowService = self.workflowService
+        return await MainActor.run {
+            guard let workflow = workflowService.workflow(id: id) else {
+                return .error(status: 404, message: "Workflow not found", code: "workflow_not_found")
+            }
+
+            workflowService.deleteWorkflow(workflow)
+
+            struct DeleteResponse: Encodable {
+                let id: String
+            }
+
+            return .json(DeleteResponse(id: id.uuidString))
         }
     }
 

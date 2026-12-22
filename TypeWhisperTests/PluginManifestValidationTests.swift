@@ -43,7 +43,7 @@ final class PluginManifestValidationTests: XCTestCase {
                 PluginSDKCompatibility.isCompatible(manifestVersion: manifest.sdkCompatibilityVersion, isBundled: false),
                 manifestURL.lastPathComponent
             )
-            let importPlugins = ["com.typewhisper.canary", "com.typewhisper.qwen3", "com.typewhisper.granite", "com.typewhisper.voxtral", "com.typewhisper.parakeet"]
+            let importPlugins = ["com.typewhisper.canary", "com.typewhisper.qwen3", "com.typewhisper.granite", "com.typewhisper.voxtral", "com.typewhisper.parakeet", "com.typewhisper.whisperkit"]
             if importPlugins.contains(manifest.id) {
                 XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.modelImportVersion)
             }
@@ -158,7 +158,7 @@ final class PluginManifestValidationTests: XCTestCase {
 
     func testSourceFootageProgressPluginsDeclareCapability() throws {
         let manifestExpectations = [
-            ("TypeWhisperPluginSDK/Plugins/WhisperKitPlugin/manifest.json", "1.8.0"),
+            ("TypeWhisperPluginSDK/Plugins/WhisperKitPlugin/manifest.json", "1.9.1"),
             ("TypeWhisperPluginSDK/Plugins/ParakeetPlugin/manifest.json", "1.8.2"),
             ("TypeWhisperPluginSDK/Plugins/SonioxPlugin/manifest.json", "1.8.0"),
         ]
@@ -181,16 +181,16 @@ final class PluginManifestValidationTests: XCTestCase {
         XCTAssertTrue(manifest.supportsCapability(.liveDictation))
     }
 
-    func testWhisperKitPlugin132RequiresHost18ForTheTransientModelSelection() throws {
+    func testWhisperKitPlugin140RequiresHost191ForModelImportFromFolders() throws {
         let manifestURL = TestSupport.repoRoot.appendingPathComponent(
             "TypeWhisperPluginSDK/Plugins/WhisperKitPlugin/manifest.json"
         )
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
 
-        XCTAssertEqual(manifest.version, "1.3.2")
-        XCTAssertEqual(manifest.minHostVersion, "1.8.0")
-        XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.currentVersion)
+        XCTAssertEqual(manifest.version, "1.4.0")
+        XCTAssertEqual(manifest.minHostVersion, "1.9.1")
+        XCTAssertEqual(manifest.sdkCompatibilityVersion, PluginSDKCompatibility.modelImportVersion)
         XCTAssertEqual(manifest.supportedArchitectures, ["arm64"])
     }
 

@@ -5992,6 +5992,41 @@
         }
       }
     },
+    "A newer version of TypeWhisper changed this sync folder. Update TypeWhisper on this Mac to keep syncing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта папка синхронизации была изменена в более новой версии TypeWhisper. Чтобы продолжить синхронизацию, обновите приложение на этом Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neuere Version von TypeWhisper hat diesen Sync-Ordner geändert. Aktualisiere TypeWhisper auf diesem Mac, um weiter zu synchronisieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una versión más reciente de TypeWhisper ha modificado esta carpeta de sincronización. Actualiza TypeWhisper en este Mac para seguir sincronizando."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この同期フォルダは、より新しいバージョンのTypeWhisperによって変更されました。同期を続けるには、このMacのTypeWhisperをアップデートしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "较新版本的 TypeWhisper 更改了此同步文件夹。请更新此 Mac 上的 TypeWhisper 以继续同步。"
+          }
+        }
+      }
+    },
     "A newer version is available. Choose Check for Updates to install it." : {
       "localizations" : {
         "ru" : {
@@ -46490,7 +46525,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "認識された言語がありません"
+            "value" : "音声が検出されませんでした"
           }
         },
         "zh-Hans" : {
@@ -46524,7 +46559,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "認識された言語がありません"
+            "value" : "音声を認識できませんでした"
           }
         },
         "zh-Hans" : {
@@ -73628,39 +73663,99 @@
     "calendarMeeting.notification.autoStopBody" : {
       "localizations" : {
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запись остановится через 15 секунд."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Запись остановится через %lld секунду."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Запись остановится через %lld секунды."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Запись остановится через %lld секунд."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Запись остановится через %lld секунды."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufnahme stoppt in 15 Sekunden."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Aufnahme stoppt in %lld Sekunde."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Aufnahme stoppt in %lld Sekunden."
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recording stops in 15 seconds."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Recording stops in %lld second."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Recording stops in %lld seconds."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La grabación se detiene en 15 segundos."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La grabación se detiene en %lld segundo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "La grabación se detiene en %lld segundos."
+                }
+              }
+            }
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "録音は15秒後に停止します。"
+            "value" : "録音は%lld秒後に停止します。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "录音将在 15 秒后停止。"
+            "value" : "录音将在 %lld 秒后停止。"
           }
         }
       }
@@ -74305,42 +74400,182 @@
         }
       }
     },
-    "calendarMeeting.settings.autoStopHelp" : {
+    "calendarMeeting.settings.autoStopCountdown" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Когда встреча предположительно завершена, индикатор записи показывает 15-секундный обратный отсчёт с действием «Продолжить запись». Уведомления macOS необязательны."
+            "value" : "Предупреждение перед остановкой"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn das Meeting beendet scheint, zeigt die Aufnahmeanzeige einen 15-Sekunden-Countdown mit „Aufnahme fortsetzen“. macOS-Mitteilungen sind optional."
+            "value" : "Warnung vor dem Stoppen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When the meeting appears to have ended, the recording indicator shows a 15-second countdown with Continue recording. macOS notifications are optional."
+            "value" : "Warning before stopping"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuando parece que la reunión terminó, el indicador de grabación muestra una cuenta atrás de 15 segundos con “Seguir grabando”. Las notificaciones de macOS son opcionales."
+            "value" : "Aviso antes de detener"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ミーティングが終了したように見えると、録音インジケーターに15秒のカウントダウンと「録音を続ける」が表示されます。macOSの通知は任意です。"
+            "value" : "停止前の警告"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当会议似乎已结束时，录音指示器会显示 15 秒倒计时和“继续录音”按钮。macOS 通知不是必需的。"
+            "value" : "停止前提醒"
+          }
+        }
+      }
+    },
+    "calendarMeeting.settings.autoStopCountdown.seconds" : {
+      "localizations" : {
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld секунда"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld секунды"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld секунд"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld секунды"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Sekunde"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Sekunden"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld segundo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld segundos"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld秒"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 秒"
+          }
+        }
+      }
+    },
+    "calendarMeeting.settings.autoStopHelp" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда встреча предположительно завершена, индикатор записи показывает обратный отсчёт с действием «Продолжить запись». Уведомления macOS необязательны."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn das Meeting beendet scheint, zeigt die Aufnahmeanzeige einen Countdown mit „Aufnahme fortsetzen“. macOS-Mitteilungen sind optional."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the meeting appears to have ended, the recording indicator shows a countdown with Continue recording. macOS notifications are optional."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando parece que la reunión terminó, el indicador de grabación muestra una cuenta atrás con “Seguir grabando”. Las notificaciones de macOS son opcionales."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミーティングが終了したように見えると、録音インジケーターにカウントダウンと「録音を続ける」が表示されます。macOSの通知は任意です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当会议似乎已结束时，录音指示器会显示倒计时和“继续录音”按钮。macOS 通知不是必需的。"
           }
         }
       }

@@ -550,6 +550,101 @@ final class PluginCustomModelImportTests: XCTestCase, @unchecked Sendable {
         let folder = try XCTUnwrap(store.modelDirectory(for: model.id))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Decoder.mlmodelc/weights/weight.bin").path))
     }
+
+    func testFolderLinkReadsRepositoryRevisionAndFolder() {
+        XCTAssertEqual(PluginModelImportFolderLink.parse("https://huggingface.co/owner/model/tree/main/Sub_v2"),
+                       PluginModelImportFolderLink(repository: "owner/model", revision: "main", folder: "Sub_v2"))
+        XCTAssertEqual(PluginModelImportFolderLink.parse(" https://huggingface.co/owner/model/tree/abc123/a/b/ "),
+                       PluginModelImportFolderLink(repository: "owner/model", revision: "abc123", folder: "a/b"))
+        XCTAssertEqual(PluginModelImportFolderLink.parse("https://huggingface.co/owner/model/tree/main"),
+                       PluginModelImportFolderLink(repository: "owner/model", revision: "main", folder: ""))
+        for input in ["owner/model", "https://huggingface.co/owner/model", "https://huggingface.co/owner/model/blob/main/a",
+                      "https://huggingface.co/owner/model/tree/main/../x", "https://huggingface.co/owner/model/tree/main/a%2F..",
+                      "https://huggingface.co/owner/model/tree/main/a?x=y", "http://huggingface.co/owner/model/tree/main/a",
+                      "https://evil.test/owner/model/tree/main/a", "https://huggingface.co/owner/model/tree/main/1/2/3/4/5",
+                      "https://huggingface.co/owner/model/tree/main/.hidden"] {
+            XCTAssertNil(PluginModelImportFolderLink.parse(input), input)
+        }
+        let link = PluginModelImportFolderLink(repository: "owner/model", revision: "main", folder: "Sub")
+        XCTAssertEqual(link.pathsInFolder(["Sub/a.json", "Subway/b.json", "Sub/c.mlmodelc/d.bin", "e.json"]),
+                       ["a.json", "c.mlmodelc/d.bin"])
+    }
+
+    func testRepositoryFilesAtRevisionUseTheRevisionEndpoint() async throws {
+        let sha = String(repeating: "c", count: 40)
+        let snapshot = try await PluginModelImportCandidate.huggingFaceRepositoryFiles(
+            "owner/model", revision: "main", fetch: { request in
+                XCTAssertEqual(request.url?.absoluteString, "https://huggingface.co/api/models/owner/model/revision/main")
+                let body = #"{"sha":"\#(sha)","siblings":[{"rfilename":"Sub/a.json"}]}"#
+                return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            })
+        XCTAssertEqual(snapshot.revision, sha)
+        XCTAssertEqual(snapshot.files, ["Sub/a.json"])
+        do {
+            _ = try await PluginModelImportCandidate.huggingFaceRepositoryFiles(
+                "owner/model", revision: "../x", fetch: { _ in XCTFail("Fetched"); throw CancellationError() })
+            XCTFail("Accepted an unsafe revision")
+        } catch PluginModelImportError.invalidSource {}
+    }
+
+    func testFolderEntryImportDownloadsTheFolderToTheTopOfTheModel() async throws {
+        let store = self.store()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let revision = String(repeating: "a", count: 40)
+        let files = ["Large/AudioEncoder.mlmodelc/weights/weight.bin", "Large/tokenizer.json",
+                     "Small/AudioEncoder.mlmodelc/weights/weight.bin", "AudioEncoder.mlmodelc/model.mil",
+                     "Large/AudioEncoder.mlmodelc/../../escape.bin"]
+        let candidate = PluginModelImportCandidate(source: .huggingFace("owner/model"), modelType: "coreml_test",
+                                                   displayName: "Large", revision: revision, files: files)
+        let requested = LockedPaths()
+        let download: @Sendable (URLRequest) async throws -> (URL, URLResponse) = { request in
+            requested.append(request.url!.path)
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try Data([1]).write(to: file)
+            return (file, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let model = try await store.add(candidate, supportedTypes: ["coreml_test"],
+                                        entries: ["AudioEncoder.mlmodelc", "tokenizer.json"], inFolder: "Large",
+                                        download: download)
+        XCTAssertEqual(requested.paths.sorted(), [
+            "/owner/model/resolve/\(revision)/Large/AudioEncoder.mlmodelc/weights/weight.bin",
+            "/owner/model/resolve/\(revision)/Large/tokenizer.json",
+        ])
+        XCTAssertEqual(model.origin, "https://huggingface.co/owner/model/tree/\(revision)/Large")
+        let folder = try XCTUnwrap(store.modelDirectory(for: model.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("AudioEncoder.mlmodelc/weights/weight.bin").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("tokenizer.json").path))
+
+        // Another folder of the same commit is a different model, not a duplicate.
+        let small = PluginModelImportCandidate(source: .huggingFace("owner/model"), modelType: "coreml_test",
+                                               displayName: "Small", revision: revision, files: files)
+        _ = try await store.add(small, supportedTypes: ["coreml_test"], entries: ["AudioEncoder.mlmodelc"],
+                                inFolder: "Small", download: download)
+        XCTAssertEqual(store.models().count, 2)
+        for folder in ["../Large", "a//b", ".hidden"] {
+            do {
+                _ = try await store.add(candidate, supportedTypes: ["coreml_test"], entries: ["tokenizer.json"],
+                                        inFolder: folder, download: download)
+                XCTFail("Accepted folder \(folder)")
+            } catch PluginModelImportError.invalidSource {}
+        }
+    }
+
+    func testFolderEntryImportCopiesFromALocalSubfolder() async throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = self.store()
+        defer { try? FileManager.default.removeItem(at: source); try? FileManager.default.removeItem(at: store.directory) }
+        let bundle = source.appendingPathComponent("Variant/TextDecoder.mlmodelc")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try Data([1, 2]).write(to: bundle.appendingPathComponent("model.mil"))
+        let candidate = PluginModelImportCandidate(source: .folder(source), modelType: "coreml_test",
+                                                   displayName: "Variant", revision: nil, files: [])
+        let model = try await store.add(candidate, supportedTypes: ["coreml_test"],
+                                        entries: ["TextDecoder.mlmodelc"], inFolder: "Variant")
+        let folder = try XCTUnwrap(store.modelDirectory(for: model.id))
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("TextDecoder.mlmodelc/model.mil")), Data([1, 2]))
+        XCTAssertEqual(model.origin, source.appendingPathComponent("Variant").resolvingSymlinksInPath().path)
+    }
 }
 
 private final class ImportMetadataURLProtocol: URLProtocol, @unchecked Sendable {

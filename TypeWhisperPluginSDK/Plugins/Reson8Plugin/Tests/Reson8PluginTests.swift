@@ -778,10 +778,11 @@ final class Reson8PluginTests: XCTestCase {
     }
 
     func testTurnsSessionFlushesSpeechSentBeforeThePreviousTurnEndArrived() async throws {
-        let socket = FakeRealtimeSocket(flushAnswers: [
+        // Only the first flush gets the turn, as in testTurnsSessionKeepsAShortWordAfterTheLastTurn.
+        let socket = FakeRealtimeSocket(flushAnswers: [], answersPerFlush: [[
             #"{"type":"turn_end_candidate","text":"Also copy Ben.","language":"en","start_ms":1500,"duration_ms":500}"#,
             #"{"type":"turn_end"}"#,
-        ])
+        ]])
         let turnEnds = OSAllocatedUnfairLock(initialState: 0)
         let session = try await Reson8RealtimeSession.connect(
             socket: socket,

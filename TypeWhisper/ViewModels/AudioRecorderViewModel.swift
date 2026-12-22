@@ -2483,7 +2483,9 @@ final class AudioRecorderViewModel: ObservableObject {
         _ request: FinalTranscriptionRequest,
         task: TranscriptionTask
     ) async throws -> TranscriptionResult {
-        let speechOnlyAudio = try await speechOnlyAudio(for: request)
+        let selection = try await speechRegionDetector.selectSpeech(in: request.buffer, logger: logger)
+        if case .noSpeech = selection { throw RecordingHasNoSpeech() }
+        let speechOnlyAudio = selection.speechOnlyAudio
         let result = try await transcribeFinalRecordingInParts(
             request,
             samples: speechOnlyAudio?.samples ?? request.buffer,
@@ -2586,43 +2588,6 @@ final class AudioRecorderViewModel: ObservableObject {
             return nil
         }
         return outcome.result
-    }
-
-    /// `nil` sends the whole recording: it is speech throughout, or detection failed.
-    private func speechOnlyAudio(for request: FinalTranscriptionRequest) async throws -> SpeechOnlyAudio? {
-        let regions: [ClosedRange<TimeInterval>]
-        do {
-            regions = try await speechRegionDetector.speechRegions(in: request.buffer)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            logger.warning(
-                "Speech detection failed; transcribing the whole recording: \(error.localizedDescription, privacy: .public)"
-            )
-            return nil
-        }
-        try Task.checkCancellation()
-        guard !regions.isEmpty else {
-            logger.info("Speech detection found no speech; the recording is not transcribed")
-            throw RecordingHasNoSpeech()
-        }
-
-        // Copying a long recording would hold up the main actor.
-        let samples = request.buffer
-        let speechOnlyAudio = await Task.detached(priority: .userInitiated) {
-            SpeechOnlyAudio(
-                samples: samples,
-                sampleRate: AudioRecorderService.transcriptionSampleRate,
-                speechRegions: regions
-            )
-        }.value
-        try Task.checkCancellation()
-        if let speechOnlyAudio {
-            logger.info(
-                "Transcribing speech only [parts=\(speechOnlyAudio.parts.count, privacy: .public), speechDuration=\(Double(speechOnlyAudio.samples.count) / AudioRecorderService.transcriptionSampleRate, privacy: .public), audioDuration=\(speechOnlyAudio.originalDuration, privacy: .public)]"
-            )
-        }
-        return speechOnlyAudio
     }
 
     private func recordNoSpeech(for request: FinalTranscriptionRequest) -> FinalTranscriptionOutcome {

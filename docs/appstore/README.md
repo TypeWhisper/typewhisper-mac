@@ -183,7 +183,7 @@ is managed on the Speakers page and is not listed in the marketplace.
 
 | Status | Plugins |
 |---|---|
-| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
+| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechify, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
 | Not included by policy | Community plugins (MemPalace, R2T2), SaluteSpeech (sanctions) and the niche local models Canary, Granite, Voxtral and SOV-Transcribe (each adds its own MLX copy, about 46 MB; SOV-Transcribe also needs 32 GB of memory) |
 | Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Cohere Transcribe (Local), Local LLM (llama.cpp): they run external programs or downloaded binaries |
 
@@ -296,7 +296,7 @@ Differences to the direct app, which uses the Accessibility API and an event-sup
 | Hotkey events | Not suppressed: Fn, modifier-only, double-tap and mouse-button presses also reach the frontmost app. Set "Press 🌐 key to" to "Do Nothing" when using Fn. Shortcuts with a regular key are Carbon hotkeys and are consumed. |
 | Esc | Cancels as configured, but also reaches the frontmost app. Outside TypeWhisper it needs Input Monitoring. |
 | Enter during dictation | The "When I press Enter during dictation" Auto Enter mode is hidden and behaves like "Never". |
-| Live transcript in the text field, correction learning, undo/restore of the last dictation, caret-relative indicator placement | Unavailable; they read or write other apps' text fields through Accessibility. |
+| Live transcript in the text field, correction learning, undo/restore of the last dictation, caret-relative indicator placement, Speechify's "Send the text around the cursor" | Unavailable; they read or write other apps' text fields through Accessibility. |
 | Hotkey recorder | Records only while the settings window is active (no global key monitor). |
 
 ## Open work

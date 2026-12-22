@@ -1630,6 +1630,7 @@ final class CalendarMeetingNotificationServiceTests: XCTestCase {
         client.authorization = .denied
         let denied = await service.publishAutoStopWarning(
             occurrenceDigest: digest,
+            stopsInSeconds: 15,
             now: now
         )
         XCTAssertFalse(denied)
@@ -1638,10 +1639,12 @@ final class CalendarMeetingNotificationServiceTests: XCTestCase {
         client.authorization = .authorized
         let authorized = await service.publishAutoStopWarning(
             occurrenceDigest: digest,
+            stopsInSeconds: 5,
             now: now
         )
         XCTAssertTrue(authorized)
         let request = try XCTUnwrap(client.added.last)
+        XCTAssertEqual(request.body, CalendarMeetingNotificationService.autoStopBody(stopsInSeconds: 5))
         XCTAssertEqual(request.kind, .autoStop)
         XCTAssertEqual(request.occurrenceDigest, digest)
         XCTAssertEqual(request.fireDate, now)
@@ -1674,11 +1677,31 @@ final class CalendarMeetingNotificationServiceTests: XCTestCase {
         let service = CalendarMeetingNotificationService(client: client, defaults: defaults)
 
         let published = await service.publishAutoStopWarning(
-            occurrenceDigest: String(repeating: "c", count: 64)
+            occurrenceDigest: String(repeating: "c", count: 64),
+            stopsInSeconds: 15
         )
 
         XCTAssertFalse(published)
         XCTAssertTrue(client.added.isEmpty)
+    }
+
+    func testAutoStopWarningNamesItsLengthWithTheRightPluralForm() throws {
+        for (language, seconds, expected) in [
+            ("en", 1, "Recording stops in 1 second."),
+            ("en", 30, "Recording stops in 30 seconds."),
+            ("de", 1, "Aufnahme stoppt in 1 Sekunde."),
+            ("ru", 1, "Запись остановится через 1 секунду."),
+            ("ru", 3, "Запись остановится через 3 секунды."),
+            ("ru", 15, "Запись остановится через 15 секунд."),
+            ("ja", 5, "録音は5秒後に停止します。"),
+        ] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))
+            let format = try XCTUnwrap(Bundle(path: path)).localizedString(
+                forKey: "calendarMeeting.notification.autoStopBody", value: nil, table: nil
+            )
+            XCTAssertEqual(String(format: format, locale: Locale(identifier: language), seconds), expected)
+        }
+        XCTAssertTrue(CalendarMeetingNotificationService.autoStopBody(stopsInSeconds: 5).contains("5"))
     }
 
     func testColdLaunchActionsRequireDigestAndDefaultClickNeverStarts() {

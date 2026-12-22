@@ -18,7 +18,8 @@ architecture before downloading weights. The current import providers are:
 | `granite_speech5_ctc` | Granite Speech (TurboCTC) |
 | `voxtral_realtime` | Voxtral |
 
-Parakeet imports Core ML models instead; see [Parakeet (Core ML)](#parakeet-core-ml).
+Parakeet and WhisperKit import Core ML models instead; see [Parakeet (Core ML)](#parakeet-core-ml)
+and [WhisperKit (Core ML)](#whisperkit-core-ml).
 
 The files must be compatible with the plugin's MLX loader. The engine loads the
 model before accepting the import, so matching `model_type` alone does not
@@ -35,7 +36,7 @@ Canary, including `KIEFERSA/Sophea-Canary-ASR-mlx`, is supported by the Canary A
 plugin. Select an explicit source language in Dictation settings: **Greek** for
 Greek Sophea audio and **English** for English audio. The Canary plugin does not
 automatically detect languages or expose translation. Core ML WhisperKit models
-cannot use this MLX import path. Longer Canary recordings use roughly
+use the WhisperKit plugin's own import, not this MLX import path. Longer Canary recordings use roughly
 20-second chunks, searching nearby low-energy pauses for boundaries.
 
 On success, the model is loaded and appears in the plugin's model list. Select the
@@ -105,6 +106,40 @@ are deleted with the trash button in the Parakeet settings. The language hint
 works when the joint network has `top_k_ids`/`top_k_logits` outputs, as both
 FluidAudio's and mobius' joint decision models do.
 
+## WhisperKit (Core ML)
+
+The WhisperKit plugin imports Whisper models converted to Core ML for WhisperKit,
+as whisperkittools writes them, from a local folder or a Hugging Face repository.
+Its settings window has the same **Import Model…** button next to the model list.
+A model needs `MelSpectrogram`, `AudioEncoder` and `TextDecoder` as `.mlmodelc`
+or `.mlpackage`; `TextDecoderContextPrefill` and tokenizer and configuration files
+(`tokenizer.json`, `tokenizer_config.json`, `config.json`, `generation_config.json`
+and a few more) are copied along when present. Other files are not copied.
+
+Hugging Face repositories of WhisperKit models usually keep each model in its own
+folder, as `argmaxinc/whisperkit-coreml` does. The import takes the model at the
+top of the repository, or the only folder that holds one, up to four folders deep.
+When a repository holds several models, the import lists them and asks for the
+link of one folder, such as
+`https://huggingface.co/argmaxinc/whisperkit-coreml/tree/main/openai_whisper-small`.
+The dialog accepts such `…/tree/<revision>/<folder>` links for plugins that adopt
+`PluginCustomModelImportFolderInspecting`; the files are pinned to the commit the
+revision points to. A local folder works the same way: the folder itself or its
+only subfolder with a model.
+
+`.mlpackage` models are compiled during the import. WhisperKit picks the tokenizer
+from the model's dimensions, as for the built-in models: a fine-tune of Large v3
+such as NB-Whisper uses the tokenizer of `openai/whisper-large-v3`, which WhisperKit
+downloads unless the model brings its own `tokenizer.json`. The import loads the
+model and transcribes a second of silence before it completes; while a model the
+host enforces is in use, the imported model is checked in a separate instance.
+Imported models are listed after the built-in models, keep the folder name (or the
+repository name for a model at the top of a repository) and are removed with
+**Remove** in the WhisperKit settings or in Integrations.
+
+The plugin requires TypeWhisper 1.9.1, whose SDK adds the folder links and
+`PluginCustomModelStore.add(_:supportedTypes:entries:inFolder:…)`.
+
 ## Plugin integration
 
 `PluginModelImportButton(importer:bundle:)` provides the shared dialog inside
@@ -114,7 +149,11 @@ architectures and uses the plugin bundle for its UI translations.
 Engines whose models have no `config.json` also adopt
 `PluginCustomModelImportInspecting`: the dialog then calls the plugin's
 `inspectImportSource(_:token:)` instead of reading `model_type`, and shows its
-`importFolderDescription` below the folder picker. The plugin passes the entries it
+`importFolderDescription` below the folder picker. Engines that also adopt
+`PluginCustomModelImportFolderInspecting` receive links to a folder of a repository
+in `inspectImportFolder(_:token:)` and import that folder with the store's
+`inFolder:` variant, which places its entries at the top of the imported model and
+records the folder in the model's origin. The plugin passes the entries it
 needs to `PluginCustomModelStore.add(_:supportedTypes:entries:…)`, which copies or
 downloads exactly those files and Core ML model folders (`.mlmodelc`,
 `.mlpackage`) and leaves the content checks to the plugin's validation.

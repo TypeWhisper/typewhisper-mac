@@ -65,6 +65,16 @@ struct CalendarMeetingAutomationConfiguration: Equatable, Sendable {
     let suppressedOccurrenceDigests: Set<String>
     var detectAdHocMeetings = false
     var confirmSoloEvents = false
+    /// How long the stop warning runs before an automatic stop.
+    var autoStopCountdown: TimeInterval = Self.defaultAutoStopCountdown
+
+    static let defaultAutoStopCountdown: TimeInterval = 15
+    static let autoStopCountdownChoices: [TimeInterval] = [5, 10, 15, 30]
+
+    /// A stored value that is not one of the choices falls back to the default.
+    static func autoStopCountdown(stored: TimeInterval) -> TimeInterval {
+        autoStopCountdownChoices.contains(stored) ? stored : defaultAutoStopCountdown
+    }
 
     var isOperational: Bool {
         hasPremiumAccess && startMode != .off
@@ -966,7 +976,7 @@ struct CalendarMeetingAutomationPolicy: Sendable {
             let idleGrace = recording.hungUp ? 0 : recording.idleGrace
             guard let missingSince = recording.missingSince,
                   now.timeIntervalSince(missingSince) >= idleGrace else { return }
-            let deadline = now.addingTimeInterval(15)
+            let deadline = now.addingTimeInterval(configuration.autoStopCountdown)
             recording.stopDeadline = deadline
             activeRecording = recording
             effects.append(.showStopCountdown(recording.handle, deadline: deadline))
