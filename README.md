@@ -122,7 +122,8 @@ release notes.
   save every transcript automatically, and hands transcripts to webhooks and
   other file automation plugins
 - **Safari extension and API** - The Safari extension ships inside the app, and
-  the local HTTP API always requires its token
+  the local HTTP API requires its token for everything except
+  `GET /v1/status`
 - **Russian** - TypeWhisper is available in Russian
 
 ## Features

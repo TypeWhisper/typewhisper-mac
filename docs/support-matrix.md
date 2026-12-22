@@ -21,7 +21,7 @@ This matrix describes the officially supported direct-download path for the curr
 | Workflows, History, Dictionary, Snippets | Yes | Yes | Yes | Core workflow in the current stable release |
 | Notch, Overlay, and Minimal indicators | Yes | Yes | Yes | User-facing status surfaces in the current stable release |
 | Widgets | Yes | Yes | Yes | Supported advanced surface |
-| HTTP API | Yes | Yes | Yes | Loopback-only, disabled by default, always requires the API token |
+| HTTP API | Yes | Yes | Yes | Loopback-only, disabled by default, requires the API token for every endpoint except `GET /v1/status` |
 | CLI | Yes | Yes | Yes | Requires the local API server to be running |
 | Apple Translate integration | No | Yes | Yes | Advanced surface |
 | Apple Intelligence provider | No | No | Yes | Optional provider surface |
