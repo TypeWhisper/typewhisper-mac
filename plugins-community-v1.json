@@ -5338,13 +5338,26 @@
       "descriptions": {
         "de": "Lokale Spracherkennung mit GigaAM von Sber: v3 f\u00fcr Russisch, v4 f\u00fcr Russisch und Englisch und Multilingual v2 f\u00fcr 21 Sprachen. Setzt Satzzeichen und Gro\u00dfschreibung.",
         "es": "Transcripci\u00f3n local con GigaAM de Sber: v3 para ruso, v4 para ruso e ingl\u00e9s y Multilingual v2 para 21 idiomas. A\u00f1ade puntuaci\u00f3n y may\u00fasculas.",
-        "ja": "Sber\u306eGigaAM\u306b\u3088\u308b\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3002v3\u306f\u30ed\u30b7\u30a2\u8a9e\u3001v4\u306f\u30ed\u30b7\u30a2\u8a9e\u3068\u82f1\u8a9e\u3001Multilingual v2\u306f21\u8a00\u8a9e\u306b\u5bfe\u5fdc\u3057\u3001\u53e5\u8aad\u70b9\u3068\u5927\u6587\u5b57\u3092\u88dc\u3044\u307e\u3059\u3002"
+        "ja": "Sber\u306eGigaAM\u306b\u3088\u308b\u30ed\u30fc\u30ab\u30eb\u97f3\u58f0\u8a8d\u8b58\u3002v3\u306f\u30ed\u30b7\u30a2\u8a9e\u3001v4\u306f\u30ed\u30b7\u30a2\u8a9e\u3068\u82f1\u8a9e\u3001Multilingual v2\u306f21\u8a00\u8a9e\u306b\u5bfe\u5fdc\u3057\u3001\u53e5\u8aad\u70b9\u3068\u5927\u6587\u5b57\u3092\u88dc\u3044\u307e\u3059\u3002",
+        "zh-Hans": "\u4f7f\u7528 Sber \u7684 GigaAM \u5728\u672c\u673a\u8fdb\u884c\u8bed\u97f3\u8bc6\u522b\uff1av3 \u652f\u6301\u4fc4\u8bed\uff0cv4 \u652f\u6301\u4fc4\u8bed\u548c\u82f1\u8bed\uff0cMultilingual v2 \u652f\u6301 21 \u79cd\u8bed\u8a00\u3002\u81ea\u52a8\u6dfb\u52a0\u6807\u70b9\u5e76\u5904\u7406\u5927\u5c0f\u5199\u3002",
+        "ru": "\u041b\u043e\u043a\u0430\u043b\u044c\u043d\u043e\u0435 \u0440\u0430\u0441\u043f\u043e\u0437\u043d\u0430\u0432\u0430\u043d\u0438\u0435 \u0440\u0435\u0447\u0438 \u0441 GigaAM \u043e\u0442 \u0421\u0431\u0435\u0440\u0430. v3 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0440\u0443\u0441\u0441\u043a\u0438\u0439, v4 \u2014 \u0440\u0443\u0441\u0441\u043a\u0438\u0439 \u0438 \u0430\u043d\u0433\u043b\u0438\u0439\u0441\u043a\u0438\u0439, Multilingual v2 \u2014 21 \u044f\u0437\u044b\u043a. \u041c\u043e\u0434\u0435\u043b\u0438 \u0440\u0430\u0441\u0441\u0442\u0430\u0432\u043b\u044f\u044e\u0442 \u0437\u043d\u0430\u043a\u0438 \u043f\u0440\u0435\u043f\u0438\u043d\u0430\u043d\u0438\u044f \u0438 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u044e\u0442 \u0440\u0435\u0433\u0438\u0441\u0442\u0440 \u0431\u0443\u043a\u0432."
       },
       "iconSystemName": "waveform.badge.mic",
       "detailsURL": "https://www.typewhisper.com/addons/gigaam/",
       "iconURL": "https://www.typewhisper.com/brand-logos/sber/logo.svg",
       "locality": "local",
       "releases": [
+        {
+          "version": "1.2.0",
+          "minHostVersion": "1.8.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 9701001,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-gigaam-v1.2.0/GigaAMPlugin.zip",
+          "minOSVersion": "14.0",
+          "supportedArchitectures": [
+            "arm64"
+          ]
+        },
         {
           "version": "1.1.0",
           "minHostVersion": "1.8.0",
