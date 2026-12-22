@@ -423,6 +423,72 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         XCTAssertEqual(openAI.tokenRequests.count, 1)
     }
 
+    func testTurningThePluginOffAndOnDuringARenewalKeepsTheNewestLogin() async throws {
+        XCTAssertTrue(OpenAIPlugin().chatGPT === OpenAIPlugin().chatGPT, "Every instance has to know about the renewal")
+
+        for signsOut in [false, true] {
+            let openAI = FakeOpenAI()
+            openAI.configure { $0.tokenDelay = .milliseconds(200) }
+            let host = try Self.signedInHost(expiresIn: -10)
+            let account = OpenAIChatGPTAccount()
+            account.activate(host: host)
+            let request = Task { try await account.accessToken() }
+            while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+            account.deactivate()
+            account.activate(host: host)
+            if signsOut {
+                _ = try await account.signOut()
+            } else {
+                let token = try await account.accessToken()
+                XCTAssertEqual(token.value, "access-1")
+            }
+            _ = try await request.value
+            XCTAssertEqual(openAI.tokenRequests.count, 1)
+            XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, signsOut ? nil : "refresh-1")
+        }
+    }
+
+    func testARenewalThatWasNotSavedIsKnownWhenThePluginIsTurnedOnAgain() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(200) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        account.deactivate()
+        host.storeSecretError = CocoaError(.fileWriteUnknown)
+        _ = try await request.value
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
+
+        host.storeSecretError = nil
+        account.activate(host: host)
+        let token = try await account.accessToken()
+        XCTAssertEqual(token.value, "access-1")
+        XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "refresh-1")
+        XCTAssertEqual(openAI.tokenRequests.count, 1)
+    }
+
+    func testARenewalDoesNotBringTheLoginBackAfterThePluginWasUninstalled() async throws {
+        let openAI = FakeOpenAI()
+        openAI.configure { $0.tokenDelay = .milliseconds(200) }
+        let host = try Self.signedInHost(expiresIn: -10)
+        let account = OpenAIChatGPTAccount()
+        account.activate(host: host)
+        let request = Task { try await account.accessToken() }
+        while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+
+        account.deactivate()
+        try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
+        _ = try await request.value
+        XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey) ?? "", "")
+
+        account.activate(host: host)
+        XCTAssertEqual(account.status, .signedOut)
+    }
+
     func testARenewalIsKeptWhenPlanUsageIsRefusedMeanwhile() async throws {
         let openAI = FakeOpenAI()
         openAI.configure { $0.tokenDelay = .milliseconds(200) }

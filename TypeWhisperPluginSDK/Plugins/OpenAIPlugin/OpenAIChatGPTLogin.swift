@@ -183,8 +183,8 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         var stored = Stored()
         var notice: Notice?
         var refresh: Task<AccessToken, Error>?
-        /// The Keychain did not take the last change. The host deletes an item before it writes the
-        /// new one, so the Keychain may hold nothing now.
+        /// The Keychain does not have the last change yet, or did not take it. The host deletes an
+        /// item before it writes the new one, so the Keychain may hold nothing now.
         var isUnsaved = false
         var loginServer: OpenAILoopbackOAuthServer?
         var isUsageLimitReached = false
@@ -195,6 +195,10 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         }
     }
 
+    /// One for every instance of the plugin: turning it off and on creates a new instance, while a
+    /// renewal the old one started may still run.
+    static let shared = OpenAIChatGPTAccount()
+
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
     private let storageLock = NSLock()
     private let now: @Sendable () -> Date
@@ -204,21 +208,30 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
     }
 
     func activate(host: HostServices) {
-        var stored = Stored()
-        if let secret = host.loadSecret(key: Self.storageKey),
-           let decoded = try? JSONDecoder().decode(Stored.self, from: Data(secret.utf8)) {
-            stored = decoded
+        // A renewal goes on while the plugin is turned off. Until its result is saved, the Keychain
+        // holds a refresh token that is used up.
+        let isNewerThanSaved = state.withLockUnchecked { $0.refresh != nil || $0.isUnsaved }
+        // Waits for a save in progress, which deletes the item first.
+        let saved = storageLock.withLock { Self.savedLogin(in: host) }
+        let stored = state.withLockUnchecked { state in
+            state.host = host
+            if saved == nil || !isNewerThanSaved {
+                state.stored = saved ?? Stored()
+                state.isUnsaved = false
+            }
+            state.isUsageLimitReached = false
+            return state.stored
         }
         // Set by every earlier login, so other launches do not wait for the Keychain.
         if host.userDefault(forKey: Self.legacyExpiryKey) != nil {
             removeLegacyLogin(from: host, isSignedIn: stored.credentials != nil)
         }
         let notice = (host.userDefault(forKey: Self.noticeKey) as? String).flatMap(Notice.init(rawValue:))
-        state.withLockUnchecked {
-            $0.host = host
-            $0.stored = stored
-            $0.notice = notice
-        }
+        state.withLockUnchecked { $0.notice = notice }
+    }
+
+    private static func savedLogin(in host: HostServices) -> Stored? {
+        host.loadSecret(key: storageKey).flatMap { try? JSONDecoder().decode(Stored.self, from: Data($0.utf8)) }
     }
 
     func deactivate() {
@@ -304,15 +317,18 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         }
     }
 
-    /// - Parameter earlierHost: Still takes the change when the plugin was turned off meanwhile.
+    /// - Parameter earlierHost: Still takes the change when the plugin was turned off meanwhile, but
+    ///   not when it was uninstalled, which deletes the login.
     private func persist(to earlierHost: HostServices? = nil) throws {
         try storageLock.withLock {
-            let (host, stored) = state.withLockUnchecked { ($0.host ?? earlierHost, $0.stored) }
-            guard let host else { return }
+            let (activeHost, stored) = state.withLockUnchecked { ($0.host, $0.stored) }
+            guard let host = activeHost ?? earlierHost,
+                  activeHost != nil || Self.savedLogin(in: host) != nil else { return }
             let data = try JSONEncoder().encode(stored)
             do {
                 try host.storeSecret(key: Self.storageKey, value: String(decoding: data, as: UTF8.self))
-                state.withLockUnchecked { $0.isUnsaved = false }
+                // It may have changed again while it was written.
+                state.withLockUnchecked { if $0.stored == stored { $0.isUnsaved = false } }
             } catch {
                 state.withLockUnchecked { $0.isUnsaved = true }
                 throw error
@@ -627,6 +643,7 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
                 renewed.scopes = tokens.scopes ?? renewed.scopes
                 renewed.expiresAt = tokens.expiry(from: now())
                 state.stored.credentials = renewed
+                state.isUnsaved = true
                 return .renewed(renewed.token, changesPlanUsage: renewed.allowsPlanUsage != allowedPlanUsage)
             case .failure(let error as OpenAITokenRequestError):
                 state.stored.credentials = nil

@@ -1758,7 +1758,8 @@ final class OpenAIPlugin: NSObject,
     fileprivate var _liveTranscriptionDelay: OpenAILiveTranscriptionDelay = .low
     fileprivate var _authMode: OpenAIAuthMode = .apiKey
     #if !APPSTORE
-    let chatGPT = OpenAIChatGPTAccount()
+    /// Tests replace it, so that they do not share an account.
+    var chatGPT = OpenAIChatGPTAccount.shared
     #endif
     fileprivate var _reasoningEffort: OpenAIReasoningEffort = .medium
     fileprivate var _llmTemperatureModeRaw: String = PluginLLMTemperatureMode.providerDefault.rawValue
