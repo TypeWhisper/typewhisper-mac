@@ -29,7 +29,7 @@ Create `Contents/Resources/manifest.json` in your bundle:
 }
 ```
 
-- `id` - Unique reverse-domain identifier
+- `id` - Unique reverse-domain identifier: ASCII letters, digits, `-` and `_` in at least two parts separated by dots. TypeWhisper names the plugin's data folder and Keychain items after it and does not load a plugin with any other `id`
 - `principalClass` - Must match `@objc(ClassName)` on your plugin class
 - `minHostVersion` - Minimum published stable TypeWhisper version required; new releases must use `1.7.0` or newer. Official releases verify the built plugin's SDK imports against the framework shipped by this exact host release.
 - `sdkCompatibilityVersion` - Must match `PluginSDKCompatibility.currentVersion` for marketplace/external plugins

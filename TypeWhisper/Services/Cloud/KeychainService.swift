@@ -147,9 +147,15 @@ struct KeychainService: Sendable {
     /// - Parameter prefix: The service-name prefix used to scope deletions.
     /// - Throws: `KeychainError.deleteFailed` if one or more items could not
     ///   be removed from the Keychain.
-    /// `keepingServices` are full service names that stay untouched.
-    static func deleteAll(withServicePrefix prefix: String, keepingServices: Set<String> = []) throws {
+    /// `keepingServices` are full service names that stay untouched. Items below one of
+    /// `keepingServicePrefixes`, which are relative like `prefix`, stay as well.
+    static func deleteAll(
+        withServicePrefix prefix: String,
+        keepingServices: Set<String> = [],
+        keepingServicePrefixes: [String] = []
+    ) throws {
         let fullServicePrefix = servicePrefix + prefix
+        let keptPrefixes = keepingServicePrefixes.map { servicePrefix + $0 }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -171,7 +177,8 @@ struct KeychainService: Sendable {
         for item in items {
             if let serviceName = item[kSecAttrService as String] as? String,
                serviceName.hasPrefix(fullServicePrefix),
-               !keepingServices.contains(serviceName) {
+               !keepingServices.contains(serviceName),
+               !keptPrefixes.contains(where: { serviceName.hasPrefix($0) }) {
                 let deleteQuery: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
                     kSecAttrService as String: serviceName

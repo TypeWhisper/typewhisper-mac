@@ -104,13 +104,51 @@ extension PluginManifest {
     }
 }
 
+/// The rule for a manifest's `id`. The ID names the plugin's data folder and scopes its Keychain
+/// items and settings, so it has to be a reverse-domain identifier that is one safe folder name.
+enum PluginIdentifier {
+    static func isValid(_ id: String) -> Bool {
+        let segments = id.split(separator: ".", omittingEmptySubsequences: false)
+        return segments.count >= 2 && segments.allSatisfy { segment in
+            !segment.isEmpty && segment.utf8.allSatisfy { byte in
+                switch byte {
+                case UInt8(ascii: "a")...UInt8(ascii: "z"),
+                     UInt8(ascii: "A")...UInt8(ascii: "Z"),
+                     UInt8(ascii: "0")...UInt8(ascii: "9"),
+                     UInt8(ascii: "-"), UInt8(ascii: "_"):
+                    return true
+                default:
+                    return false
+                }
+            }
+        }
+    }
+
+    static func validate(_ manifest: PluginManifest) throws {
+        guard isValid(manifest.id) else {
+            throw PluginLoadError.invalidIdentifier(pluginName: manifest.name, id: manifest.id)
+        }
+    }
+
+    /// The folder for the plugin's data, or nil for an ID that could lead out of `PluginData`.
+    static func dataDirectory(for id: String, appSupportDirectory: URL) -> URL? {
+        guard isValid(id) else { return nil }
+        return appSupportDirectory
+            .appendingPathComponent("PluginData", isDirectory: true)
+            .appendingPathComponent(id, isDirectory: true)
+    }
+}
+
 private enum PluginLoadError: LocalizedError {
+    case invalidIdentifier(pluginName: String, id: String)
     case incompatibleHostVersion(pluginName: String, required: String, current: String)
     case failedToCreateBundle(bundleName: String)
     case missingPrincipalClass(className: String, bundleName: String)
 
     var errorDescription: String? {
         switch self {
+        case .invalidIdentifier(let pluginName, let id):
+            return "\(pluginName) has an invalid plugin identifier: \"\(id)\". Use a reverse-domain identifier such as com.example.plugin."
         case .incompatibleHostVersion(let pluginName, let required, let current):
             return "\(pluginName) requires TypeWhisper \(required) or newer (current: \(current))"
         case .failedToCreateBundle(let bundleName):
@@ -1136,6 +1174,9 @@ final class PluginManager: ObservableObject {
             logger.error("Invalid manifest in \(url.lastPathComponent): \(error.localizedDescription)")
             throw error
         }
+
+        // Before anything is registered: removing a registered plugin deletes data by its ID.
+        try PluginIdentifier.validate(manifest)
 
         guard ScreenshotPluginSourcePolicy.allowsCandidate(
             isScreenshotAutomation: AppConstants.isScreenshotAutomation,

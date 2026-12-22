@@ -541,7 +541,8 @@ final class PluginRegistryService: ObservableObject {
     private let userDefaults: UserDefaults
     private let infoDictionary: [String: Any]?
     private let fetchData: (URLRequest) async throws -> (Data, URLResponse)
-    private let deleteCredentials: (String) throws -> Void
+    /// Deletes the Keychain items below a prefix, except those below one of the kept prefixes.
+    private let deleteCredentials: (_ prefix: String, _ keepingPrefixes: [String]) throws -> Void
     private let cacheDirectory: URL
     private static let lastUpdateCheckKey = "pluginRegistryLastUpdateCheck"
     private static let lastHostFingerprintCheckKey = "pluginRegistryLastHostFingerprintCheck"
@@ -653,8 +654,8 @@ final class PluginRegistryService: ObservableObject {
         cacheDuration: TimeInterval = 300,
         userDefaults: UserDefaults = .standard,
         infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
-        deleteCredentials: @escaping (String) throws -> Void = { prefix in
-            try KeychainService.deleteAll(withServicePrefix: prefix)
+        deleteCredentials: @escaping (_ prefix: String, _ keepingPrefixes: [String]) throws -> Void = {
+            try KeychainService.deleteAll(withServicePrefix: $0, keepingServicePrefixes: $1)
         },
         fetchData: @escaping (URLRequest) async throws -> (Data, URLResponse) = { request in
             try await URLSession.shared.data(for: request)
@@ -1116,13 +1117,11 @@ final class PluginRegistryService: ObservableObject {
         deleteData: Bool
     ) -> Error? {
         var keychainError: Error?
-        if deleteData {
-            let dataDir = appSupportDirectory
-                .appendingPathComponent("PluginData", isDirectory: true)
-                .appendingPathComponent(pluginId, isDirectory: true)
+        if deleteData,
+           let dataDir = PluginIdentifier.dataDirectory(for: pluginId, appSupportDirectory: appSupportDirectory) {
             try? FileManager.default.removeItem(at: dataDir)
             do {
-                try deleteCredentials("\(pluginId).")
+                try deleteCredentials("\(pluginId).", credentialPrefixesOfPlugins(nestedBelow: pluginId))
             } catch {
                 logger.error("Keychain cleanup failed for \(pluginId): \(error.localizedDescription)")
                 keychainError = error
@@ -1131,6 +1130,23 @@ final class PluginRegistryService: ObservableObject {
 
         userDefaults.removeObject(forKey: "plugin.\(pluginId).enabled")
         return keychainError
+    }
+
+    /// Keychain items are named `<plugin ID>.<key>`, so the items of `com.example.plugin` also start
+    /// with the prefix of a plugin called `com.example`. Removing the one must keep the other's.
+    private func credentialPrefixesOfPlugins(nestedBelow pluginId: String) -> [String] {
+        var knownIDs = Set(registry.map(\.id))
+        if let pluginManager = PluginManager.shared {
+            knownIDs.formUnion(pluginManager.loadedPlugins.map(\.manifest.id))
+            // Bundles that did not load, for example because they need a newer TypeWhisper.
+            let bundleURLs = (try? FileManager.default.contentsOfDirectory(
+                at: pluginManager.pluginsDirectory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            knownIDs.formUnion(bundleURLs.compactMap { try? readManifest(at: $0).id })
+        }
+        return knownIDs.filter { $0.hasPrefix("\(pluginId).") }.map { "\($0)." }.sorted()
     }
 
     // MARK: - Install from File
@@ -1198,6 +1214,7 @@ final class PluginRegistryService: ObservableObject {
     private func installBundle(at bundleURL: URL, expectedPluginId: String?, copyBundle: Bool) throws -> InstallResult {
         let fm = FileManager.default
         let manifest = try readManifest(at: bundleURL)
+        try PluginIdentifier.validate(manifest)
         let existingLoadedPlugin = PluginManager.shared.loadedPlugins.first { $0.manifest.id == manifest.id }
         let existingLoadedBundleURL = existingLoadedPlugin?.sourceURL
         let replacingRuntimeLoadedPlugin = existingLoadedPlugin?.isRuntimeLoaded == true

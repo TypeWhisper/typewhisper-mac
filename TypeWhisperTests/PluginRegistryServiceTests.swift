@@ -811,7 +811,7 @@ final class PluginRegistryServiceTests: XCTestCase {
         let service = PluginRegistryService(
             registryBaseURL: URL(string: "https://example.com")!,
             cacheDirectory: cacheDirectory,
-            deleteCredentials: { _ in },
+            deleteCredentials: { _, _ in },
             fetchData: { _ in throw URLError(.badServerResponse) }
         )
         service.registry = [
@@ -882,7 +882,7 @@ final class PluginRegistryServiceTests: XCTestCase {
         let service = PluginRegistryService(
             registryBaseURL: URL(string: "https://example.com")!,
             cacheDirectory: cacheDirectory,
-            deleteCredentials: { _ in },
+            deleteCredentials: { _, _ in },
             fetchData: { _ in throw URLError(.badServerResponse) }
         )
         try service.uninstallPlugin(pluginId)
@@ -942,7 +942,7 @@ final class PluginRegistryServiceTests: XCTestCase {
         let service = PluginRegistryService(
             registryBaseURL: URL(string: "https://example.com")!,
             cacheDirectory: cacheDirectory,
-            deleteCredentials: { _ in },
+            deleteCredentials: { _, _ in },
             fetchData: { _ in throw URLError(.badServerResponse) }
         )
         try service.uninstallPlugin(pluginId)
@@ -1437,7 +1437,7 @@ final class PluginRegistryServiceTests: XCTestCase {
         let service = PluginRegistryService(
             registryBaseURL: URL(string: "https://example.com")!,
             cacheDirectory: cacheDirectory,
-            deleteCredentials: { prefix in
+            deleteCredentials: { prefix, _ in
                 for service in credentials.keys.filter({ $0.hasPrefix(prefix) }) {
                     credentials.removeValue(forKey: service)
                 }
@@ -1529,7 +1529,7 @@ final class PluginRegistryServiceTests: XCTestCase {
         let service = PluginRegistryService(
             registryBaseURL: URL(string: "https://example.com")!,
             cacheDirectory: cacheDirectory,
-            deleteCredentials: { prefix in
+            deleteCredentials: { prefix, _ in
                 for service in credentials.keys.filter({ $0.hasPrefix(prefix) }) {
                     credentials.removeValue(forKey: service)
                 }
@@ -1547,6 +1547,137 @@ final class PluginRegistryServiceTests: XCTestCase {
         XCTAssertEqual(pluginManager.loadedPlugins.count, 1)
         XCTAssertEqual(pluginManager.loadedPlugins.first?.sourceURL, fallback.sourceURL)
         XCTAssertTrue(pluginManager.loadedPlugins.first?.isRuntimeLoaded == true)
+    }
+
+    func testPluginIdentifierAcceptsOnlyReverseDomainNames() {
+        for id in ["com.typewhisper.openai", "com.example.my-plugin_2", "io.Example"] {
+            XCTAssertTrue(PluginIdentifier.isValid(id), id)
+        }
+        for id in [
+            "", ".", "..", "com", "../..", "../../../Documents", "com.example/../..", "com..example",
+            ".com.example", "com.example.", "com.example plugin", "com.exämple", "com.example\n", "com.example\0",
+        ] {
+            XCTAssertFalse(PluginIdentifier.isValid(id), id.debugDescription)
+            XCTAssertNil(PluginIdentifier.dataDirectory(for: id, appSupportDirectory: URL(fileURLWithPath: "/tmp")))
+        }
+    }
+
+    @MainActor
+    func testPluginWithPathAsIdentifierIsNeitherRegisteredNorInstalled() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginInvalidIdentifier")
+        let incomingDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginInvalidIdentifierIncoming")
+        let cacheDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginInvalidIdentifierCache")
+        defer {
+            TestSupport.remove(appSupportDirectory)
+            TestSupport.remove(incomingDirectory)
+            TestSupport.remove(cacheDirectory)
+        }
+
+        let previousPluginManager = PluginManager.shared
+        let pluginManager = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared = pluginManager
+        defer { PluginManager.shared = previousPluginManager }
+
+        // Without an SDK version the bundle would be listed as incompatible, with a Remove button.
+        let droppedBundleURL = pluginManager.pluginsDirectory
+            .appendingPathComponent("DroppedPlugin.bundle", isDirectory: true)
+        try Self.makePluginBundle(
+            at: droppedBundleURL,
+            pluginId: "..",
+            pluginName: "Dropped Plugin",
+            version: "1.0.0",
+            sdkCompatibilityVersion: nil
+        )
+        XCTAssertThrowsError(try pluginManager.loadPlugin(at: droppedBundleURL))
+        XCTAssertTrue(pluginManager.incompatibleExternalBundles.isEmpty)
+        XCTAssertTrue(pluginManager.loadedPlugins.isEmpty)
+
+        let incomingBundleURL = incomingDirectory.appendingPathComponent("IncomingPlugin.bundle", isDirectory: true)
+        try Self.makePluginBundle(
+            at: incomingBundleURL,
+            pluginId: "../../Documents",
+            pluginName: "Incoming Plugin",
+            version: "1.0.0"
+        )
+        let service = PluginRegistryService(
+            registryBaseURL: URL(string: "https://example.com")!,
+            cacheDirectory: cacheDirectory,
+            fetchData: { _ in throw URLError(.badServerResponse) }
+        )
+        do {
+            _ = try await service.installFromFile(incomingBundleURL)
+            XCTFail("Expected the install to be refused")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("invalid plugin identifier"), error.localizedDescription)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: pluginManager.pluginsDirectory.appendingPathComponent("IncomingPlugin.bundle").path
+        ))
+    }
+
+    @MainActor
+    func testRemovingPluginKeepsCredentialsOfPluginsNestedBelowItsIdentifier() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginNestedIdentifier")
+        let cacheDirectory = try TestSupport.makeTemporaryDirectory(prefix: "PluginNestedIdentifierCache")
+        defer {
+            TestSupport.remove(appSupportDirectory)
+            TestSupport.remove(cacheDirectory)
+        }
+
+        let previousPluginManager = PluginManager.shared
+        let pluginManager = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared = pluginManager
+        defer { PluginManager.shared = previousPluginManager }
+
+        for (id, name) in [("com.example", "Parent"), ("com.example.nested", "Nested")] {
+            let bundleURL = pluginManager.pluginsDirectory.appendingPathComponent("\(name).bundle", isDirectory: true)
+            try Self.makePluginBundle(
+                at: bundleURL,
+                pluginId: id,
+                pluginName: name,
+                version: "1.0.0",
+                sdkCompatibilityVersion: nil
+            )
+            try pluginManager.loadPlugin(at: bundleURL)
+        }
+
+        var deletions: [(prefix: String, kept: [String])] = []
+        let service = PluginRegistryService(
+            registryBaseURL: URL(string: "https://example.com")!,
+            cacheDirectory: cacheDirectory,
+            deleteCredentials: { deletions.append(($0, $1)) },
+            fetchData: { _ in throw URLError(.badServerResponse) }
+        )
+        try service.removeIncompatibleExternalBundle(
+            XCTUnwrap(pluginManager.incompatibleExternalBundle(for: "com.example"))
+        )
+
+        XCTAssertEqual(deletions.map(\.prefix), ["com.example."])
+        XCTAssertEqual(deletions.map(\.kept), [["com.example.nested."]])
+    }
+
+    func testCommandLineToolInstallTreatsQuotesInTheAppPathAsText() throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "CommandLineToolInstall")
+        defer { TestSupport.remove(directory) }
+
+        for appFolder in ["Apps", "Bob's Apps", "Say \"hi\" \\ $(touch injected) `x` Ä", "x'; touch injected; echo '"] {
+            let target = directory.appendingPathComponent("\(appFolder)/TypeWhisper.app/Contents/MacOS/typewhisper-cli").path
+            let link = directory.appendingPathComponent("bin/typewhisper").path
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = CommandLineToolInstallScript.arguments(
+                target: target,
+                link: link,
+                asAdministrator: false
+            )
+            process.currentDirectoryURL = directory
+            try process.run()
+            process.waitUntilExit()
+
+            XCTAssertEqual(process.terminationStatus, 0, appFolder)
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link), target)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["bin"], appFolder)
+        }
     }
 
     @MainActor
