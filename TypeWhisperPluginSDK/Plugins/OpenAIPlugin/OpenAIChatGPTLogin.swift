@@ -183,11 +183,9 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         var stored = Stored()
         var notice: Notice?
         var refresh: Task<AccessToken, Error>?
-        /// The Keychain does not have the last change yet, or did not take it.
+        /// The Keychain does not have the last change yet, or did not take it. The host deletes an
+        /// item before it writes the new one, so the Keychain may hold nothing now.
         var isUnsaved = false
-        /// The host deletes an item before it writes the new one, so a failed save can leave the
-        /// Keychain without a login. Otherwise that means that the plugin was uninstalled.
-        var isLostInKeychain = false
         var loginServer: OpenAILoopbackOAuthServer?
         var isUsageLimitReached = false
 
@@ -217,10 +215,11 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
         let saved = storageLock.withLock { Self.savedLogin(in: host) }
         let stored = state.withLockUnchecked { state in
             state.host = host
-            if !isNewerThanSaved || (saved == nil && !state.isLostInKeychain) {
+            // Without a saved login the plugin was uninstalled, or a failed save removed the login.
+            // Both look the same here, and a login the user deleted must not come back.
+            if saved == nil || !isNewerThanSaved {
                 state.stored = saved ?? Stored()
                 state.isUnsaved = false
-                state.isLostInKeychain = false
             }
             state.isUsageLimitReached = false
             return state.stored
@@ -324,20 +323,16 @@ final class OpenAIChatGPTAccount: @unchecked Sendable {
     ///   not when it was uninstalled, which deletes the login.
     private func persist(to earlierHost: HostServices? = nil) throws {
         try storageLock.withLock {
-            let (activeHost, stored, isLost) = state.withLockUnchecked { ($0.host, $0.stored, $0.isLostInKeychain) }
+            let (activeHost, stored) = state.withLockUnchecked { ($0.host, $0.stored) }
             guard let host = activeHost ?? earlierHost,
-                  activeHost != nil || isLost || Self.savedLogin(in: host) != nil else { return }
+                  activeHost != nil || Self.savedLogin(in: host) != nil else { return }
             let data = try JSONEncoder().encode(stored)
             do {
                 try host.storeSecret(key: Self.storageKey, value: String(decoding: data, as: UTF8.self))
-                state.withLockUnchecked { state in
-                    state.isLostInKeychain = false
-                    // It may have changed again while it was written.
-                    if state.stored == stored { state.isUnsaved = false }
-                }
+                // It may have changed again while it was written.
+                state.withLockUnchecked { if $0.stored == stored { $0.isUnsaved = false } }
             } catch {
-                let isLost = Self.savedLogin(in: host) == nil
-                state.withLockUnchecked { ($0.isUnsaved, $0.isLostInKeychain) = (true, isLost) }
+                state.withLockUnchecked { $0.isUnsaved = true }
                 throw error
             }
         }
