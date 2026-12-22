@@ -56,12 +56,12 @@ final class OpenAIPluginTests: XCTestCase {
             XCTFail("A header over the limit should not get an answer")
         } catch is URLError {}
 
-        let redirect = try await request("/auth/callback?code=the-code&state=expected", host: "localhost")
+        let redirect = try await request("/auth/callback?code=the-code&state=expected&client_id=oaiapp_1")
         XCTAssertEqual(redirect.status, 200)
         XCTAssertTrue(redirect.body.hasPrefix("<!doctype html>"), redirect.body)
         XCTAssertTrue(redirect.body.hasSuffix("</html>"), redirect.body)
-        let code = try await server.waitForCode()
-        XCTAssertEqual(code, "the-code")
+        let callback = try await server.waitForCallback()
+        XCTAssertEqual(callback, .init(code: "the-code", clientID: "oaiapp_1"))
     }
 
     func testUnfinishedLoginTimesOutAndFreesThePort() async throws {
@@ -70,9 +70,9 @@ final class OpenAIPluginTests: XCTestCase {
         let server = OpenAILoopbackOAuthServer(expectedState: "expected", limits: limits)
         let port = try await server.start(port: 0)
         do {
-            _ = try await server.waitForCode()
+            _ = try await server.waitForCallback()
             XCTFail("Expected the login to time out")
-        } catch OpenAIOAuthError.timedOut {}
+        } catch OpenAIChatGPTError.timedOut {}
 
         await server.stop()
         let next = OpenAILoopbackOAuthServer(expectedState: "next")
@@ -84,13 +84,13 @@ final class OpenAIPluginTests: XCTestCase {
     func testNewLoginTakesThePortFromAnAbandonedOne() async throws {
         let abandoned = OpenAILoopbackOAuthServer(expectedState: "abandoned")
         let port = try await abandoned.start(port: 0)
-        let waiting = Task { try await abandoned.waitForCode() }
+        let waiting = Task { try await abandoned.waitForCallback() }
 
         let blocked = OpenAILoopbackOAuthServer(expectedState: "blocked")
         do {
             try await blocked.start(port: port)
             XCTFail("Expected the port to be taken")
-        } catch OpenAIOAuthError.callbackPortUnavailable {}
+        } catch OpenAIChatGPTError.callbackPortUnavailable {}
 
         await abandoned.stop()
         do {
@@ -280,24 +280,18 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertTrue(plugin.supportedModels.contains { $0.id == "gpt-5.5" })
     }
 
-    func testOpenAIChatGPTLoginFallbackIncludesCurrentGPT56Models() throws {
+    func testOpenAIChatGPTLoginOffersModelsBeforeTheListIsFetched() throws {
         let host = try PluginTestHostServices(defaults: ["authMode": "chatgpt"])
         let plugin = makeOpenAIPlugin()
         plugin.activate(host: host)
 
-        XCTAssertEqual(
-            Array(plugin.supportedModels.prefix(3).map(\.id)),
-            ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
-        )
-        XCTAssertEqual(plugin.selectedLLMModelId, "gpt-5.6-sol")
-        XCTAssertTrue(plugin.supportedModels.contains { $0.id == "gpt-5.5" })
+        XCTAssertEqual(plugin.selectedLLMModelId, "gpt-6.2-sol")
+        XCTAssertTrue(plugin.supportedModels.contains { $0.id == "gpt-5.6-sol" })
+        XCTAssertFalse(plugin.supportedModels.contains { $0.id == "gpt-5.5" }, "Only for API keys")
     }
 
     func testOpenAIChatGPTLoginOnlyMakesLLMAuthRoleAvailable() throws {
-        let host = try PluginTestHostServices(
-            defaults: ["authMode": "chatgpt"],
-            secrets: ["oauth-refresh-token": "refresh-token"]
-        )
+        let host = try OpenAIChatGPTLoginTests.signedInHost(expiresIn: 3_600)
         let plugin = makeOpenAIPlugin()
         plugin.activate(host: host)
 
@@ -1140,41 +1134,6 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertNil(workflowEffort.body["temperature"])
     }
 
-    func testOpenAIChatGPTLoginSendsTheWorkflowEffort() async throws {
-        let plugin = try Self.activatedPlugin(
-            defaults: [
-                "authMode": "chatgpt",
-                "selectedLLMModel": "gpt-5.5",
-                "reasoningEffort": "low",
-                "oauthAccountID": "account-123",
-                "oauthExpiresAt": Date().addingTimeInterval(3_600),
-            ],
-            secrets: [
-                "oauth-access-token": "oauth-token",
-                "oauth-refresh-token": "refresh-token",
-            ]
-        )
-
-        let workflowEffort = try await processedRequest(
-            plugin: plugin,
-            model: nil,
-            effort: "high",
-            responseURL: "https://chatgpt.com/backend-api/codex/responses"
-        )
-        let providerDefault = try await processedRequest(
-            plugin: plugin,
-            model: nil,
-            effort: nil,
-            responseURL: "https://chatgpt.com/backend-api/codex/responses"
-        )
-
-        XCTAssertEqual(workflowEffort.url?.host, "chatgpt.com")
-        XCTAssertEqual(workflowEffort.url?.path, "/backend-api/codex/responses")
-        XCTAssertEqual(workflowEffort.body["model"] as? String, "gpt-5.5")
-        XCTAssertEqual(Self.reasoningEffort(in: workflowEffort.body), "high")
-        XCTAssertEqual(Self.reasoningEffort(in: providerDefault.body), "low")
-    }
-
     func testOpenAIRequestReasoningEffortResolution() {
         XCTAssertEqual(OpenAIPlugin.requestReasoningEffort("max", preferred: .low, for: "gpt-5.6-luna"), .max)
         XCTAssertEqual(OpenAIPlugin.requestReasoningEffort(" high ", preferred: .low, for: "gpt-5.5"), .high)
@@ -1823,42 +1782,8 @@ final class OpenAIPluginTests: XCTestCase {
         )
     }
 
-    func testOpenAIChatGPTModelsRequestUsesAccountScopedCodexEndpoint() throws {
-        let request = try OpenAIPlugin.makeChatGPTModelsRequest(
-            accessToken: "oauth-token",
-            accountID: "account-123",
-            clientVersion: "1.3.0"
-        )
-
-        XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.url?.host, "chatgpt.com")
-        XCTAssertEqual(request.url?.path, "/backend-api/codex/models")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer oauth-token")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "ChatGPT-Account-ID"), "account-123")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
-
-        let components = try XCTUnwrap(
-            URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-        )
-        let query = Dictionary(
-            uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") }
-        )
-        XCTAssertEqual(query["client_version"], "1.3.0")
-    }
-
     func testOpenAIRefreshAvailableLLMModelsFetchesFutureChatGPTCatalogAndPersistsSelection() async throws {
-        let host = try PluginTestHostServices(
-            defaults: [
-                "authMode": "chatgpt",
-                "selectedLLMModel": "gpt-5.6-sol",
-                "oauthAccountID": "account-123",
-                "oauthExpiresAt": Date().addingTimeInterval(3_600),
-            ],
-            secrets: [
-                "oauth-access-token": "oauth-token",
-                "oauth-refresh-token": "refresh-token",
-            ]
-        )
+        let host = try OpenAIChatGPTLoginTests.signedInHost(expiresIn: 3_600, defaults: ["selectedLLMModel": "gpt-5.6-sol"])
         let plugin = makeOpenAIPlugin()
         plugin.activate(host: host)
 
@@ -1873,25 +1798,21 @@ final class OpenAIPluginTests: XCTestCase {
                             {
                               "slug": "gpt-hidden",
                               "display_name": "Hidden",
-                              "priority": 0,
                               "visibility": "hide"
+                            },
+                            {
+                              "slug": "gpt-6.4-sol",
+                              "display_name": "GPT-6.4 Sol",
+                              "visibility": "list"
                             },
                             {
                               "slug": "gpt-5.6-sol",
                               "display_name": "GPT-5.6 Sol",
-                              "priority": 2,
-                              "visibility": "list"
-                            },
-                            {
-                              "slug": "gpt-5.7",
-                              "display_name": "GPT-5.7",
-                              "priority": 1,
                               "visibility": "list"
                             },
                             {
                               "slug": "gpt-internal",
                               "display_name": "Internal",
-                              "priority": 3,
                               "visibility": "none"
                             }
                           ]
@@ -1899,7 +1820,7 @@ final class OpenAIPluginTests: XCTestCase {
                         """.utf8
                     ),
                     Self.httpResponse(
-                        url: "https://chatgpt.com/backend-api/codex/models",
+                        url: "https://api.openai.com/v1/models",
                         statusCode: 200
                     )
                 ),
@@ -1908,50 +1829,29 @@ final class OpenAIPluginTests: XCTestCase {
 
         let models = await plugin.refreshAvailableLLMModels()
 
-        XCTAssertEqual(models.map(\.id), ["gpt-5.7", "gpt-5.6-sol"])
-        XCTAssertEqual(models.map(\.displayName), ["GPT-5.7", "GPT-5.6 Sol"])
-        XCTAssertEqual(plugin.supportedModels.map(\.id), ["gpt-5.7", "gpt-5.6-sol"])
+        XCTAssertEqual(models.map(\.id), ["gpt-6.4-sol", "gpt-5.6-sol"])
+        XCTAssertEqual(models.map(\.displayName), ["GPT-6.4 Sol", "GPT-5.6 Sol"])
+        XCTAssertEqual(plugin.supportedModels.map(\.id), ["gpt-6.4-sol", "gpt-5.6-sol"])
         XCTAssertEqual(plugin.selectedLLMModelId, "gpt-5.6-sol")
         XCTAssertEqual(host.userDefault(forKey: "selectedLLMModel") as? String, "gpt-5.6-sol")
 
         let request = try XCTUnwrap(store.sessions.first?.requestedRequests.first)
-        XCTAssertEqual(request.url?.path, "/backend-api/codex/models")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer oauth-token")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "ChatGPT-Account-ID"), "account-123")
-        let components = try XCTUnwrap(
-            URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)
-        )
-        XCTAssertFalse(
-            components.queryItems?
-                .first(where: { $0.name == "client_version" })?
-                .value?
-                .isEmpty ?? true
-        )
+        XCTAssertEqual(request.url?.absoluteString, "https://api.openai.com/v1/models")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer saved-access")
 
         let cachedData = try XCTUnwrap(host.userDefault(forKey: "fetchedChatGPTModels") as? Data)
         let cache = try JSONDecoder().decode(OpenAIChatGPTModelCache.self, from: cachedData)
-        XCTAssertEqual(cache.accountID, "account-123")
-        XCTAssertEqual(cache.models.map(\.id), ["gpt-5.7", "gpt-5.6-sol"])
+        XCTAssertEqual(cache.clientID, "oaiapp_1")
+        XCTAssertEqual(cache.models.map(\.id), ["gpt-6.4-sol", "gpt-5.6-sol"])
 
         let restoredPlugin = makeOpenAIPlugin()
         restoredPlugin.activate(host: host)
-        XCTAssertEqual(restoredPlugin.supportedModels.map(\.id), ["gpt-5.7", "gpt-5.6-sol"])
+        XCTAssertEqual(restoredPlugin.supportedModels.map(\.id), ["gpt-6.4-sol", "gpt-5.6-sol"])
         XCTAssertEqual(restoredPlugin.selectedLLMModelId, "gpt-5.6-sol")
     }
 
     func testOpenAIChatGPTModelRefreshFailureKeepsFallbackAndSelection() async throws {
-        let host = try PluginTestHostServices(
-            defaults: [
-                "authMode": "chatgpt",
-                "selectedLLMModel": "gpt-5.5",
-                "oauthAccountID": "account-123",
-                "oauthExpiresAt": Date().addingTimeInterval(3_600),
-            ],
-            secrets: [
-                "oauth-access-token": "oauth-token",
-                "oauth-refresh-token": "refresh-token",
-            ]
-        )
+        let host = try OpenAIChatGPTLoginTests.signedInHost(expiresIn: 3_600, defaults: ["selectedLLMModel": "gpt-5.6-sol"])
         let plugin = makeOpenAIPlugin()
         plugin.activate(host: host)
 
@@ -1963,37 +1863,27 @@ final class OpenAIPluginTests: XCTestCase {
         let models = await plugin.refreshAvailableLLMModels()
 
         XCTAssertTrue(models.isEmpty)
-        XCTAssertEqual(plugin.supportedModels.first?.id, "gpt-5.6-sol")
-        XCTAssertEqual(plugin.selectedLLMModelId, "gpt-5.5")
-        XCTAssertEqual(host.userDefault(forKey: "selectedLLMModel") as? String, "gpt-5.5")
-        XCTAssertEqual(store.sessions.first?.requestedPaths, ["/backend-api/codex/models"])
+        XCTAssertEqual(plugin.supportedModels.first?.id, "gpt-6.2-sol")
+        XCTAssertEqual(plugin.selectedLLMModelId, "gpt-5.6-sol")
+        XCTAssertEqual(host.userDefault(forKey: "selectedLLMModel") as? String, "gpt-5.6-sol")
+        XCTAssertEqual(store.sessions.first?.requestedPaths.first, "/v1/models")
     }
 
     func testOpenAIChatGPTModelCacheIsScopedToAccount() throws {
         let cache = OpenAIChatGPTModelCache(
-            accountID: "old-account",
-            models: [
-                OpenAIChatGPTModel(
-                    id: "gpt-5.7",
-                    displayName: "GPT-5.7",
-                    priority: 1,
-                    visibility: "list"
-                ),
-            ]
+            clientID: "oaiapp_other",
+            models: [OpenAIChatGPTModel(id: "gpt-6.4-sol", displayName: "GPT-6.4 Sol", visibility: "list")]
         )
-        let host = try PluginTestHostServices(defaults: [
-            "authMode": "chatgpt",
-            "selectedLLMModel": "gpt-5.5",
-            "oauthAccountID": "new-account",
+        let host = try OpenAIChatGPTLoginTests.signedInHost(expiresIn: 3_600, defaults: [
+            "selectedLLMModel": "gpt-5.6-sol",
             "fetchedChatGPTModels": try JSONEncoder().encode(cache),
         ])
         let plugin = makeOpenAIPlugin()
 
         plugin.activate(host: host)
 
-        XCTAssertEqual(plugin.supportedModels.first?.id, "gpt-5.6-sol")
-        XCTAssertFalse(plugin.supportedModels.contains { $0.id == "gpt-5.7" })
-        XCTAssertEqual(plugin.selectedLLMModelId, "gpt-5.5")
+        XCTAssertFalse(plugin.supportedModels.contains { $0.id == "gpt-6.4-sol" })
+        XCTAssertEqual(plugin.selectedLLMModelId, "gpt-5.6-sol")
     }
 
     private static func testAudio() -> AudioData {

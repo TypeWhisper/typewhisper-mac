@@ -409,7 +409,7 @@ command or service the user configures.
 | Meta | `api.meta.ai` |
 | Microsoft AI | the configured Azure resource and the optional backup endpoint, `*.cognitiveservices.azure.com` or `<region>.api.cognitive.microsoft.com` |
 | Mistral AI | `api.mistral.ai` |
-| OpenAI / ChatGPT, OpenAI Vector Memory | `api.openai.com`; `auth.openai.com` and `chatgpt.com` for ChatGPT sign-in |
+| OpenAI / ChatGPT, OpenAI Vector Memory | `api.openai.com`; `auth.openai.com` for ChatGPT sign-in, before OpenAI 1.6.0 also `chatgpt.com` |
 | OpenRouter | `openrouter.ai` |
 | Sber SaluteSpeech | `smartspeech.sber.ru`, `ngw.devices.sberbank.ru` |
 | Smallest Pulse | `api.smallest.ai` |

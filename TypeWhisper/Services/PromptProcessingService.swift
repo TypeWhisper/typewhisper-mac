@@ -96,6 +96,29 @@ struct LLMFallbackExhaustedError: LocalizedError, Equatable {
     }
 }
 
+/// Another program asked through the API for a provider that answers with the user's personal plan.
+struct PersonalLLMPlanRefusal: LocalizedError {
+    var errorDescription: String? {
+        "This provider uses a personal plan that only TypeWhisper itself may use. Choose another provider, or use an API key for it."
+    }
+}
+
+private let usesPersonalLLMPlanSelector = NSSelectorFromString("usesPersonalLLMPlan")
+
+extension LLMProviderPlugin {
+    /// Whether requests go to a plan the user pays for personally, such as ChatGPT Plus, whose
+    /// provider allows it for TypeWhisper but not for other programs. Plugins opt in through the
+    /// Objective-C selector `usesPersonalLLMPlan` returning an `NSNumber`.
+    var usesPersonalPlan: Bool {
+        guard let object = self as? NSObject,
+              object.responds(to: usesPersonalLLMPlanSelector),
+              let value = object.perform(usesPersonalLLMPlanSelector)?.takeUnretainedValue() as? NSNumber else {
+            return false
+        }
+        return value.boolValue
+    }
+}
+
 private enum LLMFallbackAttemptError: LocalizedError {
     case emptyResult
     case modelUnavailable(String)
@@ -195,6 +218,11 @@ class PromptProcessingService: ObservableObject {
             return isAppleIntelligenceAvailable
         }
         return PluginManager.shared?.llmProvider(for: providerId)?.isAvailable ?? false
+    }
+
+    /// Whether the provider answers with the user's personal plan, which other programs may not use.
+    func usesPersonalPlan(_ providerId: String) -> Bool {
+        PluginManager.shared?.llmProvider(for: normalizeProviderId(providerId))?.usesPersonalPlan ?? false
     }
 
     /// Returns supported models for a given provider.
@@ -516,24 +544,29 @@ class PromptProcessingService: ObservableObject {
         )
     }
 
+    /// - Parameter isForOtherProgram: Leaves out providers that answer with the user's personal plan.
     func processWorkflow(
         prompt: String,
         text: String,
         providerOverride: String?,
         cloudModelOverride: String?,
         temperatureDirective: PluginLLMTemperatureDirective,
-        effortOverride: String? = nil
+        effortOverride: String? = nil,
+        isForOtherProgram: Bool = false
     ) async throws -> String {
-        try await execute(
-            prompt: prompt,
-            text: text,
-            providerOverride: providerOverride,
-            cloudModelOverride: cloudModelOverride,
-            temperatureDirective: temperatureDirective,
-            effortOverride: effortOverride,
-            skipMemoryInjection: true,
-            processingKind: .workflow(originalText: text)
-        )
+        // The plugin sees it too: the user can switch it to their plan until it sends the request.
+        try await PluginLLMRequestOrigin.$isOtherProgram.withValue(isForOtherProgram) {
+            try await execute(
+                prompt: prompt,
+                text: text,
+                providerOverride: providerOverride,
+                cloudModelOverride: cloudModelOverride,
+                temperatureDirective: temperatureDirective,
+                effortOverride: effortOverride,
+                skipMemoryInjection: true,
+                processingKind: .workflow(originalText: text)
+            )
+        }
     }
 
     static func requiresProcessActivityBudget(for plugin: any LLMProviderPlugin) -> Bool {
@@ -734,7 +767,7 @@ class PromptProcessingService: ObservableObject {
         }
         let usesFallbackList = Self.trimmedOrNil(providerOverride) == nil
             && PluginManager.shared?.enforcedLlmResolution == nil
-        let candidates = self.candidates(
+        var candidates = self.candidates(
             providerOverride: providerOverride,
             cloudModelOverride: cloudModelOverride,
             effortOverride: effortOverride
@@ -742,6 +775,10 @@ class PromptProcessingService: ObservableObject {
 
         guard !candidates.isEmpty else {
             throw LLMFallbackExhaustedError(failures: [])
+        }
+        if PluginLLMRequestOrigin.isOtherProgram {
+            candidates.removeAll { usesPersonalPlan($0.providerId) }
+            guard !candidates.isEmpty else { throw PersonalLLMPlanRefusal() }
         }
 
         var localProvidersUsed: [any LLMProviderPlugin] = []
@@ -753,8 +790,8 @@ class PromptProcessingService: ObservableObject {
         }
 
         var failures: [LLMFallbackAttemptFailure] = []
-        // When the managed settings refuse every candidate, the refusal is the answer, not exhaustion.
-        var policyRefusals: [ManagedPolicyRefusal] = []
+        // When every candidate is refused, the refusal is the answer, not exhaustion.
+        var refusals: [Error] = []
         var emptyResultCount = 0
         var emptyProviderIds: Set<String> = []
         var firstEmptyCandidate: LLMFallbackPriorityItem?
@@ -837,8 +874,8 @@ class PromptProcessingService: ObservableObject {
                     throw error
                 }
 
-                if let refusal = error as? ManagedPolicyRefusal {
-                    policyRefusals.append(refusal)
+                if error is ManagedPolicyRefusal || error is PersonalLLMPlanRefusal {
+                    refusals.append(error)
                 }
                 if case LLMFallbackAttemptError.emptyResult = error {
                     emptyResultCount += 1
@@ -929,7 +966,7 @@ class PromptProcessingService: ObservableObject {
             }
         }
 
-        if let refusal = policyRefusals.first, policyRefusals.count == failures.count {
+        if let refusal = refusals.first, refusals.count == failures.count {
             throw refusal
         }
         throw LLMFallbackExhaustedError(failures: failures)
@@ -1454,6 +1491,10 @@ class PromptProcessingService: ObservableObject {
                     setupStatus.unavailableReason ?? "This provider is not ready yet."
                 )
             }
+            // Such as a ChatGPT sign-in that ended, which no API key fixes.
+            if let reason = (plugin as? any PluginAuthRoleStatusProviding)?.authStatus(for: .llm).unavailableReason {
+                throw LLMError.providerNotReady(reason)
+            }
             throw LLMError.noApiKey
         }
 
@@ -1511,7 +1552,7 @@ class PromptProcessingService: ObservableObject {
                 )
             }
             logger.error("Prompt provider call failed after \(ContinuousClock.now - providerStart): \(error.localizedDescription)")
-            throw error
+            throw error is PluginPersonalPlanRefusal ? PersonalLLMPlanRefusal() : error
         }
     }
 

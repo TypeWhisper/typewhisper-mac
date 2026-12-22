@@ -355,6 +355,100 @@ final class PromptProcessingModelResolutionTests: XCTestCase {
         XCTAssertTrue(service.isFirstLLMFallback(local))
     }
 
+    /// OpenAI allows the user's ChatGPT plan for TypeWhisper, not for programs that call its API.
+    func testOtherProgramsDoNotUseAPersonalPlan() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory(prefix: "PersonalPlan")
+        defer { TestSupport.remove(directory) }
+        let previousManager = PluginManager.shared
+        defer { PluginManager.shared = previousManager }
+        let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let plan = PersonalPlanTestLLM()
+        let other = PageSelectionTestLLM()
+        let manager = PluginManager(appSupportDirectory: directory)
+        manager.loadedPlugins = [
+            (plan as TypeWhisperPlugin, PersonalPlanTestLLM.pluginId),
+            (other, PageSelectionTestLLM.pluginId),
+        ].map { instance, id in
+            LoadedPlugin(
+                manifest: PluginManifest(id: id, name: id, version: "1.0.0", principalClass: "Test", categories: ["llm"], locality: "cloud"),
+                instance: instance,
+                bundle: Bundle.main,
+                sourceURL: directory,
+                isEnabled: true
+            )
+        }
+        PluginManager.shared = manager
+        let service = PromptProcessingService(userDefaults: defaults)
+        service.fallbackPriorityList.forEach(service.removeLLMFallback)
+        service.addLLMFallback(providerId: plan.llmProviderId)
+        func process(providerId: String?, isForOtherProgram: Bool) async throws -> String {
+            try await service.processWorkflow(
+                prompt: "Fix", text: "hello", providerOverride: providerId, cloudModelOverride: nil,
+                temperatureDirective: .inheritProviderSetting, isForOtherProgram: isForOtherProgram
+            )
+        }
+
+        XCTAssertTrue(service.usesPersonalPlan(plan.llmProviderId))
+        XCTAssertFalse(service.usesPersonalPlan(other.llmProviderId))
+        for providerId in [plan.llmProviderId, nil] {
+            let own = try await process(providerId: providerId, isForOtherProgram: false)
+            XCTAssertEqual(own, "plan")
+            do {
+                _ = try await process(providerId: providerId, isForOtherProgram: true)
+                XCTFail("Expected the plan to be refused")
+            } catch is PersonalLLMPlanRefusal {}
+        }
+
+        // The next provider in the list answers instead.
+        service.addLLMFallback(providerId: other.llmProviderId)
+        let answer = try await process(providerId: nil, isForOtherProgram: true)
+        XCTAssertNotEqual(answer, "plan")
+
+        // The user switches to the plan while the provider before it works on the prompt.
+        plan.usesPlan = false
+        service.fallbackPriorityList.forEach(service.removeLLMFallback)
+        service.addLLMFallback(providerId: other.llmProviderId)
+        service.addLLMFallback(providerId: plan.llmProviderId)
+        other.onProcess = {
+            plan.usesPlan = true
+            throw URLError(.notConnectedToInternet)
+        }
+        do {
+            _ = try await process(providerId: nil, isForOtherProgram: true)
+            XCTFail("Expected no answer from the plan")
+        } catch let error as LLMFallbackExhaustedError {
+            XCTAssertEqual(error.failures.count, 2)
+        }
+        let ownAnswer = try await process(providerId: nil, isForOtherProgram: false)
+        XCTAssertEqual(ownAnswer, "plan")
+
+        // The user switches to the plan after the app has chosen the provider.
+        plan.usesPlan = false
+        plan.onProcess = { plan.usesPlan = true }
+        do {
+            _ = try await process(providerId: plan.llmProviderId, isForOtherProgram: true)
+            XCTFail("Expected the plan to be refused")
+        } catch is PersonalLLMPlanRefusal {}
+        plan.onProcess = {}
+
+        // With an API key, the same provider is open to other programs.
+        plan.usesPlan = false
+        let withKey = try await process(providerId: plan.llmProviderId, isForOtherProgram: true)
+        XCTAssertEqual(withKey, "plan")
+
+        // A sign-in that ended says so instead of asking for an API key.
+        plan.available = false
+        do {
+            _ = try await process(providerId: plan.llmProviderId, isForOtherProgram: false)
+            XCTFail("Expected the provider to be unavailable")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Sign in again.")
+        }
+    }
+
     func testEmptyFallbackListThrowsAggregateErrorWithoutAttempts() async throws {
         let suiteName = "PromptProcessingModelResolutionTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -435,6 +529,7 @@ final class PromptProcessingPrewarmTests: XCTestCase {
 private final class PageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelSelectable, @unchecked Sendable {
     static let pluginId = "com.typewhisper.tests.page-selection"
     static let pluginName = "Page Selection LLM"
+    var onProcess: () throws -> Void = {}
     var preferred: String?
     var recommended: String?
     var available = true
@@ -448,7 +543,35 @@ private final class PageSelectionTestLLM: NSObject, LLMProviderPlugin, LLMModelS
     @objc var defaultModelId: String? { recommended }
     func activate(host: HostServices) {}
     func deactivate() {}
-    func process(systemPrompt: String, userText: String, model: String?) async throws -> String { userText }
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
+        try onProcess()
+        return userText
+    }
+}
+
+private final class PersonalPlanTestLLM: NSObject, LLMProviderPlugin, PluginAuthRoleStatusProviding, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.tests.personal-plan"
+    static let pluginName = "Personal Plan LLM"
+    var usesPlan = true
+    var available = true
+    var onProcess: () -> Void = {}
+
+    required override init() {}
+
+    var providerName: String { Self.pluginName }
+    var isAvailable: Bool { available }
+    var supportedModels: [PluginModelInfo] { [] }
+    @objc func usesPersonalLLMPlan() -> NSNumber { NSNumber(value: usesPlan) }
+    func authStatus(for role: PluginAuthRole) -> PluginAuthRoleStatus {
+        available ? .available : .unavailable(reason: "Sign in again.")
+    }
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func process(systemPrompt: String, userText: String, model: String?) async throws -> String {
+        onProcess()
+        if usesPlan, PluginLLMRequestOrigin.isOtherProgram { throw PluginPersonalPlanRefusal() }
+        return "plan"
+    }
 }
 
 /// A local plugin that still serves model "a" after a switch to "b" was cancelled.
