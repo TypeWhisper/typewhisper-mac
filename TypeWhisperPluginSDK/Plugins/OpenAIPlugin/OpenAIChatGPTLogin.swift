@@ -918,21 +918,28 @@ enum OpenAIChatGPTReply {
     /// the text arrived: a dictation must not be replaced by half of it.
     static func text(fromEventStream data: Data) throws -> String {
         var text = ""
+        // A damaged event may have carried a part of the text.
+        var isDamaged = false
         for line in data.split(whereSeparator: { $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }) {
             guard line.starts(with: Data("data:".utf8)) else { continue }
             guard let event = try? JSONSerialization.jsonObject(with: line.dropFirst(5)) as? [String: Any] else {
-                // A damaged event may have carried a part of the text.
-                break
+                isDamaged = true
+                continue
             }
             switch event["type"] as? String {
             case "response.output_text.delta":
                 text += event["delta"] as? String ?? ""
             case "response.completed":
                 let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { return text }
-                return try OpenAIResponsesClient.parseResponse(
-                    JSONSerialization.data(withJSONObject: event["response"] as? [String: Any] ?? [:])
-                )
+                if !text.isEmpty, !isDamaged { return text }
+                do {
+                    // The last event repeats the whole text.
+                    return try OpenAIResponsesClient.parseResponse(
+                        JSONSerialization.data(withJSONObject: event["response"] as? [String: Any] ?? [:])
+                    )
+                } catch {
+                    throw isDamaged ? OpenAIChatGPTError.replyInterrupted : error
+                }
             case "response.incomplete":
                 throw OpenAIChatGPTError.replyInterrupted
             case "response.failed":

@@ -492,9 +492,14 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
     @MainActor
     func testARenewalIsNotSavedWhileThePluginIsBeingUninstalled() async throws {
         let openAI = FakeOpenAI()
-        openAI.configure { $0.tokenDelay = .milliseconds(100) }
+        openAI.configure { $0.tokenDelay = .milliseconds(300) }
         let host = try Self.signedInHost(expiresIn: -10)
-        let account = OpenAIChatGPTAccount()
+        let hasNewTokens = DispatchSemaphore(value: 0)
+        let account = OpenAIChatGPTAccount(now: {
+            // Read for the last time when the new tokens are there, right before they are saved.
+            if !openAI.tokenRequests.isEmpty { hasNewTokens.signal() }
+            return Date()
+        })
         account.activate(host: host)
         let request = Task.detached { try await account.accessToken() }
         while openAI.tokenRequests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
@@ -502,12 +507,15 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
         // The app does this in one step on the main thread. Here the renewal ends in the middle of it.
         func uninstall() throws {
             account.deactivate()
-            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(hasNewTokens.wait(timeout: .now() + 10), .success)
+            // Time for a save that does not wait for the main thread. It would be found here.
+            Thread.sleep(forTimeInterval: 0.1)
             XCTAssertEqual(try Self.stored(in: host).credentials?.refreshToken, "saved+refresh")
             try host.storeSecret(key: OpenAIChatGPTAccount.storageKey, value: "")
         }
         try uninstall()
-        _ = try await request.value
+        let token = try await request.value
+        XCTAssertEqual(token.value, "access-1")
         XCTAssertEqual(host.loadSecret(key: OpenAIChatGPTAccount.storageKey), "")
     }
 
@@ -738,9 +746,15 @@ final class OpenAIChatGPTLoginTests: XCTestCase {
             try text(#"{"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"Done"}]}]}}"#),
             "Done"
         )
+        // A damaged event may have carried a part of the text, but the last event has all of it.
+        XCTAssertEqual(
+            try text(delta, "{", #"{"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"One two three"}]}]}}"#),
+            "One two three"
+        )
         for (events, expected) in [
             ([delta], OpenAIChatGPTError.replyInterrupted),
             ([delta, #"{"type":"response.output_text.delta","delta":" thr"#, #"{"type":"response.completed","response":{}}"#], .replyInterrupted),
+            ([delta, "{", #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#], .usageLimitReached),
             ([delta, #"{"type":"response.incomplete","response":{"status":"incomplete"}}"#], .replyInterrupted),
             ([delta, #"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#], .usageLimitReached),
             ([#"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_unavailable"}}}"#], .temporarilyUnavailable),
