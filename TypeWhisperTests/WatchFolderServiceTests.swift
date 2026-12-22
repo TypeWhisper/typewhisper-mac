@@ -1,3 +1,4 @@
+import TypeWhisperPluginSDK
 import XCTest
 @testable import TypeWhisper
 
@@ -92,6 +93,101 @@ final class WatchFolderServiceTests: XCTestCase {
         XCTAssertTrue(service.processedFiles.isEmpty)
         XCTAssertEqual(HistoryRetranscriptionActivity.recordID, comparisonID)
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("watch-folder-history.json").path))
+    }
+
+    // MARK: - Speech only (#2238)
+
+    /// Reports one segment in each kept part and counts what it was asked to transcribe.
+    private final class SegmentEngine: NSObject, TranscriptionEnginePlugin, @unchecked Sendable {
+        static var pluginId: String { "com.typewhisper.mock.watch-folder" }
+        static var pluginName: String { "Mock Watch Folder" }
+        private(set) var durations: [Double] = []
+
+        func activate(host: HostServices) {}
+        func deactivate() {}
+        var providerId: String { "mock-watch-folder" }
+        var providerDisplayName: String { "Mock Watch Folder" }
+        var isConfigured: Bool { true }
+        var supportsTranslation: Bool { false }
+        var supportedLanguages: [String] { ["en"] }
+        var transcriptionModels: [PluginModelInfo] { [] }
+        var selectedModelId: String? { nil }
+        func selectModel(_ modelId: String) {}
+        func transcribe(
+            audio: AudioData, language: String?, translate: Bool, prompt: String?
+        ) async throws -> PluginTranscriptionResult {
+            durations.append(Double(audio.samples.count) / 16_000)
+            return PluginTranscriptionResult(
+                text: "First part. Second part.",
+                detectedLanguage: "en",
+                segments: [
+                    PluginTranscriptionSegment(text: "First part.", start: 1, end: 9),
+                    PluginTranscriptionSegment(text: "Second part.", start: 11.5, end: 14.5),
+                ]
+            )
+        }
+    }
+
+    /// Runs a 60 s file that the folder deletes afterwards through the mock engine.
+    @MainActor
+    private func transcribedSubtitles(
+        regions: [ClosedRange<TimeInterval>]
+    ) async throws -> (subtitles: String, engineDurations: [Double], sourceExists: Bool) {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        let previousPluginManager = PluginManager.shared
+        defer {
+            PluginManager.shared = previousPluginManager
+            TestSupport.remove(directory)
+        }
+        let engine = SegmentEngine()
+        PluginManager.shared = PluginManager(appSupportDirectory: directory)
+        PluginManager.shared.loadedPlugins = [LoadedPlugin(
+            manifest: PluginManifest(
+                id: SegmentEngine.pluginId, name: SegmentEngine.pluginName,
+                version: "1.0.0", principalClass: "SegmentEngine"
+            ),
+            instance: engine, bundle: .main, sourceURL: directory, isEnabled: true
+        )]
+        let source = directory.appendingPathComponent("test.wav")
+        try Data("audio".utf8).write(to: source)
+        let service = WatchFolderService(
+            audioFileService: AudioFileService(), modelManagerService: ModelManagerService(),
+            appSupportDirectory: directory,
+            audioSamplesLoader: { _ in [Float](repeating: 0.1, count: 60 * 16_000) },
+            speechRegionDetector: FixedSpeechDetector(regions: regions)
+        )
+
+        await service.transcribeFile(
+            url: source, fingerprint: "test", outputFolder: directory, format: .srt,
+            overrides: .init(engineId: engine.providerId, modelId: nil, languageSelection: .auto), deleteSource: true
+        )
+
+        XCTAssertEqual(service.processedFiles.map(\.success), [true], service.processedFiles.first?.errorMessage ?? "")
+        return (
+            try String(contentsOf: directory.appendingPathComponent("test.srt"), encoding: .utf8),
+            engine.durations,
+            FileManager.default.fileExists(atPath: source.path)
+        )
+    }
+
+    @MainActor
+    func testEngineGetsOnlySpeechAndSubtitlesStayOnTheFilesTimeline() async throws {
+        let output = try await transcribedSubtitles(regions: [10...20, 40...45])
+
+        XCTAssertEqual(output.engineDurations, [15.5])
+        XCTAssertTrue(output.subtitles.contains("00:00:11,000 --> 00:00:19,000"), output.subtitles)
+        XCTAssertTrue(output.subtitles.contains("00:00:41,000 --> 00:00:44,000"), output.subtitles)
+        XCTAssertFalse(output.sourceExists)
+    }
+
+    /// The check can be wrong, so a file without speech is not deleted.
+    @MainActor
+    func testFileWithoutSpeechSkipsTheEngineAndStaysInTheFolder() async throws {
+        let output = try await transcribedSubtitles(regions: [])
+
+        XCTAssertEqual(output.engineDurations, [])
+        XCTAssertEqual(output.subtitles.trimmingCharacters(in: .whitespacesAndNewlines), "")
+        XCTAssertTrue(output.sourceExists)
     }
 
     @MainActor

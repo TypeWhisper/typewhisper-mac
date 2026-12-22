@@ -16893,7 +16893,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             speechFeedbackService: speechFeedbackService,
             accessibilityAnnouncementService: accessibilityAnnouncementService,
             errorLogService: errorLogService,
-            mediaPlaybackService: MediaPlaybackService(startListening: false)
+            mediaPlaybackService: MediaPlaybackService(startListening: false),
+            speechGate: .withoutClassifier
         )
         dictationViewModel.soundFeedbackEnabled = false
         dictationViewModel.spokenFeedbackEnabled = false
@@ -17300,7 +17301,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(entry.message, noSpeechMessage)
         XCTAssertEqual(
             entry.code,
-            "no-speech-detected; duration=10.0s; peakLevel=0.0020; input=builtIn; voiceProcessing=false"
+            "no-speech-detected; duration=10.0s; peakLevel=0.0020; input=builtIn; voiceProcessing=false; speechCheck=unavailable"
         )
 
         let shortTake = try await finishNoSpeechTake(seconds: 3)
@@ -17312,9 +17313,55 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertTrue(shortTake.errorLogEntries.isEmpty)
     }
 
-    /// Stops a dictation of constant quiet samples below every no-speech level.
+    /// Issue #2238: a take the sound classifier hears no speech in is not transcribed, however
+    /// loud it is, and is handled like any other take without speech.
     @MainActor
-    private func finishNoSpeechTake(seconds: Double) async throws -> (
+    func testLoudTakeWithoutSpeechSkipsTheEngineAndKeepsItsRecording() async throws {
+        let longTake = try await finishNoSpeechTake(
+            seconds: 40, level: 0.2, speechGate: .answering(holdsSpeech: false)
+        )
+        XCTAssertEqual(longTake.status, .failed)
+        XCTAssertEqual(
+            longTake.error,
+            try TestSupport.localizedCatalogValueForCurrentLocale(for: "No speech detected")
+        )
+        XCTAssertEqual(longTake.engineCalls, 0)
+        XCTAssertEqual(longTake.recoveryCount, 1)
+        let code = try XCTUnwrap(longTake.errorLogEntries.first?.code)
+        XCTAssertTrue(code.hasSuffix("speechCheck=noSpeech"), code)
+
+        let shortTake = try await finishNoSpeechTake(
+            seconds: 3, level: 0.2, speechGate: .answering(holdsSpeech: false)
+        )
+        XCTAssertEqual(shortTake.engineCalls, 0)
+        XCTAssertEqual(shortTake.recoveryCount, 0)
+    }
+
+    /// Issues #2238 and #2239: heard speech goes to the engine below the no-speech level.
+    @MainActor
+    func testQuietTakeWithSpeechReachesTheEngine() async throws {
+        let take = try await finishNoSpeechTake(seconds: 10, speechGate: .answering(holdsSpeech: true))
+
+        XCTAssertEqual(take.status, .completed)
+        XCTAssertEqual(take.engineCalls, 1)
+    }
+
+    /// Without a verdict a take at a normal level is transcribed as before.
+    @MainActor
+    func testTakeIsTranscribedWhenTheClassifierFails() async throws {
+        let take = try await finishNoSpeechTake(seconds: 3, level: 0.2, speechGate: .withoutClassifier)
+
+        XCTAssertEqual(take.status, .completed)
+        XCTAssertEqual(take.engineCalls, 1)
+    }
+
+    /// Stops a dictation of constant samples, by default below every no-speech level.
+    @MainActor
+    private func finishNoSpeechTake(
+        seconds: Double,
+        level: Float = 0.002,
+        speechGate: DictationSpeechGate = .withoutClassifier
+    ) async throws -> (
         status: DictationSessionSnapshot.Status?,
         error: String?,
         feedback: String?,
@@ -17346,19 +17393,22 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             audioDeviceBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
             audioDeviceDefaultInputController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: inputDeviceID),
             audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
-            audioRecordingRecoveryAudioStore: recoveryStore
+            audioRecordingRecoveryAudioStore: recoveryStore,
+            speechGate: speechGate
         )
         let context = try XCTUnwrap(dictationContext)
         context.audioDeviceService.inputDevices = [
             AudioInputDevice(deviceID: inputDeviceID, name: "Test Microphone", uid: "no-speech-test-microphone")
         ]
-        let samples = [Float](repeating: 0.002, count: Int(seconds * AudioRecordingService.targetSampleRate))
+        let samples = [Float](repeating: level, count: Int(seconds * AudioRecordingService.targetSampleRate))
         context.audioRecordingService.hasMicrophonePermissionOverride = true
         context.audioRecordingService.inputAvailabilityOverride = { _ in true }
         context.audioRecordingService.startRecordingOverride = {}
         context.audioRecordingService.stopRecordingOverride = { _ in samples }
         context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
         context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.pasteSimulatorOverride = {}
 
         let sessionID = context.dictationViewModel.apiStartRecording()
         await context.dictationViewModel.testingWaitForRecordingStart()
@@ -18007,7 +18057,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             speechFeedbackService: speechFeedbackService,
             accessibilityAnnouncementService: accessibilityAnnouncementService,
             errorLogService: errorLogService,
-            mediaPlaybackService: MediaPlaybackService(startListening: false)
+            mediaPlaybackService: MediaPlaybackService(startListening: false),
+            speechGate: .withoutClassifier
         )
         let audioRecorderViewModel = AudioRecorderViewModel(
             recorderService: audioRecorderService,
@@ -18257,7 +18308,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         workflowTextProcessingService: WorkflowTextProcessingService? = nil,
         transcriptionDeadline: TimeInterval? = nil,
         accessibilityAnnouncementService: AccessibilityAnnouncementService? = nil,
-        lastDictationCorrectionPresenter: (any LastDictationCorrectionPresenting)? = nil
+        lastDictationCorrectionPresenter: (any LastDictationCorrectionPresenting)? = nil,
+        speechGate: DictationSpeechGate = .withoutClassifier
     ) -> DictationContext {
         EventBus.shared = EventBus()
         PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
@@ -18391,7 +18443,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             transcriptionDeadlineProvider: transcriptionDeadline.map { deadline -> DictationViewModel.TranscriptionDeadlineProvider in
                 { _ in deadline }
             },
-            lastDictationCorrectionPresenter: lastDictationCorrectionPresenter
+            lastDictationCorrectionPresenter: lastDictationCorrectionPresenter,
+            speechGate: speechGate
         )
         dictationViewModel.soundFeedbackEnabled = false
         dictationViewModel.spokenFeedbackEnabled = false

@@ -1,5 +1,6 @@
 import AVFoundation
 import os
+import TypeWhisperPluginSDK
 import XCTest
 @testable import TypeWhisper
 
@@ -107,6 +108,25 @@ final class SpeechOnlyAudioTests: XCTestCase {
         XCTAssertEqual(audio.originalEnd(-1), 10)
     }
 
+    func testEngineProgressIsShownOnTheRecordingsTimeline() throws {
+        let audio = try XCTUnwrap(SpeechOnlyAudio(
+            samples: [Float](repeating: 0.25, count: Int(60 * sampleRate)),
+            sampleRate: sampleRate,
+            speechRegions: [10...20, 40...45]
+        ))
+        func progress(_ processed: TimeInterval) -> PluginTranscriptionSourceProgress {
+            audio.restoringOriginalTimes(of: PluginTranscriptionSourceProgress(
+                processedDuration: processed, totalDuration: 15.5, previewText: "One."
+            ))
+        }
+
+        XCTAssertEqual(
+            progress(12.5),
+            PluginTranscriptionSourceProgress(processedDuration: 42, totalDuration: 60, previewText: "One.")
+        )
+        XCTAssertEqual(progress(15.5).fractionCompleted, 1)
+    }
+
     func testRestoringTimesMovesSegmentsAndWordsBackToTheRecording() throws {
         let samples = [Float](repeating: 0.25, count: Int(60 * sampleRate))
         let audio = try XCTUnwrap(SpeechOnlyAudio(
@@ -143,6 +163,38 @@ final class SpeechOnlyAudioTests: XCTestCase {
     // MARK: - Recorder transcription parts
 
     // Issue #2144: a local engine got the whole meeting at once, and a dictation waited for it.
+    /// Speaker detection transcribes a recording again for the times of its words. Its
+    /// text exists already, so a detector that hears no speech does not stop that.
+    @MainActor
+    func testTimingPassHearsOnlySpeechAndReportsRecordingTimes() async throws {
+        let samples = [Float](repeating: 0.1, count: Int(60 * sampleRate))
+        func timingPass(regions: [ClosedRange<TimeInterval>]) async throws -> (heard: TimeInterval, start: TimeInterval?) {
+            var heard: TimeInterval = 0
+            let result = try await FixedSpeechDetector(regions: regions).transcribingSpeechOnly(
+                of: samples,
+                logger: Logger(subsystem: AppConstants.loggerSubsystem, category: "Tests")
+            ) { speech in
+                heard = Double(speech.count) / self.sampleRate
+                return TranscriptionResult(
+                    text: "Hello",
+                    detectedLanguage: "en",
+                    duration: heard,
+                    processingTime: 0,
+                    engineUsed: "test",
+                    segments: [TranscriptionSegment(text: "Hello", start: 1, end: 2)]
+                )
+            }
+            return (heard, result.segments.first?.start)
+        }
+
+        let speechOnly = try await timingPass(regions: [30...40])
+        XCTAssertEqual(speechOnly.heard, 10, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(speechOnly.start), 31, accuracy: 0.01)
+        let whole = try await timingPass(regions: [])
+        XCTAssertEqual(whole.heard, 60)
+        XCTAssertEqual(whole.start, 1)
+    }
+
     func testLongRecordingIsCutInItsQuietestMomentsAndAShortOneStaysWhole() {
         var samples = Array(repeating: Float(0.25), count: Int(300 * sampleRate))
         for quietStart in [100.0, 200.0] {
