@@ -1469,6 +1469,12 @@ final class DictationViewModel: ObservableObject {
 
     func apiStopRecording() -> UUID? {
         let sessionID = activeDictationSessionID
+        // The shortcut that started this dictation no longer counts as active, so its next press
+        // starts a new one. While a dictation is processed, the active shortcut belongs to the
+        // one waiting behind it.
+        if state == .recording {
+            hotkeyService.cancelDictation()
+        }
         stopDictation()
         return sessionID
     }
