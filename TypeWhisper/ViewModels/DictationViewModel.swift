@@ -5809,11 +5809,12 @@ final class DictationViewModel: ObservableObject {
             return
         }
         // Any other banner keeps the state busy as well, and the shortcut would do nothing until
-        // the banner expires (#2293). A queued dictation starts once its banner is gone, so the
-        // paste must not run into it.
-        if pendingHotkeyDictationStart == nil {
-            dismissActionFeedback()
-        }
+        // the banner expires (#2293). A queued dictation would start as the banner closes and
+        // drop the paste, so it stays queued until the feedback that ends the paste is gone.
+        let queuedDictationStart = pendingHotkeyDictationStart
+        pendingHotkeyDictationStart = nil
+        dismissActionFeedback()
+        pendingHotkeyDictationStart = queuedDictationStart
         recentTranscriptionPaletteHandler.insertLatest(currentState: state)
     }
 
