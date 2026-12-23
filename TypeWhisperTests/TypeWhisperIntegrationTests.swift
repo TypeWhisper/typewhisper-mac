@@ -10247,6 +10247,55 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
     }
 
+    /// Releasing push-to-talk just as the last dictation ends cancels the queued start. No new
+    /// recording replaces the message then, so it stays.
+    @MainActor
+    func testFeedbackStaysWhenTheQueuedHotkeyStartIsCancelledAsItAppears() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer {
+            MockTranscriptionPlugin.reset()
+            TestSupport.remove(directory)
+        }
+        MockTranscriptionPlugin.reset()
+        MockTranscriptionPlugin.setResponseText("")
+        MockTranscriptionPlugin.setHang(seconds: 0.1)
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let viewModel = context.dictationViewModel
+        viewModel.soundFeedbackEnabled = false
+        viewModel.spokenFeedbackEnabled = false
+        var startCount = 0
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = { startCount += 1 }
+        context.audioRecordingService.stopRecordingOverride = { _ in
+            Array(repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+        }
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.selectedTextOverride = { nil }
+
+        _ = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        _ = viewModel.apiStopRecording()
+        context.hotkeyService.onDictationStart?(DispatchTime.now().uptimeNanoseconds)
+        // Queued behind the end of the dictation and ahead of the reset it schedules.
+        let released = expectation(description: "Shortcut released")
+        let subscription = viewModel.$actionFeedbackMessage.compactMap { $0 }.first().sink { _ in
+            Task { @MainActor in
+                context.hotkeyService.onDictationStop?()
+                released.fulfill()
+            }
+        }
+        defer { subscription.cancel() }
+        await fulfillment(of: [released], timeout: 5)
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertNotNil(viewModel.actionFeedbackMessage)
+        XCTAssertEqual(viewModel.state, .inserting)
+        XCTAssertEqual(startCount, 1)
+        viewModel.dismissActionFeedback()
+        XCTAssertEqual(viewModel.state, .idle)
+    }
+
     /// Without Accessibility every dictation ends with the paste hint. A hotkey press queued
     /// during transcription must not wait for that hint to expire.
     @MainActor
