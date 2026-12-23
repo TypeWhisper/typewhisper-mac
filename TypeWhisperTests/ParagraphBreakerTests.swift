@@ -94,6 +94,14 @@ final class ParagraphBreakerTests: XCTestCase {
         let five = Array(repeating: sentence, count: 5).joined(separator: " ")
         // Neither `14.` nor `Dr.` ends a sentence.
         assertParagraphs("\(five) ¶ Morgen kommt Dr. Albrecht am 14. Dezember mit allen anderen aus der Praxis in die Lindenstraße.")
+        assertParagraphs(
+            "14. Dezember ist der Tag, an dem wir alle neuen Regale im Lager aufbauen wollen. ¶ "
+                + "Außerdem fehlt uns noch das Angebot von letzter Woche."
+        )
+        // A blank line would end the list.
+        for marker in ["-", "*", "•", "1.", "2)"] {
+            assertParagraphs("\(marker) \(filler) As for the workshop, we are fully booked until December 18.")
+        }
         let lines = "Hallo Anna,\n\nich melde mich wegen des Termins.\n- Punkt eins\n- Punkt zwei"
         XCTAssertEqual(ParagraphBreaker.rewrite(lines), lines)
     }

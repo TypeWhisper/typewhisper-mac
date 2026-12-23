@@ -51,8 +51,7 @@ enum ParagraphBreaker {
 
     private static func breakingLine(_ line: Substring) -> String {
         // A blank line inside a list item would end the list.
-        let isListItem = ["- ", "* ", "• "].contains(where: line.drop(while: \.isWhitespace).hasPrefix)
-        guard !isListItem else { return String(line) }
+        guard !matches(listItem, String(line)) else { return String(line) }
 
         let sentences = WorkflowTextSegmenter.sentences(in: String(line))
         let words = sentences.map { wordCount($0.text) }
@@ -185,6 +184,12 @@ enum ParagraphBreaker {
     private static func isNumberedPoint(_ sentence: String) -> Bool {
         matches(numberedPoint, sentence)
     }
+
+    /// `- Bikes` and `2. The hall`, but not `14. Dezember`.
+    private static let listItem = expression(
+        #"^\s*(?:[-*•]|\d{1,2}[.)](?!\s+(?:januar|februar|märz|april|mai|juni|juli|august|september|oktober"#
+            + #"|november|dezember)\b))\s"#
+    )
 
     /// `2. The hall`, `Second, …` and `Und drittens …` belong to a list; `The second thing …` and
     /// `Second question …` open a topic.
