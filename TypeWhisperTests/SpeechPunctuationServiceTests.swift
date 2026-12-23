@@ -35,10 +35,35 @@ final class SpeechPunctuationServiceTests: XCTestCase {
     func testLongWhitespaceRunsPreserveMixedScriptSpacing() {
         let service = SpeechPunctuationService(rulesLoader: makeRulesLoader())
         let spaces = String(repeating: " \t\n", count: 1000)
-        XCTAssertEqual(service.normalize(text: "ciao\(spaces)mondo", language: "it"), "ciao mondo")
+        XCTAssertEqual(service.normalize(text: "ciao\(spaces)mondo", language: "it"), "ciao\n\nmondo")
         XCTAssertEqual(service.normalize(text: "ciao\(spaces)mondo", language: "it", mode: .selectiveFallback), "ciao\(spaces)mondo")
         XCTAssertEqual(service.normalize(text: "メモ（\(spaces)重要\(spaces)）", language: "ja"), "メモ（重要）")
-        XCTAssertEqual(service.normalize(text: "確認？\(spaces)next", language: "ja"), "確認？ next")
+        XCTAssertEqual(service.normalize(text: "確認？\(spaces)next", language: "ja"), "確認？\n\nnext")
+    }
+
+    /// Homer 1 and some other engines write paragraphs and lists themselves. A spoken mark, or a
+    /// word such as "period" that only looks like one, must not join them into one line.
+    @MainActor
+    func testSpokenPunctuationKeepsTheLineBreaksOfTheEngine() {
+        let service = SpeechPunctuationService(
+            rulesLoader: PunctuationRulesLoader(bundle: Bundle(for: SpeechPunctuationService.self))
+        )
+        let modes: [PunctuationApplicationMode] = [.selectiveFallback, .fullFallback]
+        for mode in modes {
+            XCTAssertEqual(
+                service.normalize(
+                    text: "Sales went up exclamation mark\n\nTo do:\n- Call Paul.  \n- Send the (short) notes.",
+                    language: "en",
+                    mode: mode
+                ),
+                "Sales went up!\n\nTo do:\n- Call Paul.\n- Send the (short) notes."
+            )
+            // A mark attaches to the word before it, also across a line break.
+            XCTAssertEqual(
+                service.normalize(text: "How are you\nquestion mark\n\nopen quote Fine close quote", language: "en", mode: mode),
+                "How are you?\n\n\"Fine\""
+            )
+        }
     }
 
     @MainActor

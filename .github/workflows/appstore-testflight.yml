@@ -143,6 +143,25 @@ jobs:
           fi
           python3 scripts/check_app_version_sync.py --tag "$RELEASE_TAG"
 
+      # The store edition compiles in the modules pinned in .github/premium-mac.ref
+      # instead of the stub package, so every upload can be reproduced.
+      - name: Read the pinned modules commit
+        id: modules
+        run: |
+          sha=$(tr -d '[:space:]' < .github/premium-mac.ref)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo ".github/premium-mac.ref must contain a full commit SHA." >&2; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          rm Packages/TypeWhisperModules
+
+      - name: Check out the modules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: TypeWhisper/typewhisper-premium-mac
+          ref: ${{ steps.modules.outputs.sha }}
+          ssh-key: ${{ secrets.PREMIUM_MAC_DEPLOY_KEY }}
+          persist-credentials: false
+          path: Packages/TypeWhisperModules
+
       - name: Setup Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
@@ -305,12 +324,10 @@ jobs:
             TW_APPSTORE_WIDGET_PROFILE="$TW_APPSTORE_WIDGET_PROFILE" \
             TW_APPSTORE_TRANSCRIBE_PROFILE="$TW_APPSTORE_TRANSCRIBE_PROFILE" \
             TW_APPSTORE_SAFARI_PROFILE="$TW_APPSTORE_SAFARI_PROFILE" \
-            > build/xcodebuild-archive.log 2>&1; then
-            grep -E ' error: ' build/xcodebuild-archive.log | sort -u | head -50
-            tail -n 40 build/xcodebuild-archive.log
+            > "$RUNNER_TEMP/xcodebuild-archive.log" 2>&1; then
+            scripts/appstore/print_archive_errors.sh "$RUNNER_TEMP/xcodebuild-archive.log"
             exit 1
           fi
-          tail -n 3 build/xcodebuild-archive.log
 
           app_info="$ARCHIVE_PATH/Products/Applications/TypeWhisper.app/Contents/Info.plist"
           echo "MARKETING_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")" >> "$GITHUB_ENV"
@@ -321,6 +338,7 @@ jobs:
         run: |
           scripts/appstore/audit_app_store_binary.sh \
             --require-universal \
+            --require-modules \
             "$ARCHIVE_PATH/Products/Applications/TypeWhisper.app"
 
       - name: Generate export options
@@ -390,14 +408,6 @@ jobs:
             build/export/*.pkg
             build/export/DistributionSummary.plist
           retention-days: 14
-
-      - name: Upload build logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: TypeWhisper-Mac-AppStore-logs-${{ github.run_id }}
-          path: build/*.log
-          retention-days: 7
 
       - name: Cleanup signing material
         if: always()

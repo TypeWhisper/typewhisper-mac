@@ -260,6 +260,7 @@ final class AppFormatterServiceTests: XCTestCase {
             defaults.object(forKey: UserDefaultsKeys.greetingLineBreaksEnabled) as? Bool,
             GreetingLineBreaker.isEnabledByDefault
         )
+        XCTAssertEqual(defaults.object(forKey: UserDefaultsKeys.automaticParagraphsEnabled) as? Bool, false)
         XCTAssertEqual(
             defaults.object(forKey: UserDefaultsKeys.dictationRecoveryRetentionDays) as? Int,
             DictationRecoveryRetentionPolicy.thirtyDays.rawValue

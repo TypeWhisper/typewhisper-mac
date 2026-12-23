@@ -86,10 +86,11 @@ struct GreetingLineBreaker {
         "org.alacritty", "net.kovidgoyal.kitty", "co.zeit.hyper",
     ]
 
-    /// Whether a dictation into this app needs the browser's URL before this step runs: in a
-    /// browser, only the URL tells a web chat from a webmail page.
+    /// Whether a dictation into this app needs the browser's URL before this step or
+    /// `ParagraphBreaker` runs: in a browser, only the URL tells a web chat from a webmail page.
     static func needsBrowserURL(bundleIdentifier: String?, defaults: UserDefaults = .standard) -> Bool {
-        guard let bundleIdentifier, isEnabled(in: defaults) else { return false }
+        guard let bundleIdentifier,
+              isEnabled(in: defaults) || ParagraphBreaker.isEnabled(in: defaults) else { return false }
         return SupportedMeetingBrowser.supportsAutomaticURLResolution(bundleIdentifier)
     }
 

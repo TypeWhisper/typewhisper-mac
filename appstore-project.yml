@@ -248,6 +248,10 @@ targets:
         embed: true
         copy:
           destination: plugins
+      - target: CohereLocalPlugin
+        embed: true
+        copy:
+          destination: plugins
       - target: SpeakerDiarizationPlugin
         embed: true
         copy:
@@ -482,6 +486,27 @@ targets:
     dependencies:
       - package: TypeWhisperPluginSDK
         product: TypeWhisperFluidAudio
+    settings:
+      base:
+        EXCLUDED_ARCHS: x86_64
+  # Runs CrispASR's Cohere backend in the app instead of the server the direct
+  # plugin downloads. See Vendor/CrispASRCohere/README.md.
+  CohereLocalPlugin:
+    templates: [AppStorePlugin]
+    templateAttributes:
+      bundleId: com.typewhisper.cohere-transcribe
+    sources:
+      - path: Vendor/CrispASRCohere/Metal
+        buildPhase: resources
+      - path: Vendor/CrispASRCohere/CrispASR-LICENSES.txt
+        buildPhase: resources
+    dependencies:
+      - package: TypeWhisperPluginSDK
+        product: TypeWhisperFluidAudio
+      - package: SwiftHuggingFace
+        product: HuggingFace
+      - framework: Vendor/CrispASRCohere/CrispASRCohere.xcframework
+        embed: false
     settings:
       base:
         EXCLUDED_ARCHS: x86_64

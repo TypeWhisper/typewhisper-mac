@@ -3,13 +3,15 @@
 #
 # Usage:
 #   scripts/appstore/audit_app_store_binary.sh [--allow-unsigned] [--require-universal]
-#       [--catalog AppStorePluginCatalog.json] /path/to/TypeWhisper.app
+#       [--require-modules] [--catalog AppStorePluginCatalog.json] /path/to/TypeWhisper.app
 #
 # --allow-unsigned     Accept unsigned or ad-hoc signed builds (CI compile checks).
 #                      Entitlement checks are skipped for such builds.
 # --require-universal  The main executable and Contents/Frameworks must contain
 #                      arm64 and x86_64; plugin bundles and plugin-only
 #                      frameworks must contain arm64.
+# --require-modules    The app must be linked with the modules, not with the stub
+#                      package at Packages/TypeWhisperModules.
 #
 # Failures exit with status 1. Process-launch symbols in the host app are only
 # reported, because some shared code paths are compiled in but unreachable in
@@ -55,17 +57,19 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$script_dir/../.." && pwd)"
 
 usage() {
-    echo "Usage: $0 [--allow-unsigned] [--require-universal] [--catalog path] /path/to/TypeWhisper.app" >&2
+    echo "Usage: $0 [--allow-unsigned] [--require-universal] [--require-modules] [--catalog path] /path/to/TypeWhisper.app" >&2
     exit 64
 }
 
 allow_unsigned=0
 require_universal=0
+require_modules=0
 catalog_path="$repo_root/AppStore/Resources/AppStorePluginCatalog.json"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --allow-unsigned) allow_unsigned=1; shift ;;
         --require-universal) require_universal=1; shift ;;
+        --require-modules) require_modules=1; shift ;;
         --catalog) [[ $# -ge 2 ]] || usage; catalog_path="$2"; shift 2 ;;
         -*) usage ;;
         *) break ;;
@@ -168,6 +172,15 @@ done < <(find "$app_path" \( -iname 'Sparkle.framework' -o -iname 'MediaRemoteAd
 [[ "$forbidden_found" -eq 0 ]] && pass "no Sparkle, MediaRemoteAdapter, typewhisper-cli or .typewhisperplugin"
 
 # Allowed plugin bundles come from the catalog that the marketplace uses.
+# The stub package has no resources, so its builds have no such bundle.
+if [[ "$require_modules" -eq 1 ]]; then
+    if compgen -G "$contents/Resources/TypeWhisperModules_*.bundle" >/dev/null; then
+        pass "linked with the app modules"
+    else
+        fail "built with the module stub (Packages/TypeWhisperModules)"
+    fi
+fi
+
 allowed_plugins=()
 index=0
 while name=$(plutil -extract "plugins.$index.bundleName" raw -o - "$catalog_path" 2>/dev/null); do

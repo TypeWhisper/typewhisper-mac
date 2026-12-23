@@ -29,14 +29,22 @@ struct CohereLocalRuntime: Sendable, Equatable {
         requiredFileNames: ["crispasr", "libc2pa_c.dylib"]
     )
 
-    /// The first CrispASR release with the cohere_v2 backend.
+    #if APPSTORE
+    /// Files of the release that a model needs on disk: none, the plugin links the backend.
+    private static let transcribe2FileNames: [String] = []
+    #else
+    private static let transcribe2FileNames = ["crispasr", "libc2pa_c.dylib"]
+    #endif
+
+    /// The first CrispASR release with the cohere_v2 backend. `Vendor/CrispASRCohere` of the
+    /// App Store edition is built from the same release.
     static let transcribe2 = CohereLocalRuntime(
         version: "0.8.57",
         archiveName: "crispasr-macos.tar.gz",
         archiveSize: 19_327_448,
         archiveSHA256: "f2a9e7a78eb6bf75182b59f8a25ffb8969096eb107c29d6f39f7a407c6b54e8d",
         directoryName: "crispasr-macos-0.8.57",
-        requiredFileNames: ["crispasr", "libc2pa_c.dylib"]
+        requiredFileNames: transcribe2FileNames
     )
 }
 
@@ -218,9 +226,11 @@ struct CohereLocalModelAssets: Sendable {
         }
         progressHandler(0.99)
 
+        #if !APPSTORE
         if !isRuntimeInstalled {
             try await downloadAndInstallRuntime(using: session)
         }
+        #endif
         progressHandler(1)
 
         guard isInstalled else {
@@ -350,6 +360,7 @@ struct CohereLocalModelAssets: Sendable {
         }
     }
 
+    #if !APPSTORE
     private func downloadAndInstallRuntime(using session: URLSession) async throws {
         let (temporaryArchive, response) = try await session.download(
             from: runtime.archiveURL
@@ -448,6 +459,7 @@ struct CohereLocalModelAssets: Sendable {
             }
         }
     }
+    #endif
 
     private func verifyOrDiscard(
         _ file: URL,

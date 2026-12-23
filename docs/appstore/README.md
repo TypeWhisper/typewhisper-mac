@@ -96,12 +96,22 @@ these secrets in the `app-store` environment:
 | `MACOS_SIGNING_P12` | Base64 `.p12` with the Apple Distribution and Mac Installer Distribution identities |
 | `MACOS_SIGNING_PASSWORD` | Password of that `.p12` |
 | `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8` | App Store Connect API key (App Manager) |
+| `PREMIUM_MAC_DEPLOY_KEY` | Read-only deploy key for the app modules |
+
+The workflow replaces the stub at `Packages/TypeWhisperModules` with the module
+commit in `.github/premium-mac.ref`, and the audit (`--require-modules`) fails if
+the stub is still linked. Pull requests and local builds use the stub. If the
+archive fails, `print_archive_errors.sh` prints the errors outside the modules and
+counts the ones inside, because the workflow log is public. A local upload needs
+the modules at `Packages/TypeWhisperModules` too.
 
 Both the workflow and `scripts/appstore/testflight-local.sh` create
 `MAC_APP_STORE` profiles for the app, the widget and the Finder action with
-`scripts/appstore/create_app_store_profile.rb`. Active profiles are reused;
-recreate them only after capability changes (`recreate_profiles` input or
-`--recreate-profiles`), because recreating revokes them for every other signer.
+`scripts/appstore/create_app_store_profile.rb`. Active profiles are reused.
+A capability change on the App ID, also one for the iOS app, makes its profiles
+invalid, and the script replaces them. Recreate active profiles
+(`recreate_profiles` input or `--recreate-profiles`) only when needed, because
+that revokes them for every other signer.
 
 Both editions ship every release under the same version, built from the same
 commit. The direct app's version lives in `TypeWhisper.xcodeproj`, the App Store
@@ -117,6 +127,8 @@ release workflow refuses a tag that names another version. A release goes like t
 2. Run the TestFlight workflow on `main` with `release_tag: v1.8.0-rc1` and
    `confirm_upload`. It builds the tag, which must be on `main`, and checks the
    version again. Submit that build with manual release.
+   The tag needs `.github/premium-mac.ref`; the workflow cannot build tags from
+   before 1.9.1.
 3. If App Review needs code changes, tag the fix commit as the next candidate
    (`v1.8.0-rc2`) and repeat step 2. The App Store version stays 1.8.0.
 4. After approval, tag the approved commit `v1.8.0` for the stable Sparkle release
@@ -183,9 +195,9 @@ is managed on the Speakers page and is not listed in the marketplace.
 
 | Status | Plugins |
 |---|---|
-| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechify, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
+| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechify, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Cohere Transcribe (Local), Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
 | Not included by policy | Community plugins (MemPalace, R2T2), SaluteSpeech (sanctions) and the niche local models Canary, Granite, Voxtral and SOV-Transcribe (each adds its own MLX copy, about 46 MB; SOV-Transcribe also needs 32 GB of memory) |
-| Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Cohere Transcribe (Local), Local LLM (llama.cpp): they run external programs or downloaded binaries |
+| Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Local LLM (llama.cpp): they run external programs or downloaded binaries |
 
 GigaAM and Supertonic share one ONNX Runtime. The `onnxruntime` package is a
 static library, so each plugin linking it would carry its own copy of about
@@ -203,12 +215,13 @@ Some bundled plugins are reduced in the App Store edition (`#if APPSTORE`):
 | Plugin | App Store edition |
 |---|---|
 | OpenAI | API key only. The ChatGPT login, which receives its callback on a local port, is not compiled in. |
+| Cohere Transcribe (Local) | Runs Cohere Transcribe 2 in the app with the CrispASR library in `Vendor/CrispASRCohere` instead of a downloaded CrispASR server. The older 03-2026 models are left out. |
 | System TTS | Speaks in-process with `NSSpeechSynthesizer` instead of launching `/usr/bin/say`. |
 | Obsidian | The vault is picked in an open panel and kept as a security-scoped bookmark; no auto-detection from Obsidian's config. |
 | MCP Client | Streamable HTTP servers only; the stdio transport is not compiled in. |
 
-`update_plugin_catalog.py` overrides the marketplace text of OpenAI and MCP Client
-accordingly.
+`update_plugin_catalog.py` overrides the marketplace text of OpenAI, MCP Client and
+Cohere Transcribe (Local) accordingly.
 
 ## Premium
 

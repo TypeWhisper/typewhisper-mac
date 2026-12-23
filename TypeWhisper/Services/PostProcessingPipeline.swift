@@ -66,7 +66,10 @@ final class PostProcessingPipeline {
         let steps = orderedSteps(
             includesLLMStep: llmHandler != nil,
             outputFormat: outputFormat,
-            plugins: plugins
+            plugins: plugins,
+            // An engine that writes line breaks lays out the text itself.
+            breaksParagraphs: ParagraphBreaker.isEnabled()
+                && !text.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline)
         )
 
         var result = text
@@ -86,6 +89,7 @@ final class PostProcessingPipeline {
             case -9: return "Email Addresses"
             case -10: return "Greeting Comma"
             case -11: return "Greeting Lines"
+            case -12: return "Paragraphs"
             case -4: return "Formatting"
             case -5: return "Speech Punctuation"
             case -1: return llmStepName ?? "Prompt"
@@ -109,8 +113,9 @@ final class PostProcessingPipeline {
                     if result != before, let llmOutputLanguage {
                         languageAfterLLM = llmOutputLanguage
                     }
-                case -11:
-                    let stepContext = await greetingLinesContext(
+                case -11, -12:
+                    let stepContext = await lineLayoutContext(
+                        step: step.id,
                         for: result,
                         context: context,
                         dictationContext: dictationContext,
@@ -118,7 +123,7 @@ final class PostProcessingPipeline {
                         pendingBrowserURL: pendingBrowserURL
                     )
                     result = applyBuiltInStep(
-                        -11,
+                        step.id,
                         to: result,
                         context: stepContext,
                         dictationContext: dictationContext,
@@ -193,8 +198,10 @@ final class PostProcessingPipeline {
     }
 
     /// In a browser only the URL tells a web chat from webmail. While the URL lookup is still
-    /// running, Greeting Lines waits for it, but only when the step would change the text.
-    private func greetingLinesContext(
+    /// running, Greeting Lines and Paragraphs wait for it, but only when the step would change
+    /// the text.
+    private func lineLayoutContext(
+        step: Int,
         for text: String,
         context: PostProcessingContext,
         dictationContext: DictationRuntimeContext?,
@@ -204,7 +211,8 @@ final class PostProcessingPipeline {
         guard context.url == nil,
               let pendingBrowserURL,
               GreetingLineBreaker.needsBrowserURL(bundleIdentifier: context.bundleIdentifier),
-              greetingLines(
+              layingOutLines(
+                  step: step,
                   in: text,
                   context: context,
                   dictationContext: dictationContext,
@@ -231,10 +239,11 @@ final class PostProcessingPipeline {
         dictationContext?.detectedLanguage ?? dictationContext?.configuredLanguage ?? context.language
     }
 
-    /// Greeting Lines on `text`. With HTML output the formatter ran before this step, so the
-    /// text of its `<p>` paragraphs is laid out and formatted again. Other HTML, such as a list,
-    /// stays as it is.
-    private func greetingLines(
+    /// Greeting Lines (-11) or Paragraphs (-12) on `text`. With HTML output the formatter ran
+    /// before this step, so the text of its `<p>` paragraphs is laid out and formatted again.
+    /// Other HTML, such as a list, stays as it is.
+    private func layingOutLines(
+        step: Int,
         in text: String,
         context: PostProcessingContext,
         dictationContext: DictationRuntimeContext?,
@@ -242,7 +251,9 @@ final class PostProcessingPipeline {
     ) -> String {
         let language = dictationLanguage(context: context, dictationContext: dictationContext)
         let breakLines = { (text: String) in
-            self.dictionaryService.breakGreetingLines(in: text, language: language)
+            step == -12
+                ? ParagraphBreaker.rewrite(text)
+                : self.dictionaryService.breakGreetingLines(in: text, language: language)
         }
         if let appFormatterService,
            UserDefaults.standard.bool(forKey: UserDefaultsKeys.appFormattingEnabled),
@@ -252,9 +263,10 @@ final class PostProcessingPipeline {
                    bundleIdentifier: context.bundleIdentifier,
                    url: context.url
                )
-           ) == "html",
-           let html = appFormatterService.rewritingHTMLParagraphs(text, breakLines) {
-            return html
+           ) == "html" {
+            if let html = appFormatterService.rewritingHTMLParagraphs(text, breakLines) { return html }
+            // A greeting only matches text, but sentences are also found between tags.
+            if step == -12 { return text }
         }
         return breakLines(text)
     }
@@ -301,11 +313,13 @@ final class PostProcessingPipeline {
     /// IDs: -1 = LLM, -2 = snippets, -3 = dictionary, -4 = app formatter, -5 = punctuation, -6 = normalization, -7 = time notation (late),
     /// -8 = dictionary (pre-LLM pass), -9 = email addresses from the dictionary,
     /// -10 = comma between a greeting and a name, -11 = greeting and sign-off on their own lines,
+    /// -12 = paragraphs in a long text,
     /// 0+ = plugin index
     private func orderedSteps(
         includesLLMStep: Bool,
         outputFormat: String?,
-        plugins: [PostProcessorPlugin]
+        plugins: [PostProcessorPlugin],
+        breaksParagraphs: Bool = false
     ) -> [(priority: Int, id: Int)] {
         var steps: [(priority: Int, id: Int)] = []
 
@@ -331,11 +345,17 @@ final class PostProcessingPipeline {
 
         steps.append((200, -5))
 
-        // Greeting and sign-off lines come after spoken punctuation, which joins every line into
-        // one when it applies and writes a dictated "comma" first. The LLM sees the result. With
-        // HTML output the formatter has already made paragraphs; the step lays out their text.
+        // Greeting and sign-off lines come after spoken punctuation, which writes a dictated
+        // "comma" first. The LLM sees the result. With HTML output the formatter has already
+        // made paragraphs; the step lays out their text.
         if GreetingLineBreaker.isEnabled() {
             steps.append((210, -11))
+        }
+
+        // After Greeting Lines, so a greeting does not count as part of the first paragraph. A
+        // workflow's model lays out the text itself and would work against breaks set here.
+        if breaksParagraphs, !includesLLMStep {
+            steps.append((220, -12))
         }
 
         if includesLLMStep {
@@ -430,7 +450,7 @@ final class PostProcessingPipeline {
             return dictionaryService.rewriteSpokenEmailAddresses(in: text)
         case -10:
             return dictionaryService.removeGreetingCommas(in: text)
-        case -11:
+        case -11, -12:
             guard GreetingLineBreaker.applies(
                 bundleIdentifier: context.bundleIdentifier,
                 url: context.url,
@@ -438,7 +458,8 @@ final class PostProcessingPipeline {
             ) else {
                 return text
             }
-            return greetingLines(
+            return layingOutLines(
+                step: id,
                 in: text,
                 context: context,
                 dictationContext: dictationContext,

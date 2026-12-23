@@ -1,0 +1,10 @@
+module CrispASRCohere {
+    header "cohere_v2.h"
+
+    link "c++"
+    link framework "Accelerate"
+    link framework "Foundation"
+    link framework "Metal"
+
+    export *
+}

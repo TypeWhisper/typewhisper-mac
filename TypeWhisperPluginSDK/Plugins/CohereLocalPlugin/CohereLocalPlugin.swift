@@ -17,6 +17,13 @@ enum CohereLocalNetworkAccessPolicy {
 
 // MARK: - Plugin Entry Point
 
+#if APPSTORE
+/// The App Sandbox does not let the plugin launch the downloaded CrispASR server.
+typealias CohereLocalBackend = CrispAsrInProcess
+#else
+typealias CohereLocalBackend = CrispAsrServer
+#endif
+
 @objc(CohereLocalPlugin)
 final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, TranscriptionModelCatalogProviding, DictionaryTermHintTranscriptionEnginePlugin, DictionaryTermsSettingEnabling, DictionaryTermsBudgetProviding, PluginSettingsActivityReporting, PluginDownloadedModelManaging, HostModelLifecyclePolicyAwarePlugin, PluginSettingsWindowLayoutProviding, PassiveModelRestoreProviding, @unchecked Sendable {
     static let pluginId = "com.typewhisper.cohere-transcribe"
@@ -139,10 +146,15 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         revision: transcribe2NanoRevision
     )
 
+    #if APPSTORE
+    /// Without 03-2026, which stays for users of older plugin versions; this edition has none.
+    static let models = [transcribe2Model, transcribe2Q8Model, transcribe2NanoModel]
+    #else
     static let models = [
         transcribe2Model, transcribe2Q8Model, transcribe2NanoModel,
         compactModel, fastModel, q6Model, q8Model,
     ]
+    #endif
     /// The model for a new install. Plugin 1.1.0 saved its selection, so its users keep their 03-2026 model.
     static let defaultModel = transcribe2Model
 
@@ -152,7 +164,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
     ]
 
     private struct Runtime: Sendable {
-        let server: CrispAsrServer
+        let server: CohereLocalBackend
     }
 
     private struct State {
@@ -160,7 +172,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
         var selectedModelId: String?
         var loadedModelId: String?
         var runtime: Runtime?
-        var startingServer: CrispAsrServer?
+        var startingServer: CohereLocalBackend?
         var modelState: CohereLocalModelState = .notLoaded
         var loadGeneration = 0
         var huggingFaceToken: String?
@@ -214,7 +226,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
 
     func deactivate() {
         passiveRestoreController.cancel()
-        let servers = state.withLock { state -> (Runtime?, CrispAsrServer?) in
+        let servers = state.withLock { state -> (Runtime?, CohereLocalBackend?) in
             let runtime = state.runtime
             let startingServer = state.startingServer
             state.loadGeneration += 1
@@ -287,7 +299,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             state -> (
                 host: (any HostServices)?,
                 runtime: Runtime?,
-                startingServer: CrispAsrServer?,
+                startingServer: CohereLocalBackend?,
                 shouldClearLoadedPersistence: Bool
             ) in
             let shouldClearLoadedPersistence = state.loadedModelId != modelId
@@ -707,7 +719,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             pluginDataDirectory: context.host.pluginDataDirectory,
             model: context.model
         )
-        var pendingServer: CrispAsrServer?
+        var pendingServer: CohereLocalBackend?
 
         do {
             if !assets.isInstalled {
@@ -727,7 +739,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             try Task.checkCancellation()
             guard transitionToPreparing(generation: context.generation) else { return }
 
-            let server = CrispAsrServer()
+            let server = CohereLocalBackend()
             pendingServer = server
             let didRegisterServer = state.withLock { state -> Bool in
                 guard state.loadGeneration == context.generation else { return false }
@@ -810,7 +822,7 @@ final class CohereLocalPlugin: NSObject, TranscriptionEnginePlugin, Transcriptio
             state -> (
                 host: (any HostServices)?,
                 runtime: Runtime?,
-                startingServer: CrispAsrServer?
+                startingServer: CohereLocalBackend?
             ) in
             let runtime = state.runtime
             let startingServer = state.startingServer
@@ -1195,6 +1207,8 @@ enum CohereLocalPluginError: LocalizedError, Sendable {
     case localPortReservationFailed
     case runtimeExited(String)
     case runtimeStartupTimedOut(String)
+    case modelLoadFailed
+    case transcriptionFailed
 
     var errorDescription: String? {
         switch self {
@@ -1259,6 +1273,14 @@ enum CohereLocalPluginError: LocalizedError, Sendable {
                 "CrispASR did not become ready within five minutes."
             )
             return "\(description)\(output.isEmpty ? "" : "\n\(output)")"
+        case .modelLoadFailed:
+            return CohereLocalPlugin.localizedString(
+                "The Cohere Transcribe model could not be loaded."
+            )
+        case .transcriptionFailed:
+            return CohereLocalPlugin.localizedString(
+                "Cohere Transcribe could not transcribe the recording."
+            )
         }
     }
 }
@@ -1280,9 +1302,11 @@ private struct CohereLocalSettingsView: View {
     private var crispAsrURL: URL {
         URL(string: "https://github.com/CrispStrobe/CrispASR/tree/v\(linkedModel.family.runtime.version)")!
     }
+    #if !APPSTORE
     private let vadModelURL = URL(
         string: "https://huggingface.co/ggml-org/whisper-vad"
     )!
+    #endif
 
     @Environment(\.pluginSettingsClose) private var closeSettings
     @State private var modelState: CohereLocalModelState = .notLoaded
@@ -1350,6 +1374,12 @@ private struct CohereLocalSettingsView: View {
             let modelName = CohereLocalPlugin.model(for: modelId).map {
                 CohereLocalPlugin.localizedString($0.displayName, bundle: bundle)
             } ?? modelId
+            #if APPSTORE
+            Text(String.localizedStringWithFormat(
+                String(localized: "This removes %@ from this Mac.", bundle: bundle),
+                modelName
+            ))
+            #else
             Text(String.localizedStringWithFormat(
                 String(
                     localized: "This removes %@. Shared runtime files remain while another variant is installed.",
@@ -1357,6 +1387,7 @@ private struct CohereLocalSettingsView: View {
                 ),
                 modelName
             ))
+            #endif
         }
     }
 
@@ -1382,10 +1413,19 @@ private struct CohereLocalSettingsView: View {
                 }
             }
 
-            Text(
-                "A private on-device GGUF and Metal provider for Cohere Transcribe 2 and 03-2026. Audio stays on this Mac.",
-                bundle: bundle
-            )
+            Group {
+                #if APPSTORE
+                Text(
+                    "A private on-device GGUF and Metal provider for Cohere Transcribe 2. Audio stays on this Mac.",
+                    bundle: bundle
+                )
+                #else
+                Text(
+                    "A private on-device GGUF and Metal provider for Cohere Transcribe 2 and 03-2026. Audio stays on this Mac.",
+                    bundle: bundle
+                )
+                #endif
+            }
             .font(.callout)
             .foregroundStyle(.secondary)
         }
@@ -1628,6 +1668,29 @@ private struct CohereLocalSettingsView: View {
             Text("Capabilities and limits", bundle: bundle)
                 .font(.headline)
 
+            #if APPSTORE
+            capabilityRow(
+                icon: "globe",
+                text: String(
+                    localized: "14 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Japanese, Chinese, Vietnamese, and Korean. The model detects the language itself.",
+                    bundle: bundle
+                )
+            )
+            capabilityRow(
+                icon: "exclamationmark.circle",
+                text: String(
+                    localized: "Transcribe 2 and Nano return word timestamps and recognize your dictionary terms once you enable them in Settings > Dictionary. No streaming, diarization, or translation.",
+                    bundle: bundle
+                )
+            )
+            capabilityRow(
+                icon: "memorychip",
+                text: String(
+                    localized: "Transcribe 2 Q5_K is the recommended default. Q8_0 measured the same accuracy with a larger download, and Transcribe 2 Nano is the smallest. Only the selected model is loaded.",
+                    bundle: bundle
+                )
+            )
+            #else
             capabilityRow(
                 icon: "globe",
                 text: String(
@@ -1656,6 +1719,7 @@ private struct CohereLocalSettingsView: View {
                     bundle: bundle
                 )
             )
+            #endif
             capabilityRow(
                 icon: "hourglass",
                 text: String(
@@ -1666,10 +1730,19 @@ private struct CohereLocalSettingsView: View {
 
             Divider()
 
-            Text(
-                "Model weights are downloaded from a pinned Apache-2.0 GGUF revision. CrispASR and the VAD model are MIT-licensed.",
-                bundle: bundle
-            )
+            Group {
+                #if APPSTORE
+                Text(
+                    "Model weights are downloaded from a pinned Apache-2.0 GGUF revision. CrispASR is MIT-licensed.",
+                    bundle: bundle
+                )
+                #else
+                Text(
+                    "Model weights are downloaded from a pinned Apache-2.0 GGUF revision. CrispASR and the VAD model are MIT-licensed.",
+                    bundle: bundle
+                )
+                #endif
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
 
@@ -1682,10 +1755,12 @@ private struct CohereLocalSettingsView: View {
                     String(localized: "CrispASR license and notices", bundle: bundle),
                     destination: crispAsrURL
                 )
+                #if !APPSTORE
                 Link(
                     String(localized: "VAD model license", bundle: bundle),
                     destination: vadModelURL
                 )
+                #endif
             }
             .font(.caption)
         }

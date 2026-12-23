@@ -1,3 +1,5 @@
+// The Mac App Store edition runs `CrispAsrInProcess` instead.
+#if !APPSTORE
 import Darwin
 import Foundation
 import TypeWhisperPluginSDK
@@ -486,3 +488,4 @@ final class CrispAsrServer: @unchecked Sendable {
         return UInt16(bigEndian: boundAddress.sin_port)
     }
 }
+#endif

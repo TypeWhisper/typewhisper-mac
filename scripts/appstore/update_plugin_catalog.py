@@ -40,6 +40,16 @@ APP_STORE_OVERRIDES = {
         },
         "requiresAPIKey": True,
     },
+    "com.typewhisper.cohere-transcribe": {
+        "description": "Local speech-to-text powered by Cohere Transcribe 2 on Apple Silicon. 14 languages, detects the language and returns word timestamps. No API key required.",
+        "descriptions": {
+            "de": "Lokale Spracherkennung mit Cohere Transcribe 2 auf Apple Silicon. 14 Sprachen, erkennt die Sprache und liefert Wortzeitstempel. Kein API-Key nötig.",
+            "es": "Voz a texto local con Cohere Transcribe 2 en Apple Silicon. 14 idiomas, detecta el idioma y devuelve marcas de tiempo por palabra. No necesita clave de API.",
+            "ja": "Apple Silicon上で動作するCohere Transcribe 2によるローカル音声認識です。14言語に対応し、言語を検出して単語ごとのタイムスタンプを返します。APIキーは不要です。",
+            "zh-Hans": "基于 Cohere Transcribe 2 的本地语音转文字，在 Apple 芯片上运行。支持 14 种语言，可检测语言并提供单词级时间戳。无需 API 密钥。",
+            "ru": "Локальное распознавание речи с Cohere Transcribe 2 на Mac с чипом Apple. Поддерживает 14 языков, определяет язык и возвращает временные метки слов. Ключ API не требуется.",
+        },
+    },
     "com.typewhisper.mcp-client": {
         "description": "Connect TypeWhisper workflows to remote MCP tools over Streamable HTTP.",
         "descriptions": {
