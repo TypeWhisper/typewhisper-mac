@@ -1744,12 +1744,12 @@ struct SetupWizardView: View {
 
     private var manualPasteTrialText: String {
         localizedAppText(
-            "Press your hotkey, say something, then press ⌘V to paste the text here.",
-            de: "Drücke deinen Hotkey, sag etwas und füge den Text dann mit ⌘V hier ein.",
-            ja: "ショートカットキーを押して話し、⌘V でここにテキストを貼り付けてください。",
-            zh: "按下快捷键并说话，然后按 ⌘V 将文本粘贴到这里。",
-            es: "Pulsa tu atajo, di algo y luego pulsa ⌘V para pegar el texto aquí.",
-            ru: "Нажмите сочетание клавиш, скажите что-нибудь, затем нажмите ⌘V, чтобы вставить текст сюда."
+            "Press your hotkey, say something and stop the dictation. Then press ⌘V to paste the text here.",
+            de: "Drücke deinen Hotkey, sag etwas und stoppe das Diktat. Füge den Text dann mit ⌘V hier ein.",
+            ja: "ショートカットキーを押して話し、録音を停止します。その後、⌘V でここにテキストを貼り付けてください。",
+            zh: "按下快捷键并说话，然后停止录音，再按 ⌘V 将文本粘贴到这里。",
+            es: "Pulsa tu atajo, di algo y detén el dictado. Luego pulsa ⌘V para pegar el texto aquí.",
+            ru: "Нажмите сочетание клавиш, скажите что-нибудь и остановите диктовку. Затем нажмите ⌘V, чтобы вставить текст сюда."
         )
     }
 
