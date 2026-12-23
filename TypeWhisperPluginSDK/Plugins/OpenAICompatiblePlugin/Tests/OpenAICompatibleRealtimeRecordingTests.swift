@@ -64,6 +64,22 @@ final class OpenAICompatibleRealtimeRecordingTests: XCTestCase {
         XCTAssertEqual(pieces.map(\.isRecordingPiece), [false])
     }
 
+    func testAllPiecesUseTheSettingsOfTheStart() async throws {
+        let connector = PieceConnector()
+        let plugin = try makePlugin(connector: connector)
+        await connector.setOnConnect { [unowned plugin] in
+            plugin.setBaseURL("https://other.test")
+            plugin.selectModel("gpt-realtime-whisper")
+        }
+
+        _ = try await transcribe(speech(seconds: 95, pausesAt: [14, 33, 47, 62, 80]), with: plugin)
+
+        let hosts = await connector.hosts
+        let models = await connector.models
+        XCTAssertEqual(hosts, Array(repeating: "example.test", count: 6))
+        XCTAssertEqual(models, Array(repeating: "gpt-live-transcribe", count: 6))
+    }
+
     func testFailedPieceFailsTheRecording() async throws {
         let connector = PieceConnector(failsAt: 33)
         let plugin = try makePlugin(connector: connector)
@@ -133,9 +149,16 @@ private actor PieceConnector: OpenAICompatibleRealtimeSessionConnecting {
     private var openSessions = 0
     private(set) var maximumOpenSessions = 0
     private(set) var pieces: [Piece] = []
+    private(set) var hosts: [String?] = []
+    private(set) var models: [String] = []
+    private var onConnect: @Sendable () -> Void = {}
 
     init(failsAt: Int? = nil) {
         self.failsAt = failsAt
+    }
+
+    func setOnConnect(_ onConnect: @Sendable @escaping () -> Void) {
+        self.onConnect = onConnect
     }
 
     func connect(
@@ -145,6 +168,9 @@ private actor PieceConnector: OpenAICompatibleRealtimeSessionConnecting {
     ) async throws -> any LiveTranscriptionSession {
         openSessions += 1
         maximumOpenSessions = max(maximumOpenSessions, openSessions)
+        hosts.append(request.url?.host)
+        models.append(configuration.modelID)
+        onConnect()
         return PieceSession(connector: self, isRecordingPiece: configuration.isRecordingPiece)
     }
 

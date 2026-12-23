@@ -40,7 +40,7 @@ public struct PluginOpenAIRealtimeTranscriptionConfiguration: Sendable {
     public let delay: PluginOpenAILiveTranscriptionDelay?
     public let usesContextAwareHints: Bool
     /// A piece of a finished recording, see `OpenAICompatibleRealtimeRecording`.
-    public let isRecordingPiece: Bool
+    public internal(set) var isRecordingPiece = false
 
     public init(
         modelID: String,
@@ -48,8 +48,7 @@ public struct PluginOpenAIRealtimeTranscriptionConfiguration: Sendable {
         prompt: String?,
         keywords: [String],
         delay: PluginOpenAILiveTranscriptionDelay?,
-        usesContextAwareHints: Bool,
-        isRecordingPiece: Bool = false
+        usesContextAwareHints: Bool
     ) {
         self.modelID = modelID
         self.languageSelection = languageSelection
@@ -57,7 +56,6 @@ public struct PluginOpenAIRealtimeTranscriptionConfiguration: Sendable {
         self.keywords = keywords
         self.delay = delay
         self.usesContextAwareHints = usesContextAwareHints
-        self.isRecordingPiece = isRecordingPiece
     }
 
     public var fallbackLanguage: String? {
