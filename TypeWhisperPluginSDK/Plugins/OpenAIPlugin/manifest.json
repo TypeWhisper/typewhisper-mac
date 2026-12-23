@@ -1,7 +1,7 @@
 {
     "id": "com.typewhisper.openai",
     "name": "OpenAI / ChatGPT",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "minHostVersion": "1.9.1",
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "14.0",

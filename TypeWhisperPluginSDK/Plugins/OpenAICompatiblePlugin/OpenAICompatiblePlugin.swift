@@ -150,10 +150,14 @@ enum OpenAICompatibleRealtimeModel {
 
     /// Custom Azure/BYO deployment aliases are assumed to use the modern,
     /// context-aware realtime transcription protocol (languages/keywords/delay)
-    /// unless the alias itself signals the legacy Whisper-based protocol by
-    /// containing "whisper", matching Azure's own `gpt-realtime-whisper` name.
+    /// unless the alias itself names an older model by containing "whisper",
+    /// matching Azure's own `gpt-realtime-whisper` name, or "gpt-4o". OpenAI
+    /// rejects the whole session if `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`,
+    /// `whisper-1` or `gpt-realtime-whisper` gets `languages` or `keywords`
+    /// (December 2026). They take a single `language`.
     static func usesContextAwareRealtimeHints(modelId: String) -> Bool {
-        !normalized(modelId).contains("whisper")
+        let modelId = normalized(modelId)
+        return !modelId.contains("whisper") && !modelId.contains("gpt-4o")
     }
 
     private static func normalized(_ modelId: String) -> String {
@@ -892,27 +896,28 @@ final class OpenAICompatiblePlugin: NSObject,
         }
 
         if profile.resolvedTranscriptionTransport() == .realtime {
-            let session = try await createLiveTranscriptionSession(
+            // Read once, so that all pieces of a recording go to the same server and model
+            // when the settings change in the meantime.
+            let (request, configuration) = try realtimeConnection(
                 languageSelection: PluginLanguageSelection(requestedLanguage: language),
                 translate: translate,
                 prompt: prompt,
                 dictionaryTermHints: [],
-                onProgress: { _ in true },
                 profileId: profileId
             )
-            do {
-                for startIndex in stride(
-                    from: audio.samples.startIndex,
-                    to: audio.samples.endIndex,
-                    by: Self.realtimeAudioChunkSampleCount
-                ) {
-                    let endIndex = min(startIndex + Self.realtimeAudioChunkSampleCount, audio.samples.endIndex)
-                    try await session.appendAudio(samples: Array(audio.samples[startIndex..<endIndex]))
-                }
-                return try await session.finish()
-            } catch {
-                await session.cancel()
-                throw error
+            let connector = realtimeSessionConnector
+            return try await OpenAICompatibleRealtimeRecording.transcribe(
+                audio.samples,
+                chunkSampleCount: Self.realtimeAudioChunkSampleCount,
+                onProgress: { _ in true }
+            ) { isRecordingPiece, onProgress in
+                var configuration = configuration
+                configuration.isRecordingPiece = isRecordingPiece
+                return try await connector.connect(
+                    request: request,
+                    configuration: configuration,
+                    onProgress: onProgress
+                )
             }
         }
 
@@ -1051,6 +1056,27 @@ final class OpenAICompatiblePlugin: NSObject,
         onProgress: @Sendable @escaping (String) -> Bool,
         profileId: String
     ) async throws -> any LiveTranscriptionSession {
+        let (request, configuration) = try realtimeConnection(
+            languageSelection: languageSelection,
+            translate: translate,
+            prompt: prompt,
+            dictionaryTermHints: dictionaryTermHints,
+            profileId: profileId
+        )
+        return try await realtimeSessionConnector.connect(
+            request: request,
+            configuration: configuration,
+            onProgress: onProgress
+        )
+    }
+
+    private func realtimeConnection(
+        languageSelection: PluginLanguageSelection,
+        translate: Bool,
+        prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint],
+        profileId: String
+    ) throws -> (request: URLRequest, configuration: PluginOpenAIRealtimeTranscriptionConfiguration) {
         guard let profile = profile(for: profileId), !profile.baseURL.isEmpty else {
             throw PluginTranscriptionError.notConfigured
         }
@@ -1091,12 +1117,7 @@ final class OpenAICompatiblePlugin: NSObject,
             delay: nil,
             usesContextAwareHints: usesContextAwareHints
         )
-
-        return try await realtimeSessionConnector.connect(
-            request: request,
-            configuration: configuration,
-            onProgress: onProgress
-        )
+        return (request, configuration)
     }
 
     /// Builds the WebSocket request for the realtime transcription endpoint:
