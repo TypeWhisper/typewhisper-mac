@@ -961,6 +961,8 @@ struct RecordingSettingsView: View {
     @AppStorage(UserDefaultsKeys.greetingCommaRemovalEnabled) private var greetingCommaRemovalEnabled = true
     @AppStorage(UserDefaultsKeys.greetingLineBreaksEnabled)
     private var greetingLineBreaksEnabled = GreetingLineBreaker.isEnabledByDefault
+    @AppStorage(UserDefaultsKeys.automaticParagraphsEnabled)
+    private var automaticParagraphsEnabled = ParagraphBreaker.isEnabledByDefault
     @AppStorage(UserDefaultsKeys.transcriptionNumberNormalizationMinimumValue)
     private var numberNormalizationMinimumValue = TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue
     private let soundService = ServiceContainer.shared.soundService
@@ -1563,6 +1565,12 @@ struct RecordingSettingsView: View {
                 Toggle(String(localized: "Put greeting and sign-off on their own lines"), isOn: $greetingLineBreaksEnabled)
 
                 Text(String(localized: "Lays out a dictated message like an email: “Hi Anna,” gets its own line with a blank line after it, and “Best regards, Paul” ends the message on two lines. Works in English, German, Spanish, French and Italian. Chats, terminals and code editors keep the text as dictated."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle(String(localized: "Split long dictations into paragraphs"), isOn: $automaticParagraphsEnabled)
+
+                Text(String(localized: "Starts a new paragraph at English and German phrases that open a topic, such as “As for the costs”, and otherwise after 60 to 90 words. Text stays as it is in chats, terminals and code editors, in workflows that use a language model, and when the engine sets line breaks itself."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
