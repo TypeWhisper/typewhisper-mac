@@ -81,7 +81,7 @@ enum AppStoreInputAccess {
             ja: "クリップボードにコピーしました。⌘V で貼り付けてください。",
             zh: "已复制到剪贴板。按 ⌘V 粘贴。",
             es: "Copiado en el portapapeles. Presiona ⌘V para pegar.",
-            ru: "Текст скопирован. Нажмите ⌘V для вставки."
+            ru: "Текст скопирован в буфер обмена. Нажмите ⌘V для вставки."
         )
     }
 
