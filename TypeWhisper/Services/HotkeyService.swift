@@ -867,6 +867,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var failedCarbonHotkeyIDs: Set<UInt32> = []
     private var carbonHotkeyEventHandlerRef: EventHandlerRef?
     private var recentEventTapDispatches: [HotkeyDispatchKey: Date] = [:]
+#if APPSTORE
+    /// Presses and releases the event tap reported that Carbon still has to report. The tap is
+    /// listen-only, so Carbon sees them too, but its copy waits until the main thread is free.
+    /// Starting a dictation can take longer than `monitorDedupWindow`.
+    private var expectedCarbonCopies: [HotkeyDispatchKey: [Date]] = [:]
+    private static let carbonCopyLifetime: TimeInterval = 10
+#endif
     private var capsLockOriginSuppressionUntil: Date?
 
 #if APPSTORE
@@ -1416,6 +1423,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         tearDownEventTap()
         recentEventTapDispatches.removeAll()
+#if APPSTORE
+        expectedCarbonCopies.removeAll()
+#endif
         capsLockOriginSuppressionUntil = nil
     }
 
@@ -2824,12 +2834,26 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
 
         let dispatchKey = HotkeyDispatchKey(target: target, phase: phase, hotkey: hotkey)
+#if APPSTORE
+        let expectedCopies = (expectedCarbonCopies[dispatchKey] ?? []).filter {
+            now.timeIntervalSince($0) < Self.carbonCopyLifetime
+        }
+        if source == .carbon, !expectedCopies.isEmpty {
+            expectedCarbonCopies[dispatchKey] = Array(expectedCopies.dropFirst())
+            return false
+        }
+#endif
         if let recentDispatch = recentEventTapDispatches[dispatchKey],
            now.timeIntervalSince(recentDispatch) < Self.monitorDedupWindow {
             return false
         }
 
         recentEventTapDispatches[dispatchKey] = now
+#if APPSTORE
+        if source == .eventTap {
+            expectedCarbonCopies[dispatchKey] = expectedCopies + [now]
+        }
+#endif
         return true
     }
 
