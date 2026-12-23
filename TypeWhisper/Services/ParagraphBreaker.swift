@@ -13,8 +13,8 @@ import NaturalLanguage
 /// words. This works in every language and keeps a text readable, but it knows nothing about
 /// topics.
 ///
-/// Every line is split on its own, so existing line breaks stay. Quotations, numbered points
-/// (`Second, …`, `Drittens …`) and short endings are not torn off. Sentences come from
+/// Every line is split on its own, so existing line breaks stay. Quotations, list items, numbered
+/// points (`Second, …`, `Drittens …`) and short endings are not torn off. Sentences come from
 /// `WorkflowTextSegmenter`, because Apple's tokenizer cuts `14. Dezember` in two.
 ///
 /// The step leaves a dictation alone when the engine wrote line breaks itself, when a workflow's
@@ -50,6 +50,10 @@ enum ParagraphBreaker {
     }
 
     private static func breakingLine(_ line: Substring) -> String {
+        // A blank line inside a list item would end the list.
+        let isListItem = ["- ", "* ", "• "].contains(where: line.drop(while: \.isWhitespace).hasPrefix)
+        guard !isListItem else { return String(line) }
+
         let sentences = WorkflowTextSegmenter.sentences(in: String(line))
         let words = sentences.map { wordCount($0.text) }
         var wordsLeft = words.reduce(0, +)

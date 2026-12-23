@@ -152,6 +152,19 @@ final class ParagraphBreakerTests: XCTestCase {
     }
 
     @MainActor
+    func testPipelineKeepsAMarkdownListItemTogether() async throws {
+        try await withPipeline { pipeline in
+            let item = "The delivery arrived today, but some of the new bikes were damaged on the way. "
+                + "As for the workshop, we are fully booked until December 18."
+            let mail = PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
+            let list = try await pipeline.process(text: "bullet \(item)", context: mail, outputFormat: "markdown")
+            XCTAssertEqual(list.text, "- \(item)")
+            let text = try await pipeline.process(text: item, context: mail, outputFormat: "markdown")
+            XCTAssertEqual(text.text, item.replacingOccurrences(of: " As for", with: "\n\nAs for"))
+        }
+    }
+
+    @MainActor
     func testPipelineLeavesParagraphsToTheEngineAndTheModel() async throws {
         try await withPipeline { pipeline in
             let mail = PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en")
