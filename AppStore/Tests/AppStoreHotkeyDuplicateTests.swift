@@ -49,9 +49,9 @@ final class AppStoreHotkeyDuplicateTests: XCTestCase {
         XCTAssertEqual(actions, ["start", "stop"])
     }
 
-    /// Letting go of Option before Space makes the event tap report two releases. Carbon reports
-    /// one, so the second must not cancel the release of a later press that only Carbon sees.
-    func testReleasingTheModifierFirstExpectsOneCarbonRelease() async throws {
+    /// Letting go of Option before Space makes the event tap report two releases, but Carbon only
+    /// one. The extra one must not cancel a later release that the event tap misses.
+    func testExtraEventTapReleaseDoesNotCancelALaterCarbonRelease() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
         service.setHotkeyForTesting(hotkey, for: .pushToTalk)
@@ -59,16 +59,31 @@ final class AppStoreHotkeyDuplicateTests: XCTestCase {
         service.onDictationStart = { _ in actions.append("start") }
         service.onDictationStop = { actions.append("stop") }
 
+        try await releaseModifierFirst(service)
+        reportThroughCarbon(service, slotType: .pushToTalk)
+        XCTAssertEqual(actions, ["start", "stop"])
+
+        // Secure Input is on: only Carbon reports the next press.
+        try await waitPastDedupWindow()
+        reportThroughCarbon(service, slotType: .pushToTalk)
+        XCTAssertEqual(actions, ["start", "stop", "start", "stop"])
+
+        // Secure Input starts during a press: only Carbon reports its release.
+        try await waitPastDedupWindow()
+        try await releaseModifierFirst(service)
+        reportThroughCarbon(service, slotType: .pushToTalk)
+        try await waitPastDedupWindow()
+        try await report(service, keyCode: 0x31, isDown: true, flags: .maskAlternate)
+        try await waitPastDedupWindow()
+        reportThroughCarbon(service, slotType: .pushToTalk)
+        XCTAssertEqual(actions.suffix(4), ["start", "stop", "start", "stop"])
+    }
+
+    private func releaseModifierFirst(_ service: HotkeyService) async throws {
         try await report(service, keyCode: 0x31, isDown: true, flags: .maskAlternate)
         try await report(service, keyCode: 0x3A, isDown: false, type: .flagsChanged)
         try await waitPastDedupWindow()
         try await report(service, keyCode: 0x31, isDown: false)
-        reportThroughCarbon(service, slotType: .pushToTalk)
-        XCTAssertEqual(actions, ["start", "stop"])
-
-        try await waitPastDedupWindow()
-        reportThroughCarbon(service, slotType: .pushToTalk)
-        XCTAssertEqual(actions, ["start", "stop", "start", "stop"])
     }
 
     private func pressAndRelease(_ service: HotkeyService) async throws {

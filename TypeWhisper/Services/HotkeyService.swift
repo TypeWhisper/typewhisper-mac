@@ -873,9 +873,6 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// Starting a dictation can take longer than `monitorDedupWindow`.
     private var expectedCarbonCopies: [HotkeyDispatchKey: [Date]] = [:]
     private static let carbonCopyLifetime: TimeInterval = 10
-    /// Presses whose release the event tap already reported. It reports a second one when the
-    /// modifier is released before the key, but Carbon reports one release per press.
-    private var releasedEventTapPresses: Set<HotkeyDispatchKey> = []
 #endif
     private var capsLockOriginSuppressionUntil: Date?
 
@@ -1428,7 +1425,6 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         recentEventTapDispatches.removeAll()
 #if APPSTORE
         expectedCarbonCopies.removeAll()
-        releasedEventTapPresses.removeAll()
 #endif
         capsLockOriginSuppressionUntil = nil
     }
@@ -2839,11 +2835,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
         let dispatchKey = HotkeyDispatchKey(target: target, phase: phase, hotkey: hotkey)
 #if APPSTORE
-        let expectedCopies = (expectedCarbonCopies[dispatchKey] ?? []).filter {
-            now.timeIntervalSince($0) < Self.carbonCopyLifetime
-        }
-        if source == .carbon, !expectedCopies.isEmpty {
-            expectedCarbonCopies[dispatchKey] = Array(expectedCopies.dropFirst())
+        if source == .carbon, isExpectedCarbonCopy(dispatchKey, now: now) {
             return false
         }
 #endif
@@ -2855,15 +2847,34 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         recentEventTapDispatches[dispatchKey] = now
 #if APPSTORE
         if source == .eventTap {
-            let press = HotkeyDispatchKey(target: target, phase: .down, hotkey: hotkey)
-            if phase == .down { releasedEventTapPresses.remove(press) }
-            if phase == .down || releasedEventTapPresses.insert(press).inserted {
-                expectedCarbonCopies[dispatchKey] = expectedCopies + [now]
-            }
+            expectedCarbonCopies[dispatchKey] = pendingCarbonCopies(of: dispatchKey, now: now) + [now]
         }
 #endif
         return true
     }
+
+#if APPSTORE
+    private func pendingCarbonCopies(of dispatchKey: HotkeyDispatchKey, now: Date) -> [Date] {
+        (expectedCarbonCopies[dispatchKey] ?? []).filter {
+            now.timeIntervalSince($0) < Self.carbonCopyLifetime
+        }
+    }
+
+    /// Whether Carbon reports a press or release that the event tap already handled.
+    private func isExpectedCarbonCopy(_ dispatchKey: HotkeyDispatchKey, now: Date) -> Bool {
+        let copies = pendingCarbonCopies(of: dispatchKey, now: now)
+        expectedCarbonCopies[dispatchKey] = Array(copies.dropFirst())
+        if dispatchKey.phase == .down {
+            // Carbon reports in order, so a release from before this press can no longer follow.
+            // Some are left over: the event tap reports two releases when the modifier is
+            // released before the key, Carbon only one.
+            let pressedAt = copies.first ?? now
+            let release = HotkeyDispatchKey(target: dispatchKey.target, phase: .up, hotkey: dispatchKey.hotkey)
+            expectedCarbonCopies[release]?.removeAll { $0 < pressedAt }
+        }
+        return !copies.isEmpty
+    }
+#endif
 
     private func logFallbackMatchIfNeeded(hotkey: UnifiedHotkey, source: HotkeyEventSource) {
         guard source == .monitor, eventTap != nil, hotkey.mouseButton == nil else { return }
