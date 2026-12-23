@@ -4,8 +4,9 @@
 # The source of the modules at Packages/TypeWhisperModules is not public, so nothing
 # that could come from it is printed, only counted:
 # - Lines that name the modules.
-# - Errors without a file, unless they are about signing or disk space. Swift reports
-#   some errors that way, and their text can name a type or symbol.
+# - Errors without a file, unless they start like one of Xcode's signing errors or say
+#   that the disk is full. Swift reports some errors that way, and their text can name
+#   a type or symbol.
 # Compilers also print source excerpts. Only lines that start like a diagnostic count:
 # with "error:", a file path or a tool's name.
 #
@@ -15,12 +16,12 @@ set -euo pipefail
 log="$1"
 diagnostic='^((/[[:alnum:]_][^|]*|[[:alnum:]_+.-]+|<unknown>:0): )?(fatal )?error: |^Undefined symbols|^ld: '
 without_file='^(<unknown>:0: )?(fatal )?error: '
-environment='provisioning profile|no profiles for|code ?sign|signing certificate|signing identity|entitlements|keychain|development team|no space left'
+environment='^error: (No profiles for |No signing certificate |No Account |Provisioning profile |Signing for |Entitlements file |"[^"]*" (requires a|has conflicting) provisioning |No space left on device)'
 
 causes="$(grep -E "$diagnostic" "$log" | grep -v '^ld: warning: ' | sort -u || true)"
 public="$(awk -v without_file="$without_file" -v environment="$environment" '
     /TypeWhisperModules/ { next }
-    $0 ~ without_file && tolower($0) !~ environment { next }
+    $0 ~ without_file && $0 !~ environment { next }
     { print }
 ' <<<"$causes")"
 total="$(grep -c . <<<"$causes" || true)"
