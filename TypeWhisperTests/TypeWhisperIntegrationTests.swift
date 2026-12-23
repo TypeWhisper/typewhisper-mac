@@ -10188,6 +10188,65 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(startCount, 1)
     }
 
+    /// A dictation without a text ends with a message that stays for up to 12 seconds. A hotkey
+    /// press queued meanwhile starts right away, and the kept recording is not lost.
+    @MainActor
+    func testFeedbackOfADictationWithoutTextDoesNotDelayQueuedHotkeyStart() async throws {
+        for outcome in ["noText", "error", "discarded"] {
+            let directory = try TestSupport.makeTemporaryDirectory()
+            defer {
+                MockTranscriptionPlugin.reset()
+                TestSupport.remove(directory)
+            }
+            MockTranscriptionPlugin.reset()
+            MockTranscriptionPlugin.setResponseText("")
+            MockTranscriptionPlugin.setHang(seconds: 0.1)
+            if outcome == "error" { MockTranscriptionPlugin.setFailureMessage("Server error") }
+            let recoveryStore = DictationRecoveryAudioStore(
+                directory: directory.appendingPathComponent("dictation-recovery", isDirectory: true),
+                retentionPolicy: .never
+            )
+            let context = Self.makeDictationContext(
+                appSupportDirectory: directory,
+                audioRecordingRecoveryAudioStore: recoveryStore
+            )
+            let viewModel = context.dictationViewModel
+            viewModel.soundFeedbackEnabled = false
+            viewModel.spokenFeedbackEnabled = false
+            let samples = outcome == "discarded"
+                ? [] : [Float](repeating: 0.25, count: Int(AudioRecordingService.targetSampleRate))
+            var startCount = 0
+            context.audioRecordingService.hasMicrophonePermissionOverride = true
+            context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+            context.audioRecordingService.startRecordingOverride = { startCount += 1 }
+            context.audioRecordingService.stopRecordingOverride = { _ in samples }
+            context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+            context.textInsertionService.selectedTextOverride = { nil }
+            var messages: [String] = []
+            let subscription = viewModel.$actionFeedbackMessage.compactMap { $0 }.sink { messages.append($0) }
+            defer { subscription.cancel() }
+
+            _ = viewModel.apiStartRecording()
+            await viewModel.testingWaitForRecordingStart()
+            recoveryStore.startNewRecording()
+            recoveryStore.append(samples)
+            _ = viewModel.apiStopRecording()
+            XCTAssertEqual(viewModel.state, .processing, outcome)
+            context.hotkeyService.onDictationStart?(DispatchTime.now().uptimeNanoseconds)
+
+            // The shortest of these messages lasts 1.8 seconds.
+            for _ in 0..<120 where startCount < 2 {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            await viewModel.testingWaitForRecordingStart()
+            XCTAssertEqual(startCount, 2, outcome)
+            XCTAssertEqual(viewModel.state, .recording, outcome)
+            XCTAssertEqual(messages.count, 1, outcome)
+            XCTAssertEqual(recoveryStore.recoveryURLs.count, outcome == "discarded" ? 0 : 1, outcome)
+            viewModel.handleCancelHotkey()
+        }
+    }
+
     /// Without Accessibility every dictation ends with the paste hint. A hotkey press queued
     /// during transcription must not wait for that hint to expire.
     @MainActor
@@ -17512,9 +17571,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         await viewModel.testingWaitForRecordingCleanup()
     }
 
-    /// A hotkey start queued during processing keeps priority over an API start, both while
-    /// the resulting "No speech recognized" banner is shown and once the reset sets the state
-    /// to idle.
+    /// A hotkey start queued during processing keeps priority over an API start, from the
+    /// resulting "No speech recognized" banner until the queued dictation records.
     @MainActor
     func testAPIStartWaitsForQueuedHotkeyStart() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -17553,21 +17611,22 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         context.hotkeyService.onDictationStart?(DispatchTime.now().uptimeNanoseconds)
 
         let noSpeechMessage = try TestSupport.localizedCatalogValueForCurrentLocale(for: "No speech recognized")
-        for _ in 0..<80 where viewModel.actionFeedbackMessage?.hasPrefix(noSpeechMessage) != true {
-            try await Task.sleep(for: .milliseconds(25))
+        var showedNoSpeechBanner = false
+        let feedbackSubscription = viewModel.$actionFeedbackMessage.sink { message in
+            if message?.hasPrefix(noSpeechMessage) == true { showedNoSpeechBanner = true }
         }
+        defer { feedbackSubscription.cancel() }
+        // Yielding instead of sleeping also looks at the moment between the banner and the
+        // queued start, when the reset has already set the state to idle.
+        var acceptedAPIStart = false
+        let deadline = ContinuousClock.now + .seconds(5)
+        while viewModel.state != .recording, ContinuousClock.now < deadline {
+            acceptedAPIStart = acceptedAPIStart || viewModel.canStartAPIRecording
+            await Task.yield()
+        }
+        XCTAssertTrue(showedNoSpeechBanner)
+        XCTAssertFalse(acceptedAPIStart)
         XCTAssertEqual(viewModel.apiDictationSession(id: sessionID)?.status, .failed)
-        XCTAssertTrue(viewModel.actionFeedbackMessage?.hasPrefix(noSpeechMessage) == true)
-        XCTAssertTrue(viewModel.canDismissActionFeedback)
-        // The banner alone could be replaced, but the queued hotkey start comes first.
-        XCTAssertFalse(viewModel.canStartAPIRecording)
-
-        // Ending the banner resets to idle before the queued start runs; the API still waits.
-        viewModel.dismissActionFeedback()
-        XCTAssertFalse(viewModel.canStartAPIRecording)
-        for _ in 0..<100 where startCount.withLock({ $0 }) < 2 {
-            try await Task.sleep(for: .milliseconds(10))
-        }
         await viewModel.testingWaitForRecordingStart()
         XCTAssertEqual(startCount.withLock { $0 }, 2)
         XCTAssertEqual(viewModel.state, .recording)

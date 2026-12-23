@@ -3248,6 +3248,7 @@ final class DictationViewModel: ObservableObject {
             if !didStartTranscriptionTask {
                 endTargetAppAccessibilityObservation()
                 cancelIncrementalWorkflowPostProcessing()
+                startQueuedDictationWithoutWaitingForFeedback()
             }
             stopFinalizationTask = nil
         }
@@ -3523,6 +3524,7 @@ final class DictationViewModel: ObservableObject {
                     )
                 }
                 incrementalPostProcessing?.cancel()
+                startQueuedDictationWithoutWaitingForFeedback()
             }
             do {
                 // Only wait for browser URL resolution when something before insertion depends
@@ -6231,6 +6233,14 @@ final class DictationViewModel: ObservableObject {
         if shouldRemainPaused {
             indicatorFeedbackLifetime.setHovered(true)
         }
+    }
+
+    /// A hotkey press queued while a dictation was processed starts once that dictation has
+    /// ended with a message, such as "No speech recognized", and not when the message expires.
+    /// The user already speaks, and a message with a saved recording stays for 12 seconds.
+    private func startQueuedDictationWithoutWaitingForFeedback() {
+        guard !Task.isCancelled, pendingHotkeyDictationStart != nil, canDismissActionFeedback else { return }
+        scheduleInsertingReset(after: .zero)
     }
 
     private func scheduleInsertingReset(after delay: Duration) {
