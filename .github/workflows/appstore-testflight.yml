@@ -325,13 +325,7 @@ jobs:
             TW_APPSTORE_TRANSCRIBE_PROFILE="$TW_APPSTORE_TRANSCRIBE_PROFILE" \
             TW_APPSTORE_SAFARI_PROFILE="$TW_APPSTORE_SAFARI_PROFILE" \
             > "$RUNNER_TEMP/xcodebuild-archive.log" 2>&1; then
-            # This log is public and the modules' source is not, so it names only
-            # errors outside them. Build locally to see the rest.
-            grep -E ' error: ' "$RUNNER_TEMP/xcodebuild-archive.log" \
-              | grep -v 'Packages/TypeWhisperModules/' | sort -u | head -50 || true
-            module_errors=$(grep -E ' error: ' "$RUNNER_TEMP/xcodebuild-archive.log" \
-              | sort -u | grep -c 'Packages/TypeWhisperModules/' || true)
-            echo "Archive failed; $module_errors errors in the modules are not shown."
+            scripts/appstore/print_archive_errors.sh "$RUNNER_TEMP/xcodebuild-archive.log"
             exit 1
           fi
 
