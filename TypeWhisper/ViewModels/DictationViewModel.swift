@@ -494,6 +494,9 @@ final class DictationViewModel: ObservableObject {
     @Published var activeAppIcon: NSImage?
     private var actionDisplayDuration: TimeInterval = 3.5
     private let indicatorFeedbackLifetime = IndicatorFeedbackLifetime()
+    /// Whether an indicator panel is on screen. A banner can stay hidden, with the indicator set
+    /// to Never or over a fullscreen app, and must not take Escape from that app then.
+    var isIndicatorOnScreen: () -> Bool = { false }
     private var actionFeedbackAction: ActionFeedbackAction?
     private var isInsertingUndeliveredTranscript = false
     /// Counts dictation insertions, so a paste verification that finishes after a later
@@ -2029,6 +2032,14 @@ final class DictationViewModel: ObservableObject {
 
         hotkeyService.onCancelPressed = { [weak self] in
             self?.handleCancelHotkey()
+        }
+
+        hotkeyService.closesFeedbackOnEscape = { [weak self] in
+            self?.closesFeedbackOnEscape ?? false
+        }
+
+        hotkeyService.onCloseFeedbackPressed = { [weak self] in
+            self?.dismissActionFeedback()
         }
 
         hotkeyService.onPushToTalkInterruption = { [weak self] in
@@ -5797,6 +5808,13 @@ final class DictationViewModel: ObservableObject {
             insertUndeliveredTranscript(transcript)
             return
         }
+        // Any other banner keeps the state busy as well, and the shortcut would do nothing until
+        // the banner expires (#2293). A queued dictation would start as the banner closes and
+        // drop the paste, so it stays queued until the feedback that ends the paste is gone.
+        let queuedDictationStart = pendingHotkeyDictationStart
+        pendingHotkeyDictationStart = nil
+        dismissActionFeedback()
+        pendingHotkeyDictationStart = queuedDictationStart
         recentTranscriptionPaletteHandler.insertLatest(currentState: state)
     }
 
@@ -6173,6 +6191,13 @@ final class DictationViewModel: ObservableObject {
     var canDismissActionFeedback: Bool {
         state == .inserting && actionFeedbackMessage != nil
             && !isInsertingUndeliveredTranscript && !isProcessingStandaloneWorkflow
+    }
+
+    /// Whether Escape closes the feedback banner instead of reaching the foreground app (#2293).
+    private var closesFeedbackOnEscape: Bool {
+        guard canDismissActionFeedback, cancellationBehavior != .disabled, isIndicatorOnScreen() else { return false }
+        // TypeWhisper's own panels, such as the Correct Last Dictation editor, close on Escape.
+        return !(NSApp.keyWindow is NSPanel)
     }
 
     func dismissActionFeedback() {

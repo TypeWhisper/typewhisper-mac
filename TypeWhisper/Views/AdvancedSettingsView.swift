@@ -333,14 +333,14 @@ struct AdvancedSettingsView: View {
                     SettingsInfoLabel(
                         title: String(localized: "Cancellation behavior"),
                         info: localizedAppText(
-                            "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels. Applies to recording and processing. Esc always reaches the active app as well. In other apps, it needs Input Monitoring.",
-                            de: "Doppelt: Esc zweimal drücken, um abzubrechen. Einfach: Esc einmal drücken. Beide zeigen 1,5 Sekunden lang einen Abbruch-Hinweis. Sofort: Esc einmal drücken, ohne Hinweis. Deaktiviert: Esc bricht nie ab. Gilt für Aufnahme und Verarbeitung. Esc erreicht immer auch die aktive App. In anderen Apps ist dafür Eingabeüberwachung nötig."
+                            "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels. Applies to recording and processing. Unless disabled, Esc also closes a message in the indicator. Esc always reaches the active app as well. In other apps, it needs Input Monitoring.",
+                            de: "Doppelt: Esc zweimal drücken, um abzubrechen. Einfach: Esc einmal drücken. Beide zeigen 1,5 Sekunden lang einen Abbruch-Hinweis. Sofort: Esc einmal drücken, ohne Hinweis. Deaktiviert: Esc bricht nie ab. Gilt für Aufnahme und Verarbeitung. Außer bei „Deaktiviert“ schließt Esc auch eine Meldung im Indikator. Esc erreicht immer auch die aktive App. In anderen Apps ist dafür Eingabeüberwachung nötig."
                         )
                     )
 #else
                     SettingsInfoLabel(
                         title: String(localized: "Cancellation behavior"),
-                        info: String(localized: "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing.")
+                        info: String(localized: "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing. Unless disabled, Esc also closes a message in the indicator.")
                     )
 #endif
                 }

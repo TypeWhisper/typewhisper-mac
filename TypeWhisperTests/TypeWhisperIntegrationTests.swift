@@ -22332,6 +22332,156 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
     }
 
+    /// Escape closes a feedback banner as its close button does, but only a banner on screen, and
+    /// it stays with the foreground app while cancellation is disabled (#2293).
+    @MainActor
+    func testEscapeClosesAFeedbackBannerOnScreen() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let viewModel = context.dictationViewModel
+        let originalBehavior = viewModel.cancellationBehavior
+        defer { viewModel.cancellationBehavior = originalBehavior }
+        let down = try makeKeyboardEvent(keyCode: 0x35, keyDown: true, flags: [])
+        let up = try makeKeyboardEvent(keyCode: 0x35, keyDown: false, flags: [])
+        let optionDown = try makeKeyboardEvent(keyCode: 0x35, keyDown: true, flags: .maskAlternate)
+
+        for behavior in CancellationBehavior.allCases {
+            viewModel.cancellationBehavior = behavior
+            viewModel.showPaletteFeedback(message: "Banner", icon: "xmark", duration: 30, isError: false, category: nil)
+
+            viewModel.isIndicatorOnScreen = { false }
+            XCTAssertFalse(context.hotkeyService.processEventForTesting(down, source: .monitor), behavior.rawValue)
+            XCTAssertFalse(context.hotkeyService.processEventForTesting(up, source: .monitor), behavior.rawValue)
+            viewModel.isIndicatorOnScreen = { true }
+            XCTAssertFalse(context.hotkeyService.processEventForTesting(optionDown, source: .monitor), behavior.rawValue)
+            XCTAssertEqual(viewModel.actionFeedbackMessage, "Banner", behavior.rawValue)
+
+            let closes = behavior != .disabled
+            XCTAssertEqual(context.hotkeyService.processEventForTesting(down, source: .monitor), closes, behavior.rawValue)
+            XCTAssertEqual(context.hotkeyService.processEventForTesting(up, source: .monitor), closes, behavior.rawValue)
+            XCTAssertEqual(viewModel.state, closes ? .idle : .inserting, behavior.rawValue)
+            XCTAssertEqual(viewModel.actionFeedbackMessage, closes ? nil : "Banner", behavior.rawValue)
+
+            // Without a banner, the next Escape reaches the foreground app.
+            viewModel.dismissActionFeedback()
+            XCTAssertFalse(context.hotkeyService.processEventForTesting(down, source: .monitor), behavior.rawValue)
+        }
+    }
+
+    /// The event tap accepts a press before its action runs. A dictation that starts in between,
+    /// such as one from the HTTP API, is not cancelled by an Escape meant for the banner.
+    @MainActor
+    func testEscapeForAFeedbackBannerDoesNotCancelADictationStartedMeanwhile() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let viewModel = context.dictationViewModel
+        let originalBehavior = viewModel.cancellationBehavior
+        defer { viewModel.cancellationBehavior = originalBehavior }
+        viewModel.cancellationBehavior = .singleEscape
+        viewModel.isIndicatorOnScreen = { true }
+        viewModel.showPaletteFeedback(message: "Banner", icon: "xmark", duration: 30, isError: false, category: nil)
+
+        let down = try makeKeyboardEvent(keyCode: 0x35, keyDown: true, flags: [])
+        XCTAssertTrue(context.hotkeyService.processEventForTesting(down, source: .eventTap))
+        viewModel.state = .recording
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        XCTAssertEqual(viewModel.state, .recording)
+    }
+
+    /// The paste-last-transcription shortcut replaces a feedback banner instead of doing nothing
+    /// until the banner expires (#2293).
+    @MainActor
+    func testPasteLastTranscriptionReplacesAFeedbackBanner() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let pasteboard = NSPasteboard.withUniqueName()
+        let pasted = expectation(description: "Last transcription pasted")
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.pasteSimulatorOverride = {
+            XCTAssertEqual(pasteboard.string(forType: .string), "A dictation")
+            pasted.fulfill()
+        }
+        context.historyService.addRecord(
+            rawText: "A dictation",
+            finalText: "A dictation",
+            appName: nil,
+            appBundleIdentifier: nil,
+            durationSeconds: 1,
+            language: "en",
+            engineUsed: "test"
+        )
+        let viewModel = context.dictationViewModel
+        viewModel.showPaletteFeedback(message: "Banner", icon: "xmark", duration: 30, isError: false, category: nil)
+
+        viewModel.pasteLastTranscription()
+
+        XCTAssertNotEqual(viewModel.actionFeedbackMessage, "Banner")
+        await fulfillment(of: [pasted], timeout: 2)
+    }
+
+    /// A hotkey press during transcription queues a dictation, and "No speech recognized" can
+    /// then show with that dictation still waiting.
+    @MainActor
+    func testPasteLastTranscriptionOnAFeedbackBannerRunsBeforeAQueuedDictation() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let viewModel = context.dictationViewModel
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        var events: [String] = []
+        context.textInsertionService.pasteboardProvider = { pasteboard }
+        context.textInsertionService.accessibilityGrantedOverride = true
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.textInsertionService.focusedTextElementOverride = { nil }
+        context.textInsertionService.selectedTextOverride = { nil }
+        context.textInsertionService.pasteSimulatorOverride = { events.append("paste") }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = { events.append("recording") }
+        context.historyService.addRecord(
+            rawText: "A dictation",
+            finalText: "A dictation",
+            appName: nil,
+            appBundleIdentifier: nil,
+            durationSeconds: 1,
+            language: "en",
+            engineUsed: "test"
+        )
+        viewModel.state = .processing
+        context.hotkeyService.onDictationStart?(DispatchTime.now().uptimeNanoseconds)
+        viewModel.state = .inserting
+        viewModel.showPaletteFeedback(message: "Banner", icon: "xmark", duration: 30, isError: false, category: nil)
+
+        viewModel.pasteLastTranscription()
+        for _ in 0..<200 where viewModel.actionFeedbackMessage == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(events, ["paste"])
+        XCTAssertNotNil(viewModel.actionFeedbackMessage)
+        XCTAssertNotEqual(viewModel.actionFeedbackMessage, "Banner")
+
+        // The queued dictation starts once the paste feedback is gone.
+        viewModel.dismissActionFeedback()
+        for _ in 0..<200 where events.count < 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await viewModel.testingWaitForRecordingStart()
+        XCTAssertEqual(events, ["paste", "recording"])
+        XCTAssertEqual(viewModel.state, .recording)
+        viewModel.handleCancelHotkey()
+    }
+
     @MainActor
     private func fnHotkey() -> UnifiedHotkey {
         UnifiedHotkey(
