@@ -96,6 +96,14 @@ these secrets in the `app-store` environment:
 | `MACOS_SIGNING_P12` | Base64 `.p12` with the Apple Distribution and Mac Installer Distribution identities |
 | `MACOS_SIGNING_PASSWORD` | Password of that `.p12` |
 | `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_P8` | App Store Connect API key (App Manager) |
+| `PREMIUM_MAC_DEPLOY_KEY` | Read-only deploy key for the app modules |
+
+The workflow replaces the stub at `Packages/TypeWhisperModules` with the module
+commit in `.github/premium-mac.ref`, and the audit (`--require-modules`) fails if
+the stub is still linked. Pull requests and local builds use the stub. If the
+archive fails, `print_archive_errors.sh` prints the errors outside the modules and
+counts the ones inside, because the workflow log is public. A local upload needs
+the modules at `Packages/TypeWhisperModules` too.
 
 Both the workflow and `scripts/appstore/testflight-local.sh` create
 `MAC_APP_STORE` profiles for the app, the widget and the Finder action with
@@ -119,6 +127,8 @@ release workflow refuses a tag that names another version. A release goes like t
 2. Run the TestFlight workflow on `main` with `release_tag: v1.8.0-rc1` and
    `confirm_upload`. It builds the tag, which must be on `main`, and checks the
    version again. Submit that build with manual release.
+   The tag needs `.github/premium-mac.ref`; the workflow cannot build tags from
+   before 1.9.1.
 3. If App Review needs code changes, tag the fix commit as the next candidate
    (`v1.8.0-rc2`) and repeat step 2. The App Store version stays 1.8.0.
 4. After approval, tag the approved commit `v1.8.0` for the stable Sparkle release
