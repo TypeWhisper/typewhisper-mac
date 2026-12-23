@@ -5377,6 +5377,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             for _ in 0..<500 where viewModel?.state == .finalizing {
                 try await Task.sleep(for: .milliseconds(10))
             }
+            XCTAssertNotEqual(viewModel?.state, .finalizing, "The stop is still running and can reach the next test")
         }
         return viewModel
     }
