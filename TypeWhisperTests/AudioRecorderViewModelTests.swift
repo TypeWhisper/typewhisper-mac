@@ -3389,7 +3389,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             }
         }
 
-        try await waitForRecordingsToLoad(viewModel, count: 1)
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent != nil }
         let recording = try XCTUnwrap(viewModel.recordings.first)
         XCTAssertEqual(recording.calendarEvent, metadata)
         XCTAssertNil(recording.transcript)
@@ -3497,7 +3497,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
         )
         try viewModel.stopCalendarMeetingRecording(handle: handle)
 
-        try await waitForRecordingsToLoad(viewModel, count: 1)
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent != nil }
         let recording = try XCTUnwrap(viewModel.recordings.first)
         XCTAssertNil(recording.transcript)
         XCTAssertEqual(recording.calendarEvent, metadata)
@@ -3572,7 +3572,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             transcriptMetadata: makeCalendarMeetingTranscriptMetadata(title: "Protected metadata")
         )
         try viewModel.stopCalendarMeetingRecording(handle: handle)
-        try await waitForRecordingsToLoad(viewModel, count: 1)
+        try await waitForRecordingsToLoad(viewModel, count: 1) { $0.calendarEvent != nil }
 
         let recording = try XCTUnwrap(viewModel.recordings.first)
         let documentURL = handle.outputURL
@@ -5354,7 +5354,7 @@ final class AudioRecorderViewModelTests: XCTestCase {
             service.recordingsDirectoryOverride = makeTemporaryDirectory()
             return service
         }()
-        return AudioRecorderViewModel(
+        let viewModel = AudioRecorderViewModel(
             recorderService: resolvedRecorderService,
             modelManager: modelManager,
             dictionaryService: dictionaryService ?? DictionaryService(appSupportDirectory: makeTemporaryDirectory()),
@@ -5371,6 +5371,15 @@ final class AudioRecorderViewModelTests: XCTestCase {
             accessibilityAnnouncementService: accessibilityAnnouncementService,
             microphoneIncidentNotifier: microphoneIncidentNotifier ?? RecordingMicrophoneIncidentNotifier()
         )
+        // Runs before the folders are removed and the event bus is restored: a stop
+        // still running would lose its file and report to the next test's event bus.
+        addTeardownBlock { @MainActor [weak viewModel] in
+            for _ in 0..<500 where viewModel?.state == .finalizing {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertNotEqual(viewModel?.state, .finalizing, "The stop is still running and can reach the next test")
+        }
+        return viewModel
     }
 
     private func writePCMFile(
@@ -5601,6 +5610,8 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTFail("Recorder retranscription or recording reload did not finish", file: file, line: line)
     }
 
+    /// The first load can already list the placeholder a start writes, before the stop has
+    /// saved anything. A test that checks what the stop saves has to wait for that too.
     private func waitForRecordingsToLoad(
         _ viewModel: AudioRecorderViewModel,
         count: Int,
