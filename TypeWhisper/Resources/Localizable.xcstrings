@@ -93824,6 +93824,74 @@
         }
       }
     },
+    "Split long dictations into paragraphs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lange Diktate in Absätze teilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dividir los dictados largos en párrafos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長い口述を段落に分ける"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разбивать длинные диктовки на абзацы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将较长的口述分成段落"
+          }
+        }
+      }
+    },
+    "Starts a new paragraph at English and German phrases that open a topic, such as “As for the costs”, and otherwise after 60 to 90 words. Text stays as it is in chats, terminals and code editors, in workflows that use a language model, and when the engine sets line breaks itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginnt bei deutschen und englischen Wendungen, die ein Thema eröffnen, etwa „Was die Kosten angeht“, einen neuen Absatz, sonst nach 60 bis 90 Wörtern. Der Text bleibt unverändert in Chats, Terminals und Code-Editoren, in Workflows mit Sprachmodell und wenn die Engine selbst Zeilenumbrüche setzt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empieza un párrafo nuevo en las expresiones en inglés y alemán que abren un tema, como «As for the costs», y en los demás casos tras 60 a 90 palabras. El texto queda igual en chats, terminales y editores de código, en los flujos de trabajo que usan un modelo de lenguaje y cuando el motor ya pone saltos de línea."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「As for the costs」のように話題を切り出す英語とドイツ語の表現で新しい段落を始め、それ以外は60〜90語ごとに段落を分けます。チャット、ターミナル、コードエディタ、言語モデルを使うワークフロー、およびエンジン自体が改行を入れる場合は、テキストを変更しません。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начинает новый абзац при появлении английских или немецких фраз, вводящих новую тему, например «As for the costs», а в остальных случаях — через 60–90 слов. Текст остаётся неизменным в чатах, терминалах и редакторах кода, в сценариях с языковой моделью, а также если движок сам добавляет переносы строк."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遇到引出话题的英语或德语短语（如“As for the costs”）时另起一段，否则每 60 到 90 个词分一段。在聊天、终端和代码编辑器中，在使用语言模型的工作流中，以及当引擎自行换行时，文本保持不变。"
+          }
+        }
+      }
+    },
     "liveSubtitles.menu.start" : {
       "localizations" : {
         "ru" : {

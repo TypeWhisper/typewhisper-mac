@@ -124,6 +124,25 @@ enum WorkflowTextSegmenter {
         return WorkflowTextSegmentation(leadingWhitespace: leadingWhitespace, segments: segments)
     }
 
+    /// The sentences and lines of `text`, each with the whitespace after it. Leading whitespace
+    /// stays with the first one, so joining them gives `text` again.
+    static func sentences(in text: String) -> [WorkflowTextSegment] {
+        let characters = Array(text)
+        let contentEnd = characters.lastIndex(where: { !$0.isWhitespace }).map { $0 + 1 } ?? 0
+        guard contentEnd > 0 else { return [] }
+        var sentences: [WorkflowTextSegment] = []
+        var start = 0
+        let end = Boundary(contentEnd: contentEnd, nextStart: characters.count)
+        for boundary in boundaries(in: characters, contentStart: 0, contentEnd: contentEnd) + [end] {
+            sentences.append(WorkflowTextSegment(
+                text: String(characters[start..<boundary.contentEnd]),
+                separator: String(characters[boundary.contentEnd..<boundary.nextStart])
+            ))
+            start = boundary.nextStart
+        }
+        return sentences
+    }
+
     /// Finds the longest sentence-aligned prefix of a growing transcript that is
     /// at least one target segment long and followed by enough newer text to be
     /// unlikely to be revised. Returns nil while nothing is stable yet.
@@ -218,7 +237,7 @@ enum WorkflowTextSegmenter {
     /// Whether `character` belongs to a script written without spaces between
     /// sentences: Chinese and Japanese. Thai, Lao, Myanmar, and Khmer omit spaces
     /// between words but separate sentences with a space, so they count as spaced.
-    private static func usesUnspacedScript(_ character: Character?) -> Bool {
+    static func usesUnspacedScript(_ character: Character?) -> Bool {
         guard let scalar = character?.unicodeScalars.first else { return false }
         switch scalar.value {
         case 0x2E80...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF,

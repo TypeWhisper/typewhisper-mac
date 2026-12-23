@@ -2821,7 +2821,8 @@ final class DictationViewModel: ObservableObject {
         // Resolve browser URL asynchronously after recording has already started.
         // If a more specific URL workflow matches, update the active rule on the fly.
         // A forced workflow skips URL resolution (manual shortcut overrides app matching), unless
-        // Greeting Lines needs the URL to leave web chats alone. Then the URL is only recorded.
+        // Greeting Lines or Paragraphs needs the URL to leave web chats alone. Then the URL is only
+        // recorded.
         let recordsURLOnly = forcedWorkflowId != nil
         guard resolveURL, let bundleId = activeApp.bundleId,
               !recordsURLOnly || GreetingLineBreaker.needsBrowserURL(bundleIdentifier: bundleId) else { return }
@@ -3662,7 +3663,7 @@ final class DictationViewModel: ObservableObject {
                     configuredLanguageCandidates: languageCandidates,
                     detectedLanguage: result.detectedLanguage
                 )
-                // Greeting Lines can wait for a browser URL that is still being looked up.
+                // Greeting Lines and Paragraphs can wait for a browser URL that is still being looked up.
                 let browserURLLookup = activeApp.url == nil ? urlResolutionTask : nil
                 // Every LLM request of this dictation, including fallbacks, retries and segments.
                 let llmUsage = LLMUsageLedger()
