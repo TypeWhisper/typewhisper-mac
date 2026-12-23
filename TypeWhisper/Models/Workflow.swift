@@ -578,10 +578,11 @@ enum WorkflowAutoEnterMode: String, CaseIterable, Identifiable, Codable, Sendabl
     var id: String { rawValue }
 
     /// Submitting with Enter during dictation needs an event tap that keeps Enter from reaching
-    /// the target app. The App Store edition can only observe key events.
+    /// the target app. The App Store edition can only observe key events. The other modes press
+    /// Enter after an automatic paste, so without one a spoken "press enter" stays in the text.
     var isAvailable: Bool {
 #if APPSTORE
-        self != .duringDictation
+        self == .never || (self != .duringDictation && AppStoreInputAccess.isAutoPasteEnabled)
 #else
         true
 #endif

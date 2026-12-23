@@ -1610,7 +1610,9 @@ struct SetupWizardView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
                 .focused($isTrialFieldFocused)
                 .accessibilityLabel(localizedAppText("Try dictation text field", de: "Diktat-Testfeld"))
-                .accessibilityHint(localizedAppText("Press your hotkey and dictate. Inserted text appears here.", de: "Drücke deinen Hotkey und diktiere. Eingefügter Text erscheint hier."))
+                .accessibilityHint(TextInsertionService.canEnableAutomaticPaste
+                    ? localizedAppText("Press your hotkey and dictate. Inserted text appears here.", de: "Drücke deinen Hotkey und diktiere. Eingefügter Text erscheint hier.")
+                    : manualPasteTrialText)
 
             if trialSuccess {
                 setupCard(isSelected: false) {
@@ -1734,7 +1736,21 @@ struct SetupWizardView: View {
         if !hasAnyTriggerHotkey {
             return localizedAppText("A hotkey still needs to be set before dictation can start.", de: "Lege noch einen Hotkey fest, damit Diktieren starten kann.")
         }
+        guard TextInsertionService.canEnableAutomaticPaste else {
+            return manualPasteTrialText
+        }
         return localizedAppText("Press your hotkey and say something.", de: "Drücke deinen Hotkey und sag etwas.")
+    }
+
+    private var manualPasteTrialText: String {
+        localizedAppText(
+            "Press your hotkey, say something and stop the dictation. Then press ⌘V to paste the text here.",
+            de: "Drücke deinen Hotkey, sag etwas und stoppe das Diktat. Füge den Text dann mit ⌘V hier ein.",
+            ja: "ショートカットキーを押して話し、録音を停止します。その後、⌘V でここにテキストを貼り付けてください。",
+            zh: "按下快捷键并说话，然后停止录音，再按 ⌘V 将文本粘贴到这里。",
+            es: "Pulsa tu atajo, di algo y detén el dictado. Luego pulsa ⌘V para pegar el texto aquí.",
+            ru: "Нажмите сочетание клавиш, скажите что-нибудь и остановите диктовку. Затем нажмите ⌘V, чтобы вставить текст сюда."
+        )
     }
 
     // MARK: - Shared Helpers

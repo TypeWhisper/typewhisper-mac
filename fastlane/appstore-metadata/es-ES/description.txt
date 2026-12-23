@@ -1,13 +1,13 @@
 Transcripción de voz privada para tu Mac.
 
-TypeWhisper convierte tu voz en texto en cualquier app del Mac. Pulsa un atajo, habla y el texto aparece donde estás escribiendo. Transcribe con modelos de IA en el dispositivo o con proveedores opcionales en la nube, y convierte el resultado en texto listo con tus propios flujos de trabajo.
+TypeWhisper convierte tu voz en texto en cualquier app del Mac. Pulsa un atajo, habla y pega el texto donde estás escribiendo. Transcribe con modelos de IA en el dispositivo o con proveedores opcionales en la nube, y convierte el resultado en texto listo con tus propios flujos de trabajo.
 
 DICTA DONDE QUIERAS
 
 • Inicia el dictado con un atajo global, en modo pulsar para hablar, alternar o ambos
-• Inserta el texto en la app en primer plano o cópialo al portapapeles
+• Al detener el dictado, el texto queda en el portapapeles, listo para pegar con ⌘V
 • Ve lo que dices mientras hablas con la transcripción en directo
-• Vuelve a pegar tu último dictado o elige uno de los más recientes
+• Vuelve a copiar tu último dictado o elige uno de los más recientes
 
 EN EL DISPOSITIVO O EN LA NUBE
 
@@ -17,10 +17,10 @@ EN EL DISPOSITIVO O EN LA NUBE
 
 FLUJOS DE TRABAJO Y ESCRITURA CON IA
 
-• Limpia, reescribe, resume o traduce el texto dictado antes de insertarlo
+• Limpia, reescribe, resume o traduce el texto dictado antes de pegarlo
 • Ejecuta flujos de trabajo automáticamente en apps concretas
 • Usa Apple Intelligence, un modelo de lenguaje local o proveedores como Claude, OpenAI, Gemini y OpenRouter
-• Reescribe el texto seleccionado desde la paleta de prompts
+• Copia cualquier texto y reescríbelo desde la paleta de prompts
 • Traduce en tu Mac con Apple Traducir
 
 TUS PALABRAS, A TU MANERA
@@ -50,6 +50,6 @@ LA PRIVACIDAD ES LO PRIMERO
 • Los proveedores en la nube son opcionales y solo se usan si los configuras
 • Sin publicidad ni seguimiento de terceros
 
-El dictado, los modelos en el dispositivo, los flujos de trabajo, el diccionario y los fragmentos funcionan sin cuenta ni suscripción. Algunos modelos requieren un Mac con chip de Apple, descargar un modelo o conexión a Internet. Los proveedores en la nube requieren tus propias credenciales. Para insertar texto en otras apps se usa el permiso de Accesibilidad, que es opcional; sin él, TypeWhisper copia el texto al portapapeles.
+El dictado, los modelos en el dispositivo, los flujos de trabajo, el diccionario y los fragmentos funcionan sin cuenta ni suscripción. Algunos modelos requieren un Mac con chip de Apple, descargar un modelo o conexión a Internet. Los proveedores en la nube requieren tus propias credenciales. TypeWhisper copia el dictado al portapapeles y tú lo pegas con ⌘V.
 
 Términos de uso (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

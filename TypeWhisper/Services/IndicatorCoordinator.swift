@@ -417,6 +417,11 @@ final class IndicatorCoordinator {
 
         let vm = DictationViewModel.shared
 
+        vm.isIndicatorOnScreen = { [weak self] in
+            guard let self else { return false }
+            return notchPanel.isVisible || overlayPanel.isVisible || minimalPanel.isVisible
+        }
+
         // When style changes, dismiss the inactive panel and show the active one
         vm.$indicatorStyle
             .receive(on: DispatchQueue.main)

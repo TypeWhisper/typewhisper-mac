@@ -1,13 +1,13 @@
 Private speech-to-text for your Mac.
 
-TypeWhisper turns your voice into text in any Mac app. Press a shortcut, speak, and the text appears where you are typing. Transcribe with on-device AI models or with optional cloud providers, and turn the result into finished text with your own workflows.
+TypeWhisper turns your voice into text in any Mac app. Press a shortcut, speak, and paste the text where you are typing. Transcribe with on-device AI models or with optional cloud providers, and turn the result into finished text with your own workflows.
 
 DICTATE EVERYWHERE
 
 • Start dictation with a global shortcut, as push-to-talk, toggle, or both
-• Insert text into the frontmost app, or copy it to the clipboard
+• Your text is on the clipboard when you stop, ready to paste with ⌘V
 • See your speech while you talk with Live Transcript
-• Paste your last dictation again or pick one of your recent ones
+• Copy your last dictation again or pick one of your recent ones
 
 ON-DEVICE OR CLOUD
 
@@ -17,10 +17,10 @@ ON-DEVICE OR CLOUD
 
 WORKFLOWS AND AI WRITING
 
-• Clean up, rewrite, summarize, or translate dictated text before it is inserted
+• Clean up, rewrite, summarize, or translate dictated text before you paste it
 • Run workflows automatically in specific apps
 • Use Apple Intelligence, a local language model, or providers like Claude, OpenAI, Gemini, and OpenRouter
-• Rewrite selected text from the prompt palette
+• Copy any text and rewrite it from the prompt palette
 • Translate on your Mac with Apple Translate
 
 YOUR WORDS, YOUR WAY
@@ -50,6 +50,6 @@ PRIVACY FIRST
 • Cloud providers are optional and only used when you set them up
 • No advertising or third-party tracking
 
-Dictation, on-device models, workflows, the dictionary, and snippets work without an account or subscription. Some models need Apple silicon, a model download, or an internet connection. Cloud providers require your own credentials. Inserting text into other apps uses the optional Accessibility permission; without it, TypeWhisper copies the text to the clipboard.
+Dictation, on-device models, workflows, the dictionary, and snippets work without an account or subscription. Some models need Apple silicon, a model download, or an internet connection. Cloud providers require your own credentials. TypeWhisper copies your dictation to the clipboard; you paste it with ⌘V.
 
 Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

@@ -19431,36 +19431,36 @@
         }
       }
     },
-    "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing." : {
+    "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing. Unless disabled, Esc also closes a message in the indicator." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Два нажатия» — нажмите Esc дважды. «Одно нажатие» — нажмите Esc один раз. В обоих случаях уведомление об отмене появляется на 1,5 секунды. «Сразу» — одно нажатие без уведомления. Если отмена отключена, Esc передаётся активному приложению. Настройка действует во время записи и обработки."
+            "value" : "«Два нажатия» — нажмите Esc дважды. «Одно нажатие» — нажмите Esc один раз. В обоих случаях уведомление об отмене появляется на 1,5 секунды. «Сразу» — одно нажатие без уведомления. Если отмена отключена, Esc передаётся активному приложению. Настройка действует во время записи и обработки. Если отмена не отключена, Esc также закрывает сообщение в индикаторе."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doppelt: Esc zweimal drücken. Einfach: Esc einmal drücken. Beide zeigen für 1,5 Sekunden eine Abbruchbestätigung. Instant: Esc einmal drücken, ohne Bestätigungsanzeige. Deaktiviert: Esc bricht nie ab und wird an die App weitergeleitet. Gilt für Aufnahme und Verarbeitung."
+            "value" : "Doppelt: Esc zweimal drücken. Einfach: Esc einmal drücken. Beide zeigen für 1,5 Sekunden eine Abbruchbestätigung. Instant: Esc einmal drücken, ohne Bestätigungsanzeige. Deaktiviert: Esc bricht nie ab und wird an die App weitergeleitet. Gilt für Aufnahme und Verarbeitung. Außer bei „Deaktiviert“ schließt Esc auch eine Meldung im Indikator."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doble: presiona Esc dos veces para cancelar. Simple: presiona Esc una vez. Ambos muestran un aviso de cancelación durante 1,5 segundos. Instantáneo: presiona Esc una vez sin aviso. Desactivado: Esc nunca cancela y se pasa a la app. Se aplica a la grabación y al procesamiento."
+            "value" : "Doble: presiona Esc dos veces para cancelar. Simple: presiona Esc una vez. Ambos muestran un aviso de cancelación durante 1,5 segundos. Instantáneo: presiona Esc una vez sin aviso. Desactivado: Esc nunca cancela y se pasa a la app. Se aplica a la grabación y al procesamiento. Salvo en Desactivado, Esc también cierra un mensaje del indicador."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "双次：按两次 Esc 取消。单次：按一次 Esc 取消。这两种方式都会显示 1.5 秒的取消提示。即时：按一次 Esc 取消，不显示提示。禁用：Esc 不会取消，并传递给应用。适用于录音和处理。"
+            "value" : "双次：按两次 Esc 取消。单次：按一次 Esc 取消。这两种方式都会显示 1.5 秒的取消提示。即时：按一次 Esc 取消，不显示提示。禁用：Esc 不会取消，并传递给应用。适用于录音和处理。除非选择“禁用”，Esc 还会关闭指示器中的消息。"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "2回：Escキーを2回押してキャンセルします。1回：Escキーを1回押します。どちらもキャンセル通知を1.5秒間表示します。即時：Escキーを1回押すと、通知を表示せずにキャンセルします。無効：Escを押してもキャンセルされず、アプリにそのまま渡されます。録音中と処理中の両方に適用されます。"
+            "value" : "2回：Escキーを2回押してキャンセルします。1回：Escキーを1回押します。どちらもキャンセル通知を1.5秒間表示します。即時：Escキーを1回押すと、通知を表示せずにキャンセルします。無効：Escを押してもキャンセルされず、アプリにそのまま渡されます。録音中と処理中の両方に適用されます。無効以外では、Escキーでインジケーターのメッセージも閉じます。"
           }
         }
       }
@@ -86343,30 +86343,30 @@
         }
       }
     },
-    "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels. Applies to recording and processing. Esc always reaches the active app as well. In other apps, it needs Input Monitoring." : {
+    "Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels. Applies to recording and processing. Unless disabled, Esc also closes a message in the indicator. Esc always reaches the active app as well. In other apps, it needs Input Monitoring." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Два нажатия» — нажмите Esc дважды. «Одно нажатие» — нажмите Esc один раз. В обоих случаях уведомление об отмене появляется на 1,5 секунды. «Сразу» — одно нажатие без уведомления. Если отмена отключена, Esc не прерывает работу TypeWhisper. Настройка действует во время записи и обработки. Esc всегда передаётся активному приложению. Чтобы Esc работала в других приложениях, нужен доступ в разделе «Мониторинг ввода»."
+            "value" : "«Два нажатия» — нажмите Esc дважды. «Одно нажатие» — нажмите Esc один раз. В обоих случаях уведомление об отмене появляется на 1,5 секунды. «Сразу» — одно нажатие без уведомления. Если отмена отключена, Esc не прерывает работу TypeWhisper. Настройка действует во время записи и обработки. Если отмена не отключена, Esc также закрывает сообщение в индикаторе. Esc всегда передаётся активному приложению. Чтобы Esc работала в других приложениях, нужен доступ в разделе «Мониторинг ввода»."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doble: presiona Esc dos veces para cancelar. Simple: presiona Esc una vez. Ambos muestran un aviso de cancelación durante 1,5 segundos. Instantáneo: presiona Esc una vez sin aviso. Desactivado: Esc nunca cancela. Se aplica a la grabación y al procesamiento. Esc también llega siempre a la app activa. En otras apps, se necesita Monitorización de entrada."
+            "value" : "Doble: presiona Esc dos veces para cancelar. Simple: presiona Esc una vez. Ambos muestran un aviso de cancelación durante 1,5 segundos. Instantáneo: presiona Esc una vez sin aviso. Desactivado: Esc nunca cancela. Se aplica a la grabación y al procesamiento. Salvo en Desactivado, Esc también cierra un mensaje del indicador. Esc también llega siempre a la app activa. En otras apps, se necesita Monitorización de entrada."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "2回：Esc を2回押してキャンセルします。1回：Esc を1回押します。どちらも1.5秒間キャンセルのバナーを表示します。即時：バナーなしで Esc を1回押します。無効：Esc でキャンセルしません。録音と処理に適用されます。Esc は常にアクティブなアプリにも届きます。他のアプリでは入力監視の許可が必要です。"
+            "value" : "2回：Esc を2回押してキャンセルします。1回：Esc を1回押します。どちらも1.5秒間キャンセルのバナーを表示します。即時：バナーなしで Esc を1回押します。無効：Esc でキャンセルしません。録音と処理に適用されます。無効以外では、Esc でインジケーターのメッセージも閉じます。Esc は常にアクティブなアプリにも届きます。他のアプリでは入力監視の許可が必要です。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "双次：按两次 Esc 取消。单次：按一次 Esc。两者都会显示 1.5 秒的取消横幅。即时：按一次 Esc，不显示横幅。禁用：Esc 永远不会取消。适用于录音和处理。Esc 也始终会传递给当前应用。在其他应用中需要“输入监控”权限。"
+            "value" : "双次：按两次 Esc 取消。单次：按一次 Esc。两者都会显示 1.5 秒的取消横幅。即时：按一次 Esc，不显示横幅。禁用：Esc 永远不会取消。适用于录音和处理。除非选择“禁用”，Esc 还会关闭指示器中的消息。Esc 也始终会传递给当前应用。在其他应用中需要“输入监控”权限。"
           }
         }
       }

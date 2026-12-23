@@ -1,15 +1,16 @@
-TypeWhisper for Mac is a universal purchase with the existing iPhone and iPad app. 1.8.0 was the first macOS version of this app record.
+TypeWhisper for Mac is a universal purchase with the existing iPhone and iPad app.
 
 TypeWhisper is a menu bar app. On first launch the setup assistant opens. No account is needed for any free feature.
 
 Basic dictation:
 1. Complete the setup assistant and allow microphone access.
 2. Speech engine: on Apple silicon the setup assistant offers to activate Parakeet, which downloads its model once. On macOS 26 or later, Apple Speech also works without a download. Model downloads contain model weights only, no executable code.
-3. Open TextEdit, press Option-Space, speak, then press Option-Space again. The transcription is inserted into TextEdit.
+3. Open TextEdit, press Option-Space, speak, then press Option-Space again. The transcription is copied to the clipboard. Press Cmd-V to paste it.
 
 Optional permissions:
-- Accessibility: used only to post Cmd-V so the transcription is pasted into the frontmost app (and Cmd-C to copy selected text for the prompt palette, Return for the optional Auto Enter setting). TypeWhisper does not read other apps' content through the Accessibility API. Without this permission the text is copied to the clipboard and a notice asks the user to press Cmd-V.
+- Accessibility: no longer used as of 1.9.1. TypeWhisper does not ask for this permission, posts no keyboard events and does not read other apps' content through the Accessibility API. An entry left in System Settings by an earlier build has no effect.
 - Input Monitoring: only needed for Fn, modifier-only, double-tap, and mouse-button shortcuts, and for cancelling with Esc while another app is active. Regular shortcuts such as Option-Space work without it.
+- Screen Recording: only to capture system audio (Recorder, Live Subtitles) and for workflows with "Use screen context", which reads the front window's text.
 - Calendars: only for the optional meeting reminders and automatic meeting recording.
 - Local network: only when the user enables pairing so their own iPhone or iPad can use this Mac for transcription.
 - Contacts: only when the user imports names under Dictionary > More Dictionary Actions > Import from Contacts, and at later launches if the user turns on "Update names when TypeWhisper starts" there. Only names, nicknames and company names are read and added to the dictionary.
