@@ -1,23 +1,34 @@
 #!/bin/bash
 # Prints why an archive failed, for the public workflow log.
 #
-# The source of the modules at Packages/TypeWhisperModules is not public, so lines
-# that name them are only counted. Compilers also print source excerpts, which name no
-# file, so only lines that start like a diagnostic count: with "error:", a file path or
-# a tool's name.
+# The source of the modules at Packages/TypeWhisperModules is not public, so nothing
+# that could come from it is printed, only counted:
+# - Lines that name the modules.
+# - Errors without a file, unless they are about signing or disk space. Swift reports
+#   some errors that way, and their text can name a type or symbol.
+# Compilers also print source excerpts. Only lines that start like a diagnostic count:
+# with "error:", a file path or a tool's name.
 #
 # Usage: scripts/appstore/print_archive_errors.sh <xcodebuild log>
 set -euo pipefail
 
 log="$1"
-diagnostic='^((/[[:alnum:]_][^|]*|[[:alnum:]_+.-]+): )?(fatal )?error: |^Undefined symbols|^ld: '
-causes="$(grep -E "$diagnostic" "$log" | grep -v '^ld: warning: ' | sort -u || true)"
-public="$(grep -v 'TypeWhisperModules' <<<"$causes" | head -50 || true)"
-hidden="$(grep -c 'TypeWhisperModules' <<<"$causes" || true)"
+diagnostic='^((/[[:alnum:]_][^|]*|[[:alnum:]_+.-]+|<unknown>:0): )?(fatal )?error: |^Undefined symbols|^ld: '
+without_file='^(<unknown>:0: )?(fatal )?error: '
+environment='provisioning profile|no profiles for|code ?sign|signing certificate|signing identity|entitlements|keychain|development team|no space left'
 
-[[ -z "$public" ]] || printf '%s\n' "$public"
-if [[ "$hidden" -gt 0 ]]; then
-    echo "Not shown: $hidden error line(s) in the modules. Build the pinned commit locally to see them."
-elif [[ -z "$public" ]]; then
+causes="$(grep -E "$diagnostic" "$log" | grep -v '^ld: warning: ' | sort -u || true)"
+public="$(awk -v without_file="$without_file" -v environment="$environment" '
+    /TypeWhisperModules/ { next }
+    $0 ~ without_file && tolower($0) !~ environment { next }
+    { print }
+' <<<"$causes")"
+total="$(grep -c . <<<"$causes" || true)"
+shown="$(grep -c . <<<"$public" || true)"
+
+[[ -z "$public" ]] || head -50 <<<"$public"
+if [[ "$total" -gt "$shown" ]]; then
+    echo "Not shown: $((total - shown)) error line(s) from the modules or without a file. Build the pinned commit locally to see them."
+elif [[ "$total" -eq 0 ]]; then
     echo "The log names no error. This output is not complete; reproduce the archive with scripts/appstore/testflight-local.sh."
 fi
