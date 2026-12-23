@@ -99,9 +99,11 @@ these secrets in the `app-store` environment:
 
 Both the workflow and `scripts/appstore/testflight-local.sh` create
 `MAC_APP_STORE` profiles for the app, the widget and the Finder action with
-`scripts/appstore/create_app_store_profile.rb`. Active profiles are reused;
-recreate them only after capability changes (`recreate_profiles` input or
-`--recreate-profiles`), because recreating revokes them for every other signer.
+`scripts/appstore/create_app_store_profile.rb`. Active profiles are reused.
+A capability change on the App ID, also one for the iOS app, makes its profiles
+invalid, and the script replaces them. Recreate active profiles
+(`recreate_profiles` input or `--recreate-profiles`) only when needed, because
+that revokes them for every other signer.
 
 Both editions ship every release under the same version, built from the same
 commit. The direct app's version lives in `TypeWhisper.xcodeproj`, the App Store

@@ -121,15 +121,18 @@ matching_profiles = all_resources("/v1/profiles?limit=200", token).select do |ca
   attributes["name"] == profile_name && attributes["profileType"] == profile_type
 end
 
-if ENV["RECREATE_PROFILE"] == "1"
+profile = matching_profiles.find { |candidate| candidate.dig("attributes", "profileState") == "ACTIVE" }
+
+# A capability change on the bundle ID, also one for the iOS app, makes its
+# profiles INVALID. Apple refuses a new profile while an old one has the same
+# name (409 "Multiple profiles found"), so unusable ones are removed first.
+if ENV["RECREATE_PROFILE"] == "1" || profile.nil?
   matching_profiles.each do |candidate|
     api_request(:delete, "/v1/profiles/#{candidate.fetch("id")}", token)
+    puts "Removed #{candidate.dig("attributes", "profileState")} profile: #{profile_name}"
   end
-  puts "Removed #{matching_profiles.length} existing profile(s): #{profile_name}"
-  matching_profiles = []
+  profile = nil
 end
-
-profile = matching_profiles.find { |candidate| candidate.dig("attributes", "profileState") == "ACTIVE" }
 
 unless profile
   profile = api_request(
