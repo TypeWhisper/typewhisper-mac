@@ -1398,6 +1398,10 @@ final class DictationViewModel: ObservableObject {
         await finishTask?.value
     }
 
+    func testingWaitForFeedbackReset() async {
+        await insertingResetTask?.value
+    }
+
     func testingWaitForRecordingStart() async {
         let startTask = recordingStartTask
         await startTask?.value

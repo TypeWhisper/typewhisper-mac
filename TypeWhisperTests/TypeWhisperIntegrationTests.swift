@@ -10287,7 +10287,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
         defer { subscription.cancel() }
         await fulfillment(of: [released], timeout: 5)
-        try await Task.sleep(for: .milliseconds(100))
+        await viewModel.testingWaitForFeedbackReset()
 
         XCTAssertNotNil(viewModel.actionFeedbackMessage)
         XCTAssertEqual(viewModel.state, .inserting)
