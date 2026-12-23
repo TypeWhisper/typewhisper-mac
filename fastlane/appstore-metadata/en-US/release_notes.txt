@@ -1,5 +1,6 @@
 TypeWhisper 1.9.0 answers questions about your History, adds Cohere Transcribe 2 and new cloud engines, and syncs API keys with TypeWhisper on iPhone and iPad.
 
+• Changed: this edition no longer pastes for you. Your dictation is on the clipboard when you stop, and you paste it with ⌘V. TypeWhisper no longer asks for Accessibility. To work on selected text, copy it first. Auto Enter is gone.
 • Ask History (Premium): ask about your dictations and Recorder transcripts in a panel that opens with its own shortcut or from the menu bar. Answers name the recordings they come from, and in History you can ask about one recording or a selection.
 • New engines and models: Cohere Transcribe 2 and 2 Nano, Fish Audio and Zoom Scribe in the cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 and MAI-Transcribe-2.5. On the Mac: GigaAM v4 and Multilingual v2, Rumble-2-Flash in Qwen3 ASR and Fluid Speech Pro in Parakeet.
 • API keys can sync with TypeWhisper on your iPhone, iPad and other Macs through iCloud Keychain (Settings > General > API Keys).
@@ -11,4 +12,4 @@ TypeWhisper 1.9.0 answers questions about your History, adds Cohere Transcribe 2
 • Statistics show your recording time. History compares versions with their processing time and highlighted differences, and plays Recorder recordings without speaker detection.
 • Microphone gain with a manual boost, a volume slider for sound cues, a tone for Email Reply, and Translation as a workflow with Apple Translate as the fallback.
 • Recorder: link a recording to a calendar event afterwards (Premium), pick speaker names from the meeting's attendees, and see who said what in the transcript files. After a call without a calendar event, the stop warning appears as soon as you hang up.
-• Recorder: the Stop button stays visible during the whole recording, a frozen microphone restarts on its own, and speaker detection tells the people in calls apart better. A guide next to System Settings helps you allow Accessibility and Input Monitoring.
+• Recorder: the Stop button stays visible during the whole recording, a frozen microphone restarts on its own, and speaker detection tells the people in calls apart better. A guide next to System Settings helps you allow Input Monitoring.

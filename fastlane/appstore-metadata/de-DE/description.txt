@@ -1,13 +1,13 @@
 Private Spracherkennung für deinen Mac.
 
-TypeWhisper macht aus deiner Stimme Text, in jeder Mac-App. Kurzbefehl drücken, sprechen, und der Text steht dort, wo du gerade schreibst. Transkribiere mit lokalen KI-Modellen oder optionalen Cloud-Anbietern und mach aus dem Ergebnis mit eigenen Workflows fertigen Text.
+TypeWhisper macht aus deiner Stimme Text, in jeder Mac-App. Kurzbefehl drücken, sprechen und den Text dort einfügen, wo du gerade schreibst. Transkribiere mit lokalen KI-Modellen oder optionalen Cloud-Anbietern und mach aus dem Ergebnis mit eigenen Workflows fertigen Text.
 
 ÜBERALL DIKTIEREN
 
 • Starte das Diktat mit einem globalen Kurzbefehl, als Push-to-Talk, zum Umschalten oder beides
-• Füge den Text in die aktive App ein oder kopiere ihn in die Zwischenablage
+• Beim Stoppen liegt dein Text in der Zwischenablage, du fügst ihn mit ⌘V ein
 • Sieh mit Live Transcript schon beim Sprechen, was erkannt wird
-• Füge dein letztes Diktat erneut ein oder wähle eines der letzten aus
+• Kopiere dein letztes Diktat erneut oder wähle eines der letzten aus
 
 LOKAL ODER IN DER CLOUD
 
@@ -20,7 +20,7 @@ WORKFLOWS UND KI-SCHREIBHILFE
 • Lass diktierten Text vor dem Einfügen bereinigen, umformulieren, zusammenfassen oder übersetzen
 • Starte Workflows automatisch in bestimmten Apps
 • Nutze Apple Intelligence, ein lokales Sprachmodell oder Anbieter wie Claude, OpenAI, Gemini und OpenRouter
-• Überarbeite markierten Text mit der Prompt-Palette
+• Kopiere einen Text und überarbeite ihn mit der Prompt-Palette
 • Übersetze lokal auf dem Mac mit Apple Übersetzen
 
 DEINE WORTE, DEIN STIL
@@ -50,6 +50,6 @@ DATENSCHUTZ ZUERST
 • Cloud-Anbieter sind optional und werden nur genutzt, wenn du sie einrichtest
 • Keine Werbung und kein Tracking durch Dritte
 
-Diktieren, lokale Modelle, Workflows, Wörterbuch und Snippets funktionieren ohne Account oder Abo. Einige Modelle benötigen Apple Silicon, einen Modelldownload oder eine Internetverbindung. Cloud-Anbieter benötigen eigene Zugangsdaten. Zum Einfügen in andere Apps nutzt TypeWhisper die optionale Bedienungshilfen-Berechtigung; ohne sie landet der Text in der Zwischenablage.
+Diktieren, lokale Modelle, Workflows, Wörterbuch und Snippets funktionieren ohne Account oder Abo. Einige Modelle benötigen Apple Silicon, einen Modelldownload oder eine Internetverbindung. Cloud-Anbieter benötigen eigene Zugangsdaten. TypeWhisper kopiert dein Diktat in die Zwischenablage, eingefügt wird es mit ⌘V.
 
 Nutzungsbedingungen (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

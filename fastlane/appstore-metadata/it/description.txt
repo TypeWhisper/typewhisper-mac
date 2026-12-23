@@ -1,13 +1,13 @@
 Trascrizione vocale privata per il tuo Mac.
 
-TypeWhisper trasforma la tua voce in testo in qualsiasi app del Mac. Premi una scorciatoia, parla e il testo compare dove stai scrivendo. Trascrivi con modelli di IA sul dispositivo o con provider cloud facoltativi e trasforma il risultato in testo pronto con i tuoi workflow.
+TypeWhisper trasforma la tua voce in testo in qualsiasi app del Mac. Premi una scorciatoia, parla e incolla il testo dove stai scrivendo. Trascrivi con modelli di IA sul dispositivo o con provider cloud facoltativi e trasforma il risultato in testo pronto con i tuoi workflow.
 
 DETTA OVUNQUE
 
 • Avvia la dettatura con una scorciatoia globale, in modalità push-to-talk, attiva/disattiva o entrambe
-• Inserisci il testo nell’app in primo piano o copialo negli appunti
+• Quando fermi la dettatura, il testo è negli appunti, pronto da incollare con ⌘V
 • Guarda le tue parole mentre parli con la trascrizione in tempo reale
-• Incolla di nuovo l’ultima dettatura o scegline una tra le più recenti
+• Copia di nuovo l’ultima dettatura o scegline una tra le più recenti
 
 SUL DISPOSITIVO O NEL CLOUD
 
@@ -17,10 +17,10 @@ SUL DISPOSITIVO O NEL CLOUD
 
 WORKFLOW E SCRITTURA CON L’IA
 
-• Ripulisci, riscrivi, riassumi o traduci il testo dettato prima che venga inserito
+• Ripulisci, riscrivi, riassumi o traduci il testo dettato prima di incollarlo
 • Esegui i workflow automaticamente in app specifiche
 • Usa Apple Intelligence, un modello linguistico locale o provider come Claude, OpenAI, Gemini e OpenRouter
-• Riscrivi il testo selezionato dalla palette dei prompt
+• Copia un testo e riscrivilo dalla palette dei prompt
 • Traduci sul Mac con Apple Traduci
 
 LE TUE PAROLE, A MODO TUO
@@ -50,6 +50,6 @@ PRIMA DI TUTTO LA PRIVACY
 • I provider cloud sono facoltativi e vengono usati solo se li configuri
 • Nessuna pubblicità o tracciamento di terze parti
 
-Dettatura, modelli sul dispositivo, workflow, dizionario e frammenti funzionano senza account o abbonamento. Alcuni modelli richiedono un Mac con chip Apple, il download di un modello o una connessione Internet. I provider cloud richiedono le tue credenziali. Per inserire testo in altre app, TypeWhisper usa l’autorizzazione Accessibilità, che è facoltativa; senza di essa copia il testo negli appunti.
+Dettatura, modelli sul dispositivo, workflow, dizionario e frammenti funzionano senza account o abbonamento. Alcuni modelli richiedono un Mac con chip Apple, il download di un modello o una connessione Internet. I provider cloud richiedono le tue credenziali. TypeWhisper copia la dettatura negli appunti e tu la incolli con ⌘V.
 
 Termini di utilizzo (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

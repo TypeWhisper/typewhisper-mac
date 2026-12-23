@@ -1,5 +1,6 @@
 TypeWhisper 1.9.0 risponde alle domande sulla cronologia, aggiunge Cohere Transcribe 2 e nuovi motori nel cloud e sincronizza le chiavi API con TypeWhisper su iPhone e iPad.
 
+• Modifica: questa edizione non incolla più il testo al posto tuo. Quando ti fermi, la dettatura è negli appunti e la incolli con ⌘V. TypeWhisper non chiede più l’autorizzazione Accessibilità. Per lavorare su un testo selezionato, copialo prima. L’Invio automatico non c’è più.
 • Ask History (Premium): fai domande sulle tue dettature e sulle trascrizioni del Recorder in un pannello che si apre con una scorciatoia dedicata o dalla barra dei menu. Le risposte indicano le registrazioni da cui provengono, e nella cronologia puoi chiedere di una registrazione o di una selezione.
 • Nuovi motori e modelli: Cohere Transcribe 2 e 2 Nano, Fish Audio e Zoom Scribe nel cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 e MAI-Transcribe-2.5. Sul Mac: GigaAM v4 e Multilingual v2, Rumble-2-Flash in Qwen3 ASR e Fluid Speech Pro in Parakeet.
 • Le chiavi API possono sincronizzarsi con TypeWhisper su iPhone, iPad e altri Mac tramite il portachiavi iCloud (Settings > General > API Keys).
@@ -11,4 +12,4 @@ TypeWhisper 1.9.0 risponde alle domande sulla cronologia, aggiunge Cohere Transc
 • Le statistiche mostrano il tempo di registrazione. La cronologia confronta le versioni con il tempo di elaborazione e le differenze evidenziate, e riproduce le registrazioni del Recorder senza riconoscimento dei parlanti.
 • Guadagno del microfono con un'amplificazione manuale, un cursore del volume per i suoni, un tono per Email Reply e la traduzione come workflow con Apple Traduci come riserva.
 • Recorder: collega una registrazione a un evento del calendario anche dopo averla fatta (Premium), scegli i nomi dei parlanti tra i partecipanti della riunione e vedi chi ha detto cosa nei file di trascrizione. Dopo una chiamata senza evento di calendario, l’avviso di arresto compare appena riattacchi.
-• Recorder: il pulsante Stop resta visibile per tutta la registrazione, un microfono bloccato si riavvia da solo e il riconoscimento dei parlanti distingue meglio le persone nelle chiamate. Una guida accanto a Impostazioni di Sistema ti aiuta a consentire Accessibilità e Monitoraggio input.
+• Recorder: il pulsante Stop resta visibile per tutta la registrazione, un microfono bloccato si riavvia da solo e il riconoscimento dei parlanti distingue meglio le persone nelle chiamate. Una guida accanto a Impostazioni di Sistema ti aiuta a consentire il Monitoraggio input.

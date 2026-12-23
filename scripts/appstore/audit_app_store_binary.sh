@@ -142,6 +142,12 @@ for key in "${FORBIDDEN_INFO_KEYS[@]}"; do
         pass "no $key"
     fi
 done
+# Same values as AppStoreInputAccess.isAutoPasteEnabled.
+if plist_value "$info_path" TypeWhisperAutoPasteEnabled | grep -Eiqx 'yes|true|1'; then
+    fail "synthetic paste is on (TYPEWHISPER_APPSTORE_AUTOPASTE); App Review rejects it under guideline 2.4.5"
+else
+    pass "clipboard-only, no synthetic paste"
+fi
 
 # --- Bundled components -------------------------------------------------------
 section "Bundled components"
