@@ -11952,6 +11952,41 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(probe.stopPolicies, [AudioRecordingService.StopPolicy.finalizeShortSpeech().logDescription])
     }
 
+    /// The HTTP API can stop a dictation that a shortcut started. The shortcut must not take its
+    /// next press for the stop of that dictation.
+    @MainActor
+    func testNextShortcutPressAfterAnAPIStopStartsANewDictation() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+            Self.restoreSilenceStopDefaults()
+        }
+        let probe = SilenceStopProbe()
+        dictationContext = Self.makeSilenceStopContext(
+            appSupportDirectory: appSupportDirectory,
+            silenceStopEnabled: false,
+            probe: probe
+        )
+        let context = try XCTUnwrap(dictationContext)
+        let viewModel = context.dictationViewModel
+
+        try await Self.startSilenceStopDictation(context, slot: .toggle, releaseAfterPress: true)
+        let sessionID = try XCTUnwrap(viewModel.apiStopRecording())
+        XCTAssertNil(context.hotkeyService.currentMode)
+        await Self.waitForDictationSessionToFinish(viewModel, id: sessionID)
+
+        try await Self.startSilenceStopDictation(
+            context,
+            slot: .toggle,
+            hotkey: Self.silenceStopRestartHotkey,
+            releaseAfterPress: true
+        )
+        XCTAssertEqual(context.hotkeyService.currentMode, .toggle)
+        XCTAssertNotEqual(viewModel.apiStopRecording(), sessionID)
+    }
+
     @MainActor
     func testToggleDictationKeepsRecordingWhenSilenceStopIsOff() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
