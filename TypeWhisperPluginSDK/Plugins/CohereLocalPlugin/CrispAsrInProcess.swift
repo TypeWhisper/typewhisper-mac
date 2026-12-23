@@ -24,6 +24,8 @@ final class CrispAsrInProcess: @unchecked Sendable {
     private static let logger = Logger(subsystem: CohereLocalPlugin.pluginId, category: "CrispASR")
 
     private let state = OSAllocatedUnfairLock(initialState: State())
+    /// The instance whose model is in memory. Read and written only on `queue`.
+    private nonisolated(unsafe) static var loaded: CrispAsrInProcess?
     /// Read and written only on `queue`.
     private var context: OpaquePointer?
 
@@ -35,6 +37,9 @@ final class CrispAsrInProcess: @unchecked Sendable {
         let modelPath = assets.modelFileURL.path
         try await onQueue { [self] in
             guard !state.withLock({ $0.isStopped }) else { throw CancellationError() }
+            // The plugin stops the previous model only after it lets a new load begin, so that
+            // release can still be on its way to the queue.
+            Self.loaded?.releaseModel()
 
             var parameters = cohere_v2_context_default_params()
             parameters.n_threads = Int32(max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
@@ -47,9 +52,15 @@ final class CrispAsrInProcess: @unchecked Sendable {
                 throw CohereLocalPluginError.modelLoadFailed
             }
             self.context = context
+            Self.loaded = self
 
             // Prepares the Metal pipelines, which would otherwise delay the first dictation.
-            _ = Self.run(context, samples: [Float](repeating: 0, count: CohereSpeechLead.sampleRate)[...], language: "en")
+            // Silence gives an empty transcript; no transcript means that the model cannot run.
+            let silence = [Float](repeating: 0, count: CohereSpeechLead.sampleRate)
+            guard Self.run(context, samples: silence[...], language: "en") != nil else {
+                releaseModel()
+                throw CohereLocalPluginError.modelLoadFailed
+            }
 
             let isStopped = state.withLock { state -> Bool in
                 state.isRunning = !state.isStopped
@@ -92,9 +103,15 @@ final class CrispAsrInProcess: @unchecked Sendable {
             $0.isStopped = true
         }
         Self.queue.async { [self] in
-            if let context { cohere_v2_free(context) }
-            context = nil
+            releaseModel()
         }
+    }
+
+    /// Call only on `queue`.
+    private func releaseModel() {
+        if let context { cohere_v2_free(context) }
+        context = nil
+        if Self.loaded === self { Self.loaded = nil }
     }
 
     /// One segment from the first to the last word, as the server answers.

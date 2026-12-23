@@ -61,7 +61,8 @@ xcrun --sdk macosx clang -r -target arm64-apple-macos$MACOS_MIN -nostdlib \
     -Wl,-exported_symbols_list,"$BUILD/exports.txt" \
     -Wl,-force_load,"$(built_archive cohere_v2)" "${archives[@]}" \
     -o "$BUILD/CrispASRCohere.o"
-if nm -u "$BUILD/CrispASRCohere.o" | grep -E '^_(fork|vfork|exec.*|posix_spawn.*|popen|system)$'; then
+undefined="$(nm -u "$BUILD/CrispASRCohere.o")"
+if grep -E '^_(fork|vfork|exec.*|posix_spawn.*|popen|system)$' <<<"$undefined"; then
     echo "the library can launch processes" >&2
     exit 1
 fi
