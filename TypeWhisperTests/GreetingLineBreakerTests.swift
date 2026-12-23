@@ -280,8 +280,7 @@ final class GreetingLineBreakerTests: XCTestCase {
             XCTAssertEqual(mail.text, "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nPaul")
             XCTAssertEqual(mail.appliedSteps, ["Greeting Comma", "Greeting Lines"])
 
-            // Spoken punctuation joins lines into one, so the line step comes after it and
-            // sees the dictated comma.
+            // The line step comes after spoken punctuation, so it sees the dictated comma.
             let spoken = try await pipeline.process(
                 text: "Hi Anna comma thanks for the update",
                 context: PostProcessingContext(bundleIdentifier: "com.apple.mail", language: "en"),

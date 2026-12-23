@@ -331,9 +331,9 @@ final class PostProcessingPipeline {
 
         steps.append((200, -5))
 
-        // Greeting and sign-off lines come after spoken punctuation, which joins every line into
-        // one when it applies and writes a dictated "comma" first. The LLM sees the result. With
-        // HTML output the formatter has already made paragraphs; the step lays out their text.
+        // Greeting and sign-off lines come after spoken punctuation, which writes a dictated
+        // "comma" first. The LLM sees the result. With HTML output the formatter has already
+        // made paragraphs; the step lays out their text.
         if GreetingLineBreaker.isEnabled() {
             steps.append((210, -11))
         }
