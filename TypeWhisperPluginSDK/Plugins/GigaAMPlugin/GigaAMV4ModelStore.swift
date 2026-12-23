@@ -209,13 +209,13 @@ struct GigaAMV4ModelInstaller: Sendable {
 
         let stageName = ".gigaam-v4-onnx.download"
         let stage = parent.appendingPathComponent(stageName, isDirectory: true)
-        try Self.removeStage(named: stageName, parentFD: parentFD)
+        try Self.removeEntry(named: stageName, parentFD: parentFD)
         let size = TransferSize(total: replacements.reduce(0) { $0 + $1.bytes },
                                 largest: replacements.map(\.bytes).max() ?? 0)
         let reservation = try reserve(parent, stage, size, modelName)
         defer { reservation?.release() }
         guard mkdirat(parentFD, stageName, 0o700) == 0 else { throw Self.fileError() }
-        defer { try? Self.removeStage(named: stageName, parentFD: parentFD) }
+        defer { try? Self.removeEntry(named: stageName, parentFD: parentFD) }
 
         let staged = GigaAMV4ModelStore(snapshot: stage)
         var verified = retained
@@ -305,7 +305,16 @@ struct GigaAMV4ModelInstaller: Sendable {
         }
     }
 
-    private static func removeStage(named name: String, parentFD: Int32) throws {
+    /// Removes an entry of the opened directory with everything in it. Symlinks are removed, never followed.
+    static func removeEntry(named name: String, parentFD: Int32) throws {
+        #if compiler(<6.4)
+        // The macOS 26 SDK has removefileat but does not offer it to Swift. CodeQL builds with that SDK.
+        typealias RemoveFileAt = @convention(c) (Int32, UnsafePointer<CChar>, OpaquePointer?, UInt32) -> Int32
+        let loadedImages = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let symbol = dlsym(loadedImages, "removefileat") else { throw POSIXError(.ENOSYS) }
+        let removefileat = unsafeBitCast(symbol, to: RemoveFileAt.self)
+        let REMOVEFILE_RECURSIVE = 1
+        #endif
         guard removefileat(parentFD, name, nil, UInt32(REMOVEFILE_RECURSIVE)) == 0 || errno == ENOENT else {
             throw fileError()
         }
