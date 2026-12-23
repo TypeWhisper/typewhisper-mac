@@ -27,7 +27,7 @@ public="$(awk -v without_file="$without_file" -v environment="$environment" '
 total="$(grep -c . <<<"$causes" || true)"
 shown="$(grep -c . <<<"$public" || true)"
 
-[[ -z "$public" ]] || head -50 <<<"$public"
+[[ -z "$public" ]] || printf '%s\n' "$public"
 if [[ "$total" -gt "$shown" ]]; then
     echo "Not shown: $((total - shown)) error line(s) from the modules or without a file. Build the pinned commit locally to see them."
 elif [[ "$total" -eq 0 ]]; then
