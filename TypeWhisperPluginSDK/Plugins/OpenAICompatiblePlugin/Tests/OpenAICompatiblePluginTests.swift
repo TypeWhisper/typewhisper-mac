@@ -2463,6 +2463,49 @@ final class OpenAICompatiblePluginTests: XCTestCase {
         XCTAssertNil(transcription["delay"])
     }
 
+    /// OpenAI rejects the session if one of the older models gets `languages` or `keywords`.
+    func testOlderModelsGetASingleLanguageOverRealtime() async throws {
+        for (modelID, usesContext) in [
+            ("gpt-4o-transcribe", false),
+            ("gpt-4o-mini-transcribe", false),
+            ("whisper-1", false),
+            ("gpt-realtime-whisper", false),
+            ("gpt-live-transcribe", true),
+            ("gpt-transcribe", true),
+            ("my-deployment", true),
+        ] {
+            let plugin = OpenAICompatiblePlugin()
+            plugin.activate(host: try PluginTestHostServices(
+                defaults: ["baseURL": "https://example.test", "selectedModel": modelID]
+            ))
+            plugin.setTranscriptionTransport(.realtime, for: plugin.providerId)
+            let connector = RealtimeSessionConnectorSpy(
+                session: RealtimeSessionSpy(result: PluginTranscriptionResult(text: "Hallo", detectedLanguage: "de"))
+            )
+            plugin.realtimeSessionConnector = connector
+
+            _ = try await plugin.createLiveTranscriptionSession(
+                languageSelection: PluginLanguageSelection(requestedLanguage: "de"),
+                translate: false,
+                prompt: nil,
+                dictionaryTermHints: [PluginDictionaryTermHint(text: "TypeWhisper")],
+                onProgress: { _ in true }
+            )
+
+            let recordedConnection = await connector.snapshot()
+            let payload = PluginOpenAIRealtimeTranscriptionSession.sessionUpdatePayload(
+                configuration: try XCTUnwrap(recordedConnection).configuration
+            )
+            let session = try XCTUnwrap(payload["session"] as? [String: Any])
+            let audio = try XCTUnwrap(session["audio"] as? [String: Any])
+            let input = try XCTUnwrap(audio["input"] as? [String: Any])
+            let transcription = try XCTUnwrap(input["transcription"] as? [String: Any])
+            XCTAssertEqual(transcription["language"] as? String, usesContext ? nil : "de", modelID)
+            XCTAssertEqual(transcription["languages"] as? [String], usesContext ? ["de"] : nil, modelID)
+            XCTAssertEqual(transcription["keywords"] as? [String], usesContext ? ["TypeWhisper"] : nil, modelID)
+        }
+    }
+
     func testRealtimeTranscriptCollectorAndSessionAssembleTranscript() async throws {
         let collector = PluginOpenAIRealtimeTranscriptCollector()
         _ = try await collector.applyEvent(Data(

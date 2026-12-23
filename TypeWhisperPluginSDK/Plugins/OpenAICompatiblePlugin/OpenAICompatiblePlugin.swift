@@ -150,10 +150,14 @@ enum OpenAICompatibleRealtimeModel {
 
     /// Custom Azure/BYO deployment aliases are assumed to use the modern,
     /// context-aware realtime transcription protocol (languages/keywords/delay)
-    /// unless the alias itself signals the legacy Whisper-based protocol by
-    /// containing "whisper", matching Azure's own `gpt-realtime-whisper` name.
+    /// unless the alias itself names an older model by containing "whisper",
+    /// matching Azure's own `gpt-realtime-whisper` name, or "gpt-4o". OpenAI
+    /// rejects the whole session if `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`,
+    /// `whisper-1` or `gpt-realtime-whisper` gets `languages` or `keywords`
+    /// (December 2026). They take a single `language`.
     static func usesContextAwareRealtimeHints(modelId: String) -> Bool {
-        !normalized(modelId).contains("whisper")
+        let modelId = normalized(modelId)
+        return !modelId.contains("whisper") && !modelId.contains("gpt-4o")
     }
 
     private static func normalized(_ modelId: String) -> String {

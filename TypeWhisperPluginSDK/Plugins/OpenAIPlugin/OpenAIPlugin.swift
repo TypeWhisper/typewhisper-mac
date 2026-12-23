@@ -865,6 +865,8 @@ final class OpenAIRealtimeTranscriptionSession: LiveTranscriptionSession, @unche
     static let socketOpenTimeoutNanoseconds: UInt64 = 10_000_000_000
     static let sessionReadyTimeoutNanoseconds: UInt64 = 3_000_000_000
     private static let quietBeforeCommit: Duration = .seconds(2)
+    /// Ends the wait for a server that never stops writing.
+    private static let maximumWaitForQuiet: Duration = .seconds(60)
 
     private struct State {
         var finished = false
@@ -1195,6 +1197,9 @@ final class OpenAIRealtimeTranscriptionSession: LiveTranscriptionSession, @unche
         while await collector.quietTime(since: start) < Self.quietBeforeCommit {
             if let error = await collector.error {
                 throw PluginTranscriptionError.apiError(error)
+            }
+            guard ContinuousClock.now - start < Self.maximumWaitForQuiet else {
+                throw PluginTranscriptionError.networkError("Realtime API did not complete the transcript.")
             }
             try await Task.sleep(for: .milliseconds(50))
         }
