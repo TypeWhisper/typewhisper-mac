@@ -1398,6 +1398,10 @@ final class DictationViewModel: ObservableObject {
         await finishTask?.value
     }
 
+    func testingWaitForFeedbackReset() async {
+        await insertingResetTask?.value
+    }
+
     func testingWaitForRecordingStart() async {
         let startTask = recordingStartTask
         await startTask?.value
@@ -3248,6 +3252,7 @@ final class DictationViewModel: ObservableObject {
             if !didStartTranscriptionTask {
                 endTargetAppAccessibilityObservation()
                 cancelIncrementalWorkflowPostProcessing()
+                startQueuedDictationWithoutWaitingForFeedback()
             }
             stopFinalizationTask = nil
         }
@@ -3523,6 +3528,7 @@ final class DictationViewModel: ObservableObject {
                     )
                 }
                 incrementalPostProcessing?.cancel()
+                startQueuedDictationWithoutWaitingForFeedback()
             }
             do {
                 // Only wait for browser URL resolution when something before insertion depends
@@ -4090,9 +4096,7 @@ final class DictationViewModel: ObservableObject {
                 )
 
                 state = .inserting
-                // A hotkey press queued during transcription starts now instead of waiting for
-                // the feedback to expire, as it does when it arrives while feedback is shown.
-                if actionFeedbackMessage != nil, pendingHotkeyDictationStart == nil {
+                if actionFeedbackMessage != nil {
                     startActionFeedbackLifetime(duration: actionDisplayDuration)
                 } else {
                     scheduleInsertingReset(after: .seconds(1.5))
@@ -6230,6 +6234,22 @@ final class DictationViewModel: ObservableObject {
         }
         if shouldRemainPaused {
             indicatorFeedbackLifetime.setHovered(true)
+        }
+    }
+
+    /// A hotkey press queued while a dictation was processed starts once that dictation has
+    /// ended with a message, such as "No speech recognized", and not when the message expires,
+    /// as it does when it arrives while a message is shown. The user already speaks, and a
+    /// message with a saved recording stays for 12 seconds.
+    private func startQueuedDictationWithoutWaitingForFeedback() {
+        guard !Task.isCancelled, pendingHotkeyDictationStart != nil, canDismissActionFeedback else { return }
+        insertingResetTask?.cancel()
+        insertingResetTask = Task {
+            await Task.yield()
+            // Releasing the shortcut meanwhile cancels the start. The message then stays until
+            // it expires.
+            guard !Task.isCancelled, pendingHotkeyDictationStart != nil else { return }
+            resetDictationState()
         }
     }
 
