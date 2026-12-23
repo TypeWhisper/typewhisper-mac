@@ -311,6 +311,7 @@ final class SpeechPunctuationService {
         var result = ""
         var index = text.startIndex
         var nextNonWhitespaceIndex = text.startIndex
+        var lineBreaksInRun = 0
 
         while index < text.endIndex {
             let character = text[index]
@@ -322,11 +323,28 @@ final class SpeechPunctuationService {
                 // per-character spacing rules for punctuation and mixed scripts.
                 if nextNonWhitespaceIndex <= index {
                     nextNonWhitespaceIndex = index
+                    lineBreaksInRun = 0
                     while nextNonWhitespaceIndex < text.endIndex && text[nextNonWhitespaceIndex].isWhitespace {
+                        if text[nextNonWhitespaceIndex].isNewline { lineBreaksInRun += 1 }
                         nextNonWhitespaceIndex = text.index(after: nextNonWhitespaceIndex)
                     }
                 }
                 let followingNonWhitespace = nextNonWhitespaceIndex < text.endIndex ? text[nextNonWhitespaceIndex] : nil
+
+                // Paragraphs and list items the engine wrote stay on their own lines, unless a mark
+                // attaches across the break: "hello\n?" becomes "hello?".
+                if lineBreaksInRun > 0,
+                   let previous = result.last,
+                   let followingNonWhitespace,
+                   behavior(for: previous, opening: openingTokens, closing: closingTokens, inline: inlineTokens, placeholders: placeholderBehaviors) != .opening,
+                   !isMember(previous, of: unspacedOpeningTokens),
+                   !spacedMarks.contains(followingNonWhitespace),
+                   !isMember(followingNonWhitespace, of: unspacedTokens) || isMember(followingNonWhitespace, of: unspacedOpeningTokens),
+                   [nil, .opening].contains(behavior(for: followingNonWhitespace, opening: openingTokens, closing: closingTokens, inline: inlineTokens, placeholders: placeholderBehaviors)) {
+                    result.append(lineBreaksInRun == 1 ? "\n" : "\n\n")
+                    index = nextNonWhitespaceIndex
+                    continue
+                }
 
                 if let previous = result.last,
                    behavior(for: previous, opening: openingTokens, closing: closingTokens, inline: inlineTokens, placeholders: placeholderBehaviors) == .opening {
