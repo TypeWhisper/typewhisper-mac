@@ -2038,6 +2038,10 @@ final class DictationViewModel: ObservableObject {
             self?.closesFeedbackOnEscape ?? false
         }
 
+        hotkeyService.onCloseFeedbackPressed = { [weak self] in
+            self?.dismissActionFeedback()
+        }
+
         hotkeyService.onPushToTalkInterruption = { [weak self] in
             self?.handlePushToTalkInterruption()
         }
@@ -2121,11 +2125,7 @@ final class DictationViewModel: ObservableObject {
         )
         // Disabled mode: Escape never cancels, whatever path delivered the press.
         guard cancellationBehavior != .disabled else { return }
-        guard let target = cancelWarningTargetForCurrentState() else {
-            // Nothing to cancel: the press closes the feedback banner, as its close button does.
-            dismissActionFeedback()
-            return
-        }
+        guard let target = cancelWarningTargetForCurrentState() else { return }
 
         if cancellationBehavior != .doubleEscape {
             clearCancelWarning()

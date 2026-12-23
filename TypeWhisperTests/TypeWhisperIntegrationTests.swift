@@ -22369,6 +22369,30 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
     }
 
+    /// The event tap accepts a press before its action runs. A dictation that starts in between,
+    /// such as one from the HTTP API, is not cancelled by an Escape meant for the banner.
+    @MainActor
+    func testEscapeForAFeedbackBannerDoesNotCancelADictationStartedMeanwhile() async throws {
+        let directory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(directory) }
+        let context = Self.makeDictationContext(appSupportDirectory: directory)
+        let viewModel = context.dictationViewModel
+        let originalBehavior = viewModel.cancellationBehavior
+        defer { viewModel.cancellationBehavior = originalBehavior }
+        viewModel.cancellationBehavior = .singleEscape
+        viewModel.isIndicatorOnScreen = { true }
+        viewModel.showPaletteFeedback(message: "Banner", icon: "xmark", duration: 30, isError: false, category: nil)
+
+        let down = try makeKeyboardEvent(keyCode: 0x35, keyDown: true, flags: [])
+        XCTAssertTrue(context.hotkeyService.processEventForTesting(down, source: .eventTap))
+        viewModel.state = .recording
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        XCTAssertEqual(viewModel.state, .recording)
+    }
+
     /// The paste-last-transcription shortcut replaces a feedback banner instead of doing nothing
     /// until the banner expires (#2293).
     @MainActor

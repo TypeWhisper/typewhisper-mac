@@ -282,6 +282,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// Asked on each Escape press while no dictation can be cancelled: true when the press
     /// closes the feedback banner on screen (#2293). Called on the main thread.
     var closesFeedbackOnEscape: () -> Bool = { false }
+    /// Separate from `onCancelPressed`: the action runs after the press was accepted, and a
+    /// dictation that started in between must not be cancelled by it.
+    var onCloseFeedbackPressed: (() -> Void)?
     // Set while the dictation indicator's model menu is open (#1351).
     private let indicatorMenuOpen = OSAllocatedUnfairLock(initialState: false)
     var isIndicatorMenuOpen: Bool {
@@ -2295,7 +2298,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             if isEscapeKeySuppressed { return true }
             // A shortcut with Escape, such as Option-Escape, never means the banner.
             let isBareEscape = event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift])
-            if !isCancellationAvailable, !(isBareEscape && closesFeedbackOnEscape()) {
+            let closesFeedback = !isCancellationAvailable && isBareEscape && closesFeedbackOnEscape()
+            if !isCancellationAvailable, !closesFeedback {
                 // Nothing to cancel or close, or Disabled mode: Escape is not ours.
                 // Pass it straight through to the foreground app before the
                 // push-to-talk interruption check and slot matching, so it can
@@ -2307,7 +2311,11 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             isEscapeKeySuppressed = true
             // The press latch deduplicates fallback delivery without dropping a quick second press.
             performHotkeyAction(source: source) { [weak self] in
-                self?.onCancelPressed?()
+                if closesFeedback {
+                    self?.onCloseFeedbackPressed?()
+                } else {
+                    self?.onCancelPressed?()
+                }
             }
             return true
         }
