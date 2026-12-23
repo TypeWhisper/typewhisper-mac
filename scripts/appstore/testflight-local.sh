@@ -124,7 +124,9 @@ if ! xcodebuild archive \
 fi
 
 app_path="$archive_path/Products/Applications/TypeWhisper.app"
-"$repo_root/scripts/appstore/audit_app_store_binary.sh" --require-universal "$app_path"
+audit_args=(--require-universal)
+$upload && audit_args+=(--require-modules)
+"$repo_root/scripts/appstore/audit_app_store_binary.sh" "${audit_args[@]}" "$app_path"
 marketing_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_path/Contents/Info.plist")"
 
 options="$work_dir/ExportOptions.plist"
