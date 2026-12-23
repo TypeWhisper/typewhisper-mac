@@ -1,4 +1,4 @@
-TypeWhisper 1.9.0 répond à vos questions sur l’historique, ajoute Cohere Transcribe 2 et de nouveaux moteurs dans le cloud, et synchronise les clés API avec TypeWhisper sur iPhone et iPad.
+TypeWhisper 1.9 répond à vos questions sur l’historique, ajoute Cohere Transcribe 2 et de nouveaux moteurs dans le cloud, et synchronise les clés API avec TypeWhisper sur iPhone et iPad.
 
 • Changement : cette édition ne colle plus le texte à votre place. À l’arrêt, votre dictée est dans le presse-papiers et vous la collez avec ⌘V. TypeWhisper ne demande plus l’autorisation Accessibilité. Pour travailler sur un texte sélectionné, copiez-le d’abord. L’appui automatique sur Entrée disparaît.
 • Ask History (Premium) : posez des questions sur vos dictées et vos transcriptions du Recorder dans un panneau qui s’ouvre avec son propre raccourci ou depuis la barre des menus. Les réponses indiquent les enregistrements dont elles proviennent, et dans l’historique vous pouvez interroger un enregistrement ou une sélection.

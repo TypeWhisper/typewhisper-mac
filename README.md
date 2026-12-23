@@ -14,11 +14,11 @@ models - or use cloud APIs for faster processing.
 </p>
 
 TypeWhisper `1.9.0` is the current stable release for macOS, available as a
-direct download. The Mac App Store edition of 1.9.0 follows when Apple has
-approved it; it copies dictations to the clipboard instead of pasting them. The
-`1.9` line adds Ask History (Premium), Cohere Transcribe 2 and new cloud
-engines, an optional Accessibility permission, API key sync through iCloud
-Keychain, the built-in Safari extension, and Russian as an app language.
+direct download. The Mac App Store edition goes from 1.8.3 straight to 1.9.1,
+which copies dictations to the clipboard instead of pasting them. The `1.9` line
+adds Ask History (Premium), Cohere Transcribe 2 and new cloud engines, an
+optional Accessibility permission, API key sync through iCloud Keychain, the
+built-in Safari extension, and Russian as an app language.
 
 Development on `main` continues the `1.9` line; release candidates and daily
 builds are published as GitHub prereleases.

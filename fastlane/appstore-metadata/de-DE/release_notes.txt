@@ -1,4 +1,4 @@
-TypeWhisper 1.9.0 beantwortet Fragen zu deinem Verlauf, bringt Cohere Transcribe 2 und neue Cloud-Engines und synchronisiert API-Schlüssel mit TypeWhisper auf iPhone und iPad.
+TypeWhisper 1.9 beantwortet Fragen zu deinem Verlauf, bringt Cohere Transcribe 2 und neue Cloud-Engines und synchronisiert API-Schlüssel mit TypeWhisper auf iPhone und iPad.
 
 • Geändert: Diese Edition fügt den Text nicht mehr selbst ein. Beim Stoppen liegt dein Diktat in der Zwischenablage, und du fügst es mit ⌘V ein. TypeWhisper fragt nicht mehr nach den Bedienungshilfen. Markierten Text kopierst du zuerst, wenn du ihn bearbeiten willst. Auto-Enter entfällt.
 • Fragen zum Verlauf (Premium): Frag nach deinen Diktaten und Recorder-Transkripten, in einem Fenster, das du mit einem eigenen Kurzbefehl oder über die Menüleiste öffnest. Antworten nennen die Aufnahmen, aus denen sie stammen, und im Verlauf kannst du gezielt zu einer Aufnahme oder einer Auswahl fragen.

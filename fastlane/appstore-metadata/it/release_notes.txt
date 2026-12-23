@@ -1,4 +1,4 @@
-TypeWhisper 1.9.0 risponde alle domande sulla cronologia, aggiunge Cohere Transcribe 2 e nuovi motori nel cloud e sincronizza le chiavi API con TypeWhisper su iPhone e iPad.
+TypeWhisper 1.9 risponde alle domande sulla cronologia, aggiunge Cohere Transcribe 2 e nuovi motori nel cloud e sincronizza le chiavi API con TypeWhisper su iPhone e iPad.
 
 • Modifica: questa edizione non incolla più il testo al posto tuo. Quando ti fermi, la dettatura è negli appunti e la incolli con ⌘V. TypeWhisper non chiede più l’autorizzazione Accessibilità. Per lavorare su un testo selezionato, copialo prima. L’Invio automatico non c’è più.
 • Ask History (Premium): fai domande sulle tue dettature e sulle trascrizioni del Recorder in un pannello che si apre con una scorciatoia dedicata o dalla barra dei menu. Le risposte indicano le registrazioni da cui provengono, e nella cronologia puoi chiedere di una registrazione o di una selezione.
