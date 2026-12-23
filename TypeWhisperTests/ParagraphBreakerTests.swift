@@ -69,6 +69,19 @@ final class ParagraphBreakerTests: XCTestCase {
                 + "Er sagte: „Wir warten seit drei Wochen. Außerdem fehlt uns noch das Angebot von letzter Woche.“ "
                 + "Ich rufe ihn morgen an."
         )
+        for (opening, closing) in [("“", "”"), ("\"", "\"")] {
+            assertParagraphs(
+                "\(filler) The customer wrote back (\(opening)We waited three weeks. "
+                    + "Finally, the parcel came without the two lamps.\(closing)) and wants a refund."
+            )
+        }
+        // The quotation is closed again, whichever way its marks point.
+        for quotation in ["»Wir warten noch.«", "«Wir warten noch.»", "„Wir warten noch.“", "„Wir warten noch.\""] {
+            assertParagraphs(
+                "Der Kunde hat gestern Abend noch einmal wegen der Lampen geschrieben: \(quotation) "
+                    + "Ich rufe ihn an. ¶ Außerdem fehlt uns noch das Angebot von letzter Woche."
+            )
+        }
         let sentence = "Sie hat uns alle Unterlagen schon am Montag nach dem Termin geschickt."
         assertParagraphs(
             "\(Array(repeating: sentence, count: 5).joined(separator: " ")) ¶ "

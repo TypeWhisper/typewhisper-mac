@@ -58,13 +58,13 @@ enum ParagraphBreaker {
         let phrases = phrases(for: String(line))
         var result = ""
         var paragraphWords = 0
-        var openQuotes = 0
+        var openQuotations: [Character] = []
         var previousIsSignal = false
         for (index, sentence) in sentences.enumerated() {
             let isSignal = phrases?.startsTopic(sentence.text) ?? false
             if index > 0 {
                 let previous = sentences[index - 1]
-                openQuotes = openQuotationMarks(after: previous.text, openBefore: openQuotes)
+                trackQuotations(in: previous.text, open: &openQuotations)
                 let followsHeading = previousIsSignal && words[index - 1] <= maximumHeadingWords
                 let breaksAtSignal = isSignal
                     && paragraphWords >= wordsBeforeSignal && wordsLeft >= wordsAfterSignal
@@ -72,7 +72,7 @@ enum ParagraphBreaker {
                     && wordsLeft >= wordsAfterLengthBreak
                     && !followsHeading
                     && (paragraphWords >= maximumWords || !(phrases?.continues(sentence.text) ?? false))
-                if openQuotes == 0, !isNumberedPoint(sentence.text), breaksAtSignal || breaksByLength {
+                if openQuotations.isEmpty, !isNumberedPoint(sentence.text), breaksAtSignal || breaksByLength {
                     result += "\n\n"
                     paragraphWords = 0
                 } else {
@@ -106,25 +106,33 @@ enum ParagraphBreaker {
         return words + (unspacedCharacters + 1) / 2
     }
 
-    /// The quotations and brackets still open after `text`.
-    private static func openQuotationMarks(after text: String, openBefore: Int) -> Int {
-        var open = openBefore
+    /// Adds the quotations and brackets that `text` opens to `open` and removes those it closes.
+    private static func trackQuotations(in text: String, open: inout [Character]) {
         for character in text {
+            let openings: [Character]
             switch character {
-            case "„", "«", "(", "[", "「", "『", "（":
-                open += 1
-            case "»", ")", "]", "”", "」", "』", "）":
-                open = max(0, open - 1)
-            // Closes a German quotation, opens an English one.
-            case "“":
-                open = open > 0 ? open - 1 : 1
-            case "\"":
-                open = open > 0 ? 0 : 1
-            default:
-                break
+            case "„", "(", "[", "「", "『", "（":
+                open.append(character)
+                continue
+            case ")": openings = ["("]
+            case "]": openings = ["["]
+            case "」": openings = ["「"]
+            case "』": openings = ["『"]
+            case "）": openings = ["（"]
+            case "”": openings = ["“", "„"]
+            // The rest can open or close: „German“ and “English”, «French» and »German«.
+            case "“": openings = ["„", "“"]
+            case "»": openings = ["«"]
+            case "«": openings = ["»"]
+            case "\"": openings = ["\"", "„"]
+            default: continue
+            }
+            if let opening = open.lastIndex(where: openings.contains) {
+                open.removeSubrange(opening...)
+            } else if ["“", "»", "«", "\""].contains(character) {
+                open.append(character)
             }
         }
-        return open
     }
 
     // MARK: - Phrases
