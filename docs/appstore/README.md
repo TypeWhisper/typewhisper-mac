@@ -13,7 +13,7 @@ unaffected by `APPSTORE` code.
 | Code base | One repository for both editions. App Store differences live in `AppStore/` and in small `#if APPSTORE` blocks in shared files; keep them minimal and explain why in a comment. |
 | Store record | Universal purchase with the iOS app: bundle ID `com.typewhisper.typewhisper-app`, App Store Connect app `6759319267`. |
 | Business model | Free download with Premium in-app purchases shared with iOS (`com.typewhisper.premium.individual.monthly`, `com.typewhisper.premium.individual.lifetime`, subscription group "TypeWhisper Premium"). |
-| Text insertion | Paste through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) with clipboard fallback. Must stay switchable to clipboard-only in case App Review rejects it under guideline 2.4.5. |
+| Text insertion | Clipboard only: the text is copied and the user presses Cmd+V. App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The code stays behind `TYPEWHISPER_APPSTORE_AUTOPASTE`. |
 | Architectures | Universal. Plugins that need Apple silicon (MLX, Core ML, ONNX) are built for arm64 only and hidden on Intel Macs. The ONNX Runtime framework that only the ONNX plugins load is arm64-only too. |
 | Plugins | First-party plugins are signed into `Contents/PlugIns`. Nothing is downloaded or loaded from outside the app bundle (guideline 2.5.2). |
 
@@ -289,26 +289,26 @@ The sandbox allows two TCC services for input (`AppStoreInputAccess`):
 
 | Service | System Settings | Used for |
 |---|---|---|
-| PostEvent (`CGRequestPostEventAccess`) | Accessibility | Pasting with Cmd+V, Cmd+C for selected text, Auto Enter |
+| PostEvent (`CGRequestPostEventAccess`) | Accessibility | Off in store builds (see below). With the switch on: pasting with Cmd+V, Cmd+C for selected text, Auto Enter |
 | ListenEvent (`CGRequestListenEventAccess`) | Input Monitoring | Fn, modifier-only, double-tap and mouse-button shortcuts, Esc and push-to-talk interruption in other apps |
 
 Shortcuts with a regular key (with or without modifiers) are Carbon hotkeys and need no permission.
-Neither permission is required: without PostEvent the text is copied to the clipboard with a
-notice, and without Input Monitoring only Carbon shortcuts work.
+Neither permission is required: the text is copied to the clipboard with a notice, and without
+Input Monitoring only Carbon shortcuts work.
 
 `TYPEWHISPER_APPSTORE_AUTOPASTE` in `AppStore/Config/AppStore.xcconfig` (Info.plist key
-`TypeWhisperAutoPasteEnabled`) switches synthetic paste off. A `NO` build never posts events
-and never asks for Accessibility.
+`TypeWhisperAutoPasteEnabled`) switches synthetic paste. Store builds use `NO`: they never post
+events, never ask for Accessibility and hide the settings that only matter for pasting. The
+audit fails on `YES`.
 
 Differences to the direct app, which uses the Accessibility API and an event-suppressing tap:
 
 | Feature | App Store edition |
 |---|---|
-| Insertion | Always clipboard + Cmd+V, never a direct Accessibility write. The previous clipboard is restored as before. Paste verification is unavailable, so restores use the unverified delays. |
-| Selected text | Prompt palette and text workflows copy the selection with Cmd+C. Dictation does not read the selection at start. |
+| Insertion | The text stays on the clipboard and a notice asks for Cmd+V, also for Paste Last Transcription and the recent transcriptions. "Preserve clipboard content", "Terminal Apps" and Auto Enter are hidden. |
+| Selected text | Prompt palette and text workflows use the text on the clipboard, so the user copies the selection first. |
 | Hotkey events | Not suppressed: Fn, modifier-only, double-tap and mouse-button presses also reach the frontmost app. Set "Press 🌐 key to" to "Do Nothing" when using Fn. Shortcuts with a regular key are Carbon hotkeys and are consumed. |
 | Esc | Cancels as configured, but also reaches the frontmost app. Outside TypeWhisper it needs Input Monitoring. |
-| Enter during dictation | The "When I press Enter during dictation" Auto Enter mode is hidden and behaves like "Never". |
 | Live transcript in the text field, correction learning, undo/restore of the last dictation, caret-relative indicator placement, Speechify's "Send the text around the cursor" | Unavailable; they read or write other apps' text fields through Accessibility. |
 | Hotkey recorder | Records only while the settings window is active (no global key monitor). |
 

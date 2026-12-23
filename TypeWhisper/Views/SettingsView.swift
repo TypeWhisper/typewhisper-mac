@@ -1514,15 +1514,18 @@ struct RecordingSettingsView: View {
 
             }
 
-                Section(String(localized: "Clipboard")) {
-                Toggle(String(localized: "Preserve clipboard content"), isOn: $dictation.preserveClipboard)
+                // A clipboard-only App Store build leaves every dictation on the clipboard.
+                if TextInsertionService.canEnableAutomaticPaste {
+                    Section(String(localized: "Clipboard")) {
+                        Toggle(String(localized: "Preserve clipboard content"), isOn: $dictation.preserveClipboard)
 
-                Text(String(localized: "Restores your clipboard after text insertion. Without this, your clipboard contains the transcribed text after dictation."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+                        Text(String(localized: "Restores your clipboard after text insertion. Without this, your clipboard contains the transcribed text after dictation."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
-                TerminalAppsSettingsSection()
+                    TerminalAppsSettingsSection()
+                }
 
                 Section(String(localized: "Output Formatting")) {
                 Toggle(String(localized: "App-aware formatting"), isOn: Binding(

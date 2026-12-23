@@ -17,8 +17,8 @@ import CoreGraphics
 /// clipboard for a manual paste.
 enum AppStoreInputAccess {
     /// Build-time switch for synthetic paste (`TYPEWHISPER_APPSTORE_AUTOPASTE`).
-    /// A clipboard-only build never posts events, in case App Review rejects
-    /// synthetic paste under guideline 2.4.5.
+    /// A clipboard-only build never posts events. App Review rejects synthetic
+    /// paste under guideline 2.4.5, so store builds keep it off.
     static let isAutoPasteEnabled: Bool = {
         switch Bundle.main.object(forInfoDictionaryKey: "TypeWhisperAutoPasteEnabled") {
         case let value as Bool:
@@ -77,7 +77,11 @@ enum AppStoreInputAccess {
         }
         return localizedAppText(
             "Copied to clipboard. Press ⌘V to paste.",
-            de: "In die Zwischenablage kopiert. Füge den Text mit ⌘V ein."
+            de: "In die Zwischenablage kopiert. Füge den Text mit ⌘V ein.",
+            ja: "クリップボードにコピーしました。⌘V で貼り付けてください。",
+            zh: "已复制到剪贴板。按 ⌘V 粘贴。",
+            es: "Copiado en el portapapeles. Presiona ⌘V para pegar.",
+            ru: "Текст скопирован в буфер обмена. Нажмите ⌘V для вставки."
         )
     }
 

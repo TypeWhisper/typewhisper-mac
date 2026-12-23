@@ -1,13 +1,13 @@
 Transcription vocale privée pour votre Mac.
 
-TypeWhisper transforme votre voix en texte dans n’importe quelle app Mac. Appuyez sur un raccourci, parlez, et le texte apparaît là où vous écrivez. Transcrivez avec des modèles d’IA sur l’appareil ou avec des fournisseurs cloud facultatifs, puis transformez le résultat en texte finalisé grâce à vos propres workflows.
+TypeWhisper transforme votre voix en texte dans n’importe quelle app Mac. Appuyez sur un raccourci, parlez, puis collez le texte là où vous écrivez. Transcrivez avec des modèles d’IA sur l’appareil ou avec des fournisseurs cloud facultatifs, puis transformez le résultat en texte finalisé grâce à vos propres workflows.
 
 DICTEZ PARTOUT
 
 • Lancez la dictée avec un raccourci global, en mode push-to-talk, en mode bascule ou les deux
-• Insérez le texte dans l’app au premier plan ou copiez-le dans le presse-papiers
+• À l’arrêt de la dictée, votre texte est dans le presse-papiers, prêt à être collé avec ⌘V
 • Voyez vos paroles s’afficher pendant que vous parlez grâce à la transcription en direct
-• Collez à nouveau votre dernière dictée ou choisissez-en une parmi les plus récentes
+• Copiez à nouveau votre dernière dictée ou choisissez-en une parmi les plus récentes
 
 SUR L’APPAREIL OU DANS LE CLOUD
 
@@ -17,10 +17,10 @@ SUR L’APPAREIL OU DANS LE CLOUD
 
 WORKFLOWS ET RÉDACTION PAR IA
 
-• Nettoyez, reformulez, résumez ou traduisez le texte dicté avant son insertion
+• Nettoyez, reformulez, résumez ou traduisez le texte dicté avant de le coller
 • Exécutez des workflows automatiquement dans certaines apps
 • Utilisez Apple Intelligence, un modèle de langage local ou des fournisseurs comme Claude, OpenAI, Gemini et OpenRouter
-• Reformulez le texte sélectionné depuis la palette de prompts
+• Copiez un texte et reformulez-le depuis la palette de prompts
 • Traduisez sur votre Mac avec l’app Traduire d’Apple
 
 VOS MOTS, À VOTRE FAÇON
@@ -50,6 +50,6 @@ LA CONFIDENTIALITÉ D’ABORD
 • Les fournisseurs cloud sont facultatifs et ne sont utilisés que si vous les configurez
 • Aucune publicité ni aucun suivi tiers
 
-La dictée, les modèles sur l’appareil, les workflows, le dictionnaire et les extraits fonctionnent sans compte ni abonnement. Certains modèles nécessitent un Mac avec puce Apple, le téléchargement d’un modèle ou une connexion Internet. Les fournisseurs cloud nécessitent vos propres identifiants. L’insertion de texte dans d’autres apps utilise l’autorisation Accessibilité, qui est facultative ; sans elle, TypeWhisper copie le texte dans le presse-papiers.
+La dictée, les modèles sur l’appareil, les workflows, le dictionnaire et les extraits fonctionnent sans compte ni abonnement. Certains modèles nécessitent un Mac avec puce Apple, le téléchargement d’un modèle ou une connexion Internet. Les fournisseurs cloud nécessitent vos propres identifiants. TypeWhisper copie votre dictée dans le presse-papiers ; vous la collez avec ⌘V.
 
 Conditions d’utilisation (EULA) : https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
