@@ -3080,6 +3080,278 @@
           }
         }
       }
+    },
+    "This removes %@ from this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird von diesem Mac entfernt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina %@ de este Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@をこのMacから削除します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель %@ будет удалена с этого Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将从此 Mac 中移除 %@。"
+          }
+        }
+      }
+    },
+    "A private on-device GGUF and Metal provider for Cohere Transcribe 2. Audio stays on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein privater GGUF- und Metal-Provider auf dem Gerät für Cohere Transcribe 2. Audio bleibt auf diesem Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un proveedor privado en el dispositivo, con GGUF y Metal, para Cohere Transcribe 2. El audio se queda en este Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GGUFとMetalを使用してCohere Transcribe 2をローカルで実行します。音声はこのMac内に留まります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальное распознавание речи моделями Cohere Transcribe 2 в формате GGUF с ускорением Metal. Аудио остаётся на этом Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe 2 的本地 GGUF 和 Metal 私有提供程序。音频数据保留在此 Mac 上。"
+          }
+        }
+      }
+    },
+    "14 languages: English, French, German, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Japanese, Chinese, Vietnamese, and Korean. The model detects the language itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 Sprachen: Englisch, Französisch, Deutsch, Spanisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Griechisch, Arabisch, Japanisch, Chinesisch, Vietnamesisch und Koreanisch. Das Modell erkennt die Sprache selbst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 idiomas: inglés, francés, alemán, español, italiano, portugués, neerlandés, polaco, griego, árabe, japonés, chino, vietnamita y coreano. El modelo detecta el idioma por sí mismo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14言語：英語、フランス語、ドイツ語、スペイン語、イタリア語、ポルトガル語、オランダ語、ポーランド語、ギリシャ語、アラビア語、日本語、中国語、ベトナム語、韓国語。モデルが言語を自動で検出します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поддерживает 14 языков: английский, французский, немецкий, испанский, итальянский, португальский, нидерландский, польский, греческий, арабский, японский, китайский, вьетнамский и корейский. Модель определяет язык автоматически."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "14 种语言：英语、法语、德语、西班牙语、意大利语、葡萄牙语、荷兰语、波兰语、希腊语、阿拉伯语、日语、中文、越南语和韩语。模型可自动检测语言。"
+          }
+        }
+      }
+    },
+    "Transcribe 2 and Nano return word timestamps and recognize your dictionary terms once you enable them in Settings > Dictionary. No streaming, diarization, or translation.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 und Nano liefern Wortzeitstempel und erkennen deine Begriffe, sobald du sie unter Einstellungen > Wörterbuch aktivierst. Kein Streaming, keine Diarisierung oder Übersetzung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 y Nano devuelven marcas de tiempo por palabra y reconocen tus términos una vez que los activas en Ajustes > Diccionario. Sin transcripción en tiempo real, identificación de hablantes ni traducción."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2とNanoは単語ごとのタイムスタンプを返し、設定 > 辞書で有効にすると用語を認識します。ストリーミング、話者分離、翻訳には対応していません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 и Nano возвращают временные метки слов и распознают термины из словаря после включения этой функции в разделе «Настройки → Словарь». Потоковый режим, разделение по говорящим и перевод не поддерживаются."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 和 Nano 提供单词级时间戳，在“设置 > 词典”中启用后可识别你的词条。不支持流式传输、说话人分离或翻译。"
+          }
+        }
+      }
+    },
+    "Transcribe 2 Q5_K is the recommended default. Q8_0 measured the same accuracy with a larger download, and Transcribe 2 Nano is the smallest. Only the selected model is loaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Q5_K ist die empfohlene Standardeinstellung. Q8_0 war in der Messung gleich genau, ist aber ein größerer Download, und Transcribe 2 Nano ist das kleinste Modell. Nur das ausgewählte Modell wird geladen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Q5_K es el valor predeterminado recomendado. Q8_0 obtuvo la misma precisión con una descarga mayor, y Transcribe 2 Nano es el más pequeño. Solo se carga el modelo seleccionado."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推奨の標準はTranscribe 2 Q5_Kです。Q8_0は計測上同じ精度でダウンロード容量が大きく、Transcribe 2 Nanoが最小です。選択したモデルだけを読み込みます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe 2 Q5_K — рекомендуемый вариант по умолчанию. Q8_0 показывает такую же точность, но требует больше данных при скачивании. Transcribe 2 Nano — самая компактная модель. В память загружается только выбранная модель."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐默认使用 Transcribe 2 Q5_K。Q8_0 实测精度相同但下载量更大，Transcribe 2 Nano 体积最小。仅加载选定的模型。"
+          }
+        }
+      }
+    },
+    "Model weights are downloaded from a pinned Apache-2.0 GGUF revision. CrispASR is MIT-licensed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Modellgewichte werden aus einer festgeschriebenen Apache-2.0-GGUF-Revision geladen. CrispASR steht unter der MIT-Lizenz."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pesos del modelo se descargan de una revisión GGUF fijada con licencia Apache-2.0. CrispASR tiene licencia MIT."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルの重みは、Apache-2.0ライセンスのGGUFの固定リビジョンからダウンロードされます。CrispASRはMITライセンスです。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Веса загружаются из закреплённой версии GGUF под лицензией Apache-2.0. CrispASR распространяется под лицензией MIT."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型权重从固定的 Apache-2.0 GGUF 版本下载。CrispASR 采用 MIT 许可。"
+          }
+        }
+      }
+    },
+    "The Cohere Transcribe model could not be loaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Cohere-Transcribe-Modell konnte nicht geladen werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar el modelo Cohere Transcribe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribeモデルを読み込めませんでした。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить модель Cohere Transcribe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载 Cohere Transcribe 模型。"
+          }
+        }
+      }
+    },
+    "Cohere Transcribe could not transcribe the recording.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe konnte die Aufnahme nicht transkribieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe no pudo transcribir la grabación."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribeは録音を文字起こしできませんでした。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe не удалось распознать запись."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe 无法转录该录音。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

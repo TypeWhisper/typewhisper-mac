@@ -183,9 +183,9 @@ is managed on the Speakers page and is not listed in the marketplace.
 
 | Status | Plugins |
 |---|---|
-| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechify, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
+| Bundled | AssemblyAI, Cartesia, Cerebras, Claude, Cohere, Deepgram, ElevenLabs, Fireworks, Fish Audio, Gemini, Gladia, Google Cloud STT, Groq, Meta, Microsoft AI, OpenAI, OpenAI Compatible, OpenRouter, Smallest AI, Soniox, Speechify, Speechmatics, Vercel AI Gateway, xAI, Zoom Scribe, WhisperKit, Parakeet, Cohere Transcribe (Local), Speaker Detection, Apple Speech, Qwen3, Local LLM, GigaAM, Supertonic, System TTS, Filler Words, Language Detection, Live Transcript, File Memory, OpenAI Vector Memory, Webhook, Linear, Obsidian, MCP Client, Mistral AI, Cloudflare ASR, Reson8 |
 | Not included by policy | Community plugins (MemPalace, R2T2), SaluteSpeech (sanctions) and the niche local models Canary, Granite, Voxtral and SOV-Transcribe (each adds its own MLX copy, about 46 MB; SOV-Transcribe also needs 32 GB of memory) |
-| Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Cohere Transcribe (Local), Local LLM (llama.cpp): they run external programs or downloaded binaries |
+| Not possible | Authenticated CLI, Script, File Job Script, Web Link, R2T2, Local LLM (llama.cpp): they run external programs or downloaded binaries |
 
 GigaAM and Supertonic share one ONNX Runtime. The `onnxruntime` package is a
 static library, so each plugin linking it would carry its own copy of about
@@ -203,12 +203,13 @@ Some bundled plugins are reduced in the App Store edition (`#if APPSTORE`):
 | Plugin | App Store edition |
 |---|---|
 | OpenAI | API key only. The ChatGPT login, which receives its callback on a local port, is not compiled in. |
+| Cohere Transcribe (Local) | Runs Cohere Transcribe 2 in the app with the CrispASR library in `Vendor/CrispASRCohere` instead of a downloaded CrispASR server. The older 03-2026 models are left out. |
 | System TTS | Speaks in-process with `NSSpeechSynthesizer` instead of launching `/usr/bin/say`. |
 | Obsidian | The vault is picked in an open panel and kept as a security-scoped bookmark; no auto-detection from Obsidian's config. |
 | MCP Client | Streamable HTTP servers only; the stdio transport is not compiled in. |
 
-`update_plugin_catalog.py` overrides the marketplace text of OpenAI and MCP Client
-accordingly.
+`update_plugin_catalog.py` overrides the marketplace text of OpenAI, MCP Client and
+Cohere Transcribe (Local) accordingly.
 
 ## Premium
 
