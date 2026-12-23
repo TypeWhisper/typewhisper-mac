@@ -10,7 +10,7 @@ Start with a sandbox-signed build and fresh privacy permissions:
 5. Repeat for right Option, a double-tap shortcut, push-to-talk with release and mouse button 4.
 6. A bare F-key shortcut works with Input Monitoring off and does not reach the frontmost app.
 7. Esc during recording in another app cancels (with Input Monitoring) and also reaches that app. Without Input Monitoring, Esc only cancels while TypeWhisper is focused.
-8. Settings show neither "Preserve clipboard content" nor "Terminal Apps", and a workflow's advanced settings show no Enter option. A workflow saved with Auto Enter "Always" copies its text and presses nothing.
+8. Settings show neither "Preserve clipboard content" nor "Terminal Apps", and a workflow's advanced settings show no Enter option. A workflow saved with Auto Enter "Always" copies its text and presses nothing. One saved with "When I say “press enter”" keeps those words in the text.
 9. Prompt palette with text on the clipboard: the palette shows it under "Text from the clipboard", a workflow hotkey opens the palette instead of running right away, and the result lands on the clipboard.
 10. Paste-last and the recent-transcriptions palette copy the text and show the notice.
 11. Website workflows do not match; calendar meeting auto-start still works for Zoom and Teams.

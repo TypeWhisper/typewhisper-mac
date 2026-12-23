@@ -26,4 +26,9 @@ final class AppStoreClipboardOnlyTests: XCTestCase {
         service.requestAccessibilityPermission()
         XCTAssertFalse(AppStoreInputAccess.hasRequestedPostEventAccess)
     }
+
+    /// Otherwise a workflow saved with "When I say press enter" drops those words without pressing Enter.
+    func testNoEnterModeIsAvailableWithoutAutomaticPaste() {
+        XCTAssertEqual(WorkflowAutoEnterMode.allCases.filter(\.isAvailable), [.never])
+    }
 }

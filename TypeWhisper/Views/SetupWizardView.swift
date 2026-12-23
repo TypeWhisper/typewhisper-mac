@@ -1610,7 +1610,9 @@ struct SetupWizardView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
                 .focused($isTrialFieldFocused)
                 .accessibilityLabel(localizedAppText("Try dictation text field", de: "Diktat-Testfeld"))
-                .accessibilityHint(localizedAppText("Press your hotkey and dictate. Inserted text appears here.", de: "Drücke deinen Hotkey und diktiere. Eingefügter Text erscheint hier."))
+                .accessibilityHint(TextInsertionService.canEnableAutomaticPaste
+                    ? localizedAppText("Press your hotkey and dictate. Inserted text appears here.", de: "Drücke deinen Hotkey und diktiere. Eingefügter Text erscheint hier.")
+                    : manualPasteTrialText)
 
             if trialSuccess {
                 setupCard(isSelected: false) {
@@ -1735,16 +1737,20 @@ struct SetupWizardView: View {
             return localizedAppText("A hotkey still needs to be set before dictation can start.", de: "Lege noch einen Hotkey fest, damit Diktieren starten kann.")
         }
         guard TextInsertionService.canEnableAutomaticPaste else {
-            return localizedAppText(
-                "Press your hotkey, say something, then press ⌘V to paste the text here.",
-                de: "Drücke deinen Hotkey, sag etwas und füge den Text dann mit ⌘V hier ein.",
-                ja: "ショートカットキーを押して話し、⌘V でここにテキストを貼り付けてください。",
-                zh: "按下快捷键并说话，然后按 ⌘V 将文本粘贴到这里。",
-                es: "Pulsa tu atajo, di algo y luego pulsa ⌘V para pegar el texto aquí.",
-                ru: "Нажмите сочетание клавиш, скажите что-нибудь, затем нажмите ⌘V, чтобы вставить текст сюда."
-            )
+            return manualPasteTrialText
         }
         return localizedAppText("Press your hotkey and say something.", de: "Drücke deinen Hotkey und sag etwas.")
+    }
+
+    private var manualPasteTrialText: String {
+        localizedAppText(
+            "Press your hotkey, say something, then press ⌘V to paste the text here.",
+            de: "Drücke deinen Hotkey, sag etwas und füge den Text dann mit ⌘V hier ein.",
+            ja: "ショートカットキーを押して話し、⌘V でここにテキストを貼り付けてください。",
+            zh: "按下快捷键并说话，然后按 ⌘V 将文本粘贴到这里。",
+            es: "Pulsa tu atajo, di algo y luego pulsa ⌘V para pegar el texto aquí.",
+            ru: "Нажмите сочетание клавиш, скажите что-нибудь, затем нажмите ⌘V, чтобы вставить текст сюда."
+        )
     }
 
     // MARK: - Shared Helpers
