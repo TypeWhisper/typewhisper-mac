@@ -49,21 +49,53 @@ final class AppStoreHotkeyDuplicateTests: XCTestCase {
         XCTAssertEqual(actions, ["start", "stop"])
     }
 
+    /// Letting go of Option before Space makes the event tap report two releases. Carbon reports
+    /// one, so the second must not cancel the release of a later press that only Carbon sees.
+    func testReleasingTheModifierFirstExpectsOneCarbonRelease() async throws {
+        let service = HotkeyService()
+        service.suspendMonitoring()
+        service.setHotkeyForTesting(hotkey, for: .pushToTalk)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+
+        try await report(service, keyCode: 0x31, isDown: true, flags: .maskAlternate)
+        try await report(service, keyCode: 0x3A, isDown: false, type: .flagsChanged)
+        try await waitPastDedupWindow()
+        try await report(service, keyCode: 0x31, isDown: false)
+        reportThroughCarbon(service, slotType: .pushToTalk)
+        XCTAssertEqual(actions, ["start", "stop"])
+
+        try await waitPastDedupWindow()
+        reportThroughCarbon(service, slotType: .pushToTalk)
+        XCTAssertEqual(actions, ["start", "stop", "start", "stop"])
+    }
+
     private func pressAndRelease(_ service: HotkeyService) async throws {
-        for isDown in [true, false] {
-            let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x31, keyDown: isDown))
-            event.flags = .maskAlternate
-            service.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: event)), source: .eventTap)
-        }
+        try await report(service, keyCode: 0x31, isDown: true, flags: .maskAlternate)
+        try await report(service, keyCode: 0x31, isDown: false, flags: .maskAlternate)
+    }
+
+    private func report(
+        _ service: HotkeyService,
+        keyCode: CGKeyCode,
+        isDown: Bool,
+        flags: CGEventFlags = [],
+        type: CGEventType? = nil
+    ) async throws {
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: isDown))
+        if let type { event.type = type }
+        event.flags = flags
+        service.processEventForTesting(try XCTUnwrap(NSEvent(cgEvent: event)), source: .eventTap)
         // The event tap runs its actions in later main queue blocks.
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
     }
 
-    private func reportThroughCarbon(_ service: HotkeyService) {
-        service.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: hotkey, isPressed: true)
-        service.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: hotkey, isPressed: false)
+    private func reportThroughCarbon(_ service: HotkeyService, slotType: HotkeySlotType = .hybrid) {
+        service.processCarbonHotkeyForTesting(slotType: slotType, hotkey: hotkey, isPressed: true)
+        service.processCarbonHotkeyForTesting(slotType: slotType, hotkey: hotkey, isPressed: false)
     }
 
     private func waitPastDedupWindow() async throws {

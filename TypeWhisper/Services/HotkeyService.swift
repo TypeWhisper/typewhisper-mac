@@ -873,6 +873,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// Starting a dictation can take longer than `monitorDedupWindow`.
     private var expectedCarbonCopies: [HotkeyDispatchKey: [Date]] = [:]
     private static let carbonCopyLifetime: TimeInterval = 10
+    /// Presses whose release the event tap already reported. It reports a second one when the
+    /// modifier is released before the key, but Carbon reports one release per press.
+    private var releasedEventTapPresses: Set<HotkeyDispatchKey> = []
 #endif
     private var capsLockOriginSuppressionUntil: Date?
 
@@ -1425,6 +1428,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         recentEventTapDispatches.removeAll()
 #if APPSTORE
         expectedCarbonCopies.removeAll()
+        releasedEventTapPresses.removeAll()
 #endif
         capsLockOriginSuppressionUntil = nil
     }
@@ -2851,7 +2855,11 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         recentEventTapDispatches[dispatchKey] = now
 #if APPSTORE
         if source == .eventTap {
-            expectedCarbonCopies[dispatchKey] = expectedCopies + [now]
+            let press = HotkeyDispatchKey(target: target, phase: .down, hotkey: hotkey)
+            if phase == .down { releasedEventTapPresses.remove(press) }
+            if phase == .down || releasedEventTapPresses.insert(press).inserted {
+                expectedCarbonCopies[dispatchKey] = expectedCopies + [now]
+            }
         }
 #endif
         return true
