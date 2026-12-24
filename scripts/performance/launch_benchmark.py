@@ -478,6 +478,9 @@ class AppBuild:
         self.app = Path(app).resolve()
         info = plistlib.loads((self.app / "Contents/Info.plist").read_bytes())
         self.bundle_id = info["CFBundleIdentifier"]
+        # macOS sets these only for apps opened through LaunchServices, not for an executable
+        # started directly as below.
+        self.environment = info.get("LSEnvironment", {})
         # Both builds launch from the same path. With two copies of one bundle identifier in two
         # places, services such as LaunchServices answered the second copy more slowly, and the
         # identical app measured 100 to 250 ms slower in the service setup there.
@@ -517,7 +520,7 @@ class AppBuild:
     def start(self, log_name):
         self.install()
         log = open(self.logs / f"{log_name}.log", "w", encoding="utf-8")
-        environment = dict(os.environ, CFFIXED_USER_HOME=str(self.home))
+        environment = dict(os.environ, **self.environment, CFFIXED_USER_HOME=str(self.home))
         started = time.time()
         process = subprocess.Popen([str(self.executable), *LAUNCH_ARGUMENTS], env=environment, stdout=log,
                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
