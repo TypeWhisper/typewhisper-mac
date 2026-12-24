@@ -29,8 +29,67 @@ private struct SettingsDestinationSection: Identifiable {
     let destinations: [SettingsDestination]
 }
 
+/// Decides when the views of a closed window go away.
+@MainActor
+final class ClosedWindowContent: ObservableObject {
+    @Published private(set) var isShown = true
+
+    private let delay: Duration
+    private var release: Task<Void, Never>?
+
+    /// The delay keeps the page as it was when the window is opened again right away.
+    init(delay: Duration = .seconds(30)) {
+        self.delay = delay
+    }
+
+    func windowOpened() {
+        release?.cancel()
+        release = nil
+        if !isShown { isShown = true }
+    }
+
+    /// `mustStay` is asked after the delay and keeps input that would be lost.
+    func windowClosed(unless mustStay: @escaping @MainActor () -> Bool) {
+        release?.cancel()
+        release = Task { [weak self, delay] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, !mustStay() else { return }
+            self?.isShown = false
+        }
+    }
+}
+
+/// The content of the Settings window.
+///
+/// SwiftUI keeps the views of a closed window for as long as the app runs, and they go on following
+/// every change. A closed Dictation page more than doubled the CPU time of each dictation. So the
+/// views go away once the window has been closed for a while, and only the selected page is kept.
+struct SettingsWindowContent: View {
+    @State private var selectedTab = SettingsView.initialTab
+    @StateObject private var content = ClosedWindowContent()
+
+    var body: some View {
+        Group {
+            if content.isShown {
+                SettingsView(selectedTab: $selectedTab)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(minWidth: 950, idealWidth: 1050, minHeight: 550, idealHeight: 600)
+        // SwiftUI calls these when the window opens and closes, not when it is minimized or hidden.
+        .onAppear { content.windowOpened() }
+        .onDisappear { content.windowClosed(unless: { isEditingWorkflow }) }
+    }
+
+    /// The workflow editor holds changes that are not saved yet.
+    private var isEditingWorkflow: Bool {
+        selectedTab == .workflows && WorkflowsNavigationCoordinator.shared?.route != nil
+    }
+}
+
 struct SettingsView: View {
-    @State private var selectedTab: SettingsTab
+    @Binding var selectedTab: SettingsTab
     @ObservedObject private var fileTranscription = FileTranscriptionViewModel.shared
     @ObservedObject private var dictationRecovery = DictationRecoveryViewModel.shared
     @ObservedObject private var registryService = PluginRegistryService.shared
@@ -38,11 +97,7 @@ struct SettingsView: View {
     @ObservedObject private var settingsNavigation = SettingsNavigationCoordinator.shared
     @ObservedObject private var pluginManager = PluginManager.shared
 
-    init() {
-        _selectedTab = State(initialValue: Self.initialScreenshotTab)
-    }
-
-    private static var initialScreenshotTab: SettingsTab {
+    static var initialTab: SettingsTab {
         guard AppConstants.isScreenshotAutomation else { return .home }
 
         switch AppConstants.screenshotState {
@@ -197,8 +252,8 @@ struct SettingsView: View {
                 )
             }
         }
-        .frame(minWidth: 950, idealWidth: 1050, minHeight: 550, idealHeight: 600)
         .onAppear {
+            leavePageOfRemovedPlugin()
             navigateToFileTranscriptionIfNeeded()
             syncIndicatorPreview()
             selectScreenshotPluginPageIfNeeded()
@@ -221,6 +276,7 @@ struct SettingsView: View {
             }
         }
         .onReceive(settingsNavigation.$request.compactMap { $0 }) { request in
+            guard settingsNavigation.claim(request) else { return }
             switch request.tab {
             case .profiles, .prompts, .workflows:
                 selectedTab = .workflows
@@ -229,12 +285,17 @@ struct SettingsView: View {
                 selectedTab = Self.availableTab(request.tab)
             }
         }
-        .onChange(of: pluginManager.loadedPlugins.map(\.id)) { _, pluginIds in
-            // An uninstalled plugin takes its sidebar entry with it.
-            if case .installedPlugin(let pluginId) = selectedTab, !pluginIds.contains(pluginId) {
-                selectedTab = .integrations
-            }
+        .onChange(of: pluginManager.loadedPlugins.map(\.id)) { _, _ in
+            leavePageOfRemovedPlugin()
             selectScreenshotPluginPageIfNeeded()
+        }
+    }
+
+    /// An uninstalled plugin takes its sidebar entry with it.
+    private func leavePageOfRemovedPlugin() {
+        if case .installedPlugin(let pluginId) = selectedTab,
+           !pluginManager.loadedPlugins.contains(where: { $0.id == pluginId }) {
+            selectedTab = .integrations
         }
     }
 

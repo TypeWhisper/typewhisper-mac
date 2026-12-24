@@ -22,6 +22,29 @@ final class AppDelegateLifecycleTests: XCTestCase {
     }
 
     /// "Update All and Restart" and the language restart bring Settings back on the same page.
+    /// The views of a closed window kept following every change and made each dictation more expensive.
+    func testViewsOfAClosedWindowGoAwayUntilItOpensAgain() async throws {
+        let content = ClosedWindowContent(delay: .milliseconds(20))
+
+        content.windowClosed(unless: { true })
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(content.isShown, "Unsaved input must stay")
+
+        content.windowClosed(unless: { false })
+        content.windowOpened()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(content.isShown, "The window was opened again before the delay ended")
+
+        content.windowClosed(unless: { false })
+        for _ in 0..<100 where content.isShown {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(content.isShown)
+
+        content.windowOpened()
+        XCTAssertTrue(content.isShown)
+    }
+
     func testRelaunchSettingsPageIsReadOnceByTheNextLaunch() throws {
         let suiteName = "RelaunchSettingsPageTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
