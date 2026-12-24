@@ -1,7 +1,11 @@
-TypeWhisper 1.9 responde preguntas sobre tu historial, añade Cohere Transcribe 2 y nuevos motores en la nube, y sincroniza las claves API con TypeWhisper en iPhone y iPad.
+TypeWhisper 1.9 responde preguntas sobre tu historial, muestra subtítulos en vivo de llamadas y vídeos, añade Cohere Transcribe 2 y nuevos motores en la nube, y sincroniza las claves API con TypeWhisper en iPhone y iPad.
 
 • Cambio: esta edición ya no pega el texto por ti. Al detener el dictado, el texto queda en el portapapeles y lo pegas con ⌘V. TypeWhisper ya no pide el permiso de Accesibilidad. Para trabajar con texto seleccionado, cópialo antes. La pulsación automática de Intro desaparece.
 • Preguntar al historial (Premium): pregunta por tus dictados y transcripciones de la Grabadora en un panel que se abre con su propio atajo o desde la barra de menús. Las respuestas indican de qué grabaciones proceden, y en el historial puedes preguntar por una grabación o por una selección.
+• Cohere Transcribe (Premium) transcribe en tu Mac con el motor propio de TypeWhisper para Cohere Transcribe 2 y 2 Nano. Requiere Apple silicon y macOS 26. Cohere Transcribe (Local) está incluido gratis y usa los mismos modelos en los Mac con Apple silicon.
+• Los subtítulos en vivo muestran lo que dicen los demás en una llamada o un vídeo, traducidos a tu idioma a partir de macOS 15.
+• Los dictados largos se pueden dividir en párrafos y la puntuación dictada funciona en francés. El tecleo y el ruido de fondo normalmente ya no se convierten en palabras.
+• Speechify es un nuevo motor en la nube para dictar en inglés, y WhisperKit importa tus propios modelos de Whisper.
 • Nuevos motores y modelos: Cohere Transcribe 2 y 2 Nano, Fish Audio y Zoom Scribe en la nube, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 y MAI-Transcribe-2.5. En el Mac: GigaAM v4 y Multilingual v2, Rumble-2-Flash en Qwen3 ASR y Fluid Speech Pro en Parakeet.
 • Las claves API se pueden sincronizar con TypeWhisper en tu iPhone, iPad y otros Mac mediante el Llavero de iCloud (Ajustes > General > Claves API).
 • Diccionario: importa los nombres de tus contactos para que el dictado los escriba bien.

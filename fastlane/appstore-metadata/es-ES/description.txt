@@ -11,7 +11,7 @@ DICTA DONDE QUIERAS
 
 EN EL DISPOSITIVO O EN LA NUBE
 
-• Transcribe en tu Mac con WhisperKit, Parakeet, Qwen3 ASR o Apple Speech
+• Transcribe en tu Mac con WhisperKit, Parakeet, Cohere Transcribe, Qwen3 ASR o Apple Speech
 • Si quieres, usa motores en la nube como OpenAI, Groq, Deepgram, ElevenLabs, AssemblyAI, Gemini, Soniox o Speechmatics con tu propia clave de API
 • Elige motores, idiomas y modelos para cada flujo de trabajo
 
@@ -41,6 +41,7 @@ TYPEWHISPER PREMIUM
 • Detección de hablantes: ve quién dijo qué en grabaciones y archivos transcritos, con una detección realizada en tu Mac
 • Sincronización en la nube: mantén tu diccionario y tus fragmentos sincronizados entre tus dispositivos mediante iCloud o una carpeta que elijas
 • iPhone y iPad: dicta y escribe en tu iPhone o iPad con los modelos y flujos de trabajo de este Mac
+• Cohere Transcribe: dicta con el motor propio de TypeWhisper para Cohere Transcribe 2, en tu Mac con Apple silicon y macOS 26
 
 Premium es una compra universal: cómpralo una vez en Mac, iPhone o iPad y úsalo en todos ellos con la misma Cuenta de Apple.
 

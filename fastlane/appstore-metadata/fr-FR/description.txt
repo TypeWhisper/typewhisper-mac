@@ -11,7 +11,7 @@ DICTEZ PARTOUT
 
 SUR L’APPAREIL OU DANS LE CLOUD
 
-• Transcrivez sur votre Mac avec WhisperKit, Parakeet, Qwen3 ASR ou Apple Speech
+• Transcrivez sur votre Mac avec WhisperKit, Parakeet, Cohere Transcribe, Qwen3 ASR ou Apple Speech
 • Utilisez si vous le souhaitez des moteurs cloud comme OpenAI, Groq, Deepgram, ElevenLabs, AssemblyAI, Gemini, Soniox ou Speechmatics avec votre propre clé API
 • Choisissez les moteurs, les langues et les modèles pour chaque workflow
 
@@ -41,6 +41,7 @@ TYPEWHISPER PREMIUM
 • Détection des intervenants : voyez qui a dit quoi dans les enregistrements et les fichiers transcrits, avec une détection effectuée sur votre Mac
 • Synchronisation cloud : gardez votre dictionnaire et vos extraits synchronisés entre vos appareils via iCloud ou un dossier de votre choix
 • iPhone et iPad : dictez et rédigez sur votre iPhone ou iPad avec les modèles et les workflows de ce Mac
+• Cohere Transcribe : dictez avec le moteur propre à TypeWhisper pour Cohere Transcribe 2, sur votre Mac avec puce Apple et macOS 26
 
 Premium est un achat universel : achetez-le une seule fois sur Mac, iPhone ou iPad et utilisez-le sur tous ces appareils avec le même compte Apple.
 

@@ -11,7 +11,7 @@ TypeWhisper macht aus deiner Stimme Text, in jeder Mac-App. Kurzbefehl drücken,
 
 LOKAL ODER IN DER CLOUD
 
-• Transkribiere auf deinem Mac mit WhisperKit, Parakeet, Qwen3 ASR oder Apple Speech
+• Transkribiere auf deinem Mac mit WhisperKit, Parakeet, Cohere Transcribe, Qwen3 ASR oder Apple Speech
 • Nutze optional Cloud-Engines wie OpenAI, Groq, Deepgram, ElevenLabs, AssemblyAI, Gemini, Soniox oder Speechmatics mit deinem eigenen API-Schlüssel
 • Wähle Engine, Sprache und Modell pro Workflow
 
@@ -41,6 +41,7 @@ TYPEWHISPER PREMIUM
 • Sprechererkennung: Sieh in Aufnahmen und transkribierten Dateien, wer was gesagt hat. Die Erkennung läuft auf deinem Mac
 • Cloud-Sync: Halte Wörterbuch und Snippets über iCloud oder einen Ordner deiner Wahl auf deinen Geräten synchron
 • iPhone und iPad: Transkribiere und schreibe auf iPhone oder iPad mit den Modellen und Workflows dieses Macs
+• Cohere Transcribe: Diktiere mit der eigenen TypeWhisper-Engine für Cohere Transcribe 2, auf deinem Mac mit Apple Silicon und macOS 26
 
 Premium ist ein Universal Purchase: Einmal auf Mac, iPhone oder iPad kaufen und mit demselben Apple Account auf allen Geräten nutzen.
 
