@@ -3602,6 +3602,93 @@ final class PluginArchitectureCompatibilityTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.string(forKey: UserDefaultsKeys.selectedEngine), "mock-compatible")
     }
 
+    func testLocalEngineIsNotReplacedByACloudEngine() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let restoreSelection = Self.overrideSavedEngine("mock-switchable")
+        defer { restoreSelection() }
+
+        for other in [PluginLocality.cloud, .configurable, nil] {
+            let switchable = MockSwitchableTranscriptionPlugin()
+            PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+            PluginManager.shared.loadedPlugins = [
+                Self.loadedPlugin(MockTranscriptionPlugin(), id: "com.typewhisper.mock.compatible",
+                                  directory: appSupportDirectory, locality: other),
+                Self.loadedPlugin(switchable, id: "com.typewhisper.mock.switchable",
+                                  directory: appSupportDirectory, locality: .local),
+            ]
+            let modelManager = ModelManagerService()
+            modelManager.restoreProviderSelection()
+
+            // Dictation keeps the engine and tells why it cannot be used.
+            XCTAssertEqual(modelManager.selectedProviderId, "mock-switchable")
+            XCTAssertFalse(modelManager.canTranscribe)
+            guard case .engineUnavailable(let engineName, let reason)? =
+                    modelManager.transcriptionReadinessError(providerId: modelManager.selectedProviderId) else {
+                return XCTFail("Expected the engine to be reported as unavailable")
+            }
+            XCTAssertEqual(engineName, "Mock Switchable")
+            XCTAssertEqual(reason, "Not ready yet.")
+
+            switchable.isAvailable = true
+            modelManager.restoreProviderSelection()
+            XCTAssertEqual(modelManager.selectedProviderId, "mock-switchable")
+            XCTAssertTrue(modelManager.canTranscribe)
+        }
+    }
+
+    func testAnotherLocalEngineStandsInForALocalEngine() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let restoreSelection = Self.overrideSavedEngine("mock-switchable")
+        defer { restoreSelection() }
+
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared.loadedPlugins = [
+            Self.loadedPlugin(MockSwitchableTranscriptionPlugin(), id: "com.typewhisper.mock.switchable",
+                              directory: appSupportDirectory, locality: .local),
+            Self.loadedPlugin(MockTranscriptionPlugin(), id: "com.typewhisper.mock.compatible",
+                              directory: appSupportDirectory, locality: .local),
+        ]
+        let modelManager = ModelManagerService()
+        modelManager.restoreProviderSelection()
+
+        XCTAssertEqual(modelManager.selectedProviderId, "mock-compatible")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: UserDefaultsKeys.selectedEngine), "mock-switchable")
+    }
+
+    func testLocalEngineIsNotReplacedByACloudEngineWhileItsPluginIsGone() throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let restoreSelection = Self.overrideSavedEngine("mock-switchable")
+        defer { restoreSelection() }
+
+        let switchable = MockSwitchableTranscriptionPlugin()
+        switchable.isAvailable = true
+        let cloud = Self.loadedPlugin(MockTranscriptionPlugin(), id: "com.typewhisper.mock.compatible",
+                                      directory: appSupportDirectory, locality: .cloud)
+        PluginManager.shared = PluginManager(appSupportDirectory: appSupportDirectory)
+        PluginManager.shared.loadedPlugins = [
+            Self.loadedPlugin(switchable, id: "com.typewhisper.mock.switchable",
+                              directory: appSupportDirectory, locality: .local),
+            cloud,
+        ]
+        let modelManager = ModelManagerService()
+        modelManager.restoreProviderSelection()
+        XCTAssertEqual(modelManager.selectedProviderId, "mock-switchable")
+
+        // An update unloads the old bundle before the new one is registered.
+        PluginManager.shared.unloadPlugin("com.typewhisper.mock.switchable", keepsSavedEngine: true)
+        modelManager.restoreProviderSelection()
+        XCTAssertNil(modelManager.selectedProviderId)
+
+        // So does a launch on which the plugin does not load.
+        let relaunched = ModelManagerService()
+        relaunched.restoreProviderSelection()
+        XCTAssertNil(relaunched.selectedProviderId)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: UserDefaultsKeys.selectedEngine), "mock-switchable")
+    }
+
     func testSavedEngineSurvivesAMomentWithoutAnyEngine() throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
@@ -3774,12 +3861,14 @@ final class PluginArchitectureCompatibilityTests: XCTestCase {
     private static func overrideSavedEngine(_ providerId: String?) -> () -> Void {
         let key = UserDefaultsKeys.selectedEngine
         let original = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedLocalEngine)
         if let providerId {
             UserDefaults.standard.set(providerId, forKey: key)
         } else {
             UserDefaults.standard.removeObject(forKey: key)
         }
         return {
+            UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedLocalEngine)
             if let original {
                 UserDefaults.standard.set(original, forKey: key)
             } else {
@@ -3788,13 +3877,16 @@ final class PluginArchitectureCompatibilityTests: XCTestCase {
         }
     }
 
-    private static func loadedPlugin(_ instance: some TypeWhisperPlugin, id: String, directory: URL) -> LoadedPlugin {
+    private static func loadedPlugin(
+        _ instance: some TypeWhisperPlugin, id: String, directory: URL, locality: PluginLocality? = nil
+    ) -> LoadedPlugin {
         LoadedPlugin(
             manifest: PluginManifest(
                 id: id,
                 name: id,
                 version: "1.0.0",
-                principalClass: String(describing: type(of: instance))
+                principalClass: String(describing: type(of: instance)),
+                locality: locality?.rawValue
             ),
             instance: instance,
             bundle: Bundle.main,

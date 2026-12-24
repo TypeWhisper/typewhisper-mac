@@ -188,8 +188,8 @@ engines and language models disappear from the pickers.
 
 When the selected engine is refused, TypeWhisper falls back to an allowed engine for
 the moment, as it does for any unavailable engine, and keeps the user's choice for
-when it is allowed again. When no allowed engine is ready, dictation reports the
-reason.
+when it is allowed again. A local engine is only replaced by another local engine.
+When no allowed engine is ready, dictation reports the reason.
 
 Known limits:
 

@@ -960,6 +960,8 @@ final class ModelManagerService: ObservableObject {
     /// while a plugin is being installed or reloaded. A fallback chosen then only
     /// lasts until the saved engine is usable again; it never replaces the saved
     /// choice, which used to switch dictation to another engine for good (#1533).
+    /// Only another local engine stands in for a local one, so audio that the user
+    /// keeps on this Mac never goes to a cloud service instead.
     func restoreProviderSelection() {
         defer { reconcilePassiveModelRestore() }
         if applyEnforcedTranscriptionPair() {
@@ -969,6 +971,7 @@ final class ModelManagerService: ObservableObject {
         restoreModelsRetainedFromEnforcedPair()
         applyRecommendedTranscriptionPairIfNeeded()
         let savedProviderId = UserDefaults.standard.string(forKey: providerKey)
+        let needsLocalEngine = savedProviderId.map(savedEngineIsLocal) ?? false
 
         if let savedProviderId, isUsableForTranscription(savedProviderId) {
             PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
@@ -977,20 +980,24 @@ final class ModelManagerService: ObservableObject {
             }
             return
         }
-        if let providerId = selectedProviderId, isUsableForTranscription(providerId) {
+        if let providerId = selectedProviderId, isUsableForTranscription(providerId),
+           !needsLocalEngine || isLocalTranscriptionEngine(providerId) {
             return
         }
 
-        let engines = PluginManager.shared.transcriptionEngines
+        let engines = PluginManager.shared.transcriptionEngines.filter {
+            !needsLocalEngine || isLocalTranscriptionEngine($0.providerId)
+        }
         let fallback = engines.first(where: { $0.isConfigured && canUseForTranscription($0) })
             ?? engines.first(where: { canUseForTranscription($0) && !lacksDownloadedModel($0) })
         guard let fallback else {
             PluginManager.temporaryFallbackEngine.withLock { $0 = nil }
-            // A saved engine that only lacks a downloaded model stays in use,
-            // so dictation can tell that its model is missing.
+            // A saved engine that only lacks a downloaded model stays in use, so
+            // dictation can tell that its model is missing. So does a local engine
+            // without a local stand-in, so dictation can tell why it is unavailable.
             if let savedProviderId,
                let savedEngine = PluginManager.shared.transcriptionEngine(for: savedProviderId),
-               lacksDownloadedModel(savedEngine) {
+               needsLocalEngine || lacksDownloadedModel(savedEngine) {
                 selectedProviderId = savedProviderId
             } else {
                 selectedProviderId = nil
@@ -1007,6 +1014,19 @@ final class ModelManagerService: ObservableObject {
             PluginManager.temporaryFallbackEngine.withLock { $0 = fallback.providerId }
             selectedProviderId = fallback.providerId
         }
+    }
+
+    /// Whether the saved engine keeps audio on this Mac. An engine whose plugin is
+    /// not loaded, as during an update, cannot tell, so the last known answer counts.
+    private func savedEngineIsLocal(_ providerId: String) -> Bool {
+        let defaults = UserDefaults.standard
+        let wasLocal = defaults.string(forKey: UserDefaultsKeys.selectedLocalEngine) == providerId
+        guard PluginManager.shared.loadedTranscriptionPlugin(for: providerId) != nil else { return wasLocal }
+        let isLocal = isLocalTranscriptionEngine(providerId)
+        if isLocal != wasLocal {
+            defaults.set(isLocal ? providerId : nil, forKey: UserDefaultsKeys.selectedLocalEngine)
+        }
+        return isLocal
     }
 
     private var isTranscriptionRecommendationPending: Bool {
