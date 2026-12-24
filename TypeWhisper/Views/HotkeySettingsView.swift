@@ -46,6 +46,8 @@ struct HotkeySettingsView: View {
                 )
             }
 
+                DictationTextServiceSection()
+
                 Section(localizedAppText("Workflow Palette", de: "Workflow-Palette")) {
                 MultiHotkeySlotRecorder(
                     slot: .promptPalette,
