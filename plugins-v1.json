@@ -5261,6 +5261,38 @@
           "downloadCount": 5
         }
       ]
+    },
+    {
+      "id": "com.typewhisper.cohere-transcribe-metal",
+      "name": "Cohere Transcribe (Premium)",
+      "author": "TypeWhisper",
+      "description": "Cohere Transcribe 2 on this Mac's GPU: faster than the free Cohere plugin, with dictionary terms and word timestamps. Audio stays on the Mac.",
+      "category": "transcription",
+      "downloadCount": 0,
+      "requiresPremium": true,
+      "descriptions": {
+        "de": "Cohere Transcribe 2 auf der GPU dieses Macs: schneller als das kostenlose Cohere-Plugin, mit W\u00f6rterbuchbegriffen und Wortzeitstempeln. Das Audio bleibt auf dem Mac.",
+        "es": "Cohere Transcribe 2 en la GPU de este Mac: m\u00e1s r\u00e1pido que el plugin gratuito de Cohere, con t\u00e9rminos del diccionario y marcas de tiempo por palabra. El audio no sale del Mac.",
+        "ja": "\u3053\u306eMac\u306eGPU\u3067\u52d5\u304fCohere Transcribe 2\u3002\u7121\u6599\u306eCohere\u30d7\u30e9\u30b0\u30a4\u30f3\u3088\u308a\u901f\u304f\u3001\u8f9e\u66f8\u306e\u7528\u8a9e\u3068\u5358\u8a9e\u3054\u3068\u306e\u30bf\u30a4\u30e0\u30b9\u30bf\u30f3\u30d7\u306b\u5bfe\u5fdc\u3057\u307e\u3059\u3002\u97f3\u58f0\u306fMac\u306e\u5916\u306b\u51fa\u307e\u305b\u3093\u3002",
+        "zh": "\u5728\u8fd9\u53f0 Mac \u7684 GPU \u4e0a\u8fd0\u884c Cohere Transcribe 2\uff1a\u6bd4\u514d\u8d39\u7684 Cohere \u63d2\u4ef6\u66f4\u5feb\uff0c\u652f\u6301\u8bcd\u5178\u672f\u8bed\u548c\u9010\u8bcd\u65f6\u95f4\u6233\u3002\u97f3\u9891\u4e0d\u4f1a\u79bb\u5f00 Mac\u3002"
+      },
+      "iconSystemName": "waveform.badge.mic",
+      "iconURL": "https://www.typewhisper.com/brand-logos/cohere/logo.svg",
+      "locality": "local",
+      "releases": [
+        {
+          "version": "1.0.0",
+          "minHostVersion": "1.9.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 2060377,
+          "downloadURL": "https://app.typewhisper.com/v1/plugins/com.typewhisper.cohere-transcribe-metal/1.0.0/CohereTranscribeMetalPlugin.zip",
+          "sha256": "eb948ede96daa3f1e7b607a3c9556cd45e8506d23cc84159fdd1ae93e40592fc",
+          "minOSVersion": "26.0",
+          "supportedArchitectures": [
+            "arm64"
+          ]
+        }
+      ]
     }
   ]
 }
