@@ -2334,7 +2334,7 @@ extension ModelContainer {
     /// Visits the History records `descriptor` matches, in its order, on private contexts.
     ///
     /// `ModelContext.enumerate` fetches in batches too, but its context keeps every record until
-    /// the walk ends. With 20,000 entries that took 160 MB, and the app kept most of it for good.
+    /// the walk ends. With 20,000 entries that took 160 MB, which left the app only minutes later.
     /// Here every batch has a context of its own, so a walk needs the memory of one batch.
     ///
     /// The walk covers the records that match when it starts. A record deleted before its batch
