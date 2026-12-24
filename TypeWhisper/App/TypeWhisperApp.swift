@@ -522,7 +522,7 @@ struct TypeWhisperApp<WindowConfiguration: ManagedAppWindowSceneConfiguration>: 
         if AppConstants.isRunningTests {
             EmptyView()
         } else {
-            SettingsView()
+            SettingsWindowContent()
                 .sheet(item: $startupSheet, onDismiss: handleStartupSheetDismissed) { route in
                     switch route {
                     case .welcome:
