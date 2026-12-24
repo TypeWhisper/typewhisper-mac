@@ -11,7 +11,7 @@ DICTATE EVERYWHERE
 
 ON-DEVICE OR CLOUD
 
-• Transcribe on your Mac with WhisperKit, Parakeet, Qwen3 ASR, or Apple Speech
+• Transcribe on your Mac with WhisperKit, Parakeet, Cohere Transcribe, Qwen3 ASR, or Apple Speech
 • Optionally use cloud engines such as OpenAI, Groq, Deepgram, ElevenLabs, AssemblyAI, Gemini, Soniox, or Speechmatics with your own API key
 • Choose engines, languages, and models per workflow
 
@@ -41,6 +41,7 @@ TYPEWHISPER PREMIUM
 • Speaker detection: see who said what in recordings and transcribed files, detected on your Mac
 • Cloud sync: keep your dictionary and snippets in sync across your devices through iCloud or a folder you choose
 • iPhone and iPad: dictate and write on your iPhone or iPad with this Mac's models and workflows
+• Cohere Transcribe: dictate with TypeWhisper's own engine for Cohere Transcribe 2, on your Mac with Apple silicon and macOS 26
 
 Premium is a universal purchase: buy it once on Mac, iPhone, or iPad and use it on all of them with the same Apple Account.
 

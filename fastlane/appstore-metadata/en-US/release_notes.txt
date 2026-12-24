@@ -1,7 +1,11 @@
-TypeWhisper 1.9 answers questions about your History, adds Cohere Transcribe 2 and new cloud engines, and syncs API keys with TypeWhisper on iPhone and iPad.
+TypeWhisper 1.9 answers questions about your History, shows live subtitles for calls and videos, adds Cohere Transcribe 2 and new cloud engines, and syncs API keys with TypeWhisper on iPhone and iPad.
 
 • Changed: this edition no longer pastes for you. Your dictation is on the clipboard when you stop, and you paste it with ⌘V. TypeWhisper no longer asks for Accessibility. To work on selected text, copy it first. Auto Enter is gone.
 • Ask History (Premium): ask about your dictations and Recorder transcripts in a panel that opens with its own shortcut or from the menu bar. Answers name the recordings they come from, and in History you can ask about one recording or a selection.
+• Cohere Transcribe (Premium) transcribes on your Mac with TypeWhisper's own engine for Cohere Transcribe 2 and 2 Nano. Needs Apple silicon and macOS 26. Cohere Transcribe (Local) is included for free and runs the same models on Macs with Apple silicon.
+• Live Subtitles show what other people say in a call or video as subtitles, translated into your language on macOS 15 or later.
+• Long dictations can be split into paragraphs, and spoken punctuation works in French. Typing and background noise usually no longer turn into words.
+• Speechify is a new cloud engine for English dictation, and WhisperKit imports your own Whisper models.
 • New engines and models: Cohere Transcribe 2 and 2 Nano, Fish Audio and Zoom Scribe in the cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 and MAI-Transcribe-2.5. On the Mac: GigaAM v4 and Multilingual v2, Rumble-2-Flash in Qwen3 ASR and Fluid Speech Pro in Parakeet.
 • API keys can sync with TypeWhisper on your iPhone, iPad and other Macs through iCloud Keychain (Settings > General > API Keys).
 • Dictionary: import the names from your contacts, so dictation spells them right.

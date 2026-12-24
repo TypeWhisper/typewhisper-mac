@@ -1,7 +1,11 @@
-TypeWhisper 1.9 beantwortet Fragen zu deinem Verlauf, bringt Cohere Transcribe 2 und neue Cloud-Engines und synchronisiert API-Schlüssel mit TypeWhisper auf iPhone und iPad.
+TypeWhisper 1.9 beantwortet Fragen zu deinem Verlauf, zeigt Live-Untertitel für Anrufe und Videos, bringt Cohere Transcribe 2 und neue Cloud-Engines und synchronisiert API-Schlüssel mit TypeWhisper auf iPhone und iPad.
 
 • Geändert: Diese Edition fügt den Text nicht mehr selbst ein. Beim Stoppen liegt dein Diktat in der Zwischenablage, und du fügst es mit ⌘V ein. TypeWhisper fragt nicht mehr nach den Bedienungshilfen. Markierten Text kopierst du zuerst, wenn du ihn bearbeiten willst. Auto-Enter entfällt.
 • Fragen zum Verlauf (Premium): Frag nach deinen Diktaten und Recorder-Transkripten, in einem Fenster, das du mit einem eigenen Kurzbefehl oder über die Menüleiste öffnest. Antworten nennen die Aufnahmen, aus denen sie stammen, und im Verlauf kannst du gezielt zu einer Aufnahme oder einer Auswahl fragen.
+• Cohere Transcribe (Premium) transkribiert auf deinem Mac mit der eigenen TypeWhisper-Engine für Cohere Transcribe 2 und 2 Nano. Benötigt Apple Silicon und macOS 26. Cohere Transcribe (Local) ist kostenlos dabei und nutzt dieselben Modelle auf Macs mit Apple Silicon.
+• Live-Untertitel zeigen, was andere in einem Anruf oder Video sagen, ab macOS 15 auch in deine Sprache übersetzt.
+• Lange Diktate lassen sich in Absätze teilen, und gesprochene Satzzeichen funktionieren auf Französisch. Aus Tippen und Hintergrundgeräuschen werden meist keine Wörter mehr.
+• Speechify ist eine neue Cloud-Engine für englische Diktate, und WhisperKit importiert deine eigenen Whisper-Modelle.
 • Neue Engines und Modelle: Cohere Transcribe 2 und 2 Nano, Fish Audio und Zoom Scribe in der Cloud, ElevenLabs Scribe v3, AssemblyAI-STT-3.7 und MAI-Transcribe-2.5. Auf dem Mac: GigaAM v4 und Multilingual v2, Rumble-2-Flash in Qwen3 ASR und Fluid Speech Pro in Parakeet.
 • API-Schlüssel lassen sich über den iCloud-Schlüsselbund mit TypeWhisper auf iPhone, iPad und anderen Macs synchronisieren (Einstellungen > Allgemein > API-Schlüssel).
 • Wörterbuch: Importiere die Namen aus deinen Kontakten, damit Diktate sie richtig schreiben.
