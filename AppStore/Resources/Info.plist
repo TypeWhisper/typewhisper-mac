@@ -103,7 +103,5 @@
 	<false/>
 	<key>TypeWhisperDistribution</key>
 	<string>appstore</string>
-	<key>TypeWhisperAutoPasteEnabled</key>
-	<string>$(TYPEWHISPER_APPSTORE_AUTOPASTE)</string>
 </dict>
 </plist>

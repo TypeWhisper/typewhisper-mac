@@ -14,4 +14,4 @@ Start with a sandbox-signed build and fresh privacy permissions:
 9. Prompt palette with text on the clipboard: the palette shows it under "Text from the clipboard", a workflow hotkey opens the palette instead of running right away, and the result lands on the clipboard.
 10. Paste-last and the recent-transcriptions palette copy the text and show the notice.
 11. Website workflows do not match; calendar meeting auto-start still works for Zoom and Teams.
-12. Exported diagnostics contain `inputMonitoringGranted` and `autoPasteEnabled: false`.
+12. Exported diagnostics contain `inputMonitoringGranted`.

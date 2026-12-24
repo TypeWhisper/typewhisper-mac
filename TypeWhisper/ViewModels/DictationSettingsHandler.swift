@@ -49,14 +49,14 @@ final class DictationSettingsHandler {
         }
     }
 
-    func requestAccessibilityPermission() {
-        textInsertionService.requestAccessibilityPermission()
-        pollPermissionStatus()
-    }
-
 #if APPSTORE
     func requestInputMonitoringPermission() {
         AppStoreInputAccess.requestListenEventAccess()
+        pollPermissionStatus()
+    }
+#else
+    func requestAccessibilityPermission() {
+        textInsertionService.requestAccessibilityPermission()
         pollPermissionStatus()
     }
 #endif
@@ -178,9 +178,8 @@ final class DictationSettingsHandler {
         let needsAccessibility = { [weak self] () -> Bool in
             guard let self else { return false }
 #if APPSTORE
-            // Hotkey monitoring depends on Input Monitoring, pasting on PostEvent access.
+            // Hotkey monitoring depends on Input Monitoring in this edition.
             return !AppStoreInputAccess.canListenToEvents
-                || (AppStoreInputAccess.isAutoPasteEnabled && !self.textInsertionService.isAccessibilityGranted)
 #else
             return !self.textInsertionService.isAccessibilityGranted
 #endif

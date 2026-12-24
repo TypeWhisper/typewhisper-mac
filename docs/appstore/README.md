@@ -13,7 +13,7 @@ unaffected by `APPSTORE` code.
 | Code base | One repository for both editions. App Store differences live in `AppStore/` and in small `#if APPSTORE` blocks in shared files; keep them minimal and explain why in a comment. |
 | Store record | Universal purchase with the iOS app: bundle ID `com.typewhisper.typewhisper-app`, App Store Connect app `6759319267`. |
 | Business model | Free download with Premium in-app purchases shared with iOS (`com.typewhisper.premium.individual.monthly`, `com.typewhisper.premium.individual.lifetime`, subscription group "TypeWhisper Premium"). |
-| Text insertion | Clipboard only: the text is copied and the user presses Cmd+V. App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The code stays behind `TYPEWHISPER_APPSTORE_AUTOPASTE`. |
+| Text insertion | Clipboard only: the text is copied and the user presses Cmd+V. App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The binary contains no code that posts keys or uses the Accessibility API. |
 | Architectures | Universal. Plugins that need Apple silicon (MLX, Core ML, ONNX) are built for arm64 only and hidden on Intel Macs. The ONNX Runtime framework that only the ONNX plugins load is arm64-only too. |
 | Plugins | First-party plugins are signed into `Contents/PlugIns`. Nothing is downloaded or loaded from outside the app bundle (guideline 2.5.2). |
 
@@ -285,21 +285,18 @@ commercial term packs) and cloud sync follow it.
 
 ## Input and permissions
 
-The sandbox allows two TCC services for input (`AppStoreInputAccess`):
+The app uses one TCC service for input (`AppStoreInputAccess`): ListenEvent
+(`CGRequestListenEventAccess`), listed under Input Monitoring in System Settings. It covers Fn,
+modifier-only, double-tap and mouse-button shortcuts, Esc and push-to-talk interruption in other
+apps. It is optional: shortcuts with a regular key (with or without modifiers) are Carbon hotkeys
+and need no permission.
 
-| Service | System Settings | Used for |
-|---|---|---|
-| PostEvent (`CGRequestPostEventAccess`) | Accessibility | Off in store builds (see below). With the switch on: pasting with Cmd+V, Cmd+C for selected text, Auto Enter |
-| ListenEvent (`CGRequestListenEventAccess`) | Input Monitoring | Fn, modifier-only, double-tap and mouse-button shortcuts, Esc and push-to-talk interruption in other apps |
-
-Shortcuts with a regular key (with or without modifiers) are Carbon hotkeys and need no permission.
-Neither permission is required: the text is copied to the clipboard with a notice, and without
-Input Monitoring only Carbon shortcuts work.
-
-`TYPEWHISPER_APPSTORE_AUTOPASTE` in `AppStore/Config/AppStore.xcconfig` (Info.plist key
-`TypeWhisperAutoPasteEnabled`) switches synthetic paste. Store builds use `NO`: they never post
-events, never ask for Accessibility and hide the settings that only matter for pasting. The
-audit fails on `YES`.
+The app never posts keyboard events and never asks for Accessibility. The settings that only
+matter for pasting are hidden. The code that posts events is left out with `#if !APPSTORE`.
+Shared code still names Accessibility functions; `AppStoreAccessibilityStubs.swift` hides the
+system functions with stand-ins that answer like a denied access. The audit fails when a binary
+in the bundle imports one of these functions. When shared code starts to use another
+Accessibility function, add a stand-in for it there.
 
 Differences to the direct app, which uses the Accessibility API and an event-suppressing tap:
 
