@@ -5,6 +5,15 @@
     <language>en</language>
     <description>Stable, release candidate, and daily updates for TypeWhisper.</description>
     <item>
+      <title>Version 1.9.1-rc1</title>
+      <pubDate>Thu, 24 Dec 2026 01:57:15 +0000</pubDate>
+      <sparkle:version>1905</sparkle:version>
+      <sparkle:shortVersionString>1.9.1-rc1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:channel>release-candidate</sparkle:channel>
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-rc1/TypeWhisper-v1.9.1-rc1.zip" sparkle:edSignature="LDQ0TuSyLm41uB/5TlHvAZvGb/34BwRsgPAk5UVIN3v8j8U64VetpdMv/OwyZJtQaB72tBArD7u/Q1J4XbrQBQ==" length="27558669" type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.9.1-daily.20261223</title>
       <pubDate>Wed, 23 Dec 2026 14:56:54 +0000</pubDate>
       <sparkle:version>1894</sparkle:version>
@@ -12,15 +21,6 @@
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:channel>daily</sparkle:channel>
       <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-daily.20261223/TypeWhisper-v1.9.1-daily.20261223.zip" sparkle:edSignature="wOZ1uflvXvbYRgylM4fmVorz+Y1UuvPXfjQf/OFIJc5c7UHd9p3Dj9sFBNlzv+C1crV4AoJDHfpBV8mzfOhEBg==" length="27536225" type="application/octet-stream" />
-    </item>
-    <item>
-      <title>Version 1.9.0-rc1</title>
-      <pubDate>Wed, 16 Dec 2026 12:46:29 +0000</pubDate>
-      <sparkle:version>1841</sparkle:version>
-      <sparkle:shortVersionString>1.9.0-rc1</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:channel>release-candidate</sparkle:channel>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.0-rc1/TypeWhisper-v1.9.0-rc1.zip" sparkle:edSignature="ioDbCyhoiKRJKHM6e+9efadOWKBT5PgbWvOfuF8M2lolYCLrXcUwWtdZwrt7RDk1VAC48vZpP1UEV2Ure17MDA==" length="26969549" type="application/octet-stream" />
     </item>
     <item>
       <title>Version 1.9.0</title>
