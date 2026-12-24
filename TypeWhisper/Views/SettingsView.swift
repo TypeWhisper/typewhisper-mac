@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AppKit
 import TypeWhisperPluginSDK
@@ -1008,8 +1009,49 @@ private struct SettingsSidebarBadge: View {
     }
 }
 
+/// Tells a view about changes of the few values it shows of an object that changes often.
+///
+/// `DictationViewModel` reports about 50 changes during a dictation, and the Dictation page shows
+/// none of them. Every redraw of that page costs CPU time, and SwiftUI keeps some memory for it
+/// until the page goes away.
+@MainActor
+final class ShownValueChanges<Object: ObservableObject>: ObservableObject {
+    private var subscription: AnyCancellable?
+
+    init(of object: Object, _ values: @escaping @MainActor (Object) -> [AnyHashable]) {
+        var shown = values(object)
+        // The object reports a change before it has the new value.
+        subscription = object.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak object] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let object else { return }
+                    let current = values(object)
+                    guard current != shown else { return }
+                    shown = current
+                    self.objectWillChange.send()
+                }
+            }
+    }
+}
+
 struct RecordingSettingsView: View {
-    @ObservedObject private var dictation = DictationViewModel.shared
+    private let dictation = DictationViewModel.shared
+    /// Everything this page shows of the dictation view model. A new control needs its value here.
+    @StateObject private var dictationChanges = ShownValueChanges(of: DictationViewModel.shared) { dictation in
+        var values: [AnyHashable] = [
+            dictation.microphoneGainMode, dictation.microphoneManualGainDB,
+            dictation.toggleSilenceStopEnabled, dictation.toggleSilenceStopDuration,
+            dictation.soundFeedbackEnabled, dictation.soundFeedbackVolume,
+            dictation.preserveClipboard, dictation.mediaPauseEnabled,
+            dictation.audioDuckingEnabled, dictation.audioDuckingLevel,
+            dictation.needsMicPermission, dictation.needsAccessibilityPermission
+        ]
+#if APPSTORE
+        values.append(dictation.needsInputMonitoringPermission)
+#endif
+        return values
+    }
     @ObservedObject private var settings = SettingsViewModel.shared
     @ObservedObject private var audioDevice = ServiceContainer.shared.audioDeviceService
     @ObservedObject private var pluginManager = PluginManager.shared
@@ -1028,6 +1070,10 @@ struct RecordingSettingsView: View {
     private var numberNormalizationMinimumValue = TranscriptionNormalizationService.defaultNumberNormalizationMinimumValue
     private let soundService = ServiceContainer.shared.soundService
     private let audioRecordingService = ServiceContainer.shared.audioRecordingService
+
+    private var dictationBindings: ObservedObject<DictationViewModel>.Wrapper {
+        ObservedObject(wrappedValue: dictation).projectedValue
+    }
 
     private var needsPermissions: Bool {
 #if APPSTORE
@@ -1421,7 +1467,7 @@ struct RecordingSettingsView: View {
                         .font(.caption)
                 }
 
-                Picker(selection: $dictation.microphoneGainMode) {
+                Picker(selection: dictationBindings.microphoneGainMode) {
                     ForEach(MicrophoneGainMode.allCases) { mode in
                         Text(mode.title).tag(mode)
                     }
@@ -1446,7 +1492,7 @@ struct RecordingSettingsView: View {
                     LabeledContent(localizedAppText("Boost", de: "Verstärkung", es: "Aumento", ru: "Усиление")) {
                         HStack(spacing: 8) {
                             Slider(
-                                value: $dictation.microphoneManualGainDB,
+                                value: dictationBindings.microphoneManualGainDB,
                                 in: MicrophoneGainSetting.manualGainRangeDB,
                                 step: 1
                             )
@@ -1525,11 +1571,11 @@ struct RecordingSettingsView: View {
                 Section(String(localized: "Toggle Mode")) {
                 Toggle(
                     String(localized: "Stop recording after silence"),
-                    isOn: $dictation.toggleSilenceStopEnabled
+                    isOn: dictationBindings.toggleSilenceStopEnabled
                 )
 
                 if dictation.toggleSilenceStopEnabled {
-                    SilenceDurationField(duration: $dictation.toggleSilenceStopDuration)
+                    SilenceDurationField(duration: dictationBindings.toggleSilenceStopDuration)
                 }
 
                 Text(String(localized: "Ends a toggle dictation once you stay silent for the chosen duration, then transcribes and inserts it as usual. The indicator counts down before it stops; keep talking to continue recording. It never stops before you start speaking. Push-to-talk and holding the Hybrid shortcut are not affected."))
@@ -1538,7 +1584,7 @@ struct RecordingSettingsView: View {
             }
 
                 Section(String(localized: "Sound")) {
-                Toggle(String(localized: "Play sound feedback"), isOn: $dictation.soundFeedbackEnabled)
+                Toggle(String(localized: "Play sound feedback"), isOn: dictationBindings.soundFeedbackEnabled)
 
                 if dictation.soundFeedbackEnabled {
                     LabeledContent(String(localized: "Volume", comment: "Label of the sound cue volume slider in Settings › Sound.")) {
@@ -1546,7 +1592,7 @@ struct RecordingSettingsView: View {
                             Image(systemName: "speaker.fill")
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
-                            Slider(value: $dictation.soundFeedbackVolume, in: 0...1) { isEditing in
+                            Slider(value: dictationBindings.soundFeedbackVolume, in: 0...1) { isEditing in
                                 // Letting go plays a cue at the new volume.
                                 if !isEditing {
                                     soundService.play(.recordingStarted, enabled: true)
@@ -1578,7 +1624,7 @@ struct RecordingSettingsView: View {
                 // A clipboard-only App Store build leaves every dictation on the clipboard.
                 if TextInsertionService.canEnableAutomaticPaste {
                     Section(String(localized: "Clipboard")) {
-                        Toggle(String(localized: "Preserve clipboard content"), isOn: $dictation.preserveClipboard)
+                        Toggle(String(localized: "Preserve clipboard content"), isOn: dictationBindings.preserveClipboard)
 
                         Text(String(localized: "Restores your clipboard after text insertion. Without this, your clipboard contains the transcribed text after dictation."))
                             .font(.caption)
@@ -1640,14 +1686,14 @@ struct RecordingSettingsView: View {
             }
 
                 Section(String(localized: "Audio Ducking")) {
-                Toggle(String(localized: "Reduce system volume during recording"), isOn: $dictation.audioDuckingEnabled)
+                Toggle(String(localized: "Reduce system volume during recording"), isOn: dictationBindings.audioDuckingEnabled)
 
                 if dictation.audioDuckingEnabled {
                     HStack {
                         Image(systemName: "speaker.slash")
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
-                        Slider(value: $dictation.audioDuckingLevel, in: 0...0.5, step: 0.05)
+                        Slider(value: dictationBindings.audioDuckingLevel, in: 0...0.5, step: 0.05)
                             .accessibilityLabel(localizedAppText(
                                 "Volume during recording",
                                 de: "Lautstärke während der Aufnahme",
@@ -1669,7 +1715,7 @@ struct RecordingSettingsView: View {
             }
 
                 Section(String(localized: "Media Pause")) {
-                Toggle(String(localized: "Pause media playback during recording"), isOn: $dictation.mediaPauseEnabled)
+                Toggle(String(localized: "Pause media playback during recording"), isOn: dictationBindings.mediaPauseEnabled)
 
                 Text(String(localized: "Automatically pauses music and videos while recording and resumes when done. Uses macOS system media controls - may not work with all apps."))
                     .font(.caption)
