@@ -14,6 +14,13 @@ final class AppDelegateLifecycleTests: XCTestCase {
         )
     }
 
+    /// With the cache, macOS keeps large blocks a dictation has freed with the idle app.
+    func testInfoPlistTurnsOffTheCacheOfFreedLargeBlocks() throws {
+        let environment = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "LSEnvironment") as? [String: String])
+
+        XCTAssertEqual(environment, ["MallocLargeCache": "0"])
+    }
+
     /// "Update All and Restart" and the language restart bring Settings back on the same page.
     func testRelaunchSettingsPageIsReadOnceByTheNextLaunch() throws {
         let suiteName = "RelaunchSettingsPageTests-\(UUID().uuidString)"

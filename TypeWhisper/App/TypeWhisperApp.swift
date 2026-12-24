@@ -608,6 +608,11 @@ struct TypeWhisperApp<WindowConfiguration: ManagedAppWindowSceneConfiguration>: 
     init() {
         guard !AppConstants.isRunningTests else { return }
 
+        // `LSEnvironment` in Info.plist turns off the allocator's cache of freed large blocks, which
+        // kept the memory of the speech classifier with the idle app after every dictation. The
+        // allocator has read the variable by now. Child processes such as llama-server keep the cache.
+        unsetenv("MallocLargeCache")
+
         LaunchSignposts.beginLaunch()
         WhatsNewCoordinator.shared = WhatsNewCoordinator()
 
