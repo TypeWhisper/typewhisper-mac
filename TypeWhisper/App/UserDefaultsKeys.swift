@@ -71,6 +71,8 @@ enum UserDefaultsKeys {
 
     // MARK: - Model / Engine
     static let selectedEngine = "selectedEngine"
+    /// The selected engine's id once it was seen to be local; see `ModelManagerService.restoreProviderSelection()`.
+    static let selectedLocalEngine = "selectedLocalEngine"
     static let selectedModelId = "selectedModelId"
     static let loadedModelIds = "loadedModelIds"
     static let modelAutoUnloadSeconds = "modelAutoUnloadSeconds"

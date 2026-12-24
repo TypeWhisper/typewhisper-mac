@@ -206,7 +206,7 @@ final class ModuleTranscriptionEngineAdapterTests: XCTestCase {
         let adapter = try XCTUnwrap(adapters.first)
         let other = OtherEngine()
         manager.loadedPlugins.append(LoadedPlugin(
-            manifest: PluginManifest(id: OtherEngine.pluginId, name: OtherEngine.pluginName, version: "1.0", principalClass: "OtherEngine"),
+            manifest: PluginManifest(id: OtherEngine.pluginId, name: OtherEngine.pluginName, version: "1.0", principalClass: "OtherEngine", locality: PluginLocality.local.rawValue),
             instance: other,
             bundle: .main,
             sourceURL: directory,
