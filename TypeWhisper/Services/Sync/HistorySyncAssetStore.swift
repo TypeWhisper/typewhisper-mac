@@ -37,25 +37,7 @@ enum HistorySyncAssetStore {
             "\(digest.sha256).wav",
         ].joined(separator: "/")
         let destination = packageURL.appendingPathComponent(relativePath)
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-
-        if !FileManager.default.fileExists(atPath: destination.path) {
-            let temporary = destination
-                .deletingLastPathComponent()
-                .appendingPathComponent(".\(UUID().uuidString).partial")
-            try FileManager.default.copyItem(at: sourceURL, to: temporary)
-            do {
-                try FileManager.default.moveItem(at: temporary, to: destination)
-            } catch {
-                try? FileManager.default.removeItem(at: temporary)
-                if !FileManager.default.fileExists(atPath: destination.path) {
-                    throw error
-                }
-            }
-        }
+        try copyIfMissing(from: sourceURL, to: destination)
 
         let published = try sha256AndSize(of: destination, cache: digestCache)
         guard published == digest else {
@@ -71,6 +53,38 @@ enum HistorySyncAssetStore {
             createdAt: updatedAt,
             durationSeconds: durationSeconds
         )
+    }
+
+    /// Puts a recording another device sent back into the folder, from the copy on this Mac.
+    static func restoreIfMissing(
+        _ audio: UserDataSyncHistoryAudioV1,
+        from sourceURL: URL,
+        packageURL: URL
+    ) throws {
+        let destination = packageURL.appendingPathComponent(audio.relativeAssetPath)
+        guard audio.isValid, !FileManager.default.fileExists(atPath: destination.path),
+              try sha256AndSize(of: sourceURL) == (audio.sha256, audio.byteCount) else { return }
+        try copyIfMissing(from: sourceURL, to: destination)
+    }
+
+    private static func copyIfMissing(from sourceURL: URL, to destination: URL) throws {
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        guard !FileManager.default.fileExists(atPath: destination.path) else { return }
+        let temporary = destination
+            .deletingLastPathComponent()
+            .appendingPathComponent(".\(UUID().uuidString).partial")
+        try FileManager.default.copyItem(at: sourceURL, to: temporary)
+        do {
+            try FileManager.default.moveItem(at: temporary, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            if !FileManager.default.fileExists(atPath: destination.path) {
+                throw error
+            }
+        }
     }
 
     static func verifiedAssetURL(

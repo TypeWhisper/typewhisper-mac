@@ -6,6 +6,11 @@ enum UserDataSyncHistoryComponent: String, Codable, CaseIterable, Sendable {
     case audio
     case transcript
     case speakers
+
+    /// Whether a newer date of this part keeps a deleted record or brings it back. Opening a
+    /// recording dates its inbox state and renaming a voice profile dates the names in all its
+    /// recordings, so neither of them says that somebody still wants the record.
+    var isEdit: Bool { self == .content || self == .transcript }
 }
 
 struct UserDataSyncHistoryStructuredDocumentV1: Codable, Equatable, Sendable {
@@ -489,6 +494,16 @@ struct UserDataSyncHistoryRecord: Codable, Equatable, Sendable {
     let speakers: UserDataSyncHistorySpeakersV1?
     let localAudioFileURL: URL?
     let audioEligible: Bool
+
+    func updatedAt(of component: UserDataSyncHistoryComponent) -> Date? {
+        switch component {
+        case .content: content.updatedAt
+        case .inbox: inbox.updatedAt
+        case .audio: audio?.updatedAt
+        case .transcript: transcript?.updatedAt
+        case .speakers: speakers?.updatedAt
+        }
+    }
 
     init(
         content: UserDataSyncHistoryContentV1,

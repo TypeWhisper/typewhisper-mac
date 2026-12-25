@@ -106,6 +106,9 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
                 upsertHistory(recordID: transcript.recordID, updatedAt: transcript.updatedAt, transcript: transcript)
             case .upsertHistorySpeakers(let speakers):
                 upsertHistory(recordID: speakers.recordID, updatedAt: speakers.updatedAt, speakers: speakers)
+            case .raiseHistoryDates:
+                // Tests of these dates use a real History store.
+                XCTFail("This store cannot raise dates")
             case .deleteHistory(let recordID):
                 historyRecords.removeAll { $0.content.recordID == recordID }
             }
@@ -4348,6 +4351,507 @@ final class CloudFolderSyncTests: XCTestCase {
                 XCTAssertEqual(mac.historyService.allRecords().map(\.finalText), ["Restored"], "pass \(pass)")
                 XCTAssertEqual(mac.dictionaryService.entries.map(\.original).sorted(), ["Term", "teh"], "pass \(pass)")
                 XCTAssertEqual(mac.snippetService.snippets.map(\.trigger), [";sig"], "pass \(pass)")
+            }
+        }
+    }
+
+    /// A record with all five parts, created on this Mac.
+    @MainActor
+    private static func addRecordWithAllParts(_ recordID: UUID, to mac: HistoryMac) throws {
+        let history = mac.historyService
+        history.addRecord(
+            id: recordID, timestamp: minutesAgo(3), rawText: "Original", finalText: "Original", appName: nil,
+            appBundleIdentifier: nil, durationSeconds: 1, language: "en", engineUsed: "Apple Speech",
+            audioFileName: history.writeAudioFile([0, 0.1, 0], forRecordID: recordID)
+        )
+        history.storeSpeakerTranscript(
+            SpeakerTranscript(source: .localDiarizer, segments: [
+                SpeakerTranscriptSegment(text: "Original", start: 0, end: 1, speakerID: "S1"),
+            ]),
+            forRecordID: recordID
+        )
+        history.setSpeakerName("Anna", for: "S1", inRecordID: recordID)
+        let record = try XCTUnwrap(history.record(withID: recordID))
+        record.inboxState = .open
+        record.inboxUpdatedAt = minutesAgo(2)
+    }
+
+    /// Syncs every Mac in turn until nothing changes anymore and returns the number of rounds
+    /// that wrote files or changed a Mac.
+    @MainActor
+    @discardableResult
+    private static func syncUntilQuiet(_ macs: [HistoryMac], _ folder: URL, limit: Int = 8) async throws -> Int {
+        for round in 0..<limit {
+            var changes = 0
+            for mac in macs {
+                let result = try await mac.sync(folder)
+                changes += result.operationsWritten + result.mutationsApplied
+                try await mac.installAudio(from: folder)
+            }
+            if changes == 0 { return round }
+        }
+        XCTFail("Still changing after \(limit) rounds")
+        return limit
+    }
+
+    /// The deletion and an edit made after it, on a device that did not know about it, meet in the
+    /// folder. The whole record has to be back everywhere: on the Mac that deleted it, on one that
+    /// had already removed it and on one that never had it.
+    @MainActor
+    func testRecordEditedAfterItsDeletionComesBackCompletely() async throws {
+        for (deletes, edits) in [(0, 1), (1, 0)] {
+            for editsTranscript in [false, true] {
+                let context = "Mac \(deletes) deletes, transcript: \(editsTranscript)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRevivedRecord")
+                defer { TestSupport.remove(folder) }
+                let macs = try ["origin", "other", "third", "new", "pruned"].map { try HistoryMac(deviceId: $0) }
+                defer { macs.forEach { $0.remove() } }
+                let (third, new, pruned) = (macs[2], macs[3], macs[4])
+                let recordID = UUID()
+                try Self.addRecordWithAllParts(recordID, to: macs[0])
+                let original = try XCTUnwrap(macs[0].parts(of: recordID))
+                XCTAssertNotNil(original.audio)
+                try await Self.syncUntilQuiet([macs[0], macs[1], third, pruned], folder)
+                for mac in [macs[1], third, pruned] { XCTAssertEqual(mac.parts(of: recordID), original, context) }
+                pruned.historyService.purgeOldRecords(retentionDays: 0)
+                XCTAssertNil(pruned.parts(of: recordID))
+
+                try macs[deletes].delete(recordID)
+                try await macs[deletes].sync(folder)
+                try await third.sync(folder)
+                XCTAssertNil(third.parts(of: recordID), context)
+                try await Task.sleep(for: .milliseconds(5))
+                var expected = original
+                let editing = macs[edits].historyService
+                let record = try XCTUnwrap(editing.record(withID: recordID))
+                if editsTranscript {
+                    let transcript = try XCTUnwrap(record.speakerTranscript)
+                    XCTAssertTrue(editing.updateSpeakerTranscript(
+                        SpeakerTranscript(revision: transcript.revision, source: transcript.source, segments: [
+                            SpeakerTranscriptSegment(text: "Edited", start: 0, end: 1, speakerID: "S1"),
+                        ]),
+                        names: record.speakerNames, forRecordID: recordID
+                    ))
+                    expected.transcript = ["Edited"]
+                } else {
+                    editing.updateRecord(record, finalText: "Edited")
+                    expected.text = "Edited"
+                }
+
+                try await Self.syncUntilQuiet(macs, folder)
+                for (index, mac) in macs.dropLast().enumerated() {
+                    XCTAssertEqual(mac.parts(of: recordID), expected, "\(context), Mac \(index)")
+                }
+                // Removed by the retention period of that Mac, not deleted.
+                XCTAssertNil(pruned.parts(of: recordID), context)
+
+                // Later edits arrive from every side, also from the Mac that deleted the record.
+                let fileCount = try Self.publishedOperations(in: folder).count
+                for (index, mac) in [macs[deletes], new].enumerated() {
+                    expected.text = "Edit \(index)"
+                    mac.historyService.updateRecord(
+                        try XCTUnwrap(mac.historyService.record(withID: recordID)), finalText: expected.text
+                    )
+                    try await Self.syncUntilQuiet(macs, folder)
+                    for mac in macs.dropLast() { XCTAssertEqual(mac.parts(of: recordID), expected, context) }
+                }
+                XCTAssertLessThanOrEqual(try Self.publishedOperations(in: folder).count, fileCount + 4, context)
+
+                try new.delete(recordID)
+                try await Self.syncUntilQuiet(macs, folder)
+                for mac in macs { XCTAssertNil(mac.parts(of: recordID), context) }
+            }
+        }
+    }
+
+    /// The older deletion is first written in the same pass as the edit.
+    @MainActor
+    func testEditOnTheDeletingMacIsSentTogetherWithTheOlderDeletion() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRevivedHere")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["deleting", "new"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: macs[0])
+        try macs[0].delete(recordID)
+        let record = try macs[0].bringBack(recordID, from: Self.minutesAgo(3))
+        try await Task.sleep(for: .milliseconds(5))
+        macs[0].historyService.updateRecord(record, finalText: "Edited")
+        let expected = try XCTUnwrap(macs[0].parts(of: recordID))
+        XCTAssertNotNil(expected.audio)
+
+        try await Self.syncUntilQuiet(macs, folder)
+        for mac in macs { XCTAssertEqual(mac.parts(of: recordID), expected) }
+        XCTAssertEqual(try Self.publishedOperations(in: folder).filter { $0.kind == .delete }.count, 1)
+    }
+
+    /// Adds the files each of two copies of a sync folder lacks.
+    private static func exchangeFiles(_ first: URL, _ second: URL) throws {
+        for (source, target) in [(first, second), (second, first)] {
+            let root = CloudFolderSyncEngine.packageURL(for: source).resolvingSymlinksInPath()
+            let paths = try FileManager.default.subpathsOfDirectory(atPath: root.path)
+            for path in paths where ["json", "wav"].contains((path as NSString).pathExtension) {
+                let destination = CloudFolderSyncEngine.packageURL(for: target).appendingPathComponent(path)
+                guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                try FileManager.default.copyItem(at: root.appendingPathComponent(path), to: destination)
+            }
+        }
+    }
+
+    /// Two Macs have the whole record and edited it after a deletion they learn of at the same
+    /// time, before either sees what the other wrote.
+    @MainActor
+    func testTwoMacsKeepingTheSameDeletedRecordAgree() async throws {
+        for deviceIDs in [["mac-a", "mac-b"], ["mac-b", "mac-a"]] {
+            for hasDifferentParts in [false, true] {
+                let context = "\(deviceIDs), different parts: \(hasDifferentParts)"
+                let folders = [
+                    try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAgreeA"),
+                    try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAgreeB"),
+                ]
+                let macs = try deviceIDs.map { try HistoryMac(deviceId: $0) }
+                defer {
+                    folders.forEach { TestSupport.remove($0) }
+                    macs.forEach { $0.remove() }
+                }
+                func exchangeUntilQuiet() async throws {
+                    for _ in 0..<8 {
+                        var changes = 0
+                        for (mac, folder) in zip(macs, folders) {
+                            let result = try await mac.sync(folder)
+                            changes += result.operationsWritten + result.mutationsApplied
+                            try await mac.installAudio(from: folder)
+                        }
+                        try Self.exchangeFiles(folders[0], folders[1])
+                        if changes == 0 { return }
+                    }
+                    XCTFail("Still changing, \(context)")
+                }
+                let recordID = UUID()
+                try Self.addRecordWithAllParts(recordID, to: macs[0])
+                let original = try XCTUnwrap(macs[0].parts(of: recordID))
+                try await exchangeUntilQuiet()
+                XCTAssertEqual(macs[1].parts(of: recordID), original, context)
+
+                if hasDifferentParts {
+                    // Neither knows the other's change yet, and the deletion is newer than both.
+                    macs[0].historyService.completeInbox(try XCTUnwrap(macs[0].historyService.record(withID: recordID)))
+                    try await Task.sleep(for: .milliseconds(5))
+                    let record = try XCTUnwrap(macs[1].historyService.record(withID: recordID))
+                    record.inboxState = .open
+                    record.inboxUpdatedAt = Date()
+                }
+                let deletion = CloudFolderSyncOperation.deleteHistory(
+                    recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: Date()
+                )
+                for folder in folders { try Self.writeOperation(deletion, to: folder) }
+                for (mac, text) in zip(macs, ["Edited", "Edited last"]) {
+                    try await Task.sleep(for: .milliseconds(5))
+                    mac.historyService.updateRecord(
+                        try XCTUnwrap(mac.historyService.record(withID: recordID)), finalText: text
+                    )
+                }
+                // Two passes write everything each Mac has to say.
+                for _ in 1...2 {
+                    for (mac, folder) in zip(macs, folders) { try await mac.sync(folder) }
+                }
+                try Self.exchangeFiles(folders[0], folders[1])
+                try await exchangeUntilQuiet()
+
+                var expected = original
+                expected.text = "Edited last"
+                let inboxStates = macs.map { $0.parts(of: recordID)?.inbox }
+                XCTAssertEqual(inboxStates[0], inboxStates[1], context)
+                if hasDifferentParts { expected.inbox = inboxStates[0] ?? "" }
+                for mac in macs { XCTAssertEqual(mac.parts(of: recordID), expected, context) }
+
+                // A change another device made after the deletion wins, however late it arrives.
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .inbox, recordID: recordID, inboxState: "completed",
+                    updatedAt: deletion.updatedAt.addingTimeInterval(0.005)
+                ), to: folders[0])
+                try await exchangeUntilQuiet()
+                expected.inbox = "completed"
+                for mac in macs { XCTAssertEqual(mac.parts(of: recordID), expected, context) }
+            }
+        }
+    }
+
+    /// A Mac with an older inbox state than the folder takes that one over before it brings its
+    /// parts up to date, instead of sending its own as the newer one.
+    @MainActor
+    func testRevivedRecordKeepsTheNewerInboxStateFromTheFolder() async throws {
+        for deviceId in ["mac", "zmac"] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRevivedInbox")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            for component in [UserDataSyncHistoryComponent.content, .inbox] {
+                try Self.writeOperation(Self.peerHistoryChange(
+                    component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                ), to: folder)
+            }
+            let mac = try HistoryMac(deviceId: deviceId)
+            defer { mac.remove() }
+            try await mac.sync(folder)
+            try Self.writeOperation(Self.peerHistoryChange(
+                .inbox, recordID: recordID, inboxState: "completed", updatedAt: Self.minutesAgo(10)
+            ), to: folder)
+            try Self.writeOperation(.deleteHistory(
+                recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: Self.minutesAgo(5)
+            ), to: folder)
+            mac.historyService.updateRecord(
+                try XCTUnwrap(mac.historyService.record(withID: recordID)), finalText: "Edited"
+            )
+            let newMac = try HistoryMac(deviceId: "new")
+            defer { newMac.remove() }
+            try await Self.syncUntilQuiet([mac, newMac], folder)
+
+            for mac in [mac, newMac] {
+                XCTAssertEqual(mac.parts(of: recordID)?.text, "Edited", deviceId)
+                XCTAssertEqual(mac.parts(of: recordID)?.inbox, "completed", deviceId)
+            }
+        }
+    }
+
+    /// Reading a recording, naming a speaker or renaming a voice profile gives old recordings a
+    /// new date. That must not bring back those another device deleted.
+    @MainActor
+    func testChangesThatAreNoEditDoNotKeepADeletedRecord() async throws {
+        for change in ["inbox", "speakers", "voice profile"] {
+            for deletionArrivesFirst in [false, true] {
+                let context = "\(change), deletion first: \(deletionArrivesFirst)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNoEdit")
+                defer { TestSupport.remove(folder) }
+                let macs = try ["deleting", "changing", "third"].map { try HistoryMac(deviceId: $0) }
+                let new = try HistoryMac(deviceId: "new")
+                defer { (macs + [new]).forEach { $0.remove() } }
+                let recordID = UUID()
+                try Self.addRecordWithAllParts(recordID, to: macs[0])
+                try await Self.syncUntilQuiet(macs, folder)
+                let changing = macs[1].historyService
+                let profileID = UUID()
+                if change == "voice profile" {
+                    changing.setSpeakerName("Anna", for: "S1", profileID: profileID, inRecordID: recordID)
+                }
+
+                try macs[0].delete(recordID)
+                try await Task.sleep(for: .milliseconds(5))
+                switch change {
+                case "inbox": changing.completeInbox(try XCTUnwrap(changing.record(withID: recordID)))
+                case "speakers": changing.setSpeakerName("Bernd", for: "S1", inRecordID: recordID)
+                default: changing.renameSpeakers(linkedTo: profileID, to: "Bernd")
+                }
+                if deletionArrivesFirst {
+                    try await macs[0].sync(folder)
+                    try await macs[2].sync(folder)
+                } else {
+                    try await macs[1].sync(folder)
+                }
+
+                try await Self.syncUntilQuiet(macs + [new], folder)
+                for mac in macs + [new] { XCTAssertEqual(mac.historyService.allRecords().count, 0, context) }
+            }
+        }
+    }
+
+    @MainActor
+    func testHistoryChangeNewerThanTheDeletionStillRestoresTheRecord() async throws {
+        for component in [UserDataSyncHistoryComponent.content, .transcript] {
+            for arrivesLate in [false, true] {
+                let context = "\(component.rawValue), late: \(arrivesLate)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNewerHistoryChange")
+                defer { TestSupport.remove(folder) }
+                let recordID = UUID()
+                let macs = try await Self.macsSharingARecord(recordID, in: folder)
+                defer { macs.forEach { $0.remove() } }
+                try macs[0].delete(recordID)
+                // Within the tolerance for clocks that are ahead.
+                let change = Self.peerHistoryChange(component, recordID: recordID, updatedAt: Date().addingTimeInterval(60))
+                if arrivesLate { for mac in macs { try await mac.sync(folder) } }
+                try Self.writeOperation(change, to: folder)
+                try await Self.syncUntilQuiet(macs, folder)
+
+                for (index, mac) in macs.enumerated() {
+                    let parts = mac.parts(of: recordID)
+                    let context = "\(context), Mac \(index)"
+                    switch (component, arrivesLate) {
+                    case (.content, false):
+                        XCTAssertEqual(parts?.text, "Edited", context)
+                        // The Mac that had not deleted the record yet still had its inbox state.
+                        XCTAssertEqual(parts?.inbox, "open", context)
+                    case (.content, true):
+                        XCTAssertEqual(parts?.text, "Edited", context)
+                    case (_, false):
+                        XCTAssertEqual(parts?.text, "Original", context)
+                        XCTAssertEqual(parts?.transcript, ["Edited"], context)
+                    default:
+                        // No device still has the text.
+                        XCTAssertNil(parts, context)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Two devices can bring a part to the same date. A third one that took over the first of
+    /// them has to follow the one that wins, whatever its own ID is.
+    @MainActor
+    func testPartWithTheSameDateIsReplacedByTheWinningOne() async throws {
+        for deviceId in ["a", "z"] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameDate")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let date = Self.minutesAgo(10)
+            let mac = try HistoryMac(deviceId: deviceId)
+            defer { mac.remove() }
+            try Self.writeOperation(Self.peerHistoryChange(
+                .content, recordID: recordID, updatedAt: date, deviceId: "m"
+            ), to: folder)
+            for (sender, state) in [("m", "open"), ("n", "completed")] {
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .inbox, recordID: recordID, inboxState: state, updatedAt: date, deviceId: sender
+                ), to: folder)
+                try await mac.sync(folder)
+                XCTAssertEqual(mac.parts(of: recordID)?.inbox, state, "Mac \(deviceId)")
+            }
+
+            // The same state again under another ID, as two devices send it that both keep a
+            // record. There is nothing to apply, now or later.
+            try Self.writeOperation(Self.peerHistoryChange(
+                .inbox, recordID: recordID, inboxState: "completed", updatedAt: date, deviceId: "zz"
+            ), to: folder)
+            for pass in 1...2 {
+                let result = try await mac.sync(folder)
+                XCTAssertEqual(result.mutationsApplied, 0, "Mac \(deviceId), pass \(pass)")
+                XCTAssertEqual(result.operationsWritten, 0, "Mac \(deviceId), pass \(pass)")
+                XCTAssertFalse(result.requiresFollowUpSync, "Mac \(deviceId), pass \(pass)")
+            }
+        }
+    }
+
+    /// The winner with the same date must not replace a change that is not in the folder yet.
+    @MainActor
+    func testChangeStillToBeSentIsKeptOverTheWinnerWithTheSameDate() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameDateUnsent")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "z")
+        defer { mac.remove() }
+        let recordID = UUID()
+        let date = Self.minutesAgo(10)
+        try Self.writeOperation(Self.peerHistoryChange(.content, recordID: recordID, updatedAt: date), to: folder)
+        try await mac.sync(folder)
+        let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+        // Read back from a file, the date has lost everything below a millisecond.
+        let sentDate = record.contentUpdatedAt
+
+        // An app without speaker transcripts syncs here, so this Mac holds its own back.
+        let phone = CloudFolderSyncDeviceRecord(
+            deviceId: "phone", platform: "iOS", appVersion: "1.1.0", updatedAt: Self.minutesAgo(1)
+        )
+        try Self.entitlementEncoder.encode(phone).write(
+            to: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("devices/phone.json")
+        )
+        record.speakerTranscript = SpeakerTranscript(source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: "Not sent", start: 0, end: 1, speakerID: "S1"),
+        ])
+        record.speakerTranscriptState = .ready
+        record.speakerTranscriptUpdatedAt = sentDate
+        try Self.writeOperation(
+            Self.peerHistoryChange(.transcript, recordID: recordID, text: "Sent", updatedAt: sentDate), to: folder
+        )
+        try await mac.sync(folder)
+        XCTAssertEqual(mac.parts(of: recordID)?.transcript, ["Not sent"])
+
+        // A change made here while the pass runs is newer and stays.
+        try Self.writeOperation(Self.peerHistoryChange(
+            .inbox, recordID: recordID, inboxState: "completed", updatedAt: Self.minutesAgo(5)
+        ), to: folder)
+        try await mac.sync(folder) {
+            await MainActor.run {
+                let record = mac.historyService.record(withID: recordID)
+                record?.inboxState = .open
+                record?.inboxUpdatedAt = Date()
+            }
+        }
+        XCTAssertEqual(mac.parts(of: recordID)?.inbox, "open")
+    }
+
+    /// A transcript another device has reset must not come back when a Mac that still has it
+    /// keeps the record.
+    @MainActor
+    func testRevivedRecordDoesNotBringBackAResetTranscript() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncResetTranscript")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        for component in UserDataSyncHistoryComponent.allCases where component != .audio {
+            try Self.writeOperation(Self.peerHistoryChange(
+                component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+            ), to: folder)
+        }
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        try await mac.sync(folder)
+        XCTAssertNotNil(mac.parts(of: recordID)?.transcript)
+        let base = try XCTUnwrap(Self.peerHistoryChange(.content, recordID: recordID, updatedAt: Self.minutesAgo(10)).historyContent)
+        try Self.writeOperation(.upsertHistory(
+            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+            generation: "history-v1", deviceId: "peer",
+            content: UserDataSyncHistoryContentV1(
+                recordID: recordID, createdAt: base.createdAt, updatedAt: base.updatedAt,
+                originDeviceID: base.originDeviceID, originPlatform: base.originPlatform, source: base.source,
+                processingState: base.processingState, rawTranscript: "Retranscribed", finalText: "Retranscribed",
+                durationSeconds: 4, engineDisplayName: "Apple Speech", alignmentResetAt: base.updatedAt
+            )
+        ), to: folder)
+        try Self.writeOperation(.deleteHistory(
+            recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: Self.minutesAgo(5)
+        ), to: folder)
+        mac.historyService.updateRecord(try XCTUnwrap(mac.historyService.record(withID: recordID)), finalText: "Edited")
+        let newMac = try HistoryMac(deviceId: "new")
+        defer { newMac.remove() }
+        try await Self.syncUntilQuiet([mac, newMac], folder)
+
+        XCTAssertEqual(newMac.parts(of: recordID)?.text, "Edited")
+        XCTAssertNil(newMac.parts(of: recordID)?.transcript)
+        XCTAssertFalse(try Self.publishedOperations(in: folder).contains {
+            $0.deviceId == "mac" && $0.historyComponent == .transcript
+        })
+    }
+
+    /// The folder can lose a recording that no record mentioned for a while. The Mac that keeps
+    /// the record sends its own copy again.
+    @MainActor
+    func testRevivedRecordUploadsAudioTheFolderLacks() async throws {
+        for syncsAudio in [true, false] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMissingAsset")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["origin", "other", "new"].map { try HistoryMac(deviceId: $0) }
+            defer { macs.forEach { $0.remove() } }
+            let recordID = UUID()
+            try Self.addRecordWithAllParts(recordID, to: macs[0])
+            let audio = try XCTUnwrap(macs[0].parts(of: recordID)?.audio)
+            try await Self.syncUntilQuiet(Array(macs.prefix(2)), folder)
+            XCTAssertEqual(macs[1].parts(of: recordID)?.audio, audio)
+
+            try macs[0].delete(recordID)
+            try await macs[0].sync(folder)
+            let assets = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("assets")
+            try FileManager.default.removeItem(at: assets)
+            macs[1].preferences.isAudioEnabled = syncsAudio
+            macs[1].historyService.updateRecord(
+                try XCTUnwrap(macs[1].historyService.record(withID: recordID)), finalText: "Edited"
+            )
+            for _ in 1...3 { for mac in macs { try await mac.sync(folder) } }
+
+            let files = try? FileManager.default.subpathsOfDirectory(atPath: assets.path).filter { $0.hasSuffix(".wav") }
+            XCTAssertEqual(files?.count ?? 0, syncsAudio ? 1 : 0)
+            guard syncsAudio else { continue }
+            for mac in macs {
+                try await mac.installAudio(from: folder)
+                XCTAssertEqual(mac.parts(of: recordID)?.audio, audio)
             }
         }
     }

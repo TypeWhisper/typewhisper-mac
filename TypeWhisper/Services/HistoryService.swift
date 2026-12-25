@@ -1478,10 +1478,7 @@ final class HistoryService: ObservableObject {
         guard historySyncPreferences?.isEnabled == true else { return [] }
         return allRecords().compactMap { record in
             guard !record.awaitsSynchronizedText,
-                  historySyncPreferences?.isSuppressed(record.id) != true,
-                  historySyncPreferences?.explicitDeletions[
-                    record.id.uuidString.lowercased()
-                  ] == nil else {
+                  historySyncPreferences?.isSuppressed(record.id) != true else {
                 return nil
             }
             let content = UserDataSyncHistoryContentV1(
@@ -1527,7 +1524,7 @@ final class HistoryService: ObservableObject {
                 }
             )
             let transcript = synchronizedSpeakerTranscript(for: record)
-            return UserDataSyncHistoryRecord(
+            let synchronizedRecord = UserDataSyncHistoryRecord(
                 content: content,
                 inbox: inbox,
                 audio: synchronizedAudioDescriptor(for: record),
@@ -1535,10 +1532,24 @@ final class HistoryService: ObservableObject {
                 speakers: transcript.flatMap { synchronizedSpeakerNames(for: record, transcript: $0) },
                 localAudioFileURL: record.historySyncAudioEligible
                     ? audioFileURL(for: record)
-                    : nil,
+                    : receivedAudioFileURL(for: record),
                 audioEligible: record.historySyncAudioEligible
             )
+            // A record that came back after its deletion here only syncs once it was edited.
+            if let deletedAt = historySyncPreferences?.explicitDeletions[record.id.uuidString.lowercased()] {
+                guard UserDataSyncHistoryComponent.allCases.contains(where: { component in
+                    component.isEdit && synchronizedRecord.updatedAt(of: component)
+                        .map { Self.isSyncedDate($0, laterThan: deletedAt) } == true
+                }) else { return nil }
+            }
+            return synchronizedRecord
         }
+    }
+
+    /// This Mac's copy of a recording another device sent, in case the sync folder lost it.
+    private func receivedAudioFileURL(for record: TranscriptionRecord) -> URL? {
+        guard record.hasRemoteAudio, historySyncPreferences?.isAudioEnabled == true else { return nil }
+        return record.audioFileName.map(audioDirectory.appendingPathComponent)
     }
 
     /// The speaker transcript as a sync component, once it is finished and
@@ -1707,6 +1718,20 @@ final class HistoryService: ObservableObject {
                       speakers.isValid, let record = record(withID: speakers.recordID) else { continue }
                 applySynchronizedSpeakerNames(speakers, to: record)
                 upsertedIDs.insert(speakers.recordID)
+            case .raiseHistoryDates(let recordID, let components, let date):
+                guard let record = record(withID: recordID) else { continue }
+                // Only the outer dates: speaker names keep theirs, and a transcript that a newer
+                // text has just discarded stays discarded.
+                if components.contains(.content) { record.contentUpdatedAt = max(record.contentUpdatedAt, date) }
+                if components.contains(.inbox) { record.inboxUpdatedAt = max(record.inboxUpdatedAt, date) }
+                if components.contains(.audio) { record.audioUpdatedAt = max(record.audioUpdatedAt, date) }
+                guard record.speakerTranscriptData != nil else { continue }
+                if components.contains(.transcript) {
+                    record.speakerTranscriptUpdatedAt = max(record.speakerTranscriptUpdatedAt, date)
+                }
+                if components.contains(.speakers) {
+                    record.speakerNamesUpdatedAt = max(record.speakerNamesUpdatedAt, date)
+                }
             case .deleteHistory(let recordID):
                 if let record = record(withID: recordID) {
                     deleteAudioFile(for: record)
@@ -1908,7 +1933,7 @@ final class HistoryService: ObservableObject {
     /// happened. Taken for another device's newer choice of version, it threw
     /// away the word timing and speakers of the version just chosen. At the
     /// files' precision both are the same moment.
-    static func isSyncedDate(_ synced: Date, laterThan local: Date?) -> Bool {
+    nonisolated static func isSyncedDate(_ synced: Date, laterThan local: Date?) -> Bool {
         guard let local else { return true }
         return (synced.timeIntervalSinceReferenceDate * 1_000).rounded()
             > (local.timeIntervalSinceReferenceDate * 1_000).rounded()

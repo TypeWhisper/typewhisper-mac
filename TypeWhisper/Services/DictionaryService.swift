@@ -2072,6 +2072,7 @@ final class DictionaryService: ObservableObject {
                  .upsertHistoryAudio,
                  .upsertHistoryTranscript,
                  .upsertHistorySpeakers,
+                 .raiseHistoryDates,
                  .deleteHistory:
                 continue
             }

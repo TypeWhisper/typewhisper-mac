@@ -239,6 +239,8 @@ enum UserDataSyncMutation: Equatable, Sendable {
     case upsertHistoryAudio(UserDataSyncHistoryAudioV1)
     case upsertHistoryTranscript(UserDataSyncHistoryTranscriptV1)
     case upsertHistorySpeakers(UserDataSyncHistorySpeakersV1)
+    /// Gives parts of a record a later date without changing them.
+    case raiseHistoryDates(recordID: UUID, components: Set<UserDataSyncHistoryComponent>, to: Date)
     case deleteHistory(recordID: UUID)
 }
 
