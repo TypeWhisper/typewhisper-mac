@@ -12,6 +12,9 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
     var historyRecords: [UserDataSyncHistoryRecord]
     var deletedHistoryRecords: [UserDataSyncHistoryDeletion]
     var appliedMutations: [UserDataSyncMutation] = []
+    /// Like the app's store, which saves the dictionary, the snippets and History one after
+    /// another: the dictionary is saved, then this error ends the batch.
+    var errorAfterDictionary: (any Error)?
     private(set) var snapshotCount = 0
     private var observers: [UUID: @MainActor @Sendable () -> Void] = [:]
 
@@ -38,6 +41,16 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
     }
 
     func apply(_ mutations: [UserDataSyncMutation]) throws {
+        if let error = errorAfterDictionary {
+            errorAfterDictionary = nil
+            try apply(mutations.filter {
+                switch $0 {
+                case .upsertDictionary, .deleteDictionary: true
+                default: false
+                }
+            })
+            throw error
+        }
         appliedMutations.append(contentsOf: mutations)
 
         for mutation in mutations {
@@ -3547,6 +3560,437 @@ final class CloudFolderSyncTests: XCTestCase {
         })
     }
 
+    // MARK: - Interrupted passes
+
+    /// A Mac on which the app is launched and quit. Only the sync state the app saved reaches
+    /// the next launch.
+    @MainActor
+    private final class RelaunchedMac {
+        let folder: URL
+        let store: InMemoryUserDataSyncStore
+        private let suiteName = "CloudFolderSyncRelaunch-\(UUID().uuidString)"
+        private let defaults: UserDefaults
+
+        init(folder: URL, store: InMemoryUserDataSyncStore) throws {
+            self.folder = folder
+            self.store = store
+            defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        }
+
+        func removeDefaults() {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        /// Launches the app, waits for the pass it starts with and quits it again.
+        func syncOnce() async throws -> String? {
+            let controller = try CloudFolderSyncTests.makeAutomaticSyncController(
+                suiteName: suiteName, defaults: defaults, folder: folder, store: store
+            )
+            defer { controller.deactivate() }
+            await controller.initialSyncTask?.value
+            return controller.errorMessage
+        }
+
+        /// The pass writes this Mac's changes and then fails to read the folder.
+        func syncOnceWithoutReading() async throws {
+            let devices = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("devices")
+            try FileManager.default.createDirectory(at: devices, withIntermediateDirectories: true)
+            func setPermissions(_ permissions: Int) throws {
+                try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: devices.path)
+            }
+            try setPermissions(0o300)
+            defer { try? setPermissions(0o755) }
+            let errorMessage = try await syncOnce()
+            XCTAssertNotNil(errorMessage, "The pass must not complete")
+        }
+    }
+
+    /// A device that syncs through the engine and always completes its passes.
+    @MainActor
+    private final class PeerDevice {
+        let store = InMemoryUserDataSyncStore()
+        private let folder: URL
+        private var state = CloudFolderSyncState(deviceId: "peer")
+
+        init(folder: URL) {
+            self.folder = folder
+        }
+
+        func sync() async throws {
+            var state = state
+            _ = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: store,
+                state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true)
+            )
+            self.state = state
+        }
+    }
+
+    /// Recent, so no operation in these tests is old enough to be removed.
+    private static func minutesAgo(_ minutes: Double) -> Date {
+        Date().addingTimeInterval(-minutes * 60)
+    }
+
+    private static func publishedOperations(in folder: URL) throws -> [CloudFolderSyncOperation] {
+        try CloudFolderSyncEngine.readOperations(
+            from: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops", isDirectory: true)
+        ).operations
+    }
+
+    @MainActor
+    func testEntriesDeletedAfterAnInterruptedPassStayDeleted() async throws {
+        for peerSawTheEntries in [false, true] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedDelete")
+            defer { TestSupport.remove(folder) }
+            let keep = Self.dictionaryEntry(original: "Keep", updatedAt: Self.minutesAgo(20))
+            let store = InMemoryUserDataSyncStore(dictionaryEntries: [keep])
+            let mac = try RelaunchedMac(folder: folder, store: store)
+            defer { mac.removeDefaults() }
+            let peer = PeerDevice(folder: folder)
+            let firstError = try await mac.syncOnce()
+            XCTAssertNil(firstError)
+
+            store.dictionaryEntries.append(Self.dictionaryEntry(original: "Gone", updatedAt: Self.minutesAgo(10)))
+            store.snippets = [Self.snippet(trigger: ";gone", replacement: "Gone", updatedAt: Self.minutesAgo(10))]
+            try await mac.syncOnceWithoutReading()
+            if peerSawTheEntries {
+                try await peer.sync()
+                XCTAssertEqual(peer.store.dictionaryEntries.map(\.original).sorted(), ["Gone", "Keep"])
+                XCTAssertEqual(peer.store.snippets.map(\.trigger), [";gone"])
+            }
+
+            store.dictionaryEntries = [keep]
+            store.snippets = []
+            let error = try await mac.syncOnce()
+            try await peer.sync()
+
+            let context = "peer saw the entries: \(peerSawTheEntries)"
+            XCTAssertNil(error, context)
+            XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Keep"], context)
+            XCTAssertEqual(store.snippets.map(\.trigger), [], context)
+            XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), ["Keep"], context)
+            XCTAssertEqual(peer.store.snippets.map(\.trigger), [], context)
+        }
+    }
+
+    @MainActor
+    func testRepeatedlyInterruptedFirstPassWritesEachChangeOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedFirst")
+        defer { TestSupport.remove(folder) }
+        let store = InMemoryUserDataSyncStore(
+            dictionaryEntries: [Self.dictionaryEntry(original: "Term", updatedAt: Self.minutesAgo(20))],
+            snippets: [Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.minutesAgo(20))],
+            historyRecords: [Self.historyRecord(
+                recordID: UUID(), finalText: "Hello", contentUpdatedAt: Self.minutesAgo(20),
+                inboxState: "none", inboxUpdatedAt: Self.minutesAgo(20)
+            )],
+            deletedHistoryRecords: [.init(recordID: UUID(), deletedAt: Self.minutesAgo(20))]
+        )
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+
+        for pass in 1...3 {
+            try await mac.syncOnceWithoutReading()
+            XCTAssertEqual(try Self.publishedOperations(in: folder).count, 5, "pass \(pass)")
+        }
+        let error = try await mac.syncOnce()
+
+        XCTAssertNil(error)
+        let operations = try Self.publishedOperations(in: folder)
+        XCTAssertEqual(operations.count, 5)
+        XCTAssertEqual(Set(operations.map(\.deviceId)).count, 1)
+    }
+
+    @MainActor
+    func testPassInterruptedWhileWritingLosesNothing() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedWrite")
+        defer { TestSupport.remove(folder) }
+        let gone = Self.dictionaryEntry(original: "Gone", updatedAt: Self.minutesAgo(20))
+        let keep = Self.dictionaryEntry(original: "Keep", updatedAt: Self.minutesAgo(20))
+        let zebra = Self.dictionaryEntry(original: "Zebra", updatedAt: Self.minutesAgo(20))
+        let store = InMemoryUserDataSyncStore(
+            dictionaryEntries: [gone, keep, zebra],
+            snippets: [Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.minutesAgo(20))],
+            historyRecords: [Self.historyRecord(
+                recordID: UUID(), finalText: "Hello", contentUpdatedAt: Self.minutesAgo(20),
+                inboxState: "none", inboxUpdatedAt: Self.minutesAgo(20)
+            )]
+        )
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+        try await mac.syncOnceWithoutReading()
+        // The app was quit after the first two of its files.
+        let operations = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops")
+        let device = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: operations.path).first)
+        let written = try Self.publishedOperations(in: folder)
+            .filter { ["Gone", "Keep"].contains($0.dictionary?.original) }.map(\.operationId)
+        XCTAssertEqual(written.count, 2)
+        for file in Self.operationFiles(folder: folder, deviceId: device)
+        where !written.contains(where: file.lastPathComponent.contains) {
+            try FileManager.default.removeItem(at: file)
+        }
+
+        store.dictionaryEntries = [keep, zebra]
+        let error = try await mac.syncOnce()
+        let peer = PeerDevice(folder: folder)
+        try await peer.sync()
+
+        XCTAssertNil(error)
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Keep", "Zebra"])
+        XCTAssertEqual(peer.store.dictionaryEntries.map(\.original).sorted(), ["Keep", "Zebra"])
+        XCTAssertEqual(peer.store.snippets.map(\.trigger), [";sig"])
+        XCTAssertEqual(peer.store.historyRecords.map(\.content.finalText), ["Hello"])
+        // Three terms, one deletion, one snippet, the text and the inbox state of the record.
+        XCTAssertEqual(try Self.publishedOperations(in: folder).count, 7)
+    }
+
+    @MainActor
+    func testInterruptedPassesKeepOneDeviceID() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedDevice")
+        defer { TestSupport.remove(folder) }
+        // Without anything to write, only the device itself shows up in the folder.
+        let mac = try RelaunchedMac(folder: folder, store: InMemoryUserDataSyncStore())
+        defer { mac.removeDefaults() }
+
+        for _ in 1...3 { try await mac.syncOnceWithoutReading() }
+        let error = try await mac.syncOnce()
+
+        XCTAssertNil(error)
+        let devices = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("devices")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: devices.path).count, 1)
+    }
+
+    /// An entry dated ahead of the clock waits for its date, also when it was published by a
+    /// pass that did not complete.
+    @MainActor
+    func testFutureDatedEntryOfAnInterruptedPassIsWrittenOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedFuture")
+        defer { TestSupport.remove(folder) }
+        let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+            Self.dictionaryEntry(original: "Later", updatedAt: Self.minutesAgo(-60)),
+        ])
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+
+        try await mac.syncOnceWithoutReading()
+        for _ in 1...2 {
+            let error = try await mac.syncOnce()
+            XCTAssertNil(error)
+        }
+
+        XCTAssertEqual(try Self.publishedOperations(in: folder).count, 1)
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Later"])
+        XCTAssertEqual(store.appliedMutations, [])
+    }
+
+    /// The files of an interrupted pass tell what it published. While one of them cannot be read,
+    /// a deletion could be missed, so the sync waits.
+    @MainActor
+    func testUnreadableFileOfAnInterruptedPassStopsTheSync() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedUnreadable")
+        defer { TestSupport.remove(folder) }
+        let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+            Self.dictionaryEntry(original: "Gone", updatedAt: Self.minutesAgo(20)),
+        ])
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+        try await mac.syncOnceWithoutReading()
+        let operations = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops")
+        let device = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: operations.path).first)
+        let file = try XCTUnwrap(Self.operationFiles(folder: folder, deviceId: device).first)
+        func setPermissions(_ permissions: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path)
+        }
+
+        store.dictionaryEntries = []
+        try setPermissions(0o000)
+        let firstError = try await mac.syncOnce()
+        try setPermissions(0o644)
+        XCTAssertNotNil(firstError)
+        XCTAssertEqual(try Self.publishedOperations(in: folder).map(\.kind), [.upsert])
+
+        let error = try await mac.syncOnce()
+        let peer = PeerDevice(folder: folder)
+        try await peer.sync()
+        XCTAssertNil(error)
+        XCTAssertEqual(store.dictionaryEntries, [])
+        XCTAssertEqual(peer.store.dictionaryEntries, [])
+        XCTAssertEqual(try Self.publishedOperations(in: folder).count, 2)
+    }
+
+    func testStateSavedByEarlierVersionsStillDecodes() throws {
+        let saved = Data("""
+        {"deviceId":"mac","knownLocalItemIDs":["snippet:a"],"exportedItemVersions":{"snippet:a":"1"},
+        "appliedOperationIDs":["one"],"lastSyncAt":0,"historyGeneration":"history-v1"}
+        """.utf8)
+
+        let state = try JSONDecoder().decode(CloudFolderSyncState.self, from: saved)
+
+        XCTAssertEqual(state, CloudFolderSyncState(
+            deviceId: "mac", knownLocalItemIDs: ["snippet:a"], exportedItemVersions: ["snippet:a": "1"],
+            appliedOperationIDs: ["one"], lastSyncAt: Date(timeIntervalSinceReferenceDate: 0)
+        ))
+    }
+
+    @MainActor
+    func testKnownEntryDeletedBeforeInterruptedPassesIsDeletedOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedKnownDelete")
+        defer { TestSupport.remove(folder) }
+        let keep = Self.dictionaryEntry(original: "Keep", updatedAt: Self.minutesAgo(20))
+        let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+            keep, Self.dictionaryEntry(original: "Gone", updatedAt: Self.minutesAgo(20)),
+        ])
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+        let peer = PeerDevice(folder: folder)
+        _ = try await mac.syncOnce()
+        try await peer.sync()
+
+        store.dictionaryEntries = [keep]
+        try await mac.syncOnceWithoutReading()
+        try await mac.syncOnceWithoutReading()
+        _ = try await mac.syncOnce()
+        try await peer.sync()
+
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Keep"])
+        XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), ["Keep"])
+        XCTAssertEqual(try Self.publishedOperations(in: folder).filter { $0.kind == .delete }.count, 1)
+    }
+
+    @MainActor
+    func testHistoryChangesOfInterruptedPassesArriveOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedHistory")
+        defer { TestSupport.remove(folder) }
+        let knownID = UUID()
+        let newID = UUID()
+        func record(_ recordID: UUID, minutesAgo: Double) -> UserDataSyncHistoryRecord {
+            Self.historyRecord(
+                recordID: recordID, finalText: "Hello", contentUpdatedAt: Self.minutesAgo(minutesAgo),
+                inboxState: "none", inboxUpdatedAt: Self.minutesAgo(minutesAgo)
+            )
+        }
+        let store = InMemoryUserDataSyncStore(historyRecords: [record(knownID, minutesAgo: 20)])
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+        let peer = PeerDevice(folder: folder)
+        _ = try await mac.syncOnce()
+        try await peer.sync()
+        XCTAssertEqual(peer.store.historyRecords.map(\.content.recordID), [knownID])
+
+        // One record is new and one deleted when the pass is interrupted.
+        store.historyRecords = [record(newID, minutesAgo: 10)]
+        store.deletedHistoryRecords = [.init(recordID: knownID, deletedAt: Self.minutesAgo(9))]
+        try await mac.syncOnceWithoutReading()
+        try await mac.syncOnceWithoutReading()
+        XCTAssertEqual(try Self.publishedOperations(in: folder).count, 5)
+        try await peer.sync()
+        XCTAssertEqual(peer.store.historyRecords.map(\.content.recordID), [newID])
+
+        store.historyRecords = []
+        store.deletedHistoryRecords.append(.init(recordID: newID, deletedAt: Self.minutesAgo(5)))
+        _ = try await mac.syncOnce()
+        try await peer.sync()
+
+        XCTAssertEqual(store.historyRecords.map(\.content.recordID), [])
+        XCTAssertEqual(peer.store.historyRecords.map(\.content.recordID), [])
+        XCTAssertEqual(try Self.publishedOperations(in: folder).count, 6)
+    }
+
+    @MainActor
+    func testEntryDeletedWhileACompletePassRunsStaysDeleted() async throws {
+        for receivesRemoteChange in [false, true] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeleteWhileRunning")
+            defer { TestSupport.remove(folder) }
+            // Written to the file, this date rounds up to the next millisecond.
+            let date = Date(timeIntervalSince1970: Self.minutesAgo(10).timeIntervalSince1970.rounded() + 0.0006)
+            let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+                Self.dictionaryEntry(original: "Gone", updatedAt: date),
+            ])
+            let peer = PeerDevice(folder: folder)
+            if receivesRemoteChange {
+                peer.store.dictionaryEntries = [Self.dictionaryEntry(original: "Remote", updatedAt: Self.minutesAgo(10))]
+                try await peer.sync()
+            }
+            var state = CloudFolderSyncState(deviceId: "mac")
+            for deletes in [true, false] {
+                let deleteDuringFileIO: @Sendable () async -> Void = {
+                    guard deletes else { return }
+                    await MainActor.run { store.dictionaryEntries = [] }
+                }
+                _ = try await CloudFolderSyncEngine.sync(
+                    folderURL: folder, store: store, state: &state,
+                    entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                    afterFileIO: deleteDuringFileIO
+                )
+            }
+            try await peer.sync()
+
+            let expected = receivesRemoteChange ? ["Remote"] : []
+            XCTAssertEqual(store.dictionaryEntries.map(\.original), expected)
+            XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), expected)
+        }
+    }
+
+    @MainActor
+    func testEntryReceivedBeforeApplyingFailedCanBeDeleted() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartialApply")
+        defer { TestSupport.remove(folder) }
+        let peer = PeerDevice(folder: folder)
+        peer.store.dictionaryEntries = [Self.dictionaryEntry(original: "Remote", updatedAt: Self.minutesAgo(10))]
+        peer.store.snippets = [Self.snippet(trigger: ";remote", replacement: "Remote", updatedAt: Self.minutesAgo(10))]
+        try await peer.sync()
+        let store = InMemoryUserDataSyncStore()
+        store.errorAfterDictionary = CocoaError(.fileWriteOutOfSpace)
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+        let applyError = try await mac.syncOnce()
+        XCTAssertNotNil(applyError)
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Remote"])
+        XCTAssertEqual(store.snippets.map(\.trigger), [])
+
+        store.dictionaryEntries = []
+        let error = try await mac.syncOnce()
+        try await peer.sync()
+
+        XCTAssertNil(error)
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), [])
+        XCTAssertEqual(store.snippets.map(\.trigger), [";remote"])
+        XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), [])
+        XCTAssertEqual(peer.store.snippets.map(\.trigger), [";remote"])
+    }
+
+    @MainActor
+    func testDeletionReceivedBeforeApplyingFailedDoesNotRemoveANewerEntry() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartialDelete")
+        defer { TestSupport.remove(folder) }
+        let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+            Self.dictionaryEntry(original: "Term", updatedAt: Self.minutesAgo(20)),
+        ])
+        let mac = try RelaunchedMac(folder: folder, store: store)
+        defer { mac.removeDefaults() }
+        let peer = PeerDevice(folder: folder)
+        _ = try await mac.syncOnce()
+        try await peer.sync()
+
+        peer.store.dictionaryEntries = []
+        try await peer.sync()
+        store.errorAfterDictionary = CocoaError(.fileWriteOutOfSpace)
+        let applyError = try await mac.syncOnce()
+        XCTAssertNotNil(applyError)
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), [])
+
+        // The entry is added again on the other device.
+        peer.store.dictionaryEntries = [Self.dictionaryEntry(original: "Term", updatedAt: Date())]
+        try await peer.sync()
+        _ = try await mac.syncOnce()
+        try await peer.sync()
+
+        XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Term"])
+        XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), ["Term"])
+    }
+
     @MainActor
     func testTwoSimulatedDevicesShareAppendOnlyOperations() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTwoDevices")
@@ -5010,7 +5454,7 @@ final class CloudFolderSyncTests: XCTestCase {
 
         let store = InMemoryUserDataSyncStore()
         var state = CloudFolderSyncState(deviceId: "mac")
-        for seconds in [expired, expired + 10] {
+        for seconds in [expired, expired + 10, expired + 20] {
             _ = try await Self.sync(folder, store, &state, at: seconds)
         }
 
@@ -7089,7 +7533,7 @@ final class CloudFolderSyncTests: XCTestCase {
         suiteName: String,
         defaults: UserDefaults,
         folder: URL,
-        store: InMemoryUserDataSyncStore,
+        store: any UserDataSyncStore,
         mode: PremiumSyncMode = .automaticICloud,
         bridge: RecordingPremiumICloudBridge? = nil
     ) throws -> CloudFolderSyncController {

@@ -1359,7 +1359,8 @@ final class CloudFolderSyncController: ObservableObject {
                 state: &syncState,
                 entitlements: PaidEntitlements(canUseCloudFolderSync: canUseSync),
                 historyOriginDeviceID: historySyncPreferences?.deviceID,
-                cache: syncCache
+                cache: syncCache,
+                saveState: { [weak self] in self?.setState($0, for: syncMode) }
             )
             setState(syncState, for: syncMode)
             if syncMode == .automaticICloud {

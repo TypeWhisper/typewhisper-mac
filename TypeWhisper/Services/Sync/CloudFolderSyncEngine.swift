@@ -41,6 +41,10 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
     var appliedOperationIDs: Set<String>
     var lastSyncAt: Date?
     var historyGeneration: String
+    /// Passes since the last complete one that started to write operations, each as the
+    /// timestamp its file names begin with. The values above only describe complete passes;
+    /// what these passes published is read from their files.
+    var unfinishedPasses: [String]
 
     init(
         deviceId: String = UUID().uuidString,
@@ -48,7 +52,8 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         exportedItemVersions: [String: String] = [:],
         appliedOperationIDs: Set<String> = [],
         lastSyncAt: Date? = nil,
-        historyGeneration: String = "history-v1"
+        historyGeneration: String = "history-v1",
+        unfinishedPasses: [String] = []
     ) {
         self.deviceId = deviceId
         self.knownLocalItemIDs = knownLocalItemIDs
@@ -56,6 +61,7 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         self.appliedOperationIDs = appliedOperationIDs
         self.lastSyncAt = lastSyncAt
         self.historyGeneration = historyGeneration
+        self.unfinishedPasses = unfinishedPasses
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -65,6 +71,7 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         case appliedOperationIDs
         case lastSyncAt
         case historyGeneration
+        case unfinishedPasses
     }
 
     init(from decoder: Decoder) throws {
@@ -88,6 +95,10 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
             String.self,
             forKey: .historyGeneration
         ) ?? "history-v1"
+        unfinishedPasses = try container.decodeIfPresent(
+            [String].self,
+            forKey: .unfinishedPasses
+        ) ?? []
     }
 }
 
@@ -374,6 +385,10 @@ enum CloudFolderSyncEngine {
         folderURL.appendingPathComponent(packageDirectoryName, isDirectory: true)
     }
 
+    /// - Parameter saveState: Stores a state the next pass must start from if this one does not
+    ///   complete: before anything is written under a new device ID, before the first operation
+    ///   is written, and when the store fails to apply changes. A pass that returns leaves its
+    ///   state in `state`.
     static func sync(
         folderURL: URL,
         store: (any UserDataSyncStore)?,
@@ -382,6 +397,7 @@ enum CloudFolderSyncEngine {
         historyOriginDeviceID: String? = nil,
         now: Date = Date(),
         cache: CloudFolderSyncCache? = nil,
+        saveState: (@MainActor @Sendable (CloudFolderSyncState) -> Void)? = nil,
         afterFileIO: (@Sendable () async -> Void)? = nil
     ) async throws -> CloudFolderSyncResult {
         guard entitlements.canUseCloudFolderSync else {
@@ -395,6 +411,9 @@ enum CloudFolderSyncEngine {
         _ = try await Task.detached(priority: .utility) {
             try manifestNeedsWriting(packageURL: packageURL(for: folderURL))
         }.value
+        // A new device ID must survive this pass, or an interrupted one leaves a device behind
+        // that nobody uses again.
+        if state.lastSyncAt == nil { await saveState?(state) }
 
         let previousState = state
         // Repair modes dropped by a pre-regex Mac before it can republish them as
@@ -472,6 +491,11 @@ enum CloudFolderSyncEngine {
             )
             let preparedSnapshot = assetPreparation.snapshot
             let initialRecords = records(from: preparedSnapshot)
+            let unfinishedPasses = try unfinishedPasses(
+                of: stateSnapshot, in: deviceOperationsURL, cache: syncCache
+            )
+            var resumedState = stateSnapshot
+            for pass in unfinishedPasses { markPublished(pass, in: &resumedState) }
             var publicationState = stateSnapshot
             if migration.rebuildPackage {
                 // Only unchanged regex rules can withdraw their old folded IDs.
@@ -487,6 +511,7 @@ enum CloudFolderSyncEngine {
                 }
                 publicationState.exportedItemVersions = [:]
             }
+            for pass in unfinishedPasses { markPublished(pass, in: &publicationState) }
             // Versions that do not know the speaker components report them as
             // invalid files, so they are held back while such a device syncs here.
             let withheldKeys = speakerComponentsCanBeWritten(
@@ -504,7 +529,13 @@ enum CloudFolderSyncEngine {
                 legacyRegexItemIDs: legacyRegexItemIDs(from: legacyOperations, state: stateSnapshot),
                 now: now
             )
-            try write(localOperations, to: deviceOperationsURL, now: now)
+            var writingState = stateSnapshot
+            if !localOperations.isEmpty {
+                // Saved first: whatever this pass publishes before it ends, its files tell.
+                writingState.unfinishedPasses = unfinishedPasses.map(\.timestamp) + [operationTimestamp(now)]
+                await saveState?(writingState)
+                try write(localOperations, to: deviceOperationsURL, now: now)
+            }
 
             var fingerprint = packageFingerprint(packageURL: packageURL)
             var readResult = try readOperations(from: operationsURL, cache: syncCache)
@@ -514,6 +545,7 @@ enum CloudFolderSyncEngine {
                 deviceId: stateSnapshot.deviceId,
                 operations: readResult.operations,
                 newerClientItemIDs: readResult.newerClientItemIDs,
+                unfinishedPasses: writingState.unfinishedPasses,
                 now: now,
                 cache: syncCache
             ) {
@@ -525,23 +557,27 @@ enum CloudFolderSyncEngine {
             let operations = readResult.operations.filter { latestDate(of: $0) <= acceptedUntil }
             let heldBackOperations = readResult.operations.filter { latestDate(of: $0) > acceptedUntil }
             let winners = winningOperations(from: operations, localRecords: initialRecords)
+            // Files round dates to milliseconds, so what this pass has just written can look newer
+            // than the item here. Applied, it would bring back an item deleted in the meantime.
+            let appliedOperationIDs = resumedState.appliedOperationIDs.union(localOperations.map(\.operationId))
             let mutations = makeMutations(
                 from: winners,
                 localRecords: initialRecords,
                 localDeviceId: stateSnapshot.deviceId,
                 historyGeneration: stateSnapshot.historyGeneration,
-                appliedOperationIDs: stateSnapshot.appliedOperationIDs,
+                appliedOperationIDs: appliedOperationIDs,
                 acceptedUntil: acceptedUntil,
                 itemIDsEditedHere: Set(heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId }.map(\.itemId))
             )
             return (
+                resumedState: resumedState,
                 initialRecords: initialRecords,
                 withheldKeys: withheldKeys,
                 localOperations: localOperations,
                 operationsRead: readResult.operations.count,
                 operations: operations,
                 heldBackUntil: heldBackOperations
-                    .filter { !stateSnapshot.appliedOperationIDs.contains($0.operationId) }
+                    .filter { !resumedState.appliedOperationIDs.contains($0.operationId) }
                     .map { latestDate(of: $0).addingTimeInterval(-futureDateTolerance) }.min(),
                 operationDiagnostics: readResult.diagnostics,
                 deviceReadResult: deviceReadResult,
@@ -551,14 +587,24 @@ enum CloudFolderSyncEngine {
             )
         }.value
         let operations = fileResult.operations
-        let mutations = fileResult.mutations
+        let resumedState = fileResult.resumedState
+        var mutations = fileResult.mutations
+        var applyError: (any Error)?
 
         await afterFileIO?()
         // Without applied mutations the exported state is exactly what this sync read, so the
         // snapshot is only rebuilt when remote changes were applied to the store.
         var synchronizedRecords = fileResult.initialRecords
         if !mutations.isEmpty {
-            try await store.apply(mutations)
+            do {
+                try await store.apply(mutations)
+            } catch {
+                // The store saves the dictionary, the snippets and History one after another.
+                // Entries that did arrive count as synced, or deleting one would not reach the
+                // other devices and the next pass would bring it back.
+                applyError = error
+                mutations = Self.mutations(mutations, presentIn: records(from: await store.snapshot()))
+            }
             // Local edits and deletions made while the files were processed are not exported
             // yet. Only items changed by the applied mutations take their state from the store,
             // so those edits stay pending for the next sync.
@@ -585,7 +631,7 @@ enum CloudFolderSyncEngine {
         // Withheld components stay pending; only what another device sent counts as exported.
         let receivedKeys = Self.receivedSpeakerComponentKeys(from: mutations)
         for key in fileResult.withheldKeys where !receivedKeys.contains(key) {
-            state.exportedItemVersions[key] = stateSnapshot.exportedItemVersions[key]
+            state.exportedItemVersions[key] = resumedState.exportedItemVersions[key]
         }
         for operation in fileResult.localOperations {
             let key = operationStateKey(operation)
@@ -607,7 +653,7 @@ enum CloudFolderSyncEngine {
         let republishedItemIDs = dictionaryItemIDsRequiringRepublish(
             afterApplying: mutations,
             legacyRegexEntries: operations
-                .filter { $0.schemaVersion == 1 && !stateSnapshot.appliedOperationIDs.contains($0.operationId) }
+                .filter { $0.schemaVersion == 1 && !resumedState.appliedOperationIDs.contains($0.operationId) }
                 .compactMap(\.dictionary).filter(\.isRegex)
         )
         for itemID in republishedItemIDs {
@@ -620,6 +666,15 @@ enum CloudFolderSyncEngine {
         )
         for key in republishedSpeakerKeys {
             state.exportedItemVersions.removeValue(forKey: key)
+        }
+        state.appliedOperationIDs = resumedState.appliedOperationIDs
+        state.unfinishedPasses = []
+        if let applyError {
+            // The next pass applies the changes of other devices again.
+            let writtenIDs = Set(fileResult.localOperations.map(\.operationId))
+            state.appliedOperationIDs.formUnion(operations.map(\.operationId).filter(writtenIDs.contains))
+            await saveState?(state)
+            throw applyError
         }
         state.appliedOperationIDs.formUnion(operations.filter(operationRegexIsSupported).map(\.operationId))
         state.lastSyncAt = now
@@ -1163,7 +1218,8 @@ enum CloudFolderSyncEngine {
         // A rule removed before its first upgraded sync has no v2 key in local state.
         // Delete that exact identity too, including a switch back to a literal at the old ID.
         for (_, regexID) in legacyRegexItemIDs.sorted(by: { $0.key < $1.key })
-        where records[regexID] == nil && !state.knownLocalItemIDs.contains(regexID) {
+        where records[regexID] == nil && !state.knownLocalItemIDs.contains(regexID)
+            && state.exportedItemVersions[regexID] == nil {
             operations.append(.delete(collection: .dictionary, itemID: regexID, deviceId: state.deviceId, deletedAt: now))
         }
 
@@ -1591,6 +1647,94 @@ enum CloudFolderSyncEngine {
         return (devices, diagnostics)
     }
 
+    /// The operations one pass has written.
+    private struct PublishedPass {
+        let timestamp: String
+        let startedAt: Date
+        let operations: [CloudFolderSyncOperation]
+    }
+
+    /// The passes that did not complete but did write operations. A pass can end between two
+    /// files, so only the files tell what it published. One that exists but cannot be read stops
+    /// the sync, because the deletion of its item would be missed; a damaged one is written again.
+    private static func unfinishedPasses(
+        of state: CloudFolderSyncState,
+        in deviceOperationsURL: URL,
+        cache: CloudFolderSyncCache
+    ) throws -> [PublishedPass] {
+        guard !state.unfinishedPasses.isEmpty else { return [] }
+        let files = try FileManager.default.contentsOfDirectory(
+            at: deviceOperationsURL,
+            includingPropertiesForKeys: Array(CloudFolderSyncFileStamp.resourceKeys),
+            options: [.skipsHiddenFiles]
+        ).filter { $0.pathExtension == "json" }
+        return try state.unfinishedPasses.compactMap { timestamp in
+            guard let milliseconds = Double(timestamp) else { return nil }
+            let operations = try files.filter { passTimestamp(of: $0) == timestamp }
+                .compactMap { file -> CloudFolderSyncOperation? in
+                    switch operationFileContents(at: file, cache: cache) {
+                    case .operation(let operation):
+                        return operation
+                    case .unreadable:
+                        throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: file.path])
+                    case .malformed, .unsupportedSchema, .fromNewerClient:
+                        return nil
+                    }
+                }
+            guard !operations.isEmpty else { return nil }
+            return PublishedPass(
+                timestamp: timestamp,
+                startedAt: Date(timeIntervalSince1970: milliseconds / 1000),
+                operations: operations
+            )
+        }
+    }
+
+    /// Brings a state to where it would be had the pass completed, for the items it published.
+    private static func markPublished(_ pass: PublishedPass, in state: inout CloudFolderSyncState) {
+        let acceptedUntil = pass.startedAt.addingTimeInterval(futureDateTolerance)
+        for operation in pass.operations {
+            let key = operationStateKey(operation)
+            let version = versionString(for: operation.updatedAt)
+            switch (operation.kind, operation.collection) {
+            case (.upsert, _):
+                state.knownLocalItemIDs.insert(key)
+                state.exportedItemVersions[key] = operation.dictionary.map(dictionaryVersionString) ?? version
+            case (.delete, .history):
+                state.exportedItemVersions[key] = "\(operation.historyGeneration ?? "")|\(version)"
+            case (.delete, _):
+                state.knownLocalItemIDs.remove(key)
+                state.exportedItemVersions[key] = version
+            }
+            if latestDate(of: operation) <= acceptedUntil {
+                state.appliedOperationIDs.insert(operation.operationId)
+            }
+        }
+    }
+
+    /// The dictionary and snippet mutations a store shows after it failed to apply all of them.
+    private static func mutations(
+        _ mutations: [UserDataSyncMutation],
+        presentIn storedRecords: [String: CloudFolderSyncRecord]
+    ) -> [UserDataSyncMutation] {
+        mutations.filter { mutation in
+            switch mutation {
+            case .upsertDictionary, .upsertSnippet:
+                records(afterApplying: [mutation], to: [:]).allSatisfy {
+                    storedRecords[$0.key]?.version == $0.value.version
+                }
+            case .deleteDictionary(let itemID), .deleteSnippet(let itemID):
+                storedRecords[itemID] == nil
+            default:
+                false
+            }
+        }
+    }
+
+    private static func passTimestamp(of file: URL) -> String {
+        String(file.lastPathComponent.prefix { $0 != "-" })
+    }
+
     private static func write(_ operations: [CloudFolderSyncOperation], to directory: URL, now: Date) throws {
         for operation in operations {
             let fileName = "\(operationTimestamp(now))-\(operation.operationId).json"
@@ -1750,13 +1894,15 @@ enum CloudFolderSyncEngine {
         )
     }
 
-    /// Removes this device's operation files that no device needs anymore. Returns whether files
-    /// were removed.
+    /// Removes this device's operation files that no device needs anymore. Files of a pass that
+    /// has not completed stay, because they tell what it published. Returns whether files were
+    /// removed.
     private static func removeObsoleteOperations(
         in deviceOperationsURL: URL,
         deviceId: String,
         operations: [CloudFolderSyncOperation],
         newerClientItemIDs: Set<String>,
+        unfinishedPasses: [String],
         now: Date,
         cache: CloudFolderSyncCache
     ) -> Bool {
@@ -1774,7 +1920,8 @@ enum CloudFolderSyncEngine {
 
         var removedFiles = false
         for file in files where file.pathExtension == "json" {
-            guard case .operation(let operation) = operationFileContents(at: file, cache: cache),
+            guard !unfinishedPasses.contains(passTimestamp(of: file)),
+                  case .operation(let operation) = operationFileContents(at: file, cache: cache),
                   operation.deviceId == deviceId,
                   obsoleteIDs.contains(operation.operationId),
                   (try? FileManager.default.removeItem(at: file)) != nil else {
