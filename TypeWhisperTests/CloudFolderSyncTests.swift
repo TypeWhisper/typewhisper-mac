@@ -4091,17 +4091,32 @@ final class CloudFolderSyncTests: XCTestCase {
             )
         }
 
+        /// Takes over a content without a text the way earlier versions did, although the record has one.
+        func replaceText(with operation: CloudFolderSyncOperation) throws {
+            let content = try XCTUnwrap(operation.historyContent)
+            let record = try XCTUnwrap(historyService.record(withID: content.recordID))
+            record.rawText = content.rawTranscript
+            record.finalText = content.finalText
+            record.processingStateRaw = content.processingState
+            record.engineUsed = content.engineDisplayName
+            record.contentUpdatedAt = content.updatedAt
+            state.appliedOperationIDs.insert(operation.operationId)
+        }
+
         /// The empty record of earlier versions, dated like the inbox state that arrived first.
-        func addEmptyRecord(_ recordID: UUID, from date: Date, appliedOperationIDs: [String]) throws {
+        func addEmptyRecord(
+            _ recordID: UUID, from date: Date, appliedOperationIDs: [String], engine: String = "remote",
+            processingState: RecordingProcessingState = .importing
+        ) throws {
             historyService.addRecord(
                 id: recordID, timestamp: date, rawText: "-", finalText: "-", appName: nil, appBundleIdentifier: nil,
-                durationSeconds: 0, language: nil, engineUsed: "remote", audioFileName: nil
+                durationSeconds: 0, language: nil, engineUsed: engine, audioFileName: nil
             )
             let record = try XCTUnwrap(historyService.record(withID: recordID))
             record.rawText = ""
             record.finalText = ""
             record.source = .other
-            record.processingState = .importing
+            record.processingState = processingState
             record.inboxState = .open
             state.appliedOperationIDs.formUnion(appliedOperationIDs)
         }
@@ -4949,6 +4964,374 @@ final class CloudFolderSyncTests: XCTestCase {
                 if hasText { XCTAssertNotNil(record?.remoteAudioRelativePath, context) }
             }
             XCTAssertFalse(try Self.publishedOperations(in: folder).contains { $0.deviceId == "z" }, context)
+        }
+    }
+
+    // MARK: - Recordings without a text
+
+    /// Why a content has no text. Only the first kind is taken over.
+    private enum MissingText: CaseIterable { case failed, unfinished, placeholder }
+
+    private static func withoutText(
+        _ recordID: UUID, _ kind: MissingText = .failed, at date: Date, renderedDocument: String? = nil,
+        deviceId: String = "phone"
+    ) -> CloudFolderSyncOperation {
+        .upsertHistory(
+            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+            generation: "history-v1", deviceId: deviceId, content: UserDataSyncHistoryContentV1(
+                recordID: recordID, createdAt: Self.date(0), updatedAt: date, originDeviceID: "phone-origin",
+                originPlatform: "iOS", source: "keyboard",
+                processingState: kind == .unfinished ? "transcribing" : "failed", rawTranscript: "", finalText: "",
+                renderedDocument: renderedDocument, durationSeconds: 4,
+                engineDisplayName: kind == .placeholder ? "remote" : "Apple Speech"
+            )
+        )
+    }
+
+    /// The content on a device that only compares the dates, as earlier versions do.
+    private static func newestContent(in folder: URL) throws -> CloudFolderSyncOperation? {
+        try publishedOperations(in: folder).filter { $0.historyContent != nil }
+            .max { ($0.updatedAt, $0.deviceId) < ($1.updatedAt, $1.deviceId) }
+    }
+
+    private static func newestText(in folder: URL) throws -> String? {
+        try newestContent(in: folder)?.historyContent?.finalText
+    }
+
+    private enum Arrival: CaseIterable { case first, together, last }
+
+    @MainActor
+    func testContentWithoutATextNeverReplacesOne() async throws {
+        for kind in MissingText.allCases {
+            for arrival in Arrival.allCases {
+                // With the same date, earlier versions compare the device IDs.
+                for (sender, minutesLater) in [("a", 10), ("z", 10), ("a", 0), ("z", 0)] as [(String, Double)] {
+                    let context = "\(kind) \(arrival), from \(sender), \(minutesLater) minutes later"
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMissingText")
+                    defer { TestSupport.remove(folder) }
+                    let recordID = UUID()
+                    let date = Self.minutesAgo(20)
+                    let text = Self.peerHistoryChange(.content, recordID: recordID, text: "Text", updatedAt: date)
+                    let inbox = Self.peerHistoryChange(.inbox, recordID: recordID, updatedAt: date)
+                    let newer = Self.withoutText(
+                        recordID, kind, at: date.addingTimeInterval(minutesLater * 60), deviceId: sender
+                    )
+                    // Both Macs learn of it before one of them has reacted.
+                    let macs = try ["mac-a", "mac-b"].map(HistoryMac.init)
+                    defer { macs.forEach { $0.remove() } }
+                    let deliveries = switch arrival {
+                    case .first: [[newer, inbox], [text]]
+                    case .together: [[text, inbox, newer]]
+                    case .last: [[text, inbox], [newer]]
+                    }
+                    for operations in deliveries {
+                        for operation in operations { try Self.writeOperation(operation, to: folder) }
+                        for mac in macs { try await mac.sync(folder) }
+                    }
+                    for mac in macs { XCTAssertEqual(mac.parts(of: recordID)?.text, "Text", context) }
+                    try await Self.syncAll(macs, folder)
+
+                    for mac in macs {
+                        XCTAssertEqual(mac.parts(of: recordID)?.text, "Text", context)
+                        XCTAssertEqual(mac.parts(of: recordID)?.inbox, "open", context)
+                    }
+                    let newest = try XCTUnwrap(Self.newestContent(in: folder), context)
+                    XCTAssertEqual(newest.historyContent?.finalText, "Text", context)
+                    let sent = try Self.publishedOperations(in: folder).first { $0.operationId == newer.operationId }
+                    let emptyDate = try XCTUnwrap(sent, context).updatedAt
+                    XCTAssertEqual(newest.updatedAt.timeIntervalSince(emptyDate), 0.001, accuracy: 0.0001, context)
+                }
+            }
+        }
+    }
+
+    /// Earlier versions took the newer content over and counted both as applied.
+    @MainActor
+    func testTextLostToAContentWithoutOneComesBack() async throws {
+        for kind in MissingText.allCases {
+            for hasEveryMacLostIt in [false, true] {
+                let context = "\(kind), every Mac \(hasEveryMacLostIt)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncLostText")
+                defer { TestSupport.remove(folder) }
+                let recordID = UUID()
+                let macs = try await Self.macsSharingARecord(recordID, in: folder)
+                defer { macs.forEach { $0.remove() } }
+                let newer = Self.withoutText(recordID, kind, at: Self.minutesAgo(10))
+                try Self.writeOperation(newer, to: folder)
+                for mac in macs where mac === macs[0] || hasEveryMacLostIt { try mac.replaceText(with: newer) }
+
+                try await Self.syncAll(macs, folder)
+
+                for mac in macs { XCTAssertEqual(mac.parts(of: recordID)?.text, "Original", context) }
+                XCTAssertEqual(try Self.newestText(in: folder), "Original", context)
+            }
+        }
+    }
+
+    /// Held back for its date, it does not change anything yet.
+    @MainActor
+    func testContentWithoutATextDatedAheadWaits() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMissingTextAhead")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let macs = try await Self.macsSharingARecord(recordID, in: folder)
+        defer { macs.forEach { $0.remove() } }
+        let date = Self.minutesAgo(-60)
+        try Self.writeOperation(Self.withoutText(recordID, at: date), to: folder)
+        let operations = try Self.publishedOperations(in: folder).count
+
+        try await Self.syncAll(macs, folder)
+        XCTAssertEqual(try Self.publishedOperations(in: folder).count, operations)
+        try await Self.syncAll(macs, folder, at: date.addingTimeInterval(60))
+
+        for mac in macs { XCTAssertEqual(mac.parts(of: recordID)?.text, "Original") }
+        XCTAssertEqual(try Self.newestText(in: folder), "Original")
+    }
+
+    /// Somebody can delete the final text. The transcript is still there, so this is an edit.
+    @MainActor
+    func testRemovedFinalTextReachesOtherDevices() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRemovedFinalText")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let macs = try await Self.macsSharingARecord(recordID, in: folder)
+        defer { macs.forEach { $0.remove() } }
+        macs[0].historyService.updateRecord(
+            try XCTUnwrap(macs[0].historyService.record(withID: recordID)), finalText: ""
+        )
+
+        try await Self.syncAll(macs, folder)
+
+        for mac in macs {
+            XCTAssertEqual(mac.historyService.record(withID: recordID)?.finalText, "")
+            XCTAssertEqual(mac.historyService.record(withID: recordID)?.rawText, "Original")
+        }
+    }
+
+    /// History shows the rendered document instead of the final text, so it is a text as well.
+    @MainActor
+    func testRenderedDocumentAloneIsAText() async throws {
+        for kind in MissingText.allCases {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRenderedDocument")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let macs = try ["mac-a", "mac-b"].map(HistoryMac.init)
+            defer { macs.forEach { $0.remove() } }
+            try Self.writeOperation(
+                Self.withoutText(recordID, kind, at: Self.minutesAgo(20), renderedDocument: "Rendered"), to: folder
+            )
+            try await Self.syncAll(macs, folder)
+            for operation in [
+                Self.withoutText(recordID, at: Self.minutesAgo(10)),
+                Self.withoutText(recordID, .unfinished, at: Self.minutesAgo(5), renderedDocument: ""),
+            ] { try Self.writeOperation(operation, to: folder) }
+
+            try await Self.syncAll(macs, folder)
+
+            for mac in macs {
+                XCTAssertEqual(mac.historyService.record(withID: recordID)?.renderedDocument, "Rendered", "\(kind)")
+            }
+            let sent = try Self.publishedOperations(in: folder).filter { $0.deviceId.hasPrefix("mac") }
+                .compactMap(\.historyContent?.renderedDocument)
+            XCTAssertEqual(Set(sent), ["Rendered"], "\(kind)")
+        }
+    }
+
+    @MainActor
+    func testFailedRecordingIsAddedWithItsOtherParts() async throws {
+        for textComesLast in [false, true] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFailedRecording")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let mac = try HistoryMac(deviceId: "mac")
+            defer { mac.remove() }
+            let date = Self.minutesAgo(10)
+            let operations = [Self.withoutText(recordID, at: date)] + [.inbox, .audio].map {
+                Self.peerHistoryChange($0, recordID: recordID, updatedAt: date, deviceId: "phone")
+            }
+            for operation in textComesLast ? operations.reversed() : operations {
+                try Self.writeOperation(operation, to: folder)
+                try await mac.sync(folder)
+            }
+
+            let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+            XCTAssertEqual(record.finalText, "")
+            XCTAssertEqual(record.engineUsed, "Apple Speech")
+            XCTAssertEqual(record.processingState, .failed)
+            XCTAssertEqual(record.inboxState, .open)
+            XCTAssertNotNil(record.remoteAudioRelativePath)
+            XCTAssertEqual(mac.historyService.allRecords().count, 1)
+        }
+    }
+
+    /// Earlier iOS versions send recordings they are still transcribing. Earlier Macs added them.
+    @MainActor
+    func testUnfinishedRecordingWaitsForItsTextOrItsFailure() async throws {
+        for isKnownFromBefore in [false, true] {
+            for text in ["Text", ""] {
+                let context = "known \(isKnownFromBefore), text \(text)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncUnfinished")
+                defer { TestSupport.remove(folder) }
+                let recordID = UUID()
+                let mac = try HistoryMac(deviceId: "mac")
+                defer { mac.remove() }
+                let date = Self.minutesAgo(20)
+                let operations = [Self.withoutText(recordID, .unfinished, at: date)] + [.inbox, .audio].map {
+                    Self.peerHistoryChange($0, recordID: recordID, updatedAt: date, deviceId: "phone")
+                }
+                for operation in operations { try Self.writeOperation(operation, to: folder) }
+                if isKnownFromBefore {
+                    try mac.addEmptyRecord(
+                        recordID, from: date, appliedOperationIDs: operations.map(\.operationId),
+                        engine: "Apple Speech", processingState: .transcribing
+                    )
+                }
+                try await Self.syncAll([mac], folder)
+                XCTAssertEqual(mac.historyService.allRecords().count, isKnownFromBefore ? 1 : 0, context)
+
+                try Self.writeOperation(
+                    text.isEmpty ? Self.withoutText(recordID, at: Self.minutesAgo(10)) : Self.peerHistoryChange(
+                        .content, recordID: recordID, text: text, updatedAt: Self.minutesAgo(10), deviceId: "phone"
+                    ), to: folder
+                )
+                try await Self.syncAll([mac], folder)
+
+                let record = try XCTUnwrap(mac.historyService.record(withID: recordID), context)
+                XCTAssertEqual(record.finalText, text, context)
+                XCTAssertEqual(record.processingState, text.isEmpty ? .failed : .ready, context)
+                XCTAssertEqual(record.inboxState, .open, context)
+                XCTAssertNotNil(record.remoteAudioRelativePath, context)
+                XCTAssertFalse(try Self.publishedOperations(in: folder).contains { $0.deviceId == "mac" }, context)
+            }
+        }
+    }
+
+    /// The text was written before the deletion and the other content after it.
+    @MainActor
+    func testContentWithoutATextDoesNotKeepADeletedRecord() async throws {
+        enum Event { case text, deletion, newer }
+        for kind in [MissingText.failed, .unfinished] {
+            for (events, expected) in [
+                ([[.text], [.deletion], [.newer]], nil),
+                ([[.text], [.newer, .deletion]], nil),
+                ([[.deletion], [.text], [.newer]], nil),
+                ([[.deletion], [.newer], [.text]], nil),
+                ([[.newer], [.deletion], [.text]], nil),
+                ([[.text, .deletion, .newer]], nil),
+                ([[.newer], [.deletion]], nil),
+                ([[.deletion], [.newer]], nil),
+                // The Macs do not know of the deletion yet when they date the text after the
+                // newer content.
+                ([[.text], [.newer], [.deletion]], "Text"),
+            ] as [([[Event]], String?)] {
+                let context = "\(kind) \(events)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMissingTextDeletion")
+                defer { TestSupport.remove(folder) }
+                let recordID = UUID()
+                try Self.writeOperation(
+                    Self.peerHistoryChange(.inbox, recordID: recordID, updatedAt: Self.minutesAgo(30)), to: folder
+                )
+                let macs = try ["mac-a", "mac-b"].map(HistoryMac.init)
+                defer { macs.forEach { $0.remove() } }
+                for delivery in events {
+                    for event in delivery {
+                        let operation: CloudFolderSyncOperation = switch event {
+                        case .text:
+                            Self.peerHistoryChange(
+                                .content, recordID: recordID, text: "Text", updatedAt: Self.minutesAgo(30)
+                            )
+                        case .deletion:
+                            .deleteHistory(
+                                recordID: recordID, generation: "history-v1", deviceId: "peer",
+                                deletedAt: Self.minutesAgo(20)
+                            )
+                        case .newer:
+                            Self.withoutText(recordID, kind, at: Self.minutesAgo(10))
+                        }
+                        try Self.writeOperation(operation, to: folder)
+                    }
+                    for mac in macs { try await mac.sync(folder) }
+                }
+                let newMac = try HistoryMac(deviceId: "new")
+                defer { newMac.remove() }
+                try await Self.syncAll(macs + [newMac], folder)
+
+                for mac in macs + [newMac] { XCTAssertEqual(mac.parts(of: recordID)?.text, expected, context) }
+            }
+        }
+    }
+
+    /// A Mac that no longer has the record does not send the text again, so its file has to stay.
+    @MainActor
+    func testTextIsNotSupersededByAContentWithoutOne() async throws {
+        for kind in MissingText.allCases {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMissingTextRetention")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let operations = [
+                Self.peerHistoryChange(
+                    .content, recordID: recordID, text: "Text", updatedAt: Self.date(10), deviceId: "mac"
+                ),
+                Self.withoutText(recordID, kind, at: Self.date(20)),
+            ]
+            for operation in operations { try Self.writeOperation(operation, to: folder) }
+            var state = CloudFolderSyncState(deviceId: "mac", appliedOperationIDs: Set(operations.map(\.operationId)))
+
+            for days: TimeInterval in [91, 92] {
+                _ = try await Self.sync(folder, InMemoryUserDataSyncStore(), &state, at: days * 24 * 60 * 60)
+            }
+
+            XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, 1, "\(kind)")
+        }
+    }
+
+    /// The record changes here while the pass runs, so the part from the folder waits. The older
+    /// one here must not get the later date in the meantime, or it would win.
+    @MainActor
+    func testDatesAreNotRaisedWhileAPartFromTheFolderWaits() async throws {
+        for raisedPart in [UserDataSyncHistoryComponent.content, .inbox] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRaiseWhileRunning")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let macs = try await Self.macsSharingARecord(recordID, in: folder)
+            defer { macs.forEach { $0.remove() } }
+            if raisedPart == .content {
+                try Self.writeOperation(Self.withoutText(recordID, at: Self.minutesAgo(5)), to: folder)
+            } else {
+                try Self.writeOperation(.deleteHistory(
+                    recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: Self.minutesAgo(5)
+                ), to: folder)
+                for mac in macs {
+                    mac.historyService.updateRecord(
+                        try XCTUnwrap(mac.historyService.record(withID: recordID)), finalText: "Newer"
+                    )
+                }
+            }
+            try Self.writeOperation(Self.peerHistoryChange(
+                raisedPart, recordID: recordID, text: "Newer", inboxState: "completed", updatedAt: Self.minutesAgo(10)
+            ), to: folder)
+
+            let mac = macs[0]
+            try await mac.sync(folder) {
+                await MainActor.run {
+                    guard let record = mac.historyService.record(withID: recordID) else {
+                        return XCTFail("The record is missing")
+                    }
+                    if raisedPart == .content {
+                        mac.historyService.completeInbox(record)
+                    } else {
+                        mac.historyService.updateRecord(record, finalText: "Newer still")
+                    }
+                }
+            }
+            try await Self.syncAll(macs, folder)
+
+            for mac in macs {
+                XCTAssertEqual(
+                    mac.parts(of: recordID)?.text, raisedPart == .content ? "Newer" : "Newer still", raisedPart.rawValue
+                )
+                XCTAssertEqual(mac.parts(of: recordID)?.inbox, "completed", raisedPart.rawValue)
+            }
         }
     }
 

@@ -781,7 +781,13 @@ enum CloudFolderSyncEngine {
                 currentRecords[$0]?.version != recordsBefore[$0]?.version
             }
             itemIDsChangedHere = Set(keysChangedHere.compactMap { (currentRecords[$0] ?? recordsBefore[$0])?.itemID })
-            mutations.removeAll { !stateKeys(changedBy: [$0]).isDisjoint(with: keysChangedHere) }
+            mutations.removeAll { mutation in
+                if case .raiseHistoryDates(let recordID, _, _) = mutation {
+                    // It counts on the newer parts that now wait.
+                    return itemIDsChangedHere.contains(UserDataSyncIdentity.historyItemID(recordID: recordID))
+                }
+                return !stateKeys(changedBy: [mutation]).isDisjoint(with: keysChangedHere)
+            }
         }
         var applyError: (any Error)?
         if !mutations.isEmpty {
@@ -1224,8 +1230,8 @@ enum CloudFolderSyncEngine {
         return operations.reduce(into: [:]) { result, operation in
             guard operationSchemaIsSupported(operation) else { return }
             guard operationIsValid(operation) else { return }
-            // Earlier Macs could send the empty record they had added for a part without its text.
-            guard operation.historyContent?.isPlaceholder != true else { return }
+            // Earlier versions sent recordings that were still waiting for their text.
+            guard operation.historyContent?.textState != .awaited else { return }
             if operation.schemaVersion == 1, operation.kind == .upsert,
                let entry = operation.dictionary, entry.entryType == .correction {
                 let oldKey = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
@@ -1458,11 +1464,17 @@ enum CloudFolderSyncEngine {
         func stateKey(_ itemID: String, _ component: Component) -> String {
             UserDataSyncIdentity.historyStateKey(itemID: itemID, component: component)
         }
+        let emptyTextDates = emptyTextDates(in: operations, generation: historyGeneration)
         let itemIDs = Set(winners.values.filter {
-            // A record edited here after its deletion needs no new file to be brought up to date.
+            // A record edited here after its deletion needs no new file to be brought up to date,
+            // and neither does one that lost its text to an empty one.
             $0.collection == .history && $0.historyGeneration == historyGeneration
-                && (isNew($0) || ($0.kind == .delete && localRecords[stateKey($0.itemId, .content)] != nil))
+                && (isNew($0) || ($0.kind == .delete && localRecords[stateKey($0.itemId, .content)] != nil)
+                    || $0.bringsText(to: localRecords[stateKey($0.itemId, .content)]))
         }.map(\.itemId)).union(emptyRecordIDs.map(UserDataSyncIdentity.historyItemID))
+            .union(emptyTextDates.keys.filter {
+                localRecords[stateKey($0, .content)]?.historyContent?.hasText == true
+            })
 
         for itemID in itemIDs.sorted() {
             guard let recordID = UserDataSyncIdentity.historyRecordID(from: itemID) else { continue }
@@ -1479,17 +1491,33 @@ enum CloudFolderSyncEngine {
                 $0.historyGeneration == historyGeneration ? $0 : nil
             }
             func outlivesDeletion(_ operation: CloudFolderSyncOperation) -> Bool {
-                deletion.map { prefers($0, over: operation) } != true
+                guard let deletion else { return true }
+                return operation.historyContent?.hasText != false && !prefers(deletion, over: operation)
             }
             func replacesLocalPart(_ component: Component, _ operation: CloudFolderSyncOperation) -> Bool {
                 let local = localParts[component]
                 if let local, local.updatedAt == operation.updatedAt, local.hasSameHistory(as: operation) {
                     return false
                 }
+                if let hasText = operation.historyContent?.hasText,
+                   let content = local?.historyContent, content.hasText != hasText { return hasText }
                 return shouldApply(
                     operation, over: local, localDeviceId: localDeviceId, now: now,
                     isSent: !withheldKeys.contains(stateKey(itemID, component))
                 )
+            }
+
+            /// Versions that only compare dates take over a newer content without a text. Every
+            /// device that has the text gives it a later date, once it has the newest one from the
+            /// folder and that has outlived the deletion with its own date.
+            func raiseTextOverEmptyOne(received: CloudFolderSyncOperation?) {
+                guard let emptyTextDate = emptyTextDates[itemID],
+                      let content = received?.historyContent ?? localParts[.content]?.historyContent, content.hasText,
+                      UserDataSyncDate.isTooFarAhead(content.updatedAt, of: now)
+                          || !HistoryService.isSyncedDate(content.updatedAt, laterThan: emptyTextDate) else { return }
+                mutations.append(.raiseHistoryDates(
+                    recordID: recordID, components: [.content], to: UserDataSyncDate.rightAfter(emptyTextDate)
+                ))
             }
 
             if localParts.isEmpty {
@@ -1498,6 +1526,7 @@ enum CloudFolderSyncEngine {
                     // Also the parts applied before the record was removed here.
                     mutations += Component.allCases.compactMap { parts[$0] }.filter(outlivesDeletion)
                         .compactMap(historyMutation)
+                    raiseTextOverEmptyOne(received: content)
                 } else {
                     waitingOperationIDs.formUnion(
                         parts.values.filter { $0.historyComponent != .content }.map(\.operationId)
@@ -1508,26 +1537,32 @@ enum CloudFolderSyncEngine {
             }
 
             var incoming = parts.filter {
-                isNew($0.value) && outlivesDeletion($0.value) && replacesLocalPart($0.key, $0.value)
+                (isNew($0.value) || $0.value.bringsText(to: localParts[$0.key]))
+                    && outlivesDeletion($0.value) && replacesLocalPart($0.key, $0.value)
             }
             guard let deletion else {
                 mutations += Component.allCases.compactMap { incoming[$0].flatMap(historyMutation) }
+                raiseTextOverEmptyOne(received: incoming[.content])
                 continue
             }
             func isAfterDeletion(_ date: Date) -> Bool {
                 !UserDataSyncDate.isTooFarAhead(date, of: now)
                     && HistoryService.isSyncedDate(date, laterThan: deletion.updatedAt)
             }
+            let hasText = [parts[.content]?.historyContent, localParts[.content]?.historyContent]
+                .contains { $0?.hasText == true }
             // With the same date, the device that sent the edit counts, as it does in the folder.
-            let survives = localParts.contains { component, local in
+            let survives = hasText && (localParts.contains { component, local in
                 guard component.isEdit else { return false }
+                // Only the text counts if there is one, not the empty one here.
+                if let sent = parts[component], sent.bringsText(to: local) { return outlivesDeletion(sent) }
                 if local.updatedAt == deletion.updatedAt, let sent = parts[component], sent.updatedAt == local.updatedAt {
                     return outlivesDeletion(sent)
                 }
                 return !shouldApply(
                     deletion, over: local, localDeviceId: localDeviceId, now: now, isSent: false
                 )
-            } || incoming.contains(where: \.key.isEdit)
+            } || incoming.contains(where: \.key.isEdit))
             if isNew(deletion), !survives {
                 mutations.append(.deleteHistory(recordID: recordID))
                 waitingOperationIDs.formUnion(
@@ -1550,7 +1585,8 @@ enum CloudFolderSyncEngine {
                         exists(component, $0.historyInbox) && !isAfterDeletion($0.updatedAt)
                             && operation.updatedAt > $0.updatedAt
                     } == true
-                    if isNew(operation) || isNewerThanOutdatedPart, replacesLocalPart(component, operation) {
+                    if isNew(operation) || isNewerThanOutdatedPart || operation.bringsText(to: localParts[component]),
+                       replacesLocalPart(component, operation) {
                         incoming[component] = operation
                     }
                 }
@@ -1574,8 +1610,20 @@ enum CloudFolderSyncEngine {
                     recordID: recordID, components: outdatedComponents, to: UserDataSyncDate.rightAfter(deletion.updatedAt)
                 ))
             }
+            if survives { raiseTextOverEmptyOne(received: incoming[.content]) }
         }
         return (mutations, waitingOperationIDs)
+    }
+
+    /// The newest dates of contents without a text, by item ID.
+    private static func emptyTextDates(
+        in operations: [CloudFolderSyncOperation], generation: String
+    ) -> [String: Date] {
+        operations.reduce(into: [:]) { dates, operation in
+            guard operation.historyContent?.hasText == false,
+                  operation.historyGeneration == generation, operationIsValid(operation) else { return }
+            dates[operation.itemId] = max(dates[operation.itemId] ?? .distantPast, operation.updatedAt)
+        }
     }
 
     private static func historyMutation(for operation: CloudFolderSyncOperation) -> UserDataSyncMutation? {
@@ -1775,6 +1823,9 @@ enum CloudFolderSyncEngine {
     }
 
     private static func prefers(_ candidate: CloudFolderSyncOperation, over existing: CloudFolderSyncOperation) -> Bool {
+        // However new it is, a content without a text never replaces one with a text.
+        if let hasText = candidate.historyContent?.hasText,
+           let content = existing.historyContent, content.hasText != hasText { return hasText }
         if candidate.updatedAt != existing.updatedAt {
             return candidate.updatedAt > existing.updatedAt
         }
@@ -2608,6 +2659,13 @@ final class CloudFolderSyncCache: @unchecked Sendable {
         lock.withLock {
             digests = digests.filter { paths.contains($0.key) }
         }
+    }
+}
+
+private extension CloudFolderSyncOperation {
+    /// Whether it has the text that a record here lacks.
+    func bringsText(to local: CloudFolderSyncRecord?) -> Bool {
+        historyContent?.hasText == true && local?.historyContent?.hasText == false
     }
 }
 

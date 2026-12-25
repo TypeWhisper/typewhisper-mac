@@ -1546,7 +1546,7 @@ final class HistoryService: ObservableObject {
             )
             // A record that came back after its deletion here only syncs once it was edited.
             if let deletedAt = historySyncPreferences?.explicitDeletions[record.id.uuidString.lowercased()] {
-                guard UserDataSyncHistoryComponent.allCases.contains(where: { component in
+                guard content.hasText, UserDataSyncHistoryComponent.allCases.contains(where: { component in
                     component.isEdit && synchronizedRecord.updatedAt(of: component)
                         .map { Self.isSyncedDate($0, laterThan: deletedAt) } == true
                 }) else { return nil }
@@ -1593,10 +1593,7 @@ final class HistoryService: ObservableObject {
 
     func userDataSyncEmptyHistoryRecordIDs() -> Set<UUID> {
         guard historySyncPreferences?.isEnabled == true else { return [] }
-        let engine = TranscriptionRecord.awaitedTextEngine
-        let descriptor = FetchDescriptor<TranscriptionRecord>(
-            predicate: #Predicate { $0.engineUsed == engine && $0.finalText == "" }
-        )
+        let descriptor = FetchDescriptor<TranscriptionRecord>(predicate: #Predicate { $0.finalText == "" })
         return Set(((try? modelContext.fetch(descriptor)) ?? []).filter(\.awaitsSynchronizedText).map(\.id))
     }
 
@@ -1628,10 +1625,14 @@ final class HistoryService: ObservableObject {
                     if record.inboxState == .none { record.inboxUpdatedAt = content.createdAt }
                     if record.remoteAudioRelativePath == nil { record.audioUpdatedAt = content.createdAt }
                 }
-                guard isSyncedDate(content.updatedAt, acceptedOver: synchronizedTimestamp(
-                    record.contentUpdatedAt,
-                    fallback: record.timestamp
-                )) else { continue }
+                // As in the folder, a text always wins against an empty one.
+                let hasText = record.textState == .present
+                guard content.hasText != hasText ? content.hasText : isSyncedDate(
+                    content.updatedAt, acceptedOver: synchronizedTimestamp(
+                        record.contentUpdatedAt,
+                        fallback: record.timestamp
+                    )
+                ) else { continue }
                 upsertedIDs.insert(content.recordID)
                 let previousContent = HistoryTranscriptionVersion.capture(record)
                 if let reset = content.alignmentResetAt,

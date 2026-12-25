@@ -35,6 +35,28 @@ struct UserDataSyncHistoryStructuredDocumentV1: Codable, Equatable, Sendable {
     }
 }
 
+/// Whether a recording has a text, as every device decides it.
+enum UserDataSyncHistoryTextState: Sendable {
+    case present
+    /// The transcription failed. The recording is shown without a text, but never replaces one.
+    case failed
+    /// Still being transcribed, or the empty record earlier Macs added for a part that arrived
+    /// before its text. It is neither sent nor taken over.
+    case awaited
+
+    /// - Parameter renderedDocument: Shown instead of the final text if there is one.
+    init(rawText: String, finalText: String, renderedDocument: String?, processingState: String, engine: String) {
+        if !rawText.isEmpty || !finalText.isEmpty || renderedDocument?.isEmpty == false {
+            self = .present
+        } else if processingState == RecordingProcessingState.failed.rawValue,
+                  engine != TranscriptionRecord.awaitedTextEngine {
+            self = .failed
+        } else {
+            self = .awaited
+        }
+    }
+}
+
 struct UserDataSyncHistoryContentV1: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case recordID
@@ -84,10 +106,14 @@ struct UserDataSyncHistoryContentV1: Codable, Equatable, Sendable {
     /// entry list means the text was made without an LLM.
     let llmUsage: HistoryLLMUsage?
 
-    /// The empty record earlier Macs added for a part that arrived before its text.
-    var isPlaceholder: Bool {
-        engineDisplayName == TranscriptionRecord.awaitedTextEngine && rawTranscript.isEmpty && finalText.isEmpty
+    var textState: UserDataSyncHistoryTextState {
+        UserDataSyncHistoryTextState(
+            rawText: rawTranscript, finalText: finalText, renderedDocument: renderedDocument,
+            processingState: processingState, engine: engineDisplayName
+        )
     }
+
+    var hasText: Bool { textState == .present }
 
     init(
         recordID: UUID,
