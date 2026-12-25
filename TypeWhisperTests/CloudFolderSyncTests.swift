@@ -41,6 +41,13 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
         )
     }
 
+    func snapshot(ofHistoryRecords recordIDs: Set<UUID>) -> UserDataSyncSnapshot {
+        UserDataSyncSnapshot(
+            dictionaryEntries: dictionaryEntries, snippets: snippets,
+            historyRecords: historyRecords.filter { recordIDs.contains($0.content.recordID) }
+        )
+    }
+
     func apply(_ mutations: [UserDataSyncMutation]) throws {
         if let error = errorAfterDictionary {
             errorAfterDictionary = nil
@@ -6377,6 +6384,184 @@ final class CloudFolderSyncTests: XCTestCase {
 
         XCTAssertNil(controller.errorMessage)
         XCTAssertEqual(mac.parts(of: recordID)?.text, "Edited")
+    }
+
+    // MARK: - Changes made while a pass is running
+
+    /// A correction, a snippet and a record that two Macs share.
+    @MainActor
+    private static func macsSharingEntries(_ recordID: UUID, in folder: URL) async throws -> [HistoryMac] {
+        try writePeerChanges("Original", recordID, at: minutesAgo(20), to: folder)
+        let macs = try await macsSharingARecord(recordID, in: folder)
+        for mac in macs { XCTAssertEqual(entries(of: mac, recordID), ["Original", "Original", "Original"]) }
+        return macs
+    }
+
+    @MainActor
+    private static func entries(of mac: HistoryMac, _ recordID: UUID) -> [String] {
+        [
+            mac.dictionaryService.entries.first?.replacement, mac.snippetService.snippets.first?.replacement,
+            mac.parts(of: recordID)?.text,
+        ].map { $0 ?? "gone" }
+    }
+
+    /// Another device changes all three entries, or deletes them if there is no text.
+    private static func writePeerChanges(
+        _ text: String?, _ recordID: UUID, at date: Date, to folder: URL
+    ) throws {
+        let correction = dictionaryEntry(
+            entryType: .correction, original: "teh", replacement: text ?? "", updatedAt: date
+        )
+        let correctionID = UserDataSyncIdentity.dictionaryItemID(entryType: correction.entryType, original: "teh")
+        let snippetID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
+        let operations: [CloudFolderSyncOperation] = text.map { text in [
+            .upsertDictionary(correction, itemID: correctionID, deviceId: "peer"),
+            .upsertSnippet(
+                snippet(trigger: ";sig", replacement: text, updatedAt: date), itemID: snippetID, deviceId: "peer"
+            ),
+            peerHistoryChange(.content, recordID: recordID, text: text, updatedAt: date),
+        ] } ?? [
+            .delete(collection: .dictionary, itemID: correctionID, deviceId: "peer", deletedAt: date),
+            .delete(collection: .snippets, itemID: snippetID, deviceId: "peer", deletedAt: date),
+            .deleteHistory(recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: date),
+        ]
+        for operation in operations { try writeOperation(operation, to: folder) }
+    }
+
+    /// The newer of the two changes wins on both Macs, as it does when they meet in the folder.
+    @MainActor
+    func testEntriesEditedWhileAChangeIsReceivedFollowTheNewerOne() async throws {
+        // Dates up to five minutes ahead of the clock take part.
+        for (received, minutesAgo, expected) in [
+            ("Received", 5, "Edited"), (nil, 5, "Edited"), ("Received", -2, "Received"), (nil, -2, "gone"),
+        ] as [(String?, Double, String)] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditWhileRunning")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let macs = try await Self.macsSharingEntries(recordID, in: folder)
+            defer { macs.forEach { $0.remove() } }
+            try Self.writePeerChanges(received, recordID, at: Self.minutesAgo(minutesAgo), to: folder)
+
+            let mac = macs[0]
+            let result = try await mac.sync(folder) {
+                await MainActor.run {
+                    guard let correction = mac.dictionaryService.entries.first,
+                          let snippet = mac.snippetService.snippets.first,
+                          let record = mac.historyService.record(withID: recordID) else {
+                        return XCTFail("The entries are missing")
+                    }
+                    mac.dictionaryService.updateEntry(
+                        correction, original: "teh", replacement: "Edited", caseSensitive: false
+                    )
+                    mac.snippetService.updateSnippet(
+                        snippet, trigger: ";sig", replacement: "Edited", caseSensitive: false
+                    )
+                    mac.historyService.updateRecord(record, finalText: "Edited")
+                }
+            }
+            let context = "\(received ?? "deleted") \(minutesAgo) minutes ago"
+            XCTAssertTrue(result.requiresFollowUpSync, context)
+            for _ in 1...2 {
+                for mac in macs { try await mac.sync(folder) }
+            }
+
+            for mac in macs {
+                XCTAssertEqual(Self.entries(of: mac, recordID), [expected, expected, expected], context)
+            }
+        }
+    }
+
+    @MainActor
+    func testEntriesDeletedWhileAChangeIsReceivedStayDeleted() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeleteWhileReceiving")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let macs = try await Self.macsSharingEntries(recordID, in: folder)
+        defer { macs.forEach { $0.remove() } }
+        try Self.writePeerChanges("Received", recordID, at: Self.minutesAgo(5), to: folder)
+
+        let mac = macs[0]
+        try await mac.sync(folder) {
+            await MainActor.run {
+                mac.dictionaryService.deleteEntries(mac.dictionaryService.entries)
+                mac.snippetService.snippets.forEach(mac.snippetService.deleteSnippet)
+                do { try mac.delete(recordID) } catch { XCTFail("\(error)") }
+            }
+        }
+        for _ in 1...2 {
+            for mac in macs { try await mac.sync(folder) }
+        }
+
+        for mac in macs { XCTAssertEqual(Self.entries(of: mac, recordID), ["gone", "gone", "gone"]) }
+    }
+
+    /// An entry can also appear here while the other device's version is on its way.
+    @MainActor
+    func testEntriesAddedWhileTheSameOnesAreReceivedFollowTheNewerOne() async throws {
+        for (minutesAgo, expected) in [(5.0, "Edited"), (-2, "Received")] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAddWhileReceiving")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let macs = [try HistoryMac(deviceId: "mac-a"), try HistoryMac(deviceId: "mac-b")]
+            defer { macs.forEach { $0.remove() } }
+            try Self.writePeerChanges("Received", recordID, at: Self.minutesAgo(minutesAgo), to: folder)
+
+            let mac = macs[0]
+            try await mac.sync(folder) {
+                await MainActor.run {
+                    mac.dictionaryService.addEntry(type: .correction, original: "teh", replacement: "Edited")
+                    mac.snippetService.addSnippet(trigger: ";sig", replacement: "Edited")
+                }
+            }
+            for _ in 1...2 {
+                for mac in macs { try await mac.sync(folder) }
+            }
+
+            for mac in macs {
+                XCTAssertEqual(
+                    Self.entries(of: mac, recordID), [expected, expected, "Received"], "\(minutesAgo) minutes ago"
+                )
+                XCTAssertEqual(mac.dictionaryService.entries.count, 1)
+                XCTAssertEqual(mac.snippetService.snippets.count, 1)
+            }
+        }
+    }
+
+    /// The other part of the record is not in the folder yet, although the pass changed the record.
+    @MainActor
+    func testPartEditedWhileAnotherPartIsReceivedIsSent() async throws {
+        for received in [UserDataSyncHistoryComponent.content, .inbox] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartWhileRunning")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let macs = try await Self.macsSharingARecord(recordID, in: folder)
+            defer { macs.forEach { $0.remove() } }
+            try Self.writeOperation(Self.peerHistoryChange(
+                received, recordID: recordID, text: "Changed", inboxState: "completed", updatedAt: Self.minutesAgo(5)
+            ), to: folder)
+
+            let mac = macs[0]
+            try await mac.sync(folder) {
+                await MainActor.run {
+                    guard let record = mac.historyService.record(withID: recordID) else {
+                        return XCTFail("The record is missing")
+                    }
+                    if received == .inbox {
+                        mac.historyService.updateRecord(record, finalText: "Changed")
+                    } else {
+                        mac.historyService.completeInbox(record)
+                    }
+                }
+            }
+            for _ in 1...2 {
+                for mac in macs { try await mac.sync(folder) }
+            }
+
+            for mac in macs {
+                XCTAssertEqual(mac.parts(of: recordID)?.text, "Changed", "received \(received)")
+                XCTAssertEqual(mac.parts(of: recordID)?.inbox, "completed", "received \(received)")
+            }
+        }
     }
 
     @MainActor

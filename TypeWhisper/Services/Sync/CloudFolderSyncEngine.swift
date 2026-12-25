@@ -581,13 +581,18 @@ enum CloudFolderSyncEngine {
                 appliedOperationIDs: appliedOperationIDs,
                 acceptedUntil: acceptedUntil
             )
+            let receivedMutations = mutations + history.mutations
             return (
                 resumedState: resumedState,
                 initialRecords: initialRecords,
+                recordsToChange: receivedMutations.isEmpty ? [:] : records(
+                    from: initialSnapshot.limited(toHistoryRecords: Set(receivedMutations.compactMap(\.historyRecordID)))
+                ),
                 withheldKeys: withheldKeys,
                 localOperations: localOperations,
                 operationsRead: readResult.operations.count,
                 operations: operations,
+                winners: winners,
                 heldBackUntil: heldBackOperations
                     .filter {
                         !resumedState.appliedOperationIDs.contains($0.operationId)
@@ -596,7 +601,7 @@ enum CloudFolderSyncEngine {
                     .map { latestDate(of: $0).addingTimeInterval(-futureDateTolerance) }.min(),
                 operationDiagnostics: readResult.diagnostics,
                 deviceReadResult: deviceReadResult,
-                mutations: mutations + history.mutations,
+                mutations: receivedMutations,
                 waitingOperationIDs: history.waitingOperationIDs,
                 assetDiagnostics: assetPreparation.diagnostics,
                 packageFingerprint: fingerprint
@@ -606,24 +611,28 @@ enum CloudFolderSyncEngine {
         let resumedState = fileResult.resumedState
 
         await afterFileIO?()
-        let application = await apply(fileResult.mutations, to: store, syncsHistory: preparation.syncsHistory)
+        let application = await apply(
+            fileResult.mutations, to: store, syncsHistory: preparation.syncsHistory,
+            recordsBefore: fileResult.recordsToChange
+        )
         var mutations = application.mutations
         // Without applied mutations the exported state is exactly what this sync read, so the
         // snapshot is only rebuilt when remote changes were applied to the store.
         var synchronizedRecords = fileResult.initialRecords
-        if !mutations.isEmpty {
+        if let snapshot = application.snapshot {
+            let storedRecords = records(from: snapshot)
             if application.error != nil {
                 // The store saves the dictionary, the snippets and History one after another.
                 // Entries that did arrive count as synced, or deleting one would not reach the
                 // other devices and the next pass would bring it back.
-                mutations = Self.mutations(mutations, presentIn: records(from: await store.snapshot()))
+                mutations = Self.mutations(mutations, presentIn: storedRecords)
             }
             // Local edits and deletions made while the files were processed are not exported
             // yet. Only items changed by the applied mutations take their state from the store,
             // so those edits stay pending for the next sync.
             let mutatedKeys = stateKeys(changedBy: mutations)
             synchronizedRecords = synchronizedRecords.filter { !mutatedKeys.contains($0.key) }
-            for (key, record) in records(from: await store.snapshot()) where mutatedKeys.contains(key) {
+            for (key, record) in storedRecords where mutatedKeys.contains(key) {
                 synchronizedRecords[key] = record
             }
             // Published local audio descriptors only exist in the prepared snapshot. Keep them
@@ -699,10 +708,14 @@ enum CloudFolderSyncEngine {
             await saveState?(state)
             throw error
         }
+        let undecidedOperationIDs = Set(
+            fileResult.winners.values.filter { application.itemIDsChangedHere.contains($0.itemId) }.map(\.operationId)
+        )
         state.appliedOperationIDs.formUnion(operations.filter { operation in
             guard operationRegexIsSupported(operation) else { return false }
             // Without History sync, its changes stay new until it is on.
             let isWaiting = fileResult.waitingOperationIDs.contains(operation.operationId)
+                || undecidedOperationIDs.contains(operation.operationId)
                 || (operation.collection == .history && !application.syncsHistory)
             return !isWaiting || writtenIDs.contains(operation.operationId)
         }.map(\.operationId))
@@ -719,7 +732,7 @@ enum CloudFolderSyncEngine {
             devices: fileResult.deviceReadResult.devices,
             packageFingerprint: fileResult.packageFingerprint,
             requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty
-                || !raisedHistoryKeys.isEmpty,
+                || !raisedHistoryKeys.isEmpty || !application.itemIDsChangedHere.isEmpty,
             heldBackUntil: fileResult.heldBackUntil
         )
     }
@@ -728,23 +741,46 @@ enum CloudFolderSyncEngine {
     private struct Application: Sendable {
         let mutations: [UserDataSyncMutation]
         let syncsHistory: Bool
+        /// Items edited, added or deleted here while the files were processed. They keep that
+        /// change. The next pass sends it, and the newer one wins as for any two changes that
+        /// meet in the folder.
+        let itemIDsChangedHere: Set<String>
+        /// The data right after the mutations, without what is changed here later. `nil` if there
+        /// were none.
+        let snapshot: UserDataSyncSnapshot?
         let error: (any Error)?
     }
 
+    /// - Parameter recordsBefore: The records to change, as they were when the pass read them.
     @MainActor
     private static func apply(
         _ mutations: [UserDataSyncMutation],
         to store: any UserDataSyncStore,
-        syncsHistory: Bool
+        syncsHistory: Bool,
+        recordsBefore: [String: CloudFolderSyncRecord]
     ) -> Application {
         // It can be switched off while the files are processed.
         let syncsHistory = syncsHistory && store.syncsHistory
-        let mutations = mutations.filter { syncsHistory || $0.historyRecordID == nil }
+        var mutations = mutations.filter { syncsHistory || $0.historyRecordID == nil }
+        var itemIDsChangedHere = Set<String>()
+        if !mutations.isEmpty {
+            let currentRecords = records(from: store.snapshot(
+                ofHistoryRecords: Set(recordsBefore.values.compactMap(\.historyContent?.recordID))
+            ))
+            let keysChangedHere = stateKeys(changedBy: mutations).filter {
+                currentRecords[$0]?.version != recordsBefore[$0]?.version
+            }
+            itemIDsChangedHere = Set(keysChangedHere.compactMap { (currentRecords[$0] ?? recordsBefore[$0])?.itemID })
+            mutations.removeAll { !stateKeys(changedBy: [$0]).isDisjoint(with: keysChangedHere) }
+        }
         var applyError: (any Error)?
         if !mutations.isEmpty {
             do { try store.apply(mutations) } catch { applyError = error }
         }
-        return Application(mutations: mutations, syncsHistory: syncsHistory, error: applyError)
+        return Application(
+            mutations: mutations, syncsHistory: syncsHistory, itemIDsChangedHere: itemIDsChangedHere,
+            snapshot: mutations.isEmpty ? nil : store.snapshot(), error: applyError
+        )
     }
 
     private static func legacyRegexRepairs(

@@ -225,6 +225,13 @@ struct UserDataSyncSnapshot: Codable, Equatable, Sendable {
         self.deletedHistoryRecords = deletedHistoryRecords
         self.emptyHistoryRecordIDs = emptyHistoryRecordIDs
     }
+
+    func limited(toHistoryRecords recordIDs: Set<UUID>) -> UserDataSyncSnapshot {
+        UserDataSyncSnapshot(
+            dictionaryEntries: dictionaryEntries, snippets: snippets,
+            historyRecords: historyRecords.filter { recordIDs.contains($0.content.recordID) }
+        )
+    }
 }
 
 enum UserDataSyncMutation: Equatable, Sendable {
@@ -263,6 +270,8 @@ protocol UserDataSyncStore: AnyObject, Sendable {
     /// Whether History takes part. While it does not, its changes wait in the sync folder.
     var syncsHistory: Bool { get }
     func snapshot() -> UserDataSyncSnapshot
+    /// The dictionary, the snippets and only these History records, without reading all of them.
+    func snapshot(ofHistoryRecords recordIDs: Set<UUID>) -> UserDataSyncSnapshot
     func apply(_ mutations: [UserDataSyncMutation]) throws
     @discardableResult
     func observeLocalChanges(_ handler: @escaping @MainActor @Sendable () -> Void) -> UUID
