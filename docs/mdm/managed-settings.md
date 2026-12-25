@@ -113,7 +113,7 @@ and provider and model pairs that cannot be used are listed only in Settings.
 | `AllowedLlmProviders` | Array | enforced | Provider IDs that may receive text, including workflows, prompts, translation by language model and memory extraction. Apple Intelligence is `com.typewhisper.apple-intelligence`. |
 | `AllowedPlugins` | Array | enforced | Plugin IDs that may be installed, loaded and enabled. A plugin outside the list never loads; one that is running when the list changes stops and loads again once the list allows it. |
 | `AllowPluginDownloads` | Boolean | enforced | `false` refuses installing and updating plugins from the Marketplace, from settings backups, from setup and from files. Installed plugins keep running. |
-| `AllowModelDownloads` | Boolean | enforced | `false` refuses model downloads: models a plugin downloads from its settings, while loading or when restoring, Hugging Face imports, and the speaker detection models. Installed models keep working. Requires plugin versions built for TypeWhisper 1.8. |
+| `AllowModelDownloads` | Boolean | enforced | `false` refuses model downloads: models a plugin downloads from its settings, while loading or when restoring, Hugging Face imports, and the speaker detection models. Installed models keep working. Requires plugin versions built for TypeWhisper 1.8; Confucius4-R2T2 follows it from version 0.2.4. |
 | `AllowHistoryAsk` | Boolean | enforced | `false` turns Ask History off: the panel shows that the organization turned it off, nothing is sent to a language model from it, and the search index of History takes in no recordings and loses those it holds as History changes. Mac only. `AllowCloudTextProcessing` and `AllowedLlmProviders` also apply to Ask History while it is on. |
 | `AllowAPIKeySync` | Boolean | enforced | `false` keeps plugin API keys on the Mac: Settings > General > API Keys > Sync with iCloud Keychain turns off and is locked. If sync was on, the keys are first copied back to the Mac; the copies in iCloud Keychain stay for the user's other devices. Sync is also off while both `AllowCloudTranscription` and `AllowCloudTextProcessing` are `false`. TypeWhisper for iOS reads the same key from its managed app configuration. |
 | `SuppressOptionalPrompts` | Boolean | enforced or recommended | `true` hides the automatic What's New window, the iPhone app promotion, the work-use license card on the dashboard and the Unlock button on the Premium page. License, setup, permission, policy and error messages stay visible; What's New and access management remain available from Settings. |
@@ -379,10 +379,11 @@ The app itself contacts these hosts over HTTPS, using the system proxy settings.
 | --- | --- |
 | `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. |
 | `app.typewhisper.com` | Premium account sign-in and status, and the Improve TypeWhisper plugin. |
+| `community.typewhisper.com` | Linking a supporter license with Discord and the status of that link. |
 | `typewhisper.github.io` | App updates (`/typewhisper-mac/appcast.xml`, unless `UpdateMode` is 0), the plugin catalog and term packs. |
-| `github.com` and `release-assets.githubusercontent.com` | App update and plugin downloads. |
-| `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels) | Model downloads of the local plugins: Parakeet, WhisperKit, Qwen3, Canary, Granite, Voxtral, SOV-Transcribe, Cohere Transcribe, Local LLM, Supertonic, Speaker Detection and Hugging Face imports. |
-| `www.typewhisper.com` | Documentation opened in the browser. |
+| `github.com` and `release-assets.githubusercontent.com` | App update and plugin downloads, and the runtimes that Local LLM (llama.cpp), Cohere Transcribe and Confucius4-R2T2 download with their models. |
+| `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels) | Model downloads of the local plugins: Parakeet, WhisperKit, Qwen3, Canary, Granite, Voxtral, SOV-Transcribe, Cohere Transcribe, GigaAM, Confucius4-R2T2, Local LLM (MLX and llama.cpp), Supertonic, Speaker Detection and Hugging Face imports. |
+| `www.typewhisper.com` | Plugin and engine logos shown in the app, and documentation opened in the browser. A community plugin can name another host for its logo. |
 
 The Remote Link for paired iPhones and iPads listens on the local network when a user
 turns it on; the HTTP API listens on the loopback interface only.
