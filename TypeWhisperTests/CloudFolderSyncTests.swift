@@ -5319,7 +5319,55 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
-    func testSupersededOwnOperationsAndLoneDeletesExpireAfterRetentionWindow() async throws {
+    func testDeletionsReachADeviceThatWasAwayForMonths() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAwayForMonths")
+        defer { TestSupport.remove(folder) }
+        let day: TimeInterval = 24 * 60 * 60
+        let recordID = UUID()
+        let deletingStore = InMemoryUserDataSyncStore(
+            dictionaryEntries: [Self.dictionaryEntry(original: "Term", updatedAt: Self.date(10))],
+            snippets: [Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.date(10))],
+            historyRecords: [Self.historyRecord(
+                recordID: recordID, finalText: "Hello", contentUpdatedAt: Self.date(10),
+                inboxState: "none", inboxUpdatedAt: Self.date(10)
+            )]
+        )
+        var deletingState = CloudFolderSyncState(deviceId: "deleting")
+        let awayStore = InMemoryUserDataSyncStore()
+        var awayState = CloudFolderSyncState(deviceId: "away")
+        _ = try await Self.sync(folder, deletingStore, &deletingState, at: 20)
+        _ = try await Self.sync(folder, awayStore, &awayState, at: 30)
+        XCTAssertEqual(awayStore.dictionaryEntries.count, 1)
+        XCTAssertEqual(awayStore.snippets.count, 1)
+        XCTAssertEqual(awayStore.historyRecords.count, 1)
+
+        deletingStore.dictionaryEntries = []
+        deletingStore.snippets = []
+        deletingStore.historyRecords = []
+        deletingStore.deletedHistoryRecords = [.init(recordID: recordID, deletedAt: Self.date(40))]
+        for days: Double in [0, 30, 89, 91, 92, 93] {
+            // The app shortens its journal to 90 days.
+            if days > 91 { deletingStore.deletedHistoryRecords = [] }
+            _ = try await Self.sync(folder, deletingStore, &deletingState, at: 50 + days * day)
+        }
+
+        let newStore = InMemoryUserDataSyncStore()
+        var newState = CloudFolderSyncState(deviceId: "new")
+        for days: Double in [100, 101, 200] {
+            _ = try await Self.sync(folder, awayStore, &awayState, at: days * day)
+            _ = try await Self.sync(folder, deletingStore, &deletingState, at: days * day + 10)
+            _ = try await Self.sync(folder, newStore, &newState, at: days * day + 20)
+            for (name, store) in [("away", awayStore), ("deleting", deletingStore), ("new", newStore)] {
+                XCTAssertEqual(store.dictionaryEntries.count, 0, "\(name), day \(days)")
+                XCTAssertEqual(store.snippets.count, 0, "\(name), day \(days)")
+                XCTAssertEqual(store.historyRecords.count, 0, "\(name), day \(days)")
+            }
+            XCTAssertEqual(try Self.publishedOperations(in: folder).filter { $0.kind == .delete }.count, 3)
+        }
+    }
+
+    @MainActor
+    func testSupersededOwnOperationsExpireAfterRetentionWindow() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRetention")
         defer { TestSupport.remove(folder) }
         let snippetID = UserDataSyncIdentity.snippetItemID
@@ -5364,15 +5412,16 @@ final class CloudFolderSyncTests: XCTestCase {
         // The removal is part of this sync, so it does not make the package look changed.
         XCTAssertEqual(first.packageFingerprint, CloudFolderSyncEngine.packageFingerprint(folderURL: folder))
 
-        // Nothing else about ;gone is left, so its delete goes as well.
-        _ = try await Self.sync(folder, store, &state, at: 600 + expiry)
-        XCTAssertEqual(ownOperationIDs(), ["kept-delete", "current", "recent-delete", "clock-current"])
-        _ = try await Self.sync(folder, store, &state, at: 700 + expiry)
-        XCTAssertEqual(ownOperationIDs(), ["kept-delete", "current", "recent-delete", "clock-current"])
+        // Nothing else about ;gone is left, but a device that was away can still have it.
+        let remaining: Set = ["kept-delete", "gone-delete", "current", "recent-delete", "clock-current"]
+        for seconds: TimeInterval in [600, 700, 5000, expiry] {
+            _ = try await Self.sync(folder, store, &state, at: seconds + expiry)
+            XCTAssertEqual(ownOperationIDs(), remaining, "\(seconds)")
+        }
 
         let newcomer = InMemoryUserDataSyncStore()
         var newcomerState = CloudFolderSyncState(deviceId: "newcomer")
-        _ = try await Self.sync(folder, newcomer, &newcomerState, at: 800 + expiry)
+        _ = try await Self.sync(folder, newcomer, &newcomerState, at: 100 + 2 * expiry)
         XCTAssertEqual(newcomer.snippets.map(\.replacement).sorted(), ["clock-current", "current", "edited-new"])
     }
 
@@ -5490,11 +5539,13 @@ final class CloudFolderSyncTests: XCTestCase {
     func testNothingExpiresWhileAFileCannotBeRead() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartialFolder")
         defer { TestSupport.remove(folder) }
-        try Self.writeOperation(.delete(
-            collection: .snippets, itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig"),
-            deviceId: "mac", deletedAt: Self.date(20), operationId: "delete"
-        ), to: folder)
-        // This could be the older upsert the delete has to hide.
+        for (seconds, id) in [(20.0, "delete"), (30, "newer-delete")] {
+            try Self.writeOperation(.delete(
+                collection: .snippets, itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig"),
+                deviceId: "mac", deletedAt: Self.date(seconds), operationId: id
+            ), to: folder)
+        }
+        // Whatever is in this file could change what the others mean.
         let partial = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/peer/partial.json")
         try FileManager.default.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("{".utf8).write(to: partial)
@@ -5502,15 +5553,17 @@ final class CloudFolderSyncTests: XCTestCase {
         var state = CloudFolderSyncState(deviceId: "mac")
 
         _ = try await Self.sync(folder, store, &state, at: 91 * 24 * 60 * 60)
-        XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, 1)
+        XCTAssertEqual(Self.operationFiles(folder: folder, deviceId: "mac").count, 2)
 
         try FileManager.default.removeItem(at: partial)
         _ = try await Self.sync(folder, store, &state, at: 92 * 24 * 60 * 60)
-        XCTAssertTrue(Self.operationFiles(folder: folder, deviceId: "mac").isEmpty)
+        XCTAssertEqual(
+            Self.operationFiles(folder: folder, deviceId: "mac").map(\.lastPathComponent), ["newer-delete.json"]
+        )
     }
 
     @MainActor
-    func testHistoryDeleteStaysWhileTheRecordRemainsInTheFolder() async throws {
+    func testHistoryDeleteStaysAfterTheRecordLeftTheFolder() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncHistoryRetention")
         defer { TestSupport.remove(folder) }
         let recordID = UUID()
@@ -5545,8 +5598,10 @@ final class CloudFolderSyncTests: XCTestCase {
         try FileManager.default.removeItem(
             at: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/peer/peer-content.json")
         )
-        _ = try await Self.sync(folder, store, &state, at: 94 * 24 * 60 * 60)
-        XCTAssertEqual(ownFiles(), [])
+        for day: TimeInterval in [94, 200, 400] {
+            _ = try await Self.sync(folder, store, &state, at: day * 24 * 60 * 60)
+            XCTAssertEqual(ownFiles(), ["delete.json"], "\(day)")
+        }
     }
 
     @MainActor
@@ -5575,12 +5630,12 @@ final class CloudFolderSyncTests: XCTestCase {
         }
         XCTAssertEqual(ownFileCount(folder), 2)
 
-        // The app can run on with the journal entry after the file has expired.
+        // The first deletion goes when it is old enough, the one that replaced it stays.
         let expired: TimeInterval = 91 * 24 * 60 * 60
-        for (offset, remaining) in [(0.0, 1), (10, 0), (20, 0), (30, 0)] {
+        for offset: TimeInterval in [0, 10, 20, 30] {
             let result = try await Self.sync(folder, store, &state, at: expired + offset)
             XCTAssertEqual(result.operationsWritten, 0, "\(offset)")
-            XCTAssertEqual(ownFileCount(folder), remaining, "\(offset)")
+            XCTAssertEqual(ownFileCount(folder), 1, "\(offset)")
         }
 
         // Another folder starts with a new state, another generation with the current one.
