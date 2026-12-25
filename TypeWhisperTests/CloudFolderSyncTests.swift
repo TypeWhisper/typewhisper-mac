@@ -6581,9 +6581,11 @@ final class CloudFolderSyncTests: XCTestCase {
     /// Macs that share old entries, whose current versions are dated `date`, ahead of the clock.
     /// Up to five minutes all Macs have them. Later dates only reached the first one, as if its
     /// clock had been ahead. The other Macs hold the files back.
+    /// - Parameter isEverywhere: Whether all Macs have them, as from versions that held nothing back.
     @MainActor
     private static func macs(
-        _ deviceIDs: [String] = ["mac-a", "mac-b"], sharingEntriesDated date: Date, _ recordID: UUID, in folder: URL
+        _ deviceIDs: [String] = ["mac-a", "mac-b"], sharingEntriesDated date: Date, isEverywhere: Bool = false,
+        _ recordID: UUID, in folder: URL
     ) async throws -> [HistoryMac] {
         let macs = try deviceIDs.map(HistoryMac.init)
         for (text, date) in [("Original", minutesAgo(20)), ("Ahead", date)] {
@@ -6591,7 +6593,9 @@ final class CloudFolderSyncTests: XCTestCase {
             for part in historyParts.dropFirst() {
                 try writeOperation(peerHistoryChange(part, recordID: recordID, text: text, updatedAt: date), to: folder)
             }
-            for mac in macs { try await mac.sync(folder, at: mac === macs[0] ? max(date, Date()) : Date()) }
+            for mac in macs {
+                try await mac.sync(folder, at: mac === macs[0] || isEverywhere ? max(date, Date()) : Date())
+            }
         }
         XCTAssertEqual(everything(of: macs[0], recordID), ["Ahead", "Ahead", "Ahead", "open", "Ahead", "Anna"])
         return macs
@@ -6673,6 +6677,76 @@ final class CloudFolderSyncTests: XCTestCase {
                         Self.everything(of: mac, recordID), expected, "deletes \(deletes), \(minutesAhead) minutes later"
                     )
                 }
+            }
+        }
+    }
+
+    /// Until its date, an entry dated ahead is held back in the folder. An older change that
+    /// arrives in the meantime must not replace it here.
+    @MainActor
+    func testOlderChangeDoesNotReplaceAnEntryDatedAhead() async throws {
+        for isEditedHere in [true, false] {
+            for older in ["Older", nil] {
+                let context = "edited here \(isEditedHere), older \(older ?? "deletion")"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOlderThanAhead")
+                defer { TestSupport.remove(folder) }
+                let recordID = UUID()
+                let date = Self.minutesAgo(-60)
+                let macs = try await Self.macs(sharingEntriesDated: date, recordID, in: folder)
+                defer { macs.forEach { $0.remove() } }
+                if isEditedHere {
+                    try Self.editEverything(macs[0], recordID)
+                    try await macs[0].sync(folder)
+                }
+                let expected = Array(repeating: isEditedHere ? "Edited" : "Ahead", count: 3)
+
+                try Self.writePeerChanges(older, recordID, at: Self.minutesAgo(5), to: folder)
+                for _ in 1...2 { try await macs[0].sync(folder) }
+                XCTAssertEqual(Self.entries(of: macs[0], recordID), expected, context)
+                try await Self.syncAll(macs, folder, at: date.addingTimeInterval(60))
+
+                for mac in macs { XCTAssertEqual(Self.entries(of: mac, recordID), expected, "\(context), later") }
+            }
+        }
+    }
+
+    /// Only a wrong clock dates an entry that far ahead. Every Mac took it over before dates were
+    /// checked, and now it must not hide a change with the correct date.
+    @MainActor
+    func testChangesOfEntriesDatedFarAheadOnEveryMacArrive() async throws {
+        for changes in [[Change.everything], [.deletion], [.deletion, .onlyTheText]] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFarAhead")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let date = Self.minutesAgo(-70 * 365 * 24 * 60)
+            let macs = try await Self.macs(sharingEntriesDated: date, isEverywhere: true, recordID, in: folder)
+            defer { macs.forEach { $0.remove() } }
+            for mac in macs {
+                XCTAssertEqual(Self.everything(of: mac, recordID), ["Ahead", "Ahead", "Ahead", "open", "Ahead", "Anna"])
+                // These dates are sent within the parts and must not hold them back.
+                let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+                record.transcriptionAlignmentResetAt = date
+                record.speakerNames = SpeakerNameTable(
+                    transcriptRevision: try XCTUnwrap(record.speakerTranscript).revision,
+                    entries: ["S1": "Anna", "S2": "Clara"].sorted { $0.key < $1.key }.map {
+                        SpeakerNameTable.Entry(speakerID: $0.key, displayName: $0.value, updatedAt: date)
+                    }
+                )
+            }
+
+            for (change, mac) in zip(changes, macs) { try Self.make(change, on: mac, recordID, text: "Edited") }
+            try await Self.syncAll(macs, folder)
+
+            let expected = switch changes {
+            case [.everything]: ["Edited", "Edited", "Edited", "completed", "Edited", "Berta"]
+            case [.deletion]: Array(repeating: "gone", count: 6)
+            default: ["gone", "gone", "Edited", "open", "Ahead", "Anna"]
+            }
+            for mac in macs {
+                XCTAssertEqual(Self.everything(of: mac, recordID), expected, "\(changes)")
+                // An edited transcript drops the names of speakers it does not have.
+                let names = mac.historyService.record(withID: recordID)?.speakerNames
+                XCTAssertEqual(names?.displayName(for: "S2"), changes.last == .onlyTheText ? "Clara" : nil, "\(changes)")
             }
         }
     }
@@ -7192,27 +7266,29 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
-    func testFutureDatesOfLocalHistoryStayWithHistory() async throws {
-        // HistoryService compares the dates of its components itself.
-        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFutureHistory")
-        defer { TestSupport.remove(folder) }
-        let recordID = UUID()
-        func record(_ text: String, at seconds: TimeInterval) -> UserDataSyncHistoryRecord {
-            Self.historyRecord(
-                recordID: recordID, finalText: text, contentUpdatedAt: Self.date(seconds),
-                inboxState: "none", inboxUpdatedAt: Self.date(10)
-            )
+    func testLocalHistoryDatedFarAheadLosesAgainstAnyOperation() async throws {
+        // An hour ahead is a valid date, eleven days are not.
+        for (seconds, expected) in [(3600, "Here"), (1_000_000, "Older")] as [(TimeInterval, String)] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncFutureHistory")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            func record(_ text: String, at seconds: TimeInterval) -> UserDataSyncHistoryRecord {
+                Self.historyRecord(
+                    recordID: recordID, finalText: text, contentUpdatedAt: Self.date(seconds),
+                    inboxState: "none", inboxUpdatedAt: Self.date(10)
+                )
+            }
+            try Self.writeOperation(.upsertHistory(
+                itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
+                generation: "history-v1", deviceId: "peer", content: record("Older", at: 10).content, operationId: "older"
+            ), to: folder)
+            let store = InMemoryUserDataSyncStore(historyRecords: [record("Here", at: seconds)])
+            var state = CloudFolderSyncState(deviceId: "mac")
+
+            _ = try await Self.sync(folder, store, &state, at: 20)
+
+            XCTAssertEqual(store.historyRecords.map(\.content.finalText), [expected])
         }
-        try Self.writeOperation(.upsertHistory(
-            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID), component: .content,
-            generation: "history-v1", deviceId: "peer", content: record("Older", at: 10).content, operationId: "older"
-        ), to: folder)
-        let store = InMemoryUserDataSyncStore(historyRecords: [record("Wrong clock", at: 1_000_000)])
-        var state = CloudFolderSyncState(deviceId: "mac")
-
-        _ = try await Self.sync(folder, store, &state, at: 20)
-
-        XCTAssertEqual(store.historyRecords.map(\.content.finalText), ["Wrong clock"])
     }
 
     @MainActor

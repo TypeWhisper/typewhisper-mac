@@ -1511,7 +1511,7 @@ final class HistoryService: ObservableObject {
                 modelDisplayName: record.modelUsed,
                 processingFailureCategory: record.processingFailureCategory,
                 processingFailureMessage: record.processingFailureMessage,
-                alignmentResetAt: record.transcriptionAlignmentResetAt,
+                alignmentResetAt: UserDataSyncDate.valid(record.transcriptionAlignmentResetAt),
                 // Also an explicitly empty usage, so a text made without an LLM
                 // replaces older usage on other devices.
                 llmUsage: HistoryLLMUsage.decode(record.llmUsageData)
@@ -1581,11 +1581,13 @@ final class HistoryService: ObservableObject {
         transcript: UserDataSyncHistoryTranscriptV1
     ) -> UserDataSyncHistorySpeakersV1? {
         guard record.speakerNamesUpdatedAt.timeIntervalSince1970 > 0 else { return nil }
+        var names = record.speakerNames
+        names?.replaceInvalidDates(with: record.speakerNamesUpdatedAt)
         return UserDataSyncHistorySpeakersV1(
             recordID: record.id,
             updatedAt: record.speakerNamesUpdatedAt,
             transcriptRevision: transcript.revision,
-            table: record.speakerNames
+            table: names
         )
     }
 
@@ -1626,14 +1628,14 @@ final class HistoryService: ObservableObject {
                     if record.inboxState == .none { record.inboxUpdatedAt = content.createdAt }
                     if record.remoteAudioRelativePath == nil { record.audioUpdatedAt = content.createdAt }
                 }
-                guard content.updatedAt >= synchronizedTimestamp(
+                guard isSyncedDate(content.updatedAt, acceptedOver: synchronizedTimestamp(
                     record.contentUpdatedAt,
                     fallback: record.timestamp
-                ) else { continue }
+                )) else { continue }
                 upsertedIDs.insert(content.recordID)
                 let previousContent = HistoryTranscriptionVersion.capture(record)
                 if let reset = content.alignmentResetAt,
-                   Self.isSyncedDate(reset, laterThan: record.transcriptionAlignmentResetAt) {
+                   Self.isSyncedDate(reset, laterThan: UserDataSyncDate.valid(record.transcriptionAlignmentResetAt)) {
                     // Microphone-channel evidence describes the unchanged audio and survives this reset.
                     record.speakerTranscriptData = nil
                     record.speakerTranscriptStateRaw = nil
@@ -1644,8 +1646,8 @@ final class HistoryService: ObservableObject {
                     record.speakerWordsData = nil
                     record.speakerWordsAreFromSecondPass = nil
                     record.transcriptionAlignmentResetAt = reset
-                    record.speakerTranscriptUpdatedAt = max(record.speakerTranscriptUpdatedAt, reset)
-                    record.speakerNamesUpdatedAt = max(record.speakerNamesUpdatedAt, reset)
+                    record.speakerTranscriptUpdatedAt = raised(record.speakerTranscriptUpdatedAt, to: reset)
+                    record.speakerNamesUpdatedAt = raised(record.speakerNamesUpdatedAt, to: reset)
                 }
                 record.timestamp = content.createdAt
                 record.rawText = content.rawTranscript
@@ -1683,10 +1685,10 @@ final class HistoryService: ObservableObject {
             case .upsertHistoryInbox(let inbox):
                 guard historySyncPreferences?.isSuppressed(inbox.recordID) != true,
                       let record = record(withID: inbox.recordID) else { continue }
-                guard inbox.updatedAt >= synchronizedTimestamp(
+                guard isSyncedDate(inbox.updatedAt, acceptedOver: synchronizedTimestamp(
                     record.inboxUpdatedAt,
                     fallback: record.timestamp
-                ) else { continue }
+                )) else { continue }
                 record.inboxStateRaw = inbox.state
                 record.inboxKindRaw = inbox.kind
                 record.inboxCompletionPolicyRaw = inbox.completionPolicy.rawValue
@@ -1698,10 +1700,10 @@ final class HistoryService: ObservableObject {
             case .upsertHistoryAudio(let audio):
                 guard historySyncPreferences?.isSuppressed(audio.recordID) != true,
                       audio.isValid, let record = record(withID: audio.recordID) else { continue }
-                guard audio.updatedAt >= synchronizedTimestamp(
+                guard isSyncedDate(audio.updatedAt, acceptedOver: synchronizedTimestamp(
                     record.audioUpdatedAt,
                     fallback: record.timestamp
-                ) else { continue }
+                )) else { continue }
                 record.remoteAudioRelativePath = audio.relativeAssetPath
                 record.remoteAudioMediaType = audio.mediaType
                 record.remoteAudioByteCount = audio.byteCount
@@ -1713,7 +1715,9 @@ final class HistoryService: ObservableObject {
             case .upsertHistoryTranscript(let transcript):
                 guard historySyncPreferences?.isSuppressed(transcript.recordID) != true,
                       transcript.isValid, let record = record(withID: transcript.recordID) else { continue }
-                guard transcript.updatedAt >= record.speakerTranscriptUpdatedAt else { continue }
+                guard isSyncedDate(transcript.updatedAt, acceptedOver: record.speakerTranscriptUpdatedAt) else {
+                    continue
+                }
                 upsertedIDs.insert(transcript.recordID)
                 let replacedRevision = record.speakerTranscript?.revision
                 record.speakerTranscript = transcript.speakerTranscript
@@ -1731,15 +1735,15 @@ final class HistoryService: ObservableObject {
                 guard let record = record(withID: recordID) else { continue }
                 // Only the outer dates: speaker names keep theirs, and a transcript that a newer
                 // text has just discarded stays discarded.
-                if components.contains(.content) { record.contentUpdatedAt = max(record.contentUpdatedAt, date) }
-                if components.contains(.inbox) { record.inboxUpdatedAt = max(record.inboxUpdatedAt, date) }
-                if components.contains(.audio) { record.audioUpdatedAt = max(record.audioUpdatedAt, date) }
+                if components.contains(.content) { record.contentUpdatedAt = raised(record.contentUpdatedAt, to: date) }
+                if components.contains(.inbox) { record.inboxUpdatedAt = raised(record.inboxUpdatedAt, to: date) }
+                if components.contains(.audio) { record.audioUpdatedAt = raised(record.audioUpdatedAt, to: date) }
                 guard record.speakerTranscriptData != nil else { continue }
                 if components.contains(.transcript) {
-                    record.speakerTranscriptUpdatedAt = max(record.speakerTranscriptUpdatedAt, date)
+                    record.speakerTranscriptUpdatedAt = raised(record.speakerTranscriptUpdatedAt, to: date)
                 }
                 if components.contains(.speakers) {
-                    record.speakerNamesUpdatedAt = max(record.speakerNamesUpdatedAt, date)
+                    record.speakerNamesUpdatedAt = raised(record.speakerNamesUpdatedAt, to: date)
                 }
             case .deleteHistory(let recordID):
                 if let record = record(withID: recordID) {
@@ -1793,7 +1797,7 @@ final class HistoryService: ObservableObject {
             // The stored names belong to another revision. Names for the
             // current transcript replace them, however recent they are;
             // before any transcript is there the newer names come first.
-            guard current != nil || speakers.updatedAt >= record.speakerNamesUpdatedAt else {
+            guard current != nil || isSyncedDate(speakers.updatedAt, acceptedOver: record.speakerNamesUpdatedAt) else {
                 record.pendingSpeakerNames = PendingSpeakerNames.adding(
                     remote, at: speakers.updatedAt, to: record.pendingSpeakerNames
                 )
@@ -1803,7 +1807,7 @@ final class HistoryService: ObservableObject {
                 local, at: record.speakerNamesUpdatedAt, to: record.pendingSpeakerNames
             )
         } else {
-            guard speakers.updatedAt >= record.speakerNamesUpdatedAt else { return }
+            guard isSyncedDate(speakers.updatedAt, acceptedOver: record.speakerNamesUpdatedAt) else { return }
         }
         record.speakerNamesData = try? JSONEncoder().encode(remote)
         record.speakerNamesUpdatedAt = speakers.updatedAt
@@ -1847,14 +1851,16 @@ final class HistoryService: ObservableObject {
         of record: TranscriptionRecord
     ) {
         var merged = local
+        merged.replaceInvalidDates(with: nil)
+        let localDate = UserDataSyncDate.valid(record.speakerNamesUpdatedAt) ?? .distantPast
         let publishes = merged.merge(
             names: names,
             cleared: cleared,
             remoteDate: date,
-            localDate: record.speakerNamesUpdatedAt
+            localDate: localDate
         )
         record.speakerNamesData = try? JSONEncoder().encode(merged)
-        let newest = max(record.speakerNamesUpdatedAt, date)
+        let newest = max(localDate, date)
         record.speakerNamesUpdatedAt = publishes ? max(newest, Date(), date.addingTimeInterval(0.001)) : newest
     }
 
@@ -1946,6 +1952,15 @@ final class HistoryService: ObservableObject {
         guard let local else { return true }
         return (synced.timeIntervalSinceReferenceDate * 1_000).rounded()
             > (local.timeIntervalSinceReferenceDate * 1_000).rounded()
+    }
+
+    /// Whether a part from another device replaces the one dated `local` here.
+    private func isSyncedDate(_ synced: Date, acceptedOver local: Date) -> Bool {
+        synced >= local || UserDataSyncDate.isTooFarAhead(local)
+    }
+
+    private func raised(_ local: Date, to date: Date) -> Date {
+        UserDataSyncDate.isTooFarAhead(local) ? date : max(local, date)
     }
 
     /// The date for a change made here to the part of `record` that was last dated `previous`.

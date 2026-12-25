@@ -21,15 +21,27 @@ enum UserDataSyncDictionaryEntryType: String, Codable, Sendable {
 
 /// The dates that decide which change of an item wins on every device.
 enum UserDataSyncDate {
-    /// How far ahead of this Mac's clock the previous date may be for a change to go beyond it.
-    /// Other devices hold a file back until shortly before its date.
+    /// How far ahead of this Mac's clock the date of an item here may be. Other devices hold its
+    /// file back until shortly before that date.
     private static let maximumLead: TimeInterval = 24 * 60 * 60
+
+    /// Whether an item here can only have this date because a clock was wrong. The date then does
+    /// not count: any change from the folder replaces the item, and a change made here gets the
+    /// current time.
+    static func isTooFarAhead(_ date: Date, of now: Date = Date()) -> Bool {
+        date.timeIntervalSince(now) > maximumLead
+    }
+
+    /// The date if it counts. Sent along with an edit, one too far ahead would hold that edit back.
+    static func valid(_ date: Date?, now: Date = Date()) -> Date? {
+        date.flatMap { isTooFarAhead($0, of: now) ? nil : $0 }
+    }
 
     /// The date for a change or a deletion made here of something last dated `previous`. That
     /// date can be ahead, because the clock of another device is or because this Mac's clock was.
     /// The change must be newer even then, or every other device ignores it.
     static func ofChange(after previous: Date, now: Date = Date()) -> Date {
-        guard (-0.002...maximumLead).contains(previous.timeIntervalSince(now)) else { return now }
+        guard previous.timeIntervalSince(now) >= -0.002, !isTooFarAhead(previous, of: now) else { return now }
         return max(now, rightAfter(previous))
     }
 

@@ -569,7 +569,7 @@ enum CloudFolderSyncEngine {
                 localRecords: initialRecords,
                 localDeviceId: stateSnapshot.deviceId,
                 appliedOperationIDs: appliedOperationIDs,
-                acceptedUntil: acceptedUntil,
+                now: now,
                 itemIDsEditedHere: Set(heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId }.map(\.itemId))
             )
             let history = !preparation.syncsHistory ? (mutations: [], waitingOperationIDs: []) : makeHistoryMutations(
@@ -581,7 +581,7 @@ enum CloudFolderSyncEngine {
                 localDeviceId: stateSnapshot.deviceId,
                 historyGeneration: stateSnapshot.historyGeneration,
                 appliedOperationIDs: appliedOperationIDs,
-                acceptedUntil: acceptedUntil
+                now: now
             )
             let receivedMutations = laterDates + mutations + history.mutations
             return (
@@ -1385,7 +1385,7 @@ enum CloudFolderSyncEngine {
         localRecords: [String: CloudFolderSyncRecord],
         localDeviceId: String,
         appliedOperationIDs: Set<String>,
-        acceptedUntil: Date,
+        now: Date,
         itemIDsEditedHere: Set<String>
     ) -> [UserDataSyncMutation] {
         var mutations: [UserDataSyncMutation] = []
@@ -1394,11 +1394,11 @@ enum CloudFolderSyncEngine {
             .filter({ $0.collection != .history })
             .sorted(by: { $0.itemId < $1.itemId }) {
             let local = localRecords[operation.itemId]
-            // This Mac once took over dates beyond the limit and then ignored every edit from
-            // other devices, but counted those edits as applied. The winner replaces such an
-            // item. An item edited here while this Mac's clock was wrong keeps its edit until
-            // another device sends a new one.
-            let replacesFutureDate = local.map { $0.updatedAt > acceptedUntil } == true
+            // This Mac once took over dates far ahead and then ignored every edit from other
+            // devices, but counted those edits as applied. The winner replaces such an item. An
+            // item edited here while this Mac's clock was wrong keeps its edit until another
+            // device sends a new one.
+            let replacesFutureDate = local.map { UserDataSyncDate.isTooFarAhead($0.updatedAt, of: now) } == true
                 && !itemIDsEditedHere.contains(operation.itemId)
             guard replacesFutureDate || !appliedOperationIDs.contains(operation.operationId) else {
                 // Macs before tag support applied this snippet without its tags.
@@ -1409,7 +1409,7 @@ enum CloudFolderSyncEngine {
                 }
                 continue
             }
-            guard shouldApply(operation, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil) else { continue }
+            guard shouldApply(operation, over: local, localDeviceId: localDeviceId, now: now) else { continue }
 
             switch (operation.kind, operation.collection) {
             case (.delete, .dictionary):
@@ -1447,7 +1447,7 @@ enum CloudFolderSyncEngine {
         localDeviceId: String,
         historyGeneration: String,
         appliedOperationIDs: Set<String>,
-        acceptedUntil: Date
+        now: Date
     ) -> (mutations: [UserDataSyncMutation], waitingOperationIDs: Set<String>) {
         typealias Component = UserDataSyncHistoryComponent
         var mutations: [UserDataSyncMutation] = []
@@ -1487,7 +1487,7 @@ enum CloudFolderSyncEngine {
                     return false
                 }
                 return shouldApply(
-                    operation, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil,
+                    operation, over: local, localDeviceId: localDeviceId, now: now,
                     isSent: !withheldKeys.contains(stateKey(itemID, component))
                 )
             }
@@ -1515,7 +1515,8 @@ enum CloudFolderSyncEngine {
                 continue
             }
             func isAfterDeletion(_ date: Date) -> Bool {
-                HistoryService.isSyncedDate(date, laterThan: deletion.updatedAt)
+                !UserDataSyncDate.isTooFarAhead(date, of: now)
+                    && HistoryService.isSyncedDate(date, laterThan: deletion.updatedAt)
             }
             // With the same date, the device that sent the edit counts, as it does in the folder.
             let survives = localParts.contains { component, local in
@@ -1524,7 +1525,7 @@ enum CloudFolderSyncEngine {
                     return outlivesDeletion(sent)
                 }
                 return !shouldApply(
-                    deletion, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil, isSent: false
+                    deletion, over: local, localDeviceId: localDeviceId, now: now, isSent: false
                 )
             } || incoming.contains(where: \.key.isEdit)
             if isNew(deletion), !survives {
@@ -1748,13 +1749,14 @@ enum CloudFolderSyncEngine {
         _ operation: CloudFolderSyncOperation,
         over local: CloudFolderSyncRecord?,
         localDeviceId: String,
-        acceptedUntil: Date,
+        now: Date,
         isSent: Bool = true
     ) -> Bool {
         guard let local else { return operation.kind == .upsert }
         // Such a date was taken over before dates were checked, or comes from a wrong clock. It
-        // must not outrank current changes. The History store compares its dates itself.
-        if local.collection != .history, local.updatedAt > acceptedUntil {
+        // must not outrank current changes. An earlier one does, although the folder may still
+        // hold back the change that belongs to it.
+        if UserDataSyncDate.isTooFarAhead(local.updatedAt, of: now) {
             return true
         }
         if operation.updatedAt > local.updatedAt {

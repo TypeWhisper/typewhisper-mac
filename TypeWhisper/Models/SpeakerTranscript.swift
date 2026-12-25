@@ -515,6 +515,18 @@ struct SpeakerNameTable: Codable, Equatable, Sendable {
         return table
     }
 
+    /// Replaces the dates of names and removals that are too far ahead to count. Without another
+    /// date, a name takes the one of the whole table and a removal is dropped.
+    mutating func replaceInvalidDates(with date: Date?) {
+        for index in entries.indices where UserDataSyncDate.valid(entries[index].updatedAt) == nil {
+            entries[index].updatedAt = date
+        }
+        cleared = cleared.compactMap { removal in
+            guard UserDataSyncDate.isTooFarAhead(removal.updatedAt) else { return removal }
+            return date.map { ClearedName(speakerID: removal.speakerID, updatedAt: $0) }
+        }
+    }
+
     /// Takes this device's suggestions from `local` for speakers this table
     /// has no name for, and the suggestions rejected there.
     mutating func keepSuggestions(of local: SpeakerNameTable?) {
