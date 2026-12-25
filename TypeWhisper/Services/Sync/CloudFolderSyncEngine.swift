@@ -563,10 +563,18 @@ enum CloudFolderSyncEngine {
                 from: winners,
                 localRecords: initialRecords,
                 localDeviceId: stateSnapshot.deviceId,
-                historyGeneration: stateSnapshot.historyGeneration,
                 appliedOperationIDs: appliedOperationIDs,
                 acceptedUntil: acceptedUntil,
                 itemIDsEditedHere: Set(heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId }.map(\.itemId))
+            )
+            let history = makeHistoryMutations(
+                from: winners,
+                localRecords: initialRecords,
+                emptyRecordIDs: initialSnapshot.emptyHistoryRecordIDs,
+                localDeviceId: stateSnapshot.deviceId,
+                historyGeneration: stateSnapshot.historyGeneration,
+                appliedOperationIDs: appliedOperationIDs,
+                acceptedUntil: acceptedUntil
             )
             return (
                 resumedState: resumedState,
@@ -580,7 +588,8 @@ enum CloudFolderSyncEngine {
                     .map { latestDate(of: $0).addingTimeInterval(-futureDateTolerance) }.min(),
                 operationDiagnostics: readResult.diagnostics,
                 deviceReadResult: deviceReadResult,
-                mutations: mutations,
+                mutations: mutations + history.mutations,
+                waitingOperationIDs: history.waitingOperationIDs,
                 assetDiagnostics: assetPreparation.diagnostics,
                 packageFingerprint: fingerprint
             )
@@ -675,7 +684,10 @@ enum CloudFolderSyncEngine {
             await saveState?(state)
             throw applyError
         }
-        state.appliedOperationIDs.formUnion(operations.filter(operationRegexIsSupported).map(\.operationId))
+        state.appliedOperationIDs.formUnion(
+            operations.filter { operationRegexIsSupported($0) && !fileResult.waitingOperationIDs.contains($0.operationId) }
+                .map(\.operationId)
+        )
         state.lastSyncAt = now
 
         return CloudFolderSyncResult(
@@ -1123,6 +1135,8 @@ enum CloudFolderSyncEngine {
         return operations.reduce(into: [:]) { result, operation in
             guard operationSchemaIsSupported(operation) else { return }
             guard operationIsValid(operation) else { return }
+            // Earlier Macs could send the empty record they had added for a part without its text.
+            guard operation.historyContent?.isPlaceholder != true else { return }
             if operation.schemaVersion == 1, operation.kind == .upsert,
                let entry = operation.dictionary, entry.entryType == .correction {
                 let oldKey = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
@@ -1252,7 +1266,6 @@ enum CloudFolderSyncEngine {
         from winners: [String: CloudFolderSyncOperation],
         localRecords: [String: CloudFolderSyncRecord],
         localDeviceId: String,
-        historyGeneration: String,
         appliedOperationIDs: Set<String>,
         acceptedUntil: Date,
         itemIDsEditedHere: Set<String>
@@ -1298,68 +1311,90 @@ enum CloudFolderSyncEngine {
             }
         }
 
-        let historyOperations = winners.values.filter {
+        return mutations
+    }
+
+    /// The History changes to apply, and the operations that have to wait. The folder delivers
+    /// files in any order: only the text adds a record here, its other parts wait for that.
+    private static func makeHistoryMutations(
+        from winners: [String: CloudFolderSyncOperation],
+        localRecords: [String: CloudFolderSyncRecord],
+        emptyRecordIDs: Set<UUID>,
+        localDeviceId: String,
+        historyGeneration: String,
+        appliedOperationIDs: Set<String>,
+        acceptedUntil: Date
+    ) -> (mutations: [UserDataSyncMutation], waitingOperationIDs: Set<String>) {
+        var mutations: [UserDataSyncMutation] = []
+        var waitingOperationIDs = Set<String>()
+        let itemIDs = Set(winners.values.filter {
             $0.collection == .history
                 && $0.historyGeneration == historyGeneration
                 && !appliedOperationIDs.contains($0.operationId)
-        }
-        let historyOperationsByItemID = Dictionary(grouping: historyOperations, by: \.itemId)
-        for (itemID, itemOperations) in historyOperationsByItemID.sorted(by: { $0.key < $1.key }) {
+        }.map(\.itemId)).union(emptyRecordIDs.map(UserDataSyncIdentity.historyItemID))
+
+        for itemID in itemIDs.sorted() {
             guard let recordID = UserDataSyncIdentity.historyRecordID(from: itemID) else { continue }
-            let deletion = itemOperations.first(where: { $0.kind == .delete })
-            let localComponents = UserDataSyncHistoryComponent.allCases.compactMap {
-                localRecords[UserDataSyncIdentity.historyStateKey(itemID: itemID, component: $0)]
-            }
-
-            if let deletion,
-               !localComponents.isEmpty,
-               shouldApply(
-                   deletion,
-                   over: localComponents.max(by: { $0.updatedAt < $1.updatedAt }),
-                   localDeviceId: localDeviceId,
-                   acceptedUntil: acceptedUntil
-               ) {
-                mutations.append(.deleteHistory(recordID: recordID))
-                continue
-            }
-
+            var parts: [UserDataSyncHistoryComponent: CloudFolderSyncOperation] = [:]
+            var localParts: [UserDataSyncHistoryComponent: CloudFolderSyncRecord] = [:]
             for component in UserDataSyncHistoryComponent.allCases {
                 let key = UserDataSyncIdentity.historyStateKey(itemID: itemID, component: component)
-                guard let operation = winners[key],
-                      operation.historyGeneration == historyGeneration,
-                      !appliedOperationIDs.contains(operation.operationId),
-                      deletion.map({ prefers($0, over: operation) }) != true,
-                      shouldApply(
-                          operation, over: localRecords[key], localDeviceId: localDeviceId, acceptedUntil: acceptedUntil
-                      ) else {
-                    continue
+                parts[component] = winners[key].flatMap { $0.historyGeneration == historyGeneration ? $0 : nil }
+                localParts[component] = localRecords[key]
+            }
+            func isNew(_ operation: CloudFolderSyncOperation) -> Bool {
+                !appliedOperationIDs.contains(operation.operationId)
+            }
+            let deletion = winners[historyDeleteStateKey(itemID: itemID)].flatMap {
+                $0.historyGeneration == historyGeneration && isNew($0) ? $0 : nil
+            }
+            func outlivesDeletion(_ operation: CloudFolderSyncOperation) -> Bool {
+                deletion.map { prefers($0, over: operation) } != true
+            }
+
+            var incoming: [UserDataSyncHistoryComponent: CloudFolderSyncOperation] = [:]
+            var isDeleted = false
+            if localParts.isEmpty {
+                let isEmptyRecord = emptyRecordIDs.contains(recordID)
+                if let content = parts[.content], isNew(content) || isEmptyRecord, outlivesDeletion(content) {
+                    // Also the parts applied before the record was removed here.
+                    incoming = parts.filter { outlivesDeletion($0.value) }
+                } else {
+                    isDeleted = true
+                    if isEmptyRecord, deletion != nil { mutations.append(.deleteHistory(recordID: recordID)) }
                 }
-                switch component {
-                case .content:
-                    if let content = operation.historyContent {
-                        mutations.append(.upsertHistoryContent(content))
-                    }
-                case .inbox:
-                    if let inbox = operation.historyInbox {
-                        mutations.append(.upsertHistoryInbox(inbox))
-                    }
-                case .audio:
-                    if let audio = operation.historyAudio, audio.isValid {
-                        mutations.append(.upsertHistoryAudio(audio))
-                    }
-                case .transcript:
-                    if let transcript = operation.historyTranscript, transcript.isValid {
-                        mutations.append(.upsertHistoryTranscript(transcript))
-                    }
-                case .speakers:
-                    if let speakers = operation.historySpeakers, speakers.isValid {
-                        mutations.append(.upsertHistorySpeakers(speakers))
-                    }
+            } else if let deletion, shouldApply(
+                deletion,
+                over: localParts.values.max(by: { $0.updatedAt < $1.updatedAt }),
+                localDeviceId: localDeviceId,
+                acceptedUntil: acceptedUntil
+            ) {
+                isDeleted = true
+                mutations.append(.deleteHistory(recordID: recordID))
+            } else {
+                incoming = parts.filter { component, operation in
+                    isNew(operation) && outlivesDeletion(operation) && shouldApply(
+                        operation, over: localParts[component], localDeviceId: localDeviceId, acceptedUntil: acceptedUntil
+                    )
                 }
             }
+            if isDeleted {
+                waitingOperationIDs.formUnion(parts.values.filter { $0.historyComponent != .content }.map(\.operationId))
+            }
+            mutations += UserDataSyncHistoryComponent.allCases.compactMap { incoming[$0].flatMap(historyMutation) }
         }
+        return (mutations, waitingOperationIDs)
+    }
 
-        return mutations
+    private static func historyMutation(for operation: CloudFolderSyncOperation) -> UserDataSyncMutation? {
+        switch operation.historyComponent {
+        case .content: operation.historyContent.map { .upsertHistoryContent($0) }
+        case .inbox: operation.historyInbox.map { .upsertHistoryInbox($0) }
+        case .audio: operation.historyAudio.map { .upsertHistoryAudio($0) }
+        case .transcript: operation.historyTranscript.map { .upsertHistoryTranscript($0) }
+        case .speakers: operation.historySpeakers.map { .upsertHistorySpeakers($0) }
+        case nil: nil
+        }
     }
 
     private static func prepareHistoryAssets(
@@ -2027,7 +2062,7 @@ enum CloudFolderSyncEngine {
     }
 
     /// State keys whose records an applied mutation can change. A history mutation can add
-    /// placeholder components or remove the whole item, so it covers every component.
+    /// default components or remove the whole item, so it covers every component.
     private static func stateKeys(changedBy mutations: [UserDataSyncMutation]) -> Set<String> {
         var keys = Set<String>()
         for mutation in mutations {

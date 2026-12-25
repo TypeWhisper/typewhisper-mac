@@ -67,7 +67,8 @@ final class TypeWhisperUserDataSyncStore: UserDataSyncStore, @unchecked Sendable
             ),
             snippets: snippetService.userDataSyncSnippets(),
             historyRecords: historyService?.userDataSyncHistoryRecords() ?? [],
-            deletedHistoryRecords: historyService?.userDataSyncHistoryDeletions() ?? []
+            deletedHistoryRecords: historyService?.userDataSyncHistoryDeletions() ?? [],
+            emptyHistoryRecordIDs: historyService?.userDataSyncEmptyHistoryRecordIDs() ?? []
         )
     }
 

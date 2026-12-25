@@ -209,17 +209,21 @@ struct UserDataSyncSnapshot: Codable, Equatable, Sendable {
     let snippets: [UserDataSyncSnippet]
     let historyRecords: [UserDataSyncHistoryRecord]
     let deletedHistoryRecords: [UserDataSyncHistoryDeletion]
+    /// Records of earlier versions that still lack their text. They are not in `historyRecords`.
+    let emptyHistoryRecordIDs: Set<UUID>
 
     init(
         dictionaryEntries: [UserDataSyncDictionaryEntry] = [],
         snippets: [UserDataSyncSnippet] = [],
         historyRecords: [UserDataSyncHistoryRecord] = [],
-        deletedHistoryRecords: [UserDataSyncHistoryDeletion] = []
+        deletedHistoryRecords: [UserDataSyncHistoryDeletion] = [],
+        emptyHistoryRecordIDs: Set<UUID> = []
     ) {
         self.dictionaryEntries = dictionaryEntries
         self.snippets = snippets
         self.historyRecords = historyRecords
         self.deletedHistoryRecords = deletedHistoryRecords
+        self.emptyHistoryRecordIDs = emptyHistoryRecordIDs
     }
 }
 

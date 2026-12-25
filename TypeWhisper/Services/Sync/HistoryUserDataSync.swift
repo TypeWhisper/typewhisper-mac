@@ -79,6 +79,11 @@ struct UserDataSyncHistoryContentV1: Codable, Equatable, Sendable {
     /// entry list means the text was made without an LLM.
     let llmUsage: HistoryLLMUsage?
 
+    /// The empty record earlier Macs added for a part that arrived before its text.
+    var isPlaceholder: Bool {
+        engineDisplayName == TranscriptionRecord.awaitedTextEngine && rawTranscript.isEmpty && finalText.isEmpty
+    }
+
     init(
         recordID: UUID,
         createdAt: Date,

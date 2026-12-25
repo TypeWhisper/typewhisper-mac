@@ -239,6 +239,15 @@ final class TranscriptionRecord {
         set { llmUsageData = newValue?.encodedData() }
     }
 
+    /// The engine of a synchronized record until its text is there.
+    static let awaitedTextEngine = "remote"
+
+    /// Left by earlier versions, which added an empty record for a part that arrived before its
+    /// text. Other devices also send the state `.importing`, so that alone does not tell.
+    var awaitsSynchronizedText: Bool {
+        engineUsed == Self.awaitedTextEngine && rawText.isEmpty && finalText.isEmpty
+    }
+
     var wasPostProcessed: Bool {
         rawText.trimmingCharacters(in: .whitespacesAndNewlines) != finalText.trimmingCharacters(in: .whitespacesAndNewlines)
     }

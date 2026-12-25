@@ -3991,6 +3991,265 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), ["Term"])
     }
 
+    // MARK: - History deletions and late changes
+
+    private struct HistoryParts: Equatable {
+        var text: String
+        var inbox: String
+        var audio: Data?
+        var transcript: [String]?
+        var speaker: String?
+    }
+
+    /// A Mac with the app's own History, which keeps a journal of deletions.
+    @MainActor
+    private final class HistoryMac {
+        let historyService: HistoryService
+        let preferences: HistorySyncPreferences
+        let dictionaryService: DictionaryService
+        let snippetService: SnippetService
+        let directory: URL
+        let defaults: UserDefaults
+        private let store: TypeWhisperUserDataSyncStore
+        private let suiteName = "CloudFolderSyncHistoryMac-\(UUID().uuidString)"
+        private var state: CloudFolderSyncState
+
+        init(deviceId: String) throws {
+            directory = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncHistoryMac")
+            defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+            preferences = HistorySyncPreferences(defaults: defaults)
+            preferences.isEnabled = true
+            preferences.isAudioEnabled = true
+            historyService = HistoryService(appSupportDirectory: directory, historySyncPreferences: preferences)
+            dictionaryService = DictionaryService(appSupportDirectory: directory)
+            snippetService = SnippetService(appSupportDirectory: directory)
+            store = TypeWhisperUserDataSyncStore(
+                dictionaryService: dictionaryService,
+                snippetService: snippetService,
+                historyService: historyService,
+                historySyncPreferences: preferences,
+                defaults: defaults
+            )
+            state = CloudFolderSyncState(deviceId: deviceId)
+        }
+
+        func remove() {
+            TestSupport.remove(directory)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        @discardableResult
+        func sync(
+            _ folder: URL, savesState: Bool = true, afterFileIO: (@Sendable () async -> Void)? = nil
+        ) async throws -> CloudFolderSyncResult {
+            var state = state
+            let result = try await CloudFolderSyncEngine.sync(
+                folderURL: folder,
+                store: store,
+                state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                afterFileIO: afterFileIO
+            )
+            if savesState { self.state = state }
+            return result
+        }
+
+        /// Like the app after a pass: copies audio another device sent from the folder.
+        func installAudio(from folder: URL) async throws {
+            let account = PremiumAccountService(
+                defaults: defaults, keychainService: suiteName, isSignedInOverride: false, automaticallyRefresh: false
+            )
+            let controller = CloudFolderSyncController(
+                premiumAccountService: account, syncStore: store, historyService: historyService,
+                historySyncPreferences: preferences, defaults: defaults, automaticICloudAvailable: false
+            )
+            defer { controller.deactivate() }
+            let diagnostics = await controller.installPendingSynchronizedAudio(in: folder)
+            XCTAssertEqual(diagnostics, [])
+        }
+
+        func parts(of recordID: UUID) -> HistoryParts? {
+            guard let record = historyService.record(withID: recordID) else { return nil }
+            return HistoryParts(
+                text: record.finalText,
+                inbox: record.inboxState.rawValue,
+                audio: historyService.audioFileURL(for: record).flatMap { try? Data(contentsOf: $0) },
+                transcript: record.speakerTranscript?.segments.map(\.text),
+                speaker: record.speakerNames?.displayName(for: "S1")
+            )
+        }
+
+        /// The empty record of earlier versions, dated like the inbox state that arrived first.
+        func addEmptyRecord(_ recordID: UUID, from date: Date, appliedOperationIDs: [String]) throws {
+            historyService.addRecord(
+                id: recordID, timestamp: date, rawText: "-", finalText: "-", appName: nil, appBundleIdentifier: nil,
+                durationSeconds: 0, language: nil, engineUsed: "remote", audioFileName: nil
+            )
+            let record = try XCTUnwrap(historyService.record(withID: recordID))
+            record.rawText = ""
+            record.finalText = ""
+            record.source = .other
+            record.processingState = .importing
+            record.inboxState = .open
+            state.appliedOperationIDs.formUnion(appliedOperationIDs)
+        }
+
+        func delete(_ recordID: UUID) throws {
+            historyService.deleteRecord(try XCTUnwrap(historyService.record(withID: recordID)))
+        }
+
+        /// Leaves the record behind the way earlier versions did when an older change arrived
+        /// after its deletion. Both are in the folder and count as applied.
+        func bringBack(_ recordID: UUID, from date: Date) throws -> TranscriptionRecord {
+            let transcript = SpeakerTranscript(source: .localDiarizer, segments: [
+                SpeakerTranscriptSegment(text: "Original", start: 0, end: 1, speakerID: "S1"),
+            ])
+            historyService.addRecord(
+                id: recordID, timestamp: date, rawText: "Original", finalText: "Original", appName: nil,
+                appBundleIdentifier: nil, durationSeconds: 1, language: "en", engineUsed: "remote",
+                audioFileName: historyService.writeAudioFile([0, 0.1, 0], forRecordID: recordID)
+            )
+            let record = try XCTUnwrap(historyService.record(withID: recordID))
+            record.inboxState = .open
+            record.speakerTranscript = transcript
+            record.speakerTranscriptState = .ready
+            record.speakerTranscriptUpdatedAt = date
+            // The deleting Mac did not count such a record as exported, other devices did.
+            let snapshot = UserDataSyncSnapshot(historyRecords: historyService.userDataSyncHistoryRecords())
+            if historyService.userDataSyncHistoryDeletions().isEmpty {
+                for (key, record) in CloudFolderSyncEngine.records(from: snapshot) {
+                    state.exportedItemVersions[key] = record.version
+                }
+            }
+            return record
+        }
+    }
+
+    private static func peerHistoryChange(
+        _ component: UserDataSyncHistoryComponent,
+        recordID: UUID,
+        text: String = "Edited",
+        inboxState: String = "open",
+        updatedAt: Date,
+        deviceId: String = "peer"
+    ) -> CloudFolderSyncOperation {
+        let base = historyRecord(
+            recordID: recordID, finalText: text, contentUpdatedAt: updatedAt,
+            inboxState: inboxState, inboxUpdatedAt: updatedAt
+        )
+        let transcript = SpeakerTranscript(revision: recordID, source: .localDiarizer, segments: [
+            SpeakerTranscriptSegment(text: text, start: 0, end: 1, speakerID: "S1"),
+        ])
+        var names = SpeakerNameTable(transcriptRevision: transcript.revision)
+        names.setName("Anna", for: "S1")
+        return .upsertHistory(
+            itemID: UserDataSyncIdentity.historyItemID(recordID: recordID),
+            component: component,
+            generation: "history-v1",
+            deviceId: deviceId,
+            content: component == .content ? base.content : nil,
+            inbox: component == .inbox ? base.inbox : nil,
+            audio: component == .audio ? UserDataSyncHistoryAudioV1(
+                recordID: recordID, updatedAt: updatedAt, relativeAssetPath: "assets/history/recording.wav",
+                mediaType: "audio/wav", byteCount: 4, sha256: String(repeating: "a", count: 64),
+                createdAt: updatedAt, durationSeconds: 1
+            ) : nil,
+            transcript: component == .transcript ? .init(
+                recordID: recordID, updatedAt: updatedAt, transcript: transcript
+            ) : nil,
+            speakers: component == .speakers ? .init(
+                recordID: recordID, updatedAt: updatedAt, transcriptRevision: transcript.revision, table: names
+            ) : nil
+        )
+    }
+
+    // MARK: - Files in any order
+
+    /// A cloud folder delivers files in any order. The other parts of a record wait for its text.
+    @MainActor
+    func testPartsOfARecordArriveInAnyOrder() async throws {
+        let components: [UserDataSyncHistoryComponent] = [.content, .inbox, .audio]
+        for deviceId in ["a", "z"] {
+            for inboxOffset: TimeInterval in [0, 60] {
+                for first in components {
+                    for second in components where second != first {
+                        for savesState in [true, false] {
+                            let third = try XCTUnwrap(components.first { $0 != first && $0 != second })
+                            let order = [first, second, third]
+                            let context = "\(order.map(\.rawValue)), Mac \(deviceId), inbox +\(inboxOffset), saved: \(savesState)"
+                            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAnyOrder")
+                            defer { TestSupport.remove(folder) }
+                            let mac = try HistoryMac(deviceId: deviceId)
+                            defer { mac.remove() }
+                            let recordID = UUID()
+                            let date = Self.minutesAgo(10)
+                            for (index, component) in order.enumerated() {
+                                try Self.writeOperation(Self.peerHistoryChange(
+                                    component, recordID: recordID, text: "Text", updatedAt: component == .inbox
+                                        ? date.addingTimeInterval(inboxOffset) : date,
+                                    deviceId: "m"
+                                ), to: folder)
+                                // The app can quit after the changes were applied, before the state is saved.
+                                let result = try await mac.sync(folder, savesState: savesState)
+                                XCTAssertFalse(result.requiresFollowUpSync, context)
+                                let hasText = order.prefix(index + 1).contains(.content)
+                                XCTAssertEqual(mac.historyService.allRecords().map(\.finalText), hasText ? ["Text"] : [], context)
+                            }
+                            for _ in 1...2 { try await mac.sync(folder) }
+
+                            let record = mac.historyService.record(withID: recordID)
+                            XCTAssertEqual(record?.finalText, "Text", context)
+                            XCTAssertEqual(record?.inboxState, .open, context)
+                            XCTAssertNotNil(record?.remoteAudioRelativePath, context)
+                            XCTAssertFalse(try Self.publishedOperations(in: folder).contains {
+                                $0.historyContent?.finalText.isEmpty == true
+                            }, context)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Earlier versions added an empty record for a part that arrived before its text.
+    @MainActor
+    func testEmptyRecordOfAnEarlierVersionGetsItsTextAndIsNeverSent() async throws {
+        for (hasText, isDeleted) in [(true, false), (false, false), (true, true)] {
+            let context = "text: \(hasText), deleted: \(isDeleted)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEmptyRecord")
+            defer { TestSupport.remove(folder) }
+            let recordID = UUID()
+            let mac = try HistoryMac(deviceId: "z")
+            defer { mac.remove() }
+            var changes = [
+                Self.peerHistoryChange(.inbox, recordID: recordID, updatedAt: Self.minutesAgo(5)),
+                Self.peerHistoryChange(.audio, recordID: recordID, updatedAt: Self.minutesAgo(10)),
+            ]
+            if hasText {
+                changes.append(Self.peerHistoryChange(.content, recordID: recordID, text: "Text", updatedAt: Self.minutesAgo(10)))
+            }
+            for change in changes { try Self.writeOperation(change, to: folder) }
+            try mac.addEmptyRecord(recordID, from: Self.minutesAgo(5), appliedOperationIDs: changes.map(\.operationId))
+            if isDeleted {
+                try Self.writeOperation(.deleteHistory(
+                    recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: Self.minutesAgo(1)
+                ), to: folder)
+            }
+
+            for _ in 1...3 { try await mac.sync(folder) }
+
+            let record = mac.historyService.record(withID: recordID)
+            if isDeleted {
+                XCTAssertNil(record, context)
+            } else {
+                XCTAssertEqual(record?.finalText, hasText ? "Text" : "", context)
+                XCTAssertEqual(record?.inboxState, .open, context)
+                if hasText { XCTAssertNotNil(record?.remoteAudioRelativePath, context) }
+            }
+            XCTAssertFalse(try Self.publishedOperations(in: folder).contains { $0.deviceId == "z" }, context)
+        }
+    }
+
     @MainActor
     func testTwoSimulatedDevicesShareAppendOnlyOperations() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTwoDevices")

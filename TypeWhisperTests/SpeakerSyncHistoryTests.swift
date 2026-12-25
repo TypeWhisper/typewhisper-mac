@@ -129,7 +129,7 @@ final class SpeakerSyncHistoryTests: XCTestCase {
         )
 
         // The names arrive first and wait for their transcript.
-        try history.applyUserDataSyncMutations([.upsertHistorySpeakers(wireNames)])
+        try history.applyUserDataSyncMutations([remoteText(at: remoteDate), .upsertHistorySpeakers(wireNames)])
         XCTAssertNil(record?.speakerNames)
         XCTAssertNil(record?.speakerTranscriptState)
 
@@ -224,6 +224,15 @@ final class SpeakerSyncHistoryTests: XCTestCase {
         XCTAssertEqual(exported?.speakers?.names, [])
     }
 
+    /// The text of the recording from another device, which adds the record here.
+    private func remoteText(at date: Date) -> UserDataSyncMutation {
+        .upsertHistoryContent(UserDataSyncHistoryContentV1(
+            recordID: recordID, createdAt: date, updatedAt: date, originDeviceID: "phone", originPlatform: "iOS",
+            source: "recorder", processingState: "ready", rawTranscript: "Good morning.", finalText: "Good morning.",
+            durationSeconds: 1, engineDisplayName: "Apple Speech"
+        ))
+    }
+
     /// Another device with the same record, kept in its own folder.
     private func makeOtherDevice() throws -> (HistoryService, URL, UserDefaults, String) {
         let otherDirectory = try TestSupport.makeTemporaryDirectory()
@@ -244,7 +253,9 @@ final class SpeakerSyncHistoryTests: XCTestCase {
             otherDefaults.removePersistentDomain(forName: otherSuite)
             TestSupport.remove(otherDirectory)
         }
-        try other.applyUserDataSyncMutations([.upsertHistoryTranscript(wireTranscript)])
+        try other.applyUserDataSyncMutations([
+            remoteText(at: wireTranscript.updatedAt), .upsertHistoryTranscript(wireTranscript),
+        ])
 
         // This Mac names S1; the other device names S2 a minute later, before either syncs.
         history.setSpeakerName("Anna", for: "S1", inRecordID: recordID)
@@ -393,6 +404,7 @@ final class SpeakerSyncHistoryTests: XCTestCase {
     func testNamesForTheCurrentTranscriptReplaceLaterNamesOfAnOutdatedOne() throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         try history.applyUserDataSyncMutations([
+            remoteText(at: start),
             .upsertHistoryTranscript(UserDataSyncHistoryTranscriptV1(recordID: recordID, updatedAt: start, transcript: transcript)),
             names(["S1": "Anna"], for: transcript.revision, at: start.addingTimeInterval(120)),
         ])

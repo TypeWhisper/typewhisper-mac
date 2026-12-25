@@ -1477,7 +1477,8 @@ final class HistoryService: ObservableObject {
     func userDataSyncHistoryRecords() -> [UserDataSyncHistoryRecord] {
         guard historySyncPreferences?.isEnabled == true else { return [] }
         return allRecords().compactMap { record in
-            guard historySyncPreferences?.isSuppressed(record.id) != true,
+            guard !record.awaitsSynchronizedText,
+                  historySyncPreferences?.isSuppressed(record.id) != true,
                   historySyncPreferences?.explicitDeletions[
                     record.id.uuidString.lowercased()
                   ] == nil else {
@@ -1568,6 +1569,15 @@ final class HistoryService: ObservableObject {
         )
     }
 
+    func userDataSyncEmptyHistoryRecordIDs() -> Set<UUID> {
+        guard historySyncPreferences?.isEnabled == true else { return [] }
+        let engine = TranscriptionRecord.awaitedTextEngine
+        let descriptor = FetchDescriptor<TranscriptionRecord>(
+            predicate: #Predicate { $0.engineUsed == engine && $0.finalText == "" }
+        )
+        return Set(((try? modelContext.fetch(descriptor)) ?? []).filter(\.awaitsSynchronizedText).map(\.id))
+    }
+
     func userDataSyncHistoryDeletions() -> [UserDataSyncHistoryDeletion] {
         guard historySyncPreferences?.isEnabled == true else { return [] }
         return historySyncPreferences?.explicitDeletions.compactMap { key, date in
@@ -1585,6 +1595,14 @@ final class HistoryService: ObservableObject {
             case .upsertHistoryContent(let content):
                 guard historySyncPreferences?.isSuppressed(content.recordID) != true else { continue }
                 let record = remoteRecord(for: content.recordID, timestamp: content.createdAt)
+                if record.awaitsSynchronizedText {
+                    // Earlier versions gave an empty record the date of the part that came first,
+                    // which can be newer than the text and the parts still missing.
+                    record.timestamp = content.createdAt
+                    record.contentUpdatedAt = content.updatedAt
+                    if record.inboxState == .none { record.inboxUpdatedAt = content.createdAt }
+                    if record.remoteAudioRelativePath == nil { record.audioUpdatedAt = content.createdAt }
+                }
                 guard content.updatedAt >= synchronizedTimestamp(
                     record.contentUpdatedAt,
                     fallback: record.timestamp
@@ -1640,8 +1658,8 @@ final class HistoryService: ObservableObject {
                     }
                 }
             case .upsertHistoryInbox(let inbox):
-                guard historySyncPreferences?.isSuppressed(inbox.recordID) != true else { continue }
-                let record = remoteRecord(for: inbox.recordID, timestamp: inbox.updatedAt)
+                guard historySyncPreferences?.isSuppressed(inbox.recordID) != true,
+                      let record = record(withID: inbox.recordID) else { continue }
                 guard inbox.updatedAt >= synchronizedTimestamp(
                     record.inboxUpdatedAt,
                     fallback: record.timestamp
@@ -1656,8 +1674,7 @@ final class HistoryService: ObservableObject {
                 record.inboxUpdatedAt = inbox.updatedAt
             case .upsertHistoryAudio(let audio):
                 guard historySyncPreferences?.isSuppressed(audio.recordID) != true,
-                      audio.isValid else { continue }
-                let record = remoteRecord(for: audio.recordID, timestamp: audio.createdAt)
+                      audio.isValid, let record = record(withID: audio.recordID) else { continue }
                 guard audio.updatedAt >= synchronizedTimestamp(
                     record.audioUpdatedAt,
                     fallback: record.timestamp
@@ -1672,8 +1689,7 @@ final class HistoryService: ObservableObject {
                 record.historySyncAudioEligible = false
             case .upsertHistoryTranscript(let transcript):
                 guard historySyncPreferences?.isSuppressed(transcript.recordID) != true,
-                      transcript.isValid else { continue }
-                let record = remoteRecord(for: transcript.recordID, timestamp: transcript.updatedAt)
+                      transcript.isValid, let record = record(withID: transcript.recordID) else { continue }
                 guard transcript.updatedAt >= record.speakerTranscriptUpdatedAt else { continue }
                 upsertedIDs.insert(transcript.recordID)
                 let replacedRevision = record.speakerTranscript?.revision
@@ -1685,8 +1701,7 @@ final class HistoryService: ObservableObject {
                 }
             case .upsertHistorySpeakers(let speakers):
                 guard historySyncPreferences?.isSuppressed(speakers.recordID) != true,
-                      speakers.isValid else { continue }
-                let record = remoteRecord(for: speakers.recordID, timestamp: speakers.updatedAt)
+                      speakers.isValid, let record = record(withID: speakers.recordID) else { continue }
                 applySynchronizedSpeakerNames(speakers, to: record)
                 upsertedIDs.insert(speakers.recordID)
             case .deleteHistory(let recordID):
@@ -1867,6 +1882,7 @@ final class HistoryService: ObservableObject {
         return descriptor.isValid ? descriptor : nil
     }
 
+    /// Only the text adds a record; its other parts change one that is already there.
     private func remoteRecord(for id: UUID, timestamp: Date) -> TranscriptionRecord {
         if let existing = record(withID: id) { return existing }
         let record = TranscriptionRecord(
@@ -1875,7 +1891,7 @@ final class HistoryService: ObservableObject {
             rawText: "",
             finalText: "",
             durationSeconds: 0,
-            engineUsed: "remote"
+            engineUsed: TranscriptionRecord.awaitedTextEngine
         )
         record.source = .other
         record.processingState = .importing
