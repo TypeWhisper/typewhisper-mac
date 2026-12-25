@@ -387,8 +387,8 @@ enum CloudFolderSyncEngine {
 
     /// - Parameter saveState: Stores a state the next pass must start from if this one does not
     ///   complete: before anything is written under a new device ID, before the first operation
-    ///   is written, and when the store fails to apply changes. A pass that returns leaves its
-    ///   state in `state`.
+    ///   is written, before the store deletes entries that another device deleted, and when it
+    ///   fails to apply changes. A pass that returns leaves its state in `state`.
     static func sync(
         folderURL: URL,
         store: (any UserDataSyncStore)?,
@@ -541,6 +541,14 @@ enum CloudFolderSyncEngine {
                 await saveState?(writingState)
                 try write(localOperations, to: deviceOperationsURL, now: now)
             }
+            // Where this Mac stands now, before it applies anything it received.
+            var publishedState = publicationState
+            markPublished(
+                PublishedPass(timestamp: operationTimestamp(now), startedAt: now, operations: localOperations),
+                in: &publishedState
+            )
+            publishedState.unfinishedPasses = []
+            publishedState.knownLocalItemIDs = Set(initialRecords.keys)
 
             var fingerprint = packageFingerprint(packageURL: packageURL)
             var readResult = try readOperations(from: operationsURL, cache: syncCache)
@@ -586,6 +594,7 @@ enum CloudFolderSyncEngine {
             let receivedMutations = laterDates + mutations + history.mutations
             return (
                 resumedState: resumedState,
+                publishedState: publishedState,
                 initialRecords: initialRecords,
                 recordsToChange: receivedMutations.isEmpty ? [:] : records(
                     from: initialSnapshot.limited(toHistoryRecords: Set(receivedMutations.compactMap(\.historyRecordID)))
@@ -618,7 +627,8 @@ enum CloudFolderSyncEngine {
         await afterFileIO?()
         let application = await apply(
             fileResult.mutations, to: store, syncsHistory: preparation.syncsHistory,
-            recordsBefore: fileResult.recordsToChange
+            recordsBefore: fileResult.recordsToChange,
+            publishedState: fileResult.publishedState, saveState: saveState
         )
         var mutations = application.mutations
         // Without applied mutations the exported state is exactly what this sync read, so the
@@ -666,13 +676,15 @@ enum CloudFolderSyncEngine {
         for key in fileResult.withheldKeys where !receivedKeys.contains(key) {
             state.exportedItemVersions[key] = resumedState.exportedItemVersions[key]
         }
+        // What this pass sent can already be replaced or deleted by a newer change it received.
+        // Such an item does not count as known just because it was sent, or the next pass would
+        // take it for deleted here.
         for operation in fileResult.localOperations {
             let key = operationStateKey(operation)
-            if operation.kind == .delete {
-                state.exportedItemVersions[key] = versionString(for: operation.updatedAt)
-            } else if let record = fileResult.initialRecords[key] {
-                state.knownLocalItemIDs.insert(key)
+            if let record = synchronizedRecords[key] {
                 state.exportedItemVersions[key] = record.version
+            } else if operation.kind == .delete {
+                state.exportedItemVersions[key] = versionString(for: operation.updatedAt)
             }
         }
         // An item added again here has to get a later date than its deletion. This Mac knows its
@@ -761,13 +773,17 @@ enum CloudFolderSyncEngine {
         let error: (any Error)?
     }
 
-    /// - Parameter recordsBefore: The records to change, as they were when the pass read them.
+    /// - Parameters:
+    ///   - recordsBefore: The records to change, as they were when the pass read them.
+    ///   - publishedState: The state without the mutations.
     @MainActor
     private static func apply(
         _ mutations: [UserDataSyncMutation],
         to store: any UserDataSyncStore,
         syncsHistory: Bool,
-        recordsBefore: [String: CloudFolderSyncRecord]
+        recordsBefore: [String: CloudFolderSyncRecord],
+        publishedState: CloudFolderSyncState,
+        saveState: (@MainActor @Sendable (CloudFolderSyncState) -> Void)?
     ) -> Application {
         // It can be switched off while the files are processed.
         let syncsHistory = syncsHistory && store.syncsHistory
@@ -791,6 +807,21 @@ enum CloudFolderSyncEngine {
         }
         var applyError: (any Error)?
         if !mutations.isEmpty {
+            let deletedItemIDs = mutations.compactMap { mutation -> String? in
+                switch mutation {
+                case .deleteDictionary(let itemID), .deleteSnippet(let itemID): itemID
+                default: nil
+                }
+            }
+            if !deletedItemIDs.isEmpty {
+                // The app can end before this pass saves its state. Still known, these entries
+                // would then count as deleted here, and the next pass would delete them on every
+                // device, even if they have been added again. The deletions themselves stay new,
+                // so the next pass applies them if the store has not saved them.
+                var state = publishedState
+                state.knownLocalItemIDs.subtract(deletedItemIDs)
+                saveState?(state)
+            }
             do { try store.apply(mutations) } catch { applyError = error }
         }
         return Application(

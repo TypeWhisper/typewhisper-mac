@@ -3974,32 +3974,244 @@ final class CloudFolderSyncTests: XCTestCase {
 
     @MainActor
     func testDeletionReceivedBeforeApplyingFailedDoesNotRemoveANewerEntry() async throws {
-        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartialDelete")
-        defer { TestSupport.remove(folder) }
-        let store = InMemoryUserDataSyncStore(dictionaryEntries: [
-            Self.dictionaryEntry(original: "Term", updatedAt: Self.minutesAgo(20)),
-        ])
-        let mac = try RelaunchedMac(folder: folder, store: store)
-        defer { mac.removeDefaults() }
-        let peer = PeerDevice(folder: folder)
-        _ = try await mac.syncOnce()
-        try await peer.sync()
+        // An older change of this Mac can go out in the same pass or in an interrupted one before.
+        for olderChange in ["none", "same pass", "interrupted pass"] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPartialDelete")
+            defer { TestSupport.remove(folder) }
+            let store = InMemoryUserDataSyncStore(dictionaryEntries: [
+                Self.dictionaryEntry(original: "Term", updatedAt: Self.minutesAgo(20)),
+            ])
+            let mac = try RelaunchedMac(folder: folder, store: store)
+            defer { mac.removeDefaults() }
+            let peer = PeerDevice(folder: folder)
+            _ = try await mac.syncOnce()
+            try await peer.sync()
 
-        peer.store.dictionaryEntries = []
-        try await peer.sync()
-        store.errorAfterDictionary = CocoaError(.fileWriteOutOfSpace)
-        let applyError = try await mac.syncOnce()
-        XCTAssertNotNil(applyError)
-        XCTAssertEqual(store.dictionaryEntries.map(\.original), [])
+            if olderChange != "none" {
+                store.dictionaryEntries = [Self.dictionaryEntry(original: "Term", updatedAt: Self.minutesAgo(10))]
+            }
+            if olderChange == "interrupted pass" { try await mac.syncOnceWithoutReading() }
+            peer.store.dictionaryEntries = []
+            try await peer.sync()
+            store.errorAfterDictionary = CocoaError(.fileWriteOutOfSpace)
+            let applyError = try await mac.syncOnce()
+            XCTAssertNotNil(applyError, olderChange)
+            XCTAssertEqual(store.dictionaryEntries.map(\.original), [], olderChange)
 
-        // The entry is added again on the other device.
-        peer.store.dictionaryEntries = [Self.dictionaryEntry(original: "Term", updatedAt: Date())]
-        try await peer.sync()
-        _ = try await mac.syncOnce()
-        try await peer.sync()
+            // The entry is added again on the other device.
+            peer.store.dictionaryEntries = [Self.dictionaryEntry(original: "Term", updatedAt: Date())]
+            try await peer.sync()
+            _ = try await mac.syncOnce()
+            try await peer.sync()
 
-        XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Term"])
-        XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), ["Term"])
+            XCTAssertEqual(store.dictionaryEntries.map(\.original), ["Term"], olderChange)
+            XCTAssertEqual(peer.store.dictionaryEntries.map(\.original), ["Term"], olderChange)
+        }
+    }
+
+    // MARK: - Changes sent and received in the same pass
+
+    /// A device with a term, a correction and a snippet. All times are seconds.
+    @MainActor
+    private final class EntriesDevice {
+        /// Where the app ends during a pass. The next one starts from the last state it saved.
+        enum Ending { case afterWritingFiles, beforeStoring, afterStoring }
+
+        private let store = InMemoryUserDataSyncStore()
+        private var state: CloudFolderSyncState
+        private var savedStates: [CloudFolderSyncState] = []
+
+        init(_ deviceId: String) {
+            state = CloudFolderSyncState(deviceId: deviceId)
+        }
+
+        /// Adds or changes all three entries at that time, or deletes them.
+        func set(_ seconds: TimeInterval?) {
+            let date = seconds.map(CloudFolderSyncTests.date)
+            store.dictionaryEntries = date.map { [
+                CloudFolderSyncTests.dictionaryEntry(original: "Term", updatedAt: $0),
+                CloudFolderSyncTests.dictionaryEntry(
+                    entryType: .correction, original: "teh", replacement: "the", updatedAt: $0
+                ),
+            ] } ?? []
+            store.snippets = date.map {
+                [CloudFolderSyncTests.snippet(trigger: ";sig", replacement: "Regards", updatedAt: $0)]
+            } ?? []
+        }
+
+        /// When the entries here were changed.
+        var times: [TimeInterval] {
+            (store.dictionaryEntries.map(\.updatedAt) + store.snippets.map(\.updatedAt))
+                .map { $0.timeIntervalSince(CloudFolderSyncTests.date(0)) }
+        }
+
+        /// - Returns: How many operations this device has written.
+        @discardableResult
+        func sync(
+            _ folder: URL, at seconds: TimeInterval, endingEarly ending: Ending? = nil,
+            afterFileIO: (@Sendable () async -> Void)? = nil
+        ) async throws -> Int {
+            var state = state
+            savedStates = [state]
+            let (entries, snippets) = (store.dictionaryEntries, store.snippets)
+            let result = try await CloudFolderSyncEngine.sync(
+                folderURL: folder, store: store, state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true),
+                now: CloudFolderSyncTests.date(seconds),
+                saveState: { [weak self] in self?.savedStates.append($0) }, afterFileIO: afterFileIO
+            )
+            switch ending {
+            case nil: self.state = state
+            case .afterWritingFiles: self.state = try XCTUnwrap(savedStates.first { !$0.unfinishedPasses.isEmpty })
+            case .beforeStoring, .afterStoring: self.state = try XCTUnwrap(savedStates.last)
+            }
+            if ending == .afterWritingFiles || ending == .beforeStoring {
+                (store.dictionaryEntries, store.snippets) = (entries, snippets)
+            }
+            return result.operationsWritten
+        }
+    }
+
+    /// Two devices that share entries last changed at 10 seconds.
+    @MainActor
+    private static func devicesSharingEntries(in folder: URL) async throws -> (EntriesDevice, EntriesDevice) {
+        let devices = (EntriesDevice("mac-a"), EntriesDevice("mac-b"))
+        devices.0.set(10)
+        try await devices.0.sync(folder, at: 20)
+        try await devices.1.sync(folder, at: 30)
+        XCTAssertEqual(devices.1.times, [10, 10, 10])
+        return devices
+    }
+
+    /// The deletion is newer than the change sent in the same pass. It was made on the other
+    /// device, so this Mac must not send one of its own, which would remove the new entries.
+    @MainActor
+    func testEntriesDeletedByThePassThatSentAnOlderChangeCanBeAddedAgain() async throws {
+        for syncsInBetween in [false, true] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletedWhileSending")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+            other.set(nil)
+            try await other.sync(folder, at: 95)
+
+            mac.set(90)
+            let sent = try await mac.sync(folder, at: 100)
+            XCTAssertEqual(sent, 3)
+            XCTAssertEqual(mac.times, [])
+            if syncsInBetween {
+                let sentAfterwards = try await mac.sync(folder, at: 100.5)
+                XCTAssertEqual(sentAfterwards, 0)
+            }
+            other.set(101)
+            try await other.sync(folder, at: 101)
+            for seconds: TimeInterval in [102, 103] {
+                for device in [mac, other] {
+                    let sent = try await device.sync(folder, at: seconds)
+                    XCTAssertEqual(sent, 0, "syncs in between \(syncsInBetween)")
+                }
+            }
+
+            for device in [mac, other] {
+                XCTAssertEqual(device.times, [101, 101, 101], "syncs in between \(syncsInBetween)")
+            }
+            XCTAssertFalse(try Self.publishedOperations(in: folder).contains {
+                $0.deviceId == "mac-a" && $0.kind == .delete
+            })
+        }
+    }
+
+    /// The app ends before the pass that received the deletion has saved its state.
+    @MainActor
+    func testEntriesDeletedByAPassThatDidNotCompleteCanBeAddedAgain() async throws {
+        for olderChange in ["none", "same pass", "interrupted pass"] {
+            for ending in [EntriesDevice.Ending.beforeStoring, .afterStoring] {
+                for isAddedAgain in [false, true] {
+                    let context = "older change \(olderChange), \(ending), added again \(isAddedAgain)"
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletedWhileEnding")
+                    defer { TestSupport.remove(folder) }
+                    let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+                    if olderChange != "none" { mac.set(90) }
+                    if olderChange == "interrupted pass" {
+                        try await mac.sync(folder, at: 91, endingEarly: .afterWritingFiles)
+                    }
+                    other.set(nil)
+                    try await other.sync(folder, at: 95)
+
+                    let sent = try await mac.sync(folder, at: 100, endingEarly: ending)
+                    XCTAssertEqual(sent, olderChange == "same pass" ? 3 : 0, context)
+                    let time: TimeInterval = olderChange == "none" ? 10 : 90
+                    XCTAssertEqual(mac.times, ending == .afterStoring ? [] : [time, time, time], context)
+                    if isAddedAgain {
+                        other.set(101)
+                        try await other.sync(folder, at: 101)
+                    }
+                    for seconds: TimeInterval in [102, 103] {
+                        for device in [mac, other] {
+                            let sent = try await device.sync(folder, at: seconds)
+                            XCTAssertEqual(sent, 0, context)
+                        }
+                    }
+
+                    for device in [mac, other] {
+                        XCTAssertEqual(device.times, isAddedAgain ? [101, 101, 101] : [], context)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The other direction: deleted here during the pass, the entries still count as known.
+    @MainActor
+    func testEntriesDeletedWhileTheirChangeIsSentAreDeletedEverywhere() async throws {
+        for received in ["nothing", "deletion", "change"] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletedHereWhileSending")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+            if received != "nothing" {
+                other.set(received == "change" ? 95 : nil)
+                try await other.sync(folder, at: 95)
+            }
+
+            mac.set(90)
+            try await mac.sync(folder, at: 100) { await MainActor.run { mac.set(nil) } }
+            let sent = try await mac.sync(folder, at: 102)
+            try await other.sync(folder, at: 103)
+
+            XCTAssertEqual(sent, 3, received)
+            XCTAssertEqual(try Self.publishedOperations(in: folder).filter {
+                $0.deviceId == "mac-a" && $0.kind == .delete
+            }.count, 3, received)
+            for device in [mac, other] { XCTAssertEqual(device.times, [], received) }
+        }
+    }
+
+    /// The other device's clock is ahead. What is changed here next has to be newer than the
+    /// version received, not only newer than what this Mac sent in the same pass.
+    @MainActor
+    func testChangeAfterSendingAndReceivingInOnePassReachesOtherDevices() async throws {
+        for (sent, received) in [(90, 280), (nil, 280), (90, nil), (nil, nil)] as [(TimeInterval?, TimeInterval?)] {
+            let context = "sent \(String(describing: sent)), received \(String(describing: received))"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAheadWhileSending")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+            other.set(received)
+            try await other.sync(folder, at: 280)
+
+            mac.set(sent)
+            try await mac.sync(folder, at: 100)
+            XCTAssertEqual(mac.times, received.map { [$0, $0, $0] } ?? [], context)
+            // Received entries are deleted here, and deleted ones are added again.
+            mac.set(received == nil ? 101 : nil)
+            try await mac.sync(folder, at: 102)
+            try await other.sync(folder, at: 290)
+            for device in [mac, other] {
+                let sent = try await device.sync(folder, at: 291)
+                XCTAssertEqual(sent, 0, context)
+            }
+
+            XCTAssertEqual(mac.times.count, received == nil ? 3 : 0, context)
+            XCTAssertEqual(other.times, mac.times, context)
+        }
     }
 
     // MARK: - History deletions and late changes
