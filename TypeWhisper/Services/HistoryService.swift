@@ -1474,8 +1474,10 @@ final class HistoryService: ObservableObject {
         refreshRecentRecords()
     }
 
+    var isSyncEnabled: Bool { historySyncPreferences?.isEnabled == true }
+
     func userDataSyncHistoryRecords() -> [UserDataSyncHistoryRecord] {
-        guard historySyncPreferences?.isEnabled == true else { return [] }
+        guard isSyncEnabled else { return [] }
         return allRecords().compactMap { record in
             guard !record.awaitsSynchronizedText,
                   historySyncPreferences?.isSuppressed(record.id) != true else {

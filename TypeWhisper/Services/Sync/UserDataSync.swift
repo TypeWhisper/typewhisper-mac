@@ -242,10 +242,26 @@ enum UserDataSyncMutation: Equatable, Sendable {
     /// Gives parts of a record a later date without changing them.
     case raiseHistoryDates(recordID: UUID, components: Set<UserDataSyncHistoryComponent>, to: Date)
     case deleteHistory(recordID: UUID)
+
+    /// The History record it changes.
+    var historyRecordID: UUID? {
+        switch self {
+        case .upsertHistoryContent(let content): content.recordID
+        case .upsertHistoryInbox(let inbox): inbox.recordID
+        case .upsertHistoryAudio(let audio): audio.recordID
+        case .upsertHistoryTranscript(let transcript): transcript.recordID
+        case .upsertHistorySpeakers(let speakers): speakers.recordID
+        case .raiseHistoryDates(let recordID, _, _), .deleteHistory(let recordID): recordID
+        case .upsertDictionary, .restoreLegacyDictionaryRegex, .deleteDictionary,
+             .upsertSnippet, .restoreSnippetTags, .deleteSnippet: nil
+        }
+    }
 }
 
 @MainActor
 protocol UserDataSyncStore: AnyObject, Sendable {
+    /// Whether History takes part. While it does not, its changes wait in the sync folder.
+    var syncsHistory: Bool { get }
     func snapshot() -> UserDataSyncSnapshot
     func apply(_ mutations: [UserDataSyncMutation]) throws
     @discardableResult

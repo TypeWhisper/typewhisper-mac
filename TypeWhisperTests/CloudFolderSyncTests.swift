@@ -12,6 +12,7 @@ private final class InMemoryUserDataSyncStore: UserDataSyncStore, @unchecked Sen
     var historyRecords: [UserDataSyncHistoryRecord]
     var deletedHistoryRecords: [UserDataSyncHistoryDeletion]
     var appliedMutations: [UserDataSyncMutation] = []
+    let syncsHistory = true
     /// Like the app's store, which saves the dictionary, the snippets and History one after
     /// another: the dictionary is saved, then this error ends the batch.
     var errorAfterDictionary: (any Error)?
@@ -4013,8 +4014,8 @@ final class CloudFolderSyncTests: XCTestCase {
         let snippetService: SnippetService
         let directory: URL
         let defaults: UserDefaults
-        private let store: TypeWhisperUserDataSyncStore
-        private let suiteName = "CloudFolderSyncHistoryMac-\(UUID().uuidString)"
+        let store: TypeWhisperUserDataSyncStore
+        let suiteName = "CloudFolderSyncHistoryMac-\(UUID().uuidString)"
         private var state: CloudFolderSyncState
 
         init(deviceId: String) throws {
@@ -6268,6 +6269,114 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertEqual(result.mutationsApplied, 1)
         let importedSnippets = await store.snippets
         XCTAssertEqual(importedSnippets, [remoteSnippet])
+    }
+
+    // MARK: - History sync switched off
+
+    /// While "Sync History & Inbox" is off, nothing about History is applied or counts as
+    /// applied, so everything follows once it is on.
+    @MainActor
+    func testHistoryWaitsInTheFolderWhileItsSyncIsOff() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncHistoryOff")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let edited = UUID(), deleted = UUID(), added = UUID()
+        func write(_ component: UserDataSyncHistoryComponent, _ recordID: UUID, _ text: String, _ minutes: Double) throws {
+            try Self.writeOperation(Self.peerHistoryChange(
+                component, recordID: recordID, text: text, updatedAt: Self.minutesAgo(minutes)
+            ), to: folder)
+        }
+        for recordID in [edited, deleted] {
+            try write(.content, recordID, "Original", 20)
+            try write(.inbox, recordID, "Original", 20)
+        }
+        try await mac.sync(folder)
+        XCTAssertEqual(mac.historyService.allRecords().count, 2)
+
+        mac.preferences.isEnabled = false
+        try write(.content, edited, "Edited", 10)
+        try write(.content, added, "Added", 10)
+        try write(.inbox, added, "Added", 10)
+        // Held back for its date. It must not ask for a pass at that time.
+        try write(.inbox, edited, "Edited", -60)
+        try Self.writeOperation(.deleteHistory(
+            recordID: deleted, generation: "history-v1", deviceId: "peer", deletedAt: Self.minutesAgo(10)
+        ), to: folder)
+        try Self.writeOperation(.upsertSnippet(
+            Self.snippet(trigger: ";sig", replacement: "Regards", updatedAt: Self.minutesAgo(10)),
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig"), deviceId: "peer"
+        ), to: folder)
+        for pass in 1...2 {
+            let result = try await mac.sync(folder)
+            XCTAssertEqual(mac.parts(of: edited)?.text, "Original", "pass \(pass)")
+            XCTAssertEqual(mac.parts(of: deleted)?.text, "Original", "pass \(pass)")
+            XCTAssertNil(mac.parts(of: added), "pass \(pass)")
+            // Only the snippet.
+            XCTAssertEqual(result.mutationsApplied, pass == 1 ? 1 : 0)
+            XCTAssertFalse(result.requiresFollowUpSync, "pass \(pass)")
+            XCTAssertNil(result.heldBackUntil, "pass \(pass)")
+        }
+        XCTAssertEqual(mac.snippetService.snippets.map(\.replacement), ["Regards"])
+
+        mac.preferences.isEnabled = true
+        try await mac.sync(folder)
+        XCTAssertEqual(mac.parts(of: edited)?.text, "Edited")
+        XCTAssertNil(mac.parts(of: deleted))
+        XCTAssertEqual(mac.parts(of: added)?.text, "Added")
+        XCTAssertEqual(mac.parts(of: added)?.inbox, "open")
+        // The Mac has changed nothing itself, so it has nothing to send.
+        try await mac.sync(folder)
+        XCTAssertEqual(try Self.publishedOperations(in: folder).filter { $0.deviceId == "mac" }, [])
+    }
+
+    @MainActor
+    func testHistorySyncSwitchedOffDuringAPassAppliesNothingMore() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncHistoryOffDuringPass")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let recordID = UUID()
+        try Self.writeOperation(
+            Self.peerHistoryChange(.content, recordID: recordID, updatedAt: Self.minutesAgo(10)), to: folder
+        )
+
+        try await mac.sync(folder) {
+            await MainActor.run { mac.preferences.isEnabled = false }
+        }
+        XCTAssertNil(mac.parts(of: recordID))
+
+        mac.preferences.isEnabled = true
+        try await mac.sync(folder)
+        XCTAssertEqual(mac.parts(of: recordID)?.text, "Edited")
+    }
+
+    /// The folder has not changed since the last pass, which otherwise makes a pass unnecessary.
+    @MainActor
+    func testSwitchingHistorySyncOnBringsTheRecordsOfAnUnchangedFolder() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncHistoryOn")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "unused")
+        defer { mac.remove() }
+        mac.preferences.isEnabled = false
+        let recordID = UUID()
+        try Self.writeOperation(
+            Self.peerHistoryChange(.content, recordID: recordID, updatedAt: Self.minutesAgo(10)), to: folder
+        )
+        let controller = try Self.makeAutomaticSyncController(
+            suiteName: mac.suiteName, defaults: mac.defaults, folder: folder, store: mac.store,
+            historySyncPreferences: mac.preferences
+        )
+        defer { controller.deactivate() }
+        await controller.initialSyncTask?.value
+        await controller.automaticPollTick()
+        XCTAssertNil(controller.errorMessage)
+        XCTAssertNil(mac.parts(of: recordID))
+
+        await controller.setHistorySyncEnabled(true)
+
+        XCTAssertNil(controller.errorMessage)
+        XCTAssertEqual(mac.parts(of: recordID)?.text, "Edited")
     }
 
     @MainActor
@@ -8542,7 +8651,8 @@ final class CloudFolderSyncTests: XCTestCase {
         folder: URL,
         store: any UserDataSyncStore,
         mode: PremiumSyncMode = .automaticICloud,
-        bridge: RecordingPremiumICloudBridge? = nil
+        bridge: RecordingPremiumICloudBridge? = nil,
+        historySyncPreferences: HistorySyncPreferences? = nil
     ) throws -> CloudFolderSyncController {
         let privateKey = P256.Signing.PrivateKey()
         defaults.set(
@@ -8560,6 +8670,7 @@ final class CloudFolderSyncTests: XCTestCase {
         return CloudFolderSyncController(
             premiumAccountService: account,
             syncStore: store,
+            historySyncPreferences: historySyncPreferences,
             defaults: defaults,
             automaticICloudBridge: bridge ?? RecordingPremiumICloudBridge(localFolderURL: folder),
             automaticICloudAvailable: true

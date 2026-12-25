@@ -58,6 +58,8 @@ final class TypeWhisperUserDataSyncStore: UserDataSyncStore, @unchecked Sendable
         }
     }
 
+    var syncsHistory: Bool { historyService?.isSyncEnabled == true }
+
     func snapshot() -> UserDataSyncSnapshot {
         let excluded = managedDictionaryItemIDs()
         return UserDataSyncSnapshot(
