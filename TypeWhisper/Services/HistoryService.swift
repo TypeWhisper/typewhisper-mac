@@ -1045,7 +1045,7 @@ final class HistoryService: ObservableObject {
             var records: [TranscriptionRecord] = []
             do {
                 let totalCount = try Self.enumerateMatches(
-                    in: modelContext,
+                    in: .mainContext(modelContext),
                     descriptor: descriptor,
                     query: query,
                     offset: requestedOffset,
@@ -1135,7 +1135,7 @@ final class HistoryService: ObservableObject {
         let descriptor = Self.fetchDescriptor(for: query)
         if query.requiresPostFiltering {
             return try Self.enumerateMatches(
-                in: modelContext,
+                in: .mainContext(modelContext),
                 descriptor: descriptor,
                 query: query,
                 offset: 0,
@@ -1228,7 +1228,6 @@ final class HistoryService: ObservableObject {
         var failedCount = 0
         var apps: [String: AppAccumulator] = [:]
         var devices: [DeviceKey: Int] = [:]
-        let context = ModelContext(modelContainer)
         var descriptor = FetchDescriptor<TranscriptionRecord>()
         descriptor.propertiesToFetch = [
             \TranscriptionRecord.appName,
@@ -1244,7 +1243,7 @@ final class HistoryService: ObservableObject {
             \TranscriptionRecord.speakerTranscriptStateRaw,
         ]
 
-        try context.enumerate(descriptor, batchSize: 500) { record in
+        try modelContainer.enumerateHistory(descriptor) { record in
             if checksCancellation, totalCount.isMultiple(of: 500) { try Task.checkCancellation() }
             totalCount += 1
             if record.isOpenInInbox { inboxCount += 1 }
@@ -1397,10 +1396,9 @@ final class HistoryService: ObservableObject {
         guard limit > 0 else { return [] }
         var counts: [String: Int] = [:]
         var visitedCount = 0
-        let context = ModelContext(modelContainer)
         var descriptor = FetchDescriptor<TranscriptionRecord>()
         descriptor.propertiesToFetch = [\TranscriptionRecord.appURL]
-        try context.enumerate(descriptor, batchSize: 500) { record in
+        try modelContainer.enumerateHistory(descriptor) { record in
             if checksCancellation, visitedCount.isMultiple(of: 500) { try Task.checkCancellation() }
             visitedCount += 1
             guard let domain = record.appDomain else { return }
@@ -1991,11 +1989,27 @@ final class HistoryService: ObservableObject {
         return FetchDescriptor(predicate: predicate, sortBy: sortBy)
     }
 
+    private enum RecordSource {
+        /// The main context, for callers that keep the records they collect.
+        case mainContext(ModelContext)
+        case privateContexts(ModelContainer)
+
+        nonisolated func enumerate(
+            _ descriptor: FetchDescriptor<TranscriptionRecord>,
+            _ visit: (TranscriptionRecord) throws -> Void
+        ) throws {
+            switch self {
+            case .mainContext(let context): try context.enumerate(descriptor, batchSize: 500, block: visit)
+            case .privateContexts(let container): try container.enumerateHistory(descriptor, visit)
+            }
+        }
+    }
+
     /// Enumerates a post-filtered query in batches, passing only the records inside the
     /// requested page to `collect`, and returns the total number of matches. Only background
     /// scans pass `checksCancellation`, so synchronous callers never observe a partial result.
     nonisolated private static func enumerateMatches(
-        in context: ModelContext,
+        in source: RecordSource,
         descriptor: FetchDescriptor<TranscriptionRecord>,
         query: HistoryQuery,
         offset: Int,
@@ -2007,7 +2021,7 @@ final class HistoryService: ObservableObject {
         var totalCount = 0
         var collectedCount = 0
         var visitedCount = 0
-        try context.enumerate(descriptor, batchSize: 500) { record in
+        try source.enumerate(descriptor) { record in
             if checksCancellation, visitedCount.isMultiple(of: 500) { try Task.checkCancellation() }
             visitedCount += 1
             guard filter.matches(record) else { return }
@@ -2026,7 +2040,6 @@ final class HistoryService: ObservableObject {
         offset: Int,
         limit: Int
     ) throws -> (ids: [UUID], totalCount: Int) {
-        let context = ModelContext(modelContainer)
         var descriptor = fetchDescriptor(for: query)
         descriptor.propertiesToFetch = [
             \TranscriptionRecord.id,
@@ -2044,7 +2057,7 @@ final class HistoryService: ObservableObject {
         ]
         var ids: [UUID] = []
         let totalCount = try enumerateMatches(
-            in: context,
+            in: .privateContexts(modelContainer),
             descriptor: descriptor,
             query: query,
             offset: offset,
@@ -2314,5 +2327,34 @@ private final class BackgroundAudioWrites: @unchecked Sendable {
         defer { lock.unlock() }
         discardedFileNames.insert(fileName)
         remove()
+    }
+}
+
+extension ModelContainer {
+    /// Visits the History records `descriptor` matches, in its order, on private contexts.
+    ///
+    /// `ModelContext.enumerate` fetches in batches too, but its context keeps every record until
+    /// the walk ends. With 20,000 entries that took 160 MB, which left the app only minutes later.
+    /// Here every batch has a context of its own, so a walk needs the memory of one batch.
+    ///
+    /// The walk covers the records that match when it starts. A record deleted before its batch
+    /// is left out. `visit` must not keep a record.
+    func enumerateHistory(
+        _ descriptor: FetchDescriptor<TranscriptionRecord>,
+        batchSize: Int = 500,
+        _ visit: (TranscriptionRecord) throws -> Void
+    ) throws {
+        // SwiftData sorts identifiers only without pending changes. A new context has none.
+        var descriptor = descriptor
+        descriptor.includePendingChanges = false
+        let ids = try ModelContext(self).fetchIdentifiers(descriptor)
+        for start in stride(from: 0, to: ids.count, by: batchSize) {
+            try autoreleasepool {
+                let batchIDs = Array(ids[start..<min(start + batchSize, ids.count)])
+                var batch = descriptor
+                batch.predicate = #Predicate { batchIDs.contains($0.persistentModelID) }
+                try ModelContext(self).fetch(batch).forEach(visit)
+            }
+        }
     }
 }

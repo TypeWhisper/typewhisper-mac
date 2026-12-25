@@ -363,6 +363,29 @@ final class HistoryServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testEnumerateHistoryKeepsTheOrderAndReleasesEveryBatch() throws {
+        let fixture = try makeRecordNavigationFixture(recordCount: 5)
+        defer { TestSupport.remove(fixture.directory) }
+        let container = try XCTUnwrap(fixture.records.first?.modelContext?.container)
+        let descriptor = FetchDescriptor<TranscriptionRecord>(
+            predicate: #Predicate { $0.finalText != "Transcript 1" },
+            sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
+        )
+        var texts: [String] = []
+        weak var firstRecord: TranscriptionRecord?
+        var firstRecordIsLoaded: [Bool] = []
+
+        try container.enumerateHistory(descriptor, batchSize: 2) { record in
+            if texts.isEmpty { firstRecord = record }
+            texts.append(record.finalText)
+            firstRecordIsLoaded.append(firstRecord != nil)
+        }
+
+        XCTAssertEqual(texts, ["Transcript 4", "Transcript 3", "Transcript 2", "Transcript 0"])
+        XCTAssertEqual(firstRecordIsLoaded, [true, true, false, false])
+    }
+
+    @MainActor
     func testRecordsWithIDsReturnsTheRecordsThatExistInTheOrderAskedFor() throws {
         let directory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(directory) }

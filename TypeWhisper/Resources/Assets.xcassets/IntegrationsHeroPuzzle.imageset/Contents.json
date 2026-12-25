@@ -4,6 +4,11 @@
       "filename" : "integrations-hero-puzzle.png",
       "idiom" : "universal",
       "scale" : "1x"
+    },
+    {
+      "filename" : "integrations-hero-puzzle@2x.png",
+      "idiom" : "universal",
+      "scale" : "2x"
     }
   ],
   "info" : {

@@ -52,6 +52,34 @@ final class DictationViewModelIndicatorSettingsTests: XCTestCase {
         }
     }
 
+    /// The Dictation page was redrawn about 20 times during a dictation without showing any difference.
+    @MainActor
+    func testShownValueChangesReportsOnlyTheValuesAViewShows() {
+        final class Source: ObservableObject {
+            @Published var shown = false
+            @Published var live = 0
+        }
+        let source = Source()
+        let changes = ShownValueChanges(of: source) { [$0.shown] }
+        var reported = 0
+        let subscription = changes.objectWillChange.sink { reported += 1 }
+        defer { subscription.cancel() }
+        func deliver() {
+            let delivered = expectation(description: "Changes sent before are delivered")
+            DispatchQueue.main.async { delivered.fulfill() }
+            wait(for: [delivered], timeout: 5)
+        }
+
+        for value in 1...20 { source.live = value }
+        source.shown = false
+        deliver()
+        XCTAssertEqual(reported, 0)
+
+        source.shown = true
+        deliver()
+        XCTAssertEqual(reported, 1)
+    }
+
     func testIndicatorTranscriptPreviewDefaultsToEnabled() {
         XCTAssertTrue(DictationViewModel.loadIndicatorTranscriptPreviewEnabled(defaults: defaults))
     }

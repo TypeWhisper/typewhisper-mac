@@ -341,6 +341,8 @@ final class PostUpdatePromptCoordinatorTests: XCTestCase {
         XCTAssertEqual(supporterRequest.tab, .license)
         XCTAssertEqual(supporterRequest.licenseTarget, .supporter)
         XCTAssertNotEqual(activationRequest.id, supporterRequest.id)
+        XCTAssertTrue(coordinator.claim(supporterRequest))
+        XCTAssertFalse(coordinator.claim(supporterRequest), "Views built anew must not follow a request twice")
 
         coordinator.navigate(to: .license, licenseTarget: .top)
         let topRequest = try XCTUnwrap(coordinator.request)

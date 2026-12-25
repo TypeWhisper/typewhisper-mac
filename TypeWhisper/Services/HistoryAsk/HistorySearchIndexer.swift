@@ -365,7 +365,7 @@ struct HistorySearchRecordReader: Sendable {
             \TranscriptionRecord.speakerTranscriptStateRaw,
         ]
         var versions: [UUID: String] = [:]
-        try ModelContext(container).enumerate(descriptor, batchSize: 500) { record in
+        try container.enumerateHistory(descriptor) { record in
             guard record.processingState == .ready else { return }
             versions[record.id] = HistorySearchRecord.version(of: record)
         }

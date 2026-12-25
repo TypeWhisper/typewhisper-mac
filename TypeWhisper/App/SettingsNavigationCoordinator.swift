@@ -32,6 +32,7 @@ final class SettingsNavigationCoordinator: ObservableObject {
     nonisolated(unsafe) static var shared: SettingsNavigationCoordinator!
 
     @Published private(set) var request: SettingsNavigationRequest?
+    private var claimedRequestID: UUID?
     @Published var recorderPart: RecorderSettingsPart = .recorder
     @Published var historyPart: HistorySettingsPart = .history
     @Published var dictionaryPart: DictionarySettingsPart = .dictionary
@@ -61,6 +62,15 @@ final class SettingsNavigationCoordinator: ObservableObject {
 
     func navigate(to tab: SettingsTab, licenseTarget: LicenseSettingsNavigationTarget? = nil) {
         request = SettingsNavigationRequest(tab: tab, licenseTarget: licenseTarget)
+    }
+
+    /// Claims a request for the Settings window, or returns false when the window has followed it
+    /// before. Views that are built anew receive the latest request again and must not jump back
+    /// to a page the user has left.
+    func claim(_ request: SettingsNavigationRequest) -> Bool {
+        guard claimedRequestID != request.id else { return false }
+        claimedRequestID = request.id
+        return true
     }
 
     func navigateToLicense(target: LicenseSettingsNavigationTarget) {
