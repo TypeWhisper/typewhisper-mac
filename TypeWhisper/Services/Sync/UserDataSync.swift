@@ -19,6 +19,29 @@ enum UserDataSyncDictionaryEntryType: String, Codable, Sendable {
     case correction
 }
 
+/// The dates that decide which change of an item wins on every device.
+enum UserDataSyncDate {
+    /// How far ahead of this Mac's clock the previous date may be for a change to go beyond it.
+    /// Other devices hold a file back until shortly before its date.
+    private static let maximumLead: TimeInterval = 24 * 60 * 60
+
+    /// The date for a change or a deletion made here of something last dated `previous`. That
+    /// date can be ahead, because the clock of another device is or because this Mac's clock was.
+    /// The change must be newer even then, or every other device ignores it.
+    static func ofChange(after previous: Date, now: Date = Date()) -> Date {
+        guard (-0.002...maximumLead).contains(previous.timeIntervalSince(now)) else { return now }
+        return max(now, rightAfter(previous))
+    }
+
+    /// One millisecond later, exactly as every device reads it back from its files.
+    static func rightAfter(_ date: Date) -> Date {
+        let next = date.addingTimeInterval(0.001)
+        return CloudFolderSyncDateFormatters.shared.date(
+            from: CloudFolderSyncDateFormatters.shared.string(from: next)
+        ) ?? next
+    }
+}
+
 struct UserDataSyncDictionaryEntry: Codable, Equatable, Sendable {
     let entryType: UserDataSyncDictionaryEntryType
     let original: String
@@ -31,7 +54,7 @@ struct UserDataSyncDictionaryEntry: Codable, Equatable, Sendable {
     let ctcMinSimilarity: Float?
     let ctcMinSimilarityFieldPresent: Bool
     let createdAt: Date
-    let updatedAt: Date
+    var updatedAt: Date
 
     var isRegexPatternSupported: Bool {
         !isRegex || (try? NSRegularExpression(pattern: original, options: caseSensitive ? [] : [.caseInsensitive])) != nil
@@ -159,7 +182,7 @@ struct UserDataSyncSnippet: Codable, Equatable, Sendable {
     let isEnabled: Bool
     let tags: [String]
     let createdAt: Date
-    let updatedAt: Date
+    var updatedAt: Date
 
     init(
         trigger: String,

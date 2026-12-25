@@ -126,7 +126,7 @@ final class SnippetService: ObservableObject {
         snippet.trigger = trigger
         snippet.replacement = replacement
         snippet.caseSensitive = caseSensitive
-        snippet.updatedAt = Date()
+        snippet.updatedAt = UserDataSyncDate.ofChange(after: snippet.effectiveUpdatedAt)
 
         do {
             try context.save()
@@ -153,7 +153,7 @@ final class SnippetService: ObservableObject {
         guard let context = modelContext else { return }
 
         snippet.isEnabled.toggle()
-        snippet.updatedAt = Date()
+        snippet.updatedAt = UserDataSyncDate.ofChange(after: snippet.effectiveUpdatedAt)
 
         do {
             try context.save()

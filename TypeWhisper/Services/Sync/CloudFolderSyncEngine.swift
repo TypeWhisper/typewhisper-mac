@@ -493,12 +493,14 @@ enum CloudFolderSyncEngine {
                 cache: syncCache
             )
             let preparedSnapshot = assetPreparation.snapshot
-            let initialRecords = records(from: preparedSnapshot)
             let unfinishedPasses = try unfinishedPasses(
                 of: stateSnapshot, in: deviceOperationsURL, cache: syncCache
             )
             var resumedState = stateSnapshot
             for pass in unfinishedPasses { markPublished(pass, in: &resumedState) }
+            let snapshotRecords = records(from: preparedSnapshot)
+            let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState)
+            let initialRecords = records(afterApplying: laterDates, to: snapshotRecords)
             var publicationState = stateSnapshot
             if migration.rebuildPackage {
                 // Only unchanged regex rules can withdraw their old folded IDs.
@@ -581,7 +583,7 @@ enum CloudFolderSyncEngine {
                 appliedOperationIDs: appliedOperationIDs,
                 acceptedUntil: acceptedUntil
             )
-            let receivedMutations = mutations + history.mutations
+            let receivedMutations = laterDates + mutations + history.mutations
             return (
                 resumedState: resumedState,
                 initialRecords: initialRecords,
@@ -593,6 +595,9 @@ enum CloudFolderSyncEngine {
                 operationsRead: readResult.operations.count,
                 operations: operations,
                 winners: winners,
+                deletionsAhead: (winners.values + heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId })
+                    .filter { $0.kind == .delete && $0.collection != .history && $0.updatedAt > now }
+                    .sorted { $0.updatedAt < $1.updatedAt },
                 heldBackUntil: heldBackOperations
                     .filter {
                         !resumedState.appliedOperationIDs.contains($0.operationId)
@@ -669,6 +674,11 @@ enum CloudFolderSyncEngine {
                 state.knownLocalItemIDs.insert(key)
                 state.exportedItemVersions[key] = record.version
             }
+        }
+        // An item added again here has to get a later date than its deletion. This Mac knows its
+        // own ones also while their date holds them back.
+        for deletion in fileResult.deletionsAhead where !state.knownLocalItemIDs.contains(deletion.itemId) {
+            state.exportedItemVersions[deletion.itemId] = versionString(for: deletion.updatedAt)
         }
         // A deletion stays in the journal long after it was written. The mark that keeps it from
         // being written again goes together with the journal entry.
@@ -1323,7 +1333,12 @@ enum CloudFolderSyncEngine {
             // A literal-to-regex edit must still delete the old literal on other devices.
             if let regexID = legacyRegexItemIDs[itemID], records[regexID] != nil { continue }
             let collection: UserDataSyncCollection = itemID.hasPrefix("snippet:") ? .snippets : .dictionary
-            operations.append(.delete(collection: collection, itemID: itemID, deviceId: state.deviceId, deletedAt: now))
+            let deletedAt = state.exportedItemVersions[itemID].flatMap(date(ofVersion:)).map {
+                UserDataSyncDate.ofChange(after: $0, now: now)
+            }
+            operations.append(.delete(
+                collection: collection, itemID: itemID, deviceId: state.deviceId, deletedAt: deletedAt ?? now
+            ))
         }
 
         for deletion in deletedHistoryRecords.sorted(by: { $0.recordID.uuidString < $1.recordID.uuidString }) {
@@ -1339,6 +1354,30 @@ enum CloudFolderSyncEngine {
         }
 
         return operations
+    }
+
+    /// Dictionary entries and snippets that are older than what this Mac last synced under their
+    /// ID: deleted and added again here, while the date of the deleted one or of the deletion is
+    /// still ahead. They get a later date, like any other change of that item.
+    private static func laterDatesForReplacements(
+        in records: [String: CloudFolderSyncRecord],
+        state: CloudFolderSyncState
+    ) -> [UserDataSyncMutation] {
+        records.values.compactMap { record in
+            guard record.collection != .history,
+                  let version = state.exportedItemVersions[record.itemID], version != record.version,
+                  let syncedDate = date(ofVersion: version),
+                  HistoryService.isSyncedDate(syncedDate, laterThan: record.updatedAt) else { return nil }
+            let date = UserDataSyncDate.ofChange(after: syncedDate, now: record.updatedAt)
+            guard date > record.updatedAt else { return nil }
+            if var entry = record.dictionary {
+                entry.updatedAt = date
+                return .upsertDictionary(entry)
+            }
+            guard var snippet = record.snippet else { return nil }
+            snippet.updatedAt = date
+            return .upsertSnippet(snippet)
+        }
     }
 
     private static func makeMutations(
@@ -1447,13 +1486,10 @@ enum CloudFolderSyncEngine {
                 if let local, local.updatedAt == operation.updatedAt, local.hasSameHistory(as: operation) {
                     return false
                 }
-                if shouldApply(operation, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil) {
-                    return true
-                }
-                // What is here was sent already. With the same date the winner is therefore not
-                // outranked by this device, but by the one the local part came from.
-                return operation.updatedAt == local?.updatedAt && operation.deviceId != localDeviceId
-                    && !withheldKeys.contains(stateKey(itemID, component))
+                return shouldApply(
+                    operation, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil,
+                    isSent: !withheldKeys.contains(stateKey(itemID, component))
+                )
             }
 
             if localParts.isEmpty {
@@ -1481,11 +1517,17 @@ enum CloudFolderSyncEngine {
             func isAfterDeletion(_ date: Date) -> Bool {
                 HistoryService.isSyncedDate(date, laterThan: deletion.updatedAt)
             }
-            let newestLocalEdit = localParts.filter(\.key.isEdit).values.max { $0.updatedAt < $1.updatedAt }
-            let hasIncomingEdit = incoming.contains(where: \.key.isEdit)
-            if isNew(deletion), !hasIncomingEdit, shouldApply(
-                deletion, over: newestLocalEdit, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil
-            ) {
+            // With the same date, the device that sent the edit counts, as it does in the folder.
+            let survives = localParts.contains { component, local in
+                guard component.isEdit else { return false }
+                if local.updatedAt == deletion.updatedAt, let sent = parts[component], sent.updatedAt == local.updatedAt {
+                    return outlivesDeletion(sent)
+                }
+                return !shouldApply(
+                    deletion, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil, isSent: false
+                )
+            } || incoming.contains(where: \.key.isEdit)
+            if isNew(deletion), !survives {
                 mutations.append(.deleteHistory(recordID: recordID))
                 waitingOperationIDs.formUnion(
                     parts.values.filter { $0.historyComponent != .content }.map(\.operationId)
@@ -1494,7 +1536,7 @@ enum CloudFolderSyncEngine {
             }
 
             var outdatedComponents = Set<Component>()
-            if hasIncomingEdit || newestLocalEdit.map({ isAfterDeletion($0.updatedAt) }) == true {
+            if survives {
                 func exists(_ component: Component, _ inbox: UserDataSyncHistoryInboxV1?) -> Bool {
                     // Without a state there is nothing to send, and it could win against a real one.
                     component != .inbox || inbox?.state != CaptureInboxState.none.rawValue
@@ -1528,17 +1570,11 @@ enum CloudFolderSyncEngine {
             mutations += Component.allCases.compactMap { incoming[$0].flatMap(historyMutation) }
             if !outdatedComponents.isEmpty {
                 mutations.append(.raiseHistoryDates(
-                    recordID: recordID, components: outdatedComponents, to: dateRightAfter(deletion.updatedAt)
+                    recordID: recordID, components: outdatedComponents, to: UserDataSyncDate.rightAfter(deletion.updatedAt)
                 ))
             }
         }
         return (mutations, waitingOperationIDs)
-    }
-
-    /// One millisecond later, exactly as every device reads it back from its files.
-    private static func dateRightAfter(_ date: Date) -> Date {
-        let next = date.addingTimeInterval(0.001)
-        return iso8601Date(from: iso8601String(from: next)) ?? next
     }
 
     private static func historyMutation(for operation: CloudFolderSyncOperation) -> UserDataSyncMutation? {
@@ -1705,11 +1741,15 @@ enum CloudFolderSyncEngine {
         return dates.compactMap(\.self).max() ?? operation.updatedAt
     }
 
+    /// - Parameter isSent: Whether the folder has what is here. With the same date, the winner in
+    ///   the folder is then outranked at most by the device the local item came from, never by
+    ///   this one.
     private static func shouldApply(
         _ operation: CloudFolderSyncOperation,
         over local: CloudFolderSyncRecord?,
         localDeviceId: String,
-        acceptedUntil: Date
+        acceptedUntil: Date,
+        isSent: Bool = true
     ) -> Bool {
         guard let local else { return operation.kind == .upsert }
         // Such a date was taken over before dates were checked, or comes from a wrong clock. It
@@ -1727,7 +1767,7 @@ enum CloudFolderSyncEngine {
             ) {
                 return presencePreference
             }
-            return operation.deviceId > localDeviceId
+            return operation.deviceId > localDeviceId || (isSent && operation.deviceId != localDeviceId)
         }
         return false
     }
@@ -2201,6 +2241,11 @@ enum CloudFolderSyncEngine {
         iso8601String(from: date)
     }
 
+    /// The date in a version of a dictionary entry, a snippet or their deletion.
+    private static func date(ofVersion version: String) -> Date? {
+        version.split(separator: "|").last.flatMap { iso8601Date(from: String($0)) }
+    }
+
     private static func dictionaryVersionString(
         for entry: UserDataSyncDictionaryEntry
     ) -> String {
@@ -2432,7 +2477,7 @@ private struct CloudFolderSyncSchemaEnvelope: Decodable {
 /// Shared ISO 8601 formatters for sync payloads. Creating a formatter per date dominated
 /// snapshot conversion; ISO8601DateFormatter wraps a CFDateFormatter, which is not
 /// thread-safe, so the shared instances are only used under the lock.
-private final class CloudFolderSyncDateFormatters: @unchecked Sendable {
+final class CloudFolderSyncDateFormatters: @unchecked Sendable {
     static let shared = CloudFolderSyncDateFormatters()
 
     private let lock = NSLock()

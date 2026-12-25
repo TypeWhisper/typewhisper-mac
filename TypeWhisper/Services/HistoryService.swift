@@ -591,12 +591,15 @@ final class HistoryService: ObservableObject {
     ) -> Bool {
         guard transcript.isValid, let record = record(withID: id) else { return false }
         let now = Date()
+        let namesDate = nameChangeDate(for: record, now: now)
         // A new run replaces the names too, even when it carries none over.
-        if record.speakerNamesData != nil || names != nil { record.speakerNamesUpdatedAt = now }
+        if record.speakerNamesData != nil || names != nil { record.speakerNamesUpdatedAt = namesDate }
         record.speakerTranscript = transcript
-        record.speakerNames = names.flatMap { $0.applies(to: transcript) ? $0.stamped(against: nil, at: now) : nil }
+        record.speakerNames = names.flatMap {
+            $0.applies(to: transcript) ? $0.stamped(against: nil, at: namesDate) : nil
+        }
         record.speakerTranscriptState = .ready
-        record.speakerTranscriptUpdatedAt = now
+        record.speakerTranscriptUpdatedAt = changeDate(after: record.speakerTranscriptUpdatedAt, in: record, now: now)
         save()
         refreshRecentRecords()
         changes.send(.upserted([id]))
@@ -624,14 +627,17 @@ final class HistoryService: ObservableObject {
         guard !updatesText || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         let movedNames = names?.renamingSpeakers(newSpeakerIDs)
         let now = Date()
-        if record.speakerTranscript != renumbered { record.speakerTranscriptUpdatedAt = now }
+        let namesDate = nameChangeDate(for: record, now: now)
+        if record.speakerTranscript != renumbered {
+            record.speakerTranscriptUpdatedAt = changeDate(after: record.speakerTranscriptUpdatedAt, in: record, now: now)
+        }
         // Names moved to renumbered speakers are new names there; the old
         // speakers' names are recorded as removed so other devices drop them.
         let newNames = movedNames
-            .map { $0.stamped(against: record.speakerNames, at: now) }
+            .map { $0.stamped(against: record.speakerNames, at: namesDate) }
             .flatMap { $0.isEmpty ? nil : $0 }
         if !(newNames?.hasSameNames(as: record.speakerNames) ?? (record.speakerNames == nil)) {
-            record.speakerNamesUpdatedAt = now
+            record.speakerNamesUpdatedAt = namesDate
         }
         record.speakerTranscript = renumbered
         record.speakerNames = newNames
@@ -640,7 +646,7 @@ final class HistoryService: ObservableObject {
             record.renderedDocument = nil
             record.synchronizedStructuredDocument = nil
             record.wordsCount = WordCount.count(in: text)
-            record.contentUpdatedAt = Date()
+            record.contentUpdatedAt = changeDate(after: record.contentUpdatedAt, in: record, now: now)
         }
         save()
         refreshRecentRecords()
@@ -708,7 +714,7 @@ final class HistoryService: ObservableObject {
         existing.language = transcript.language ?? existing.language
         if !transcript.engineUsed.isEmpty { existing.engineUsed = transcript.engineUsed }
         existing.modelUsed = transcript.modelUsed ?? existing.modelUsed
-        existing.contentUpdatedAt = Date()
+        existing.contentUpdatedAt = changeDate(after: existing.contentUpdatedAt, in: existing)
         save()
         refreshRecentRecords()
         changes.send(.upserted([existing.id]))
@@ -816,13 +822,14 @@ final class HistoryService: ObservableObject {
         for record in recordsWithSpeakerNames() {
             guard let original = record.speakerNames else { continue }
             var names = original
+            let date = nameChangeDate(for: record, now: now)
             for entry in names.entries where entry.profileID == profileID && entry.displayName != name {
                 names.setName(name, for: entry.speakerID, profileID: profileID, isSuggestion: entry.isSuggestion == true)
                 changedIDs.insert(record.id)
                 // A renamed suggestion is still only a suggestion and is not synced.
-                if entry.isSuggestion != true { record.speakerNamesUpdatedAt = now }
+                if entry.isSuggestion != true { record.speakerNamesUpdatedAt = date }
             }
-            record.speakerNames = names.stamped(against: original, at: now)
+            record.speakerNames = names.stamped(against: original, at: date)
         }
         guard !changedIDs.isEmpty else { return }
         save()
@@ -858,13 +865,13 @@ final class HistoryService: ObservableObject {
         var names = record.speakerNames ?? SpeakerNameTable(transcriptRevision: transcript.revision)
         let confirmedBefore = names.confirmedEntries
         names.setName(name, for: speakerID, profileID: profileID, isSuggestion: isSuggestion)
-        let now = Date()
-        let stamped = names.stamped(against: record.speakerNames, at: now)
+        let date = nameChangeDate(for: record)
+        let stamped = names.stamped(against: record.speakerNames, at: date)
         // Suggestions from a voice profile stay on this device; only confirmed names sync.
         let confirmedAfter = stamped.confirmedEntries
         if confirmedAfter.count != confirmedBefore.count
             || !zip(confirmedAfter, confirmedBefore).allSatisfy({ $0.isSameName(as: $1) }) {
-            record.speakerNamesUpdatedAt = now
+            record.speakerNamesUpdatedAt = date
         }
         record.speakerNames = stamped.isEmpty ? nil : stamped
         do {
@@ -938,7 +945,7 @@ final class HistoryService: ObservableObject {
         record.renderedDocument = nil
         record.synchronizedStructuredDocument = nil
         record.wordsCount = WordCount.count(in: finalText)
-        record.contentUpdatedAt = Date()
+        record.contentUpdatedAt = changeDate(after: record.contentUpdatedAt, in: record)
         save()
         refreshRecentRecords()
         changes.send(.upserted([record.id]))
@@ -980,7 +987,7 @@ final class HistoryService: ObservableObject {
 
     func deleteRecord(_ record: TranscriptionRecord) {
         let id = record.id
-        historySyncPreferences?.recordExplicitDeletion(id)
+        recordDeletions(of: [record])
         deleteAudioFile(for: record)
         modelContext.delete(record)
         save()
@@ -990,7 +997,7 @@ final class HistoryService: ObservableObject {
 
     func deleteRecords(_ records: [TranscriptionRecord]) {
         let ids = records.map(\.id)
-        historySyncPreferences?.recordExplicitDeletions(ids)
+        recordDeletions(of: records)
         for record in records {
             deleteAudioFile(for: record)
             modelContext.delete(record)
@@ -1006,8 +1013,7 @@ final class HistoryService: ObservableObject {
         clearGeneration += 1
         do {
             let allRecords = try modelContext.fetch(FetchDescriptor<TranscriptionRecord>())
-            let ids = allRecords.map(\.id)
-            historySyncPreferences?.recordExplicitDeletions(ids)
+            recordDeletions(of: allRecords)
             for record in allRecords {
                 deleteAudioFile(for: record)
                 modelContext.delete(record)
@@ -1468,7 +1474,7 @@ final class HistoryService: ObservableObject {
         let now = Date()
         for record in eligible {
             apply(record, now)
-            record.inboxUpdatedAt = now
+            record.inboxUpdatedAt = changeDate(after: record.inboxUpdatedAt, in: record, now: now)
         }
         save()
         refreshRecentRecords()
@@ -1942,6 +1948,30 @@ final class HistoryService: ObservableObject {
             > (local.timeIntervalSinceReferenceDate * 1_000).rounded()
     }
 
+    /// The date for a change made here to the part of `record` that was last dated `previous`.
+    private func changeDate(after previous: Date, in record: TranscriptionRecord, now: Date = Date()) -> Date {
+        UserDataSyncDate.ofChange(after: synchronizedTimestamp(previous, fallback: record.timestamp), now: now)
+    }
+
+    /// The date for changed speaker names. Every name and every removal also has a date of its own.
+    private func nameChangeDate(for record: TranscriptionRecord, now: Date = Date()) -> Date {
+        let names = record.speakerNames
+        let dates = (names?.entries.compactMap(\.updatedAt) ?? []) + (names?.cleared.map(\.updatedAt) ?? [])
+        return (dates + [record.speakerNamesUpdatedAt]).map { changeDate(after: $0, in: record, now: now) }.max() ?? now
+    }
+
+    /// Notes for other devices that these records were deleted, with a date after all their parts.
+    private func recordDeletions(of records: [TranscriptionRecord]) {
+        guard let historySyncPreferences else { return }
+        let now = Date()
+        historySyncPreferences.recordExplicitDeletions(Dictionary(records.map { record in
+            let dates = [
+                record.contentUpdatedAt, record.inboxUpdatedAt, record.audioUpdatedAt, record.speakerTranscriptUpdatedAt,
+            ].map { changeDate(after: $0, in: record, now: now) }
+            return (record.id, dates.reduce(nameChangeDate(for: record, now: now), max))
+        }, uniquingKeysWith: max))
+    }
+
     private func synchronizedTimestamp(_ value: Date, fallback: Date) -> Date {
         value.timeIntervalSince1970 > 0 ? value : fallback
     }
@@ -2218,14 +2248,21 @@ final class HistoryService: ObservableObject {
         }
         try onSpeakerNamesWillChange?(record)
         record.transcriptionVersionsData = try JSONEncoder().encode(versions)
+        // One date for all, or another device could keep a part of the version replaced here.
+        let now = Date()
+        let date = max(
+            nameChangeDate(for: record, now: now),
+            changeDate(after: record.contentUpdatedAt, in: record, now: now),
+            changeDate(after: record.speakerTranscriptUpdatedAt, in: record, now: now),
+            changeDate(after: record.transcriptionAlignmentResetAt ?? .distantPast, in: record, now: now)
+        )
         version.apply(to: record)
         record.activeTranscriptionVersionID = id
         record.wordsCount = WordCount.count(in: version.finalText)
-        let now = Date()
-        record.contentUpdatedAt = now
-        record.speakerTranscriptUpdatedAt = now
-        record.speakerNamesUpdatedAt = now
-        record.transcriptionAlignmentResetAt = now
+        record.contentUpdatedAt = date
+        record.speakerTranscriptUpdatedAt = date
+        record.speakerNamesUpdatedAt = date
+        record.transcriptionAlignmentResetAt = date
         do { try versionWriter(modelContext) }
         catch {
             original.apply(to: record)

@@ -80,12 +80,8 @@ final class HistorySyncPreferences: ObservableObject {
         return createdAt >= audioReceiveSince.addingTimeInterval(-5 * 60)
     }
 
-    func recordExplicitDeletion(_ recordID: UUID, at date: Date = Date()) {
-        recordExplicitDeletions([recordID], at: date)
-    }
-
-    func recordExplicitDeletions(_ recordIDs: [UUID], at date: Date = Date()) {
-        for recordID in recordIDs {
+    func recordExplicitDeletions(_ deletions: [UUID: Date]) {
+        for (recordID, date) in deletions {
             let key = recordID.uuidString.lowercased()
             explicitDeletions[key] = date
             suppressedRecordIDs.removeValue(forKey: key)
