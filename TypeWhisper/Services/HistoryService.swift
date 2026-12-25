@@ -1593,7 +1593,10 @@ final class HistoryService: ObservableObject {
         for mutation in mutations {
             switch mutation {
             case .upsertHistoryContent(let content):
-                guard historySyncPreferences?.isSuppressed(content.recordID) != true else { continue }
+                // The record can have been deleted while the pass was running.
+                guard historySyncPreferences?.ignoresChange(
+                    to: content.recordID, at: content.updatedAt
+                ) != true else { continue }
                 let record = remoteRecord(for: content.recordID, timestamp: content.createdAt)
                 if record.awaitsSynchronizedText {
                     // Earlier versions gave an empty record the date of the part that came first,

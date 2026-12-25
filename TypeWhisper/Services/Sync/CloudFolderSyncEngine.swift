@@ -1345,8 +1345,10 @@ enum CloudFolderSyncEngine {
             func isNew(_ operation: CloudFolderSyncOperation) -> Bool {
                 !appliedOperationIDs.contains(operation.operationId)
             }
+            // Also one that was applied before: it still outdates an older change that arrives
+            // later, but it does not delete anything here a second time.
             let deletion = winners[historyDeleteStateKey(itemID: itemID)].flatMap {
-                $0.historyGeneration == historyGeneration && isNew($0) ? $0 : nil
+                $0.historyGeneration == historyGeneration ? $0 : nil
             }
             func outlivesDeletion(_ operation: CloudFolderSyncOperation) -> Bool {
                 deletion.map { prefers($0, over: operation) } != true
@@ -1361,9 +1363,9 @@ enum CloudFolderSyncEngine {
                     incoming = parts.filter { outlivesDeletion($0.value) }
                 } else {
                     isDeleted = true
-                    if isEmptyRecord, deletion != nil { mutations.append(.deleteHistory(recordID: recordID)) }
+                    if isEmptyRecord, deletion.map(isNew) == true { mutations.append(.deleteHistory(recordID: recordID)) }
                 }
-            } else if let deletion, shouldApply(
+            } else if let deletion, isNew(deletion), shouldApply(
                 deletion,
                 over: localParts.values.max(by: { $0.updatedAt < $1.updatedAt }),
                 localDeviceId: localDeviceId,

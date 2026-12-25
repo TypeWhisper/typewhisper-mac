@@ -108,6 +108,12 @@ final class HistorySyncPreferences: ObservableObject {
         suppressedRecordIDs[recordID.uuidString.lowercased()] != nil
     }
 
+    /// True for a record that retention removed here, or that was deleted here after the change.
+    func ignoresChange(to recordID: UUID, at date: Date) -> Bool {
+        isSuppressed(recordID)
+            || explicitDeletions[recordID.uuidString.lowercased()].map { $0 > date } == true
+    }
+
     func restoreSuppressedHistory() {
         suppressedRecordIDs.removeAll()
         persistJournal()
