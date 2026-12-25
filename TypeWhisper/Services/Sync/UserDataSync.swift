@@ -41,13 +41,24 @@ enum UserDataSyncDate {
     /// date can be ahead, because the clock of another device is or because this Mac's clock was.
     /// The change must be newer even then, or every other device ignores it.
     static func ofChange(after previous: Date, now: Date = Date()) -> Date {
-        guard previous.timeIntervalSince(now) >= -0.002, !isTooFarAhead(previous, of: now) else { return now }
-        return max(now, rightAfter(previous))
+        ofChange(after: previous, milliseconds: 1, now: now)
     }
 
-    /// One millisecond later, exactly as every device reads it back from its files.
-    static func rightAfter(_ date: Date) -> Date {
-        let next = date.addingTimeInterval(0.001)
+    /// The same for a dictionary entry or a snippet. The millisecond in between is for a deletion
+    /// that has the date of an edit and is sent again right after it: a later change still wins.
+    static func ofEntryChange(after previous: Date, now: Date = Date()) -> Date {
+        ofChange(after: previous, milliseconds: 2, now: now)
+    }
+
+    private static func ofChange(after previous: Date, milliseconds: Double, now: Date) -> Date {
+        guard previous.timeIntervalSince(now) >= -(milliseconds + 1) / 1_000,
+              !isTooFarAhead(previous, of: now) else { return now }
+        return max(now, rightAfter(previous, milliseconds: milliseconds))
+    }
+
+    /// That many milliseconds later, exactly as every device reads it back from its files.
+    static func rightAfter(_ date: Date, milliseconds: Double = 1) -> Date {
+        let next = date.addingTimeInterval(milliseconds / 1_000)
         return CloudFolderSyncDateFormatters.shared.date(
             from: CloudFolderSyncDateFormatters.shared.string(from: next)
         ) ?? next

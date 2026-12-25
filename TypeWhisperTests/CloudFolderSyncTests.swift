@@ -4058,18 +4058,28 @@ final class CloudFolderSyncTests: XCTestCase {
 
     // MARK: - Changes sent and received in the same pass
 
-    /// A device with a term, a correction and a snippet. All times are seconds.
+    /// A device with a term, a correction and a snippet, or also a regex correction. All times are
+    /// seconds.
     @MainActor
     private final class EntriesDevice {
         /// Where the app ends during a pass. The next one starts from the last state it saved.
         enum Ending { case afterWritingFiles, beforeStoring, afterStoring }
 
-        private let store = InMemoryUserDataSyncStore()
+        let store = InMemoryUserDataSyncStore()
+        private let hasRegex: Bool
         private var state: CloudFolderSyncState
         private var savedStates: [CloudFolderSyncState] = []
 
-        init(_ deviceId: String) {
+        init(_ deviceId: String, hasRegex: Bool = false) {
+            self.hasRegex = hasRegex
             state = CloudFolderSyncState(deviceId: deviceId)
+        }
+
+        /// Counts everything in the folder as applied without changing anything here.
+        func ignoreOperations(in folder: URL) throws {
+            state.appliedOperationIDs.formUnion(
+                try CloudFolderSyncTests.publishedOperations(in: folder).map(\.operationId)
+            )
         }
 
         /// Adds or changes all three entries at that time, or deletes them.
@@ -4080,7 +4090,11 @@ final class CloudFolderSyncTests: XCTestCase {
                 CloudFolderSyncTests.dictionaryEntry(
                     entryType: .correction, original: "teh", replacement: "the", updatedAt: $0
                 ),
-            ] } ?? []
+            ] + (hasRegex ? [
+                CloudFolderSyncTests.dictionaryEntry(
+                    entryType: .correction, original: #"\d+"#, replacement: "#", updatedAt: $0, isRegex: true
+                ),
+            ] : []) } ?? []
             store.snippets = date.map {
                 [CloudFolderSyncTests.snippet(trigger: ";sig", replacement: "Regards", updatedAt: $0)]
             } ?? []
@@ -7831,10 +7845,11 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
-    /// The deletion wins against the first edit and loses against the second one, all with the same
-    /// date. A device that has already applied it still takes the second edit.
+    /// The deletion of the record wins against the first edit and loses against the second one, all
+    /// with the same date. A device that has already applied it still takes the second edit.
+    /// Dictionary entries and snippets stay deleted.
     @MainActor
-    func testEditArrivingAfterADeletionWithTheSameDateBringsTheEntryBack() async throws {
+    func testEditArrivingAfterADeletionWithTheSameDateBringsTheRecordBack() async throws {
         for observer in ["mac-0", "mac-d"] {
             for change in [Change.everything, .onlyTheText] {
                 let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameDateDeletion")
@@ -7854,9 +7869,605 @@ final class CloudFolderSyncTests: XCTestCase {
 
                 // Edited in the text only, the record takes its other parts from the first edit.
                 let expected = change == .everything
-                    ? ["Second", "Second", "Second", "completed", "Second", "Berta"]
+                    ? ["gone", "gone", "Second", "completed", "Second", "Berta"]
                     : ["gone", "gone", "Second", "completed", "First", "Berta"]
                 for mac in macs { XCTAssertEqual(Self.everything(of: mac, recordID), expected, "\(observer) \(change)") }
+            }
+        }
+    }
+
+    // MARK: - Deletions and edits with the same date
+
+    private static let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+
+    /// Three devices that share entries dated 200 seconds, ahead of their clocks. What is changed
+    /// next gets the date 200.002.
+    @MainActor
+    private static func devicesSharingEntriesAhead(_ deviceIDs: [String], in folder: URL) async throws -> [EntriesDevice] {
+        let devices = deviceIDs.map { EntriesDevice($0, hasRegex: true) }
+        devices[0].set(200)
+        for device in devices { try await device.sync(folder, at: 100) }
+        for device in devices { XCTAssertEqual(device.times, [200, 200, 200, 200]) }
+        return devices
+    }
+
+    /// The dates of the published deletions, in milliseconds.
+    private static func deletionDates(in folder: URL, by deviceID: String? = nil) throws -> [Int] {
+        try publishedOperations(in: folder)
+            .filter { $0.kind == .delete && (deviceID == nil || $0.deviceId == deviceID) }
+            .map { Int(($0.updatedAt.timeIntervalSince(date(0)) * 1_000).rounded()) }.sorted()
+    }
+
+    /// Versions that let the device decide between a deletion and an edit with the same date only
+    /// agree with the others if nothing but deletions has the newest date.
+    private static func assertEarlierVersionsDelete(
+        in folder: URL, _ context: String, line: UInt = #line
+    ) throws {
+        for (itemID, operations) in Dictionary(grouping: try publishedOperations(in: folder), by: \.itemId) {
+            let newest = operations.map(\.updatedAt).max()
+            XCTAssertTrue(
+                operations.filter { $0.updatedAt == newest }.allSatisfy { $0.kind == .delete }, "\(context) \(itemID)", line: line
+            )
+        }
+    }
+
+    @MainActor
+    func testDeletionWinsAgainstAnEditWithTheSameDate() async throws {
+        for ids in Self.orders {
+            for order in Self.orders {
+                let context = "device IDs \(ids), order \(order)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTiedDeletion")
+                defer { TestSupport.remove(folder) }
+                let devices = try await Self.devicesSharingEntriesAhead(ids.map { "mac-\($0)" }, in: folder)
+
+                devices[0].set(200.002)
+                devices[1].set(nil)
+                for index in order { try await devices[index].sync(folder, at: 101) }
+                for index in order { try await devices[index].sync(folder, at: 102) }
+                let newDevice = EntriesDevice("new")
+                for device in devices + [newDevice] {
+                    let sent = try await device.sync(folder, at: 103)
+                    XCTAssertEqual(sent, 0, context)
+                    XCTAssertEqual(device.times, [], context)
+                }
+
+                XCTAssertEqual(Set(try Self.deletionDates(in: folder)), [200_002, 200_003], context)
+                try Self.assertEarlierVersionsDelete(in: folder, context)
+            }
+        }
+    }
+
+    /// A device that leaves out fields gets its edit completed by the Mac, which sends it again
+    /// with the same date. The deletion wins against both, whenever it arrives.
+    @MainActor
+    func testDeletionWinsAgainstTheCopyOfAnEditWithTheSameDate() async throws {
+        for ids in Self.orders {
+            for deletesFirst in [false, true] {
+                let context = "device IDs \(ids), deletes first \(deletesFirst)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTiedCopy")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = (EntriesDevice("device-\(ids[0])"), EntriesDevice("device-\(ids[1])"))
+                mac.set(200)
+                for device in [mac, other] { try await device.sync(folder, at: 100) }
+
+                other.set(nil)
+                if deletesFirst { try await other.sync(folder, at: 101) }
+                try Self.writePhoneEdits(at: 200.002, deviceID: "device-\(ids[2])", to: folder)
+                for _ in 1...2 { try await mac.sync(folder, at: 101) }
+                XCTAssertEqual(mac.times, deletesFirst ? [] : [200.002, 200.002, 200.002].map(Self.roundTrip), context)
+                for seconds: TimeInterval in [102, 103] {
+                    for device in [other, mac] { try await device.sync(folder, at: seconds) }
+                }
+                for device in [other, mac] {
+                    let sent = try await device.sync(folder, at: 104)
+                    XCTAssertEqual(sent, 0, context)
+                    XCTAssertEqual(device.times, [], context)
+                }
+                try Self.assertEarlierVersionsDelete(in: folder, context)
+            }
+        }
+    }
+
+    /// A date the way it comes back from a file.
+    private static func roundTrip(_ seconds: TimeInterval) -> TimeInterval {
+        let formatters = CloudFolderSyncDateFormatters.shared
+        return formatters.date(from: formatters.string(from: date(seconds)))!.timeIntervalSince(date(0))
+    }
+
+    /// Edits of the term, the correction and the snippet from a version that knows no regexes.
+    private static func writePhoneEdits(
+        at seconds: TimeInterval, deviceID: String, replacement: String = "phone", to folder: URL
+    ) throws {
+        let updatedAt = date(seconds)
+        let entries = [
+            dictionaryEntry(original: "Term", updatedAt: updatedAt, ctcMinSimilarityFieldPresent: false),
+            dictionaryEntry(
+                entryType: .correction, original: "teh", replacement: replacement, updatedAt: updatedAt,
+                isRegexFieldPresent: false
+            ),
+        ]
+        for entry in entries {
+            try writeOperation(.upsertDictionary(
+                entry, itemID: UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original),
+                deviceId: deviceID
+            ), to: folder)
+        }
+        try writeOperation(.upsertSnippet(
+            snippet(trigger: ";sig", replacement: replacement, updatedAt: updatedAt),
+            itemID: UserDataSyncIdentity.snippetItemID(trigger: ";sig"), deviceId: deviceID
+        ), to: folder)
+    }
+
+    /// Without the deletion coming first, an edit with the field would win against the one without
+    /// it, that one against the deletion, and the deletion against the edit with the field.
+    func testWinnerDoesNotDependOnTheOrderOfTheFiles() {
+        for hasOlderID in [false, true] {
+            let itemID = UserDataSyncIdentity.dictionaryItemID(
+                entryType: UserDataSyncDictionaryEntryType.correction, original: "teh"
+            )
+            func edit(_ deviceID: String, hasField: Bool) -> CloudFolderSyncOperation {
+                .upsertDictionary(
+                    Self.dictionaryEntry(
+                        entryType: .correction, original: "teh", replacement: deviceID, updatedAt: Self.date(10),
+                        isRegexFieldPresent: hasField
+                    ), itemID: itemID, deviceId: deviceID
+                )
+            }
+            let operations = [
+                edit("device-a", hasField: true), edit("device-z", hasField: false),
+                .delete(
+                    collection: .dictionary, itemID: hasOlderID ? "dictionary:correction:teh" : itemID,
+                    deviceId: "device-m", deletedAt: Self.date(10)
+                ),
+            ]
+            for order in Self.orders {
+                let winners = CloudFolderSyncEngine.winningOperations(from: order.map { operations[$0] })
+                XCTAssertEqual(winners.keys.sorted(), [itemID], "\(order)")
+                XCTAssertEqual(winners[itemID]?.kind, .delete, "\(order)")
+            }
+        }
+    }
+
+    /// The deletion that is sent again lies between the edit it ties with and whatever comes after
+    /// that one, also from a device that has not seen the deletion or only the first one.
+    @MainActor
+    func testChangeAfterTheTiedOnesWinsAgainstTheRepeatedDeletion() async throws {
+        for change in ["second edit", "added again by the deleting Mac", "added again by another Mac"] {
+            for deviceIDs in [["mac-a", "mac-b", "mac-c"], ["mac-c", "mac-b", "mac-a"]] {
+                let context = "\(change) \(deviceIDs)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAfterTie")
+                defer { TestSupport.remove(folder) }
+                let recordID = UUID()
+                let macs = try await Self.macs(
+                    deviceIDs, sharingEntriesDated: Self.minutesAgo(-3), recordID, in: folder
+                )
+                defer { macs.forEach { $0.remove() } }
+                let (editing, deleting, third) = (macs[0], macs[1], macs[2])
+                func add(on mac: HistoryMac) {
+                    mac.dictionaryService.addEntry(type: .correction, original: "teh", replacement: "Later")
+                    mac.snippetService.addSnippet(trigger: ";sig", replacement: "Later")
+                }
+
+                try Self.editEntries(on: editing, text: "First")
+                deleting.dictionaryService.deleteEntries(deleting.dictionaryService.entries)
+                deleting.snippetService.snippets.forEach(deleting.snippetService.deleteSnippet)
+                switch change {
+                case "second edit":
+                    for mac in [editing, deleting, third] { try await mac.sync(folder) }
+                    try Self.editEntries(on: editing, text: "Later")
+                case "added again by the deleting Mac":
+                    // It has seen its own deletion only, and reads the repeated one afterwards.
+                    for mac in [deleting, editing] { try await mac.sync(folder) }
+                    add(on: deleting)
+                default:
+                    for mac in [deleting, third, editing] { try await mac.sync(folder) }
+                    add(on: third)
+                }
+                let deletions = try Self.publishedOperations(in: folder)
+                    .filter { $0.kind == .delete && $0.collection == .dictionary }.map(\.updatedAt)
+                XCTAssertEqual(Set(deletions).count, 2, "\(context): the deletion was not sent again")
+
+                let newMac = try HistoryMac(deviceId: "new")
+                defer { newMac.remove() }
+                for _ in 1...2 { for mac in [editing, deleting, third] { try await mac.sync(folder) } }
+                for mac in [deleting, third, editing, newMac] {
+                    let result = try await mac.sync(folder)
+                    XCTAssertEqual(result.operationsWritten, 0, context)
+                    XCTAssertEqual(Self.entries(of: mac, recordID).prefix(2), ["Later", "Later"], context)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private static func editEntries(on mac: HistoryMac, text: String) throws {
+        mac.dictionaryService.updateEntry(
+            try XCTUnwrap(mac.dictionaryService.entries.first), original: "teh", replacement: text, caseSensitive: false
+        )
+        mac.snippetService.updateSnippet(
+            try XCTUnwrap(mac.snippetService.snippets.first), trigger: ";sig", replacement: text, caseSensitive: false
+        )
+    }
+
+    @MainActor
+    func testChangesOfEntriesDatedAheadLeaveRoomForARepeatedDeletion() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDateSteps")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let ahead = Self.minutesAgo(-3)
+        let macs = try await Self.macs(sharingEntriesDated: ahead, recordID, in: folder)
+        defer { macs.forEach { $0.remove() } }
+        let start = try XCTUnwrap(macs[0].dictionaryService.entries.first?.updatedAt)
+        func steps(_ dates: [Date?]) -> [Int?] {
+            dates.map { $0.map { Int(($0.timeIntervalSince(start) * 1_000).rounded()) } }
+        }
+
+        try Self.editEverything(macs[0], recordID)
+        XCTAssertEqual(steps([
+            macs[0].dictionaryService.entries.first?.updatedAt, macs[0].snippetService.snippets.first?.updatedAt,
+            macs[0].historyService.record(withID: recordID)?.contentUpdatedAt,
+        ]), [2, 2, 1])
+        try await macs[0].sync(folder)
+        try await macs[1].sync(folder)
+        try Self.deleteEverything(macs[1], recordID)
+        try await macs[1].sync(folder)
+        XCTAssertEqual(steps(try Self.publishedOperations(in: folder).filter { $0.kind == .delete }
+            .sorted { $0.collection.rawValue < $1.collection.rawValue }.map(\.updatedAt)), [4, 2, 4])
+        macs[1].dictionaryService.addEntry(type: .correction, original: "teh", replacement: "Added")
+        macs[1].snippetService.addSnippet(trigger: ";sig", replacement: "Added")
+        try await macs[1].sync(folder)
+        XCTAssertEqual(steps([
+            macs[1].dictionaryService.entries.first?.updatedAt, macs[1].snippetService.snippets.first?.updatedAt,
+        ]), [6, 6])
+    }
+
+    /// Earlier versions could keep an item against a deletion with the same date. The update must
+    /// not delete it, and neither must a Mac that is new.
+    @MainActor
+    func testItemsKeptAgainstADeletionWithTheSameDateStay() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEarlierTie")
+        defer { TestSupport.remove(folder) }
+        let devices = try await Self.devicesSharingEntriesAhead(["mac-a", "mac-b", "mac-c"], in: folder)
+        for itemID in Set(try Self.publishedOperations(in: folder).map(\.itemId)) {
+            try Self.writeOperation(.delete(
+                collection: itemID.hasPrefix("snippet:") ? .snippets : .dictionary, itemID: itemID,
+                deviceId: "earlier-version", deletedAt: Self.date(200)
+            ), to: folder)
+        }
+        for device in devices { try device.ignoreOperations(in: folder) }
+        let newDevice = EntriesDevice("new", hasRegex: true)
+
+        for seconds: TimeInterval in [101, 102] {
+            for device in [newDevice] + devices {
+                let sent = try await device.sync(folder, at: seconds)
+                XCTAssertEqual(sent, 0)
+            }
+        }
+        for device in devices { XCTAssertEqual(device.times, [200, 200, 200, 200]) }
+        XCTAssertEqual(newDevice.times, [])
+
+        // The next change brings them to the new Mac too.
+        devices[0].set(201)
+        for device in devices + [newDevice] { try await device.sync(folder, at: 201) }
+        for device in devices + [newDevice] { XCTAssertEqual(device.times, [201, 201, 201, 201]) }
+    }
+
+    /// Sync was set up again on a Mac that still has the items. They go there, but this Mac must not
+    /// delete them on the devices that kept them, also not after its first pass has ended early.
+    @MainActor
+    func testMacWithoutAFinishedPassDoesNotRepeatADeletion() async throws {
+        for ending in [nil, EntriesDevice.Ending.beforeStoring, .afterStoring] {
+            let context = "\(String(describing: ending))"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTieOnReset")
+            defer { TestSupport.remove(folder) }
+            let devices = try await Self.devicesSharingEntriesAhead(["mac-a", "mac-b", "mac-c"], in: folder)
+            for itemID in Set(try Self.publishedOperations(in: folder).map(\.itemId)) {
+                try Self.writeOperation(.delete(
+                    collection: itemID.hasPrefix("snippet:") ? .snippets : .dictionary, itemID: itemID,
+                    deviceId: "earlier-version", deletedAt: Self.date(200)
+                ), to: folder)
+            }
+            for device in devices { try device.ignoreOperations(in: folder) }
+            let reset = EntriesDevice("reset", hasRegex: true)
+            reset.set(200)
+
+            if let ending { try await reset.sync(folder, at: 101, endingEarly: ending) }
+            for seconds: TimeInterval in [102, 103] {
+                for device in [reset] + devices { try await device.sync(folder, at: seconds) }
+            }
+
+            XCTAssertEqual(try Self.deletionDates(in: folder, by: "reset"), [], context)
+            XCTAssertEqual(reset.times, [], context)
+            for device in devices { XCTAssertEqual(device.times, [200, 200, 200, 200], context) }
+        }
+    }
+
+    /// The deletion of the older ID arrives before the item under its new one.
+    @MainActor
+    func testDeletionUnderAnOlderIDIsNotRepeated() async throws {
+        for macID in ["mac", "a-mac"] {
+            for isFromHere in [false, true] {
+                let context = "\(macID), from here \(isFromHere)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMovedLater")
+                defer { TestSupport.remove(folder) }
+                let snippet = Self.snippet(trigger: "Teh", replacement: "Text", updatedAt: Self.date(10))
+                let store = InMemoryUserDataSyncStore(snippets: isFromHere ? [snippet] : [])
+                var state = CloudFolderSyncState(deviceId: macID)
+                if !isFromHere {
+                    try Self.writeOperation(
+                        .upsertSnippet(snippet, itemID: "snippet:teh", deviceId: "device-m", operationId: "older"), to: folder
+                    )
+                }
+                for seconds: TimeInterval in [12, 13] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+                XCTAssertEqual(store.snippets.count, 1, context)
+
+                try Self.writeOperation(.delete(
+                    collection: .snippets, itemID: "snippet:teh", deviceId: "device-m", deletedAt: Self.date(10)
+                ), to: folder)
+                for seconds: TimeInterval in [14, 15] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+                XCTAssertEqual(store.snippets.count, 0, context)
+                try Self.writeOperation(.upsertSnippet(
+                    snippet, itemID: UserDataSyncIdentity.snippetItemID(trigger: "Teh"), deviceId: "device-m", operationId: "moved"
+                ), to: folder)
+                for seconds: TimeInterval in [16, 17] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+
+                XCTAssertEqual(store.snippets.map(\.replacement), ["Text"], context)
+                XCTAssertEqual(try Self.deletionDates(in: folder, by: macID), [], context)
+                let newDevice = EntriesDevice("new")
+                try await newDevice.sync(folder, at: 18)
+                XCTAssertEqual(newDevice.times, [10], context)
+            }
+        }
+    }
+
+    /// A Mac without the item sends the deletion again only if it knew that one before the edit.
+    @MainActor
+    func testMacWithoutTheItemRepeatsADeletionItKnewBeforeTheEdit() async throws {
+        for knowsDeletion in [true, false] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTieWithoutItem")
+            defer { TestSupport.remove(folder) }
+            let itemID = UserDataSyncIdentity.snippetItemID(trigger: ";sig")
+            try Self.writeOperation(.delete(
+                collection: .snippets, itemID: itemID, deviceId: "peer-a", deletedAt: Self.date(10)
+            ), to: folder)
+            let mac = EntriesDevice("mac")
+            if knowsDeletion { try await mac.sync(folder, at: 20) }
+            try Self.writeOperation(.upsertSnippet(
+                Self.snippet(trigger: ";sig", replacement: "Late", updatedAt: Self.date(10)), itemID: itemID, deviceId: "peer-b"
+            ), to: folder)
+
+            let sent = try await [mac.sync(folder, at: 30), mac.sync(folder, at: 40)]
+
+            XCTAssertEqual(sent, knowsDeletion ? [1, 0] : [0, 0])
+            XCTAssertEqual(try Self.deletionDates(in: folder, by: "mac"), knowsDeletion ? [10_001] : [])
+            XCTAssertEqual(mac.times, [])
+        }
+    }
+
+    /// The app ends while the deletion is applied, before it is sent again or right after that.
+    @MainActor
+    func testTiedDeletionIsRepeatedAfterThePassEnded() async throws {
+        for ending in [EntriesDevice.Ending.beforeStoring, .afterStoring] {
+            for (sendsEdit, wasRepeated) in [(false, false), (true, false), (false, true), (true, true)]
+            where !wasRepeated || ending == .afterStoring {
+                for isAddedAgain in [false, true] {
+                    let context = "\(ending), sends edit \(sendsEdit), repeated \(wasRepeated), added \(isAddedAgain)"
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTieWhileEnding")
+                    defer { TestSupport.remove(folder) }
+                    let devices = try await Self.devicesSharingEntriesAhead(["mac-c", "mac-b", "mac-a"], in: folder)
+                    let (mac, other) = (devices[0], devices[1])
+                    mac.set(200.002)
+                    if !sendsEdit { try await mac.sync(folder, at: 101) }
+                    // The other one ends for good before it sees the edit.
+                    for itemID in Set(try Self.publishedOperations(in: folder).map(\.itemId)) {
+                        try Self.writeOperation(.delete(
+                            collection: itemID.hasPrefix("snippet:") ? .snippets : .dictionary, itemID: itemID,
+                            deviceId: "gone", deletedAt: Self.date(200.002)
+                        ), to: folder)
+                    }
+
+                    try await mac.sync(folder, at: 102, endingEarly: ending)
+                    XCTAssertEqual(mac.times.count, ending == .beforeStoring ? 4 : 0, context)
+                    XCTAssertEqual(try Self.deletionDates(in: folder, by: "mac-c"), Array(repeating: 200_003, count: 4), context)
+                    if !wasRepeated { try Self.removeDeletions(by: "mac-c", in: folder) }
+                    if isAddedAgain, ending == .afterStoring { mac.set(103) }
+                    for seconds: TimeInterval in [103, 104, 105] {
+                        for device in [mac, other] { try await device.sync(folder, at: seconds) }
+                    }
+
+                    let isKept = isAddedAgain && ending == .afterStoring
+                    for device in [mac, other] {
+                        XCTAssertEqual(device.times.count, isKept ? 4 : 0, context)
+                        let sent = try await device.sync(folder, at: 106)
+                        XCTAssertEqual(sent, 0, context)
+                    }
+                    if !isKept {
+                        XCTAssertEqual(try Self.deletionDates(in: folder, by: "mac-c"), Array(repeating: 200_003, count: 4), context)
+                        try Self.assertEarlierVersionsDelete(in: folder, context)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The app ends after it has read a change dated ahead and before it has applied it. What is
+    /// still here then must not count as added again after that change.
+    @MainActor
+    func testReceivedChangeDatedAheadArrivesAfterThePassEnded() async throws {
+        for isDeletion in [false, true] {
+            for (changesHere, ending) in [
+                (false, EntriesDevice.Ending.beforeStoring), (true, .beforeStoring), (true, .afterWritingFiles),
+            ] {
+                let context = "deletion \(isDeletion), changes here \(changesHere), \(ending)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncUnappliedChange")
+                defer { TestSupport.remove(folder) }
+                let devices = try await Self.devicesSharingEntriesAhead(["mac-c", "mac-b", "mac-a"], in: folder)
+                devices[1].set(202)
+                try await devices[1].sync(folder, at: 101)
+                if isDeletion {
+                    devices[1].set(nil)
+                    try await devices[1].sync(folder, at: 101)
+                }
+                if changesHere { devices[0].set(201) }
+
+                try await devices[0].sync(folder, at: 102, endingEarly: ending)
+                XCTAssertEqual(devices[0].times, Array(repeating: changesHere ? 201 : 200, count: 4), context)
+                for seconds: TimeInterval in [103, 104] {
+                    for device in devices {
+                        let sent = try await device.sync(folder, at: seconds)
+                        XCTAssertEqual(sent, 0, context)
+                        XCTAssertEqual(device.times, isDeletion ? [] : [202, 202, 202, 202], context)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func removeDeletions(by deviceID: String, in folder: URL) throws {
+        let directory = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/\(deviceID)")
+        let deletions = Set(try publishedOperations(in: folder).filter { $0.kind == .delete }.map(\.operationId))
+        for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        where deletions.contains(where: file.lastPathComponent.contains) {
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Sent before the items are gone, the deletion would look like one made here, and the items
+    /// like ones added again after it.
+    @MainActor
+    func testTiedDeletionIsNotRepeatedWhileTheItemsAreStillHere() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTieFails")
+        defer { TestSupport.remove(folder) }
+        let devices = try await Self.devicesSharingEntriesAhead(["mac-c", "mac-b", "mac-a"], in: folder)
+        devices[0].set(200.002)
+        try await devices[0].sync(folder, at: 101)
+        for itemID in Set(try Self.publishedOperations(in: folder).map(\.itemId)) {
+            try Self.writeOperation(.delete(
+                collection: itemID.hasPrefix("snippet:") ? .snippets : .dictionary, itemID: itemID,
+                deviceId: "gone", deletedAt: Self.date(200.002)
+            ), to: folder)
+        }
+
+        devices[0].store.errorBeforeDictionary = CocoaError(.fileWriteOutOfSpace)
+        do {
+            try await devices[0].sync(folder, at: 102)
+            XCTFail("The items could not be deleted")
+        } catch {}
+        XCTAssertEqual(devices[0].times.count, 4)
+        XCTAssertEqual(try Self.deletionDates(in: folder, by: "mac-c"), [])
+
+        for device in devices { try await device.sync(folder, at: 103) }
+        for device in devices { XCTAssertEqual(device.times, []) }
+        XCTAssertEqual(try Self.deletionDates(in: folder, by: "mac-c"), Array(repeating: 200_003, count: 4))
+    }
+
+    /// A version that gives an item a new ID sends the deletion of the old one. With the date of
+    /// the item, that is no deletion of the item, unlike one from another device or a later one.
+    @MainActor
+    func testItemThatOnlyMovedToANewIDStays() async throws {
+        let items = [("Teh", "teh"), ("Stra\u{DF}e", "c3RyYcOfZQ")]
+        for (text, olderKey) in items {
+            for kind in ["snippet:", "dictionary:term:", "dictionary:correction:"] {
+                for (deletingDevice, seconds, stays) in [("device-m", 10.0, true), ("device-a", 10, false), ("device-m", 11, false)] {
+                    for isHere in [true, false] {
+                        for deletionID in ["a", "z"] {
+                            let context = "\(kind)\(text) deleted by \(deletingDevice) at \(seconds), here \(isHere)"
+                            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncMovedItem")
+                            defer { TestSupport.remove(folder) }
+                            let entry = Self.dictionaryEntry(
+                                entryType: kind == "dictionary:term:" ? .term : .correction, original: text,
+                                replacement: kind == "dictionary:term:" ? nil : "Text", updatedAt: Self.date(10)
+                            )
+                            let snippet = Self.snippet(trigger: text, replacement: "Text", updatedAt: Self.date(10))
+                            let isSnippet = kind == "snippet:"
+                            let store = InMemoryUserDataSyncStore(
+                                dictionaryEntries: isHere && !isSnippet ? [entry] : [], snippets: isHere && isSnippet ? [snippet] : []
+                            )
+                            var state = CloudFolderSyncState(deviceId: "mac")
+                            if isHere { _ = try await Self.sync(folder, store, &state, at: 12) }
+                            try Self.writeOperation(isSnippet ? .upsertSnippet(
+                                snippet, itemID: UserDataSyncIdentity.snippetItemID(trigger: text), deviceId: "device-m", operationId: "m"
+                            ) : .upsertDictionary(
+                                entry, itemID: UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: text),
+                                deviceId: "device-m", operationId: "m"
+                            ), to: folder)
+                            try Self.writeOperation(.delete(
+                                collection: isSnippet ? .snippets : .dictionary, itemID: kind + olderKey, deviceId: deletingDevice,
+                                deletedAt: Self.date(seconds), operationId: deletionID
+                            ), to: folder)
+
+                            for seconds: TimeInterval in [20, 21] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+
+                            XCTAssertEqual(store.dictionaryEntries.count + store.snippets.count, stays ? 1 : 0, context)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Without the regex field, a correction with the text of a regex here counts as a change of
+    /// that regex. The Mac that took it for a correction sends it again with the field.
+    @MainActor
+    func testCorrectionWithTheTextOfARegexReachesEveryMac() async throws {
+        for ids in [["mac-a", "mac-b"], ["mac-b", "mac-a"]] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncRegexText")
+            defer { TestSupport.remove(folder) }
+            func corrections(_ store: InMemoryUserDataSyncStore) -> Set<String> {
+                Set(store.dictionaryEntries.map { "\($0.replacement ?? "") \($0.isRegex)" })
+            }
+            let first = InMemoryUserDataSyncStore()
+            let second = InMemoryUserDataSyncStore(dictionaryEntries: [Self.dictionaryEntry(
+                entryType: .correction, original: "foo", replacement: "regex", updatedAt: Self.date(20), isRegex: true
+            )])
+            var states = ids.map { CloudFolderSyncState(deviceId: $0) }
+            try Self.writeOperation(.upsertDictionary(
+                Self.dictionaryEntry(
+                    entryType: .correction, original: "foo", replacement: "phone", updatedAt: Self.date(10),
+                    isRegexFieldPresent: false
+                ), itemID: UserDataSyncIdentity.dictionaryItemID(
+                    entryType: UserDataSyncDictionaryEntryType.correction, original: "foo"
+                ), deviceId: "phone"
+            ), to: folder)
+
+            for seconds: TimeInterval in [30, 31] { _ = try await Self.sync(folder, first, &states[0], at: seconds) }
+            for seconds: TimeInterval in [32, 34] {
+                _ = try await Self.sync(folder, second, &states[1], at: seconds)
+                _ = try await Self.sync(folder, first, &states[0], at: seconds + 1)
+            }
+
+            XCTAssertEqual(corrections(first), ["phone false", "regex true"], "\(ids)")
+            XCTAssertEqual(corrections(second), ["phone false", "regex true"], "\(ids)")
+        }
+    }
+
+    /// Two edits from versions that leave out the fields, with the same date. Every Mac completes
+    /// the one it gets first.
+    @MainActor
+    func testEditsWithoutTheFieldsAndWithTheSameDateEndUpTheSameEverywhere() async throws {
+        for phones in [["phone-a", "phone-b"], ["phone-b", "phone-a"]] {
+            for ids in [["mac-a", "mac-b"], ["mac-b", "mac-a"]] {
+                for passes in [1, 2] {
+                    let context = "\(phones) \(ids), \(passes) passes before the second edit"
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncTwoPhones")
+                    defer { TestSupport.remove(folder) }
+                    let devices = ids.map { EntriesDevice($0) }
+                    devices[0].set(5)
+                    for device in devices { try await device.sync(folder, at: 6) }
+
+                    try Self.writePhoneEdits(at: 10, deviceID: phones[0], replacement: "first", to: folder)
+                    for _ in 1...passes { try await devices[0].sync(folder, at: 20) }
+                    try Self.writePhoneEdits(at: 10, deviceID: phones[1], replacement: "second", to: folder)
+                    for _ in 1...3 { for device in devices { try await device.sync(folder, at: 21) } }
+                    let newDevice = EntriesDevice("new")
+                    for device in devices + [newDevice] { try await device.sync(folder, at: 22) }
+
+                    let results = (devices + [newDevice]).map { device in
+                        device.store.dictionaryEntries.compactMap(\.replacement) + device.store.snippets.map(\.replacement)
+                    }
+                    XCTAssertEqual(results[0].count, 2, context)
+                    for result in results { XCTAssertEqual(result, results[0], context) }
+                }
             }
         }
     }
