@@ -5404,6 +5404,109 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// Nobody would remove the file again. The text of the record was sent, so another device can
+    /// have deleted it, also with a date that holds the deletion back.
+    @MainActor
+    func testRecordingMadeHereWaitsForTheDeletionOfItsRecord() async throws {
+        for isHeldBack in [false, true] {
+            for syncing in ["origin", "other"] {
+                let context = "held back \(isHeldBack), \(syncing)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletedOwnAudio")
+                defer { TestSupport.remove(folder) }
+                let macs = try ["origin", "other"].map { try HistoryMac(deviceId: $0) }
+                defer { macs.forEach { $0.remove() } }
+                let recordID = UUID()
+                try Self.addRecordWithAllParts(recordID, to: macs[0])
+                try await Self.syncUntilQuiet(macs, folder)
+                let mac = syncing == "origin" ? macs[0] : macs[1]
+
+                try FileManager.default.removeItem(at: Self.assetsURL(in: folder))
+                let deletedAt = isHeldBack ? Self.minutesAgo(-60) : Date()
+                try Self.writeOperation(.deleteHistory(
+                    recordID: recordID, generation: "history-v1", deviceId: "peer", deletedAt: deletedAt
+                ), to: folder)
+                for _ in 1...2 {
+                    let result = try await mac.sync(folder)
+                    XCTAssertEqual(result.operationsWritten, 0, context)
+                    XCTAssertFalse(result.requiresFollowUpSync, context)
+                    XCTAssertEqual(mac.parts(of: recordID) == nil, !isHeldBack, context)
+                    XCTAssertEqual(Self.assetFiles(in: folder), [], context)
+                }
+                try await mac.sync(folder, at: deletedAt.addingTimeInterval(1))
+                XCTAssertNil(mac.parts(of: recordID), context)
+                XCTAssertEqual(Self.assetFiles(in: folder), [], context)
+            }
+        }
+    }
+
+    /// The file alone goes back. What describes it was sent before.
+    @MainActor
+    func testMissingRecordingMadeHereIsPutBack() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOwnAudio")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "other"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let (origin, other) = (macs[0], macs[1])
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: origin)
+        let audio = try XCTUnwrap(origin.parts(of: recordID)?.audio)
+
+        // A new record is sent at once with its recording.
+        let first = try await origin.sync(folder)
+        XCTAssertEqual(first.operationsWritten, 5)
+        XCTAssertFalse(first.requiresFollowUpSync)
+        XCTAssertEqual(Self.assetFiles(in: folder).count, 1)
+        try FileManager.default.removeItem(at: Self.assetsURL(in: folder))
+
+        // A copy that fails is reported and tried again.
+        try Data().write(to: Self.assetsURL(in: folder))
+        let failed = try await origin.sync(folder)
+        XCTAssertEqual(failed.diagnostics.map(\.kind), [.audioTransferFailed])
+        XCTAssertFalse(failed.requiresFollowUpSync)
+        try FileManager.default.removeItem(at: Self.assetsURL(in: folder))
+        for _ in 1...2 {
+            let result = try await origin.sync(folder)
+            XCTAssertEqual(result.operationsWritten, 0)
+            XCTAssertFalse(result.requiresFollowUpSync)
+            XCTAssertEqual(result.diagnostics, [])
+            XCTAssertEqual(Self.assetFiles(in: folder).count, 1)
+        }
+        try await other.sync(folder)
+        try await other.installAudio(from: folder)
+        XCTAssertEqual(other.parts(of: recordID)?.audio, audio)
+    }
+
+    /// The text was sent while the recording could not be read. The recording follows with its
+    /// file, first the file.
+    @MainActor
+    func testRecordingMadeHereFollowsItsText() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAudioAfterText")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "other"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: macs[0])
+        let audio = try XCTUnwrap(macs[0].parts(of: recordID)?.audio)
+        let record = try XCTUnwrap(macs[0].historyService.record(withID: recordID))
+        let file = try XCTUnwrap(macs[0].historyService.audioFileURL(for: record))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let withoutAudio = try await macs[0].sync(folder)
+        XCTAssertEqual(withoutAudio.operationsWritten, 4)
+        XCTAssertEqual(withoutAudio.diagnostics.map(\.kind), [.audioTransferFailed])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        for written in [0, 1, 0] {
+            let hadFile = !Self.assetFiles(in: folder).isEmpty
+            let result = try await macs[0].sync(folder)
+            XCTAssertEqual(result.operationsWritten, written)
+            XCTAssertEqual(result.requiresFollowUpSync, !hadFile)
+            XCTAssertEqual(Self.assetFiles(in: folder).count, 1)
+        }
+        try await macs[1].sync(folder)
+        try await macs[1].installAudio(from: folder)
+        XCTAssertEqual(macs[1].parts(of: recordID)?.audio, audio)
+    }
+
     /// While the folder has the recording, the copy here does not matter.
     @MainActor
     func testRecordingInTheFolderIsLeftAlone() async throws {

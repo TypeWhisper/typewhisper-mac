@@ -28,25 +28,47 @@ enum HistorySyncAssetStore {
         durationSeconds: Double?,
         digestCache: CloudFolderSyncCache? = nil
     ) throws -> UserDataSyncHistoryAudioV1 {
-        let digest = try sha256AndSize(of: sourceURL, cache: digestCache)
-        let relativePath = [
-            "assets",
-            "history",
-            generation,
-            recordID.uuidString.lowercased(),
-            "\(digest.sha256).wav",
-        ].joined(separator: "/")
-        let destination = packageURL.appendingPathComponent(relativePath)
-        try copyIfMissing(from: sourceURL, to: destination)
+        let audio = try descriptor(
+            of: sourceURL, generation: generation, recordID: recordID, updatedAt: updatedAt,
+            durationSeconds: durationSeconds, digestCache: digestCache
+        )
+        try publish(audio, from: sourceURL, packageURL: packageURL, digestCache: digestCache)
+        return audio
+    }
 
-        let published = try sha256AndSize(of: destination, cache: digestCache)
-        guard published == digest else {
+    static func publish(
+        _ audio: UserDataSyncHistoryAudioV1,
+        from sourceURL: URL,
+        packageURL: URL,
+        digestCache: CloudFolderSyncCache?
+    ) throws {
+        let destination = packageURL.appendingPathComponent(audio.relativeAssetPath)
+        try copyIfMissing(from: sourceURL, to: destination)
+        guard try sha256AndSize(of: destination, cache: digestCache) == (audio.sha256, audio.byteCount) else {
             throw HistorySyncAssetStoreError.integrityMismatch
         }
+    }
+
+    /// How a recording made on this Mac is described, whether its file is in the folder or not.
+    static func descriptor(
+        of sourceURL: URL,
+        generation: String,
+        recordID: UUID,
+        updatedAt: Date,
+        durationSeconds: Double?,
+        digestCache: CloudFolderSyncCache?
+    ) throws -> UserDataSyncHistoryAudioV1 {
+        let digest = try sha256AndSize(of: sourceURL, cache: digestCache)
         return UserDataSyncHistoryAudioV1(
             recordID: recordID,
             updatedAt: updatedAt,
-            relativeAssetPath: relativePath,
+            relativeAssetPath: [
+                "assets",
+                "history",
+                generation,
+                recordID.uuidString.lowercased(),
+                "\(digest.sha256).wav",
+            ].joined(separator: "/"),
             mediaType: "audio/wav",
             byteCount: digest.byteCount,
             sha256: digest.sha256,
@@ -61,16 +83,17 @@ enum HistorySyncAssetStore {
         FileManager.default.fileExists(atPath: packageURL.appendingPathComponent(audio.relativeAssetPath).path)
     }
 
-    /// Puts a recording another device sent back into the folder, from the copy on this Mac.
-    /// - Returns: Whether it was missing and is there again.
+    /// Puts a recording back into the folder, from the copy on this Mac.
+    /// - Returns: Whether the folder has it now.
     static func restoreIfMissing(
         _ audio: UserDataSyncHistoryAudioV1,
         from sourceURL: URL,
         packageURL: URL,
         digestCache: CloudFolderSyncCache
     ) throws -> Bool {
-        guard audio.isValid, !hasAsset(for: audio, packageURL: packageURL),
-              try sha256AndSize(of: sourceURL, cache: digestCache) == (audio.sha256, audio.byteCount) else {
+        guard audio.isValid else { return false }
+        guard !hasAsset(for: audio, packageURL: packageURL) else { return true }
+        guard try sha256AndSize(of: sourceURL, cache: digestCache) == (audio.sha256, audio.byteCount) else {
             return false
         }
         try copyIfMissing(from: sourceURL, to: packageURL.appendingPathComponent(audio.relativeAssetPath))

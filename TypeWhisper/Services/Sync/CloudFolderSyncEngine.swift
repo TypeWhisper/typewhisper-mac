@@ -485,18 +485,19 @@ enum CloudFolderSyncEngine {
                 now: now
             )
 
-            let assetPreparation = prepareHistoryAssets(
-                in: initialSnapshot,
-                packageURL: packageURL,
-                generation: stateSnapshot.historyGeneration,
-                cache: syncCache
-            )
-            let preparedSnapshot = assetPreparation.snapshot
             let unfinishedPasses = try unfinishedPasses(
                 of: stateSnapshot, in: deviceOperationsURL, cache: syncCache
             )
             var resumedState = stateSnapshot
             for pass in unfinishedPasses { markPublished(pass, in: &resumedState) }
+            let assetPreparation = prepareHistoryAssets(
+                in: initialSnapshot,
+                packageURL: packageURL,
+                generation: stateSnapshot.historyGeneration,
+                exportedItemVersions: migration.rebuildPackage ? [:] : resumedState.exportedItemVersions,
+                cache: syncCache
+            )
+            let preparedSnapshot = assetPreparation.snapshot
             let snapshotRecords = records(from: preparedSnapshot)
             let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState)
             let initialRecords = records(afterApplying: laterDates, to: snapshotRecords)
@@ -526,9 +527,8 @@ enum CloudFolderSyncEngine {
                 $0.value.historyComponent == .transcript || $0.value.historyComponent == .speakers
             }.keys)
             // Sent without its recording, audio would make every other device wait for the file in
-            // each sync. It goes out once a pass has put the recording back.
-            let missingRecordings = receivedRecordingsMissing(from: packageURL, in: preparedSnapshot)
-            withheldKeys.formUnion(missingRecordings.map { historyComponentKey(recordID: $0, component: .audio) }.filter {
+            // each sync. It goes out once a pass has put the recording there.
+            withheldKeys.formUnion(assetPreparation.missingRecordings.map { historyComponentKey(recordID: $0, component: .audio) }.filter {
                 publicationState.exportedItemVersions[$0] != initialRecords[$0]?.version
             })
 
@@ -606,7 +606,10 @@ enum CloudFolderSyncEngine {
                     from: initialSnapshot.limited(toHistoryRecords: Set(receivedMutations.compactMap(\.historyRecordID)))
                 ),
                 withheldKeys: withheldKeys,
-                missingRecordings: missingRecordings,
+                missingRecordings: assetPreparation.missingRecordings,
+                historyDeletionDates: historyDeletionDates(
+                    in: winners.values + heldBackOperations, generation: stateSnapshot.historyGeneration
+                ),
                 tiedDeletions: tiedDeletions(
                     among: winners, operations: operations, heldBackOperations: heldBackOperations,
                     state: resumedState, appliedOperationIDs: appliedOperationIDs
@@ -777,9 +780,12 @@ enum CloudFolderSyncEngine {
         }.map(\.operationId))
         state.appliedOperationIDs.subtract(fileResult.tiedDeletions.flatMap(\.undecidedOperationIDs))
         state.lastSyncAt = now
-        let restoredKeys = await restoreRecordings(
+        // Copying can take a while, and what the pass has applied must not depend on it.
+        if !fileResult.missingRecordings.isEmpty { await saveState?(state) }
+        let restoration = await restoreRecordings(
             of: fileResult.missingRecordings, from: store, to: packageURL(for: folderURL),
-            winners: fileResult.winners, historyGeneration: stateSnapshot.historyGeneration, cache: syncCache
+            deletionDates: fileResult.historyDeletionDates, generation: stateSnapshot.historyGeneration,
+            cache: syncCache
         )
 
         return CloudFolderSyncResult(
@@ -789,12 +795,13 @@ enum CloudFolderSyncEngine {
             syncedAt: now,
             diagnostics: fileResult.operationDiagnostics
                 + fileResult.deviceReadResult.diagnostics
-                + fileResult.assetDiagnostics,
+                + fileResult.assetDiagnostics
+                + restoration.diagnostics,
             devices: fileResult.deviceReadResult.devices,
             packageFingerprint: fileResult.packageFingerprint,
             requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty
                 || !raisedHistoryKeys.isEmpty || !application.itemIDsChangedHere.isEmpty
-                || !restoredKeys.isDisjoint(with: fileResult.withheldKeys),
+                || !restoration.keys.isDisjoint(with: fileResult.withheldKeys),
             heldBackUntil: fileResult.heldBackUntil
         )
     }
@@ -1822,25 +1829,34 @@ enum CloudFolderSyncEngine {
         in snapshot: UserDataSyncSnapshot,
         packageURL: URL,
         generation: String,
+        exportedItemVersions: [String: String],
         cache: CloudFolderSyncCache
-    ) -> (snapshot: UserDataSyncSnapshot, diagnostics: [CloudFolderSyncDiagnostic]) {
+    ) -> (
+        snapshot: UserDataSyncSnapshot, missingRecordings: Set<UUID>, diagnostics: [CloudFolderSyncDiagnostic]
+    ) {
         var diagnostics: [CloudFolderSyncDiagnostic] = []
         var digestPaths = Set<String>()
+        var missingRecordings = Set<UUID>()
         let historyRecords = snapshot.historyRecords.map { record in
             guard let sourceURL = record.localAudioFileURL else { return record }
             digestPaths.insert(sourceURL.path)
-            guard record.audioEligible else { return record }
+            let recordID = record.content.recordID
+            guard record.audioEligible else {
+                if let audio = record.audio, !HistorySyncAssetStore.hasAsset(for: audio, packageURL: packageURL) {
+                    missingRecordings.insert(recordID)
+                }
+                return record
+            }
             do {
-                let audio = try HistorySyncAssetStore.publish(
-                    sourceURL: sourceURL,
-                    packageURL: packageURL,
-                    generation: generation,
-                    recordID: record.content.recordID,
-                    updatedAt: record.audio?.updatedAt ?? record.content.updatedAt,
-                    durationSeconds: record.content.durationSeconds,
-                    digestCache: cache
-                )
-                digestPaths.insert(packageURL.appendingPathComponent(audio.relativeAssetPath).path)
+                let audio = try ownAudio(of: record, at: sourceURL, generation: generation, cache: cache)
+                // Other devices know a record whose text was sent, and can have deleted it.
+                if exportedItemVersions[historyComponentKey(recordID: recordID, component: .content)] != nil,
+                   !HistorySyncAssetStore.hasAsset(for: audio, packageURL: packageURL) {
+                    missingRecordings.insert(recordID)
+                } else {
+                    try HistorySyncAssetStore.publish(audio, from: sourceURL, packageURL: packageURL, digestCache: cache)
+                    digestPaths.insert(packageURL.appendingPathComponent(audio.relativeAssetPath).path)
+                }
                 return UserDataSyncHistoryRecord(
                     content: record.content,
                     inbox: record.inbox,
@@ -1874,51 +1890,76 @@ enum CloudFolderSyncEngine {
                 historyRecords: historyRecords,
                 deletedHistoryRecords: snapshot.deletedHistoryRecords
             ),
+            missingRecordings,
             diagnostics
         )
     }
 
-    /// The records whose recording came from another device, should be on this Mac and is not in
-    /// the folder. A Mac without a copy leaves the file to the other devices.
-    private static func receivedRecordingsMissing(
-        from packageURL: URL, in snapshot: UserDataSyncSnapshot
-    ) -> Set<UUID> {
-        Set(snapshot.historyRecords.compactMap { record in
-            guard !record.audioEligible, record.localAudioFileURL != nil, let audio = record.audio,
-                  !HistorySyncAssetStore.hasAsset(for: audio, packageURL: packageURL) else { return nil }
-            return record.content.recordID
-        })
+    private static func ownAudio(
+        of record: UserDataSyncHistoryRecord, at sourceURL: URL, generation: String, cache: CloudFolderSyncCache
+    ) throws -> UserDataSyncHistoryAudioV1 {
+        try HistorySyncAssetStore.descriptor(
+            of: sourceURL,
+            generation: generation,
+            recordID: record.content.recordID,
+            updatedAt: record.audio?.updatedAt ?? record.content.updatedAt,
+            durationSeconds: record.content.durationSeconds,
+            digestCache: cache
+        )
     }
 
-    /// Puts received recordings that the folder has lost back from the copies on this Mac. This
-    /// has to wait until the pass has applied what it received: nobody removes the recording of a
-    /// deleted record from the folder.
-    /// - Returns: The state keys of the audio whose recording is there again.
+    /// The newest deletions of records, by item ID.
+    private static func historyDeletionDates(
+        in operations: [CloudFolderSyncOperation], generation: String
+    ) -> [String: Date] {
+        operations.reduce(into: [:]) { dates, operation in
+            guard operation.kind == .delete, operation.historyGeneration == generation,
+                  operationIsValid(operation) else { return }
+            dates[operation.itemId] = max(dates[operation.itemId] ?? .distantPast, operation.updatedAt)
+        }
+    }
+
+    /// Puts recordings the folder does not have there from the copies on this Mac. This has to
+    /// wait until the pass has applied what it received: nobody removes the recording of a deleted
+    /// record from the folder.
+    /// - Parameter deletionDates: Also of deletions whose date holds them back.
+    /// - Returns: The state keys of the audio whose recording is there now, and own recordings
+    ///   that could not be copied.
     private static func restoreRecordings(
         of recordIDs: Set<UUID>,
         from store: any UserDataSyncStore,
         to packageURL: URL,
-        winners: [String: CloudFolderSyncOperation],
-        historyGeneration: String,
+        deletionDates: [String: Date],
+        generation: String,
         cache: CloudFolderSyncCache
-    ) async -> Set<String> {
-        guard !recordIDs.isEmpty else { return [] }
+    ) async -> (keys: Set<String>, diagnostics: [CloudFolderSyncDiagnostic]) {
+        guard !recordIDs.isEmpty else { return ([], []) }
         let records = await MainActor.run { store.snapshot(ofHistoryRecords: recordIDs).historyRecords }
         return await Task.detached(priority: .utility) {
-            Set(records.compactMap { record in
-                guard !record.audioEligible, let audio = record.audio, let sourceURL = record.localAudioFileURL else {
-                    return nil
-                }
-                let itemID = UserDataSyncIdentity.historyItemID(recordID: audio.recordID)
+            var keys = Set<String>()
+            var diagnostics: [CloudFolderSyncDiagnostic] = []
+            for record in records {
+                guard let sourceURL = record.localAudioFileURL else { continue }
+                let recordID = record.content.recordID
                 // Earlier versions could bring a deleted record back on one Mac only.
-                if let deletion = winners[historyDeleteStateKey(itemID: itemID)],
-                   deletion.historyGeneration == historyGeneration,
-                   !HistoryService.isSyncedDate(audio.updatedAt, laterThan: deletion.updatedAt) { return nil }
-                let isRestored = try? HistorySyncAssetStore.restoreIfMissing(
-                    audio, from: sourceURL, packageURL: packageURL, digestCache: cache
-                )
-                return isRestored == true ? historyComponentKey(recordID: audio.recordID, component: .audio) : nil
-            })
+                if let deletedAt = deletionDates[UserDataSyncIdentity.historyItemID(recordID: recordID)],
+                   !HistoryService.isSyncedDate(
+                       record.audio?.updatedAt ?? record.content.updatedAt, laterThan: deletedAt
+                   ) { continue }
+                do {
+                    let audio = record.audioEligible
+                        ? try ownAudio(of: record, at: sourceURL, generation: generation, cache: cache)
+                        : record.audio
+                    if let audio, try HistorySyncAssetStore.restoreIfMissing(
+                        audio, from: sourceURL, packageURL: packageURL, digestCache: cache
+                    ) {
+                        keys.insert(historyComponentKey(recordID: recordID, component: .audio))
+                    }
+                } catch where record.audioEligible {
+                    diagnostics.append(.init(kind: .audioTransferFailed, fileName: sourceURL.lastPathComponent))
+                } catch {}
+            }
+            return (keys, diagnostics)
         }.value
     }
 
