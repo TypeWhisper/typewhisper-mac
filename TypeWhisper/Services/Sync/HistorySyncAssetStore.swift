@@ -55,16 +55,26 @@ enum HistorySyncAssetStore {
         )
     }
 
+    /// Whether the folder has the recording. The file is not opened, so one that iCloud has not
+    /// downloaded yet counts too.
+    static func hasAsset(for audio: UserDataSyncHistoryAudioV1, packageURL: URL) -> Bool {
+        FileManager.default.fileExists(atPath: packageURL.appendingPathComponent(audio.relativeAssetPath).path)
+    }
+
     /// Puts a recording another device sent back into the folder, from the copy on this Mac.
+    /// - Returns: Whether it was missing and is there again.
     static func restoreIfMissing(
         _ audio: UserDataSyncHistoryAudioV1,
         from sourceURL: URL,
-        packageURL: URL
-    ) throws {
-        let destination = packageURL.appendingPathComponent(audio.relativeAssetPath)
-        guard audio.isValid, !FileManager.default.fileExists(atPath: destination.path),
-              try sha256AndSize(of: sourceURL) == (audio.sha256, audio.byteCount) else { return }
-        try copyIfMissing(from: sourceURL, to: destination)
+        packageURL: URL,
+        digestCache: CloudFolderSyncCache
+    ) throws -> Bool {
+        guard audio.isValid, !hasAsset(for: audio, packageURL: packageURL),
+              try sha256AndSize(of: sourceURL, cache: digestCache) == (audio.sha256, audio.byteCount) else {
+            return false
+        }
+        try copyIfMissing(from: sourceURL, to: packageURL.appendingPathComponent(audio.relativeAssetPath))
+        return true
     }
 
     private static func copyIfMissing(from sourceURL: URL, to destination: URL) throws {

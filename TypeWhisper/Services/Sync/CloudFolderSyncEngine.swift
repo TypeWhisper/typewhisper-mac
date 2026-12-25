@@ -457,9 +457,9 @@ enum CloudFolderSyncEngine {
         let initialSnapshot = preparation.snapshot
         let deviceName = Host.current().localizedName
             ?? ProcessInfo.processInfo.hostName
+        // Without a caller-owned cache, a per-sync cache still decodes each file only once.
+        let syncCache = cache ?? CloudFolderSyncCache()
         let fileResult = try await Task.detached(priority: .utility) {
-            // Without a caller-owned cache, a per-sync cache still decodes each file only once.
-            let syncCache = cache ?? CloudFolderSyncCache()
             let packageURL = packageURL(for: folderURL)
             let operationsURL = packageURL
                 .appendingPathComponent(operationsDirectoryName, isDirectory: true)
@@ -489,7 +489,6 @@ enum CloudFolderSyncEngine {
                 in: initialSnapshot,
                 packageURL: packageURL,
                 generation: stateSnapshot.historyGeneration,
-                exportedItemVersions: stateSnapshot.exportedItemVersions,
                 cache: syncCache
             )
             let preparedSnapshot = assetPreparation.snapshot
@@ -519,13 +518,19 @@ enum CloudFolderSyncEngine {
             for pass in unfinishedPasses { markPublished(pass, in: &publicationState) }
             // Versions that do not know the speaker components report them as
             // invalid files, so they are held back while such a device syncs here.
-            let withheldKeys = speakerComponentsCanBeWritten(
+            var withheldKeys = speakerComponentsCanBeWritten(
                 devices: (try? readDevices(from: devicesURL))?.devices ?? [],
                 ownDeviceId: stateSnapshot.deviceId,
                 now: now
             ) ? Set<String>() : Set(initialRecords.filter {
                 $0.value.historyComponent == .transcript || $0.value.historyComponent == .speakers
             }.keys)
+            // Sent without its recording, audio would make every other device wait for the file in
+            // each sync. It goes out once a pass has put the recording back.
+            let missingRecordings = receivedRecordingsMissing(from: packageURL, in: preparedSnapshot)
+            withheldKeys.formUnion(missingRecordings.map { historyComponentKey(recordID: $0, component: .audio) }.filter {
+                publicationState.exportedItemVersions[$0] != initialRecords[$0]?.version
+            })
 
             let localOperations = makeLocalOperations(
                 records: initialRecords.filter { !withheldKeys.contains($0.key) },
@@ -600,6 +605,7 @@ enum CloudFolderSyncEngine {
                     from: initialSnapshot.limited(toHistoryRecords: Set(receivedMutations.compactMap(\.historyRecordID)))
                 ),
                 withheldKeys: withheldKeys,
+                missingRecordings: missingRecordings,
                 localOperations: localOperations,
                 operationsRead: readResult.operations.count,
                 operations: operations,
@@ -672,9 +678,9 @@ enum CloudFolderSyncEngine {
             }
         }
         // Withheld components stay pending; only what another device sent counts as exported.
-        let receivedKeys = Self.receivedSpeakerComponentKeys(from: mutations)
+        let receivedKeys = Self.receivedWithholdableKeys(from: mutations)
         for key in fileResult.withheldKeys where !receivedKeys.contains(key) {
-            state.exportedItemVersions[key] = resumedState.exportedItemVersions[key]
+            state.exportedItemVersions[key] = fileResult.publishedState.exportedItemVersions[key]
         }
         // What this pass sent can already be replaced or deleted by a newer change it received.
         // Such an item does not count as known just because it was sent, or the next pass would
@@ -742,6 +748,10 @@ enum CloudFolderSyncEngine {
             return !isWaiting || writtenIDs.contains(operation.operationId)
         }.map(\.operationId))
         state.lastSyncAt = now
+        let restoredKeys = await restoreRecordings(
+            of: fileResult.missingRecordings, from: store, to: packageURL(for: folderURL),
+            winners: fileResult.winners, historyGeneration: stateSnapshot.historyGeneration, cache: syncCache
+        )
 
         return CloudFolderSyncResult(
             operationsRead: fileResult.operationsRead,
@@ -754,7 +764,8 @@ enum CloudFolderSyncEngine {
             devices: fileResult.deviceReadResult.devices,
             packageFingerprint: fileResult.packageFingerprint,
             requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty
-                || !raisedHistoryKeys.isEmpty || !application.itemIDsChangedHere.isEmpty,
+                || !raisedHistoryKeys.isEmpty || !application.itemIDsChangedHere.isEmpty
+                || !restoredKeys.isDisjoint(with: fileResult.withheldKeys),
             heldBackUntil: fileResult.heldBackUntil
         )
     }
@@ -1672,23 +1683,14 @@ enum CloudFolderSyncEngine {
         in snapshot: UserDataSyncSnapshot,
         packageURL: URL,
         generation: String,
-        exportedItemVersions: [String: String],
         cache: CloudFolderSyncCache
     ) -> (snapshot: UserDataSyncSnapshot, diagnostics: [CloudFolderSyncDiagnostic]) {
         var diagnostics: [CloudFolderSyncDiagnostic] = []
-        var publishedPaths = Set<String>()
+        var digestPaths = Set<String>()
         let historyRecords = snapshot.historyRecords.map { record in
             guard let sourceURL = record.localAudioFileURL else { return record }
-            guard record.audioEligible else {
-                let key = UserDataSyncIdentity.historyStateKey(
-                    itemID: UserDataSyncIdentity.historyItemID(recordID: record.content.recordID), component: .audio
-                )
-                if let audio = record.audio, exportedItemVersions[key] != versionString(for: audio.updatedAt) {
-                    // About to be sent again. The folder can have lost the recording since.
-                    try? HistorySyncAssetStore.restoreIfMissing(audio, from: sourceURL, packageURL: packageURL)
-                }
-                return record
-            }
+            digestPaths.insert(sourceURL.path)
+            guard record.audioEligible else { return record }
             do {
                 let audio = try HistorySyncAssetStore.publish(
                     sourceURL: sourceURL,
@@ -1699,8 +1701,7 @@ enum CloudFolderSyncEngine {
                     durationSeconds: record.content.durationSeconds,
                     digestCache: cache
                 )
-                publishedPaths.insert(sourceURL.path)
-                publishedPaths.insert(packageURL.appendingPathComponent(audio.relativeAssetPath).path)
+                digestPaths.insert(packageURL.appendingPathComponent(audio.relativeAssetPath).path)
                 return UserDataSyncHistoryRecord(
                     content: record.content,
                     inbox: record.inbox,
@@ -1726,7 +1727,7 @@ enum CloudFolderSyncEngine {
                 )
             }
         }
-        cache.retainDigests(atPaths: publishedPaths)
+        cache.retainDigests(atPaths: digestPaths)
         return (
             UserDataSyncSnapshot(
                 dictionaryEntries: snapshot.dictionaryEntries,
@@ -1736,6 +1737,50 @@ enum CloudFolderSyncEngine {
             ),
             diagnostics
         )
+    }
+
+    /// The records whose recording came from another device, should be on this Mac and is not in
+    /// the folder. A Mac without a copy leaves the file to the other devices.
+    private static func receivedRecordingsMissing(
+        from packageURL: URL, in snapshot: UserDataSyncSnapshot
+    ) -> Set<UUID> {
+        Set(snapshot.historyRecords.compactMap { record in
+            guard !record.audioEligible, record.localAudioFileURL != nil, let audio = record.audio,
+                  !HistorySyncAssetStore.hasAsset(for: audio, packageURL: packageURL) else { return nil }
+            return record.content.recordID
+        })
+    }
+
+    /// Puts received recordings that the folder has lost back from the copies on this Mac. This
+    /// has to wait until the pass has applied what it received: nobody removes the recording of a
+    /// deleted record from the folder.
+    /// - Returns: The state keys of the audio whose recording is there again.
+    private static func restoreRecordings(
+        of recordIDs: Set<UUID>,
+        from store: any UserDataSyncStore,
+        to packageURL: URL,
+        winners: [String: CloudFolderSyncOperation],
+        historyGeneration: String,
+        cache: CloudFolderSyncCache
+    ) async -> Set<String> {
+        guard !recordIDs.isEmpty else { return [] }
+        let records = await MainActor.run { store.snapshot(ofHistoryRecords: recordIDs).historyRecords }
+        return await Task.detached(priority: .utility) {
+            Set(records.compactMap { record in
+                guard !record.audioEligible, let audio = record.audio, let sourceURL = record.localAudioFileURL else {
+                    return nil
+                }
+                let itemID = UserDataSyncIdentity.historyItemID(recordID: audio.recordID)
+                // Earlier versions could bring a deleted record back on one Mac only.
+                if let deletion = winners[historyDeleteStateKey(itemID: itemID)],
+                   deletion.historyGeneration == historyGeneration,
+                   !HistoryService.isSyncedDate(audio.updatedAt, laterThan: deletion.updatedAt) { return nil }
+                let isRestored = try? HistorySyncAssetStore.restoreIfMissing(
+                    audio, from: sourceURL, packageURL: packageURL, digestCache: cache
+                )
+                return isRestored == true ? historyComponentKey(recordID: audio.recordID, component: .audio) : nil
+            })
+        }.value
     }
 
     private static func operationIsValid(_ operation: CloudFolderSyncOperation) -> Bool {
@@ -2415,19 +2460,22 @@ enum CloudFolderSyncEngine {
         })
     }
 
-    /// The speaker components another device actually sent, unlike
+    /// The components that can be withheld and that another device actually sent, unlike
     /// `stateKeys(changedBy:)`, which lists every component of a changed record.
-    private static func receivedSpeakerComponentKeys(from mutations: [UserDataSyncMutation]) -> Set<String> {
+    private static func receivedWithholdableKeys(from mutations: [UserDataSyncMutation]) -> Set<String> {
         var keys = Set<String>()
         for mutation in mutations {
             switch mutation {
+            case .upsertHistoryAudio(let audio):
+                keys.insert(historyComponentKey(recordID: audio.recordID, component: .audio))
             case .upsertHistoryTranscript(let transcript):
-                keys.insert(speakerComponentKey(recordID: transcript.recordID, component: .transcript))
+                keys.insert(historyComponentKey(recordID: transcript.recordID, component: .transcript))
             case .upsertHistorySpeakers(let speakers):
-                keys.insert(speakerComponentKey(recordID: speakers.recordID, component: .speakers))
+                keys.insert(historyComponentKey(recordID: speakers.recordID, component: .speakers))
             case .deleteHistory(let recordID):
-                keys.insert(speakerComponentKey(recordID: recordID, component: .transcript))
-                keys.insert(speakerComponentKey(recordID: recordID, component: .speakers))
+                for component in [UserDataSyncHistoryComponent.audio, .transcript, .speakers] {
+                    keys.insert(historyComponentKey(recordID: recordID, component: component))
+                }
             default:
                 continue
             }
@@ -2443,7 +2491,7 @@ enum CloudFolderSyncEngine {
     ) -> Set<String> {
         Set(mutations.compactMap { mutation in
             guard case .upsertHistorySpeakers(let speakers) = mutation else { return nil }
-            let key = speakerComponentKey(recordID: speakers.recordID, component: .speakers)
+            let key = historyComponentKey(recordID: speakers.recordID, component: .speakers)
             guard let record = records[key], record.version != versionString(for: speakers.updatedAt) else {
                 return nil
             }
@@ -2451,7 +2499,7 @@ enum CloudFolderSyncEngine {
         })
     }
 
-    private static func speakerComponentKey(recordID: UUID, component: UserDataSyncHistoryComponent) -> String {
+    private static func historyComponentKey(recordID: UUID, component: UserDataSyncHistoryComponent) -> String {
         UserDataSyncIdentity.historyStateKey(
             itemID: UserDataSyncIdentity.historyItemID(recordID: recordID),
             component: component
