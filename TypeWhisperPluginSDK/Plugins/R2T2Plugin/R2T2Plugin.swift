@@ -616,7 +616,7 @@ final class R2T2Plugin: NSObject, TranscriptionEnginePlugin, LiveTranscriptionCa
     fileprivate var _builtInModel = R2T2ModelDefinition.recommended
     fileprivate var assets: R2T2ManagedAssets?
     fileprivate var server: R2T2ManagedServer?
-    fileprivate let download = OSAllocatedUnfairLock(initialState: R2T2DownloadSnapshot())
+    let download = OSAllocatedUnfairLock(initialState: R2T2DownloadSnapshot())
     fileprivate let installState = OSAllocatedUnfairLock(initialState: R2T2InstallState())
     /// False on Intel Macs, where only an own audio.cpp server works. Tests set it before `activate`.
     var supportsBuiltInServer = R2T2Runtime.runsOnThisMac
@@ -643,7 +643,10 @@ final class R2T2Plugin: NSObject, TranscriptionEnginePlugin, LiveTranscriptionCa
         if !supportsBuiltInServer { _mode = .custom }
         _builtInModel = R2T2ModelDefinition.model(for: host.userDefault(forKey: Self.builtInModelKey) as? String)
             ?? R2T2ModelDefinition.recommended
-        let assets = R2T2ManagedAssets(pluginDataDirectory: host.pluginDataDirectory)
+        let assets = R2T2ManagedAssets(
+            pluginDataDirectory: host.pluginDataDirectory,
+            requireDownloadAllowed: { try host.requireModelDownloadAllowed() }
+        )
         self.assets = assets
         let server = R2T2ManagedServer(assets: assets)
         server.onStatusChange = { [weak self] in self?.host?.notifyCapabilitiesChanged() }
@@ -826,7 +829,7 @@ final class R2T2Plugin: NSObject, TranscriptionEnginePlugin, LiveTranscriptionCa
         host?.notifyCapabilitiesChanged()
     }
 
-    @MainActor fileprivate func startDownload(_ model: R2T2ModelDefinition) {
+    @MainActor func startDownload(_ model: R2T2ModelDefinition) {
         guard supportsBuiltInServer, let assets, downloadTask == nil else { return }
         let download = self.download
         download.withLock { $0 = R2T2DownloadSnapshot(modelId: model.id) }
@@ -849,7 +852,7 @@ final class R2T2Plugin: NSObject, TranscriptionEnginePlugin, LiveTranscriptionCa
         }
     }
 
-    @MainActor fileprivate func cancelDownload() {
+    @MainActor func cancelDownload() {
         downloadTask?.cancel()
     }
 
