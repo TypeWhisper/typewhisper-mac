@@ -14,7 +14,7 @@ Start with a sandbox-signed build and fresh privacy permissions:
 9. Prompt palette with text on the clipboard: the palette shows it under "Text from the clipboard", a workflow hotkey opens the palette instead of running right away, and the result lands on the clipboard.
 10. Paste-last and the recent-transcriptions palette copy the text and show the notice.
 11. Website workflows do not match; calendar meeting auto-start still works for Zoom and Teams.
-12. Exported diagnostics contain `inputMonitoringGranted` and `autoPasteEnabled: false`.
+12. Exported diagnostics contain `inputMonitoringGranted`.
 13. Direct insertion with Premium: copy the build to `/Applications`, launch it and press the dictation shortcut (⇧⌘Space) twice around a sentence, then hold it while speaking, in TextEdit, Safari, Chrome, an Electron app and Terminal. The text appears in the field and the clipboard keeps its content. Repeat with and without Input Monitoring. No press may start or stop twice.
 14. The same without Premium: the text lands on the clipboard with the "Press ⌘V to paste" notice.
 15. Without Input Monitoring, start with ⇧⌘Space in a text field, click the desktop and stop with **Stop Dictation** in the menu bar or another dictation shortcut: the text lands on the clipboard. With Input Monitoring, ⇧⌘Space stops it there too.

@@ -472,25 +472,7 @@ struct SetupWizardView: View {
             )
 
 #if APPSTORE
-            // Both are optional: without them, text is copied to the clipboard and only
-            // shortcuts with a regular key work.
-            if AppStoreInputAccess.isAutoPasteEnabled {
-                permissionCard(
-                    title: AppStoreInputAccess.postEventSettingsName,
-                    description: localizedAppText(
-                        "Pastes text into other apps. Without it, text is copied to the clipboard.",
-                        de: "Fügt Text in andere Apps ein. Ohne diesen Zugriff wird der Text in die Zwischenablage kopiert."
-                    ),
-                    systemImage: "figure.stand",
-                    isGranted: !dictation.needsAccessibilityPermission,
-                    isRequired: false,
-                    action: { dictation.requestAccessibilityPermission() }
-                )
-
-                AppStorePermissionRestartHint(dictation: dictation, kind: .accessibility)
-                    .padding(.horizontal, 4)
-            }
-
+            // Optional: without it, only shortcuts with a regular key work.
             permissionCard(
                 title: AppStoreInputAccess.listenEventSettingsName,
                 description: localizedAppText(
@@ -503,7 +485,7 @@ struct SetupWizardView: View {
                 action: { dictation.requestInputMonitoringPermission() }
             )
 
-            AppStorePermissionRestartHint(dictation: dictation, kind: .inputMonitoring)
+            AppStorePermissionRestartHint(dictation: dictation)
                 .padding(.horizontal, 4)
 #else
             permissionCard(

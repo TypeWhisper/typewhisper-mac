@@ -239,6 +239,19 @@ final class TranscriptionRecord {
         set { llmUsageData = newValue?.encodedData() }
     }
 
+    /// The engine of a synchronized record until its text is there.
+    static let awaitedTextEngine = "remote"
+
+    var textState: UserDataSyncHistoryTextState {
+        UserDataSyncHistoryTextState(
+            rawText: rawText, finalText: finalText, renderedDocument: renderedDocument,
+            processingState: processingStateRaw, engine: engineUsed
+        )
+    }
+
+    /// Left by earlier versions, which took over every part another device sent.
+    var awaitsSynchronizedText: Bool { textState == .awaited }
+
     var wasPostProcessed: Bool {
         rawText.trimmingCharacters(in: .whitespacesAndNewlines) != finalText.trimmingCharacters(in: .whitespacesAndNewlines)
     }

@@ -2,23 +2,15 @@
 import AppKit
 import SwiftUI
 
-/// Shown when a requested input permission is still not in effect after the
+/// Shown when requested Input Monitoring is still not in effect after the
 /// user returned to TypeWhisper. macOS may apply a newly granted permission
 /// only to a new process, so this offers the restart.
 struct AppStorePermissionRestartHint: View {
     @ObservedObject var dictation: DictationViewModel
-    let kind: AppStorePermissionRow.Kind
-
-    private var isPending: Bool {
-        switch kind {
-        case .accessibility: AppStoreInputAccess.postEventAccessPending
-        case .inputMonitoring: AppStoreInputAccess.listenEventAccessPending
-        }
-    }
 
     var body: some View {
         Group {
-            if isPending {
+            if AppStoreInputAccess.listenEventAccessPending {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(localizedAppText(
                         "Turned it on? Restart TypeWhisper to finish.",
