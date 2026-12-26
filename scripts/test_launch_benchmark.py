@@ -4,6 +4,7 @@ import copy
 import datetime as dt
 import io
 import json
+import plistlib
 import sys
 import tempfile
 import unittest
@@ -141,6 +142,19 @@ class FixtureTests(unittest.TestCase):
         self.assertTrue(values["setupWizardCompleted"])
         self.assertFalse(values["SUEnableAutomaticChecks"])
         self.assertNotIn("iOSCompanionPromoCampaign", lb.profile_defaults(None))
+
+
+class AppBuildTests(unittest.TestCase):
+    def test_launch_gets_the_environment_from_the_info_plist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "TypeWhisper.app"
+            (app / "Contents").mkdir(parents=True)
+            info = {"CFBundleIdentifier": "com.typewhisper.mac", "CFBundleExecutable": "TypeWhisper"}
+            for environment in ({}, {"MallocLargeCache": "0"}):
+                if environment:
+                    info["LSEnvironment"] = environment
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+                self.assertEqual(lb.AppBuild("head", app, directory, None).environment, environment)
 
 
 class SignpostTests(unittest.TestCase):

@@ -178,6 +178,83 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(destination.dictionaryService.applyCorrections(to: "teh 123"), "the #")
     }
 
+    /// Every import gives an entry the current date. Sync tells by it that the entry was added again
+    /// after its deletion and did not come from the other sync location.
+    func testImportedEntriesReturnToEveryDeviceAfterTheirDeletion() async throws {
+        enum Source: CaseIterable { case backup, jsonFile, anotherApp }
+        @MainActor
+        final class Device {
+            let store: TypeWhisperUserDataSyncStore
+            private var state = CloudFolderSyncState(deviceId: UUID().uuidString)
+            init(_ fixture: Fixture) {
+                store = TypeWhisperUserDataSyncStore(
+                    dictionaryService: fixture.dictionaryService, snippetService: fixture.snippetService,
+                    defaults: fixture.userDefaults
+                )
+            }
+
+            func sync(_ folder: URL, clockAhead: TimeInterval = 0) async throws {
+                var state = state
+                _ = try await CloudFolderSyncEngine.sync(
+                    folderURL: folder, store: store, state: &state,
+                    entitlements: PaidEntitlements(canUseCloudFolderSync: true), now: Date().addingTimeInterval(clockAhead)
+                )
+                self.state = state
+            }
+
+            var items: [String] {
+                let snapshot = store.snapshot()
+                return (snapshot.dictionaryEntries.map(\.original) + snapshot.snippets.map(\.trigger)).sorted()
+            }
+        }
+        for source in Source.allCases {
+            // With the clock ahead, the deletion gets a date ahead. It is right again for the import.
+            for (clockAhead, passesAfterDeletion) in [(0, 1), (0, 2), (600, 1)] as [(TimeInterval, Int)] {
+                let context = "\(source), clock ahead \(clockAhead), \(passesAfterDeletion) passes"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "ImportAfterDeletion")
+                defer { TestSupport.remove(folder) }
+                let (fixture, otherFixture) = (try makeFixture(), try makeFixture())
+                defer { teardown(fixture); teardown(otherFixture) }
+                let (mac, other) = (Device(fixture), Device(otherFixture))
+                let (dictionary, snippets) = (fixture.dictionaryService, fixture.snippetService)
+                dictionary.addEntry(type: .term, original: "Kubernetes")
+                dictionary.addEntry(type: .correction, original: "teh", replacement: "the")
+                snippets.addSnippet(trigger: ";sig", replacement: "Best, Alex")
+                let backup = try exportBackup(from: fixture)
+                let json = Data(DictionaryExporter.exportJSON(dictionary.entries).utf8)
+                for device in [mac, other] { try await device.sync(folder) }
+                XCTAssertEqual(other.items, [";sig", "Kubernetes", "teh"], context)
+
+                dictionary.deleteEntries(dictionary.entries)
+                snippets.snippets.forEach(snippets.deleteSnippet)
+                for _ in 1...passesAfterDeletion { try await mac.sync(folder, clockAhead: clockAhead) }
+                XCTAssertEqual(mac.items, [], context)
+
+                var expected = [";sig", "Kubernetes", "teh"]
+                switch source {
+                case .backup:
+                    _ = await importBackup(backup, into: fixture)
+                case .jsonFile:
+                    _ = DictionaryExporter.importEntries(try DictionaryExporter.parseJSON(json), into: dictionary)
+                    expected.removeFirst()
+                case .anotherApp:
+                    XCTAssertTrue(try dictionary.importReviewedEntries([
+                        .init(kind: .term, original: "Kubernetes", replacement: nil),
+                        .init(kind: .correction, original: "teh", replacement: "the"),
+                    ], baseline: dictionary.appImportSnapshot), context)
+                    XCTAssertTrue(try snippets.importReviewedEntries(
+                        [.init(kind: .snippet, original: ";sig", replacement: "Best, Alex")],
+                        baseline: snippets.appImportSnapshot
+                    ), context)
+                }
+                try await mac.sync(folder)
+                XCTAssertEqual(mac.items, expected, context)
+                for device in [other, mac, other] { try await device.sync(folder, clockAhead: clockAhead + 60) }
+                XCTAssertEqual([mac.items, other.items], [expected, expected], context)
+            }
+        }
+    }
+
     func testBackupSkipsInvalidRegexCorrectionsAndReportsTheirCount() async throws {
         let source = try makeFixture()
         defer { teardown(source) }
