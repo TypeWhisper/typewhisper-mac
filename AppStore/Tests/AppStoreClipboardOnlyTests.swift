@@ -36,7 +36,7 @@ final class AppStoreClipboardOnlyTests: XCTestCase {
     func testInfoPlistDeclaresTheDictationService() throws {
         let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
         let service = try XCTUnwrap(services.first { $0["NSMessage"] as? String == "dictate" })
-        XCTAssertEqual((service["NSKeyEquivalent"] as? [String: String])?["default"], "^~@j")
+        XCTAssertEqual((service["NSKeyEquivalent"] as? [String: String])?["default"], "$@ ")
         XCTAssertEqual(service["NSPortName"] as? String, Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
     }
 }

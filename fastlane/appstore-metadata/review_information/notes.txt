@@ -16,8 +16,8 @@ Optional permissions:
 - Contacts: only when the user imports names in the Dictionary, and at later launches if "Update names when TypeWhisper starts" is on. Only names, nicknames and company names are read.
 
 Direct insertion (Premium):
-TypeWhisper provides a standard macOS service (NSServices), "Dictate with TypeWhisper". The frontmost app requests the text and inserts it itself. Without a text field, the text goes to the clipboard.
-To test: unlock Premium and click into a TextEdit document. Press Shift-Cmd-Space, speak, press it again. The text appears without Cmd-V.
+TypeWhisper provides a standard macOS service (NSServices), "Dictate with TypeWhisper". The frontmost app requests the text and inserts it itself. Without Input Monitoring, its shortcut only works in text fields.
+To test: unlock Premium, click into a TextEdit document, press Shift-Cmd-Space, speak, press it again. The text appears without Cmd-V.
 
 Integrations:
 All plugins listed under Settings > Discover plugins are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.

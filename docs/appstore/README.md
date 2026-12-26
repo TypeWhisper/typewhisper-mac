@@ -332,7 +332,7 @@ shortcut of its own. In the App Store edition the shortcut is the dictation shor
   `AppStore/Resources/Info.plist` must stay the same shortcut. A test compares them.
 - For any other shortcut, the Hotkeys page asks the user to enter it in System Settings once. The
   sandbox can neither read nor set it, so the page tests it by sending the key to a text field of
-  its own. This only happens after a new shortcut, after returning from System Settings, or on
+  its own. It hands the event to `NSApp` and never posts it. This only happens after a new shortcut, after returning from System Settings, or on
   **Check**, because the test would also call another app's service with the same shortcut.
 
 - The App Store edition answers with text only with Premium. Without it, the shortcut starts and

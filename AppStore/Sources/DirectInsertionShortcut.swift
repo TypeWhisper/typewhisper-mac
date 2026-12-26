@@ -159,7 +159,8 @@ final class DirectInsertionShortcut: ObservableObject {
         return delivered
     }
 
-    /// Sends the key to a text field in the window in front, inside TypeWhisper only. AppKit
+    /// Hands the key to a text field of TypeWhisper's own window. The event goes straight to
+    /// `NSApp` and is never posted, so neither the system nor another app sees a key. AppKit
     /// then asks the service that macOS has for this key, as any other app does.
     private func sendToTextField(_ hotkey: UnifiedHotkey) -> Bool {
         guard let window = NSApp.keyWindow, let contentView = window.contentView,
