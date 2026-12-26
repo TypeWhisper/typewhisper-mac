@@ -8,24 +8,28 @@ Basic dictation:
 3. Open TextEdit, press Option-Space, speak, then press Option-Space again. The transcription is copied to the clipboard. Press Cmd-V to paste it.
 
 Optional permissions:
-- Accessibility: no longer used as of 1.9.1. TypeWhisper does not ask for this permission, posts no keyboard events and does not read other apps' content through the Accessibility API. An entry left in System Settings by an earlier build has no effect.
-- Input Monitoring: only needed for Fn, modifier-only, double-tap, and mouse-button shortcuts, and for cancelling with Esc while another app is active. Regular shortcuts such as Option-Space work without it.
+- Accessibility: not used. TypeWhisper posts no keyboard events and makes no Accessibility API calls.
+- Input Monitoring: listen-only. Used for direct insertion (below), for Fn, modifier-only, double-tap and mouse-button shortcuts, and for Esc while another app is active. Without it, Option-Space still dictates to the clipboard.
 - Screen Recording: only to capture system audio (Recorder, Live Subtitles) and for workflows with "Use screen context", which reads the front window's text.
 - Calendars: only for the optional meeting reminders and automatic meeting recording.
 - Local network: only when the user enables pairing so their own iPhone or iPad can use this Mac for transcription.
-- Contacts: only when the user imports names under Dictionary > More Dictionary Actions > Import from Contacts, and at later launches if "Update names when TypeWhisper starts" is on. Only names, nicknames and company names are read.
+- Contacts: only when the user imports names in the Dictionary, and at later launches if "Update names when TypeWhisper starts" is on. Only names, nicknames and company names are read.
+
+Direct insertion (Premium):
+TypeWhisper provides a standard macOS service (NSServices), "Dictate with TypeWhisper". The frontmost app requests the text and inserts it itself. Without a text field, the text goes to the clipboard.
+To test: unlock Premium, allow Input Monitoring, and click into a TextEdit document. Press Option-Space, speak, press it again. The text appears without Cmd-V.
 
 Integrations:
 All plugins listed under Settings > Discover plugins are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.
 
 Safari extension:
-The bundled Safari web extension is off until the user turns it on in Safari. It starts dictation from a shortcut, the context menu or an optional button in text fields, and can report the active tab's address so website workflows match. It talks only to the app's local API on 127.0.0.1.
+The bundled Safari web extension is off until the user turns it on in Safari. It starts dictation and can report the active tab's address so website workflows match. It talks only to the app's local API on 127.0.0.1.
 
 API key sync:
-Settings > General > API Keys > Sync with iCloud Keychain (off by default) stores the API keys of the bundled plugins in iCloud Keychain, in the access group shared with the iOS app. Keys bound to a server address the user enters, such as OpenAI Compatible, stay on this Mac.
+Settings > General > API Keys > Sync with iCloud Keychain (off by default) stores the API keys of the bundled plugins in iCloud Keychain, in the access group shared with the iOS app.
 
 Premium:
-Open Settings > Premium to see the monthly and lifetime offers and Restore Purchases. These are the same in-app purchases as in the iOS app. Buying and restoring only need the Apple Account; Sign in with Apple is optional and only connects devices for cloud sync. Premium features: meeting automation, speaker detection, cloud sync of dictionary and snippets, use of this Mac from a paired iPhone or iPad, Ask History, and Cohere Transcribe (Premium), a speech engine built into the app for Macs with Apple silicon and macOS 26. It runs on this Mac. Ask History (menu bar) answers questions about the user's own History with Apple Intelligence, a local model or the user's own cloud provider, which needs consent first.
+Settings > Premium shows the monthly and lifetime offers and Restore Purchases, the same in-app purchases as in the iOS app. Buying and restoring only need the Apple Account; Sign in with Apple is optional and only connects devices for cloud sync. Premium features: direct insertion, meeting automation, speaker detection, cloud sync of dictionary and snippets, use of this Mac from a paired iPhone or iPad, Ask History, and Cohere Transcribe (Premium), a built-in speech engine (Apple silicon, macOS 26). Ask History answers questions about the user's own History with Apple Intelligence, a local model or the user's own cloud provider, which needs consent first.
 
 Existing TypeWhisper license:
-Customers who already own a TypeWhisper license can connect it in Settings > Premium > Connect Existing TypeWhisper License after Sign in with Apple. The license key is entered on a TypeWhisper web page (app.typewhisper.com) in the system web authentication sheet, never in the app. This is access to a purchase made outside the app under guideline 3.1.3(b); the same Premium features are offered as in-app purchases, and the app shows no prices or links to buy outside the App Store. The iOS app offers the same button.
+Customers who already own a TypeWhisper license can connect it in Settings > Premium > Connect Existing TypeWhisper License after Sign in with Apple. The license key is entered on a TypeWhisper web page (app.typewhisper.com) in the system web authentication sheet, never in the app. This is access to a purchase made outside the app under guideline 3.1.3(b); the same Premium features are offered as in-app purchases, and the app shows no prices or links to buy outside the App Store.
