@@ -1,3 +1,4 @@
+import AVFoundation
 import CryptoKit
 import XCTest
 @testable import TypeWhisper
@@ -4393,6 +4394,22 @@ final class CloudFolderSyncTests: XCTestCase {
             XCTAssertEqual(diagnostics, [])
         }
 
+        /// The app's own sync with a cloud folder. It also copies the audio another device sent.
+        func controller(for folder: URL) throws -> CloudFolderSyncController {
+            defaults.set(try folder.bookmarkData(
+                options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil
+            ), forKey: "cloudFolderSync.folderBookmark")
+            return try CloudFolderSyncTests.makeAutomaticSyncController(
+                suiteName: suiteName, defaults: defaults, folder: folder, store: store, mode: .cloudFolder,
+                historyService: historyService, historySyncPreferences: preferences
+            )
+        }
+
+        /// The names of all files in the folder where History keeps its audio.
+        func audioFileNames() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("audio").path)
+        }
+
         func parts(of recordID: UUID) -> HistoryParts? {
             guard let record = historyService.record(withID: recordID) else { return nil }
             return HistoryParts(
@@ -5580,6 +5597,101 @@ final class CloudFolderSyncTests: XCTestCase {
             XCTAssertEqual(try fileNumber(), number, context)
             XCTAssertEqual(try Data(contentsOf: file), audio, context)
         }
+    }
+
+    /// Only the recording of the deleted record goes. Records are changed in the order of their IDs,
+    /// so the new one arrives once after and once before the deletion.
+    @MainActor
+    func testRecordingArrivingWithTheDeletionOfAnotherOneStays() async throws {
+        let recordIDs = [UUID(), UUID()].sorted { $0.uuidString < $1.uuidString }
+        for (deletedID, newID) in [(recordIDs[0], recordIDs[1]), (recordIDs[1], recordIDs[0])] {
+            let context = "deletion first \(deletedID == recordIDs[0])"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncArrivingAudio")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["origin", "unused"].map { try HistoryMac(deviceId: $0) }
+            defer { macs.forEach { $0.remove() } }
+            let (origin, receiver) = (macs[0], macs[1])
+            let controller = try receiver.controller(for: folder)
+            defer { controller.deactivate() }
+            await controller.initialSyncTask?.value
+            try Self.addRecordWithAllParts(deletedID, to: origin)
+            try await origin.sync(folder)
+            await controller.syncNow()
+            XCTAssertNotNil(receiver.parts(of: deletedID)?.audio, context)
+
+            try origin.delete(deletedID)
+            try Self.addRecordWithAllParts(newID, to: origin)
+            let audio = try XCTUnwrap(origin.parts(of: newID)?.audio)
+            try await origin.sync(folder)
+            XCTAssertNotNil(receiver.parts(of: deletedID), context)
+            XCTAssertNil(receiver.parts(of: newID), context)
+            await controller.syncNow()
+
+            XCTAssertNil(controller.errorMessage, context)
+            XCTAssertNil(receiver.parts(of: deletedID), context)
+            XCTAssertEqual(receiver.parts(of: newID)?.text, "Original", context)
+            XCTAssertEqual(receiver.parts(of: newID)?.audio, audio, context)
+            XCTAssertEqual(try receiver.audioFileNames(), ["\(newID.uuidString.lowercased()).wav"], context)
+            let record = try XCTUnwrap(receiver.historyService.record(withID: newID))
+            let file = try AVAudioFile(forReading: XCTUnwrap(receiver.historyService.audioFileURL(for: record)))
+            XCTAssertEqual(file.length, 3, context)
+        }
+    }
+
+    /// The folder still has the recording. A check for changes skips a folder that has not changed,
+    /// so the copy comes back with the next complete pass, which any change here starts too.
+    @MainActor
+    func testLostCopyOfAReceivedRecordingComesBack() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncLostAudio")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "unused"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let (origin, receiver) = (macs[0], macs[1])
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: origin)
+        let audio = try XCTUnwrap(origin.parts(of: recordID)?.audio)
+        try await origin.sync(folder)
+        let controller = try receiver.controller(for: folder)
+        defer { controller.deactivate() }
+        await controller.initialSyncTask?.value
+        for _ in 1...2 { await controller.syncNow() }
+        XCTAssertEqual(receiver.parts(of: recordID)?.audio, audio)
+
+        try MissingAudio.fileGone.begin(recordID, on: receiver)
+        let foundChanges = await controller.syncIfNeeded()
+        XCTAssertFalse(foundChanges)
+        XCTAssertEqual(receiver.parts(of: recordID)?.text, "Original")
+        XCTAssertNil(receiver.parts(of: recordID)?.audio)
+
+        await controller.syncNow()
+        XCTAssertEqual(receiver.parts(of: recordID)?.audio, audio)
+    }
+
+    /// The folder can deliver the file after everything else. Until then every check tries again.
+    @MainActor
+    func testReceivedRecordingFollowsWhenItsFileArrivesLater() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncLateAudio")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "unused"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let (origin, receiver) = (macs[0], macs[1])
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: origin)
+        let audio = try XCTUnwrap(origin.parts(of: recordID)?.audio)
+        try await origin.sync(folder)
+        let assets = Self.assetsURL(in: folder)
+        let undelivered = folder.appendingPathComponent("undelivered")
+        try FileManager.default.moveItem(at: assets, to: undelivered)
+
+        let controller = try receiver.controller(for: folder)
+        defer { controller.deactivate() }
+        await controller.initialSyncTask?.value
+        XCTAssertEqual(receiver.parts(of: recordID)?.text, "Original")
+        XCTAssertNil(receiver.parts(of: recordID)?.audio)
+
+        try FileManager.default.moveItem(at: undelivered, to: assets)
+        await controller.syncIfNeeded()
+        XCTAssertEqual(receiver.parts(of: recordID)?.audio, audio)
     }
 
     /// A copy that can never be used must not be read in every sync.
@@ -11778,6 +11890,7 @@ final class CloudFolderSyncTests: XCTestCase {
         store: any UserDataSyncStore,
         mode: PremiumSyncMode = .automaticICloud,
         bridge: RecordingPremiumICloudBridge? = nil,
+        historyService: HistoryService? = nil,
         historySyncPreferences: HistorySyncPreferences? = nil
     ) throws -> CloudFolderSyncController {
         let privateKey = P256.Signing.PrivateKey()
@@ -11796,6 +11909,7 @@ final class CloudFolderSyncTests: XCTestCase {
         return CloudFolderSyncController(
             premiumAccountService: account,
             syncStore: store,
+            historyService: historyService,
             historySyncPreferences: historySyncPreferences,
             defaults: defaults,
             automaticICloudBridge: bridge ?? RecordingPremiumICloudBridge(localFolderURL: folder),
