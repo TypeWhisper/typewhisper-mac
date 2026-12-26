@@ -1,6 +1,6 @@
 TypeWhisper 1.9 answers questions about your History, shows live subtitles for calls and videos, adds Cohere Transcribe 2 and new cloud engines, and syncs API keys with TypeWhisper on iPhone and iPad.
 
-• Changed: TypeWhisper no longer asks for Accessibility. When you stop, your dictation is on the clipboard and you paste it with ⌘V. With Premium, it goes straight into the text field in apps that support macOS services. To work on selected text, copy it first. Auto Enter is gone.
+• Changed: TypeWhisper no longer asks for Accessibility. When you stop, your dictation is on the clipboard and you paste it with ⌘V. With Premium, it goes straight into the text field in apps that support macOS services, once you allow Input Monitoring. To work on selected text, copy it first. Auto Enter is gone.
 • Ask History (Premium): ask about your dictations and Recorder transcripts in a panel that opens with its own shortcut or from the menu bar. Answers name the recordings they come from, and in History you can ask about one recording or a selection.
 • Cohere Transcribe (Premium) transcribes on your Mac with TypeWhisper's own engine for Cohere Transcribe 2 and 2 Nano. Needs Apple silicon and macOS 26. Cohere Transcribe (Local) is included for free and runs the same models on Macs with Apple silicon.
 • Live Subtitles show what other people say in a call or video as subtitles, translated into your language on macOS 15 or later.
