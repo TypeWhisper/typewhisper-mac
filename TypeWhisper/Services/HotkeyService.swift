@@ -3801,6 +3801,35 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         onDictationStop?()
     }
 
+    // MARK: - Shortcut of the macOS Service
+
+    /// macOS hands this shortcut to the frontmost app, so `DictationTextService` reports it
+    /// here. It acts like a hybrid shortcut: any dictation shortcut stops its dictation, and it
+    /// stops theirs. Returns whether it started a dictation.
+    func serviceShortcutPressed() -> Bool {
+        onHotkeyAction?()
+        if isActive {
+            stopActiveDictation()
+            return false
+        }
+        guard !dictationHotkeysPaused else { return false }
+        cancelPendingHybridModifierHold()
+        activeSlotType = .hybrid
+        keyDownTime = now()
+        isActive = true
+        currentMode = .pushToTalk
+        onDictationStart?(Self.requestTimestamp())
+        // A rejected start has reset this already.
+        return isActive
+    }
+
+    /// Returns whether the release stopped the dictation. A short press keeps it running.
+    func serviceShortcutReleased() -> Bool {
+        guard isActive, activeSlotType == .hybrid, activeGlobalHotkey == nil else { return false }
+        handleKeyUp(slotType: .hybrid)
+        return !isActive
+    }
+
     private func dispatchWorkflowTextProcessingWhenInputSettles(
         workflowId: UUID,
         deadline: Date? = nil,

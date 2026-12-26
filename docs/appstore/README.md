@@ -13,7 +13,7 @@ unaffected by `APPSTORE` code.
 | Code base | One repository for both editions. App Store differences live in `AppStore/` and in small `#if APPSTORE` blocks in shared files; keep them minimal and explain why in a comment. |
 | Store record | Universal purchase with the iOS app: bundle ID `com.typewhisper.typewhisper-app`, App Store Connect app `6759319267`. |
 | Business model | Free download with Premium in-app purchases shared with iOS (`com.typewhisper.premium.individual.monthly`, `com.typewhisper.premium.individual.lifetime`, subscription group "TypeWhisper Premium"). |
-| Text insertion | Clipboard only: the text is copied and the user presses Cmd+V. App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The code stays behind `TYPEWHISPER_APPSTORE_AUTOPASTE`. |
+| Text insertion | The text is copied and the user presses Cmd+V. With Premium, the macOS service "Dictate with TypeWhisper" inserts it directly (see [Direct insertion](#direct-insertion)). App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The code stays behind `TYPEWHISPER_APPSTORE_AUTOPASTE`. |
 | Architectures | Universal. Plugins that need Apple silicon (MLX, Core ML, ONNX) are built for arm64 only and hidden on Intel Macs. The ONNX Runtime framework that only the ONNX plugins load is arm64-only too. |
 | Plugins | First-party plugins are signed into `Contents/PlugIns`. Nothing is downloaded or loaded from outside the app bundle (guideline 2.5.2). |
 
@@ -305,12 +305,35 @@ Differences to the direct app, which uses the Accessibility API and an event-sup
 
 | Feature | App Store edition |
 |---|---|
-| Insertion | The text stays on the clipboard and a notice asks for Cmd+V, also for Paste Last Transcription and the recent transcriptions. "Preserve clipboard content", "Terminal Apps" and Auto Enter are hidden. |
+| Insertion | Except for the macOS service below, the text stays on the clipboard and a notice asks for Cmd+V, also for Paste Last Transcription and the recent transcriptions. "Preserve clipboard content", "Terminal Apps" and Auto Enter are hidden. |
 | Selected text | Prompt palette and text workflows use the text on the clipboard, so the user copies the selection first. |
 | Hotkey events | Not suppressed: Fn, modifier-only, double-tap and mouse-button presses also reach the frontmost app. Set "Press 🌐 key to" to "Do Nothing" when using Fn. Shortcuts with a regular key are Carbon hotkeys and are consumed. |
 | Esc | Cancels as configured, but also reaches the frontmost app. Outside TypeWhisper it needs Input Monitoring. |
 | Live transcript in the text field, correction learning, undo/restore of the last dictation, caret-relative indicator placement, Speechify's "Send the text around the cursor" | Unavailable; they read or write other apps' text fields through Accessibility. |
 | Hotkey recorder | Records only while the settings window is active (no global key monitor). |
+
+### Direct insertion
+
+`DictationTextService` (shared with the direct app) answers the macOS service "Dictate with
+TypeWhisper", declared under `NSServices` in both Info.plist files. macOS hands its shortcut
+(⌃⌥⌘J) to the frontmost app, which asks TypeWhisper for text and inserts the answer itself. That
+needs no permission, posts no events and leaves the clipboard alone.
+
+- The App Store edition answers with text only with Premium. Without it, the shortcut starts and
+  stops the dictation and the text goes to the clipboard. The direct app answers with text while
+  it cannot insert it itself, such as without Accessibility.
+- The frontmost app ignores the keyboard until its request is answered. A short press is therefore
+  answered with nothing at once, and the next press stops the dictation and gets the text. Only a
+  held shortcut keeps its request open. `NSTimeout` limits a request to 120 seconds; later text
+  goes to the clipboard.
+- The shortcut must contain ⌘. Without it, some apps type the character instead. Users change it
+  in System Settings; the app can neither read nor set it.
+- Apps ask only for a focused text field. Any other dictation shortcut stops the dictation too.
+- macOS lists the services of an app when it is installed. In a local test, a service that was new
+  in an update appeared only after the list was rebuilt outside the sandbox. Check with a
+  TestFlight update whether it takes a new login there.
+- `pbs` lists one copy per bundle ID. To test a local build, copy it to `/Applications` and remove
+  it afterwards.
 
 ## Open work
 

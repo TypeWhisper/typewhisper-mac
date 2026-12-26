@@ -426,6 +426,13 @@ struct AppStorePremiumBenefitsList: View {
     private var benefits: [Benefit] {
         [
             Benefit(
+                id: "directInsertion",
+                systemImage: "text.insert",
+                accent: .teal,
+                title: DictationTextServiceCopy.title,
+                detail: DictationTextServiceCopy.summary
+            ),
+            Benefit(
                 id: "calendarMeeting",
                 systemImage: "calendar.badge.clock",
                 accent: .blue,

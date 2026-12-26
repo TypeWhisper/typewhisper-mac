@@ -1479,6 +1479,11 @@ final class DictationViewModel: ObservableObject {
         return sessionID
     }
 
+    /// The dictation a stop would transcribe, for `DictationTextService`.
+    var recordingDictationSessionID: UUID? {
+        state == .recording && !isStopInFlight ? activeDictationSessionID : nil
+    }
+
     func apiDictationSession(id: UUID) -> DictationSessionSnapshot? {
         if let session = dictationSessions[id] {
             return session
@@ -3907,7 +3912,8 @@ final class DictationViewModel: ObservableObject {
                             outputFormat: resolvedOutputFormat,
                             awaitPasteVerification: learningPreInsertionObservation != nil,
                             detectMissedTextField: true,
-                            deferMissedTextFieldDetection: true
+                            deferMissedTextFieldDetection: true,
+                            dictationSessionID: sessionID
                         )
                         deferredPasteVerification = textInsertionService.lastDeferredPasteVerification
                         if let insertionResult {

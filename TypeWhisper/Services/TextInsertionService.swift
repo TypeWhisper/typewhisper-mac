@@ -501,6 +501,11 @@ final class TextInsertionService {
 #endif
     }
 
+    /// Whether `insertText` would insert into the frontmost app instead of copying the text.
+    var canInsertIntoFrontmostApplication: Bool {
+        isAccessibilityGranted && frontmostApplicationControl() == .allowed
+    }
+
     /// Whether the Accessibility API of other apps may be used. The App Sandbox blocks it, and
     /// the calls would only fail or wait for their messaging timeout.
     private var canInspectOtherApplications: Bool {
@@ -1913,6 +1918,8 @@ final class TextInsertionService {
     /// in `lastDeferredPasteVerification` (#2181). A missing field is still reported at once,
     /// since that needs no polling. With `preserveClipboard`, the clipboard restore runs
     /// afterwards and only while the clipboard still holds the generated payload.
+    /// `dictationSessionID` names the dictation the text belongs to, so it can answer a macOS
+    /// service request that waits for it (`DictationTextService`).
     func insertText(
         _ text: String,
         preserveClipboard: Bool = false,
@@ -1921,7 +1928,8 @@ final class TextInsertionService {
         deferredClipboardRestore: DeferredClipboardRestore? = nil,
         awaitPasteVerification: Bool = false,
         detectMissedTextField: Bool = false,
-        deferMissedTextFieldDetection: Bool = false
+        deferMissedTextFieldDetection: Bool = false,
+        dictationSessionID: UUID? = nil
     ) async throws -> InsertionResult {
         lastInsertionTiming = nil
         lastDeferredPasteVerification = nil
@@ -1931,6 +1939,14 @@ final class TextInsertionService {
         while isVerifyingAccessibilityInsertion {
             try await Task.sleep(for: .milliseconds(5))
             try await settlePendingPaste()
+        }
+        // The frontmost app asked for this text through the macOS service and inserts it itself.
+        if let dictationSessionID, DictationTextService.shared.deliver(
+            text,
+            outputFormat: outputFormat,
+            sessionID: dictationSessionID
+        ) {
+            return .pasted(verification: .notAwaited)
         }
         // Accessibility is optional (#1906): without it, the user pastes the text manually.
         guard isAccessibilityGranted else {

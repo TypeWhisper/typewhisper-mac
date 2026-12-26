@@ -15,3 +15,6 @@ Start with a sandbox-signed build and fresh privacy permissions:
 10. Paste-last and the recent-transcriptions palette copy the text and show the notice.
 11. Website workflows do not match; calendar meeting auto-start still works for Zoom and Teams.
 12. Exported diagnostics contain `inputMonitoringGranted` and `autoPasteEnabled: false`.
+13. Direct insertion with Premium: copy the build to `/Applications`, launch it and press ⌃⌥⌘J twice around a sentence, then hold it while speaking, in TextEdit, Safari, Chrome, an Electron app and Terminal. The text appears in the field and the clipboard keeps its content.
+14. The same without Premium: the text lands on the clipboard with the "Press ⌘V to paste" notice.
+15. Start with ⌃⌥⌘J, click the desktop and stop with the regular dictation shortcut: the text lands on the clipboard.
