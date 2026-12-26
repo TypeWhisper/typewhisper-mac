@@ -80,12 +80,8 @@ final class HistorySyncPreferences: ObservableObject {
         return createdAt >= audioReceiveSince.addingTimeInterval(-5 * 60)
     }
 
-    func recordExplicitDeletion(_ recordID: UUID, at date: Date = Date()) {
-        recordExplicitDeletions([recordID], at: date)
-    }
-
-    func recordExplicitDeletions(_ recordIDs: [UUID], at date: Date = Date()) {
-        for recordID in recordIDs {
+    func recordExplicitDeletions(_ deletions: [UUID: Date]) {
+        for (recordID, date) in deletions {
             let key = recordID.uuidString.lowercased()
             explicitDeletions[key] = date
             suppressedRecordIDs.removeValue(forKey: key)
@@ -106,6 +102,15 @@ final class HistorySyncPreferences: ObservableObject {
 
     func isSuppressed(_ recordID: UUID) -> Bool {
         suppressedRecordIDs[recordID.uuidString.lowercased()] != nil
+    }
+
+    /// True for a record that retention removed here, or that was deleted here after the change.
+    /// At the precision of the sync files, whose dates have decided between the two before.
+    func ignoresChange(to recordID: UUID, at date: Date) -> Bool {
+        isSuppressed(recordID)
+            || explicitDeletions[recordID.uuidString.lowercased()].map {
+                HistoryService.isSyncedDate($0, laterThan: date)
+            } == true
     }
 
     func restoreSuppressedHistory() {

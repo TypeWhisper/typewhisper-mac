@@ -41,6 +41,10 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
     var appliedOperationIDs: Set<String>
     var lastSyncAt: Date?
     var historyGeneration: String
+    /// Passes since the last complete one that started to write operations, each as the
+    /// timestamp its file names begin with. The values above only describe complete passes;
+    /// what these passes published is read from their files.
+    var unfinishedPasses: [String]
 
     init(
         deviceId: String = UUID().uuidString,
@@ -48,7 +52,8 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         exportedItemVersions: [String: String] = [:],
         appliedOperationIDs: Set<String> = [],
         lastSyncAt: Date? = nil,
-        historyGeneration: String = "history-v1"
+        historyGeneration: String = "history-v1",
+        unfinishedPasses: [String] = []
     ) {
         self.deviceId = deviceId
         self.knownLocalItemIDs = knownLocalItemIDs
@@ -56,6 +61,7 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         self.appliedOperationIDs = appliedOperationIDs
         self.lastSyncAt = lastSyncAt
         self.historyGeneration = historyGeneration
+        self.unfinishedPasses = unfinishedPasses
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -64,7 +70,11 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         case exportedItemVersions
         case appliedOperationIDs
         case lastSyncAt
+        /// The same with its fraction of a second. Earlier versions expect whole seconds in
+        /// `lastSyncAt` and would start over with a state they cannot read.
+        case lastSyncTime
         case historyGeneration
+        case unfinishedPasses
     }
 
     init(from decoder: Decoder) throws {
@@ -83,11 +93,29 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
             Set<String>.self,
             forKey: .appliedOperationIDs
         ) ?? []
-        lastSyncAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
+        let lastSyncTime = try container.decodeIfPresent(TimeInterval.self, forKey: .lastSyncTime)
+        lastSyncAt = try lastSyncTime.map(Date.init(timeIntervalSinceReferenceDate:))
+            ?? container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
         historyGeneration = try container.decodeIfPresent(
             String.self,
             forKey: .historyGeneration
         ) ?? "history-v1"
+        unfinishedPasses = try container.decodeIfPresent(
+            [String].self,
+            forKey: .unfinishedPasses
+        ) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(deviceId, forKey: .deviceId)
+        try container.encode(knownLocalItemIDs, forKey: .knownLocalItemIDs)
+        try container.encode(exportedItemVersions, forKey: .exportedItemVersions)
+        try container.encode(appliedOperationIDs, forKey: .appliedOperationIDs)
+        try container.encodeIfPresent(lastSyncAt, forKey: .lastSyncAt)
+        try container.encodeIfPresent(lastSyncAt?.timeIntervalSinceReferenceDate, forKey: .lastSyncTime)
+        try container.encode(historyGeneration, forKey: .historyGeneration)
+        try container.encode(unfinishedPasses, forKey: .unfinishedPasses)
     }
 }
 
@@ -374,6 +402,10 @@ enum CloudFolderSyncEngine {
         folderURL.appendingPathComponent(packageDirectoryName, isDirectory: true)
     }
 
+    /// - Parameter saveState: Stores a state the next pass must start from if this one does not
+    ///   complete: before anything is written under a new device ID, before the first operation
+    ///   is written, before the store deletes entries that another device deleted, and when it
+    ///   fails to apply changes. A pass that returns leaves its state in `state`.
     static func sync(
         folderURL: URL,
         store: (any UserDataSyncStore)?,
@@ -382,6 +414,7 @@ enum CloudFolderSyncEngine {
         historyOriginDeviceID: String? = nil,
         now: Date = Date(),
         cache: CloudFolderSyncCache? = nil,
+        saveState: (@MainActor @Sendable (CloudFolderSyncState) -> Void)? = nil,
         afterFileIO: (@Sendable () async -> Void)? = nil
     ) async throws -> CloudFolderSyncResult {
         guard entitlements.canUseCloudFolderSync else {
@@ -395,6 +428,9 @@ enum CloudFolderSyncEngine {
         _ = try await Task.detached(priority: .utility) {
             try manifestNeedsWriting(packageURL: packageURL(for: folderURL))
         }.value
+        // A new device ID must survive this pass, or an interrupted one leaves a device behind
+        // that nobody uses again.
+        if state.lastSyncAt == nil { await saveState?(state) }
 
         let previousState = state
         // Repair modes dropped by a pre-regex Mac before it can republish them as
@@ -408,7 +444,7 @@ enum CloudFolderSyncEngine {
                 let operationsURL = packageURL(for: folderURL).appendingPathComponent(operationsDirectoryName)
                 let read = FileManager.default.fileExists(atPath: operationsURL.path)
                     ? try readOperations(from: operationsURL, cache: cache ?? CloudFolderSyncCache())
-                    : (operations: [], diagnostics: [], newerClientItemIDs: [])
+                    : (operations: [], diagnostics: [])
                 if !legacyCorrectionHistoryIsComplete(operations: read.operations, state: previousState) {
                     let hasAppliedHistory = read.operations.contains { previousState.appliedOperationIDs.contains($0.operationId) }
                     let unreadableHistory = read.diagnostics.contains { $0.kind == .unreadableFile || $0.kind == .malformedOperation }
@@ -429,16 +465,18 @@ enum CloudFolderSyncEngine {
         let preparation = try await MainActor.run {
             let snapshot = store.snapshot()
             let repairs = legacyRegexRepairs(operations: legacyOperations, snapshot: snapshot, state: stateSnapshot)
-            guard !repairs.isEmpty else { return (snapshot: snapshot, repairs: 0) }
+            guard !repairs.isEmpty else {
+                return (snapshot: snapshot, repairs: 0, syncsHistory: store.syncsHistory)
+            }
             try store.apply(repairs)
-            return (snapshot: store.snapshot(), repairs: repairs.count)
+            return (snapshot: store.snapshot(), repairs: repairs.count, syncsHistory: store.syncsHistory)
         }
         let initialSnapshot = preparation.snapshot
         let deviceName = Host.current().localizedName
             ?? ProcessInfo.processInfo.hostName
+        // Without a caller-owned cache, a per-sync cache still decodes each file only once.
+        let syncCache = cache ?? CloudFolderSyncCache()
         let fileResult = try await Task.detached(priority: .utility) {
-            // Without a caller-owned cache, a per-sync cache still decodes each file only once.
-            let syncCache = cache ?? CloudFolderSyncCache()
             let packageURL = packageURL(for: folderURL)
             let operationsURL = packageURL
                 .appendingPathComponent(operationsDirectoryName, isDirectory: true)
@@ -464,14 +502,22 @@ enum CloudFolderSyncEngine {
                 now: now
             )
 
+            let unfinishedPasses = try unfinishedPasses(
+                of: stateSnapshot, in: deviceOperationsURL, cache: syncCache
+            )
+            var resumedState = stateSnapshot
+            for pass in unfinishedPasses { markPublished(pass, in: &resumedState) }
             let assetPreparation = prepareHistoryAssets(
                 in: initialSnapshot,
                 packageURL: packageURL,
                 generation: stateSnapshot.historyGeneration,
+                exportedItemVersions: migration.rebuildPackage ? [:] : resumedState.exportedItemVersions,
                 cache: syncCache
             )
             let preparedSnapshot = assetPreparation.snapshot
-            let initialRecords = records(from: preparedSnapshot)
+            let snapshotRecords = records(from: preparedSnapshot)
+            let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState, now: now)
+            let initialRecords = records(afterApplying: laterDates, to: snapshotRecords)
             var publicationState = stateSnapshot
             if migration.rebuildPackage {
                 // Only unchanged regex rules can withdraw their old folded IDs.
@@ -487,15 +533,21 @@ enum CloudFolderSyncEngine {
                 }
                 publicationState.exportedItemVersions = [:]
             }
+            for pass in unfinishedPasses { markPublished(pass, in: &publicationState) }
             // Versions that do not know the speaker components report them as
             // invalid files, so they are held back while such a device syncs here.
-            let withheldKeys = speakerComponentsCanBeWritten(
+            var withheldKeys = speakerComponentsCanBeWritten(
                 devices: (try? readDevices(from: devicesURL))?.devices ?? [],
                 ownDeviceId: stateSnapshot.deviceId,
                 now: now
             ) ? Set<String>() : Set(initialRecords.filter {
                 $0.value.historyComponent == .transcript || $0.value.historyComponent == .speakers
             }.keys)
+            // Sent without its recording, audio would make every other device wait for the file in
+            // each sync. It goes out once a pass has put the recording there.
+            withheldKeys.formUnion(assetPreparation.missingRecordings.map { historyComponentKey(recordID: $0, component: .audio) }.filter {
+                publicationState.exportedItemVersions[$0] != initialRecords[$0]?.version
+            })
 
             let localOperations = makeLocalOperations(
                 records: initialRecords.filter { !withheldKeys.contains($0.key) },
@@ -504,7 +556,21 @@ enum CloudFolderSyncEngine {
                 legacyRegexItemIDs: legacyRegexItemIDs(from: legacyOperations, state: stateSnapshot),
                 now: now
             )
-            try write(localOperations, to: deviceOperationsURL, now: now)
+            var writingState = stateSnapshot
+            if !localOperations.isEmpty {
+                // Saved first: whatever this pass publishes before it ends, its files tell.
+                writingState.unfinishedPasses = unfinishedPasses.map(\.timestamp) + [operationTimestamp(now)]
+                await saveState?(writingState)
+                try write(localOperations, to: deviceOperationsURL, now: now)
+            }
+            // Where this Mac stands now, before it applies anything it received.
+            var publishedState = publicationState
+            markPublished(
+                PublishedPass(timestamp: operationTimestamp(now), startedAt: now, operations: localOperations),
+                in: &publishedState
+            )
+            publishedState.unfinishedPasses = []
+            publishedState.knownLocalItemIDs = Set(initialRecords.keys)
 
             var fingerprint = packageFingerprint(packageURL: packageURL)
             var readResult = try readOperations(from: operationsURL, cache: syncCache)
@@ -513,7 +579,7 @@ enum CloudFolderSyncEngine {
                 in: deviceOperationsURL,
                 deviceId: stateSnapshot.deviceId,
                 operations: readResult.operations,
-                newerClientItemIDs: readResult.newerClientItemIDs,
+                unfinishedPasses: writingState.unfinishedPasses,
                 now: now,
                 cache: syncCache
             ) {
@@ -525,46 +591,94 @@ enum CloudFolderSyncEngine {
             let operations = readResult.operations.filter { latestDate(of: $0) <= acceptedUntil }
             let heldBackOperations = readResult.operations.filter { latestDate(of: $0) > acceptedUntil }
             let winners = winningOperations(from: operations, localRecords: initialRecords)
+            // Files round dates to milliseconds, so what this pass has just written can look newer
+            // than the item here. Applied, it would bring back an item deleted in the meantime.
+            let appliedOperationIDs = resumedState.appliedOperationIDs.union(localOperations.map(\.operationId))
             let mutations = makeMutations(
                 from: winners,
                 localRecords: initialRecords,
                 localDeviceId: stateSnapshot.deviceId,
-                historyGeneration: stateSnapshot.historyGeneration,
-                appliedOperationIDs: stateSnapshot.appliedOperationIDs,
-                acceptedUntil: acceptedUntil,
+                appliedOperationIDs: appliedOperationIDs,
+                now: now,
                 itemIDsEditedHere: Set(heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId }.map(\.itemId))
             )
-            return (
-                initialRecords: initialRecords,
+            let history = !preparation.syncsHistory ? (mutations: [], waitingOperationIDs: []) : makeHistoryMutations(
+                from: winners,
+                operations: operations,
+                localRecords: initialRecords,
+                emptyRecordIDs: initialSnapshot.emptyHistoryRecordIDs,
                 withheldKeys: withheldKeys,
+                localDeviceId: stateSnapshot.deviceId,
+                historyGeneration: stateSnapshot.historyGeneration,
+                appliedOperationIDs: appliedOperationIDs,
+                now: now
+            )
+            let receivedMutations = laterDates + mutations + history.mutations
+            return (
+                deviceOperationsURL: deviceOperationsURL,
+                resumedState: resumedState,
+                publishedState: publishedState,
+                initialRecords: initialRecords,
+                recordsToChange: receivedMutations.isEmpty ? [:] : records(
+                    from: initialSnapshot.limited(toHistoryRecords: Set(receivedMutations.compactMap(\.historyRecordID)))
+                ),
+                withheldKeys: withheldKeys,
+                missingRecordings: assetPreparation.missingRecordings,
+                historyDeletionDates: historyDeletionDates(
+                    in: winners.values + heldBackOperations, generation: stateSnapshot.historyGeneration
+                ),
+                tiedDeletions: tiedDeletions(
+                    among: winners, operations: operations, heldBackOperations: heldBackOperations,
+                    state: resumedState, appliedOperationIDs: appliedOperationIDs
+                ),
                 localOperations: localOperations,
                 operationsRead: readResult.operations.count,
                 operations: operations,
+                winners: winners,
+                deletionsAhead: (winners.values + heldBackOperations.filter { $0.deviceId == stateSnapshot.deviceId })
+                    .filter { $0.kind == .delete && $0.collection != .history && $0.updatedAt > now }
+                    .sorted { $0.updatedAt < $1.updatedAt },
                 heldBackUntil: heldBackOperations
-                    .filter { !stateSnapshot.appliedOperationIDs.contains($0.operationId) }
+                    .filter {
+                        !resumedState.appliedOperationIDs.contains($0.operationId)
+                            && (preparation.syncsHistory || $0.collection != .history)
+                    }
                     .map { latestDate(of: $0).addingTimeInterval(-futureDateTolerance) }.min(),
                 operationDiagnostics: readResult.diagnostics,
                 deviceReadResult: deviceReadResult,
-                mutations: mutations,
+                mutations: receivedMutations,
+                waitingOperationIDs: history.waitingOperationIDs,
                 assetDiagnostics: assetPreparation.diagnostics,
                 packageFingerprint: fingerprint
             )
         }.value
         let operations = fileResult.operations
-        let mutations = fileResult.mutations
+        let resumedState = fileResult.resumedState
 
         await afterFileIO?()
+        let application = await apply(
+            fileResult.mutations, to: store, syncsHistory: preparation.syncsHistory,
+            recordsBefore: fileResult.recordsToChange,
+            publishedState: fileResult.publishedState, saveState: saveState
+        )
+        var mutations = application.mutations
         // Without applied mutations the exported state is exactly what this sync read, so the
         // snapshot is only rebuilt when remote changes were applied to the store.
         var synchronizedRecords = fileResult.initialRecords
-        if !mutations.isEmpty {
-            try await store.apply(mutations)
+        if let snapshot = application.snapshot {
+            let storedRecords = records(from: snapshot)
+            if application.error != nil {
+                // The store saves the dictionary, the snippets and History one after another.
+                // Entries that did arrive count as synced, or deleting one would not reach the
+                // other devices and the next pass would bring it back.
+                mutations = Self.mutations(mutations, presentIn: storedRecords)
+            }
             // Local edits and deletions made while the files were processed are not exported
             // yet. Only items changed by the applied mutations take their state from the store,
             // so those edits stay pending for the next sync.
             let mutatedKeys = stateKeys(changedBy: mutations)
             synchronizedRecords = synchronizedRecords.filter { !mutatedKeys.contains($0.key) }
-            for (key, record) in records(from: await store.snapshot()) where mutatedKeys.contains(key) {
+            for (key, record) in storedRecords where mutatedKeys.contains(key) {
                 synchronizedRecords[key] = record
             }
             // Published local audio descriptors only exist in the prepared snapshot. Keep them
@@ -580,24 +694,60 @@ enum CloudFolderSyncEngine {
                 }
             }
         }
+        // Not before the items are gone. If the app ended in between, the next pass would take the
+        // deletion for one made here and the items for ones added again after it.
+        let repeatedDeletions = fileResult.tiedDeletions.filter {
+            guard synchronizedRecords[$0.operation.itemId] == nil else { return false }
+            return switch $0.repetition {
+            case .always: true
+            case .ifItemWasHere: fileResult.initialRecords[$0.operation.itemId] != nil
+            case .never: false
+            }
+        }.map {
+            CloudFolderSyncOperation.delete(
+                collection: $0.operation.collection, itemID: $0.operation.itemId, deviceId: stateSnapshot.deviceId,
+                deletedAt: UserDataSyncDate.rightAfter($0.operation.updatedAt)
+            )
+        }
+        if !repeatedDeletions.isEmpty {
+            try await Task.detached(priority: .utility) {
+                try write(repeatedDeletions, to: fileResult.deviceOperationsURL, now: now)
+            }.value
+        }
         state.knownLocalItemIDs = Set(synchronizedRecords.keys)
         state.exportedItemVersions = synchronizedRecords.mapValues(\.version)
-        // Withheld components stay pending; only what another device sent counts as exported.
-        let receivedKeys = Self.receivedSpeakerComponentKeys(from: mutations)
-        for key in fileResult.withheldKeys where !receivedKeys.contains(key) {
-            state.exportedItemVersions[key] = stateSnapshot.exportedItemVersions[key]
-        }
-        for operation in fileResult.localOperations {
-            let key = operationStateKey(operation)
-            if operation.kind == .delete {
-                state.exportedItemVersions[key] = versionString(for: operation.updatedAt)
-            } else if let record = fileResult.initialRecords[key] {
-                state.knownLocalItemIDs.insert(key)
-                state.exportedItemVersions[key] = record.version
+        if !application.syncsHistory {
+            // Without this, everything would be sent again once History sync is back on.
+            for (key, version) in resumedState.exportedItemVersions where key.hasPrefix("history:") {
+                state.exportedItemVersions[key] = version
             }
         }
-        // A deletion stays in the journal long after it was written, also when its file has
-        // expired in the folder. The mark goes together with the journal entry.
+        // Withheld components stay pending; only what another device sent counts as exported.
+        let receivedKeys = Self.receivedWithholdableKeys(from: mutations)
+        for key in fileResult.withheldKeys where !receivedKeys.contains(key) {
+            state.exportedItemVersions[key] = fileResult.publishedState.exportedItemVersions[key]
+        }
+        // What this pass sent can already be replaced or deleted by a newer change it received.
+        // Such an item does not count as known just because it was sent, or the next pass would
+        // take it for deleted here.
+        for operation in fileResult.localOperations {
+            let key = operationStateKey(operation)
+            if let record = synchronizedRecords[key] {
+                state.exportedItemVersions[key] = record.version
+            } else if operation.kind == .delete {
+                state.exportedItemVersions[key] = versionString(for: operation.updatedAt)
+            }
+        }
+        // An item added again here has to get a later date than its deletion. This Mac knows its
+        // own ones also while their date holds them back.
+        for deletion in fileResult.deletionsAhead where !state.knownLocalItemIDs.contains(deletion.itemId) {
+            state.exportedItemVersions[deletion.itemId] = versionString(for: deletion.updatedAt)
+        }
+        for deletion in repeatedDeletions {
+            state.exportedItemVersions[deletion.itemId] = versionString(for: deletion.updatedAt)
+        }
+        // A deletion stays in the journal long after it was written. The mark that keeps it from
+        // being written again goes together with the journal entry.
         for deletion in initialSnapshot.deletedHistoryRecords {
             let itemID = UserDataSyncIdentity.historyItemID(recordID: deletion.recordID)
             state.exportedItemVersions[historyDeleteStateKey(itemID: itemID)] = historyDeleteVersion(
@@ -607,7 +757,7 @@ enum CloudFolderSyncEngine {
         let republishedItemIDs = dictionaryItemIDsRequiringRepublish(
             afterApplying: mutations,
             legacyRegexEntries: operations
-                .filter { $0.schemaVersion == 1 && !stateSnapshot.appliedOperationIDs.contains($0.operationId) }
+                .filter { $0.schemaVersion == 1 && !resumedState.appliedOperationIDs.contains($0.operationId) }
                 .compactMap(\.dictionary).filter(\.isRegex)
         )
         for itemID in republishedItemIDs {
@@ -621,21 +771,126 @@ enum CloudFolderSyncEngine {
         for key in republishedSpeakerKeys {
             state.exportedItemVersions.removeValue(forKey: key)
         }
-        state.appliedOperationIDs.formUnion(operations.filter(operationRegexIsSupported).map(\.operationId))
+        let raisedHistoryKeys = Self.raisedHistoryKeys(from: mutations)
+        for key in raisedHistoryKeys {
+            state.exportedItemVersions.removeValue(forKey: key)
+        }
+        state.appliedOperationIDs = resumedState.appliedOperationIDs.union(repeatedDeletions.map(\.operationId))
+        state.unfinishedPasses = []
+        let writtenIDs = Set(fileResult.localOperations.map(\.operationId))
+        if let error = application.error {
+            // The next pass applies the changes of other devices again.
+            state.appliedOperationIDs.formUnion(operations.map(\.operationId).filter(writtenIDs.contains))
+            await saveState?(state)
+            throw error
+        }
+        let undecidedOperationIDs = Set(
+            fileResult.winners.values.filter { application.itemIDsChangedHere.contains($0.itemId) }.map(\.operationId)
+        )
+        state.appliedOperationIDs.formUnion(operations.filter { operation in
+            guard operationRegexIsSupported(operation) else { return false }
+            // Without History sync, its changes stay new until it is on.
+            let isWaiting = fileResult.waitingOperationIDs.contains(operation.operationId)
+                || undecidedOperationIDs.contains(operation.operationId)
+                || (operation.collection == .history && !application.syncsHistory)
+            return !isWaiting || writtenIDs.contains(operation.operationId)
+        }.map(\.operationId))
+        state.appliedOperationIDs.subtract(fileResult.tiedDeletions.flatMap(\.undecidedOperationIDs))
         state.lastSyncAt = now
+        // Copying can take a while, and what the pass has applied must not depend on it.
+        if !fileResult.missingRecordings.isEmpty { await saveState?(state) }
+        let restoration = await restoreRecordings(
+            of: fileResult.missingRecordings, from: store, to: packageURL(for: folderURL),
+            deletionDates: fileResult.historyDeletionDates, generation: stateSnapshot.historyGeneration,
+            cache: syncCache
+        )
 
         return CloudFolderSyncResult(
             operationsRead: fileResult.operationsRead,
-            operationsWritten: fileResult.localOperations.count,
+            operationsWritten: fileResult.localOperations.count + repeatedDeletions.count,
             mutationsApplied: mutations.count + preparation.repairs,
             syncedAt: now,
             diagnostics: fileResult.operationDiagnostics
                 + fileResult.deviceReadResult.diagnostics
-                + fileResult.assetDiagnostics,
+                + fileResult.assetDiagnostics
+                + restoration.diagnostics,
             devices: fileResult.deviceReadResult.devices,
             packageFingerprint: fileResult.packageFingerprint,
-            requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty,
+            requiresFollowUpSync: !republishedItemIDs.isEmpty || !republishedSpeakerKeys.isEmpty
+                || !raisedHistoryKeys.isEmpty || !application.itemIDsChangedHere.isEmpty
+                || !restoration.keys.isDisjoint(with: fileResult.withheldKeys),
             heldBackUntil: fileResult.heldBackUntil
+        )
+    }
+
+    /// What a pass has changed in the store.
+    private struct Application: Sendable {
+        let mutations: [UserDataSyncMutation]
+        let syncsHistory: Bool
+        /// Items edited, added or deleted here while the files were processed. They keep that
+        /// change. The next pass sends it, and the newer one wins as for any two changes that
+        /// meet in the folder.
+        let itemIDsChangedHere: Set<String>
+        /// The data right after the mutations, without what is changed here later. `nil` if there
+        /// were none.
+        let snapshot: UserDataSyncSnapshot?
+        let error: (any Error)?
+    }
+
+    /// - Parameters:
+    ///   - recordsBefore: The records to change, as they were when the pass read them.
+    ///   - publishedState: The state without the mutations.
+    @MainActor
+    private static func apply(
+        _ mutations: [UserDataSyncMutation],
+        to store: any UserDataSyncStore,
+        syncsHistory: Bool,
+        recordsBefore: [String: CloudFolderSyncRecord],
+        publishedState: CloudFolderSyncState,
+        saveState: (@MainActor @Sendable (CloudFolderSyncState) -> Void)?
+    ) -> Application {
+        // It can be switched off while the files are processed.
+        let syncsHistory = syncsHistory && store.syncsHistory
+        var mutations = mutations.filter { syncsHistory || $0.historyRecordID == nil }
+        var itemIDsChangedHere = Set<String>()
+        if !mutations.isEmpty {
+            let currentRecords = records(from: store.snapshot(
+                ofHistoryRecords: Set(recordsBefore.values.compactMap(\.historyContent?.recordID))
+            ))
+            let keysChangedHere = stateKeys(changedBy: mutations).filter {
+                currentRecords[$0]?.version != recordsBefore[$0]?.version
+            }
+            itemIDsChangedHere = Set(keysChangedHere.compactMap { (currentRecords[$0] ?? recordsBefore[$0])?.itemID })
+            mutations.removeAll { mutation in
+                if case .raiseHistoryDates(let recordID, _, _) = mutation {
+                    // It counts on the newer parts that now wait.
+                    return itemIDsChangedHere.contains(UserDataSyncIdentity.historyItemID(recordID: recordID))
+                }
+                return !stateKeys(changedBy: [mutation]).isDisjoint(with: keysChangedHere)
+            }
+        }
+        var applyError: (any Error)?
+        if !mutations.isEmpty {
+            let deletedItemIDs = mutations.compactMap { mutation -> String? in
+                switch mutation {
+                case .deleteDictionary(let itemID), .deleteSnippet(let itemID): itemID
+                default: nil
+                }
+            }
+            if !deletedItemIDs.isEmpty {
+                // The app can end before this pass saves its state. Still known, these entries
+                // would then count as deleted here, and the next pass would delete them on every
+                // device, even if they have been added again. The deletions themselves stay new,
+                // so the next pass applies them if the store has not saved them.
+                var state = publishedState
+                state.knownLocalItemIDs.subtract(deletedItemIDs)
+                saveState?(state)
+            }
+            do { try store.apply(mutations) } catch { applyError = error }
+        }
+        return Application(
+            mutations: mutations, syncsHistory: syncsHistory, itemIDsChangedHere: itemIDsChangedHere,
+            snapshot: mutations.isEmpty ? nil : store.snapshot(), error: applyError
         )
     }
 
@@ -843,6 +1098,7 @@ enum CloudFolderSyncEngine {
                  .upsertHistoryAudio,
                  .upsertHistoryTranscript,
                  .upsertHistorySpeakers,
+                 .raiseHistoryDates,
                  .deleteHistory:
                 break
             }
@@ -955,9 +1211,9 @@ enum CloudFolderSyncEngine {
         }
 
         /// The older IDs that `resolve` learns from this upsert.
-        func aliases(of operation: CloudFolderSyncOperation) -> Set<String> {
+        static func aliases(of operation: CloudFolderSyncOperation) -> Set<String> {
             guard operation.schemaVersion == 1, operation.kind == .upsert else { return [] }
-            return Self.aliases(
+            return aliases(
                 dictionary: operation.dictionary, snippet: operation.snippet, transmittedID: operation.itemId
             )
         }
@@ -1063,12 +1319,14 @@ enum CloudFolderSyncEngine {
     ) -> [String: CloudFolderSyncOperation] {
         // Keep migration history readable, but reject unsupported new patterns
         // before they can suppress a valid older correction.
-        let operations = operations.filter(operationRegexIsSupported)
+        let operations = withoutDeletionsOfMovedItems(operations.filter(operationRegexIsSupported))
         let legacyWinners = legacyWinningOperations(from: operations)
         let legacyItemIDs = LegacyItemIDs(operations: operations, localRecords: localRecords)
         return operations.reduce(into: [:]) { result, operation in
             guard operationSchemaIsSupported(operation) else { return }
             guard operationIsValid(operation) else { return }
+            // Earlier versions sent recordings that were still waiting for their text.
+            guard operation.historyContent?.textState != .awaited else { return }
             if operation.schemaVersion == 1, operation.kind == .upsert,
                let entry = operation.dictionary, entry.entryType == .correction {
                 let oldKey = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
@@ -1112,6 +1370,114 @@ enum CloudFolderSyncEngine {
                 result[key] = operation
             }
         }
+    }
+
+    /// A device whose version gave an item a new ID can have sent the deletion of the old one with
+    /// the date of the item itself. The item has only moved then.
+    private static func withoutDeletionsOfMovedItems(
+        _ operations: [CloudFolderSyncOperation]
+    ) -> [CloudFolderSyncOperation] {
+        struct Change: Hashable {
+            let deviceId: String
+            let updatedAt: Date
+        }
+        func change(_ operation: CloudFolderSyncOperation) -> Change {
+            Change(deviceId: operation.deviceId, updatedAt: operation.updatedAt)
+        }
+        let deletions = operations.filter {
+            $0.kind == .delete && $0.collection != .history && $0.schemaVersion == 1
+        }
+        guard !deletions.isEmpty else { return operations }
+        let changes = Set(deletions.map(change))
+        var olderItemIDs: [Change: Set<String>] = [:]
+        for operation in operations where operation.kind == .upsert && operation.collection != .history {
+            guard changes.contains(change(operation)) else { continue }
+            olderItemIDs[change(operation), default: []].formUnion(
+                LegacyItemIDs.aliases(of: operation).subtracting(itemIDs(of: operation) + [operation.itemId])
+            )
+        }
+        guard !olderItemIDs.isEmpty else { return operations }
+        let movedIDs = Set(deletions.filter { olderItemIDs[change($0)]?.contains($0.itemId) == true }.map(\.operationId))
+        return operations.filter { !movedIDs.contains($0.operationId) }
+    }
+
+    /// The IDs whose deletion means this dictionary entry or snippet, or the ID of a deletion.
+    private static func itemIDs(of operation: CloudFolderSyncOperation) -> Set<String> {
+        if operation.kind == .upsert, let snippet = operation.snippet {
+            return [UserDataSyncIdentity.snippetItemID(trigger: snippet.trigger)]
+        }
+        guard operation.kind == .upsert, let entry = operation.dictionary else { return [operation.itemId] }
+        var itemIDs = Set<String>()
+        if operation.schemaVersion == 1 {
+            itemIDs.insert(UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original))
+        }
+        if entry.isRegex || (entry.entryType == .correction && !entry.isRegexFieldPresent) {
+            itemIDs.insert(UserDataSyncIdentity.dictionaryItemID(
+                entryType: entry.entryType, original: entry.original, isRegex: true
+            ))
+        }
+        return itemIDs
+    }
+
+    /// A deletion that wins only because it counts more than an edit with the same date. Versions
+    /// before that rule can keep the edit. Sent once more, one millisecond later, the deletion
+    /// wins there as well.
+    private struct TiedDeletion {
+        /// Whether this Mac sends the deletion once more if the item is not here any more.
+        enum Repetition { case always, ifItemWasHere, never }
+
+        let operation: CloudFolderSyncOperation
+        let repetition: Repetition
+        /// The edits it wins against, if it came under an older ID. It can turn out to be from a
+        /// device where the item only got a new ID, and these edits count again then.
+        let undecidedOperationIDs: [String]
+    }
+
+    /// A Mac that never had the item sends nothing: where such a deletion was applied before that
+    /// rule, the item can still be on the other devices, and it stays there. Neither does a Mac
+    /// before the end of its first pass, which can have the item from before it was set up again.
+    private static func tiedDeletions(
+        among winners: [String: CloudFolderSyncOperation],
+        operations: [CloudFolderSyncOperation],
+        heldBackOperations: [CloudFolderSyncOperation],
+        state: CloudFolderSyncState,
+        appliedOperationIDs: Set<String>
+    ) -> [TiedDeletion] {
+        let deletions = winners.values.filter { $0.kind == .delete && $0.collection != .history }
+        let dates = Set(deletions.map(\.updatedAt))
+        var edits: [String: [CloudFolderSyncOperation]] = [:]
+        var sentItemIDs: [String: String] = [:]
+        for operation in operations where operation.collection != .history && dates.contains(operation.updatedAt) {
+            if operation.kind == .delete {
+                sentItemIDs[operation.operationId] = operation.itemId
+            } else if operationIsValid(operation), operationRegexIsSupported(operation), operationSchemaIsSupported(operation) {
+                for itemID in itemIDs(of: operation) { edits[itemID, default: []].append(operation) }
+            }
+        }
+        guard !edits.isEmpty else { return [] }
+        let heldBackItemIDs = Set(heldBackOperations.flatMap(itemIDs(of:)))
+        return deletions.compactMap { deletion in
+            guard let tiedEdits = edits[deletion.itemId]?.filter({ $0.updatedAt == deletion.updatedAt }),
+                  !tiedEdits.isEmpty else { return nil }
+            // With another date, it would delete an item that only moved.
+            guard sentItemIDs[deletion.operationId] == deletion.itemId else {
+                return TiedDeletion(
+                    operation: deletion, repetition: .never, undecidedOperationIDs: tiedEdits.map(\.operationId)
+                )
+            }
+            let repetition: TiedDeletion.Repetition
+            if state.lastSyncAt == nil || heldBackItemIDs.contains(deletion.itemId) {
+                repetition = .never
+            } else if deletion.deviceId == state.deviceId {
+                repetition = .always
+            } else if appliedOperationIDs.contains(deletion.operationId) {
+                repetition = tiedEdits.contains { !appliedOperationIDs.contains($0.operationId) } ? .always : .ifItemWasHere
+            } else {
+                // The app can have ended after an earlier pass had deleted the item here.
+                repetition = state.exportedItemVersions[deletion.itemId] != nil ? .always : .ifItemWasHere
+            }
+            return TiedDeletion(operation: deletion, repetition: repetition, undecidedOperationIDs: [])
+        }.sorted { $0.operation.itemId < $1.operation.itemId }
     }
 
     private static func operationRegexIsSupported(_ operation: CloudFolderSyncOperation) -> Bool {
@@ -1163,7 +1529,8 @@ enum CloudFolderSyncEngine {
         // A rule removed before its first upgraded sync has no v2 key in local state.
         // Delete that exact identity too, including a switch back to a literal at the old ID.
         for (_, regexID) in legacyRegexItemIDs.sorted(by: { $0.key < $1.key })
-        where records[regexID] == nil && !state.knownLocalItemIDs.contains(regexID) {
+        where records[regexID] == nil && !state.knownLocalItemIDs.contains(regexID)
+            && state.exportedItemVersions[regexID] == nil {
             operations.append(.delete(collection: .dictionary, itemID: regexID, deviceId: state.deviceId, deletedAt: now))
         }
 
@@ -1175,7 +1542,12 @@ enum CloudFolderSyncEngine {
             // A literal-to-regex edit must still delete the old literal on other devices.
             if let regexID = legacyRegexItemIDs[itemID], records[regexID] != nil { continue }
             let collection: UserDataSyncCollection = itemID.hasPrefix("snippet:") ? .snippets : .dictionary
-            operations.append(.delete(collection: collection, itemID: itemID, deviceId: state.deviceId, deletedAt: now))
+            let deletedAt = state.exportedItemVersions[itemID].flatMap(date(ofVersion:)).map {
+                UserDataSyncDate.ofEntryChange(after: $0, now: now)
+            }
+            operations.append(.delete(
+                collection: collection, itemID: itemID, deviceId: state.deviceId, deletedAt: deletedAt ?? now
+            ))
         }
 
         for deletion in deletedHistoryRecords.sorted(by: { $0.recordID.uuidString < $1.recordID.uuidString }) {
@@ -1193,13 +1565,50 @@ enum CloudFolderSyncEngine {
         return operations
     }
 
+    /// Whether an item that was deleted in this sync location was added again here. One that is
+    /// older than the last sync came from the other location, which has a state of its own.
+    private static func wasAddedAgain(
+        _ record: CloudFolderSyncRecord, afterDeletionAt deletedAt: Date, state: CloudFolderSyncState, now: Date
+    ) -> Bool {
+        guard let lastSyncAt = state.lastSyncAt else { return true }
+        // A date ahead comes from a wrong clock. The dates do not tell then.
+        return record.updatedAt >= lastSyncAt || max(lastSyncAt, deletedAt) > now
+    }
+
+    /// Dictionary entries and snippets that are older than what this Mac last synced under their
+    /// ID: deleted and added again here, while the date of the deleted one or of the deletion is
+    /// still ahead. They get a later date, like any other change of that item.
+    private static func laterDatesForReplacements(
+        in records: [String: CloudFolderSyncRecord],
+        state: CloudFolderSyncState,
+        now: Date
+    ) -> [UserDataSyncMutation] {
+        records.values.compactMap { record in
+            guard record.collection != .history,
+                  let version = state.exportedItemVersions[record.itemID], version != record.version,
+                  let syncedDate = date(ofVersion: version),
+                  // An ID that is not known here stands for a deletion.
+                  state.knownLocalItemIDs.contains(record.itemID)
+                    ? HistoryService.isSyncedDate(syncedDate, laterThan: record.updatedAt)
+                    : wasAddedAgain(record, afterDeletionAt: syncedDate, state: state, now: now) else { return nil }
+            let date = UserDataSyncDate.ofEntryChange(after: syncedDate, now: record.updatedAt)
+            guard date > record.updatedAt else { return nil }
+            if var entry = record.dictionary {
+                entry.updatedAt = date
+                return .upsertDictionary(entry)
+            }
+            guard var snippet = record.snippet else { return nil }
+            snippet.updatedAt = date
+            return .upsertSnippet(snippet)
+        }
+    }
+
     private static func makeMutations(
         from winners: [String: CloudFolderSyncOperation],
         localRecords: [String: CloudFolderSyncRecord],
         localDeviceId: String,
-        historyGeneration: String,
         appliedOperationIDs: Set<String>,
-        acceptedUntil: Date,
+        now: Date,
         itemIDsEditedHere: Set<String>
     ) -> [UserDataSyncMutation] {
         var mutations: [UserDataSyncMutation] = []
@@ -1208,11 +1617,11 @@ enum CloudFolderSyncEngine {
             .filter({ $0.collection != .history })
             .sorted(by: { $0.itemId < $1.itemId }) {
             let local = localRecords[operation.itemId]
-            // This Mac once took over dates beyond the limit and then ignored every edit from
-            // other devices, but counted those edits as applied. The winner replaces such an
-            // item. An item edited here while this Mac's clock was wrong keeps its edit until
-            // another device sends a new one.
-            let replacesFutureDate = local.map { $0.updatedAt > acceptedUntil } == true
+            // This Mac once took over dates far ahead and then ignored every edit from other
+            // devices, but counted those edits as applied. The winner replaces such an item. An
+            // item edited here while this Mac's clock was wrong keeps its edit until another
+            // device sends a new one.
+            let replacesFutureDate = local.map { UserDataSyncDate.isTooFarAhead($0.updatedAt, of: now) } == true
                 && !itemIDsEditedHere.contains(operation.itemId)
             guard replacesFutureDate || !appliedOperationIDs.contains(operation.operationId) else {
                 // Macs before tag support applied this snippet without its tags.
@@ -1223,7 +1632,7 @@ enum CloudFolderSyncEngine {
                 }
                 continue
             }
-            guard shouldApply(operation, over: local, localDeviceId: localDeviceId, acceptedUntil: acceptedUntil) else { continue }
+            guard shouldApply(operation, over: local, localDeviceId: localDeviceId, now: now) else { continue }
 
             switch (operation.kind, operation.collection) {
             case (.delete, .dictionary):
@@ -1243,94 +1652,242 @@ enum CloudFolderSyncEngine {
             }
         }
 
-        let historyOperations = winners.values.filter {
-            $0.collection == .history
-                && $0.historyGeneration == historyGeneration
-                && !appliedOperationIDs.contains($0.operationId)
+        return mutations
+    }
+
+    /// The History changes to apply, and the operations that have to wait. The folder delivers
+    /// files in any order: only the text adds a record here, its other parts wait for that.
+    ///
+    /// A deletion and an edit made after it can meet in the folder. The record then stays or comes
+    /// back, and its other parts get a date right after the deletion, or they would lose against
+    /// it on every device that applied it. The next pass sends them.
+    private static func makeHistoryMutations(
+        from winners: [String: CloudFolderSyncOperation],
+        operations: [CloudFolderSyncOperation],
+        localRecords: [String: CloudFolderSyncRecord],
+        emptyRecordIDs: Set<UUID>,
+        withheldKeys: Set<String>,
+        localDeviceId: String,
+        historyGeneration: String,
+        appliedOperationIDs: Set<String>,
+        now: Date
+    ) -> (mutations: [UserDataSyncMutation], waitingOperationIDs: Set<String>) {
+        typealias Component = UserDataSyncHistoryComponent
+        var mutations: [UserDataSyncMutation] = []
+        var waitingOperationIDs = Set<String>()
+        func isNew(_ operation: CloudFolderSyncOperation) -> Bool {
+            !appliedOperationIDs.contains(operation.operationId)
         }
-        let historyOperationsByItemID = Dictionary(grouping: historyOperations, by: \.itemId)
-        for (itemID, itemOperations) in historyOperationsByItemID.sorted(by: { $0.key < $1.key }) {
+        func stateKey(_ itemID: String, _ component: Component) -> String {
+            UserDataSyncIdentity.historyStateKey(itemID: itemID, component: component)
+        }
+        let emptyTextDates = emptyTextDates(in: operations, generation: historyGeneration)
+        let itemIDs = Set(winners.values.filter {
+            // A record edited here after its deletion needs no new file to be brought up to date,
+            // and neither does one that lost its text to an empty one.
+            $0.collection == .history && $0.historyGeneration == historyGeneration
+                && (isNew($0) || ($0.kind == .delete && localRecords[stateKey($0.itemId, .content)] != nil)
+                    || $0.bringsText(to: localRecords[stateKey($0.itemId, .content)]))
+        }.map(\.itemId)).union(emptyRecordIDs.map(UserDataSyncIdentity.historyItemID))
+            .union(emptyTextDates.keys.filter {
+                localRecords[stateKey($0, .content)]?.historyContent?.hasText == true
+            })
+
+        for itemID in itemIDs.sorted() {
             guard let recordID = UserDataSyncIdentity.historyRecordID(from: itemID) else { continue }
-            let deletion = itemOperations.first(where: { $0.kind == .delete })
-            let localComponents = UserDataSyncHistoryComponent.allCases.compactMap {
-                localRecords[UserDataSyncIdentity.historyStateKey(itemID: itemID, component: $0)]
+            var parts: [Component: CloudFolderSyncOperation] = [:]
+            var localParts: [Component: CloudFolderSyncRecord] = [:]
+            for component in Component.allCases {
+                let key = stateKey(itemID, component)
+                parts[component] = winners[key].flatMap { $0.historyGeneration == historyGeneration ? $0 : nil }
+                localParts[component] = localRecords[key]
+            }
+            // Also one that was applied before: it still outdates an older change that arrives
+            // later, but it does not delete anything here a second time.
+            let deletion = winners[historyDeleteStateKey(itemID: itemID)].flatMap {
+                $0.historyGeneration == historyGeneration ? $0 : nil
+            }
+            func outlivesDeletion(_ operation: CloudFolderSyncOperation) -> Bool {
+                guard let deletion else { return true }
+                return operation.historyContent?.hasText != false && !prefers(deletion, over: operation)
+            }
+            func replacesLocalPart(_ component: Component, _ operation: CloudFolderSyncOperation) -> Bool {
+                let local = localParts[component]
+                if let local, UserDataSyncDate.order(local.updatedAt, operation.updatedAt) == .orderedSame,
+                   local.hasSameHistory(as: operation) {
+                    return false
+                }
+                if let hasText = operation.historyContent?.hasText,
+                   let content = local?.historyContent, content.hasText != hasText { return hasText }
+                return shouldApply(
+                    operation, over: local, localDeviceId: localDeviceId, now: now,
+                    isSent: !withheldKeys.contains(stateKey(itemID, component))
+                )
             }
 
-            if let deletion,
-               !localComponents.isEmpty,
-               shouldApply(
-                   deletion,
-                   over: localComponents.max(by: { $0.updatedAt < $1.updatedAt }),
-                   localDeviceId: localDeviceId,
-                   acceptedUntil: acceptedUntil
-               ) {
-                mutations.append(.deleteHistory(recordID: recordID))
+            /// Versions that only compare dates take over a newer content without a text. Every
+            /// device that has the text gives it a later date, once it has the newest one from the
+            /// folder and that has outlived the deletion with its own date.
+            func raiseTextOverEmptyOne(received: CloudFolderSyncOperation?) {
+                guard let emptyTextDate = emptyTextDates[itemID],
+                      let content = received?.historyContent ?? localParts[.content]?.historyContent, content.hasText,
+                      UserDataSyncDate.isTooFarAhead(content.updatedAt, of: now)
+                          || !HistoryService.isSyncedDate(content.updatedAt, laterThan: emptyTextDate) else { return }
+                mutations.append(.raiseHistoryDates(
+                    recordID: recordID, components: [.content], to: UserDataSyncDate.rightAfter(emptyTextDate)
+                ))
+            }
+
+            if localParts.isEmpty {
+                let isEmptyRecord = emptyRecordIDs.contains(recordID)
+                if let content = parts[.content], isNew(content) || isEmptyRecord, outlivesDeletion(content) {
+                    // Also the parts applied before the record was removed here.
+                    mutations += Component.allCases.compactMap { parts[$0] }.filter(outlivesDeletion)
+                        .compactMap(historyMutation)
+                    raiseTextOverEmptyOne(received: content)
+                } else {
+                    waitingOperationIDs.formUnion(
+                        parts.values.filter { $0.historyComponent != .content }.map(\.operationId)
+                    )
+                    if isEmptyRecord, deletion.map(isNew) == true { mutations.append(.deleteHistory(recordID: recordID)) }
+                }
                 continue
             }
 
-            for component in UserDataSyncHistoryComponent.allCases {
-                let key = UserDataSyncIdentity.historyStateKey(itemID: itemID, component: component)
-                guard let operation = winners[key],
-                      operation.historyGeneration == historyGeneration,
-                      !appliedOperationIDs.contains(operation.operationId),
-                      deletion.map({ prefers($0, over: operation) }) != true,
-                      shouldApply(
-                          operation, over: localRecords[key], localDeviceId: localDeviceId, acceptedUntil: acceptedUntil
-                      ) else {
-                    continue
+            var incoming = parts.filter {
+                (isNew($0.value) || $0.value.bringsText(to: localParts[$0.key]))
+                    && outlivesDeletion($0.value) && replacesLocalPart($0.key, $0.value)
+            }
+            guard let deletion else {
+                mutations += Component.allCases.compactMap { incoming[$0].flatMap(historyMutation) }
+                raiseTextOverEmptyOne(received: incoming[.content])
+                continue
+            }
+            func isAfterDeletion(_ date: Date) -> Bool {
+                !UserDataSyncDate.isTooFarAhead(date, of: now)
+                    && HistoryService.isSyncedDate(date, laterThan: deletion.updatedAt)
+            }
+            let hasText = [parts[.content]?.historyContent, localParts[.content]?.historyContent]
+                .contains { $0?.hasText == true }
+            // With the same date, the device that sent the edit counts, as it does in the folder.
+            let survives = hasText && (localParts.contains { component, local in
+                guard component.isEdit else { return false }
+                // Only the text counts if there is one, not the empty one here.
+                if let sent = parts[component], sent.bringsText(to: local) { return outlivesDeletion(sent) }
+                if let sent = parts[component], sent.updatedAt == deletion.updatedAt,
+                   UserDataSyncDate.order(local.updatedAt, deletion.updatedAt) == .orderedSame {
+                    return outlivesDeletion(sent)
                 }
-                switch component {
-                case .content:
-                    if let content = operation.historyContent {
-                        mutations.append(.upsertHistoryContent(content))
+                return !shouldApply(
+                    deletion, over: local, localDeviceId: localDeviceId, now: now, isSent: false
+                )
+            } || incoming.contains(where: \.key.isEdit))
+            if isNew(deletion), !survives {
+                mutations.append(.deleteHistory(recordID: recordID))
+                waitingOperationIDs.formUnion(
+                    parts.values.filter { $0.historyComponent != .content }.map(\.operationId)
+                )
+                continue
+            }
+
+            var outdatedComponents = Set<Component>()
+            if survives {
+                func exists(_ component: Component, _ inbox: UserDataSyncHistoryInboxV1?) -> Bool {
+                    // Without a state there is nothing to send, and it could win against a real one.
+                    component != .inbox || inbox?.state != CaptureInboxState.none.rawValue
+                }
+                // Newer parts from the folder come first, also those older than the deletion.
+                // Otherwise an outdated part here would get the later date.
+                for (component, operation) in parts
+                where incoming[component] == nil && operation.deviceId != localDeviceId {
+                    let isNewerThanOutdatedPart = localParts[component].map {
+                        exists(component, $0.historyInbox) && !isAfterDeletion($0.updatedAt)
+                            && HistoryService.isSyncedDate(operation.updatedAt, laterThan: $0.updatedAt)
+                    } == true
+                    if isNew(operation) || isNewerThanOutdatedPart || operation.bringsText(to: localParts[component]),
+                       replacesLocalPart(component, operation) {
+                        incoming[component] = operation
                     }
-                case .inbox:
-                    if let inbox = operation.historyInbox {
-                        mutations.append(.upsertHistoryInbox(inbox))
-                    }
-                case .audio:
-                    if let audio = operation.historyAudio, audio.isValid {
-                        mutations.append(.upsertHistoryAudio(audio))
-                    }
-                case .transcript:
-                    if let transcript = operation.historyTranscript, transcript.isValid {
-                        mutations.append(.upsertHistoryTranscript(transcript))
-                    }
-                case .speakers:
-                    if let speakers = operation.historySpeakers, speakers.isValid {
-                        mutations.append(.upsertHistorySpeakers(speakers))
-                    }
+                }
+                func date(_ component: Component) -> Date? {
+                    incoming[component]?.updatedAt ?? localParts[component]?.updatedAt
+                }
+                outdatedComponents = Set(Component.allCases.filter { component in
+                    exists(component, incoming[component]?.historyInbox ?? localParts[component]?.historyInbox)
+                        && date(component).map { !isAfterDeletion($0) } == true
+                })
+                // Another device discarded this transcript. A later date would bring it back there.
+                if let transcriptDate = date(.transcript),
+                   let reset = operations.filter({ $0.itemId == itemID }).compactMap(\.historyContent?.alignmentResetAt).max(),
+                   HistoryService.isSyncedDate(reset, laterThan: transcriptDate) {
+                    outdatedComponents.subtract([.transcript, .speakers])
                 }
             }
+            mutations += Component.allCases.compactMap { incoming[$0].flatMap(historyMutation) }
+            if !outdatedComponents.isEmpty {
+                mutations.append(.raiseHistoryDates(
+                    recordID: recordID, components: outdatedComponents, to: UserDataSyncDate.rightAfter(deletion.updatedAt)
+                ))
+            }
+            if survives { raiseTextOverEmptyOne(received: incoming[.content]) }
         }
+        return (mutations, waitingOperationIDs)
+    }
 
-        return mutations
+    /// The newest dates of contents without a text, by item ID.
+    private static func emptyTextDates(
+        in operations: [CloudFolderSyncOperation], generation: String
+    ) -> [String: Date] {
+        operations.reduce(into: [:]) { dates, operation in
+            guard operation.historyContent?.hasText == false,
+                  operation.historyGeneration == generation, operationIsValid(operation) else { return }
+            dates[operation.itemId] = max(dates[operation.itemId] ?? .distantPast, operation.updatedAt)
+        }
+    }
+
+    private static func historyMutation(for operation: CloudFolderSyncOperation) -> UserDataSyncMutation? {
+        switch operation.historyComponent {
+        case .content: operation.historyContent.map { .upsertHistoryContent($0) }
+        case .inbox: operation.historyInbox.map { .upsertHistoryInbox($0) }
+        case .audio: operation.historyAudio.map { .upsertHistoryAudio($0) }
+        case .transcript: operation.historyTranscript.map { .upsertHistoryTranscript($0) }
+        case .speakers: operation.historySpeakers.map { .upsertHistorySpeakers($0) }
+        case nil: nil
+        }
     }
 
     private static func prepareHistoryAssets(
         in snapshot: UserDataSyncSnapshot,
         packageURL: URL,
         generation: String,
+        exportedItemVersions: [String: String],
         cache: CloudFolderSyncCache
-    ) -> (snapshot: UserDataSyncSnapshot, diagnostics: [CloudFolderSyncDiagnostic]) {
+    ) -> (
+        snapshot: UserDataSyncSnapshot, missingRecordings: Set<UUID>, diagnostics: [CloudFolderSyncDiagnostic]
+    ) {
         var diagnostics: [CloudFolderSyncDiagnostic] = []
-        var publishedPaths = Set<String>()
+        var digestPaths = Set<String>()
+        var missingRecordings = Set<UUID>()
         let historyRecords = snapshot.historyRecords.map { record in
-            guard record.audioEligible, let sourceURL = record.localAudioFileURL else {
+            guard let sourceURL = record.localAudioFileURL else { return record }
+            digestPaths.insert(sourceURL.path)
+            let recordID = record.content.recordID
+            guard record.audioEligible else {
+                if let audio = record.audio, !HistorySyncAssetStore.hasAsset(for: audio, packageURL: packageURL) {
+                    missingRecordings.insert(recordID)
+                }
                 return record
             }
             do {
-                let audio = try HistorySyncAssetStore.publish(
-                    sourceURL: sourceURL,
-                    packageURL: packageURL,
-                    generation: generation,
-                    recordID: record.content.recordID,
-                    updatedAt: record.audio?.updatedAt ?? record.content.updatedAt,
-                    durationSeconds: record.content.durationSeconds,
-                    digestCache: cache
-                )
-                publishedPaths.insert(sourceURL.path)
-                publishedPaths.insert(packageURL.appendingPathComponent(audio.relativeAssetPath).path)
+                let audio = try ownAudio(of: record, at: sourceURL, generation: generation, cache: cache)
+                // Other devices know a record whose text was sent, and can have deleted it.
+                if exportedItemVersions[historyComponentKey(recordID: recordID, component: .content)] != nil,
+                   !HistorySyncAssetStore.hasAsset(for: audio, packageURL: packageURL) {
+                    missingRecordings.insert(recordID)
+                } else {
+                    try HistorySyncAssetStore.publish(audio, from: sourceURL, packageURL: packageURL, digestCache: cache)
+                    digestPaths.insert(packageURL.appendingPathComponent(audio.relativeAssetPath).path)
+                }
                 return UserDataSyncHistoryRecord(
                     content: record.content,
                     inbox: record.inbox,
@@ -1356,7 +1913,7 @@ enum CloudFolderSyncEngine {
                 )
             }
         }
-        cache.retainDigests(atPaths: publishedPaths)
+        cache.retainDigests(atPaths: digestPaths)
         return (
             UserDataSyncSnapshot(
                 dictionaryEntries: snapshot.dictionaryEntries,
@@ -1364,8 +1921,77 @@ enum CloudFolderSyncEngine {
                 historyRecords: historyRecords,
                 deletedHistoryRecords: snapshot.deletedHistoryRecords
             ),
+            missingRecordings,
             diagnostics
         )
+    }
+
+    private static func ownAudio(
+        of record: UserDataSyncHistoryRecord, at sourceURL: URL, generation: String, cache: CloudFolderSyncCache
+    ) throws -> UserDataSyncHistoryAudioV1 {
+        try HistorySyncAssetStore.descriptor(
+            of: sourceURL,
+            generation: generation,
+            recordID: record.content.recordID,
+            updatedAt: record.audio?.updatedAt ?? record.content.updatedAt,
+            durationSeconds: record.content.durationSeconds,
+            digestCache: cache
+        )
+    }
+
+    /// The newest deletions of records, by item ID.
+    private static func historyDeletionDates(
+        in operations: [CloudFolderSyncOperation], generation: String
+    ) -> [String: Date] {
+        operations.reduce(into: [:]) { dates, operation in
+            guard operation.kind == .delete, operation.historyGeneration == generation,
+                  operationIsValid(operation) else { return }
+            dates[operation.itemId] = max(dates[operation.itemId] ?? .distantPast, operation.updatedAt)
+        }
+    }
+
+    /// Puts recordings the folder does not have there from the copies on this Mac. This has to
+    /// wait until the pass has applied what it received: nobody removes the recording of a deleted
+    /// record from the folder.
+    /// - Parameter deletionDates: Also of deletions whose date holds them back.
+    /// - Returns: The state keys of the audio whose recording is there now, and own recordings
+    ///   that could not be copied.
+    private static func restoreRecordings(
+        of recordIDs: Set<UUID>,
+        from store: any UserDataSyncStore,
+        to packageURL: URL,
+        deletionDates: [String: Date],
+        generation: String,
+        cache: CloudFolderSyncCache
+    ) async -> (keys: Set<String>, diagnostics: [CloudFolderSyncDiagnostic]) {
+        guard !recordIDs.isEmpty else { return ([], []) }
+        let records = await MainActor.run { store.snapshot(ofHistoryRecords: recordIDs).historyRecords }
+        return await Task.detached(priority: .utility) {
+            var keys = Set<String>()
+            var diagnostics: [CloudFolderSyncDiagnostic] = []
+            for record in records {
+                guard let sourceURL = record.localAudioFileURL else { continue }
+                let recordID = record.content.recordID
+                // Earlier versions could bring a deleted record back on one Mac only.
+                if let deletedAt = deletionDates[UserDataSyncIdentity.historyItemID(recordID: recordID)],
+                   !HistoryService.isSyncedDate(
+                       record.audio?.updatedAt ?? record.content.updatedAt, laterThan: deletedAt
+                   ) { continue }
+                do {
+                    let audio = record.audioEligible
+                        ? try ownAudio(of: record, at: sourceURL, generation: generation, cache: cache)
+                        : record.audio
+                    if let audio, try HistorySyncAssetStore.restoreIfMissing(
+                        audio, from: sourceURL, packageURL: packageURL, digestCache: cache
+                    ) {
+                        keys.insert(historyComponentKey(recordID: recordID, component: .audio))
+                    }
+                } catch where record.audioEligible {
+                    diagnostics.append(.init(kind: .audioTransferFailed, fileName: sourceURL.lastPathComponent))
+                } catch {}
+            }
+            return (keys, diagnostics)
+        }.value
     }
 
     private static func operationIsValid(_ operation: CloudFolderSyncOperation) -> Bool {
@@ -1451,36 +2077,41 @@ enum CloudFolderSyncEngine {
         return dates.compactMap(\.self).max() ?? operation.updatedAt
     }
 
+    /// - Parameter isSent: Whether the folder has what is here. With the same date, the winner in
+    ///   the folder is then outranked at most by the device the local item came from, never by
+    ///   this one.
     private static func shouldApply(
         _ operation: CloudFolderSyncOperation,
         over local: CloudFolderSyncRecord?,
         localDeviceId: String,
-        acceptedUntil: Date
+        now: Date,
+        isSent: Bool = true
     ) -> Bool {
         guard let local else { return operation.kind == .upsert }
         // Such a date was taken over before dates were checked, or comes from a wrong clock. It
-        // must not outrank current changes. The History store compares its dates itself.
-        if local.collection != .history, local.updatedAt > acceptedUntil {
+        // must not outrank current changes. An earlier one does, although the folder may still
+        // hold back the change that belongs to it.
+        if UserDataSyncDate.isTooFarAhead(local.updatedAt, of: now) {
             return true
         }
-        if operation.updatedAt > local.updatedAt {
-            return true
+        let order = UserDataSyncDate.order(operation.updatedAt, local.updatedAt)
+        guard order == .orderedSame else { return order == .orderedDescending }
+        guard operation.collection == .history else {
+            return operation.kind == .delete || operation.deviceId != localDeviceId
         }
-        if operation.updatedAt == local.updatedAt {
-            if let presencePreference = dictionaryFieldPresencePreference(
-                candidate: operation.dictionary,
-                existing: local.dictionary
-            ) {
-                return presencePreference
-            }
-            return operation.deviceId > localDeviceId
-        }
-        return false
+        return operation.deviceId > localDeviceId || (isSent && operation.deviceId != localDeviceId)
     }
 
     private static func prefers(_ candidate: CloudFolderSyncOperation, over existing: CloudFolderSyncOperation) -> Bool {
+        // However new it is, a content without a text never replaces one with a text.
+        if let hasText = candidate.historyContent?.hasText,
+           let content = existing.historyContent, content.hasText != hasText { return hasText }
         if candidate.updatedAt != existing.updatedAt {
             return candidate.updatedAt > existing.updatedAt
+        }
+        // History has rules of its own for an edit that meets a deletion.
+        if candidate.collection != .history, candidate.kind != existing.kind {
+            return candidate.kind == .delete
         }
         if let presencePreference = dictionaryFieldPresencePreference(
             candidate: candidate.dictionary,
@@ -1591,6 +2222,94 @@ enum CloudFolderSyncEngine {
         return (devices, diagnostics)
     }
 
+    /// The operations one pass has written.
+    private struct PublishedPass {
+        let timestamp: String
+        let startedAt: Date
+        let operations: [CloudFolderSyncOperation]
+    }
+
+    /// The passes that did not complete but did write operations. A pass can end between two
+    /// files, so only the files tell what it published. One that exists but cannot be read stops
+    /// the sync, because the deletion of its item would be missed; a damaged one is written again.
+    private static func unfinishedPasses(
+        of state: CloudFolderSyncState,
+        in deviceOperationsURL: URL,
+        cache: CloudFolderSyncCache
+    ) throws -> [PublishedPass] {
+        guard !state.unfinishedPasses.isEmpty else { return [] }
+        let files = try FileManager.default.contentsOfDirectory(
+            at: deviceOperationsURL,
+            includingPropertiesForKeys: Array(CloudFolderSyncFileStamp.resourceKeys),
+            options: [.skipsHiddenFiles]
+        ).filter { $0.pathExtension == "json" }
+        return try state.unfinishedPasses.compactMap { timestamp in
+            guard let milliseconds = Double(timestamp) else { return nil }
+            let operations = try files.filter { passTimestamp(of: $0) == timestamp }
+                .compactMap { file -> CloudFolderSyncOperation? in
+                    switch operationFileContents(at: file, cache: cache) {
+                    case .operation(let operation):
+                        return operation
+                    case .unreadable:
+                        throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: file.path])
+                    case .malformed, .unsupportedSchema, .fromNewerClient:
+                        return nil
+                    }
+                }
+            guard !operations.isEmpty else { return nil }
+            return PublishedPass(
+                timestamp: timestamp,
+                startedAt: Date(timeIntervalSince1970: milliseconds / 1000),
+                operations: operations
+            )
+        }
+    }
+
+    /// Brings a state to where it would be had the pass completed, for the items it published.
+    private static func markPublished(_ pass: PublishedPass, in state: inout CloudFolderSyncState) {
+        let acceptedUntil = pass.startedAt.addingTimeInterval(futureDateTolerance)
+        for operation in pass.operations {
+            let key = operationStateKey(operation)
+            let version = versionString(for: operation.updatedAt)
+            switch (operation.kind, operation.collection) {
+            case (.upsert, _):
+                state.knownLocalItemIDs.insert(key)
+                state.exportedItemVersions[key] = operation.dictionary.map(dictionaryVersionString) ?? version
+            case (.delete, .history):
+                state.exportedItemVersions[key] = "\(operation.historyGeneration ?? "")|\(version)"
+            case (.delete, _):
+                state.knownLocalItemIDs.remove(key)
+                state.exportedItemVersions[key] = version
+            }
+            if latestDate(of: operation) <= acceptedUntil {
+                state.appliedOperationIDs.insert(operation.operationId)
+            }
+        }
+    }
+
+    /// The dictionary and snippet mutations a store shows after it failed to apply all of them.
+    private static func mutations(
+        _ mutations: [UserDataSyncMutation],
+        presentIn storedRecords: [String: CloudFolderSyncRecord]
+    ) -> [UserDataSyncMutation] {
+        mutations.filter { mutation in
+            switch mutation {
+            case .upsertDictionary, .upsertSnippet:
+                records(afterApplying: [mutation], to: [:]).allSatisfy {
+                    storedRecords[$0.key]?.version == $0.value.version
+                }
+            case .deleteDictionary(let itemID), .deleteSnippet(let itemID):
+                storedRecords[itemID] == nil
+            default:
+                false
+            }
+        }
+    }
+
+    private static func passTimestamp(of file: URL) -> String {
+        String(file.lastPathComponent.prefix { $0 != "-" })
+    }
+
     private static func write(_ operations: [CloudFolderSyncOperation], to directory: URL, now: Date) throws {
         for operation in operations {
             let fileName = "\(operationTimestamp(now))-\(operation.operationId).json"
@@ -1601,11 +2320,7 @@ enum CloudFolderSyncEngine {
     static func readOperations(
         from operationsURL: URL,
         cache: CloudFolderSyncCache? = nil
-    ) throws -> (
-        operations: [CloudFolderSyncOperation],
-        diagnostics: [CloudFolderSyncDiagnostic],
-        newerClientItemIDs: Set<String>
-    ) {
+    ) throws -> (operations: [CloudFolderSyncOperation], diagnostics: [CloudFolderSyncDiagnostic]) {
         let deviceDirectories = try FileManager.default.contentsOfDirectory(
             at: operationsURL,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -1614,7 +2329,6 @@ enum CloudFolderSyncEngine {
 
         var operations: [CloudFolderSyncOperation] = []
         var diagnostics: [CloudFolderSyncDiagnostic] = []
-        var newerClientItemIDs = Set<String>()
         var listedPaths = Set<String>()
         for deviceDirectory in deviceDirectories {
             guard (try? deviceDirectory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
@@ -1643,14 +2357,14 @@ enum CloudFolderSyncEngine {
                     diagnostics.append(.init(kind: .malformedOperation, fileName: file.lastPathComponent))
                 case .unreadable:
                     diagnostics.append(.init(kind: .unreadableFile, fileName: file.lastPathComponent))
-                case .fromNewerClient(let itemID):
+                case .fromNewerClient:
                     // Speaker transcripts or a new collection, for example; not a fault.
-                    newerClientItemIDs.insert(itemID)
+                    break
                 }
             }
         }
         cache?.retainOperations(atPaths: listedPaths)
-        return (operations, diagnostics, newerClientItemIDs)
+        return (operations, diagnostics)
     }
 
     private enum OperationFileContents {
@@ -1659,7 +2373,7 @@ enum CloudFolderSyncEngine {
         case malformed
         case unreadable
         /// Complete, but about a collection or history component this version does not know.
-        case fromNewerClient(itemID: String)
+        case fromNewerClient
     }
 
     /// Decodes an operation file once and reuses the result while the file is unchanged.
@@ -1694,12 +2408,12 @@ enum CloudFolderSyncEngine {
         if envelope.schemaVersion > 2 { return .unsupportedSchema }
         if case .string(let name) = envelope.collection {
             guard let collection = UserDataSyncCollection(rawValue: name) else {
-                return .fromNewerClient(itemID: envelope.itemId)
+                return .fromNewerClient
             }
             if envelope.schemaVersion == 1, collection == .history,
                let component = envelope.historyComponent,
                UserDataSyncHistoryComponent(rawValue: component) == nil {
-                return .fromNewerClient(itemID: envelope.itemId)
+                return .fromNewerClient
             }
         }
         return .malformed
@@ -1750,19 +2464,18 @@ enum CloudFolderSyncEngine {
         )
     }
 
-    /// Removes this device's operation files that no device needs anymore. Returns whether files
-    /// were removed.
+    /// Removes this device's operation files that no device needs anymore. Files of a pass that
+    /// has not completed stay, because they tell what it published. Returns whether files were
+    /// removed.
     private static func removeObsoleteOperations(
         in deviceOperationsURL: URL,
         deviceId: String,
         operations: [CloudFolderSyncOperation],
-        newerClientItemIDs: Set<String>,
+        unfinishedPasses: [String],
         now: Date,
         cache: CloudFolderSyncCache
     ) -> Bool {
-        let obsoleteIDs = obsoleteOperationIDs(
-            of: deviceId, in: operations, newerClientItemIDs: newerClientItemIDs, now: now
-        )
+        let obsoleteIDs = obsoleteOperationIDs(of: deviceId, in: operations, now: now)
         guard !obsoleteIDs.isEmpty,
               let files = try? FileManager.default.contentsOfDirectory(
                   at: deviceOperationsURL,
@@ -1774,7 +2487,8 @@ enum CloudFolderSyncEngine {
 
         var removedFiles = false
         for file in files where file.pathExtension == "json" {
-            guard case .operation(let operation) = operationFileContents(at: file, cache: cache),
+            guard !unfinishedPasses.contains(passTimestamp(of: file)),
+                  case .operation(let operation) = operationFileContents(at: file, cache: cache),
                   operation.deviceId == deviceId,
                   obsoleteIDs.contains(operation.operationId),
                   (try? FileManager.default.removeItem(at: file)) != nil else {
@@ -1785,13 +2499,12 @@ enum CloudFolderSyncEngine {
         return removedFiles
     }
 
-    /// Operations of a device that are older than the retention interval and superseded. A
-    /// delete that still wins goes once nothing else about its item remains, so a device that
-    /// joins later cannot bring the item back. Upserts that still win stay.
+    /// Operations of a device that are older than the retention interval and superseded. What
+    /// still wins stays, deletes too: a device that was away for longer than the interval would
+    /// otherwise bring the item back.
     private static func obsoleteOperationIDs(
         of deviceId: String,
         in operations: [CloudFolderSyncOperation],
-        newerClientItemIDs: Set<String>,
         now: Date
     ) -> Set<String> {
         let expired = operations.filter {
@@ -1821,19 +2534,9 @@ enum CloudFolderSyncEngine {
             return operation.schemaVersion == 1 ? legacyItemIDs.resolve(operation.itemId) : operation.itemId
         }
 
-        var operationIDsByItem: [String: Set<String>] = [:]
-        var olderDeleteIDs = Set<String>()
-        for operation in operations {
-            operationIDsByItem[itemKey(operation), default: []].insert(operation.operationId)
-            if isLegacyCorrection(operation), let entry = operation.dictionary, entry.isRegex {
-                // A delete of the folded ID also hides this regex.
-                let foldedID = UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)
-                operationIDsByItem[foldedID, default: []].insert(operation.operationId)
-            }
-            if operation.schemaVersion == 1, operation.kind == .delete, legacyItemIDs.isAlias(operation.itemId) {
-                olderDeleteIDs.insert(operation.itemId)
-            }
-        }
+        let olderDeleteIDs = Set(operations.filter {
+            $0.schemaVersion == 1 && $0.kind == .delete && legacyItemIDs.isAlias($0.itemId)
+        }.map(\.itemId))
 
         func isSuperseded(_ operation: CloudFolderSyncOperation) -> Bool {
             guard operation.collection == .history else {
@@ -1846,20 +2549,15 @@ enum CloudFolderSyncEngine {
         }
 
         return Set(expired.filter { operation in
-            switch operation.kind {
-            case .upsert:
+            if operation.kind == .upsert {
                 // Macs from before regex support look these up when they upgrade, and a literal
                 // can hide an older regex with the same folded pattern.
                 guard !isLegacyCorrection(operation) else { return false }
                 // The upserts in the folder decide which item a delete under an older ID means.
                 guard !olderDeleteIDs.contains(itemKey(operation)),
-                      olderDeleteIDs.isDisjoint(with: legacyItemIDs.aliases(of: operation)) else { return false }
-                return isSuperseded(operation)
-            case .delete:
-                return isSuperseded(operation)
-                    || (operationIDsByItem[itemKey(operation)] == [operation.operationId]
-                        && !newerClientItemIDs.contains(operation.itemId))
+                      olderDeleteIDs.isDisjoint(with: LegacyItemIDs.aliases(of: operation)) else { return false }
             }
+            return isSuperseded(operation)
         }.map(\.operationId))
     }
 
@@ -1878,6 +2576,11 @@ enum CloudFolderSyncEngine {
 
     private static func versionString(for date: Date) -> String {
         iso8601String(from: date)
+    }
+
+    /// The date in a version of a dictionary entry, a snippet or their deletion.
+    private static func date(ofVersion version: String) -> Date? {
+        version.split(separator: "|").last.flatMap { iso8601Date(from: String($0)) }
     }
 
     private static func dictionaryVersionString(
@@ -1905,7 +2608,7 @@ enum CloudFolderSyncEngine {
     }
 
     /// State keys whose records an applied mutation can change. A history mutation can add
-    /// placeholder components or remove the whole item, so it covers every component.
+    /// default components or remove the whole item, so it covers every component.
     private static func stateKeys(changedBy mutations: [UserDataSyncMutation]) -> Set<String> {
         var keys = Set<String>()
         for mutation in mutations {
@@ -1942,6 +2645,9 @@ enum CloudFolderSyncEngine {
                 historyRecordID = transcript.recordID
             case .upsertHistorySpeakers(let speakers):
                 historyRecordID = speakers.recordID
+            case .raiseHistoryDates:
+                // Still has to be sent, see `raisedHistoryKeys(from:)`.
+                continue
             case .deleteHistory(let recordID):
                 historyRecordID = recordID
             }
@@ -1953,19 +2659,31 @@ enum CloudFolderSyncEngine {
         return keys
     }
 
-    /// The speaker components another device actually sent, unlike
+    /// The parts of revived records that got a new date here and go out again.
+    private static func raisedHistoryKeys(from mutations: [UserDataSyncMutation]) -> Set<String> {
+        Set(mutations.flatMap { mutation -> [String] in
+            guard case .raiseHistoryDates(let recordID, let components, _) = mutation else { return [] }
+            let itemID = UserDataSyncIdentity.historyItemID(recordID: recordID)
+            return components.map { UserDataSyncIdentity.historyStateKey(itemID: itemID, component: $0) }
+        })
+    }
+
+    /// The components that can be withheld and that another device actually sent, unlike
     /// `stateKeys(changedBy:)`, which lists every component of a changed record.
-    private static func receivedSpeakerComponentKeys(from mutations: [UserDataSyncMutation]) -> Set<String> {
+    private static func receivedWithholdableKeys(from mutations: [UserDataSyncMutation]) -> Set<String> {
         var keys = Set<String>()
         for mutation in mutations {
             switch mutation {
+            case .upsertHistoryAudio(let audio):
+                keys.insert(historyComponentKey(recordID: audio.recordID, component: .audio))
             case .upsertHistoryTranscript(let transcript):
-                keys.insert(speakerComponentKey(recordID: transcript.recordID, component: .transcript))
+                keys.insert(historyComponentKey(recordID: transcript.recordID, component: .transcript))
             case .upsertHistorySpeakers(let speakers):
-                keys.insert(speakerComponentKey(recordID: speakers.recordID, component: .speakers))
+                keys.insert(historyComponentKey(recordID: speakers.recordID, component: .speakers))
             case .deleteHistory(let recordID):
-                keys.insert(speakerComponentKey(recordID: recordID, component: .transcript))
-                keys.insert(speakerComponentKey(recordID: recordID, component: .speakers))
+                for component in [UserDataSyncHistoryComponent.audio, .transcript, .speakers] {
+                    keys.insert(historyComponentKey(recordID: recordID, component: component))
+                }
             default:
                 continue
             }
@@ -1981,7 +2699,7 @@ enum CloudFolderSyncEngine {
     ) -> Set<String> {
         Set(mutations.compactMap { mutation in
             guard case .upsertHistorySpeakers(let speakers) = mutation else { return nil }
-            let key = speakerComponentKey(recordID: speakers.recordID, component: .speakers)
+            let key = historyComponentKey(recordID: speakers.recordID, component: .speakers)
             guard let record = records[key], record.version != versionString(for: speakers.updatedAt) else {
                 return nil
             }
@@ -1989,7 +2707,7 @@ enum CloudFolderSyncEngine {
         })
     }
 
-    private static func speakerComponentKey(recordID: UUID, component: UserDataSyncHistoryComponent) -> String {
+    private static func historyComponentKey(recordID: UUID, component: UserDataSyncHistoryComponent) -> String {
         UserDataSyncIdentity.historyStateKey(
             itemID: UserDataSyncIdentity.historyItemID(recordID: recordID),
             component: component
@@ -2099,7 +2817,7 @@ private struct CloudFolderSyncSchemaEnvelope: Decodable {
 /// Shared ISO 8601 formatters for sync payloads. Creating a formatter per date dominated
 /// snapshot conversion; ISO8601DateFormatter wraps a CFDateFormatter, which is not
 /// thread-safe, so the shared instances are only used under the lock.
-private final class CloudFolderSyncDateFormatters: @unchecked Sendable {
+final class CloudFolderSyncDateFormatters: @unchecked Sendable {
     static let shared = CloudFolderSyncDateFormatters()
 
     private let lock = NSLock()
@@ -2231,6 +2949,13 @@ final class CloudFolderSyncCache: @unchecked Sendable {
     }
 }
 
+private extension CloudFolderSyncOperation {
+    /// Whether it has the text that a record here lacks.
+    func bringsText(to local: CloudFolderSyncRecord?) -> Bool {
+        historyContent?.hasText == true && local?.historyContent?.hasText == false
+    }
+}
+
 struct CloudFolderSyncRecord: Equatable, Sendable {
     let collection: UserDataSyncCollection
     let itemID: String
@@ -2251,5 +2976,16 @@ struct CloudFolderSyncRecord: Equatable, Sendable {
             itemID: itemID,
             component: historyComponent
         )
+    }
+
+    /// Whether a History operation holds what this record already has.
+    func hasSameHistory(as operation: CloudFolderSyncOperation) -> Bool {
+        historyComponent == operation.historyComponent
+            && historyContent == operation.historyContent
+            && historyInbox == operation.historyInbox
+            // The rest describes the same file, and its origin dates it like the text.
+            && historyAudio?.relativeAssetPath == operation.historyAudio?.relativeAssetPath
+            && historyTranscript == operation.historyTranscript
+            && historySpeakers == operation.historySpeakers
     }
 }

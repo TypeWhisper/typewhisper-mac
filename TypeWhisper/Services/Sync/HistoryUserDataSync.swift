@@ -6,6 +6,11 @@ enum UserDataSyncHistoryComponent: String, Codable, CaseIterable, Sendable {
     case audio
     case transcript
     case speakers
+
+    /// Whether a newer date of this part keeps a deleted record or brings it back. Opening a
+    /// recording dates its inbox state and renaming a voice profile dates the names in all its
+    /// recordings, so neither of them says that somebody still wants the record.
+    var isEdit: Bool { self == .content || self == .transcript }
 }
 
 struct UserDataSyncHistoryStructuredDocumentV1: Codable, Equatable, Sendable {
@@ -27,6 +32,28 @@ struct UserDataSyncHistoryStructuredDocumentV1: Codable, Equatable, Sendable {
         self.body = body
         self.renderedText = renderedText
         self.fields = fields
+    }
+}
+
+/// Whether a recording has a text, as every device decides it.
+enum UserDataSyncHistoryTextState: Sendable {
+    case present
+    /// The transcription failed. The recording is shown without a text, but never replaces one.
+    case failed
+    /// Still being transcribed, or the empty record earlier Macs added for a part that arrived
+    /// before its text. It is neither sent nor taken over.
+    case awaited
+
+    /// - Parameter renderedDocument: Shown instead of the final text if there is one.
+    init(rawText: String, finalText: String, renderedDocument: String?, processingState: String, engine: String) {
+        if !rawText.isEmpty || !finalText.isEmpty || renderedDocument?.isEmpty == false {
+            self = .present
+        } else if processingState == RecordingProcessingState.failed.rawValue,
+                  engine != TranscriptionRecord.awaitedTextEngine {
+            self = .failed
+        } else {
+            self = .awaited
+        }
     }
 }
 
@@ -78,6 +105,15 @@ struct UserDataSyncHistoryContentV1: Codable, Equatable, Sendable {
     /// so receivers keep the usage they know instead of clearing it; an empty
     /// entry list means the text was made without an LLM.
     let llmUsage: HistoryLLMUsage?
+
+    var textState: UserDataSyncHistoryTextState {
+        UserDataSyncHistoryTextState(
+            rawText: rawTranscript, finalText: finalText, renderedDocument: renderedDocument,
+            processingState: processingState, engine: engineDisplayName
+        )
+    }
+
+    var hasText: Bool { textState == .present }
 
     init(
         recordID: UUID,
@@ -484,6 +520,16 @@ struct UserDataSyncHistoryRecord: Codable, Equatable, Sendable {
     let speakers: UserDataSyncHistorySpeakersV1?
     let localAudioFileURL: URL?
     let audioEligible: Bool
+
+    func updatedAt(of component: UserDataSyncHistoryComponent) -> Date? {
+        switch component {
+        case .content: content.updatedAt
+        case .inbox: inbox.updatedAt
+        case .audio: audio?.updatedAt
+        case .transcript: transcript?.updatedAt
+        case .speakers: speakers?.updatedAt
+        }
+    }
 
     init(
         content: UserDataSyncHistoryContentV1,

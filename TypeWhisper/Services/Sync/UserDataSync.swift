@@ -19,6 +19,65 @@ enum UserDataSyncDictionaryEntryType: String, Codable, Sendable {
     case correction
 }
 
+/// The dates that decide which change of an item wins on every device.
+enum UserDataSyncDate {
+    /// How far ahead of this Mac's clock the date of an item here may be. Other devices hold its
+    /// file back until shortly before that date.
+    private static let maximumLead: TimeInterval = 24 * 60 * 60
+
+    /// Whether an item here can only have this date because a clock was wrong. The date then does
+    /// not count: any change from the folder replaces the item, and a change made here gets the
+    /// current time.
+    static func isTooFarAhead(_ date: Date, of now: Date = Date()) -> Bool {
+        date.timeIntervalSince(now) > maximumLead
+    }
+
+    /// The date if it counts. Sent along with an edit, one too far ahead would hold that edit back.
+    static func valid(_ date: Date?, now: Date = Date()) -> Date? {
+        date.flatMap { isTooFarAhead($0, of: now) ? nil : $0 }
+    }
+
+    /// Which of two dates is the later one in the sync files. They keep milliseconds and round the
+    /// rest, so what was changed here is dated up to half a millisecond apart from its own file.
+    /// Whenever such a date meets one from a file, only this tells whether both are the same, and
+    /// with the same date it is up to other rules which change wins on every device.
+    static func order(_ first: Date, _ second: Date) -> ComparisonResult {
+        let difference = first.timeIntervalSince(second)
+        guard abs(difference) < 0.002 else { return difference < 0 ? .orderedAscending : .orderedDescending }
+        // The same rounding as in the files. As text, these dates sort by time.
+        let formatters = CloudFolderSyncDateFormatters.shared
+        let (first, second) = (formatters.string(from: first), formatters.string(from: second))
+        return first == second ? .orderedSame : first < second ? .orderedAscending : .orderedDescending
+    }
+
+    /// The date for a change or a deletion made here of something last dated `previous`. That
+    /// date can be ahead, because the clock of another device is or because this Mac's clock was.
+    /// The change must be newer even then, or every other device ignores it.
+    static func ofChange(after previous: Date, now: Date = Date()) -> Date {
+        ofChange(after: previous, milliseconds: 1, now: now)
+    }
+
+    /// The same for a dictionary entry or a snippet. The millisecond in between is for a deletion
+    /// that has the date of an edit and is sent again right after it: a later change still wins.
+    static func ofEntryChange(after previous: Date, now: Date = Date()) -> Date {
+        ofChange(after: previous, milliseconds: 2, now: now)
+    }
+
+    private static func ofChange(after previous: Date, milliseconds: Double, now: Date) -> Date {
+        guard previous.timeIntervalSince(now) >= -(milliseconds + 1) / 1_000,
+              !isTooFarAhead(previous, of: now) else { return now }
+        return max(now, rightAfter(previous, milliseconds: milliseconds))
+    }
+
+    /// That many milliseconds later, exactly as every device reads it back from its files.
+    static func rightAfter(_ date: Date, milliseconds: Double = 1) -> Date {
+        let next = date.addingTimeInterval(milliseconds / 1_000)
+        return CloudFolderSyncDateFormatters.shared.date(
+            from: CloudFolderSyncDateFormatters.shared.string(from: next)
+        ) ?? next
+    }
+}
+
 struct UserDataSyncDictionaryEntry: Codable, Equatable, Sendable {
     let entryType: UserDataSyncDictionaryEntryType
     let original: String
@@ -31,7 +90,7 @@ struct UserDataSyncDictionaryEntry: Codable, Equatable, Sendable {
     let ctcMinSimilarity: Float?
     let ctcMinSimilarityFieldPresent: Bool
     let createdAt: Date
-    let updatedAt: Date
+    var updatedAt: Date
 
     var isRegexPatternSupported: Bool {
         !isRegex || (try? NSRegularExpression(pattern: original, options: caseSensitive ? [] : [.caseInsensitive])) != nil
@@ -159,7 +218,7 @@ struct UserDataSyncSnippet: Codable, Equatable, Sendable {
     let isEnabled: Bool
     let tags: [String]
     let createdAt: Date
-    let updatedAt: Date
+    var updatedAt: Date
 
     init(
         trigger: String,
@@ -209,17 +268,28 @@ struct UserDataSyncSnapshot: Codable, Equatable, Sendable {
     let snippets: [UserDataSyncSnippet]
     let historyRecords: [UserDataSyncHistoryRecord]
     let deletedHistoryRecords: [UserDataSyncHistoryDeletion]
+    /// Records of earlier versions that still lack their text. They are not in `historyRecords`.
+    let emptyHistoryRecordIDs: Set<UUID>
 
     init(
         dictionaryEntries: [UserDataSyncDictionaryEntry] = [],
         snippets: [UserDataSyncSnippet] = [],
         historyRecords: [UserDataSyncHistoryRecord] = [],
-        deletedHistoryRecords: [UserDataSyncHistoryDeletion] = []
+        deletedHistoryRecords: [UserDataSyncHistoryDeletion] = [],
+        emptyHistoryRecordIDs: Set<UUID> = []
     ) {
         self.dictionaryEntries = dictionaryEntries
         self.snippets = snippets
         self.historyRecords = historyRecords
         self.deletedHistoryRecords = deletedHistoryRecords
+        self.emptyHistoryRecordIDs = emptyHistoryRecordIDs
+    }
+
+    func limited(toHistoryRecords recordIDs: Set<UUID>) -> UserDataSyncSnapshot {
+        UserDataSyncSnapshot(
+            dictionaryEntries: dictionaryEntries, snippets: snippets,
+            historyRecords: historyRecords.filter { recordIDs.contains($0.content.recordID) }
+        )
     }
 }
 
@@ -235,12 +305,32 @@ enum UserDataSyncMutation: Equatable, Sendable {
     case upsertHistoryAudio(UserDataSyncHistoryAudioV1)
     case upsertHistoryTranscript(UserDataSyncHistoryTranscriptV1)
     case upsertHistorySpeakers(UserDataSyncHistorySpeakersV1)
+    /// Gives parts of a record a later date without changing them.
+    case raiseHistoryDates(recordID: UUID, components: Set<UserDataSyncHistoryComponent>, to: Date)
     case deleteHistory(recordID: UUID)
+
+    /// The History record it changes.
+    var historyRecordID: UUID? {
+        switch self {
+        case .upsertHistoryContent(let content): content.recordID
+        case .upsertHistoryInbox(let inbox): inbox.recordID
+        case .upsertHistoryAudio(let audio): audio.recordID
+        case .upsertHistoryTranscript(let transcript): transcript.recordID
+        case .upsertHistorySpeakers(let speakers): speakers.recordID
+        case .raiseHistoryDates(let recordID, _, _), .deleteHistory(let recordID): recordID
+        case .upsertDictionary, .restoreLegacyDictionaryRegex, .deleteDictionary,
+             .upsertSnippet, .restoreSnippetTags, .deleteSnippet: nil
+        }
+    }
 }
 
 @MainActor
 protocol UserDataSyncStore: AnyObject, Sendable {
+    /// Whether History takes part. While it does not, its changes wait in the sync folder.
+    var syncsHistory: Bool { get }
     func snapshot() -> UserDataSyncSnapshot
+    /// The dictionary, the snippets and only these History records, without reading all of them.
+    func snapshot(ofHistoryRecords recordIDs: Set<UUID>) -> UserDataSyncSnapshot
     func apply(_ mutations: [UserDataSyncMutation]) throws
     @discardableResult
     func observeLocalChanges(_ handler: @escaping @MainActor @Sendable () -> Void) -> UUID

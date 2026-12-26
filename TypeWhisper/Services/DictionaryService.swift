@@ -333,7 +333,7 @@ final class DictionaryService: ObservableObject {
         entry.caseSensitive = caseSensitive
         entry.isRegex = entry.type == .correction && (isRegex ?? entry.isRegex)
         entry.ctcMinSimilarity = Self.normalizedCtcMinSimilarity(entry.type == .term ? ctcMinSimilarity : nil)
-        entry.updatedAt = Date()
+        entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt)
         // A name from Contacts that the user changed is theirs: removing imported
         // names or a later contacts update leaves it alone.
         if entry.source == .contacts,
@@ -383,7 +383,7 @@ final class DictionaryService: ObservableObject {
         guard let context = modelContext else { return }
 
         entry.isEnabled.toggle()
-        entry.updatedAt = Date()
+        entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt)
 
         do {
             try context.save()
@@ -400,7 +400,7 @@ final class DictionaryService: ObservableObject {
         let previousEnabled = entry.isEnabled
         let previousUpdatedAt = entry.updatedAt
         entry.isEnabled = enabled
-        entry.updatedAt = Date()
+        entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt)
 
         do {
             try context.save()
@@ -620,7 +620,7 @@ final class DictionaryService: ObservableObject {
                 entry.source = .manual
             }
             entry.ctcMinSimilarity = normalized
-            entry.updatedAt = now
+            entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt, now: now)
         }
 
         do {
@@ -683,7 +683,7 @@ final class DictionaryService: ObservableObject {
             if let desiredTerm = normalizedByKey[key] {
                 entry.original = desiredTerm
                 entry.isEnabled = true
-                entry.updatedAt = Date()
+                entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt)
             } else if replaceExisting {
                 context.delete(entry)
             }
@@ -733,7 +733,7 @@ final class DictionaryService: ObservableObject {
                 entry.original = desiredTerm.text
                 entry.isEnabled = true
                 entry.ctcMinSimilarity = desiredTerm.ctcMinSimilarity
-                entry.updatedAt = Date()
+                entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt)
             } else if replaceExisting {
                 context.delete(entry)
             }
@@ -1945,7 +1945,7 @@ final class DictionaryService: ObservableObject {
             entry.isRegex = isRegex
             entry.isEnabled = true
             entry.source = .manual
-            entry.updatedAt = Date()
+            entry.updatedAt = UserDataSyncDate.ofEntryChange(after: entry.effectiveUpdatedAt)
         } else {
             let now = Date()
             let entry = DictionaryEntry(
@@ -2072,6 +2072,7 @@ final class DictionaryService: ObservableObject {
                  .upsertHistoryAudio,
                  .upsertHistoryTranscript,
                  .upsertHistorySpeakers,
+                 .raiseHistoryDates,
                  .deleteHistory:
                 continue
             }
