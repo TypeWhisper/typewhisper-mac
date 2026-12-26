@@ -2668,6 +2668,19 @@ final class PluginDictionaryGuardTests: XCTestCase {
         }
     }
 
+    /// The results of a session without audio never end, which left the dictation processing.
+    @available(macOS 26, *)
+    func testSpeechAnalyzerLiveSessionWithoutAudioFinishes() async throws {
+        let session = SpeechAnalyzerLiveSession(locale: Locale(identifier: "en_US"), prompt: nil) { _ in true }
+        let finished = expectation(description: "finished")
+        Task {
+            let result = try await session.finish()
+            XCTAssertEqual(result.text, "")
+            finished.fulfill()
+        }
+        await fulfillment(of: [finished], timeout: 5)
+    }
+
     @available(macOS 26, *)
     func testSpeechAnalyzerAnalysisContextLimitsDictionaryTermsTo100() {
         let prompt = PluginDictionaryTerms.prompt(from: makeLongTerms(count: 150, length: 10), maxLength: 10_000)
