@@ -36,9 +36,9 @@ EXPECTED_KEYCHAIN_ACCESS_GROUP="2D8ALY3LCL.com.typewhisper.writing-services"
 # Undefined symbols that indicate launching other processes.
 # shellcheck disable=SC2016 # the dollar sign is part of the ObjC class symbol
 PROCESS_SYMBOL_PATTERN='^_(posix_spawn|posix_spawnp|execve|execv|execvp|fork|vfork|system|popen)$|^_OBJC_CLASS_\$_NSTask$'
-# Undefined symbols that post keyboard events, ask for that permission or control other
+# Undefined symbols that create or post keyboard events, ask for that permission or control other
 # apps through Accessibility. App Review rejects this under guideline 2.4.5.
-OTHER_APP_CONTROL_SYMBOL_PATTERN='^_(CGEventPost|CGEventPostToPid|CGEventPostToPSN|CGEventTapPostEvent|CGPostKeyboardEvent|CG(Preflight|Request)PostEventAccess|AXIsProcessTrusted|AXIsProcessTrustedWithOptions|AX(UIElement|Observer|Value)[A-Za-z]+)$'
+OTHER_APP_CONTROL_SYMBOL_PATTERN='^_(CGEventCreateKeyboardEvent|CGEventPost|CGEventPostToPid|CGEventPostToPSN|CGEventTapPostEvent|CGPostKeyboardEvent|CG(Preflight|Request)PostEventAccess|AXIsProcessTrusted|AXIsProcessTrustedWithOptions|AX(UIElement|Observer|Value)[A-Za-z]+)$'
 # Reviewed process-launch imports that come from third-party libraries linked
 # into plugins. Format: "<plugin bundle>:<sorted symbols>". A plugin passes only
 # if its imports match its entry exactly; any new symbol fails the audit.
