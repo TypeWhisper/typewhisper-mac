@@ -518,7 +518,7 @@ enum CloudFolderSyncEngine {
             let snapshotRecords = records(from: preparedSnapshot)
             // To the lines below, these items were added again after their deletion.
             markPublished(
-                PublishedPass(timestamp: operationTimestamp(now), startedAt: now, operations: try deletionsOfEditedItems(
+                PublishedPass(timestamp: operationTimestamp(now), startedAt: now, operations: try deletionsOfChangedItems(
                     in: snapshotRecords, state: resumedState, operationsURL: operationsURL, cache: syncCache
                 )),
                 in: &resumedState
@@ -595,8 +595,15 @@ enum CloudFolderSyncEngine {
             }
             let deviceReadResult = try readDevices(from: devicesURL)
             let acceptedUntil = now.addingTimeInterval(futureDateTolerance)
-            let operations = readResult.operations.filter { latestDate(of: $0) <= acceptedUntil }
-            let heldBackOperations = readResult.operations.filter { latestDate(of: $0) > acceptedUntil }
+            let countingEarlyIDs = deletionIDsCountingEarly(
+                among: readResult.operations.filter { latestDate(of: $0) > acceptedUntil },
+                records: initialRecords, state: resumedState, now: now
+            )
+            func takesPart(_ operation: CloudFolderSyncOperation) -> Bool {
+                latestDate(of: operation) <= acceptedUntil || countingEarlyIDs.contains(operation.operationId)
+            }
+            let operations = readResult.operations.filter(takesPart)
+            let heldBackOperations = readResult.operations.filter { !takesPart($0) }
             let winners = winningOperations(from: operations, localRecords: initialRecords)
             // Files round dates to milliseconds, so what this pass has just written can look newer
             // than the item here. Applied, it would bring back an item deleted in the meantime.
@@ -1217,6 +1224,11 @@ enum CloudFolderSyncEngine {
             canonicalIDsByAlias[itemID] != nil
         }
 
+        /// Whether a schema 1 deletion of this ID can mean one of the items.
+        func canMeanAnItem(_ itemID: String) -> Bool {
+            isAlias(itemID) || canonicalIDs.contains(resolve(itemID))
+        }
+
         /// The older IDs that `resolve` learns from this upsert.
         static func aliases(of operation: CloudFolderSyncOperation) -> Set<String> {
             guard operation.schemaVersion == 1, operation.kind == .upsert else { return [] }
@@ -1572,25 +1584,58 @@ enum CloudFolderSyncEngine {
         return operations
     }
 
-    /// The deletions this Mac has already applied to dictionary entries and snippets that were
-    /// edited here since the last sync. Versions up to 1.9.0 did not keep the date of a deletion, so
-    /// an entry added again can be older than that and only be on this Mac.
-    private static func deletionsOfEditedItems(
+    /// Whether this Mac has carried out a deletion, as far as its saved state tells. That the item
+    /// is missing does not tell it. Its own deletions always are.
+    private static func isCarriedOut(_ operation: CloudFolderSyncOperation, state: CloudFolderSyncState) -> Bool {
+        operation.kind == .delete
+            && (operation.deviceId == state.deviceId || state.appliedOperationIDs.contains(operation.operationId))
+    }
+
+    /// Deletions that count here although their date still holds them back, because this Mac has
+    /// carried them out: its clock was ahead, or version 1.9.0 did not hold them back. Otherwise an
+    /// older edit from another device would bring the item back, and only here. An item that was
+    /// added again has a later date than its deletion and does not need this.
+    private static func deletionIDsCountingEarly(
+        among heldBackOperations: [CloudFolderSyncOperation],
+        records: [String: CloudFolderSyncRecord],
+        state: CloudFolderSyncState,
+        now: Date
+    ) -> Set<String> {
+        let deletions = heldBackOperations.filter {
+            isCarriedOut($0, state: state) && !UserDataSyncDate.isTooFarAhead($0.updatedAt, of: now)
+        }
+        guard !deletions.isEmpty else { return [] }
+        let legacyItemIDs = LegacyItemIDs(operations: [], localRecords: records)
+        return Set(deletions.filter { deletion in
+            if deletion.collection == .history {
+                return records[UserDataSyncIdentity.historyStateKey(itemID: deletion.itemId, component: .content)] == nil
+            }
+            return deletion.schemaVersion == 1
+                ? !legacyItemIDs.canMeanAnItem(deletion.itemId) : records[deletion.itemId] == nil
+        }.map(\.operationId))
+    }
+
+    /// The deletions this Mac has already carried out for dictionary entries and snippets that were
+    /// edited or added here since the last sync. Versions up to 1.9.0 did not keep the date of a
+    /// deletion, so an entry added again can be older than that and only be on this Mac.
+    private static func deletionsOfChangedItems(
         in records: [String: CloudFolderSyncRecord],
         state: CloudFolderSyncState,
         operationsURL: URL,
         cache: CloudFolderSyncCache
     ) throws -> [CloudFolderSyncOperation] {
-        let editedRecords = records.filter { itemID, record in
-            guard record.collection != .history,
-                  let version = state.exportedItemVersions[itemID], version != record.version,
-                  let syncedDate = date(ofVersion: version) else { return false }
+        let changedRecords = records.filter { itemID, record in
+            guard record.collection != .history else { return false }
+            guard let version = state.exportedItemVersions[itemID] else {
+                return !state.knownLocalItemIDs.contains(itemID)
+            }
+            guard version != record.version, let syncedDate = date(ofVersion: version) else { return false }
             return HistoryService.isSyncedDate(record.updatedAt, laterThan: syncedDate)
         }
-        guard !editedRecords.isEmpty else { return [] }
+        guard !changedRecords.isEmpty else { return [] }
         let operations = try readOperations(from: operationsURL, cache: cache).operations
         return winningOperations(from: operations, localRecords: records).values.filter {
-            $0.kind == .delete && editedRecords[$0.itemId] != nil && state.appliedOperationIDs.contains($0.operationId)
+            changedRecords[$0.itemId] != nil && isCarriedOut($0, state: state)
         }
     }
 
