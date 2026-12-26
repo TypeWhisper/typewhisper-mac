@@ -105,9 +105,12 @@ final class HistorySyncPreferences: ObservableObject {
     }
 
     /// True for a record that retention removed here, or that was deleted here after the change.
+    /// At the precision of the sync files, whose dates have decided between the two before.
     func ignoresChange(to recordID: UUID, at date: Date) -> Bool {
         isSuppressed(recordID)
-            || explicitDeletions[recordID.uuidString.lowercased()].map { $0 > date } == true
+            || explicitDeletions[recordID.uuidString.lowercased()].map {
+                HistoryService.isSyncedDate($0, laterThan: date)
+            } == true
     }
 
     func restoreSuppressedHistory() {

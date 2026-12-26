@@ -8252,6 +8252,31 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// Sync files keep milliseconds. A deletion a fraction of one later than an edit has the same
+    /// date there, and the Mac that deleted the record must not count that fraction either.
+    @MainActor
+    func testEditInTheSameMillisecondAsTheDeletionBringsTheRecordBack() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecond")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["mac-a", "mac-b", "mac-c"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: macs[0])
+        let record = try XCTUnwrap(macs[0].historyService.record(withID: recordID))
+        (record.speakerTranscriptUpdatedAt, record.speakerNamesUpdatedAt) = (Self.minutesAgo(2), Self.minutesAgo(2))
+        try await Self.syncUntilQuiet([macs[0], macs[1]], folder)
+
+        let date = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+        try macs[0].delete(recordID)
+        macs[0].preferences.recordExplicitDeletions([recordID: date.addingTimeInterval(0.0004)])
+        try Self.edit(recordID, on: macs[1])
+        try XCTUnwrap(macs[1].historyService.record(withID: recordID)).contentUpdatedAt = date
+        // The Mac with the edit does not sync again.
+        for index in [0, 1, 2, 0] { try await macs[index].sync(folder) }
+
+        for mac in macs { XCTAssertEqual(mac.parts(of: recordID)?.text, "Edited") }
+    }
+
     // MARK: - Deletions and edits with the same date
 
     private static let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
