@@ -133,16 +133,73 @@ final class DictationTextServiceTests: XCTestCase {
         modifiers = []
     }
 
-    /// The target app drops an answer after `NSTimeout`, so the text must go to the clipboard.
-    func testLateTextIsNotDelivered() throws {
+    /// The target app is blocked until it gets its answer. Text that takes longer than 30 s
+    /// after the stop goes to the clipboard, also when the dictation never ends.
+    func testARequestWaitsThirtySecondsForTheText() throws {
         let service = makeService()
         service.answerRequest(on: pasteboard)
         let sessionID = try XCTUnwrap(recordingID)
-        onEvents = { [unowned self] in time += 60 }
+        time += 300
+        let stop = time
+        onEvents = { [unowned self] in time += 0.5 }
         service.answerRequest(on: pasteboard)
 
+        XCTAssertEqual(time - stop, 30)
         XCTAssertEqual(processingID, sessionID)
+        XCTAssertNil(pasteboard.string(forType: .string))
         XCTAssertFalse(service.deliver("Late", outputFormat: nil, sessionID: sessionID))
+        XCTAssertNil(pasteboard.string(forType: .string))
+    }
+
+    func testTextJustBeforeTheLimitIsDeliveredOnce() throws {
+        let service = makeService()
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        onEvents = { [unowned self] in
+            time += 29.5
+            XCTAssertTrue(service.deliver("Just in time", outputFormat: nil, sessionID: sessionID))
+        }
+        service.answerRequest(on: pasteboard)
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "Just in time")
+        XCTAssertFalse(service.deliver("Just in time", outputFormat: nil, sessionID: sessionID))
+    }
+
+    func testTheLimitCountsFromTheReleaseOfAHeldShortcut() {
+        let service = makeService()
+        modifiers = [.command, .shift]
+        onEvents = { [unowned self] in
+            if let processingID {
+                time += 25
+                XCTAssertTrue(service.deliver("Held", outputFormat: nil, sessionID: processingID))
+            } else {
+                clock += 60
+                time += 60
+                modifiers = []
+            }
+        }
+        service.answerRequest(on: pasteboard)
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+    }
+
+    /// The target app drops an answer after `NSTimeout`.
+    func testAHeldShortcutNeverWaitsLongerThanTheWholeRequest() {
+        let service = makeService()
+        modifiers = [.command, .shift]
+        onEvents = { [unowned self] in
+            if processingID == nil {
+                clock += 100
+                time += 100
+                modifiers = []
+            } else {
+                time += 0.5
+            }
+        }
+        service.answerRequest(on: pasteboard)
+
+        XCTAssertEqual(time, 110)
+        XCTAssertNil(pasteboard.string(forType: .string))
     }
 
     /// Without modifiers only the timing tells a held key from two presses.

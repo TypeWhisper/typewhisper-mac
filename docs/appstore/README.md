@@ -341,7 +341,8 @@ shortcut of its own. In the App Store edition the shortcut is the dictation shor
   it cannot insert it itself, such as without Accessibility.
 - The frontmost app ignores the keyboard until its request is answered. A short press is therefore
   answered with nothing at once, and the next press stops the dictation and gets the text. Only a
-  held shortcut keeps its request open. `NSTimeout` limits a request to 120 seconds; later text
+  held shortcut keeps its request open. After the stop the app waits at most
+  30 seconds for the text, and `NSTimeout` limits the whole request to 120 seconds. Later text
   goes to the clipboard.
 - macOS takes one key with or without modifiers, such as F13. Fn, modifier-only, double-tap and
   mouse shortcuts cannot insert directly. In Info.plist, a key without modifiers means ⌘ plus

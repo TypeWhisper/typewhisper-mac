@@ -42,6 +42,9 @@ final class DictationTextService {
 
     /// Ends before `NSTimeout` in Info.plist (120 s), after which the target app drops the answer.
     private static let answerTimeout: TimeInterval = 110
+    /// The target app is blocked while it waits, so slow text goes to the clipboard instead.
+    /// Counts from the stop, because a held shortcut keeps its request open while the user speaks.
+    private static let textTimeout: TimeInterval = 30
 
     private let hotkeyService: HotkeyService
     private let recordingSessionID: () -> UUID?
@@ -153,6 +156,7 @@ final class DictationTextService {
     private func awaitText(of sessionID: UUID, on pasteboard: NSPasteboard, until deadline: TimeInterval) {
         awaitedSessionID = sessionID
         answerPasteboard = pasteboard
+        let deadline = min(deadline, uptime() + Self.textTimeout)
         defer {
             awaitedSessionID = nil
             answerPasteboard = nil
