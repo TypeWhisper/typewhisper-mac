@@ -58,16 +58,31 @@ final class TypeWhisperUserDataSyncStore: UserDataSyncStore, @unchecked Sendable
         }
     }
 
+    var syncsHistory: Bool { historyService?.isSyncEnabled == true }
+
     func snapshot() -> UserDataSyncSnapshot {
-        let excluded = managedDictionaryItemIDs()
-        return UserDataSyncSnapshot(
-            dictionaryEntries: dictionaryService.userDataSyncEntries(
-                excludingTermItemIDs: excluded.terms,
-                excludingCorrectionItemIDs: excluded.corrections
-            ),
+        UserDataSyncSnapshot(
+            dictionaryEntries: dictionaryEntries(),
             snippets: snippetService.userDataSyncSnippets(),
             historyRecords: historyService?.userDataSyncHistoryRecords() ?? [],
-            deletedHistoryRecords: historyService?.userDataSyncHistoryDeletions() ?? []
+            deletedHistoryRecords: historyService?.userDataSyncHistoryDeletions() ?? [],
+            emptyHistoryRecordIDs: historyService?.userDataSyncEmptyHistoryRecordIDs() ?? []
+        )
+    }
+
+    func snapshot(ofHistoryRecords recordIDs: Set<UUID>) -> UserDataSyncSnapshot {
+        UserDataSyncSnapshot(
+            dictionaryEntries: dictionaryEntries(),
+            snippets: snippetService.userDataSyncSnippets(),
+            historyRecords: historyService?.userDataSyncHistoryRecords(withIDs: recordIDs) ?? []
+        )
+    }
+
+    private func dictionaryEntries() -> [UserDataSyncDictionaryEntry] {
+        let excluded = managedDictionaryItemIDs()
+        return dictionaryService.userDataSyncEntries(
+            excludingTermItemIDs: excluded.terms,
+            excludingCorrectionItemIDs: excluded.corrections
         )
     }
 
