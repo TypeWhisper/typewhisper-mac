@@ -54,6 +54,7 @@ final class DictationTextService {
     private let processEvents: @MainActor () -> Void
     private let uptime: () -> TimeInterval
     private let keyRepeat: () -> (delay: TimeInterval, interval: TimeInterval)
+    private let isShowingModalDialog: () -> Bool
 
     private var isAnswering = false
     /// Set while the shortcut is still held after its request was answered. Key repeat sends
@@ -97,7 +98,8 @@ final class DictationTextService {
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         keyRepeat: @escaping () -> (delay: TimeInterval, interval: TimeInterval) = {
             (NSEvent.keyRepeatDelay, NSEvent.keyRepeatInterval)
-        }
+        },
+        isShowingModalDialog: @escaping () -> Bool = { NSApp.modalWindow != nil }
     ) {
         self.hotkeyService = hotkeyService
         self.recordingSessionID = recordingSessionID
@@ -107,9 +109,20 @@ final class DictationTextService {
         self.processEvents = processEvents
         self.uptime = uptime
         self.keyRepeat = keyRepeat
+        self.isShowingModalDialog = isShowingModalDialog
         hotkeyService.onServiceHotkeyPress = { [weak self] in
             self?.noteReportedPress() ?? true
         }
+    }
+
+    /// AppKit receives service requests in the default run loop mode only. While TypeWhisper shows
+    /// a modal dialog, such as a file panel, the frontmost app would therefore be blocked until
+    /// the dialog closes. The timer only fires while a dialog is open.
+    static func receiveRequestsDuringModalDialogs() {
+        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+            CFRunLoopRunInMode(.defaultMode, 0, true)
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
     }
 
     /// Answers one request of the frontmost app. An empty pasteboard leaves its text and
@@ -117,6 +130,8 @@ final class DictationTextService {
     func answerRequest(on pasteboard: NSPasteboard) {
         pasteboard.clearContents()
         guard takesCheckRequest?() != true else { return }
+        // A dialog may hold up the main queue, so no dictation could finish inside this call.
+        guard !isShowingModalDialog() else { return }
         guard !isAnswering, !awaitsRelease else { return }
         switch claimReportedPress() {
         case .press(let press):

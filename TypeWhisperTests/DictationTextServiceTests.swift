@@ -1,4 +1,5 @@
 import AppKit
+import os
 import XCTest
 @testable import TypeWhisper
 
@@ -14,6 +15,7 @@ final class DictationTextServiceTests: XCTestCase {
     private var time: TimeInterval = 0
     private var onEvents: () -> Void = {}
     private var clock = Date()
+    private var isShowingModalDialog = false
 
     override func setUp() async throws {
         pasteboard = NSPasteboard(name: NSPasteboard.Name("DictationTextServiceTests-\(UUID().uuidString)"))
@@ -41,7 +43,8 @@ final class DictationTextServiceTests: XCTestCase {
             answersWithText: { [unowned self] in answersWithText },
             pressedModifiers: { [unowned self] in modifiers },
             processEvents: { [unowned self] in onEvents() },
-            uptime: { [unowned self] in time }
+            uptime: { [unowned self] in time },
+            isShowingModalDialog: { [unowned self] in isShowingModalDialog }
         )
     }
 
@@ -292,6 +295,34 @@ final class DictationTextServiceTests: XCTestCase {
         service.takesCheckRequest = { false }
         service.answerRequest(on: pasteboard)
         XCTAssertNotNil(recordingID)
+    }
+
+    func testARequestDuringAModalDialogIsAnsweredWithNothingAtOnce() throws {
+        onEvents = { XCTFail("The request must not wait") }
+        let service = makeService()
+        isShowingModalDialog = true
+        service.answerRequest(on: pasteboard)
+        XCTAssertNil(recordingID)
+        XCTAssertNil(pasteboard.string(forType: .string))
+
+        isShowingModalDialog = false
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        isShowingModalDialog = true
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(recordingID, sessionID)
+    }
+
+    /// AppKit receives requests in the default mode only.
+    func testTheDefaultRunLoopModeIsServedDuringModalDialogs() {
+        DictationTextService.receiveRequestsDuringModalDialogs()
+        let isServed = OSAllocatedUnfairLock(initialState: false)
+        RunLoop.main.perform(inModes: [.default]) { isServed.withLock { $0 = true } }
+        let end = Date(timeIntervalSinceNow: 2)
+        while !isServed.withLock({ $0 }), Date() < end {
+            RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.2))
+        }
+        XCTAssertTrue(isServed.withLock { $0 })
     }
 
     func testPausedShortcutsStartNoDictation() {

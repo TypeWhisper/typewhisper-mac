@@ -344,6 +344,8 @@ shortcut of its own. In the App Store edition the shortcut is the dictation shor
   held shortcut keeps its request open. After the stop the app waits at most
   30 seconds for the text, and `NSTimeout` limits the whole request to 120 seconds. Later text
   goes to the clipboard.
+- While TypeWhisper shows a modal dialog, such as a file panel, requests are answered with nothing
+  and start or stop no dictation.
 - macOS takes one key with or without modifiers, such as F13. Fn, modifier-only, double-tap and
   mouse shortcuts cannot insert directly. In Info.plist, a key without modifiers means ⌘ plus
   that key.

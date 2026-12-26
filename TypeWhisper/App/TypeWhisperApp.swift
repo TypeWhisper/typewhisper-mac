@@ -990,6 +990,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .installNotificationRouterIfNeeded()
 
         NSApp.servicesProvider = finderTranscriptionService
+        DictationTextService.receiveRequestsDuringModalDialogs()
         NSUpdateDynamicServices()
 
         #if !APPSTORE
