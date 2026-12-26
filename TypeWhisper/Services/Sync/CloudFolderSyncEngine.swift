@@ -516,6 +516,13 @@ enum CloudFolderSyncEngine {
             )
             let preparedSnapshot = assetPreparation.snapshot
             let snapshotRecords = records(from: preparedSnapshot)
+            // To the lines below, these items were added again after their deletion.
+            markPublished(
+                PublishedPass(timestamp: operationTimestamp(now), startedAt: now, operations: try deletionsOfEditedItems(
+                    in: snapshotRecords, state: resumedState, operationsURL: operationsURL, cache: syncCache
+                )),
+                in: &resumedState
+            )
             let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState, now: now)
             let initialRecords = records(afterApplying: laterDates, to: snapshotRecords)
             var publicationState = stateSnapshot
@@ -1563,6 +1570,28 @@ enum CloudFolderSyncEngine {
         }
 
         return operations
+    }
+
+    /// The deletions this Mac has already applied to dictionary entries and snippets that were
+    /// edited here since the last sync. Versions up to 1.9.0 did not keep the date of a deletion, so
+    /// an entry added again can be older than that and only be on this Mac.
+    private static func deletionsOfEditedItems(
+        in records: [String: CloudFolderSyncRecord],
+        state: CloudFolderSyncState,
+        operationsURL: URL,
+        cache: CloudFolderSyncCache
+    ) throws -> [CloudFolderSyncOperation] {
+        let editedRecords = records.filter { itemID, record in
+            guard record.collection != .history,
+                  let version = state.exportedItemVersions[itemID], version != record.version,
+                  let syncedDate = date(ofVersion: version) else { return false }
+            return HistoryService.isSyncedDate(record.updatedAt, laterThan: syncedDate)
+        }
+        guard !editedRecords.isEmpty else { return [] }
+        let operations = try readOperations(from: operationsURL, cache: cache).operations
+        return winningOperations(from: operations, localRecords: records).values.filter {
+            $0.kind == .delete && editedRecords[$0.itemId] != nil && state.appliedOperationIDs.contains($0.operationId)
+        }
     }
 
     /// Whether an item that was deleted in this sync location was added again here. One that is

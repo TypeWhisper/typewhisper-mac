@@ -4069,6 +4069,7 @@ final class CloudFolderSyncTests: XCTestCase {
         private let hasRegex: Bool
         private var state: CloudFolderSyncState
         private var savedStates: [CloudFolderSyncState] = []
+        private(set) var requiresFollowUpSync = false
 
         init(_ deviceId: String, hasRegex: Bool = false) {
             self.hasRegex = hasRegex
@@ -4131,6 +4132,7 @@ final class CloudFolderSyncTests: XCTestCase {
                 now: CloudFolderSyncTests.date(seconds),
                 saveState: { [weak self] in self?.savedStates.append($0) }, afterFileIO: afterFileIO
             )
+            requiresFollowUpSync = result.requiresFollowUpSync
             switch ending {
             case nil: self.state = state
             case .afterWritingFiles: self.state = try XCTUnwrap(savedStates.first { !$0.unfinishedPasses.isEmpty })
@@ -8157,6 +8159,122 @@ final class CloudFolderSyncTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// The entries were deleted on another device whose clock is ahead, and added again on a Mac
+    /// with version 1.9.0. That took the deletion for applied, although its own entries are older
+    /// and never reach another device.
+    ///
+    /// - Parameter times: When they were added, and changed, on that Mac.
+    @MainActor
+    private static func devicesWithEntriesOlderThanTheirDeletion(
+        at deletedAt: TimeInterval, changedAt times: [TimeInterval], in folder: URL
+    ) async throws -> (mac: EntriesDevice, other: EntriesDevice) {
+        let (mac, other) = try await devicesSharingEntries(in: folder)
+        for time in times {
+            mac.set(time)
+            try await mac.sync(folder, at: time + 1)
+        }
+        other.set(nil)
+        try await other.sync(folder, at: deletedAt)
+        try mac.ignoreOperations(in: folder)
+        return (mac, other)
+    }
+
+    /// Whether the edit was made before the update to this version makes no difference: 1.9.0 did
+    /// not note an edit it had not synced either.
+    @MainActor
+    func testEditOfEntriesOlderThanTheirDeletionReachesEveryDevice() async throws {
+        for deletedAt: TimeInterval in [80, 620] {
+            for ending: EntriesDevice.Ending? in [nil, .afterWritingFiles, .beforeStoring, .afterStoring] {
+                let context = "deleted at \(deletedAt), app ends \(String(describing: ending))"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditAfterDeletion")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+                    at: deletedAt, changedAt: [40], in: folder
+                )
+
+                mac.set(50)
+                try mac.relaunch()
+                try await mac.sync(folder, at: 51, endingEarly: ending)
+                if ending != nil { try await mac.sync(folder, at: 52) }
+                XCTAssertFalse(mac.requiresFollowUpSync, context)
+                for device in [other, mac] { try await device.sync(folder, at: deletedAt + 10) }
+
+                XCTAssertEqual(mac.times.count, 3, context)
+                for time in mac.times {
+                    XCTAssertGreaterThanOrEqual((time * 1_000).rounded(), deletedAt * 1_000 + 2, context)
+                }
+                XCTAssertEqual(
+                    other.times.map { ($0 * 1_000).rounded() }, mac.times.map { ($0 * 1_000).rounded() }, context
+                )
+                for device in [other, mac] {
+                    let written = try await device.sync(folder, at: deletedAt + 20)
+                    XCTAssertEqual(written, 0, context)
+                    XCTAssertFalse(device.requiresFollowUpSync, context)
+                }
+            }
+        }
+    }
+
+    /// Nothing tells an edit that 1.9.0 has synced from an entry that was only added again.
+    @MainActor
+    func testEntriesOlderThanTheirDeletionStayOnOneMacUntilTheyAreEdited() async throws {
+        for times: [TimeInterval] in [[40], [40, 50]] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNoEditAfterDeletion")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+                at: 80, changedAt: times, in: folder
+            )
+            let last = try XCTUnwrap(times.last)
+            for seconds: TimeInterval in [61, 90] {
+                for device in [mac, other] { try await device.sync(folder, at: seconds) }
+                XCTAssertEqual([mac.times, other.times], [[last, last, last], []], "\(times), \(seconds)")
+            }
+
+            mac.set(100)
+            for device in [mac, other] { try await device.sync(folder, at: 101) }
+            XCTAssertEqual([mac.times, other.times], [[100, 100, 100], [100, 100, 100]], "\(times)")
+        }
+    }
+
+    /// Made before the deletion arrived, an edit loses against it.
+    @MainActor
+    func testEditMadeBeforeTheDeletionArrivedDoesNotOutrankIt() async throws {
+        for deletedAt: TimeInterval in [80, 620] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditBeforeDeletion")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+            other.set(nil)
+            try await other.sync(folder, at: deletedAt)
+
+            mac.set(50)
+            for seconds in [51, deletedAt + 10] {
+                try await mac.sync(folder, at: seconds)
+                // Its clock stays ahead.
+                try await other.sync(folder, at: seconds + deletedAt)
+            }
+
+            XCTAssertEqual([mac.times, other.times], [[], []], "deleted at \(deletedAt)")
+        }
+    }
+
+    /// Such a deletion comes from a wrong clock. With a date after it, the edit would wait as long.
+    @MainActor
+    func testEditDoesNotFollowADeletionDatedFarAhead() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditFarAhead")
+        defer { TestSupport.remove(folder) }
+        let (mac, _) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+            at: 25 * 60 * 60, changedAt: [40], in: folder
+        )
+
+        mac.set(50)
+        try await mac.sync(folder, at: 51)
+        let written = try await mac.sync(folder, at: 52)
+
+        XCTAssertEqual(mac.times, [50, 50, 50])
+        XCTAssertEqual(written, 0)
+        XCTAssertFalse(mac.requiresFollowUpSync)
     }
 
     /// A device that was away does not know the deletion yet. It must not outrank it.
