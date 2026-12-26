@@ -315,9 +315,25 @@ Differences to the direct app, which uses the Accessibility API and an event-sup
 ### Direct insertion
 
 `DictationTextService` (shared with the direct app) answers the macOS service "Dictate with
-TypeWhisper", declared under `NSServices` in both Info.plist files. macOS hands its shortcut
-(⌃⌥⌘J) to the frontmost app, which asks TypeWhisper for text and inserts the answer itself. That
-needs no permission, posts no events and leaves the clipboard alone.
+TypeWhisper", declared under `NSServices` in both Info.plist files. macOS hands its shortcut to
+the frontmost app, which asks TypeWhisper for text and inserts the answer itself. That needs no
+permission, posts no events and leaves the clipboard alone. The direct app ships ⌃⌥⌘J as a
+shortcut of its own. In the App Store edition the shortcut is the dictation shortcut (⇧⌘Space).
+
+`DirectInsertionShortcut` (App Store edition) decides who gets the dictation shortcut:
+
+- Without Premium, or when macOS does not have it for the service, it is a Carbon hotkey and the
+  text goes to the clipboard.
+- With Premium and a shortcut macOS has, it is not registered with Carbon, so the frontmost app
+  gets it. Without Input Monitoring only a focused text field reacts to it. With Input Monitoring
+  the listen-only tap starts and stops the dictation everywhere, and the request of the app only
+  fetches the text (`HotkeyService.onServiceHotkeyPress`).
+- `SetupWizardDefaultHotkey.directInsertionHotkey` and `NSKeyEquivalent` in
+  `AppStore/Resources/Info.plist` must stay the same shortcut. A test compares them.
+- For any other shortcut, the Hotkeys page asks the user to enter it in System Settings once. The
+  sandbox can neither read nor set it, so the page tests it by sending the key to a text field of
+  its own. This only happens after a new shortcut, after returning from System Settings, or on
+  **Check**, because the test would also call another app's service with the same shortcut.
 
 - The App Store edition answers with text only with Premium. Without it, the shortcut starts and
   stops the dictation and the text goes to the clipboard. The direct app answers with text while
@@ -326,8 +342,9 @@ needs no permission, posts no events and leaves the clipboard alone.
   answered with nothing at once, and the next press stops the dictation and gets the text. Only a
   held shortcut keeps its request open. `NSTimeout` limits a request to 120 seconds; later text
   goes to the clipboard.
-- The shortcut must contain ⌘. Without it, some apps type the character instead. Users change it
-  in System Settings; the app can neither read nor set it.
+- macOS takes one key with or without modifiers, such as F13. Fn, modifier-only, double-tap and
+  mouse shortcuts cannot insert directly. In Info.plist, a key without modifiers means ⌘ plus
+  that key.
 - Apps ask only for a focused text field. Any other dictation shortcut stops the dictation too.
 - macOS lists the services of an app when it is installed. In a local test, a service that was new
   in an update appeared only after the list was rebuilt outside the sandbox. Check with a

@@ -302,8 +302,13 @@ enum MenuBarStatusFormatting {
     static func dictationShortcuts(
         labels: @MainActor (HotkeySlotType) -> [String] = DictationSettingsHandler.loadHotkeyLabels
     ) -> [DictationShortcut] {
+        #if APPSTORE
+        let hybridTitle = SetupWizardDefaultHotkey.dictateTitle
+        #else
+        let hybridTitle = String(localized: "Hybrid")
+        #endif
         let slots: [(HotkeySlotType, String)] = [
-            (.hybrid, String(localized: "Hybrid")),
+            (.hybrid, hybridTitle),
             (.pushToTalk, String(localized: "Push-to-Talk")),
             (.toggle, String(localized: "Toggle")),
         ]

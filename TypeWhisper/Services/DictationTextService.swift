@@ -18,6 +18,11 @@ import AppKit
 /// Text that has no open request, such as after a stop with another shortcut, takes the usual
 /// way. When TypeWhisper does not answer with text (`answersWithText`), the shortcut only
 /// starts and stops the dictation, and all text takes the usual way.
+///
+/// In the App Store edition the shortcut can also be a dictation shortcut
+/// (`HotkeyService.serviceHotkey`). With Input Monitoring, and in TypeWhisper's own windows,
+/// `HotkeyService` sees the press too and starts or stops the dictation. The request then only
+/// fetches the text of that press.
 @MainActor
 final class DictationTextService {
     static let shared = DictationTextService(
@@ -45,6 +50,7 @@ final class DictationTextService {
     private let pressedModifiers: () -> NSEvent.ModifierFlags
     private let processEvents: @MainActor () -> Void
     private let uptime: () -> TimeInterval
+    private let keyRepeat: () -> (delay: TimeInterval, interval: TimeInterval)
 
     private var isAnswering = false
     /// Set while the shortcut is still held after its request was answered. Key repeat sends
@@ -54,6 +60,29 @@ final class DictationTextService {
     private var awaitedSessionID: UUID?
     private var answerPasteboard: NSPasteboard?
 
+    /// The latest press that `HotkeyService` reported.
+    private struct ReportedPress {
+        let time: TimeInterval
+        /// The dictation this press stops.
+        let stoppedSessionID: UUID?
+        var isClaimed = false
+    }
+
+    private var reportedPress: ReportedPress?
+    /// A press that only the service saw.
+    private var unreportedPressTime: TimeInterval?
+    private var lastRequestEnd: TimeInterval?
+    /// How long a request may reach TypeWhisper before or after the report of its press.
+    private static let reportTolerance: TimeInterval = 0.15
+    /// A busy app may take a while before it asks.
+    private static let reportedPressLifetime: TimeInterval = 2
+
+    private var lastBareRequestTime: TimeInterval?
+    private var isBareKeyRepeating = false
+
+    /// Set while `isShortcutDelivered` tests the shortcut.
+    private var testReceivedRequest: Bool?
+
     init(
         hotkeyService: HotkeyService,
         recordingSessionID: @escaping () -> UUID?,
@@ -61,7 +90,10 @@ final class DictationTextService {
         answersWithText: @escaping () -> Bool,
         pressedModifiers: @escaping () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags },
         processEvents: @escaping @MainActor () -> Void = DictationTextService.processNextEvent,
-        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        keyRepeat: @escaping () -> (delay: TimeInterval, interval: TimeInterval) = {
+            (NSEvent.keyRepeatDelay, NSEvent.keyRepeatInterval)
+        }
     ) {
         self.hotkeyService = hotkeyService
         self.recordingSessionID = recordingSessionID
@@ -70,14 +102,43 @@ final class DictationTextService {
         self.pressedModifiers = pressedModifiers
         self.processEvents = processEvents
         self.uptime = uptime
+        self.keyRepeat = keyRepeat
+        hotkeyService.onServiceHotkeyPress = { [weak self] in
+            self?.noteReportedPress() ?? true
+        }
+    }
+
+    /// Runs `press`, which sends the shortcut to a text field of TypeWhisper, and returns
+    /// whether that field asked this service for text.
+    func isShortcutDelivered(_ press: () -> Void) -> Bool {
+        testReceivedRequest = false
+        defer { testReceivedRequest = nil }
+        press()
+        return testReceivedRequest == true
     }
 
     /// Answers one request of the frontmost app. An empty pasteboard leaves its text and
     /// selection unchanged.
     func answerRequest(on pasteboard: NSPasteboard) {
         pasteboard.clearContents()
+        guard testReceivedRequest == nil else {
+            testReceivedRequest = true
+            return
+        }
         guard !isAnswering, !awaitsRelease else { return }
+        switch claimReportedPress() {
+        case .press(let press):
+            answer(press, on: pasteboard)
+            return
+        case .repeated:
+            return
+        case .unreported:
+            break
+        }
         let shortcut = heldModifiers()
+        guard !shortcut.isEmpty || !isRepeatOfBareKey() else { return }
+        unreportedPressTime = uptime()
+        defer { lastRequestEnd = uptime() }
         isAnswering = true
         defer {
             isAnswering = false
@@ -97,7 +158,10 @@ final class DictationTextService {
             guard hotkeyService.serviceShortcutReleased() else { return }
         }
         guard answersWithText, let sessionID else { return }
+        awaitText(of: sessionID, on: pasteboard, until: deadline)
+    }
 
+    private func awaitText(of sessionID: UUID, on pasteboard: NSPasteboard, until deadline: TimeInterval) {
         awaitedSessionID = sessionID
         answerPasteboard = pasteboard
         defer {
@@ -107,6 +171,94 @@ final class DictationTextService {
         while awaitedSessionID != nil, isProcessing(sessionID), uptime() < deadline {
             processEvents()
         }
+    }
+
+    // MARK: - Presses that HotkeyService reports too
+
+    private enum RequestOrigin {
+        /// `HotkeyService` has handled the press of this request.
+        case press(ReportedPress)
+        /// Key repeat of a press that has its answer.
+        case repeated
+        /// The request itself is the press, also when the service was picked from the menu.
+        case unreported
+    }
+
+    private func noteReportedPress() -> Bool {
+        if let unreportedPressTime, uptime() - unreportedPressTime < Self.reportTolerance { return false }
+        reportedPress = ReportedPress(time: uptime(), stoppedSessionID: recordingSessionID())
+        return true
+    }
+
+    private func claimReportedPress() -> RequestOrigin {
+        guard hotkeyService.serviceHotkey != nil else { return .unreported }
+        isAnswering = true
+        defer { isAnswering = false }
+        let isReported = hotkeyService.reportsServiceHotkeyPresses
+        let deadline = uptime() + (isReported ? Self.reportTolerance : 0)
+        while true {
+            if var press = reportedPress, !press.isClaimed,
+               uptime() - press.time < Self.reportedPressLifetime {
+                press.isClaimed = true
+                reportedPress = press
+                return .press(press)
+            }
+            if reportedPress != nil, hotkeyService.isServiceHotkeyDown { return .repeated }
+            guard uptime() < deadline else { break }
+            processEvents()
+        }
+        if isReported, let lastRequestEnd, uptime() - lastRequestEnd < 2 * Self.reportTolerance {
+            return .repeated
+        }
+        return .unreported
+    }
+
+    private func answer(_ press: ReportedPress, on pasteboard: NSPasteboard) {
+        guard answersWithText() else { return }
+        isAnswering = true
+        defer {
+            isAnswering = false
+            lastRequestEnd = uptime()
+        }
+        let deadline = uptime() + Self.answerTimeout
+        var sessionID = press.stoppedSessionID
+        if sessionID == nil {
+            while hotkeyService.activeDictationAwaitsRelease, uptime() < deadline {
+                sessionID = recordingSessionID() ?? sessionID
+                processEvents()
+            }
+            // After a short press the dictation goes on, and the next press fetches its text.
+            guard recordingSessionID() == nil else { return }
+        }
+        guard let sessionID else { return }
+        awaitText(of: sessionID, on: pasteboard, until: deadline)
+    }
+
+    // MARK: - Held keys without modifiers
+
+    /// Without modifiers and without a report nothing tells a held key from new presses, except
+    /// that key repeat follows the first press after the delay set in System Settings.
+    private func isRepeatOfBareKey() -> Bool {
+        let time = uptime()
+        let (delay, interval) = keyRepeat()
+        let pause = interval + 0.1
+        defer { lastBareRequestTime = time }
+        if isBareKeyRepeating { return true }
+        let sinceRequest = lastBareRequestTime.map { time - $0 } ?? .infinity
+        // A request that waited for its text ends in the middle of the repeats.
+        let isAfterLongRequest = lastRequestEnd.map { end in
+            end - (lastBareRequestTime ?? end) > delay && time - end < pause
+        } ?? false
+        guard abs(sinceRequest - delay) < 0.05 || isAfterLongRequest else { return false }
+        isBareKeyRepeating = true
+        Task {
+            while let last = lastBareRequestTime, uptime() - last < pause {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            isBareKeyRepeating = false
+            _ = hotkeyService.serviceShortcutReleased()
+        }
+        return true
     }
 
     /// Answers the open request with the text of `sessionID`. False when no request waits for

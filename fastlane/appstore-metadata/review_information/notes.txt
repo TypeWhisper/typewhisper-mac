@@ -5,7 +5,7 @@ TypeWhisper is a menu bar app. On first launch the setup assistant opens. No acc
 Basic dictation:
 1. Complete the setup assistant and allow microphone access.
 2. Speech engine: on Apple silicon the setup assistant offers to activate Parakeet, which downloads its model once. On macOS 26 or later, Apple Speech works without a download. Model downloads contain weights only, no executable code.
-3. Open TextEdit, press Option-Space, speak, then press Option-Space again. The transcription is copied to the clipboard. Press Cmd-V to paste it.
+3. Open TextEdit, press Shift-Cmd-Space, speak, then press Shift-Cmd-Space again. The transcription is copied to the clipboard. Press Cmd-V to paste it.
 
 Optional permissions:
 - Accessibility: no longer used as of 1.9.1. TypeWhisper posts no keyboard events and makes no Accessibility API calls.
@@ -17,7 +17,7 @@ Optional permissions:
 
 Direct insertion (Premium):
 TypeWhisper provides a standard macOS service (NSServices), "Dictate with TypeWhisper". The frontmost app requests the text and inserts it itself. Without a text field, the text goes to the clipboard.
-To test: unlock Premium and click into a TextEdit document. Press Option-Space, speak, press it again. The text appears without Cmd-V.
+To test: unlock Premium and click into a TextEdit document. Press Shift-Cmd-Space, speak, press it again. The text appears without Cmd-V.
 
 Integrations:
 All plugins listed under Settings > Discover plugins are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.

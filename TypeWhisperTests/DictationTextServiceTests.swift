@@ -145,6 +145,93 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertFalse(service.deliver("Late", outputFormat: nil, sessionID: sessionID))
     }
 
+    /// Without modifiers only the timing tells a held key from two presses.
+    func testAHeldKeyWithoutModifiersDoesNotStopItsDictation() throws {
+        let service = makeService()
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        time += NSEvent.keyRepeatDelay
+        service.answerRequest(on: pasteboard)
+        time += NSEvent.keyRepeatInterval
+        service.answerRequest(on: pasteboard)
+
+        XCTAssertEqual(recordingID, sessionID)
+        XCTAssertNil(processingID)
+    }
+
+    // MARK: - Shortcut that HotkeyService reports too
+
+    private let shortcut = UnifiedHotkey(keyCode: 0x69, modifierFlags: 0, isFn: false)
+
+    private func makeServiceWithReportedShortcut() -> DictationTextService {
+        hotkeys.suspendMonitoring()
+        hotkeys.setHotkeyForTesting(shortcut, for: .hybrid)
+        hotkeys.serviceHotkeyProvider = { $0.first }
+        hotkeys.updateServiceHotkeyForTesting()
+        return makeService()
+    }
+
+    private func report(isDown: Bool) {
+        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: shortcut, isPressed: isDown)
+    }
+
+    func testAPressReportedBeforeItsRequestCountsOnce() throws {
+        let service = makeServiceWithReportedShortcut()
+        report(isDown: true)
+        let sessionID = try XCTUnwrap(recordingID)
+        onEvents = { [unowned self] in report(isDown: false) }
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(recordingID, sessionID)
+        XCTAssertNil(pasteboard.string(forType: .string))
+
+        clock += 1
+        time += 1
+        report(isDown: true)
+        XCTAssertEqual(processingID, sessionID)
+        onEvents = { [unowned self] in
+            XCTAssertTrue(service.deliver("Hello", outputFormat: nil, sessionID: sessionID))
+            processingID = nil
+        }
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Hello")
+        XCTAssertNil(recordingID)
+    }
+
+    func testAPressReportedAfterItsRequestCountsOnce() throws {
+        let service = makeServiceWithReportedShortcut()
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        time += 0.02
+        report(isDown: true)
+        report(isDown: false)
+
+        XCTAssertEqual(recordingID, sessionID)
+        XCTAssertNil(processingID)
+    }
+
+    func testAReportedShortcutThatIsHeldAnswersAfterItsRelease() {
+        let service = makeServiceWithReportedShortcut()
+        report(isDown: true)
+        onEvents = { [unowned self] in
+            if let processingID {
+                XCTAssertTrue(service.deliver("Held", outputFormat: nil, sessionID: processingID))
+            } else {
+                clock += 2
+                report(isDown: false)
+            }
+        }
+        service.answerRequest(on: pasteboard)
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+    }
+
+    func testTheShortcutTestStartsNoDictation() {
+        let service = makeService()
+        XCTAssertTrue(service.isShortcutDelivered { service.answerRequest(on: pasteboard) })
+        XCTAssertFalse(service.isShortcutDelivered {})
+        XCTAssertNil(recordingID)
+    }
+
     func testPausedShortcutsStartNoDictation() {
         hotkeys.dictationHotkeysPaused = true
         defer { hotkeys.dictationHotkeysPaused = false }
@@ -157,8 +244,14 @@ final class DictationTextServiceTests: XCTestCase {
     func testInfoPlistDeclaresTheService() throws {
         let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
         let service = try XCTUnwrap(services.first { $0["NSMessage"] as? String == "dictate" })
-        // An uppercase letter would add Shift, and shortcuts without Command do not reach every app.
-        XCTAssertEqual((service["NSKeyEquivalent"] as? [String: String])?["default"], "^~@j")
+        let shortcut = (service["NSKeyEquivalent"] as? [String: String])?["default"]
+        #if APPSTORE
+        // `SetupWizardDefaultHotkey.directInsertionHotkey`
+        XCTAssertEqual(shortcut, "$@ ")
+        #else
+        // An uppercase letter would add Shift.
+        XCTAssertEqual(shortcut, "^~@j")
+        #endif
         XCTAssertEqual(service["NSTimeout"] as? String, "120000")
         XCTAssertNil(service["NSSendTypes"])
         // AppKit builds this selector from NSMessage.

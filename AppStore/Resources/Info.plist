@@ -57,7 +57,7 @@
 			<key>NSKeyEquivalent</key>
 			<dict>
 				<key>default</key>
-				<string>^~@j</string>
+				<string>$@ </string>
 			</dict>
 			<key>NSReturnTypes</key>
 			<array>
