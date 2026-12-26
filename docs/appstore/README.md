@@ -331,9 +331,11 @@ shortcut of its own. In the App Store edition the shortcut is the dictation shor
 - `SetupWizardDefaultHotkey.directInsertionHotkey` and `NSKeyEquivalent` in
   `AppStore/Resources/Info.plist` must stay the same shortcut. A test compares them.
 - For any other shortcut, the Hotkeys page asks the user to enter it in System Settings once. The
-  sandbox can neither read nor set it, so the page tests it by sending the key to a text field of
-  its own. It hands the event to `NSApp` and never posts it. This only happens after a new shortcut, after returning from System Settings, or on
-  **Check**, because the test would also call another app's service with the same shortcut.
+  sandbox can neither read nor set it. To check it, the user presses the shortcut in a small field
+  on that page. TypeWhisper leaves its shortcuts alone while the field has the focus. When the
+  request of the field arrives, macOS has the shortcut. The app creates no key events for this.
+- When the user changes the shortcut in System Settings only, TypeWhisper does not notice. The
+  same shortcut has to be recorded on the Hotkeys page.
 
 - The App Store edition answers with text only with Premium. Without it, the shortcut starts and
   stops the dictation and the text goes to the clipboard. The direct app answers with text while

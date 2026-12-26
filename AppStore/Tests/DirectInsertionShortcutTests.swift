@@ -14,8 +14,8 @@ final class DirectInsertionShortcutTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suiteName = ""
     private var canListen = true
-    private var isDelivered = false
-    private var testCount = 0
+    private var isKeyDown = false
+    private var monitoringChanges: [Bool] = []
 
     override func setUp() async throws {
         suiteName = "DirectInsertionShortcutTests-\(UUID().uuidString)"
@@ -35,10 +35,8 @@ final class DirectInsertionShortcutTests: XCTestCase {
             premiumAccess: premium.eraseToAnyPublisher(),
             defaults: defaults,
             canListenToEvents: { [unowned self] in canListen },
-            isDelivered: { [unowned self] _ in
-                testCount += 1
-                return isDelivered
-            }
+            isKeyDown: { [unowned self] _ in isKeyDown },
+            setMonitoring: { [unowned self] _, isOn in monitoringChanges.append(isOn) }
         )
     }
 
@@ -54,7 +52,6 @@ final class DirectInsertionShortcutTests: XCTestCase {
         XCTAssertEqual(shortcut.status(for: [bundled]), .complete)
         canListen = false
         XCTAssertEqual(shortcut.status(for: [bundled]), .textFieldsOnly)
-        XCTAssertEqual(testCount, 0)
     }
 
     func testWithoutPremiumTypeWhisperKeepsTheShortcutAndAsksForNothing() {
@@ -70,18 +67,40 @@ final class DirectInsertionShortcutTests: XCTestCase {
         XCTAssertEqual(serviceHotkey(with: bundled), bundled)
     }
 
-    func testAnotherShortcutIsLeftToTheAppOnlyAfterItWasFound() {
+    func testAnotherShortcutIsLeftToTheAppOnlyAfterItsPressArrived() async throws {
         let shortcut = makeShortcut()
         XCTAssertNil(serviceHotkey(with: f13))
         XCTAssertEqual(shortcut.status(for: [f13]), .needsSystemSettings(f13))
+        XCTAssertFalse(shortcut.takesCheckRequest())
 
-        shortcut.check(f13)
-        XCTAssertTrue(shortcut.testFailed)
+        shortcut.beginCheck(of: f13)
+        XCTAssertEqual(monitoringChanges, [false])
+        shortcut.keyPressed(keyCode: f13.keyCode, modifiers: .function)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(shortcut.checkFailed)
         XCTAssertNil(serviceHotkey(with: f13))
 
-        isDelivered = true
-        shortcut.check(f13)
-        XCTAssertFalse(shortcut.testFailed)
+        // The service still has its old shortcut.
+        shortcut.keyPressed(keyCode: bundled.keyCode, modifiers: NSEvent.ModifierFlags(rawValue: bundled.modifierFlags))
+        XCTAssertTrue(shortcut.takesCheckRequest())
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(serviceHotkey(with: f13))
+
+        isKeyDown = true
+        shortcut.keyPressed(keyCode: f13.keyCode, modifiers: .function)
+        XCTAssertTrue(shortcut.takesCheckRequest())
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(shortcut.checkFailed)
+        // Key repeat of the check must not start a dictation.
+        XCTAssertTrue(shortcut.takesCheckRequest())
+        XCTAssertEqual(monitoringChanges, [false])
+
+        isKeyDown = false
+        for _ in 0..<200 where monitoringChanges.count < 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(monitoringChanges, [false, true])
+        XCTAssertFalse(shortcut.takesCheckRequest())
         XCTAssertEqual(serviceHotkey(with: f13), f13)
         XCTAssertEqual(shortcut.status(for: [f13]), .complete)
         // A service has one shortcut, so the bundled one is gone.

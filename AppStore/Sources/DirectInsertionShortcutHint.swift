@@ -1,4 +1,5 @@
 #if APPSTORE
+import AppKit
 import SwiftUI
 
 /// The one step that is missing until dictations go straight into the text field, below the
@@ -22,8 +23,8 @@ struct DirectInsertionShortcutHint: View {
                 unsupportedRow(for: hotkey)
             }
         }
-        .onChange(of: hotkeys) { _, hotkeys in
-            shortcut.hotkeysChanged(to: hotkeys)
+        .onChange(of: hotkeys) {
+            shortcut.hotkeysChanged()
         }
     }
 
@@ -81,7 +82,7 @@ struct DirectInsertionShortcutHint: View {
                 ru: "Откройте «Сочетания клавиш» > «Службы» > «Текст»"
             )) {
                 Button(localizedAppText("Open", de: "Öffnen", ja: "開く", zh: "打开", es: "Abrir", ru: "Открыть")) {
-                    shortcut.openSystemSettings(for: hotkey)
+                    shortcut.openSystemSettings()
                 }
                 .accessibilityIdentifier("hotkeys.directInsertion.keyboardSettings")
             }
@@ -94,15 +95,26 @@ struct DirectInsertionShortcutHint: View {
                 es: "Haz doble clic en el atajo de “Dictate with TypeWhisper” y pulsa \(name)",
                 ru: "Дважды щёлкните сочетание «Dictate with TypeWhisper» и нажмите \(name)"
             )) {
-                Button(localizedAppText("Check", de: "Prüfen", ja: "確認", zh: "检查", es: "Comprobar", ru: "Проверить")) {
-                    shortcut.check(hotkey)
-                }
-                .accessibilityIdentifier("hotkeys.directInsertion.check")
+                EmptyView()
             }
 
-            Text(shortcut.testFailed ? notFoundText(name) : clipboardText)
+            DirectInsertionCheckField(
+                hotkey: hotkey,
+                prompt: localizedAppText(
+                    "Then press \(name) here",
+                    de: "Danach \(name) hier drücken",
+                    ja: "次に、ここで \(name) を押す",
+                    zh: "然后在此处按 \(name)",
+                    es: "Después, pulsa \(name) aquí",
+                    ru: "Затем нажмите \(name) здесь"
+                )
+            )
+            .id(hotkey)
+            .frame(height: 24)
+
+            Text(shortcut.checkFailed ? notFoundText(name) : clipboardText)
                 .font(.caption)
-                .foregroundStyle(shortcut.testFailed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .foregroundStyle(shortcut.checkFailed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 2)
@@ -173,6 +185,117 @@ struct DirectInsertionShortcutHint: View {
             button()
                 .controlSize(.small)
         }
+    }
+}
+
+/// A text field that only finds out whether macOS has the shortcut for the service: the user
+/// presses it here, and the request of this field shows that it works.
+private struct DirectInsertionCheckField: NSViewRepresentable {
+    let hotkey: UnifiedHotkey
+    let prompt: String
+
+    func makeNSView(context: Context) -> DirectInsertionCheckTextView {
+        let view = DirectInsertionCheckTextView(frame: .zero)
+        view.hotkey = hotkey
+        view.isRichText = false
+        view.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        view.textContainerInset = NSSize(width: 4, height: 5)
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 5
+        view.focusRingType = .exterior
+        view.setAccessibilityIdentifier("hotkeys.directInsertion.check")
+        return view
+    }
+
+    func updateNSView(_ view: DirectInsertionCheckTextView, context: Context) {
+        view.prompt = prompt
+        view.setAccessibilityLabel(prompt)
+    }
+
+    static func dismantleNSView(_ view: DirectInsertionCheckTextView, coordinator: ()) {
+        view.stopChecking()
+    }
+}
+
+private final class DirectInsertionCheckTextView: NSTextView {
+    var hotkey: UnifiedHotkey?
+    var prompt = "" {
+        didSet { needsDisplay = true }
+    }
+
+    private var keyMonitor: Any?
+    private var windowObservers: [NSObjectProtocol] = []
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        startChecking()
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        stopChecking()
+        return true
+    }
+
+    /// The field keeps its focus while its window is in the background, but the shortcuts have
+    /// to work in the other apps then.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        guard let window else {
+            stopChecking()
+            return
+        }
+        let center = NotificationCenter.default
+        windowObservers = [
+            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.window?.firstResponder === self else { return }
+                    self.startChecking()
+                }
+            },
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stopChecking() }
+            },
+        ]
+    }
+
+    private func startChecking() {
+        guard keyMonitor == nil, let hotkey else { return }
+        DirectInsertionShortcut.shared.beginCheck(of: hotkey)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if !event.isARepeat {
+                DirectInsertionShortcut.shared.keyPressed(keyCode: event.keyCode, modifiers: event.modifierFlags)
+            }
+            return event
+        }
+    }
+
+    func stopChecking() {
+        guard let keyMonitor else { return }
+        NSEvent.removeMonitor(keyMonitor)
+        self.keyMonitor = nil
+        DirectInsertionShortcut.shared.endCheck()
+    }
+
+    // The field takes no text.
+    override func insertText(_ string: Any, replacementRange: NSRange) {}
+    override func paste(_ sender: Any?) {}
+    override func insertNewline(_ sender: Any?) {}
+    override func insertTab(_ sender: Any?) { window?.selectNextKeyView(sender) }
+    override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(sender) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        prompt.draw(
+            at: NSPoint(x: 9, y: 5),
+            withAttributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.placeholderTextColor,
+            ]
+        )
     }
 }
 #endif

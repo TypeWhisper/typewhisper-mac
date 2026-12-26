@@ -34,28 +34,36 @@ final class DirectInsertionShortcut: ObservableObject {
     static let bundledHotkey = SetupWizardDefaultHotkey.directInsertionHotkey
     static let systemHotkeyDefaultsKey = "directInsertionSystemHotkey"
 
-    /// The last test failed.
-    @Published private(set) var testFailed = false
+    /// macOS did not have the shortcut when the user last pressed it in the check field.
+    @Published private(set) var checkFailed = false
     @Published private var hasPremium = false
 
     private let hotkeyService: HotkeyService
     private let defaults: UserDefaults
     private let canListenToEvents: () -> Bool
-    private let isDelivered: (@MainActor (UnifiedHotkey) -> Bool)?
+    private let isKeyDown: (UInt16) -> Bool
+    private let setMonitoring: @MainActor (HotkeyService, Bool) -> Void
+    /// The shortcut the focused check field waits for.
+    private var checkedHotkey: UnifiedHotkey?
+    private var isPressed = false
+    private var isConfirmed = false
     private var premiumObserver: AnyCancellable?
-    private var returnObserver: NSObjectProtocol?
 
     init(
         hotkeyService: HotkeyService,
         premiumAccess: AnyPublisher<Bool, Never>,
         defaults: UserDefaults = .standard,
         canListenToEvents: @escaping () -> Bool = { AppStoreInputAccess.canListenToEvents },
-        isDelivered: (@MainActor (UnifiedHotkey) -> Bool)? = nil
+        isKeyDown: @escaping (UInt16) -> Bool = { CGEventSource.keyState(.combinedSessionState, key: $0) },
+        setMonitoring: @escaping @MainActor (HotkeyService, Bool) -> Void = { service, isOn in
+            if isOn { service.resumeMonitoring() } else { service.suspendMonitoring() }
+        }
     ) {
         self.hotkeyService = hotkeyService
         self.defaults = defaults
         self.canListenToEvents = canListenToEvents
-        self.isDelivered = isDelivered
+        self.isKeyDown = isKeyDown
+        self.setMonitoring = setMonitoring
         hotkeyService.serviceHotkeyProvider = { [weak self] hotkeys in
             MainActor.assumeIsolated { self?.serviceHotkey(among: hotkeys) }
         }
@@ -68,18 +76,16 @@ final class DirectInsertionShortcut: ObservableObject {
 
     /// Call before `HotkeyService.setup()`, so no press is reported before the service listens.
     static func start() {
-        _ = DictationTextService.shared
-        _ = shared
+        DictationTextService.shared.takesCheckRequest = { shared.takesCheckRequest() }
     }
 
     // MARK: - State
 
-    /// The shortcut macOS has for the service as far as TypeWhisper knows. Nil when the bundled
-    /// one was replaced and no other was found.
-    private var systemHotkey: UnifiedHotkey? {
+    /// The shortcut macOS has for the service as far as TypeWhisper knows.
+    private var systemHotkey: UnifiedHotkey {
         get {
-            guard let data = defaults.data(forKey: Self.systemHotkeyDefaultsKey) else { return Self.bundledHotkey }
-            return try? JSONDecoder().decode(UnifiedHotkey?.self, from: data)
+            defaults.data(forKey: Self.systemHotkeyDefaultsKey)
+                .flatMap { try? JSONDecoder().decode(UnifiedHotkey.self, from: $0) } ?? Self.bundledHotkey
         }
         set {
             defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.systemHotkeyDefaultsKey)
@@ -87,7 +93,7 @@ final class DirectInsertionShortcut: ObservableObject {
     }
 
     private func serviceHotkey(among hotkeys: [UnifiedHotkey]) -> UnifiedHotkey? {
-        guard hasPremium, let systemHotkey, hotkeys.contains(systemHotkey) else { return nil }
+        guard hasPremium, hotkeys.contains(systemHotkey) else { return nil }
         return systemHotkey
     }
 
@@ -102,88 +108,70 @@ final class DirectInsertionShortcut: ObservableObject {
         return .needsSystemSettings(candidate)
     }
 
-    // MARK: - Test
+    // MARK: - Check
 
-    /// Tests a shortcut that was just recorded.
-    func hotkeysChanged(to hotkeys: [UnifiedHotkey]) {
-        testFailed = false
-        guard case .needsSystemSettings(let hotkey) = status(for: hotkeys) else { return }
-        // The recorder still has to finish its own key event.
-        Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            guard hotkeyService.dictationHotkeys.contains(hotkey) else { return }
-            _ = test(hotkey)
-        }
-    }
-
-    /// Tests on request of the user and says when the shortcut does not arrive.
-    func check(_ hotkey: UnifiedHotkey) {
-        testFailed = !test(hotkey)
-    }
-
-    func openSystemSettings(for hotkey: UnifiedHotkey) {
+    func openSystemSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") else { return }
         NSWorkspace.shared.open(url)
-        removeReturnObserver()
-        returnObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(300))
-                guard let self, self.hotkeyService.dictationHotkeys.contains(hotkey) else { return }
-                if self.test(hotkey) { self.removeReturnObserver() }
-            }
+    }
+
+    /// The user focused the check field. TypeWhisper leaves its shortcuts alone meanwhile, so
+    /// a press reaches the field as it reaches the text field of any other app.
+    func beginCheck(of hotkey: UnifiedHotkey) {
+        guard checkedHotkey == nil, hasPremium, !hotkeyService.isDictationActive else { return }
+        checkedHotkey = hotkey
+        isPressed = false
+        isConfirmed = false
+        setMonitoring(hotkeyService, false)
+    }
+
+    func endCheck() {
+        guard checkedHotkey != nil else { return }
+        checkedHotkey = nil
+        setMonitoring(hotkeyService, true)
+    }
+
+    /// Call before AppKit handles the press.
+    func keyPressed(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        let relevant: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+        guard let checkedHotkey, !isPressed, !isConfirmed, checkedHotkey.keyCode == keyCode,
+              NSEvent.ModifierFlags(rawValue: checkedHotkey.modifierFlags).intersection(relevant)
+                == modifiers.intersection(relevant) else { return }
+        isPressed = true
+        checkFailed = false
+        // AppKit asks the service while it handles the press.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, isPressed else { return }
+            isPressed = false
+            if !isConfirmed { checkFailed = true }
         }
     }
 
-    private func removeReturnObserver() {
-        if let returnObserver { NotificationCenter.default.removeObserver(returnObserver) }
-        returnObserver = nil
+    /// For `DictationTextService`. A request without a press of the expected shortcut comes from
+    /// another shortcut or the Services menu and proves nothing.
+    func takesCheckRequest() -> Bool {
+        guard let checkedHotkey else { return false }
+        if isPressed, !isConfirmed {
+            isConfirmed = true
+            Task { await confirm(checkedHotkey) }
+        }
+        return true
     }
 
-    /// Whether macOS knows the shortcut. Only runs after an action of the user: if the service
-    /// of another app has the same shortcut, the test calls that service.
-    private func test(_ hotkey: UnifiedHotkey) -> Bool {
-        guard hasPremium, !hotkeyService.isDictationActive else { return false }
-        let delivered = isDelivered?(hotkey) ?? sendToTextField(hotkey)
-        if delivered {
-            systemHotkey = hotkey
-            testFailed = false
-        } else if systemHotkey == hotkey {
-            systemHotkey = nil
+    /// Waits for the release first: with the shortcuts back on, key repeat would start a dictation.
+    private func confirm(_ hotkey: UnifiedHotkey) async {
+        while isKeyDown(hotkey.keyCode), checkedHotkey == hotkey {
+            try? await Task.sleep(for: .milliseconds(30))
         }
+        systemHotkey = hotkey
+        checkFailed = false
         objectWillChange.send()
+        endCheck()
         hotkeyService.updateServiceHotkey()
-        return delivered
     }
 
-    /// Hands the key to a text field of TypeWhisper's own window. The event goes straight to
-    /// `NSApp` and is never posted, so neither the system nor another app sees a key. AppKit
-    /// then asks the service that macOS has for this key, as any other app does.
-    private func sendToTextField(_ hotkey: UnifiedHotkey) -> Bool {
-        guard let window = NSApp.keyWindow, let contentView = window.contentView,
-              let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: hotkey.keyCode, keyDown: true) else {
-            return false
-        }
-        var flags = CGEventFlags(rawValue: UInt64(hotkey.modifierFlags))
-        if HotkeyRecorderView.functionKeyCodes.contains(hotkey.keyCode) { flags.insert(.maskSecondaryFn) }
-        keyDown.flags = flags
-        guard let event = NSEvent(cgEvent: keyDown) else { return false }
-
-        let previousResponder = window.firstResponder
-        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
-        field.alphaValue = 0
-        contentView.addSubview(field)
-        hotkeyService.suspendMonitoring()
-        defer {
-            window.makeFirstResponder(previousResponder)
-            field.removeFromSuperview()
-            hotkeyService.resumeMonitoring()
-        }
-        window.makeFirstResponder(field)
-        return DictationTextService.shared.isShortcutDelivered { NSApp.sendEvent(event) }
+    func hotkeysChanged() {
+        checkFailed = false
     }
 }
 #endif

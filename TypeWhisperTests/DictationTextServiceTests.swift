@@ -225,11 +225,14 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "Held")
     }
 
-    func testTheShortcutTestStartsNoDictation() {
+    func testACheckOfTheShortcutStartsNoDictation() {
         let service = makeService()
-        XCTAssertTrue(service.isShortcutDelivered { service.answerRequest(on: pasteboard) })
-        XCTAssertFalse(service.isShortcutDelivered {})
+        service.takesCheckRequest = { true }
+        service.answerRequest(on: pasteboard)
         XCTAssertNil(recordingID)
+        service.takesCheckRequest = { false }
+        service.answerRequest(on: pasteboard)
+        XCTAssertNotNil(recordingID)
     }
 
     func testPausedShortcutsStartNoDictation() {

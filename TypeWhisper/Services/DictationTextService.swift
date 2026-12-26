@@ -80,8 +80,9 @@ final class DictationTextService {
     private var lastBareRequestTime: TimeInterval?
     private var isBareKeyRepeating = false
 
-    /// Set while `isShortcutDelivered` tests the shortcut.
-    private var testReceivedRequest: Bool?
+    /// Asked first for each request. True when the request came from the field that checks the
+    /// shortcut (`DirectInsertionShortcut`), which must not start a dictation.
+    var takesCheckRequest: (() -> Bool)?
 
     init(
         hotkeyService: HotkeyService,
@@ -108,23 +109,11 @@ final class DictationTextService {
         }
     }
 
-    /// Runs `press`, which sends the shortcut to a text field of TypeWhisper, and returns
-    /// whether that field asked this service for text.
-    func isShortcutDelivered(_ press: () -> Void) -> Bool {
-        testReceivedRequest = false
-        defer { testReceivedRequest = nil }
-        press()
-        return testReceivedRequest == true
-    }
-
     /// Answers one request of the frontmost app. An empty pasteboard leaves its text and
     /// selection unchanged.
     func answerRequest(on pasteboard: NSPasteboard) {
         pasteboard.clearContents()
-        guard testReceivedRequest == nil else {
-            testReceivedRequest = true
-            return
-        }
+        guard takesCheckRequest?() != true else { return }
         guard !isAnswering, !awaitsRelease else { return }
         switch claimReportedPress() {
         case .press(let press):
