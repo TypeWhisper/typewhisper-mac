@@ -19,6 +19,9 @@ struct DirectInsertionShortcutHint: View {
                 inputMonitoringRow
             case .needsSystemSettings(let hotkey):
                 systemSettingsSteps(for: hotkey)
+                    .id(hotkey)
+                    .onAppear { shortcut.beginSteps(for: hotkey) }
+                    .onDisappear { shortcut.endSteps(for: hotkey) }
             case .unsupported(let hotkey):
                 unsupportedRow(for: hotkey)
             }
@@ -155,12 +158,12 @@ struct DirectInsertionShortcutHint: View {
 
     private func notFoundText(_ name: String) -> String {
         localizedAppText(
-            "macOS does not have \(name) for TypeWhisper yet. Your text goes to the clipboard.",
-            de: "macOS kennt \(name) für TypeWhisper noch nicht. Der Text liegt in der Zwischenablage.",
-            ja: "macOS にはまだ TypeWhisper の \(name) が登録されていません。テキストはクリップボードにコピーされます。",
-            zh: "macOS 中尚未为 TypeWhisper 设置 \(name)。文本会复制到剪贴板。",
-            es: "macOS aún no tiene \(name) para TypeWhisper. El texto queda en el portapapeles.",
-            ru: "В macOS ещё нет сочетания \(name) для TypeWhisper. Текст копируется в буфер обмена."
+            "macOS does not have \(name) for TypeWhisper yet. If System Settings does not accept it, record another shortcut above. Until then, your text goes to the clipboard.",
+            de: "macOS kennt \(name) für TypeWhisper noch nicht. Nehmen die Systemeinstellungen die Taste nicht an, nimm oben eine andere auf. Bis dahin liegt der Text in der Zwischenablage.",
+            ja: "macOS にはまだ TypeWhisper の \(name) が登録されていません。システム設定で登録できない場合は、上で別のショートカットを記録してください。それまでは、テキストはクリップボードにコピーされます。",
+            zh: "macOS 中尚未为 TypeWhisper 设置 \(name)。如果系统设置不接受该按键，请在上方录制其他快捷键。在此之前，文本会复制到剪贴板。",
+            es: "macOS aún no tiene \(name) para TypeWhisper. Si Ajustes del Sistema no lo acepta, graba otro atajo arriba. Hasta entonces, el texto queda en el portapapeles.",
+            ru: "В macOS ещё нет сочетания \(name) для TypeWhisper. Если Системные настройки его не принимают, запишите выше другое сочетание. До этого текст копируется в буфер обмена."
         )
     }
 

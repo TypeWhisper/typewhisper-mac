@@ -109,6 +109,32 @@ final class DirectInsertionShortcutTests: XCTestCase {
         XCTAssertEqual(makeShortcut().status(for: [f13]), .complete)
     }
 
+    /// TypeWhisper would take the key before System Settings sees it.
+    func testTheShortcutIsReleasedOnlyWhileSystemSettingsIsInFront() {
+        let shortcut = makeShortcut()
+        var starts = 0
+        hotkeys.dictationHotkeysPaused = false
+        hotkeys.onDictationStart = { _ in starts += 1 }
+        hotkeys.setHotkeyForTesting(f13, for: .hybrid)
+
+        shortcut.beginSteps(for: f13)
+        shortcut.appActivated("com.apple.systempreferences", enteringHotkey: f13)
+        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: true)
+        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: false)
+        XCTAssertEqual(starts, 0)
+
+        shortcut.appActivated("com.apple.TextEdit", enteringHotkey: f13)
+        XCTAssertNil(hotkeys.releasedHotkey)
+
+        shortcut.appActivated("com.apple.systempreferences", enteringHotkey: f13)
+        shortcut.endSteps(for: bundled)
+        XCTAssertEqual(hotkeys.releasedHotkey, f13)
+        shortcut.endSteps(for: f13)
+        XCTAssertNil(hotkeys.releasedHotkey)
+        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: true)
+        XCTAssertEqual(starts, 1)
+    }
+
     func testShortcutsMacOSDoesNotAcceptAreNamed() {
         let shortcut = makeShortcut()
         XCTAssertEqual(shortcut.status(for: [fn]), .unsupported(fn))

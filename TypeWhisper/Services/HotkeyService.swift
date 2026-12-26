@@ -873,6 +873,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// The dictation shortcut that is not registered with Carbon, which would consume it, so
     /// that it reaches the frontmost app and through its request `DictationTextService`.
     private(set) var serviceHotkey: UnifiedHotkey?
+    /// A dictation shortcut that does nothing for now, so the user can type it in System
+    /// Settings. Carbon would consume it there.
+    var releasedHotkey: UnifiedHotkey? {
+        didSet {
+            // While monitoring is suspended nothing is registered.
+            if releasedHotkey != oldValue, localMonitor != nil { installCarbonHotkeys() }
+        }
+    }
     /// Called for each press of `serviceHotkey` that the event tap or a local monitor reports,
     /// before it starts or stops a dictation. False when the service handled this press already.
     var onServiceHotkeyPress: (() -> Bool)?
@@ -1555,7 +1563,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         for slotType in HotkeySlotType.allCases {
             for state in slots[slotType] ?? [] {
                 guard let hotkey = state.hotkey else { continue }
-                if slotType.startsDictation, hotkey == serviceHotkey { continue }
+                if slotType.startsDictation, hotkey == serviceHotkey || hotkey == releasedHotkey { continue }
                 registerCarbonHotkeyIfSupported(
                     id: nextId,
                     target: .slot(slotType),
@@ -3491,6 +3499,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         hotkey: UnifiedHotkey,
         requestTimestamp: UInt64 = HotkeyService.requestTimestamp()
     ) {
+        if slotType.startsDictation, hotkey == releasedHotkey { return }
         if slotType.startsDictation, hotkey == serviceHotkey, onServiceHotkeyPress?() == false { return }
         // A bare Control press may belong to an unrelated shortcut. Report the
         // delayed action only after its hold is confirmed, before recording starts.

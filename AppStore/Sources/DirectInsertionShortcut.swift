@@ -41,6 +41,8 @@ final class DirectInsertionShortcut: ObservableObject {
     private let hotkeyService: HotkeyService
     private let defaults: UserDefaults
     private let canListenToEvents: () -> Bool
+    private var enteredHotkey: UnifiedHotkey?
+    private var frontmostAppObserver: NSObjectProtocol?
     private let isKeyDown: (UInt16) -> Bool
     private let setMonitoring: @MainActor (HotkeyService, Bool) -> Void
     /// The shortcut the focused check field waits for.
@@ -106,6 +108,40 @@ final class DirectInsertionShortcut: ObservableObject {
             return .unsupported(first)
         }
         return .needsSystemSettings(candidate)
+    }
+
+    // MARK: - System Settings
+
+    /// While the steps are visible, TypeWhisper gives `hotkey` up whenever System Settings is in
+    /// front. Otherwise it would take the key before the user can enter it there. In all other
+    /// apps the shortcut keeps working, also when the user never finishes the steps.
+    func beginSteps(for hotkey: UnifiedHotkey) {
+        endSteps()
+        enteredHotkey = hotkey
+        frontmostAppObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundleID = app?.bundleIdentifier
+            MainActor.assumeIsolated { self?.appActivated(bundleID, enteringHotkey: hotkey) }
+        }
+    }
+
+    func endSteps(for hotkey: UnifiedHotkey? = nil) {
+        // SwiftUI may remove the steps of the old shortcut after it added those of the new one.
+        guard hotkey == nil || hotkey == enteredHotkey else { return }
+        enteredHotkey = nil
+        if let frontmostAppObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(frontmostAppObserver)
+        }
+        frontmostAppObserver = nil
+        hotkeyService.releasedHotkey = nil
+    }
+
+    func appActivated(_ bundleID: String?, enteringHotkey hotkey: UnifiedHotkey) {
+        hotkeyService.releasedHotkey = bundleID == "com.apple.systempreferences" ? hotkey : nil
     }
 
     // MARK: - Check

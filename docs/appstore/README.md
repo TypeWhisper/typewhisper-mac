@@ -334,6 +334,8 @@ shortcut of its own. In the App Store edition the shortcut is the dictation shor
   sandbox can neither read nor set it. To check it, the user presses the shortcut in a small field
   on that page. TypeWhisper leaves its shortcuts alone while the field has the focus. When the
   request of the field arrives, macOS has the shortcut. The app creates no key events for this.
+- While those steps are visible, TypeWhisper gives the shortcut up whenever System Settings is in
+  front. Otherwise it would take the key before the user can enter it there.
 - When the user changes the shortcut in System Settings only, TypeWhisper does not notice. The
   same shortcut has to be recorded on the Hotkeys page.
 
