@@ -7830,6 +7830,194 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// How the entries got into iCloud.
+    private enum ICloudEntries: CaseIterable { case fromThisMac, fromAnotherDevice, fromAnotherDeviceAfterThisMac }
+
+    /// Four entries with real dates, for tests with the app's own switch of the sync location.
+    @MainActor
+    private final class LocationDevice {
+        let store = InMemoryUserDataSyncStore()
+        private var state = CloudFolderSyncState(deviceId: UUID().uuidString)
+
+        func set(_ date: Date?) {
+            store.dictionaryEntries = date.map { [
+                CloudFolderSyncTests.dictionaryEntry(original: "Term", updatedAt: $0),
+                CloudFolderSyncTests.dictionaryEntry(
+                    entryType: .correction, original: "teh", replacement: "the", updatedAt: $0
+                ),
+                CloudFolderSyncTests.dictionaryEntry(
+                    entryType: .correction, original: #"\d+"#, replacement: "#", updatedAt: $0, isRegex: true
+                ),
+            ] } ?? []
+            store.snippets = date.map {
+                [CloudFolderSyncTests.snippet(trigger: ";sig", replacement: "Regards", updatedAt: $0)]
+            } ?? []
+        }
+
+        var count: Int { store.dictionaryEntries.count + store.snippets.count }
+
+        func sync(_ folder: URL) async throws {
+            var state = state
+            _ = try await CloudFolderSyncEngine.sync(
+                folderURL: folder, store: store, state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true)
+            )
+            self.state = state
+        }
+    }
+
+    /// The cloud folder and iCloud each have their own state. Entries deleted in one can still be in
+    /// the other and are here again after a switch. Nobody added them again, so their deletion must
+    /// stay the newer one, or they would return to every device.
+    @MainActor
+    func testEntriesFromTheOtherSyncLocationDoNotOutrankTheirDeletion() async throws {
+        for origin in ICloudEntries.allCases {
+            for minutesAhead in [-60.0, 3] {
+                for isDeletedHere in [true, false] {
+                    // The switch syncs as well, before it leaves the folder.
+                    for syncsBeforeTheSwitch in [true, false] {
+                        let context = "\(origin), entries \(minutesAhead) minutes ahead, deleted here \(isDeletedHere), "
+                            + "synced before the switch \(syncsBeforeTheSwitch)"
+                        let suiteName = "CloudFolderSyncSwitch-\(UUID().uuidString)"
+                        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+                        defer { defaults.removePersistentDomain(forName: suiteName) }
+                        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSwitchFolder")
+                        defer { TestSupport.remove(folder) }
+                        let iCloud = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSwitchICloud")
+                        defer { TestSupport.remove(iCloud) }
+                        defaults.set(try folder.bookmarkData(
+                            options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil
+                        ), forKey: "cloudFolderSync.folderBookmark")
+                        let added = Date().addingTimeInterval(minutesAhead * 60)
+                        // On the Mac, in the cloud folder and in iCloud.
+                        let (mac, other, phone) = (LocationDevice(), LocationDevice(), LocationDevice())
+                        let controller = try Self.makeAutomaticSyncController(
+                            suiteName: suiteName, defaults: defaults, folder: iCloud, store: mac.store, mode: .cloudFolder
+                        )
+                        defer { controller.deactivate() }
+                        await controller.initialSyncTask?.value
+
+                        if origin == .fromThisMac { mac.set(added) }
+                        if origin != .fromAnotherDevice {
+                            await controller.setMode(.automaticICloud)
+                            await controller.setMode(.cloudFolder)
+                        }
+                        mac.set(added)
+                        if origin != .fromThisMac { phone.set(Date().addingTimeInterval(-90 * 60)) }
+                        await controller.syncNow()
+                        try await other.sync(folder)
+                        try await phone.sync(iCloud)
+                        XCTAssertEqual([mac.count, other.count, phone.count], [4, 4, 4], context)
+
+                        (isDeletedHere ? mac : other).set(nil)
+                        try await other.sync(folder)
+                        if syncsBeforeTheSwitch { await controller.syncNow() }
+                        await controller.setMode(.automaticICloud)
+                        let countInICloud = mac.count
+                        await controller.setMode(.cloudFolder)
+                        XCTAssertNil(controller.errorMessage, context)
+                        for _ in 1...2 {
+                            try await other.sync(folder)
+                            try await phone.sync(iCloud)
+                            await controller.syncNow()
+                        }
+                        let newDevice = LocationDevice()
+                        try await newDevice.sync(folder)
+
+                        // What iCloud got from this Mac is deleted there with the switch. Anything else
+                        // is here again. Until the date of a deletion dated ahead, the dates do not tell
+                        // that nobody added it again, so it returns to every device.
+                        let count = origin == .fromThisMac ? 0 : 4
+                        let countElsewhere = minutesAhead > 0 ? count : 0
+                        XCTAssertEqual(
+                            [countInICloud, mac.count, phone.count, other.count, newDevice.count],
+                            [count, count, count, countElsewhere, countElsewhere], context
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// The same with the stores of the app, and for a recording changed shortly before its deletion.
+    @MainActor
+    func testRecordingFromTheOtherSyncLocationDoesNotOutrankItsDeletion() async throws {
+        for isDeletedHere in [true, false] {
+            let context = "deleted here \(isDeletedHere)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSwitchFolder")
+            defer { TestSupport.remove(folder) }
+            let iCloud = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSwitchICloud")
+            defer { TestSupport.remove(iCloud) }
+            let recordID = UUID()
+            for location in [folder, iCloud] {
+                try Self.writePeerChanges("Original", recordID, at: Self.minutesAgo(3), to: location)
+            }
+            let macs = try ["unused", "other", "phone"].map { try HistoryMac(deviceId: $0) }
+            defer { macs.forEach { $0.remove() } }
+            let (mac, other, phone) = (macs[0], macs[1], macs[2])
+            mac.defaults.set(try folder.bookmarkData(
+                options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil
+            ), forKey: "cloudFolderSync.folderBookmark")
+            let controller = try Self.makeAutomaticSyncController(
+                suiteName: mac.suiteName, defaults: mac.defaults, folder: iCloud, store: mac.store, mode: .cloudFolder,
+                historySyncPreferences: mac.preferences
+            )
+            defer { controller.deactivate() }
+            func setMode(_ mode: PremiumSyncMode) async throws {
+                // The app also syncs on its own two seconds after a change.
+                while controller.isSyncing { try await Task.sleep(for: .milliseconds(10)) }
+                await controller.setMode(mode)
+                XCTAssertEqual(controller.mode, mode, context)
+            }
+            await controller.initialSyncTask?.value
+            try await other.sync(folder)
+            try await phone.sync(iCloud)
+            for mac in macs {
+                XCTAssertEqual(Self.entries(of: mac, recordID), ["Original", "Original", "Original"], context)
+            }
+
+            try Self.deleteEverything(isDeletedHere ? mac : other, recordID)
+            try await other.sync(folder)
+            try await setMode(.automaticICloud)
+            try await setMode(.cloudFolder)
+            for _ in 1...2 {
+                try await other.sync(folder)
+                try await phone.sync(iCloud)
+                await controller.syncNow()
+            }
+
+            XCTAssertNil(controller.errorMessage, context)
+            // The Mac keeps its own deletions of recordings and sends them to both locations.
+            for mac in [mac, phone] {
+                XCTAssertEqual(
+                    Self.entries(of: mac, recordID), ["Original", "Original", isDeletedHere ? "gone" : "Original"], context
+                )
+            }
+            XCTAssertEqual(Self.entries(of: other, recordID), ["gone", "gone", "gone"], context)
+        }
+    }
+
+    /// Added again while the pass that sends their deletion is running, the entries are newer than
+    /// its start, also if the app ends before the pass does. The next pass runs after the date of
+    /// the deletion.
+    @MainActor
+    func testEntriesAddedAgainWhileTheirDeletionIsSentStay() async throws {
+        for ending: EntriesDevice.Ending? in [nil, .afterStoring] {
+            let context = "app ends \(String(describing: ending))"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAddedWhileDeleting")
+            defer { TestSupport.remove(folder) }
+            let devices = try await Self.devicesSharingEntriesAhead(["mac-a", "mac-b"], in: folder)
+            let (mac, other) = (devices[0], devices[1])
+            mac.set(nil)
+            try await mac.sync(folder, at: 102, endingEarly: ending) { await MainActor.run { mac.set(102.5) } }
+
+            for device in [mac, other, mac] { try await device.sync(folder, at: 210) }
+            for device in devices {
+                XCTAssertEqual(device.times.map { ($0 * 1_000).rounded() }, [200_004, 200_004, 200_004, 200_004], context)
+            }
+        }
+    }
+
     /// The deletion has a date ahead as well. The entry added afterwards has to win against it.
     @MainActor
     func testEntriesAddedAgainAfterADeletionDatedAheadStay() async throws {

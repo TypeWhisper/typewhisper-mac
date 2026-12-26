@@ -499,7 +499,7 @@ enum CloudFolderSyncEngine {
             )
             let preparedSnapshot = assetPreparation.snapshot
             let snapshotRecords = records(from: preparedSnapshot)
-            let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState)
+            let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState, now: now)
             let initialRecords = records(afterApplying: laterDates, to: snapshotRecords)
             var publicationState = stateSnapshot
             if migration.rebuildPackage {
@@ -1548,20 +1548,32 @@ enum CloudFolderSyncEngine {
         return operations
     }
 
+    /// Whether an item that was deleted in this sync location was added again here. One that is
+    /// older than the last sync came from the other location, which has a state of its own.
+    private static func wasAddedAgain(
+        _ record: CloudFolderSyncRecord, afterDeletionAt deletedAt: Date, state: CloudFolderSyncState, now: Date
+    ) -> Bool {
+        guard let lastSyncAt = state.lastSyncAt else { return true }
+        // A date ahead comes from a wrong clock. The dates do not tell then.
+        return record.updatedAt >= lastSyncAt || max(lastSyncAt, deletedAt) > now
+    }
+
     /// Dictionary entries and snippets that are older than what this Mac last synced under their
     /// ID: deleted and added again here, while the date of the deleted one or of the deletion is
     /// still ahead. They get a later date, like any other change of that item.
     private static func laterDatesForReplacements(
         in records: [String: CloudFolderSyncRecord],
-        state: CloudFolderSyncState
+        state: CloudFolderSyncState,
+        now: Date
     ) -> [UserDataSyncMutation] {
         records.values.compactMap { record in
             guard record.collection != .history,
                   let version = state.exportedItemVersions[record.itemID], version != record.version,
                   let syncedDate = date(ofVersion: version),
                   // An ID that is not known here stands for a deletion.
-                  !state.knownLocalItemIDs.contains(record.itemID)
-                    || HistoryService.isSyncedDate(syncedDate, laterThan: record.updatedAt) else { return nil }
+                  state.knownLocalItemIDs.contains(record.itemID)
+                    ? HistoryService.isSyncedDate(syncedDate, laterThan: record.updatedAt)
+                    : wasAddedAgain(record, afterDeletionAt: syncedDate, state: state, now: now) else { return nil }
             let date = UserDataSyncDate.ofEntryChange(after: syncedDate, now: record.updatedAt)
             guard date > record.updatedAt else { return nil }
             if var entry = record.dictionary {
