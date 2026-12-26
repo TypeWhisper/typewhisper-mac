@@ -486,7 +486,7 @@ final class TextInsertionService {
     /// Whether granting a permission would let TypeWhisper paste instead of copying.
     static var canEnableAutomaticPaste: Bool {
 #if APPSTORE
-        AppStoreInputAccess.isAutoPasteEnabled
+        false
 #else
         true
 #endif
@@ -494,8 +494,8 @@ final class TextInsertionService {
 
     var isAccessibilityGranted: Bool {
 #if APPSTORE
-        // The sandbox only grants PostEvent, which System Settings lists under Accessibility.
-        accessibilityGrantedOverride ?? AppStoreInputAccess.canPostEvents
+        // This edition has no code that needs the permission.
+        false
 #else
         accessibilityGrantedOverride ?? AXIsProcessTrusted()
 #endif
@@ -511,10 +511,8 @@ final class TextInsertionService {
 #endif
     }
 
+#if !APPSTORE
     func requestAccessibilityPermission() {
-#if APPSTORE
-        AppStoreInputAccess.requestPostEventAccess()
-#else
         // Try the prompt first
         let options = ["AXTrustedCheckOptionPrompt" as CFString: true] as CFDictionary
         AXIsProcessTrustedWithOptions(options)
@@ -527,8 +525,8 @@ final class TextInsertionService {
         PermissionGuideController.shared.begin(kind: .accessibility) { [weak self] in
             self?.isAccessibilityGranted ?? false
         }
-#endif
     }
+#endif
 
     /// Asks the frontmost app's Accessibility element whether TypeWhisper may control the app.
     /// Under System & App Protection Override with chosen apps, `AXIsProcessTrusted()` is true
@@ -2272,16 +2270,10 @@ final class TextInsertionService {
             returnSimulatorOverride()
             return
         }
+#if !APPSTORE
         let returnKeyCode: CGKeyCode = 0x24
-#if APPSTORE
-        // PostEvent access covers session-level posting; match the paste below.
-        guard isAccessibilityGranted else { return }
-        let eventSource: CGEventSource? = nil
-        let tapLocation: CGEventTapLocation = .cgSessionEventTap
-#else
         let eventSource = CGEventSource(stateID: .combinedSessionState)
         let tapLocation: CGEventTapLocation = .cghidEventTap
-#endif
         let keyDown = CGEvent(keyboardEventSource: eventSource, virtualKey: returnKeyCode, keyDown: true)
         keyDown?.setIntegerValueField(.eventSourceUserData, value: Self.simulatedReturnEventMarker)
         keyDown?.flags = []
@@ -2291,6 +2283,7 @@ final class TextInsertionService {
         keyUp?.setIntegerValueField(.eventSourceUserData, value: Self.simulatedReturnEventMarker)
         keyUp?.flags = []
         keyUp?.post(tap: tapLocation)
+#endif
     }
 
     /// Command as a real left Command key reports it: the device-independent flag plus the
@@ -2304,9 +2297,7 @@ final class TextInsertionService {
             pasteSimulatorOverride()
             return
         }
-#if APPSTORE
-        guard isAccessibilityGranted else { return }
-#endif
+#if !APPSTORE
         let vKeyCode = virtualKeyCode(for: "v") ?? 0x09 // Fallback to QWERTY
         // Use nil source + .cgSessionEventTap for App Sandbox compatibility
         let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: vKeyCode, keyDown: true)
@@ -2318,6 +2309,7 @@ final class TextInsertionService {
         keyUp?.setIntegerValueField(.eventSourceUserData, value: Self.simulatedClipboardShortcutEventMarker)
         keyUp?.flags = Self.clipboardShortcutFlags
         keyUp?.post(tap: .cgSessionEventTap)
+#endif
     }
 
     private func simulateCopy() {
@@ -2325,9 +2317,7 @@ final class TextInsertionService {
             copySimulatorOverride()
             return
         }
-#if APPSTORE
-        guard isAccessibilityGranted else { return }
-#endif
+#if !APPSTORE
         let cKeyCode = virtualKeyCode(for: "c") ?? 0x08 // Fallback to QWERTY
         let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: cKeyCode, keyDown: true)
         keyDown?.setIntegerValueField(.eventSourceUserData, value: Self.simulatedClipboardShortcutEventMarker)
@@ -2338,6 +2328,7 @@ final class TextInsertionService {
         keyUp?.setIntegerValueField(.eventSourceUserData, value: Self.simulatedClipboardShortcutEventMarker)
         keyUp?.flags = Self.clipboardShortcutFlags
         keyUp?.post(tap: .cgSessionEventTap)
+#endif
     }
 
     /// Resolves the virtual key code for a character in the current keyboard layout.

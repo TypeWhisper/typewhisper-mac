@@ -1273,12 +1273,13 @@ final class DictationViewModel: ObservableObject {
     }
 
     var needsAccessibilityPermission: Bool {
-        if AppConstants.isScreenshotAutomation { return false }
 #if APPSTORE
-        // A clipboard-only build never asks for PostEvent access.
-        guard AppStoreInputAccess.isAutoPasteEnabled else { return false }
-#endif
+        // This edition copies the text and never asks for the permission.
+        return false
+#else
+        if AppConstants.isScreenshotAutomation { return false }
         return !textInsertionService.isAccessibilityGranted
+#endif
     }
 
 #if APPSTORE
@@ -4673,7 +4674,9 @@ final class DictationViewModel: ObservableObject {
         settingsHandler.requestMicPermissionIfUndetermined()
     }
 
+#if !APPSTORE
     func requestAccessibilityPermission() { settingsHandler.requestAccessibilityPermission() }
+#endif
     func hotkeys(for slot: HotkeySlotType) -> [UnifiedHotkey] { settingsHandler.hotkeys(for: slot) }
     func setHotkey(_ hotkey: UnifiedHotkey, for slot: HotkeySlotType) { settingsHandler.setHotkey(hotkey, for: slot) }
     func addHotkey(_ hotkey: UnifiedHotkey, for slot: HotkeySlotType) { settingsHandler.addHotkey(hotkey, for: slot) }

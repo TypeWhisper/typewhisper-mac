@@ -275,12 +275,10 @@ private struct DiagnosticsReport: Encodable {
 
     struct PermissionsInfo: Encodable {
         let microphoneGranted: Bool
-        /// In the App Store edition: PostEvent access, which System Settings lists under
-        /// Accessibility.
+        /// Always false in the App Store edition, which never uses the permission.
         let accessibilityGranted: Bool
 #if APPSTORE
         let inputMonitoringGranted: Bool
-        let autoPasteEnabled: Bool
 #else
         /// `CGPreflightPostEventAccess()`: whether macOS lets TypeWhisper post the synthetic
         /// Cmd+V and Return. macOS 27.3 may grant this separately from Accessibility (#2054).
@@ -294,8 +292,7 @@ private struct DiagnosticsReport: Encodable {
             PermissionsInfo(
                 microphoneGranted: AVAudioApplication.shared.recordPermission == .granted,
                 accessibilityGranted: accessibilityGranted,
-                inputMonitoringGranted: AppStoreInputAccess.canListenToEvents,
-                autoPasteEnabled: AppStoreInputAccess.isAutoPasteEnabled
+                inputMonitoringGranted: AppStoreInputAccess.canListenToEvents
             )
 #else
             PermissionsInfo(

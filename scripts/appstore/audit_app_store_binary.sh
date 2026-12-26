@@ -36,6 +36,9 @@ EXPECTED_KEYCHAIN_ACCESS_GROUP="2D8ALY3LCL.com.typewhisper.writing-services"
 # Undefined symbols that indicate launching other processes.
 # shellcheck disable=SC2016 # the dollar sign is part of the ObjC class symbol
 PROCESS_SYMBOL_PATTERN='^_(posix_spawn|posix_spawnp|execve|execv|execvp|fork|vfork|system|popen)$|^_OBJC_CLASS_\$_NSTask$'
+# Undefined symbols that post keyboard events, ask for that permission or control other
+# apps through Accessibility. App Review rejects this under guideline 2.4.5.
+OTHER_APP_CONTROL_SYMBOL_PATTERN='^_(CGEventPost|CGEventPostToPid|CGEventPostToPSN|CGEventTapPostEvent|CGPostKeyboardEvent|CG(Preflight|Request)PostEventAccess|AXIsProcessTrusted|AXIsProcessTrustedWithOptions|AX(UIElement|Observer|Value)[A-Za-z]+)$'
 # Reviewed process-launch imports that come from third-party libraries linked
 # into plugins. Format: "<plugin bundle>:<sorted symbols>". A plugin passes only
 # if its imports match its entry exactly; any new symbol fails the audit.
@@ -146,12 +149,6 @@ for key in "${FORBIDDEN_INFO_KEYS[@]}"; do
         pass "no $key"
     fi
 done
-# Same values as AppStoreInputAccess.isAutoPasteEnabled.
-if plist_value "$info_path" TypeWhisperAutoPasteEnabled | grep -Eiqx 'yes|true|1'; then
-    fail "synthetic paste is on (TYPEWHISPER_APPSTORE_AUTOPASTE); App Review rejects it under guideline 2.4.5"
-else
-    pass "clipboard-only, no synthetic paste"
-fi
 
 # --- Bundled components -------------------------------------------------------
 section "Bundled components"
@@ -348,11 +345,14 @@ else
     [[ -f "$executable_path" ]] && echo "  info  $(relative "$executable_path"): $(lipo -archs "$executable_path" 2>/dev/null)"
 fi
 
+# Undefined symbols of a binary that match a pattern, on one line.
+matching_imports() {
+    nm -u -j "$1" 2>/dev/null | grep -E "$2" | sort -u | paste -sd ' ' -
+}
+
 # --- Process launching ----------------------------------------------------------
 # The host app reports these imports as warnings; plugin bundles fail on them.
-process_imports() {
-    nm -u -j "$1" 2>/dev/null | grep -E "$PROCESS_SYMBOL_PATTERN" | sort -u | paste -sd ' ' -
-}
+process_imports() { matching_imports "$1" "$PROCESS_SYMBOL_PATTERN"; }
 
 is_known_plugin_import() {
     local entry
@@ -396,6 +396,18 @@ for binary in "${all_machos[@]}"; do
     fi
 done
 [[ "$host_clean" -eq 1 ]] && pass "no process-launch imports in the host app"
+
+# --- Posting keys and Accessibility ----------------------------------------------
+section "Posting keys and controlling other apps"
+control_clean=1
+for binary in "${all_machos[@]}"; do
+    symbols=$(matching_imports "$binary" "$OTHER_APP_CONTROL_SYMBOL_PATTERN")
+    if [[ -n "$symbols" ]]; then
+        fail "$(relative "$binary") imports: $symbols"
+        control_clean=0
+    fi
+done
+[[ "$control_clean" -eq 1 ]] && pass "no imports that post keys or use Accessibility in ${#all_machos[@]} binaries"
 
 # --- Code signature and entitlements --------------------------------------------
 section "Code signature and entitlements"
