@@ -6643,6 +6643,45 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// The folder the user picked can be a link, one inside the package must not lead out of it.
+    func testRecordingIsNotCopiedOutOfTheSyncPackage() throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAudioLinks")
+        defer { TestSupport.remove(folder) }
+        let (outside, package, link) = (
+            folder.appendingPathComponent("outside"), folder.appendingPathComponent("package"),
+            folder.appendingPathComponent("link")
+        )
+        for url in [outside, package] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: package)
+        let sourceURL = folder.appendingPathComponent("capture.wav")
+        try Data([0x52, 0x49, 0x46, 0x46]).write(to: sourceURL)
+        let cache = CloudFolderSyncCache()
+        let audio = try HistorySyncAssetStore.descriptor(
+            of: sourceURL, generation: "history-v1", recordID: UUID(), updatedAt: Self.date(10),
+            durationSeconds: 1, digestCache: cache
+        )
+
+        for url in [package, link] {
+            try HistorySyncAssetStore.publish(audio, from: sourceURL, packageURL: url, digestCache: cache)
+            XCTAssertTrue(HistorySyncAssetStore.hasAsset(for: audio, packageURL: package))
+            try FileManager.default.removeItem(at: package.appendingPathComponent("assets"))
+        }
+
+        try FileManager.default.createDirectory(
+            at: package.appendingPathComponent("assets"), withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: package.appendingPathComponent("assets/history"), withDestinationURL: outside
+        )
+        XCTAssertThrowsError(
+            try HistorySyncAssetStore.publish(audio, from: sourceURL, packageURL: package, digestCache: cache)
+        )
+        XCTAssertThrowsError(
+            try HistorySyncAssetStore.restoreIfMissing(audio, from: sourceURL, packageURL: package, digestCache: cache)
+        )
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: outside.path), [])
+    }
+
     @MainActor
     func testHistoryAudioPublishFailureDoesNotAbortTextSync() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAudioFailure")

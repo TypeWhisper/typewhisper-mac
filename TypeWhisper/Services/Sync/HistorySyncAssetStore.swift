@@ -43,7 +43,7 @@ enum HistorySyncAssetStore {
         digestCache: CloudFolderSyncCache?
     ) throws {
         let destination = packageURL.appendingPathComponent(audio.relativeAssetPath)
-        try copyIfMissing(from: sourceURL, to: destination)
+        try copyIfMissing(from: sourceURL, to: destination, in: packageURL)
         guard try sha256AndSize(of: destination, cache: digestCache) == (audio.sha256, audio.byteCount) else {
             throw HistorySyncAssetStoreError.integrityMismatch
         }
@@ -96,11 +96,14 @@ enum HistorySyncAssetStore {
         guard try sha256AndSize(of: sourceURL, cache: digestCache) == (audio.sha256, audio.byteCount) else {
             return false
         }
-        try copyIfMissing(from: sourceURL, to: packageURL.appendingPathComponent(audio.relativeAssetPath))
+        try copyIfMissing(
+            from: sourceURL, to: packageURL.appendingPathComponent(audio.relativeAssetPath), in: packageURL
+        )
         return true
     }
 
-    private static func copyIfMissing(from sourceURL: URL, to destination: URL) throws {
+    private static func copyIfMissing(from sourceURL: URL, to destination: URL, in packageURL: URL) throws {
+        guard staysInside(packageURL, destination) else { throw HistorySyncAssetStoreError.invalidDescriptor }
         try FileManager.default.createDirectory(
             at: destination.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -118,6 +121,18 @@ enum HistorySyncAssetStore {
                 throw error
             }
         }
+    }
+
+    /// Whether no link in the package leads out of it on the way to a file. Only the folders that
+    /// exist are resolved: a missing path can keep a prefix that an existing one loses.
+    private static func staysInside(_ packageURL: URL, _ url: URL) -> Bool {
+        var folder = url.deletingLastPathComponent()
+        while folder.path.count > packageURL.path.count, !FileManager.default.fileExists(atPath: folder.path) {
+            folder.deleteLastPathComponent()
+        }
+        let packagePath = packageURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let path = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        return path == packagePath || path.hasPrefix(packagePath + "/")
     }
 
     static func verifiedAssetURL(
