@@ -337,10 +337,13 @@ final class DictionaryServiceTests: XCTestCase {
         let batched = try apply(batched: true)
 
         XCTAssertEqual(batched, try apply(batched: false))
-        XCTAssertEqual(batched.count, local.count - 1)
+        XCTAssertEqual(batched.count, local.count)
         XCTAssertEqual(batched.first { $0.original == "TERM-3" }?.updatedAt, Date(timeIntervalSince1970: 20))
         XCTAssertEqual(batched.first { $0.original == "Wrong-7" }?.replacement, "fixed")
-        XCTAssertEqual(batched.filter { $0.original == #"\d+"# }.map(\.replacement), ["number"])
+        // The sync decides whether such an entry means the regex.
+        XCTAssertEqual(
+            Set(batched.filter { $0.original == #"\d+"# }.map { "\($0.replacement ?? "") \($0.isRegex)" }), ["# true", "number false"]
+        )
         XCTAssertTrue(batched.contains { $0.original == "brand-new" })
         XCTAssertFalse(batched.contains { $0.original == "term-5" || $0.original == "wrong-9" })
     }
@@ -824,9 +827,10 @@ final class DictionaryServiceTests: XCTestCase {
         let legacyEntries = try JSONDecoder().decode([UserDataSyncDictionaryEntry].self, from: legacyData)
         XCTAssertFalse(try XCTUnwrap(legacyEntries.first).isRegex)
         XCTAssertFalse(try XCTUnwrap(legacyEntries.first).isRegexFieldPresent)
+        // An entry without the field is a literal of its own here. The sync resolves changes of a regex.
         try destination.applyUserDataSyncMutations(legacyEntries.map(UserDataSyncMutation.upsertDictionary))
         XCTAssertEqual(destination.applyCorrections(to: "Code 123"), "Code #")
-        XCTAssertEqual(destination.entries.count, 1)
+        XCTAssertEqual(destination.entries.count, 2)
 
         legacyJSON[0]["isRegex"] = false
         let literalEntries = try JSONDecoder().decode([UserDataSyncDictionaryEntry].self, from: JSONSerialization.data(withJSONObject: legacyJSON))

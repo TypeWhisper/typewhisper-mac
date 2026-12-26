@@ -5828,6 +5828,7 @@ final class CloudFolderSyncTests: XCTestCase {
             let store = InMemoryUserDataSyncStore(dictionaryEntries: hasLiteral ? [regex, literal] : [regex])
             let legacyEntry = Self.dictionaryEntry(entryType: .correction, original: #"\d"#, replacement: "updated", updatedAt: Self.date(20), isRegexFieldPresent: false)
             let operation = CloudFolderSyncOperation.upsertDictionary(legacyEntry, itemID: #"dictionary:correction:\d"#, deviceId: "legacy")
+            try Self.writeOlderWindowsRegex(regex, to: folder)
             try Self.writeLegacyOperation(operation, to: folder)
             var state = CloudFolderSyncState(deviceId: "mac")
             _ = try await CloudFolderSyncEngine.sync(folderURL: folder, store: store, state: &state,
@@ -5836,6 +5837,251 @@ final class CloudFolderSyncTests: XCTestCase {
             XCTAssertEqual(store.dictionaryEntries.first { $0.isRegex }?.replacement, hasLiteral ? "regex" : "updated")
             if hasLiteral { XCTAssertEqual(store.dictionaryEntries.first { !$0.isRegex }?.replacement, "updated") }
         }
+    }
+
+    /// A Mac with its real dictionary.
+    @MainActor
+    private final class DictionaryMac {
+        let directory: URL
+        let dictionary: DictionaryService
+        private let store: TypeWhisperUserDataSyncStore
+        private var state: CloudFolderSyncState
+
+        init(_ deviceID: String) throws {
+            directory = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDictionaryMac")
+            dictionary = DictionaryService(appSupportDirectory: directory)
+            store = TypeWhisperUserDataSyncStore(
+                dictionaryService: dictionary, snippetService: SnippetService(appSupportDirectory: directory)
+            )
+            state = CloudFolderSyncState(deviceId: deviceID)
+        }
+
+        /// - Returns: How many operations this Mac has written.
+        @discardableResult
+        func sync(_ folder: URL, at seconds: TimeInterval) async throws -> Int {
+            var state = state
+            defer { self.state = state }
+            return try await CloudFolderSyncEngine.sync(
+                folderURL: folder, store: store, state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true), now: CloudFolderSyncTests.date(seconds)
+            ).operationsWritten
+        }
+
+        func add(_ entry: UserDataSyncDictionaryEntry) throws {
+            try dictionary.applyUserDataSyncMutations([.upsertDictionary(entry)])
+        }
+
+        /// The replacements, regexes first.
+        var replacements: [String] {
+            dictionary.entries.sorted { $0.isRegex && !$1.isRegex }.map { "\($0.replacement ?? "")\($0.isRegex ? " (regex)" : "")" }
+        }
+
+        func remove() { TestSupport.remove(directory) }
+    }
+
+    /// An iPhone does not know regexes and leaves out the field, also in a correction of its own.
+    /// Whether the regex or that correction is applied first also depends on the text.
+    @MainActor
+    func testPlainCorrectionWithoutTheRegexFieldLeavesTheRegexAlone() async throws {
+        for original in ["foo", "\u{DF}a"] {
+            for phoneSeconds: TimeInterval in [5, 15] {
+                for order in ["at once", "regex is here", "other Mac first"] {
+                    let context = "\(original), changed at \(phoneSeconds), \(order)"
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPlainCorrection")
+                    defer { TestSupport.remove(folder) }
+                    let macs = try ["mac-a", "mac-b", "mac-c"].map { try DictionaryMac($0) }
+                    defer { macs.forEach { $0.remove() } }
+                    try macs[0].add(Self.dictionaryEntry(
+                        entryType: .correction, original: original, replacement: "Pattern", updatedAt: Self.date(10),
+                        isRegex: true, createdAt: Self.date(2)
+                    ))
+                    let phone = Self.correctionWithoutTheRegexField(
+                        original, "Plain", createdAt: 4, updatedAt: phoneSeconds, deviceID: "phone"
+                    )
+
+                    switch order {
+                    case "at once":
+                        // The second Mac has nothing yet and gets both in one pass.
+                        try await macs[0].sync(folder, at: 20)
+                        try Self.writeLegacyOperation(phone, to: folder)
+                        try await macs[1].sync(folder, at: 21)
+                    case "regex is here":
+                        for mac in macs { try await mac.sync(folder, at: 20) }
+                        try Self.writeLegacyOperation(phone, to: folder)
+                    default:
+                        try Self.writeLegacyOperation(phone, to: folder)
+                        for _ in 1...2 { try await macs[1].sync(folder, at: 20) }
+                    }
+                    for seconds: TimeInterval in [22, 23, 24] {
+                        for mac in macs { try await mac.sync(folder, at: seconds) }
+                    }
+
+                    for mac in macs {
+                        XCTAssertEqual(mac.replacements, ["Pattern (regex)", "Plain"], context)
+                        let written = try await mac.sync(folder, at: 25)
+                        XCTAssertEqual(written, 0, context)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Windows before 1.2.0 sent a regex so that Macs before 1.8.0 and iPhones took it for a plain
+    /// correction. When it is changed there, only the creation date still tells where it is from.
+    @MainActor
+    func testChangeOfARegexTakenForAPlainCorrectionReachesTheRegex() async throws {
+        for (createdAt, hasFile, isSameEntry) in [
+            (2.25, true, true), (1.25, true, true), (3.25, true, true),
+            (1.2, true, false), (3.3, true, false), (2.25, false, false),
+        ] {
+            let context = "created at \(createdAt), file \(hasFile)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOlderRegex")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["mac-a", "mac-b"].map { try DictionaryMac($0) }
+            defer { macs.forEach { $0.remove() } }
+            let regex = Self.dictionaryEntry(
+                entryType: .correction, original: #"\d+"#, replacement: "Pattern", updatedAt: Self.date(10),
+                isRegex: true, createdAt: Self.date(2.25)
+            )
+            if hasFile { try Self.writeOlderWindowsRegex(regex, to: folder) } else { try macs[0].add(regex) }
+            for seconds: TimeInterval in [20, 21] { try await macs[0].sync(folder, at: seconds) }
+            XCTAssertEqual(macs[0].replacements, ["Pattern (regex)"], context)
+
+            try Self.writeLegacyOperation(Self.correctionWithoutTheRegexField(
+                #"\d+"#, "Changed", createdAt: createdAt, updatedAt: 15, deviceID: "older-mac"
+            ), to: folder)
+            try await macs[0].sync(folder, at: 22)
+            XCTAssertEqual(macs[0].replacements, isSameEntry ? ["Changed (regex)"] : ["Pattern (regex)", "Changed"], context)
+
+            for seconds: TimeInterval in [23, 24, 25] {
+                for mac in macs { try await mac.sync(folder, at: seconds) }
+            }
+            // The second Mac never had the regex without the change and also takes over the plain
+            // correction that the older device shows.
+            for mac in macs {
+                XCTAssertEqual(mac.replacements, [isSameEntry ? "Changed (regex)" : "Pattern (regex)", "Changed"], context)
+                let written = try await mac.sync(folder, at: 26)
+                XCTAssertEqual(written, 0, context)
+            }
+        }
+    }
+
+    /// Without the file, nothing may get lost or come back as a plain correction, and a new
+    /// correction from an iPhone must still leave the regex alone.
+    @MainActor
+    func testChangeOfAnOlderRegexIsNotRepeatedWhenItsFileIsGone() async throws {
+        for removesFile in [false, true] {
+            let context = "file removed: \(removesFile)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOlderRegexFile")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["mac-a", "mac-b"].map { try DictionaryMac($0) }
+            defer { macs.forEach { $0.remove() } }
+            func syncAll(from first: TimeInterval) async throws {
+                for seconds in [first, first + 1, first + 2] {
+                    for mac in macs { try await mac.sync(folder, at: seconds) }
+                }
+            }
+            let regexFile = try Self.writeOlderWindowsRegex(Self.dictionaryEntry(
+                entryType: .correction, original: #"\d+"#, replacement: "Pattern", updatedAt: Self.date(10),
+                isRegex: true, createdAt: Self.date(2)
+            ), to: folder)
+            try await syncAll(from: 20)
+            try Self.writeLegacyOperation(Self.correctionWithoutTheRegexField(
+                #"\d+"#, "Changed", createdAt: 2, updatedAt: 25, deviceID: "older-mac"
+            ), to: folder)
+            try await syncAll(from: 30)
+            XCTAssertEqual(macs.map(\.replacements), [["Changed (regex)"], ["Changed (regex)"]], context)
+
+            if removesFile { try FileManager.default.removeItem(at: regexFile) }
+            for mac in macs {
+                let written = try await mac.sync(folder, at: 40)
+                XCTAssertEqual(written, 0, context)
+            }
+            XCTAssertEqual(macs.map(\.replacements), [["Changed (regex)"], ["Changed (regex)"]], context)
+
+            try Self.writeLegacyOperation(Self.correctionWithoutTheRegexField(
+                #"\d+"#, "Plain", createdAt: 45, updatedAt: 45, deviceID: "phone"
+            ), to: folder)
+            try await syncAll(from: 50)
+            XCTAssertEqual(macs.map(\.replacements), [["Changed (regex)", "Plain"], ["Changed (regex)", "Plain"]], context)
+        }
+    }
+
+    @MainActor
+    func testDeletingARegexOrThePlainCorrectionWithItsTextKeepsTheOther() async throws {
+        for isOlderRegex in [false, true] {
+            for deletesPlain in [false, true] {
+                let context = "older regex: \(isOlderRegex), deletes the plain one: \(deletesPlain)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletedCorrection")
+                defer { TestSupport.remove(folder) }
+                let macs = try ["mac-a", "mac-b"].map { try DictionaryMac($0) }
+                defer { macs.forEach { $0.remove() } }
+                func syncAll(from first: TimeInterval) async throws {
+                    for seconds in [first, first + 1, first + 2] {
+                        for mac in macs { try await mac.sync(folder, at: seconds) }
+                    }
+                }
+                let regex = Self.dictionaryEntry(
+                    entryType: .correction, original: "foo", replacement: "Pattern", updatedAt: Self.date(10),
+                    isRegex: true, createdAt: Self.date(2)
+                )
+                if isOlderRegex { try Self.writeOlderWindowsRegex(regex, to: folder) } else { try macs[0].add(regex) }
+                try await syncAll(from: 20)
+                let phone = Self.correctionWithoutTheRegexField("foo", "Plain", createdAt: 25, updatedAt: 25, deviceID: "phone")
+                try Self.writeLegacyOperation(phone, to: folder)
+                try await syncAll(from: 30)
+                XCTAssertEqual(macs.map(\.replacements), [["Pattern (regex)", "Plain"], ["Pattern (regex)", "Plain"]], context)
+
+                if deletesPlain {
+                    try Self.writeOperation(.delete(
+                        collection: .dictionary, itemID: phone.itemId, deviceId: "phone", deletedAt: Self.date(35)
+                    ), to: folder)
+                } else {
+                    macs[0].dictionary.deleteEntry(try XCTUnwrap(macs[0].dictionary.entries.first(where: \.isRegex)))
+                }
+                try await syncAll(from: 40)
+
+                let expected = [deletesPlain ? "Pattern (regex)" : "Plain"]
+                XCTAssertEqual(macs.map(\.replacements), [expected, expected], context)
+                for mac in macs {
+                    let written = try await mac.sync(folder, at: 45)
+                    XCTAssertEqual(written, 0, context)
+                }
+            }
+        }
+    }
+
+    /// The way iPhones and Macs before 1.8.0 send a correction.
+    private static func correctionWithoutTheRegexField(
+        _ original: String, _ replacement: String, createdAt: TimeInterval, updatedAt: TimeInterval, deviceID: String
+    ) -> CloudFolderSyncOperation {
+        .upsertDictionary(
+            dictionaryEntry(
+                entryType: .correction, original: original, replacement: replacement, updatedAt: date(updatedAt),
+                isRegexFieldPresent: false, createdAt: date(createdAt)
+            ),
+            itemID: UserDataSyncIdentity.dictionaryItemID(
+                entryType: UserDataSyncDictionaryEntryType.correction, original: original
+            ), deviceId: deviceID
+        )
+    }
+
+    /// The way Windows sent a regex before 1.2.0.
+    @discardableResult
+    private static func writeOlderWindowsRegex(_ entry: UserDataSyncDictionaryEntry, to folder: URL) throws -> URL {
+        let operation = CloudFolderSyncOperation.upsertDictionary(
+            entry, itemID: UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original),
+            deviceId: "windows"
+        )
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: entitlementEncoder.encode(operation)) as? [String: Any]
+        )
+        object["schemaVersion"] = 1
+        let directory = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/windows")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("regex.json")
+        try JSONSerialization.data(withJSONObject: object).write(to: file)
+        return file
     }
 
     @MainActor
@@ -5848,6 +6094,7 @@ final class CloudFolderSyncTests: XCTestCase {
         let legacy = CloudFolderSyncOperation.upsertDictionary(legacyEntry, itemID: UserDataSyncIdentity.dictionaryItemID(
             entryType: legacyEntry.entryType, original: legacyEntry.original
         ), deviceId: "legacy", operationId: "legacy")
+        try Self.writeOlderWindowsRegex(entry, to: folder)
         try Self.writeLegacyOperation(legacy, to: folder)
         var state = CloudFolderSyncState(deviceId: "mac")
         let entitlement = PaidEntitlements(canUseCloudFolderSync: true)
@@ -6959,7 +7206,8 @@ final class CloudFolderSyncTests: XCTestCase {
         ctcMinSimilarity: Float? = nil,
         ctcMinSimilarityFieldPresent: Bool? = nil,
         isRegex: Bool = false,
-        isRegexFieldPresent: Bool? = nil
+        isRegexFieldPresent: Bool? = nil,
+        createdAt: Date = date(1)
     ) -> UserDataSyncDictionaryEntry {
         UserDataSyncDictionaryEntry(
             entryType: entryType,
@@ -6973,7 +7221,7 @@ final class CloudFolderSyncTests: XCTestCase {
             ctcMinSimilarity: ctcMinSimilarity,
             ctcMinSimilarityFieldPresent:
                 ctcMinSimilarityFieldPresent,
-            createdAt: date(1),
+            createdAt: createdAt,
             updatedAt: updatedAt
         )
     }

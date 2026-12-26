@@ -1066,6 +1066,7 @@ enum CloudFolderSyncEngine {
         let operations = operations.filter(operationRegexIsSupported)
         let legacyWinners = legacyWinningOperations(from: operations)
         let legacyItemIDs = LegacyItemIDs(operations: operations, localRecords: localRecords)
+        let legacyRegexCreationDates = legacyRegexCreationDates(in: operations)
         return operations.reduce(into: [:]) { result, operation in
             guard operationSchemaIsSupported(operation) else { return }
             guard operationIsValid(operation) else { return }
@@ -1082,12 +1083,12 @@ enum CloudFolderSyncEngine {
             if operation.kind == .upsert, let entry = operation.dictionary {
                 var effectiveEntry = entry
                 // An old peer may omit the mode of a regex entry it previously received.
-                // Only recover an exact pattern, and never steal an existing literal entry.
-                if !entry.isRegexFieldPresent,
+                // Only change a regex that is here, and never steal an existing literal entry.
+                if isChangeOfLegacyRegex(entry, creationDates: legacyRegexCreationDates),
                    localRecords[UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)] == nil,
-                   localRecords.values.contains(where: {
-                       $0.dictionary?.isRegex == true && $0.dictionary?.original.utf8.elementsEqual(entry.original.utf8) == true
-                   }) {
+                   localRecords[UserDataSyncIdentity.dictionaryItemID(
+                       entryType: entry.entryType, original: entry.original, isRegex: true
+                   )] != nil {
                     effectiveEntry = entry.preservingRegexMode(true)
                     operation.dictionary = effectiveEntry
                 }
@@ -1128,6 +1129,35 @@ enum CloudFolderSyncEngine {
         return operation.itemId == UserDataSyncIdentity.dictionaryItemID(
             entryType: entry.entryType, original: entry.original, isRegex: true
         )
+    }
+
+    /// The creation dates of the regex corrections in schema 1, by regex ID. Only Windows before
+    /// 1.2.0 sent them that way.
+    private static func legacyRegexCreationDates(in operations: [CloudFolderSyncOperation]) -> [String: [Date]] {
+        operations.reduce(into: [:]) { dates, operation in
+            guard operation.schemaVersion == 1, operation.kind == .upsert,
+                  let entry = operation.dictionary, entry.isRegex else { return }
+            let regexID = UserDataSyncIdentity.dictionaryItemID(
+                entryType: entry.entryType, original: entry.original, isRegex: true
+            )
+            dates[regexID, default: []].append(entry.createdAt)
+        }
+    }
+
+    /// Macs before 1.8.0 and iPhones stored such a regex as a plain correction. A change made there
+    /// has no mode, but still the creation date. Any other correction without a mode is a plain one
+    /// and must leave the regex with the same text alone.
+    private static func isChangeOfLegacyRegex(
+        _ entry: UserDataSyncDictionaryEntry, creationDates: [String: [Date]]
+    ) -> Bool {
+        guard entry.entryType == .correction, !entry.isRegexFieldPresent, !creationDates.isEmpty else { return false }
+        let regexID = UserDataSyncIdentity.dictionaryItemID(
+            entryType: entry.entryType, original: entry.original, isRegex: true
+        )
+        // Devices can round the date. Windows accepts the same second of difference.
+        return creationDates[regexID]?.contains {
+            (abs($0.timeIntervalSince(entry.createdAt)) * 1000).rounded() <= 1000
+        } == true
     }
 
     private static func makeLocalOperations(

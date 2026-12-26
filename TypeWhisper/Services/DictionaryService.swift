@@ -2100,28 +2100,13 @@ final class DictionaryService: ObservableObject {
         let targetID = UserDataSyncIdentity.dictionaryItemID(entryType: synced.entryType, original: synced.original, isRegex: synced.isRegex)
         let replacement = targetType == .correction ? (synced.replacement ?? "") : nil
 
-        var existingEntry = index.first(withID: targetID, where: { $0.type == targetType })
-        if existingEntry == nil, targetType == .correction, !synced.isRegexFieldPresent {
-            // A correction from a device that sends no regex field may update a local regex
-            // correction with the same pattern; its ID holds the exact pattern bytes.
-            let regexCorrectionID = UserDataSyncIdentity.dictionaryItemID(
-                entryType: UserDataSyncDictionaryEntryType.correction, original: synced.original, isRegex: true
-            )
-            existingEntry = index.first(withID: regexCorrectionID, where: {
-                $0.isRegex && $0.original.utf8.elementsEqual(synced.original.utf8)
-            })
-        }
-        if let entry = existingEntry {
+        if let entry = index.first(withID: targetID, where: { $0.type == targetType }) {
             let previousID = Self.syncItemID(entry)
             defer { index.reindex(entry, previousID: previousID) }
             entry.original = synced.original
             entry.replacement = replacement
             entry.caseSensitive = synced.caseSensitive
-            if targetType != .correction {
-                entry.isRegex = false
-            } else if synced.isRegexFieldPresent {
-                entry.isRegex = synced.isRegex
-            }
+            entry.isRegex = targetType == .correction && synced.isRegex
             entry.isEnabled = synced.isEnabled
             entry.source = synced.source ?? .manual
             if targetType == .correction {
