@@ -2674,8 +2674,12 @@ final class PluginDictionaryGuardTests: XCTestCase {
         let session = SpeechAnalyzerLiveSession(locale: Locale(identifier: "en_US"), prompt: nil) { _ in true }
         let finished = expectation(description: "finished")
         Task {
-            let result = try await session.finish()
-            XCTAssertEqual(result.text, "")
+            do {
+                let result = try await session.finish()
+                XCTAssertEqual(result.text, "")
+            } catch {
+                XCTFail("finish() failed: \(error)")
+            }
             finished.fulfill()
         }
         await fulfillment(of: [finished], timeout: 5)
