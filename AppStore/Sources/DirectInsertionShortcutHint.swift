@@ -59,7 +59,7 @@ struct DirectInsertionShortcutHint: View {
                 .controlSize(.small)
                 .accessibilityIdentifier("hotkeys.directInsertion.inputMonitoring")
             }
-            AppStorePermissionRestartHint(dictation: dictation, kind: .inputMonitoring)
+            AppStorePermissionRestartHint(dictation: dictation)
         }
     }
 

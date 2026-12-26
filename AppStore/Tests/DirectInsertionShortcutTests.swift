@@ -110,7 +110,7 @@ final class DirectInsertionShortcutTests: XCTestCase {
     }
 
     /// TypeWhisper would take the key before System Settings sees it.
-    func testTheShortcutIsReleasedOnlyWhileSystemSettingsIsInFront() {
+    func testTheShortcutIsReleasedOnlyWhileSystemSettingsIsInFront() async throws {
         let shortcut = makeShortcut()
         var starts = 0
         hotkeys.dictationHotkeysPaused = false
@@ -131,6 +131,8 @@ final class DirectInsertionShortcutTests: XCTestCase {
         XCTAssertEqual(hotkeys.releasedHotkey, f13)
         shortcut.endSteps(for: f13)
         XCTAssertNil(hotkeys.releasedHotkey)
+        // Past the time in which HotkeyService drops a second report of the same press.
+        try await Task.sleep(for: .milliseconds(200))
         hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: true)
         XCTAssertEqual(starts, 1)
     }

@@ -3857,7 +3857,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     /// Whether a press of `serviceHotkey` is reported here as well as through a service request.
-    var reportsServiceHotkeyPresses: Bool {
+    @MainActor var reportsServiceHotkeyPresses: Bool {
         serviceHotkey != nil && (eventTapHandle.isEnabled || (localMonitor != nil && NSApp.isActive))
     }
 

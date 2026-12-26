@@ -175,7 +175,7 @@ final class DictationTextServiceTests: XCTestCase {
         hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: shortcut, isPressed: isDown)
     }
 
-    func testAPressReportedBeforeItsRequestCountsOnce() throws {
+    func testAPressReportedBeforeItsRequestCountsOnce() async throws {
         let service = makeServiceWithReportedShortcut()
         report(isDown: true)
         let sessionID = try XCTUnwrap(recordingID)
@@ -186,6 +186,8 @@ final class DictationTextServiceTests: XCTestCase {
 
         clock += 1
         time += 1
+        // Past the time in which HotkeyService drops a second report of the same press.
+        try await Task.sleep(for: .milliseconds(200))
         report(isDown: true)
         XCTAssertEqual(processingID, sessionID)
         onEvents = { [unowned self] in
