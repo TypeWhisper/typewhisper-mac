@@ -229,6 +229,16 @@ private final class DirectInsertionCheckTextView: NSTextView {
     private var keyMonitor: Any?
     private var windowObservers: [NSObjectProtocol] = []
 
+    /// AppKit would focus the field when the page opens, which turns all shortcuts off. Only a
+    /// click or Tab may do that.
+    override var acceptsFirstResponder: Bool {
+        guard window?.firstResponder !== self else { return true }
+        switch NSApp.currentEvent?.type {
+        case .leftMouseDown, .leftMouseUp, .keyDown: return super.acceptsFirstResponder
+        default: return false
+        }
+    }
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         startChecking()
@@ -266,7 +276,7 @@ private final class DirectInsertionCheckTextView: NSTextView {
     }
 
     private func startChecking() {
-        guard keyMonitor == nil, let hotkey else { return }
+        guard keyMonitor == nil, let hotkey, window?.isKeyWindow == true else { return }
         DirectInsertionShortcut.shared.beginCheck(of: hotkey)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if !event.isARepeat {
