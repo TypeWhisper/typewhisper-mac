@@ -37,6 +37,19 @@ enum UserDataSyncDate {
         date.flatMap { isTooFarAhead($0, of: now) ? nil : $0 }
     }
 
+    /// Which of two dates is the later one in the sync files. They keep milliseconds and round the
+    /// rest, so what was changed here is dated up to half a millisecond apart from its own file.
+    /// Whenever such a date meets one from a file, only this tells whether both are the same, and
+    /// with the same date it is up to other rules which change wins on every device.
+    static func order(_ first: Date, _ second: Date) -> ComparisonResult {
+        let difference = first.timeIntervalSince(second)
+        guard abs(difference) < 0.002 else { return difference < 0 ? .orderedAscending : .orderedDescending }
+        // The same rounding as in the files. As text, these dates sort by time.
+        let formatters = CloudFolderSyncDateFormatters.shared
+        let (first, second) = (formatters.string(from: first), formatters.string(from: second))
+        return first == second ? .orderedSame : first < second ? .orderedAscending : .orderedDescending
+    }
+
     /// The date for a change or a deletion made here of something last dated `previous`. That
     /// date can be ahead, because the clock of another device is or because this Mac's clock was.
     /// The change must be newer even then, or every other device ignores it.

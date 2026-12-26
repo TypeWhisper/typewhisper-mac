@@ -575,9 +575,10 @@ struct SpeakerNameTable: Codable, Equatable, Sendable {
     }
 
     /// Merges names from another device for the same transcript revision, one
-    /// speaker at a time: the newer name or removal wins. `localDate` stands
-    /// in for local names stored without a date. Returns true when this table
-    /// now holds something the other device lacks, so it has to publish it.
+    /// speaker at a time: the newer name or removal wins, and with the same date
+    /// in the sync files the one from the other device. `localDate` stands in
+    /// for local names stored without a date. Returns true when this table now
+    /// holds something the other device lacks, so it has to publish it.
     mutating func merge(
         names remoteNames: [Entry],
         cleared remoteCleared: [ClearedName],
@@ -591,7 +592,8 @@ struct SpeakerNameTable: Codable, Equatable, Sendable {
         }
         for name in remoteNames {
             let date = name.updatedAt ?? remoteDate
-            if let local = localStamp(of: name.speakerID), local > date { continue }
+            if let local = localStamp(of: name.speakerID),
+               UserDataSyncDate.order(local, date) == .orderedDescending { continue }
             // Profile links stay on their device: the same name keeps this
             // device's link, another name has none here.
             let current = confirmedEntries.first { $0.speakerID == name.speakerID }
@@ -602,7 +604,8 @@ struct SpeakerNameTable: Codable, Equatable, Sendable {
             }
         }
         for removal in remoteCleared {
-            if let local = localStamp(of: removal.speakerID), local > removal.updatedAt { continue }
+            if let local = localStamp(of: removal.speakerID),
+               UserDataSyncDate.order(local, removal.updatedAt) == .orderedDescending { continue }
             entries.removeAll { $0.speakerID == removal.speakerID && $0.isSuggestion != true }
             cleared.removeAll { $0.speakerID == removal.speakerID }
             cleared.append(removal)

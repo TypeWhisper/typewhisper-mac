@@ -1713,7 +1713,8 @@ enum CloudFolderSyncEngine {
             }
             func replacesLocalPart(_ component: Component, _ operation: CloudFolderSyncOperation) -> Bool {
                 let local = localParts[component]
-                if let local, local.updatedAt == operation.updatedAt, local.hasSameHistory(as: operation) {
+                if let local, UserDataSyncDate.order(local.updatedAt, operation.updatedAt) == .orderedSame,
+                   local.hasSameHistory(as: operation) {
                     return false
                 }
                 if let hasText = operation.historyContent?.hasText,
@@ -1773,7 +1774,8 @@ enum CloudFolderSyncEngine {
                 guard component.isEdit else { return false }
                 // Only the text counts if there is one, not the empty one here.
                 if let sent = parts[component], sent.bringsText(to: local) { return outlivesDeletion(sent) }
-                if local.updatedAt == deletion.updatedAt, let sent = parts[component], sent.updatedAt == local.updatedAt {
+                if let sent = parts[component], sent.updatedAt == deletion.updatedAt,
+                   UserDataSyncDate.order(local.updatedAt, deletion.updatedAt) == .orderedSame {
                     return outlivesDeletion(sent)
                 }
                 return !shouldApply(
@@ -1800,7 +1802,7 @@ enum CloudFolderSyncEngine {
                 where incoming[component] == nil && operation.deviceId != localDeviceId {
                     let isNewerThanOutdatedPart = localParts[component].map {
                         exists(component, $0.historyInbox) && !isAfterDeletion($0.updatedAt)
-                            && operation.updatedAt > $0.updatedAt
+                            && HistoryService.isSyncedDate(operation.updatedAt, laterThan: $0.updatedAt)
                     } == true
                     if isNew(operation) || isNewerThanOutdatedPart || operation.bringsText(to: localParts[component]),
                        replacesLocalPart(component, operation) {
@@ -2092,19 +2094,12 @@ enum CloudFolderSyncEngine {
         if UserDataSyncDate.isTooFarAhead(local.updatedAt, of: now) {
             return true
         }
-        if operation.collection != .history {
-            // At the precision of the files, which already have what is here.
-            if HistoryService.isSyncedDate(local.updatedAt, laterThan: operation.updatedAt) { return false }
+        let order = UserDataSyncDate.order(operation.updatedAt, local.updatedAt)
+        guard order == .orderedSame else { return order == .orderedDescending }
+        guard operation.collection == .history else {
             return operation.kind == .delete || operation.deviceId != localDeviceId
-                || HistoryService.isSyncedDate(operation.updatedAt, laterThan: local.updatedAt)
         }
-        if operation.updatedAt > local.updatedAt {
-            return true
-        }
-        if operation.updatedAt == local.updatedAt {
-            return operation.deviceId > localDeviceId || (isSent && operation.deviceId != localDeviceId)
-        }
-        return false
+        return operation.deviceId > localDeviceId || (isSent && operation.deviceId != localDeviceId)
     }
 
     private static func prefers(_ candidate: CloudFolderSyncOperation, over existing: CloudFolderSyncOperation) -> Bool {

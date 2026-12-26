@@ -1951,13 +1951,13 @@ final class HistoryService: ObservableObject {
     /// files' precision both are the same moment.
     nonisolated static func isSyncedDate(_ synced: Date, laterThan local: Date?) -> Bool {
         guard let local else { return true }
-        return (synced.timeIntervalSinceReferenceDate * 1_000).rounded()
-            > (local.timeIntervalSinceReferenceDate * 1_000).rounded()
+        return UserDataSyncDate.order(synced, local) == .orderedDescending
     }
 
-    /// Whether a part from another device replaces the one dated `local` here.
+    /// Whether a part from another device replaces the one dated `local` here. With the same date
+    /// in the files, the pass has already decided for that device.
     private func isSyncedDate(_ synced: Date, acceptedOver local: Date) -> Bool {
-        synced >= local || UserDataSyncDate.isTooFarAhead(local)
+        UserDataSyncDate.order(synced, local) != .orderedAscending || UserDataSyncDate.isTooFarAhead(local)
     }
 
     private func raised(_ local: Date, to date: Date) -> Date {

@@ -4083,21 +4083,31 @@ final class CloudFolderSyncTests: XCTestCase {
         }
 
         /// Adds or changes all three entries at that time, or deletes them.
-        func set(_ seconds: TimeInterval?) {
+        func set(_ seconds: TimeInterval?, text: String? = nil) {
             let date = seconds.map(CloudFolderSyncTests.date)
             store.dictionaryEntries = date.map { [
                 CloudFolderSyncTests.dictionaryEntry(original: "Term", updatedAt: $0),
                 CloudFolderSyncTests.dictionaryEntry(
-                    entryType: .correction, original: "teh", replacement: "the", updatedAt: $0
+                    entryType: .correction, original: "teh", replacement: text ?? "the", updatedAt: $0
                 ),
             ] + (hasRegex ? [
                 CloudFolderSyncTests.dictionaryEntry(
-                    entryType: .correction, original: #"\d+"#, replacement: "#", updatedAt: $0, isRegex: true
+                    entryType: .correction, original: #"\d+"#, replacement: text ?? "#", updatedAt: $0, isRegex: true
                 ),
             ] : []) } ?? []
             store.snippets = date.map {
-                [CloudFolderSyncTests.snippet(trigger: ";sig", replacement: "Regards", updatedAt: $0)]
+                [CloudFolderSyncTests.snippet(trigger: ";sig", replacement: text ?? "Regards", updatedAt: $0)]
             } ?? []
+        }
+
+        /// The texts of the corrections and the snippet.
+        var texts: [String] { store.dictionaryEntries.compactMap(\.replacement) + store.snippets.map(\.replacement) }
+
+        /// Opens the app again with the state as it saves it.
+        func relaunch() throws {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            state = try stateDecoder.decode(CloudFolderSyncState.self, from: encoder.encode(state))
         }
 
         /// When the entries here were changed.
@@ -4288,13 +4298,13 @@ final class CloudFolderSyncTests: XCTestCase {
     /// A Mac with the app's own History, which keeps a journal of deletions.
     @MainActor
     private final class HistoryMac {
-        let historyService: HistoryService
-        let preferences: HistorySyncPreferences
+        private(set) var historyService: HistoryService
+        private(set) var preferences: HistorySyncPreferences
         let dictionaryService: DictionaryService
         let snippetService: SnippetService
         let directory: URL
         let defaults: UserDefaults
-        let store: TypeWhisperUserDataSyncStore
+        private(set) var store: TypeWhisperUserDataSyncStore
         let suiteName = "CloudFolderSyncHistoryMac-\(UUID().uuidString)"
         private var state: CloudFolderSyncState
 
@@ -4320,6 +4330,22 @@ final class CloudFolderSyncTests: XCTestCase {
         func remove() {
             TestSupport.remove(directory)
             defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        /// Quits the app and opens it again: History, its journal and the sync state come from disk.
+        func relaunch() throws {
+            preferences = HistorySyncPreferences(defaults: defaults)
+            historyService = HistoryService(appSupportDirectory: directory, historySyncPreferences: preferences)
+            store = TypeWhisperUserDataSyncStore(
+                dictionaryService: dictionaryService,
+                snippetService: snippetService,
+                historyService: historyService,
+                historySyncPreferences: preferences,
+                defaults: defaults
+            )
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            state = try stateDecoder.decode(CloudFolderSyncState.self, from: encoder.encode(state))
         }
 
         @discardableResult
@@ -8275,6 +8301,271 @@ final class CloudFolderSyncTests: XCTestCase {
         for index in [0, 1, 2, 0] { try await macs[index].sync(folder) }
 
         for mac in macs { XCTAssertEqual(mac.parts(of: recordID)?.text, "Edited") }
+    }
+
+    // MARK: - Changes in the same millisecond
+
+    /// What a device does to a record. Only the text and the transcript keep a deleted one.
+    private enum HistoryChange: CaseIterable {
+        case deletion, text, transcript, inbox, name, removedName
+
+        var isEdit: Bool { self == .text || self == .transcript }
+    }
+
+    private struct ConcurrentChange {
+        let recordID = UUID()
+        let changes: [HistoryChange]
+        /// Apart from the same whole millisecond, for the first and the second device.
+        let offsets: [Double]
+
+        /// What all devices end up with.
+        func outcome(_ deviceIDs: [String]) -> String {
+            let written = offsets.map { $0.rounded() }
+            let winner = written[0] == written[1]
+                ? (deviceIDs[0] > deviceIDs[1] ? 0 : 1) : (written[0] > written[1] ? 0 : 1)
+            if changes.contains(.deletion), !changes[winner].isEdit { return "gone" }
+            return CloudFolderSyncTests.value(of: changes[winner], by: winner)
+        }
+    }
+
+    private static func value(of change: HistoryChange, by device: Int) -> String {
+        switch change {
+        case .deletion: "gone"
+        case .text, .transcript, .name: ["First", "Second"][device]
+        case .inbox: ["completed", "open"][device]
+        case .removedName: "no name"
+        }
+    }
+
+    @MainActor
+    private static func make(
+        _ change: HistoryChange, by device: Int, on mac: HistoryMac, _ recordID: UUID, at date: Date
+    ) throws {
+        if change == .deletion {
+            try mac.delete(recordID)
+            mac.preferences.recordExplicitDeletions([recordID: date])
+            return
+        }
+        let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+        let value = value(of: change, by: device)
+        switch change {
+        case .deletion: break
+        case .text:
+            mac.historyService.updateRecord(record, finalText: value)
+            record.contentUpdatedAt = date
+        case .transcript:
+            record.speakerTranscript = SpeakerTranscript(source: .localDiarizer, segments: [
+                SpeakerTranscriptSegment(text: value, start: 0, end: 1, speakerID: "S1"),
+            ])
+            record.speakerTranscriptUpdatedAt = date
+        case .inbox:
+            record.inboxStateRaw = value
+            record.inboxUpdatedAt = date
+        case .name, .removedName:
+            let previous = try XCTUnwrap(record.speakerNames)
+            var names = previous
+            names.setName(change == .name ? value : "", for: "S1")
+            record.speakerNames = names.stamped(against: previous, at: date)
+            record.speakerNamesUpdatedAt = date
+        }
+        try XCTUnwrap(record.modelContext).save()
+    }
+
+    @MainActor
+    private static func outcome(of change: ConcurrentChange, on mac: HistoryMac) -> String {
+        guard let record = mac.historyService.record(withID: change.recordID) else { return "gone" }
+        return switch change.changes.first(where: { $0 != .deletion }) {
+        case .text: record.finalText
+        case .transcript: record.speakerTranscript?.segments.map(\.text).joined() ?? "no transcript"
+        case .inbox: record.inboxStateRaw
+        case .name, .removedName: record.speakerNames?.displayName(for: "S1") ?? "no name"
+        case .deletion, nil: "record"
+        }
+    }
+
+    /// Two devices change or delete the same record in the same millisecond. The dates here also
+    /// have the fraction that the files leave out, and it must not count on any device: neither
+    /// for the change made here nor for one received, however they arrive and also after the app
+    /// was opened again. One millisecond apart, the later change wins.
+    @MainActor
+    private func assertConcurrentChangesEndUpTheSame(
+        _ pairs: [[HistoryChange]], relaunches: Bool, line: UInt = #line
+    ) async throws {
+        let offsets: [[Double]] = [
+            [0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4], [0.4, -0.4], [-0.4, 0.4], [1, 0], [0, 1],
+        ]
+        let changes = pairs.flatMap { pair in offsets.map { ConcurrentChange(changes: pair, offsets: $0) } }
+        for deviceIDs in [["mac-a", "mac-c", "mac-b"], ["mac-c", "mac-a", "mac-b"]] {
+            for arrivals in relaunches ? [[0, 2, 1, 2, 0]] : [[0, 2, 1, 2, 0], [1, 2, 0, 2, 1]] {
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecond")
+                defer { TestSupport.remove(folder) }
+                let macs = try deviceIDs.map(HistoryMac.init)
+                defer { macs.forEach { $0.remove() } }
+                for change in changes {
+                    for component in UserDataSyncHistoryComponent.allCases where component != .audio {
+                        try Self.writeOperation(Self.peerHistoryChange(
+                            component, recordID: change.recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                        ), to: folder)
+                    }
+                }
+                for mac in macs { try await mac.sync(folder) }
+
+                let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+                for change in changes {
+                    for device in [0, 1] {
+                        try Self.make(
+                            change.changes[device], by: device, on: macs[device], change.recordID,
+                            at: millisecond.addingTimeInterval(change.offsets[device] / 1_000)
+                        )
+                    }
+                }
+                let context = "device IDs \(deviceIDs), arrivals \(arrivals)"
+                func assertOutcomes(of changes: [ConcurrentChange], _ moment: String) {
+                    for change in changes {
+                        XCTAssertEqual(
+                            macs.map { Self.outcome(of: change, on: $0) },
+                            Array(repeating: change.outcome(deviceIDs), count: 3),
+                            "\(change.changes) \(change.offsets), \(context), \(moment)", line: line
+                        )
+                    }
+                }
+                for index in arrivals {
+                    if relaunches { try macs[index].relaunch() }
+                    try await macs[index].sync(folder)
+                }
+                // A transcript only brings a deleted record back once its text was sent again.
+                assertOutcomes(
+                    of: changes.filter { !$0.changes.contains(.deletion) || !$0.changes.contains(.transcript) },
+                    "once every device has seen both"
+                )
+
+                var writes = [Int]()
+                for _ in 1...4 {
+                    writes.append(0)
+                    for mac in macs {
+                        if relaunches { try mac.relaunch() }
+                        let result = try await mac.sync(folder)
+                        writes[writes.count - 1] += result.operationsWritten + result.mutationsApplied
+                    }
+                }
+                XCTAssertEqual(writes.suffix(2), [0, 0], "\(context), \(writes)", line: line)
+                assertOutcomes(of: changes, "at the end")
+            }
+        }
+    }
+
+    @MainActor
+    func testDeletionAndEditInTheSameMillisecondEndUpTheSameEverywhere() async throws {
+        try await assertConcurrentChangesEndUpTheSame([
+            [.deletion, .text], [.text, .deletion], [.deletion, .transcript], [.transcript, .deletion],
+            [.deletion, .inbox], [.name, .deletion],
+        ], relaunches: false)
+    }
+
+    @MainActor
+    func testDeletionAndEditInTheSameMillisecondEndUpTheSameAfterARelaunch() async throws {
+        try await assertConcurrentChangesEndUpTheSame([
+            [.deletion, .text], [.text, .deletion], [.deletion, .transcript], [.transcript, .deletion],
+            [.deletion, .inbox], [.name, .deletion],
+        ], relaunches: true)
+    }
+
+    @MainActor
+    func testEditsInTheSameMillisecondEndUpTheSameEverywhere() async throws {
+        try await assertConcurrentChangesEndUpTheSame([
+            [.text, .text], [.transcript, .transcript], [.inbox, .inbox],
+            [.name, .name], [.name, .removedName], [.removedName, .name],
+        ], relaunches: false)
+    }
+
+    @MainActor
+    func testEditsInTheSameMillisecondEndUpTheSameAfterARelaunch() async throws {
+        try await assertConcurrentChangesEndUpTheSame([
+            [.text, .text], [.transcript, .transcript], [.inbox, .inbox],
+            [.name, .name], [.name, .removedName], [.removedName, .name],
+        ], relaunches: true)
+    }
+
+    /// The same for the recording. Its description only changes when another device sends one.
+    @MainActor
+    func testAudioInTheSameMillisecondComesFromTheWinningDevice() async throws {
+        for peer in ["a", "z"] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondAudio")
+            defer { TestSupport.remove(folder) }
+            let mac = try HistoryMac(deviceId: "m")
+            defer { mac.remove() }
+            let cases: [(UUID, Double, Double)] = [-0.4, 0, 0.4].flatMap { offset in
+                [-1, 0, 1].map { (UUID(), offset, $0) }
+            }
+            for (recordID, _, _) in cases {
+                for component in [UserDataSyncHistoryComponent.content, .audio] {
+                    try Self.writeOperation(Self.peerHistoryChange(
+                        component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                    ), to: folder)
+                }
+            }
+            try await mac.sync(folder)
+
+            let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+            for (recordID, offset, distance) in cases {
+                let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+                XCTAssertNotNil(record.remoteAudioRelativePath)
+                record.remoteAudioRelativePath = "assets/history/here.wav"
+                record.audioUpdatedAt = millisecond.addingTimeInterval(offset / 1_000)
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .audio, recordID: recordID, updatedAt: millisecond.addingTimeInterval(distance / 1_000), deviceId: peer
+                ), to: folder)
+            }
+            try await mac.sync(folder)
+            for (recordID, offset, distance) in cases {
+                let isReplaced = distance > 0 || (distance == 0 && peer > "m")
+                XCTAssertEqual(
+                    try mac.receivedAudio(of: recordID)?.relativeAssetPath,
+                    isReplaced ? "assets/history/recording.wav" : "assets/history/here.wav",
+                    "From \(peer), here \(offset) ms, there \(distance) ms"
+                )
+            }
+        }
+    }
+
+    /// The same for terms, corrections and snippets. Here a deletion wins with the same date.
+    @MainActor
+    func testEntriesChangedInTheSameMillisecondEndUpTheSameEverywhere() async throws {
+        for ids in [["mac-a", "mac-c", "mac-b"], ["mac-c", "mac-a", "mac-b"]] {
+            for (order, relaunches) in [([0, 2, 1], false), ([1, 2, 0], false), ([0, 2, 1], true)] {
+                for (first, second) in [
+                    (-0.4, nil), (0.4, nil), (1, nil), (0, 0), (-0.4, 0.4), (0.4, -0.4), (0, 1),
+                ] as [(Double, Double?)] {
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondEntries")
+                    defer { TestSupport.remove(folder) }
+                    let devices = try await Self.devicesSharingEntriesAhead(ids, in: folder)
+                    devices[0].set(200.002 + first / 1_000, text: "First")
+                    // Entries deleted here are dated two milliseconds after their last change.
+                    devices[1].set(second.map { 200.002 + $0 / 1_000 }, text: "Second")
+                    for time in [101.0, 102, 103] {
+                        for index in order {
+                            if relaunches { try devices[index].relaunch() }
+                            let sent = try await devices[index].sync(folder, at: time)
+                            if time == 103 { XCTAssertEqual(sent, 0) }
+                        }
+                    }
+
+                    let written = (first.rounded(), second.map { $0.rounded() })
+                    let expected: String? = if let other = written.1 {
+                        written.0 == other ? (ids[0] > ids[1] ? "First" : "Second") : (written.0 > other ? "First" : "Second")
+                    } else {
+                        written.0 > 0 ? "First" : nil
+                    }
+                    for device in devices {
+                        XCTAssertEqual(
+                            device.texts, expected.map { Array(repeating: $0, count: 3) } ?? [],
+                            "\(ids) \(order) \(first) \(String(describing: second)), relaunches: \(relaunches)"
+                        )
+                        XCTAssertEqual(device.times.count, expected == nil ? 0 : 4)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Deletions and edits with the same date
