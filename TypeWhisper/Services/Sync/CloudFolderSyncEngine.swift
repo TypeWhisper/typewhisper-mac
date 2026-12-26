@@ -70,6 +70,9 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
         case exportedItemVersions
         case appliedOperationIDs
         case lastSyncAt
+        /// The same with its fraction of a second. Earlier versions expect whole seconds in
+        /// `lastSyncAt` and would start over with a state they cannot read.
+        case lastSyncTime
         case historyGeneration
         case unfinishedPasses
     }
@@ -90,7 +93,9 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
             Set<String>.self,
             forKey: .appliedOperationIDs
         ) ?? []
-        lastSyncAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
+        let lastSyncTime = try container.decodeIfPresent(TimeInterval.self, forKey: .lastSyncTime)
+        lastSyncAt = try lastSyncTime.map(Date.init(timeIntervalSinceReferenceDate:))
+            ?? container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
         historyGeneration = try container.decodeIfPresent(
             String.self,
             forKey: .historyGeneration
@@ -99,6 +104,18 @@ struct CloudFolderSyncState: Codable, Equatable, Sendable {
             [String].self,
             forKey: .unfinishedPasses
         ) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(deviceId, forKey: .deviceId)
+        try container.encode(knownLocalItemIDs, forKey: .knownLocalItemIDs)
+        try container.encode(exportedItemVersions, forKey: .exportedItemVersions)
+        try container.encode(appliedOperationIDs, forKey: .appliedOperationIDs)
+        try container.encodeIfPresent(lastSyncAt, forKey: .lastSyncAt)
+        try container.encodeIfPresent(lastSyncAt?.timeIntervalSinceReferenceDate, forKey: .lastSyncTime)
+        try container.encode(historyGeneration, forKey: .historyGeneration)
+        try container.encode(unfinishedPasses, forKey: .unfinishedPasses)
     }
 }
 

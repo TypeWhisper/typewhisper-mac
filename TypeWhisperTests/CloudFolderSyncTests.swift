@@ -6682,6 +6682,22 @@ final class CloudFolderSyncTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: outside.path), [])
     }
 
+    /// Without the fraction, an entry changed in the second of the last sync looks newer than it.
+    func testSyncStateKeepsTheFractionOfTheLastSync() throws {
+        let lastSyncAt = Self.date(10.95)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(CloudFolderSyncState(lastSyncAt: lastSyncAt))
+        XCTAssertEqual(try Self.stateDecoder.decode(CloudFolderSyncState.self, from: data).lastSyncAt, lastSyncAt)
+
+        // What earlier versions read, and what they write back.
+        var state = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(state["lastSyncAt"] as? String, "2023-11-14T22:13:30Z")
+        state["lastSyncTime"] = nil
+        let earlier = try JSONSerialization.data(withJSONObject: state)
+        XCTAssertEqual(try Self.stateDecoder.decode(CloudFolderSyncState.self, from: earlier).lastSyncAt, Self.date(10))
+    }
+
     @MainActor
     func testHistoryAudioPublishFailureDoesNotAbortTextSync() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAudioFailure")
@@ -7876,7 +7892,7 @@ final class CloudFolderSyncTests: XCTestCase {
     @MainActor
     private final class LocationDevice {
         let store = InMemoryUserDataSyncStore()
-        private var state = CloudFolderSyncState(deviceId: UUID().uuidString)
+        private var states: [URL: CloudFolderSyncState] = [:]
 
         func set(_ date: Date?) {
             store.dictionaryEntries = date.map { [
@@ -7895,13 +7911,16 @@ final class CloudFolderSyncTests: XCTestCase {
 
         var count: Int { store.dictionaryEntries.count + store.snippets.count }
 
-        func sync(_ folder: URL) async throws {
-            var state = state
+        /// Like the app, which has a state for each location and saves it after the pass.
+        func sync(_ folder: URL, at now: Date = Date()) async throws {
+            var state = states[folder] ?? CloudFolderSyncState()
             _ = try await CloudFolderSyncEngine.sync(
                 folderURL: folder, store: store, state: &state,
-                entitlements: PaidEntitlements(canUseCloudFolderSync: true)
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true), now: now
             )
-            self.state = state
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            states[folder] = try stateDecoder.decode(CloudFolderSyncState.self, from: encoder.encode(state))
         }
     }
 
@@ -7976,6 +7995,33 @@ final class CloudFolderSyncTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Another device changed the entries in iCloud in the same second in which this Mac sent their
+    /// deletion to the folder. The saved state must not round that away.
+    @MainActor
+    func testEntriesChangedInTheSecondOfTheLastSyncStayDeletedAfterASwitch() async throws {
+        let locations = try ["Folder", "ICloud"].map { try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSecond\($0)") }
+        defer { locations.forEach(TestSupport.remove) }
+        let (folder, iCloud) = (locations[0], locations[1])
+        let (mac, other, phone, new) = (LocationDevice(), LocationDevice(), LocationDevice(), LocationDevice())
+        let second = Date(timeIntervalSince1970: Self.minutesAgo(60).timeIntervalSince1970.rounded(.down))
+        for device in [other, phone] { device.set(second.addingTimeInterval(0.1)) }
+        try await other.sync(folder, at: second.addingTimeInterval(0.2))
+        try await phone.sync(iCloud, at: second.addingTimeInterval(0.2))
+        try await mac.sync(folder, at: second.addingTimeInterval(0.3))
+        mac.set(nil)
+        try await mac.sync(folder, at: second.addingTimeInterval(0.95))
+        try await other.sync(folder, at: second.addingTimeInterval(2))
+        XCTAssertEqual([mac.count, other.count, phone.count], [0, 0, 4])
+
+        try await mac.sync(iCloud, at: second.addingTimeInterval(10))
+        for seconds in [20.0, 30] {
+            for device in [mac, other, new] { try await device.sync(folder, at: second.addingTimeInterval(seconds)) }
+        }
+
+        // Back on this Mac from iCloud, but not on the devices that use the folder.
+        XCTAssertEqual([mac.count, other.count, new.count], [4, 0, 0])
     }
 
     /// The same with the stores of the app, and for a recording changed shortly before its deletion.
