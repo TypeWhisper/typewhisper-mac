@@ -348,19 +348,13 @@ final class PromptPaletteHandler {
     }
 
     private func showMissingTextFeedback(reason: UnavailableReason, soundFeedbackEnabled: Bool) {
-        let message: String
-        let duration: TimeInterval
-        switch reason {
-        case .noText:
-            message = "Please select or copy some text first."
-            duration = 2.5
-        case .confidentialClipboard:
-            message = ConfidentialClipboard.missingTextMessage
-            duration = 5
+        let message = switch reason {
+        case .noText: "Please select or copy some text first."
+        case .confidentialClipboard: ConfidentialClipboard.missingTextMessage
         }
         soundService.play(.error, enabled: soundFeedbackEnabled)
         // The feedback banner announces itself to VoiceOver.
-        onShowNotchFeedback?(message, "xmark.circle.fill", duration, true, "workflow")
+        onShowNotchFeedback?(message, "xmark.circle.fill", 2.5, true, "workflow")
         onShowError?(message)
     }
 
