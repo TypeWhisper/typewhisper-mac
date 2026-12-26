@@ -13,10 +13,8 @@ struct DirectInsertionShortcutHint: View {
 
         Group {
             switch shortcut.status(for: hotkeys) {
-            case .complete:
+            case .complete, .textFieldsOnly:
                 EmptyView()
-            case .textFieldsOnly:
-                inputMonitoringRow
             case .needsSystemSettings(let hotkey):
                 systemSettingsSteps(for: hotkey)
                     .id(hotkey)
@@ -28,38 +26,6 @@ struct DirectInsertionShortcutHint: View {
         }
         .onChange(of: hotkeys) {
             shortcut.hotkeysChanged()
-        }
-    }
-
-    private var inputMonitoringRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 12) {
-                text(
-                    localizedAppText(
-                        "Works in text fields only",
-                        de: "Funktioniert nur in Textfeldern",
-                        ja: "テキストフィールドでのみ動作します",
-                        zh: "仅在文本框中有效",
-                        es: "Solo funciona en campos de texto",
-                        ru: "Работает только в текстовых полях"
-                    ),
-                    detail: localizedAppText(
-                        "With Input Monitoring, the shortcut works everywhere.",
-                        de: "Mit der Eingabeüberwachung geht die Taste überall.",
-                        ja: "入力監視を許可すると、どこでも使えます。",
-                        zh: "允许输入监控后，快捷键在任何位置都有效。",
-                        es: "Con la Monitorización de entrada, el atajo funciona en todas partes.",
-                        ru: "С доступом к мониторингу ввода сочетание работает везде."
-                    )
-                )
-                Spacer(minLength: 12)
-                Button(String(localized: "Grant Access")) {
-                    dictation.requestInputMonitoringPermission()
-                }
-                .controlSize(.small)
-                .accessibilityIdentifier("hotkeys.directInsertion.inputMonitoring")
-            }
-            AppStorePermissionRestartHint(dictation: dictation, kind: .inputMonitoring)
         }
     }
 
