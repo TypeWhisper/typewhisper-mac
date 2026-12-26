@@ -17,5 +17,5 @@ Start with a sandbox-signed build and fresh privacy permissions:
 12. Exported diagnostics contain `inputMonitoringGranted` and `autoPasteEnabled: false`.
 13. Direct insertion with Premium: copy the build to `/Applications`, launch it and press the dictation shortcut (⇧⌘Space) twice around a sentence, then hold it while speaking, in TextEdit, Safari, Chrome, an Electron app and Terminal. The text appears in the field and the clipboard keeps its content. Repeat with and without Input Monitoring. No press may start or stop twice.
 14. The same without Premium: the text lands on the clipboard with the "Press ⌘V to paste" notice.
-15. Without Input Monitoring, start with ⇧⌘Space in a text field, click the desktop and stop with the menu bar or another dictation shortcut: the text lands on the clipboard. With Input Monitoring, ⇧⌘Space stops it there too.
+15. Without Input Monitoring, start with ⇧⌘Space in a text field, click the desktop and stop with **Stop Dictation** in the menu bar or another dictation shortcut: the text lands on the clipboard. With Input Monitoring, ⇧⌘Space stops it there too.
     Then record F13 as the shortcut, follow the two steps on the Hotkeys page and dictate with F13. Without Premium, no steps show up and the text lands on the clipboard.
