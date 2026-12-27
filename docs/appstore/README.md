@@ -341,7 +341,7 @@ up in System Settings.
   app. Everywhere else the shortcut is not registered with Carbon, so the frontmost app gets it.
 - macOS keeps a key it has read, also across updates of TypeWhisper and after the user chose
   another one. Neither quitting the key's app nor `LSRegisterURL` (error -10819 in the sandbox)
-  takes it back. The old key then does nothing in text fields, and the Hotkeys page says so.
+  takes it back. The old key then does nothing in text fields, and the Hotkeys page says that macOS keeps it reserved.
 - A menu shortcut of the frontmost app wins over the service.
 - Any other shortcut, such as Fn, a mouse button or one from an earlier version, keeps recording,
   and the text is copied. The Hotkeys page offers the list of keys.

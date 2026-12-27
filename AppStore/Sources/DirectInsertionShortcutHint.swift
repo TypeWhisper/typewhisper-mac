@@ -72,20 +72,20 @@ struct DirectInsertionShortcutHint: View {
         let name = HotkeyService.displayName(for: key.hotkey)
         return row(
             localizedAppText(
-                "\(name) stays reserved",
-                de: "\(name) bleibt belegt",
-                ja: "\(name) は予約されたままです",
-                zh: "\(name) 仍被占用",
-                es: "\(name) sigue reservada",
-                ru: "\(name) остаётся занятой"
+                "\(name) no longer dictates",
+                de: "\(name) diktiert nicht mehr",
+                ja: "\(name) では音声入力できなくなりました",
+                zh: "\(name) 不再用于听写",
+                es: "\(name) ya no dicta",
+                ru: "\(name) больше не запускает диктовку"
             ),
             detail: localizedAppText(
-                "It does nothing in text fields now.",
-                de: "In Textfeldern tut die Taste jetzt nichts mehr.",
-                ja: "テキストフィールドでは何も起こりません。",
-                zh: "现在它在文本框中不起作用。",
-                es: "Ahora no hace nada en los campos de texto.",
-                ru: "Теперь она ничего не делает в текстовых полях."
+                "macOS keeps it reserved in text fields.",
+                de: "macOS hält die Taste in Textfeldern weiter belegt.",
+                ja: "テキストフィールドでは macOS がこのキーを予約したままにします。",
+                zh: "macOS 在文本框中仍会占用此键。",
+                es: "macOS la mantiene reservada en los campos de texto.",
+                ru: "macOS по-прежнему занимает её в текстовых полях."
             )
         ) {
             symbol("info.circle")
