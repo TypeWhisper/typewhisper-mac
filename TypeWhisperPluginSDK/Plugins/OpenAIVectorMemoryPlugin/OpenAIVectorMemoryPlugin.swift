@@ -60,16 +60,20 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     func activate(host: HostServices) {
         let directory = host.pluginDataDirectory
+        // Joined before the host is asked: an upload that ends meanwhile changes its value.
+        let (memories, isUploading) = lock.withLock { () -> (Memories, Bool) in
+            let memories = Self.memoriesInUse[directory]?.memories ?? Memories()
+            Self.memoriesInUse[directory] = WeakMemories(memories: memories)
+            return (memories, memories.runningUploads > 0)
+        }
         let apiKey = host.loadSecret(key: "api-key")
         let vectorStoreId = host.userDefault(forKey: "vectorStoreId") as? String
         lock.withLock {
             state.host = host
             state.apiKey = apiKey
-            let memories = Self.memoriesInUse[directory]?.memories ?? Memories()
-            Self.memoriesInUse[directory] = WeakMemories(memories: memories)
             state.memories = memories
-            // During an upload the shared state is newer than the files and the host's value.
-            guard memories.runningUploads == 0 else { return }
+            // The shared state of an upload is newer than the files and the host's value.
+            guard !isUploading else { return }
             memories.localEntriesURL = directory.appendingPathComponent("entries.json")
             memories.fileMappingURL = directory.appendingPathComponent("file-mapping.json")
             memories.vectorStoreId = vectorStoreId

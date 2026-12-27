@@ -161,6 +161,32 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         XCTAssertEqual(server.requests.last, "POST /v1/vector_stores/vs_1/search")
     }
 
+    func testAnUploadEndingWhileThePluginTurnsOnAgainKeepsItsStore() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let stopped = activePlugin(host)
+        try await stopped.store(memories(3))
+        server.holdsStoreCreation = true
+        stopped.deactivate()
+        try await waitUntil { !server.requests.isEmpty }
+
+        let plugin = OpenAIVectorMemoryPlugin()
+        // The upload ends after the plugin read that there is no store yet.
+        plugin.activate(host: HostWithSlowDefaults(base: host) { [server] in
+            server?.holdsStoreCreation = false
+            let mappingURL = host.pluginDataDirectory.appendingPathComponent("file-mapping.json")
+            for _ in 0..<500 where ((try? Data(contentsOf: mappingURL))?.count ?? 0) <= 2 {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        })
+        XCTAssertEqual(server.requests.count, 3, "the upload has to be over by now")
+        try await plugin.store(memories(10, "later"))
+
+        XCTAssertEqual(server.requests.filter { $0 == "POST /v1/vector_stores" }.count, 1)
+        XCTAssertEqual(server.requests.last, "POST /v1/vector_stores/vs_1/files")
+        XCTAssertEqual(plugin.memoryCount, 13)
+    }
+
     func testAnUploadOfTheStoppedPluginKeepsMemoriesSavedMeanwhile() async throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
         let stopped = activePlugin(host)
@@ -188,6 +214,36 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         try await plugin.delete([uploaded[1].id])
         XCTAssertEqual(server.requests.last, "DELETE /v1/files/file_1")
     }
+}
+
+/// Runs work between reading the vector store ID and returning it.
+private final class HostWithSlowDefaults: HostServices, @unchecked Sendable {
+    private let base: PluginTestHostServices
+    private let afterReading: () -> Void
+
+    init(base: PluginTestHostServices, afterReading: @escaping () -> Void) {
+        self.base = base
+        self.afterReading = afterReading
+    }
+
+    func userDefault(forKey key: String) -> Any? {
+        let value = base.userDefault(forKey: key)
+        if key == "vectorStoreId" { afterReading() }
+        return value
+    }
+
+    func setUserDefault(_ value: Any?, forKey key: String) { base.setUserDefault(value, forKey: key) }
+    func storeSecret(key: String, value: String) throws { try base.storeSecret(key: key, value: value) }
+    func loadSecret(key: String) -> String? { base.loadSecret(key: key) }
+    var pluginDataDirectory: URL { base.pluginDataDirectory }
+    var activeAppBundleId: String? { base.activeAppBundleId }
+    var activeAppName: String? { base.activeAppName }
+    var eventBus: EventBusProtocol { base.eventBus }
+    var availableRuleNames: [String] { base.availableRuleNames }
+    var availableWorkflows: [PluginWorkflowInfo] { base.availableWorkflows }
+    func notifyCapabilitiesChanged() { base.notifyCapabilitiesChanged() }
+    func openPluginSettings() { base.openPluginSettings() }
+    func setStreamingDisplayActive(_ active: Bool) { base.setStreamingDisplayActive(active) }
 }
 
 /// Answers like the OpenAI API for the requests the plugin makes. Nothing leaves the Mac.
