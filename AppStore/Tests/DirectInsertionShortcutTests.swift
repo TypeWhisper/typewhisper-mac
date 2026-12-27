@@ -209,7 +209,6 @@ final class DirectInsertionShortcutTests: XCTestCase {
                 app.object(forInfoDictionaryKey: "TypeWhisperAppGroup") as? String,
                 main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
             )
-            XCTAssertEqual(app.object(forInfoDictionaryKey: "TypeWhisperAppBundleIdentifier") as? String, main.bundleIdentifier)
             for version in ["CFBundleVersion", "CFBundleShortVersionString"] {
                 XCTAssertEqual(
                     app.object(forInfoDictionaryKey: version) as? String,

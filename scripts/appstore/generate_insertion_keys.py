@@ -35,7 +35,6 @@ def info_plist(key: dict) -> dict:
         "LSApplicationCategoryType": "public.app-category.productivity",
         "LSMinimumSystemVersion": "$(MACOSX_DEPLOYMENT_TARGET)",
         "LSUIElement": True,
-        "TypeWhisperAppBundleIdentifier": "$(TYPEWHISPER_APPSTORE_BUNDLE_ID)",
         "TypeWhisperAppGroup": "$(APP_GROUP_ID)",
         "TypeWhisperInsertionKey": key["id"],
         "NSServices": [

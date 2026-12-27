@@ -324,10 +324,12 @@ up in System Settings.
   `generate_project.sh`, writes a target and an Info.plist for each. All of them compile the same
   `main.swift`. Keys with `offered: false` are missing from the list on the Hotkeys page, because
   macOS or an external display may use them, but work when the user can record them. Letters are
-  left out: their position depends on the keyboard layout, and apps use most combinations.
+  left out: their position depends on the keyboard layout, and apps use most combinations. Option-Space
+  is left out too: Chrome does not ask for it, and Electron apps also insert the space.
 - The app of a key has no interface, runs in its own sandbox with only the app group, passes requests
-  to TypeWhisper over a `CFMessagePort` and quits with TypeWhisper, also after a crash. If macOS starts
-  it while TypeWhisper is closed, it answers with nothing and quits.
+  to TypeWhisper over a `CFMessagePort` and quits when that port closes, also after a crash. NSWorkspace
+  does not report the end of an app while an app it started still runs. If macOS starts the app of a key
+  while TypeWhisper is closed, it answers with nothing and quits.
 - The sandbox and an app group that starts with the team ID need no provisioning profile, so the
   key apps have no App IDs and are not in the export options.
 - `NSUpdateDynamicServices()` does nothing in the sandbox. Launching the app of a key makes macOS
@@ -351,6 +353,8 @@ up in System Settings.
   goes to the clipboard.
 - While TypeWhisper shows a modal dialog, such as a file panel, requests are answered with nothing
   and start or stop no dictation.
+- Chromium browsers may ask twice for one press. A request right after the previous one counts as the
+  same press (`DictationTextService.isHandedOverTwice`).
 - Apps ask only for a focused text field. Without Input Monitoring the shortcut does nothing outside
   of one. With Input Monitoring the listen-only tap starts and stops the dictation everywhere, and
   the request only fetches the text (`HotkeyService.onServiceHotkeyPress`). Any other dictation
