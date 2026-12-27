@@ -8979,6 +8979,138 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// Another device sends the recording this Mac already has with the same date, for example after
+    /// its sync started over. There is nothing to take over, so it stays this Mac's own.
+    @MainActor
+    func testSameAudioInTheSameMillisecondIsNotTakenOver() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondSameAudio")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "m")
+        defer { mac.remove() }
+        let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+        for offset in [-0.4, 0, 0.4] {
+            for distance in [0.0, 1] {
+                let recordID = UUID()
+                for component in [UserDataSyncHistoryComponent.content, .audio] {
+                    try Self.writeOperation(Self.peerHistoryChange(
+                        component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                    ), to: folder)
+                }
+                try await mac.sync(folder)
+                let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+                let date = millisecond.addingTimeInterval(offset / 1_000)
+                record.audioUpdatedAt = date
+
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .audio, recordID: recordID, updatedAt: millisecond.addingTimeInterval(distance / 1_000), deviceId: "z"
+                ), to: folder)
+                let result = try await mac.sync(folder)
+                let context = "here \(offset) ms, there \(distance) ms"
+                XCTAssertEqual(result.mutationsApplied, distance > 0 ? 1 : 0, context)
+                XCTAssertEqual(record.audioUpdatedAt == date, distance == 0, context)
+            }
+        }
+    }
+
+    /// While a device that does not know transcripts syncs here, a new transcript waits on this Mac.
+    /// The folder then only has the one another device sent in the same millisecond, and whether
+    /// that one outlives a deletion decides here too.
+    @MainActor
+    func testDeletionInTheSameMillisecondAsAWaitingTranscript() async throws {
+        for (sender, deleter) in [("a", "k"), ("k", "a")] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondWaiting")
+            defer { TestSupport.remove(folder) }
+            let mac = try HistoryMac(deviceId: "m")
+            defer { mac.remove() }
+            let offsets = [-0.4, 0, 0.4]
+            let recordIDs = offsets.map { _ in UUID() }
+            for recordID in recordIDs {
+                for component in [UserDataSyncHistoryComponent.content, .transcript] {
+                    try Self.writeOperation(Self.peerHistoryChange(
+                        component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                    ), to: folder)
+                }
+            }
+            try await mac.sync(folder)
+            try Self.entitlementEncoder.encode(CloudFolderSyncDeviceRecord(
+                deviceId: "old", platform: "macOS", appVersion: "1.7.0", updatedAt: Date(), name: "Old Mac"
+            )).write(to: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("devices/old.json"))
+
+            let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+            for (recordID, offset) in zip(recordIDs, offsets) {
+                try Self.make(
+                    .transcript, by: 0, on: mac, recordID, at: millisecond.addingTimeInterval(offset / 1_000)
+                )
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .transcript, recordID: recordID, updatedAt: millisecond, deviceId: sender
+                ), to: folder)
+                try Self.writeOperation(.deleteHistory(
+                    recordID: recordID, generation: "history-v1", deviceId: deleter, deletedAt: millisecond
+                ), to: folder)
+            }
+            try await mac.sync(folder)
+            XCTAssertFalse(try Self.publishedOperations(in: folder).contains {
+                $0.deviceId == "m" && $0.historyComponent == .transcript
+            })
+            for (recordID, offset) in zip(recordIDs, offsets) {
+                XCTAssertEqual(
+                    mac.historyService.record(withID: recordID) != nil, sender > deleter,
+                    "From \(sender), deleted by \(deleter), here \(offset) ms"
+                )
+            }
+        }
+    }
+
+    /// The folder has lost the inbox state this Mac sent, and still has one that lost against it in
+    /// the same millisecond. When the record then outlives a deletion, the losing one stays out.
+    @MainActor
+    func testInboxStateThatLostInTheSameMillisecondStaysOutAfterADeletion() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondInbox")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "m")
+        let other = try HistoryMac(deviceId: "other")
+        defer { [mac, other].forEach { $0.remove() } }
+        let offsets = [-0.4, 0, 0.4]
+        let recordIDs = offsets.map { _ in UUID() }
+        for recordID in recordIDs {
+            for component in [UserDataSyncHistoryComponent.content, .inbox] {
+                try Self.writeOperation(Self.peerHistoryChange(
+                    component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                ), to: folder)
+            }
+        }
+        try await mac.sync(folder)
+
+        let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+        for (recordID, offset) in zip(recordIDs, offsets) {
+            try Self.make(.inbox, by: 0, on: mac, recordID, at: millisecond.addingTimeInterval(offset / 1_000))
+            try Self.writeOperation(Self.peerHistoryChange(
+                .inbox, recordID: recordID, inboxState: "open", updatedAt: millisecond, deviceId: "a"
+            ), to: folder)
+        }
+        try await mac.sync(folder)
+        for recordID in recordIDs { XCTAssertEqual(mac.parts(of: recordID)?.inbox, "completed") }
+
+        let sent = Self.operationFiles(folder: folder, deviceId: "m")
+        XCTAssertEqual(sent.count, recordIDs.count)
+        for file in sent { try FileManager.default.removeItem(at: file) }
+        for recordID in recordIDs {
+            try Self.writeOperation(.deleteHistory(
+                recordID: recordID, generation: "history-v1", deviceId: "a", deletedAt: millisecond.addingTimeInterval(1)
+            ), to: folder)
+            try Self.writeOperation(Self.peerHistoryChange(
+                .content, recordID: recordID, updatedAt: millisecond.addingTimeInterval(2), deviceId: "a"
+            ), to: folder)
+        }
+        try await Self.syncUntilQuiet([mac, other], folder)
+        for (recordID, offset) in zip(recordIDs, offsets) {
+            for device in [mac, other] {
+                XCTAssertEqual(device.parts(of: recordID)?.text, "Edited", "\(offset) ms")
+                XCTAssertEqual(device.parts(of: recordID)?.inbox, "completed", "\(offset) ms")
+            }
+        }
+    }
+
     /// The same for terms, corrections and snippets. Here a deletion wins with the same date.
     @MainActor
     func testEntriesChangedInTheSameMillisecondEndUpTheSameEverywhere() async throws {
