@@ -52,6 +52,6 @@ PRIVACY FIRST
 • Cloud providers are optional and only used when you set them up
 • No advertising or third-party tracking
 
-Dictation, on-device models, workflows, the dictionary, and snippets work without an account or subscription. Some models need Apple silicon, a model download, or an internet connection. Cloud providers require your own credentials. TypeWhisper copies your dictation to the clipboard and you paste it with ⌘V; Premium adds direct insertion.
+Dictation, on-device models, workflows, the dictionary, and snippets work without an account or subscription. Some models need Apple silicon, a model download, or an internet connection. Cloud providers require your own credentials. TypeWhisper copies your dictation to the clipboard and you paste it with ⌘V. Premium adds direct insertion in apps that support macOS services.
 
 Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

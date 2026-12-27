@@ -52,6 +52,6 @@ PRIMA DI TUTTO LA PRIVACY
 • I provider cloud sono facoltativi e vengono usati solo se li configuri
 • Nessuna pubblicità o tracciamento di terze parti
 
-Dettatura, modelli sul dispositivo, workflow, dizionario e frammenti funzionano senza account o abbonamento. Alcuni modelli richiedono un Mac con chip Apple, il download di un modello o una connessione Internet. I provider cloud richiedono le tue credenziali. TypeWhisper copia la dettatura negli appunti e tu la incolli con ⌘V; Premium aggiunge l’inserimento diretto.
+Dettatura, modelli sul dispositivo, workflow, dizionario e frammenti funzionano senza account o abbonamento. Alcuni modelli richiedono un Mac con chip Apple, il download di un modello o una connessione Internet. I provider cloud richiedono le tue credenziali. TypeWhisper copia la dettatura negli appunti e tu la incolli con ⌘V. Premium aggiunge l’inserimento diretto nelle app compatibili con i servizi di macOS.
 
 Termini di utilizzo (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
