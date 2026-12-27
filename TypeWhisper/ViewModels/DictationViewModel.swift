@@ -1301,10 +1301,16 @@ final class DictationViewModel: ObservableObject {
 
     /// - Parameter leadingMessage: Shown before the paste hint, e.g. a post-processing failure.
     private func showManualPasteFeedback(leadingMessage: String? = nil) {
+        var message = [leadingMessage, TextInsertionService.manualPasteMessage]
+            .compactMap { $0 }
+            .joined(separator: " ")
+#if APPSTORE
+        if let restartMessage = DirectInsertionShortcut.restartMessage {
+            message += "\n" + restartMessage
+        }
+#endif
         showNotchFeedback(
-            message: [leadingMessage, TextInsertionService.manualPasteMessage]
-                .compactMap { $0 }
-                .joined(separator: " "),
+            message: message,
             icon: "doc.on.clipboard.fill",
             duration: 4.0,
             action: TextInsertionService.canEnableAutomaticPaste ? .openSettings(.home) : nil
@@ -1480,10 +1486,12 @@ final class DictationViewModel: ObservableObject {
         return sessionID
     }
 
+#if APPSTORE
     /// The dictation a stop would transcribe, for `DictationTextService`.
     var recordingDictationSessionID: UUID? {
         state == .recording && !isStopInFlight ? activeDictationSessionID : nil
     }
+#endif
 
     func apiDictationSession(id: UUID) -> DictationSessionSnapshot? {
         if let session = dictationSessions[id] {
@@ -3906,19 +3914,30 @@ final class DictationViewModel: ObservableObject {
                         // needs the paste to have landed before insertText returns. Otherwise
                         // the dictation finishes right after the paste, and the verification
                         // reports a missed field later (#2181).
-                        insertionResult = try await textInsertionService.insertText(
+#if APPSTORE
+                        // The frontmost app asked for this text and inserts it itself.
+                        let answersOpenRequest = !Task.isCancelled && sessionID.map {
+                            DictationTextService.shared.deliver(
+                                insertionText,
+                                outputFormat: resolvedOutputFormat,
+                                sessionID: $0
+                            )
+                        } == true
+#else
+                        let answersOpenRequest = false
+#endif
+                        insertionResult = try await answersOpenRequest ? .pasted(verification: .notAwaited) : textInsertionService.insertText(
                             insertionText,
                             preserveClipboard: preserveClipboard,
                             autoEnter: shouldAutoEnterAfterInsertion,
                             outputFormat: resolvedOutputFormat,
                             awaitPasteVerification: learningPreInsertionObservation != nil,
                             detectMissedTextField: true,
-                            deferMissedTextFieldDetection: true,
-                            dictationSessionID: sessionID
+                            deferMissedTextFieldDetection: true
                         )
                         deferredPasteVerification = textInsertionService.lastDeferredPasteVerification
                         if let insertionResult {
-                            let timing = textInsertionService.lastInsertionTiming
+                            let timing = (answersOpenRequest ? nil : textInsertionService.lastInsertionTiming)
                                 ?? TextInsertionService.InsertionTiming(
                                     insertedUptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
                                     verifiedUptimeNanoseconds: nil

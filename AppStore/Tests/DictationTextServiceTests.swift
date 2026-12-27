@@ -1,9 +1,8 @@
 import AppKit
-import os
 import XCTest
 @testable import TypeWhisper
 
-/// The macOS service that inserts dictated text without Accessibility.
+/// Requests for dictated text that the app of the insertion key passes on.
 @MainActor
 final class DictationTextServiceTests: XCTestCase {
     private var pasteboard: NSPasteboard!
@@ -87,7 +86,7 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "Held")
     }
 
-    /// Without Premium in the App Store edition, or with Accessibility in the direct one.
+    /// Without Premium.
     func testTheUsualInsertionNeverWaitsForText() throws {
         answersWithText = false
         onEvents = { XCTFail("The request must not wait") }
@@ -287,16 +286,6 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "Held")
     }
 
-    func testACheckOfTheShortcutStartsNoDictation() {
-        let service = makeService()
-        service.takesCheckRequest = { true }
-        service.answerRequest(on: pasteboard)
-        XCTAssertNil(recordingID)
-        service.takesCheckRequest = { false }
-        service.answerRequest(on: pasteboard)
-        XCTAssertNotNil(recordingID)
-    }
-
     func testARequestDuringAModalDialogIsAnsweredWithNothingAtOnce() throws {
         onEvents = { XCTFail("The request must not wait") }
         let service = makeService()
@@ -313,44 +302,11 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertEqual(recordingID, sessionID)
     }
 
-    /// AppKit receives requests in the default mode only.
-    func testTheDefaultRunLoopModeIsServedDuringModalDialogs() {
-        DictationTextService.receiveRequestsDuringModalDialogs()
-        let isServed = OSAllocatedUnfairLock(initialState: false)
-        RunLoop.main.perform(inModes: [.default]) { isServed.withLock { $0 = true } }
-        let end = Date(timeIntervalSinceNow: 2)
-        while !isServed.withLock({ $0 }), Date() < end {
-            RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.2))
-        }
-        XCTAssertTrue(isServed.withLock { $0 })
-    }
-
     func testPausedShortcutsStartNoDictation() {
         hotkeys.dictationHotkeysPaused = true
         defer { hotkeys.dictationHotkeysPaused = false }
         makeService().answerRequest(on: pasteboard)
 
         XCTAssertNil(recordingID)
-    }
-
-    /// The service only reaches the app through these Info.plist entries.
-    func testInfoPlistDeclaresTheService() throws {
-        let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
-        let service = try XCTUnwrap(services.first { $0["NSMessage"] as? String == "dictate" })
-        let shortcut = (service["NSKeyEquivalent"] as? [String: String])?["default"]
-        #if APPSTORE
-        // `SetupWizardDefaultHotkey.directInsertionHotkey`
-        XCTAssertEqual(shortcut, "$@ ")
-        #else
-        // An uppercase letter would add Shift.
-        XCTAssertEqual(shortcut, "^~@j")
-        #endif
-        XCTAssertEqual(service["NSTimeout"] as? String, "120000")
-        XCTAssertNil(service["NSSendTypes"])
-        // AppKit builds this selector from NSMessage.
-        XCTAssertEqual(
-            NSStringFromSelector(#selector(FinderTranscriptionService.dictate(_:userData:error:))),
-            "dictate:userData:error:"
-        )
     }
 }

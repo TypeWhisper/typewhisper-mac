@@ -230,6 +230,38 @@ for allowed in "${allowed_plugins[@]}"; do
 done
 pass "${#plugin_bundles[@]} catalog plugin bundles, $appex_count app extensions in Contents/PlugIns"
 
+# --- Insertion keys -------------------------------------------------------------
+# One small app per key (docs/appstore/README.md, "Direct insertion"). No other apps may be nested.
+section "Insertion keys"
+key_list="$repo_root/AppStore/InsertionKeys/InsertionKeys.json"
+key_apps=()
+key_problems=0
+key_fail() { fail "$*"; key_problems=1; }
+expected_keys=$(plutil -convert json -o - "$key_list" 2>/dev/null | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sort)
+[[ -n "$expected_keys" ]] || key_fail "no keys in $key_list"
+found_keys=""
+while IFS= read -r -d '' nested; do
+    if [[ "$(dirname "$nested")" != "$contents/Library/InsertionKeys" ]]; then
+        key_fail "unexpected nested app: $(relative "$nested")"
+        continue
+    fi
+    key_apps+=("$nested")
+    nested_info="$nested/Contents/Info.plist"
+    key=$(plist_value "$nested_info" TypeWhisperInsertionKey)
+    found_keys+="$key"$'\n'
+    [[ "$(plist_value "$nested_info" CFBundleIdentifier)" == "$bundle_id.key.$key" ]] \
+        || key_fail "unexpected bundle identifier in $(relative "$nested")"
+    [[ "$(plist_value "$nested_info" LSUIElement)" == "true" ]] || key_fail "$(relative "$nested") shows a Dock icon"
+    for version_key in CFBundleShortVersionString CFBundleVersion; do
+        [[ "$(plist_value "$nested_info" "$version_key")" == "$(plist_value "$info_path" "$version_key")" ]] \
+            || key_fail "$version_key of $(relative "$nested") differs from the app"
+    done
+done < <(find "$contents" -name '*.app' -prune -print0)
+if [[ "$(sort <<<"${found_keys%$'\n'}")" != "$expected_keys" ]]; then
+    key_fail "Contents/Library/InsertionKeys does not match InsertionKeys.json"
+fi
+[[ "$key_problems" -eq 0 ]] && pass "${#key_apps[@]} insertion keys match InsertionKeys.json"
+
 # --- Linked libraries ---------------------------------------------------------
 section "Linked libraries"
 all_machos=()
@@ -335,6 +367,11 @@ if [[ "$require_universal" -eq 1 ]]; then
             fi
         done < <(find_machos "$contents/Frameworks")
     fi
+    for key_app in "${key_apps[@]}"; do
+        while IFS= read -r -d '' binary; do
+            check_archs "$binary" arm64 x86_64
+        done < <(find_machos "$key_app")
+    done
     for plugin in "${plugin_bundles[@]}"; do
         while IFS= read -r -d '' binary; do
             check_archs "$binary" arm64
@@ -454,7 +491,7 @@ else
     signed_components=("$app_path")
     while IFS= read -r -d '' component; do
         signed_components+=("$component")
-    done < <(find "$contents" \( -name '*.appex' -o -name '*.bundle' -o -name '*.framework' \) -prune -print0)
+    done < <(find "$contents" \( -name '*.appex' -o -name '*.bundle' -o -name '*.framework' -o -name '*.app' \) -prune -print0)
     for component in "${signed_components[@]}"; do
         keys=$(codesign -d --xml --entitlements - "$component" 2>/dev/null \
             | plutil -convert xml1 -o - - 2>/dev/null \
@@ -469,6 +506,20 @@ else
         fi
     done
     pass "checked forbidden entitlements in ${#signed_components[@]} signed components"
+
+    # More entitlements would need a provisioning profile per key.
+    expected_key_entitlements=$'com.apple.security.app-sandbox\ncom.apple.security.application-groups'
+    key_entitlements_ok=1
+    for key_app in "${key_apps[@]}"; do
+        keys=$(codesign -d --xml --entitlements - "$key_app" 2>/dev/null \
+            | plutil -convert xml1 -o - - 2>/dev/null \
+            | sed -n 's:.*<key>\(.*\)</key>.*:\1:p' | sort)
+        if [[ "$keys" != "$expected_key_entitlements" ]]; then
+            fail "$(relative "$key_app") must have only the sandbox and the app group: $(tr '\n' ' ' <<<"$keys")"
+            key_entitlements_ok=0
+        fi
+    done
+    [[ "$key_entitlements_ok" -eq 1 ]] && pass "the insertion keys have only the sandbox and the app group"
 fi
 
 # --- Summary --------------------------------------------------------------------

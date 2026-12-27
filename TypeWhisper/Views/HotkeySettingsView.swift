@@ -74,7 +74,6 @@ struct HotkeySettingsView: View {
                 )
             }
 
-                DictationTextServiceSection()
                 #endif
 
                 Section(localizedAppText("Workflow Palette", de: "Workflow-Palette")) {

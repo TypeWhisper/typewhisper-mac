@@ -1,12 +1,13 @@
+#if APPSTORE
 import AppKit
 
-/// Inserts dictated text through the macOS service "Dictate with TypeWhisper" (`NSServices`
-/// in Info.plist), without Accessibility.
+/// Inserts dictated text through a macOS service, without Accessibility.
 ///
-/// macOS hands the shortcut of a service to the frontmost app. That app asks TypeWhisper for
+/// macOS hands the shortcut of a service to the frontmost app. That app asks the service for
 /// text and inserts the answer itself, so TypeWhisper neither posts key events nor writes into
 /// the field, and the clipboard stays as it is. Without a focused text field the app does not
-/// ask, and nothing happens.
+/// ask, and nothing happens. The service belongs to the app of the chosen key, which passes the
+/// request on (`InsertionKeyRequests`).
 ///
 /// The target app ignores the keyboard until its request is answered. A request therefore only
 /// stays open while the shortcut is held or while the text is transcribed:
@@ -15,14 +16,12 @@ import AppKit
 ///   dictation and is answered with the text.
 /// - A held shortcut is answered with the text after the release.
 ///
-/// Text that has no open request, such as after a stop with another shortcut, takes the usual
-/// way. When TypeWhisper does not answer with text (`answersWithText`), the shortcut only
-/// starts and stops the dictation, and all text takes the usual way.
+/// Text that has no open request, such as after a stop with another shortcut, goes to the
+/// clipboard.
 ///
-/// In the App Store edition the shortcut can also be a dictation shortcut
-/// (`HotkeyService.serviceHotkey`). With Input Monitoring, and in TypeWhisper's own windows,
-/// `HotkeyService` sees the press too and starts or stops the dictation. The request then only
-/// fetches the text of that press.
+/// The shortcut is also a dictation shortcut (`HotkeyService.serviceHotkey`). With Input
+/// Monitoring, and in TypeWhisper's own windows, `HotkeyService` sees the press too and starts
+/// or stops the dictation. The request then only fetches the text of that press.
 @MainActor
 final class DictationTextService {
     static let shared = DictationTextService(
@@ -30,13 +29,8 @@ final class DictationTextService {
         recordingSessionID: { DictationViewModel.shared.recordingDictationSessionID },
         isProcessing: { DictationViewModel.shared.apiDictationSession(id: $0)?.status == .processing },
         answersWithText: {
-#if APPSTORE
             // The only insertion without a manual paste in this edition, and a Premium feature.
             ServiceContainer.shared.appStorePremiumService.hasPremiumAccess
-#else
-            // With Accessibility the usual insertion does more: Auto Enter, undo, learning.
-            !ServiceContainer.shared.textInsertionService.canInsertIntoFrontmostApplication
-#endif
         }
     )
 
@@ -84,10 +78,6 @@ final class DictationTextService {
     private var lastBareRequestTime: TimeInterval?
     private var isBareKeyRepeating = false
 
-    /// Asked first for each request. True when the request came from the field that checks the
-    /// shortcut (`DirectInsertionShortcut`), which must not start a dictation.
-    var takesCheckRequest: (() -> Bool)?
-
     init(
         hotkeyService: HotkeyService,
         recordingSessionID: @escaping () -> UUID?,
@@ -115,21 +105,10 @@ final class DictationTextService {
         }
     }
 
-    /// AppKit receives service requests in the default run loop mode only. While TypeWhisper shows
-    /// a modal dialog, such as a file panel, the frontmost app would therefore be blocked until
-    /// the dialog closes. The timer only fires while a dialog is open.
-    static func receiveRequestsDuringModalDialogs() {
-        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
-            CFRunLoopRunInMode(.defaultMode, 0, true)
-        }
-        RunLoop.main.add(timer, forMode: .modalPanel)
-    }
-
     /// Answers one request of the frontmost app. An empty pasteboard leaves its text and
     /// selection unchanged.
     func answerRequest(on pasteboard: NSPasteboard) {
         pasteboard.clearContents()
-        guard takesCheckRequest?() != true else { return }
         // A dialog may hold up the main queue, so no dictation could finish inside this call.
         guard !isShowingModalDialog() else { return }
         guard !isAnswering, !awaitsRelease else { return }
@@ -282,7 +261,8 @@ final class DictationTextService {
         return true
     }
 
-    /// The shortcut can be changed in System Settings, so its modifiers are read when it arrives.
+    /// The user can change the shortcut of a service in System Settings, so its modifiers are
+    /// read when it arrives.
     /// They are empty when the service was picked from the Services menu.
     private func heldModifiers() -> NSEvent.ModifierFlags {
         pressedModifiers().intersection([.command, .option, .control, .shift])
@@ -304,8 +284,8 @@ final class DictationTextService {
         }
     }
 
-    /// macOS calls the service on the main thread and takes the answer when the call returns,
-    /// so the dictation has to go on inside that call.
+    /// The request arrives on the main thread and its answer is taken when the call returns, so
+    /// the dictation has to go on inside that call.
     private static func processNextEvent() {
         guard let event = NSApp.nextEvent(
             matching: .any,
@@ -316,15 +296,4 @@ final class DictationTextService {
         NSApp.sendEvent(event)
     }
 }
-
-/// `NSApp.servicesProvider`, which also answers "Transcribe with TypeWhisper".
-extension FinderTranscriptionService {
-    @objc(dictate:userData:error:)
-    func dictate(
-        _ pasteboard: NSPasteboard,
-        userData _: String?,
-        error _: AutoreleasingUnsafeMutablePointer<NSString?>?
-    ) {
-        DictationTextService.shared.answerRequest(on: pasteboard)
-    }
-}
+#endif

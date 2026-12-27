@@ -1,35 +1,35 @@
 TypeWhisper for Mac is a universal purchase with the existing iPhone and iPad app.
 
-TypeWhisper is a menu bar app. On first launch the setup assistant opens. No account is needed for any free feature.
+TypeWhisper is a menu bar app. The setup assistant opens on first launch. Free features need no account.
 
 Basic dictation:
 1. Complete the setup assistant and allow microphone access.
-2. Speech engine: on Apple silicon the setup assistant offers to activate Parakeet, which downloads its model once. On macOS 26 or later, Apple Speech works without a download. Model downloads contain weights only, no executable code.
-3. Open TextEdit, press Shift-Cmd-Space, speak, then press Shift-Cmd-Space again. The transcription is copied to the clipboard. Press Cmd-V to paste it.
+2. Speech engine: on Apple silicon the assistant offers Parakeet, which downloads its model once. On macOS 26 or later, Apple Speech needs no download. Models contain weights only, no executable code.
+3. Open TextEdit, press Shift-Cmd-Space, speak, then press Shift-Cmd-Space again. The transcription is copied to the clipboard. Paste it with Cmd-V.
 
 Optional permissions:
-- Accessibility: no longer used as of 1.9.1. TypeWhisper posts no keyboard events and makes no Accessibility API calls.
-- Input Monitoring: optional, listen-only. For Fn, modifier-only, double-tap and mouse-button shortcuts, for Esc in other apps, and so that the direct insertion shortcut (below) also works outside text fields.
+- Accessibility: not used as of 1.9.1. TypeWhisper posts no keyboard events and makes no Accessibility API calls.
+- Input Monitoring: optional, listen-only. For Fn, modifier-only, double-tap and mouse-button shortcuts, for Esc in other apps, and for direct insertion shortcuts outside text fields.
 - Screen Recording: only to capture system audio (Recorder, Live Subtitles) and for workflows with "Use screen context", which reads the front window's text.
 - Calendars: only for the optional meeting reminders and automatic meeting recording.
 - Local network: only when the user enables pairing so their own iPhone or iPad can use this Mac for transcription.
 - Contacts: only when the user imports names in the Dictionary, and at later launches if "Update names when TypeWhisper starts" is on. Only names, nicknames and company names are read.
 
 Direct insertion (Premium):
-TypeWhisper provides a standard macOS service (NSServices), "Dictate with TypeWhisper". The frontmost app requests the text and inserts it itself. Without Input Monitoring, its shortcut only works in text fields.
-To test: unlock Premium, click into a TextEdit document, press Shift-Cmd-Space, speak, press it again. The text appears without Cmd-V.
+The dictation shortcut is also the shortcut of a macOS service (NSServices). The frontmost app requests the text and inserts it itself. macOS reads that shortcut from Info.plist, so Contents/Library/InsertionKeys holds one small sandboxed helper app per key. Only that of the chosen key runs, and it quits with TypeWhisper.
+To test: unlock Premium, open Settings > Hotkeys and wait until "Getting ... ready" is gone (seconds). Open TextEdit after that, press Shift-Cmd-Space in a document, speak, press it again. The text appears without Cmd-V. Apps opened earlier need one restart.
 
 Integrations:
-All plugins listed under Settings > Discover plugins are first-party plugins bundled and signed inside the app. Nothing is downloaded or loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.
+All plugins under Settings > Discover plugins are first-party and signed inside the app. No code is loaded from outside the app bundle. Cloud speech and language providers are optional and require the user's own API key. The local HTTP API is off by default and only accepts connections on 127.0.0.1.
 
 Safari extension:
-The bundled Safari web extension is off until the user turns it on in Safari. It starts dictation and can report the active tab's address so website workflows match. It talks only to the app's local API on 127.0.0.1.
+The Safari web extension is off until the user turns it on in Safari. It starts dictation and can report the active tab's address for website workflows. It talks only to the app's local API on 127.0.0.1.
 
 API key sync:
 Settings > General > API Keys > Sync with iCloud Keychain (off by default) stores plugin API keys in iCloud Keychain, in the access group shared with the iOS app. Keys for a server address the user enters stay on this Mac.
 
 Premium:
-Settings > Premium shows the monthly and lifetime offers and Restore Purchases, the same in-app purchases as in the iOS app. Buying and restoring only need the Apple Account; Sign in with Apple is optional and only connects devices for cloud sync. Premium features: direct insertion, meeting automation, speaker detection, cloud sync of dictionary and snippets, use of this Mac from a paired iPhone or iPad, Ask History, and Cohere Transcribe (Premium), a built-in speech engine (Apple silicon, macOS 26). Ask History answers questions about the user's own History with Apple Intelligence, a local model or the user's own cloud provider, which needs consent first.
+Settings > Premium shows the same monthly and lifetime in-app purchases as the iOS app, and Restore Purchases. Sign in with Apple is optional and only connects devices for cloud sync. Premium features: direct insertion, meeting automation, speaker detection, cloud sync of dictionary and snippets, use of this Mac from a paired iPhone or iPad, Ask History, and Cohere Transcribe (Premium), a built-in speech engine (Apple silicon, macOS 26). Ask History answers questions about the user's own History with Apple Intelligence, a local model or the user's own cloud provider, which needs consent first.
 
 Existing TypeWhisper license:
-Customers who already own a TypeWhisper license can connect it in Settings > Premium > Connect Existing TypeWhisper License after Sign in with Apple. The license key is entered on a TypeWhisper web page (app.typewhisper.com) in the system web authentication sheet, never in the app. This is access to a purchase made outside the app under guideline 3.1.3(b); the same Premium features are offered as in-app purchases, and the app shows no prices or links to buy outside the App Store. The iOS app offers the same button.
+Customers who already own a TypeWhisper license can connect it in Settings > Premium > Connect Existing TypeWhisper License after Sign in with Apple. The license key is entered on a TypeWhisper web page (app.typewhisper.com) in the system web authentication sheet, never in the app. This is access to a purchase made outside the app under guideline 3.1.3(b); the same Premium features are offered as in-app purchases, and the app shows no prices or links to buy outside the App Store.

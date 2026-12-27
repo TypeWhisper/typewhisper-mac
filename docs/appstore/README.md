@@ -13,7 +13,7 @@ unaffected by `APPSTORE` code.
 | Code base | One repository for both editions. App Store differences live in `AppStore/` and in small `#if APPSTORE` blocks in shared files; keep them minimal and explain why in a comment. |
 | Store record | Universal purchase with the iOS app: bundle ID `com.typewhisper.typewhisper-app`, App Store Connect app `6759319267`. |
 | Business model | Free download with Premium in-app purchases shared with iOS (`com.typewhisper.premium.individual.monthly`, `com.typewhisper.premium.individual.lifetime`, subscription group "TypeWhisper Premium"). |
-| Text insertion | The text is copied and the user presses Cmd+V. With Premium, the macOS service "Dictate with TypeWhisper" inserts it directly (see [Direct insertion](#direct-insertion)). App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The binary contains no code that posts keys or uses the Accessibility API. |
+| Text insertion | The text is copied and the user presses Cmd+V. With Premium, a macOS service inserts it directly (see [Direct insertion](#direct-insertion)). App Review rejected pasting through `CGEvent.post` (TCC "PostEvent", listed under Accessibility) for 1.9.0 under guideline 2.4.5, after approving it in 1.8. The binary contains no code that posts keys or uses the Accessibility API. |
 | Architectures | Universal. Plugins that need Apple silicon (MLX, Core ML, ONNX) are built for arm64 only and hidden on Intel Macs. The ONNX Runtime framework that only the ONNX plugins load is arm64-only too. |
 | Plugins | First-party plugins are signed into `Contents/PlugIns`. Nothing is downloaded or loaded from outside the app bundle (guideline 2.5.2). |
 
@@ -311,34 +311,39 @@ Differences to the direct app, which uses the Accessibility API and an event-sup
 
 ### Direct insertion
 
-`DictationTextService` (shared with the direct app) answers the macOS service "Dictate with
-TypeWhisper", declared under `NSServices` in both Info.plist files. macOS hands its shortcut to
-the frontmost app, which asks TypeWhisper for text and inserts the answer itself. That needs no
-permission, posts no events and leaves the clipboard alone. The direct app ships ⌃⌥⌘J as a
-shortcut of its own. In the App Store edition the shortcut is the dictation shortcut (⇧⌘Space).
+macOS hands the shortcut of a service (`NSServices`) to the frontmost app, which asks the service
+for text and inserts the answer itself. That needs no permission, posts no events and leaves the
+clipboard alone. The direct app has no such service.
 
-`DirectInsertionShortcut` (App Store edition) decides who gets the dictation shortcut:
+macOS reads the shortcut from the Info.plist of the app that offers the service, and a sandboxed app
+cannot change it. The edition therefore brings one small app per key in
+`Contents/Library/InsertionKeys` and starts only the one the user chose. The user has nothing to set
+up in System Settings.
 
-- Without Premium, or when macOS does not have it for the service, it is a Carbon hotkey and the
-  text goes to the clipboard.
-- With Premium and a shortcut macOS has, it is not registered with Carbon, so the frontmost app
-  gets it. Without Input Monitoring only a focused text field reacts to it. With Input Monitoring
-  the listen-only tap starts and stops the dictation everywhere, and the request of the app only
-  fetches the text (`HotkeyService.onServiceHotkeyPress`).
-- `SetupWizardDefaultHotkey.directInsertionHotkey` and `NSKeyEquivalent` in
-  `AppStore/Resources/Info.plist` must stay the same shortcut. A test compares them.
-- For any other shortcut, the Hotkeys page asks the user to enter it in System Settings once. The
-  sandbox can neither read nor set it. To check it, the user presses the shortcut in a small field
-  on that page. TypeWhisper leaves its shortcuts alone while the field has the focus. When the
-  request of the field arrives, macOS has the shortcut. The app creates no key events for this.
-- While those steps are visible, TypeWhisper gives the shortcut up whenever System Settings is in
-  front. Otherwise it would take the key before the user can enter it there.
-- When the user changes the shortcut in System Settings only, TypeWhisper does not notice. The
-  same shortcut has to be recorded on the Hotkeys page.
-
-- The App Store edition answers with text only with Premium. Without it, the shortcut starts and
-  stops the dictation and the text goes to the clipboard. The direct app answers with text while
-  it cannot insert it itself, such as without Accessibility.
+- `AppStore/InsertionKeys/InsertionKeys.json` lists the keys. `generate_insertion_keys.py`, run by
+  `generate_project.sh`, writes a target and an Info.plist for each. All of them compile the same
+  `main.swift`. Keys with `offered: false` are missing from the list on the Hotkeys page, because
+  macOS or an external display may use them, but work when the user can record them. Letters are
+  left out: their position depends on the keyboard layout, and apps use most combinations.
+- The app of a key has no interface, runs in its own sandbox with only the app group, passes requests
+  to TypeWhisper over a `CFMessagePort` and quits with TypeWhisper, also after a crash. If macOS starts
+  it while TypeWhisper is closed, it answers with nothing and quits.
+- The sandbox and an app group that starts with the team ID need no provisioning profile, so the
+  key apps have no App IDs and are not in the export options.
+- `NSUpdateDynamicServices()` does nothing in the sandbox. Launching the app of a key makes macOS
+  read its service, in tests after 5 seconds on average and 11 at most. `DirectInsertionShortcut` asks
+  for the service with `NSPerformService` until it answers. Until then the Hotkeys page says that the
+  key is being prepared, and dictations are copied.
+- An app reads the services when it launches. For an app that was open before macOS had the key,
+  the shortcut stays a Carbon hotkey, the text is copied, and the message asks for one restart of that
+  app. Everywhere else the shortcut is not registered with Carbon, so the frontmost app gets it.
+- macOS keeps a key it has read, also across updates of TypeWhisper and after the user chose
+  another one. Neither quitting the key's app nor `LSRegisterURL` (error -10819 in the sandbox)
+  takes it back. The old key then does nothing in text fields, and the Hotkeys page says so.
+- A menu shortcut of the frontmost app wins over the service.
+- Any other shortcut, such as Fn, a mouse button or one from an earlier version, keeps recording,
+  and the text is copied. The Hotkeys page offers the list of keys.
+- Without Premium no key app starts, the shortcut stays a Carbon hotkey, and the text is copied.
 - The frontmost app ignores the keyboard until its request is answered. A short press is therefore
   answered with nothing at once, and the next press stops the dictation and gets the text. Only a
   held shortcut keeps its request open. After the stop the app waits at most
@@ -346,15 +351,12 @@ shortcut of its own. In the App Store edition the shortcut is the dictation shor
   goes to the clipboard.
 - While TypeWhisper shows a modal dialog, such as a file panel, requests are answered with nothing
   and start or stop no dictation.
-- macOS takes one key with or without modifiers, such as F13. Fn, modifier-only, double-tap and
-  mouse shortcuts cannot insert directly. In Info.plist, a key without modifiers means ⌘ plus
-  that key.
-- Apps ask only for a focused text field. Any other dictation shortcut stops the dictation too.
-- macOS lists the services of an app when it is installed. In a local test, a service that was new
-  in an update appeared only after the list was rebuilt outside the sandbox. Check with a
-  TestFlight update whether it takes a new login there.
-- `pbs` lists one copy per bundle ID. To test a local build, copy it to `/Applications` and remove
-  it afterwards.
+- Apps ask only for a focused text field. Without Input Monitoring the shortcut does nothing outside
+  of one. With Input Monitoring the listen-only tap starts and stops the dictation everywhere, and
+  the request only fetches the text (`HotkeyService.onServiceHotkeyPress`). Any other dictation
+  shortcut stops the dictation too.
+- A local build that ran with Premium leaves its key with macOS. Remove the build and unregister
+  the app of the key (`lsregister -u`) afterwards, or the next press starts it again.
 
 ## Open work
 

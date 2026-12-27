@@ -38,12 +38,4 @@ final class AppStoreClipboardOnlyTests: XCTestCase {
     func testNoEnterModeIsAvailableWithoutAutomaticPaste() {
         XCTAssertEqual(WorkflowAutoEnterMode.allCases.filter(\.isAvailable), [.never])
     }
-
-    /// Premium inserts directly through this macOS service, which this edition's own Info.plist declares.
-    func testInfoPlistDeclaresTheDictationService() throws {
-        let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
-        let service = try XCTUnwrap(services.first { $0["NSMessage"] as? String == "dictate" })
-        XCTAssertEqual((service["NSKeyEquivalent"] as? [String: String])?["default"], "$@ ")
-        XCTAssertEqual(service["NSPortName"] as? String, Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
-    }
 }

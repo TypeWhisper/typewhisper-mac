@@ -2234,8 +2234,8 @@ enum SetupWizardDefaultHotkey {
     )
 
 #if APPSTORE
-    /// Also `NSKeyEquivalent` of the macOS service in Info.plist, so direct insertion needs no
-    /// step in System Settings. It contains Command because apps may type a shortcut without it.
+    /// One of the insertion keys (`InsertionKey`). It contains Command, so an app that does not
+    /// know the key yet types nothing.
     static let directInsertionHotkey = UnifiedHotkey(
         keyCode: 49,
         modifierFlags: NSEvent.ModifierFlags([.command, .shift]).rawValue,

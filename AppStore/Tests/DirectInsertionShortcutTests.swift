@@ -6,16 +6,19 @@ import XCTest
 /// Who gets the dictation shortcut: TypeWhisper or, for direct insertion, the frontmost app.
 @MainActor
 final class DirectInsertionShortcutTests: XCTestCase {
-    private let bundled = DirectInsertionShortcut.bundledHotkey
     private let f13 = UnifiedHotkey(keyCode: 0x69, modifierFlags: 0, isFn: false)
+    private let f14 = UnifiedHotkey(keyCode: 0x6B, modifierFlags: 0, isFn: false)
     private let fn = UnifiedHotkey(keyCode: 0, modifierFlags: 0, isFn: true)
     private let premium = CurrentValueSubject<Bool, Never>(true)
     private var hotkeys: HotkeyService!
     private var defaults: UserDefaults!
     private var suiteName = ""
-    private var canListen = true
-    private var isKeyDown = false
-    private var monitoringChanges: [Bool] = []
+    private var time = Date(timeIntervalSince1970: 1_000_000)
+    private var launchDate: Date?
+    private var knownKeys: Set<String> = []
+    private var startedKeys: [String] = []
+    private var announcedKeys: [String?] = []
+    private var checks = 0
 
     override func setUp() async throws {
         suiteName = "DirectInsertionShortcutTests-\(UUID().uuidString)"
@@ -34,9 +37,20 @@ final class DirectInsertionShortcutTests: XCTestCase {
             hotkeyService: hotkeys,
             premiumAccess: premium.eraseToAnyPublisher(),
             defaults: defaults,
-            canListenToEvents: { [unowned self] in canListen },
-            isKeyDown: { [unowned self] _ in isKeyDown },
-            setMonitoring: { [unowned self] _, isOn in monitoringChanges.append(isOn) }
+            system: .init(
+                startApp: { [unowned self] in startedKeys.append($0.id) },
+                announceKeyInUse: { [unowned self] in announcedKeys.append($0?.id) },
+                knowsService: { [unowned self] in
+                    checks += 1
+                    return knownKeys.contains($0.id)
+                },
+                frontmostAppLaunchDate: { [unowned self] in launchDate },
+                now: { [unowned self] in time },
+                sleep: { [unowned self] duration in
+                    time += TimeInterval(duration.components.seconds) + 0.5
+                    try await Task.sleep(for: .milliseconds(1))
+                }
+            )
         )
     }
 
@@ -46,102 +60,182 @@ final class DirectInsertionShortcutTests: XCTestCase {
         return hotkeys.serviceHotkey
     }
 
-    func testTheBundledShortcutNeedsNoStep() {
-        let shortcut = makeShortcut()
-        XCTAssertEqual(serviceHotkey(with: bundled), bundled)
-        XCTAssertEqual(shortcut.status(for: [bundled]), .complete)
-        canListen = false
-        XCTAssertEqual(shortcut.status(for: [bundled]), .textFieldsOnly)
+    private func wait(until condition: () -> Bool, line: UInt = #line) async throws {
+        for _ in 0..<1000 where !condition() {
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        XCTAssertTrue(condition(), line: line)
     }
 
-    func testWithoutPremiumTypeWhisperKeepsTheShortcutAndAsksForNothing() {
+    func testTheAppGetsTheKeyOnlyWhenItStartedAfterMacOSHadTheKey() async throws {
         let shortcut = makeShortcut()
+        launchDate = time
+        XCTAssertNil(serviceHotkey(with: f13))
+        XCTAssertEqual(shortcut.status(for: [f13]), .preparing(f13))
+        XCTAssertFalse(shortcut.frontmostAppNeedsRestart)
+        try await wait { self.checks > 2 }
+        XCTAssertEqual(startedKeys, ["F13"])
+
+        knownKeys = ["F13"]
+        try await wait { shortcut.status(for: [self.f13]) == .complete }
+        XCTAssertNil(serviceHotkey(with: f13))
+        XCTAssertTrue(shortcut.frontmostAppNeedsRestart)
+
+        launchDate = time + 1
+        XCTAssertEqual(serviceHotkey(with: f13), f13)
+        XCTAssertFalse(shortcut.frontmostAppNeedsRestart)
+
+        // macOS keeps the key, so it works at once after a restart of TypeWhisper.
+        let restarted = makeShortcut()
+        XCTAssertEqual(restarted.status(for: [f13]), .complete)
+        XCTAssertEqual(serviceHotkey(with: f13), f13)
+    }
+
+    func testOnlyTheAppOfTheChosenKeyRuns() async throws {
+        let shortcut = makeShortcut()
+        knownKeys = ["F13", "F14"]
+        _ = serviceHotkey(with: f13)
+        try await wait { shortcut.status(for: [self.f13]) == .complete }
+        _ = serviceHotkey(with: f14)
+        XCTAssertEqual(shortcut.keyInUse?.id, "F14")
+        try await wait { shortcut.status(for: [self.f14]) == .complete }
+        XCTAssertEqual(startedKeys, ["F13", "F14"])
+        XCTAssertEqual(shortcut.replacedKey?.id, "F13")
+
+        _ = serviceHotkey(with: fn)
+        XCTAssertEqual(announcedKeys, ["F13", "F14", nil])
+        XCTAssertNil(shortcut.keyInUse)
+        try await wait { shortcut.replacedKey?.id == "F14" }
+        _ = serviceHotkey(with: f14)
+        try await wait { shortcut.replacedKey == nil }
+    }
+
+    func testAKeyThatMacOSDoesNotLearnStaysWithTypeWhisper() async throws {
+        let shortcut = makeShortcut()
+        launchDate = .distantFuture
+        _ = serviceHotkey(with: f13)
+        let start = time
+        try await wait { self.time.timeIntervalSince(start) > 120 }
+        XCTAssertEqual(shortcut.status(for: [f13]), .preparing(f13))
+        XCTAssertNil(serviceHotkey(with: f13))
+
+        knownKeys = ["F13"]
+        try await wait { shortcut.status(for: [self.f13]) == .complete }
+        XCTAssertEqual(serviceHotkey(with: f13), f13)
+    }
+
+    func testAKeyThatMacOSForgotGoesBackToTypeWhisper() async throws {
+        defaults.set(["F13": time], forKey: DirectInsertionShortcut.registrationsDefaultsKey)
+        launchDate = .distantFuture
+        let shortcut = makeShortcut()
+        XCTAssertEqual(serviceHotkey(with: f13), f13)
+        try await wait { shortcut.status(for: [self.f13]) == .preparing(self.f13) }
+        XCTAssertNil(serviceHotkey(with: f13))
+    }
+
+    func testWithoutPremiumNoAppIsStarted() async throws {
         premium.send(false)
-        canListen = false
-        XCTAssertNil(serviceHotkey(with: bundled))
-        XCTAssertEqual(shortcut.status(for: [bundled]), .complete)
-        XCTAssertEqual(shortcut.status(for: [f13]), .complete)
-        XCTAssertEqual(shortcut.status(for: [fn]), .complete)
+        launchDate = .distantFuture
+        let shortcut = makeShortcut()
+        XCTAssertNil(serviceHotkey(with: f13))
+        for hotkey in [f13, fn] {
+            XCTAssertEqual(shortcut.status(for: [hotkey]), .complete)
+        }
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(startedKeys, [])
 
         premium.send(true)
-        XCTAssertEqual(serviceHotkey(with: bundled), bundled)
+        knownKeys = ["F13"]
+        try await wait { shortcut.status(for: [self.f13]) == .complete }
+        XCTAssertEqual(startedKeys, ["F13"])
     }
 
-    func testAnotherShortcutIsLeftToTheAppOnlyAfterItsPressArrived() async throws {
+    /// The shortcut of an earlier version keeps recording, whatever it is.
+    func testAnotherShortcutIsNamedAndStaysWithTypeWhisper() {
+        launchDate = .distantFuture
         let shortcut = makeShortcut()
-        XCTAssertNil(serviceHotkey(with: f13))
-        XCTAssertEqual(shortcut.status(for: [f13]), .needsSystemSettings(f13))
-        XCTAssertFalse(shortcut.takesCheckRequest())
-
-        shortcut.beginCheck(of: f13)
-        XCTAssertEqual(monitoringChanges, [false])
-        shortcut.keyPressed(keyCode: f13.keyCode, modifiers: .function)
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertTrue(shortcut.checkFailed)
-        XCTAssertNil(serviceHotkey(with: f13))
-
-        // The service still has its old shortcut.
-        shortcut.keyPressed(keyCode: bundled.keyCode, modifiers: NSEvent.ModifierFlags(rawValue: bundled.modifierFlags))
-        XCTAssertTrue(shortcut.takesCheckRequest())
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertNil(serviceHotkey(with: f13))
-
-        isKeyDown = true
-        shortcut.keyPressed(keyCode: f13.keyCode, modifiers: .function)
-        XCTAssertTrue(shortcut.takesCheckRequest())
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertFalse(shortcut.checkFailed)
-        // Key repeat of the check must not start a dictation.
-        XCTAssertTrue(shortcut.takesCheckRequest())
-        XCTAssertEqual(monitoringChanges, [false])
-
-        isKeyDown = false
-        for _ in 0..<200 where monitoringChanges.count < 2 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        XCTAssertEqual(monitoringChanges, [false, true])
-        XCTAssertFalse(shortcut.takesCheckRequest())
-        XCTAssertEqual(serviceHotkey(with: f13), f13)
-        XCTAssertEqual(shortcut.status(for: [f13]), .complete)
-        // A service has one shortcut, so the bundled one is gone.
-        XCTAssertEqual(shortcut.status(for: [bundled]), .needsSystemSettings(bundled))
-        // It survives a restart.
-        XCTAssertEqual(makeShortcut().status(for: [f13]), .complete)
-    }
-
-    /// TypeWhisper would take the key before System Settings sees it.
-    func testTheShortcutIsReleasedOnlyWhileSystemSettingsIsInFront() async throws {
-        let shortcut = makeShortcut()
-        var starts = 0
-        hotkeys.dictationHotkeysPaused = false
-        hotkeys.onDictationStart = { _ in starts += 1 }
-        hotkeys.setHotkeyForTesting(f13, for: .hybrid)
-
-        shortcut.beginSteps(for: f13)
-        shortcut.appActivated("com.apple.systempreferences", enteringHotkey: f13)
-        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: true)
-        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: false)
-        XCTAssertEqual(starts, 0)
-
-        shortcut.appActivated("com.apple.TextEdit", enteringHotkey: f13)
-        XCTAssertNil(hotkeys.releasedHotkey)
-
-        shortcut.appActivated("com.apple.systempreferences", enteringHotkey: f13)
-        shortcut.endSteps(for: bundled)
-        XCTAssertEqual(hotkeys.releasedHotkey, f13)
-        shortcut.endSteps(for: f13)
-        XCTAssertNil(hotkeys.releasedHotkey)
-        // Past the time in which HotkeyService drops a second report of the same press.
-        try await Task.sleep(for: .milliseconds(200))
-        hotkeys.processCarbonHotkeyForTesting(slotType: .hybrid, hotkey: f13, isPressed: true)
-        XCTAssertEqual(starts, 1)
-    }
-
-    func testShortcutsMacOSDoesNotAcceptAreNamed() {
-        let shortcut = makeShortcut()
+        XCTAssertNil(serviceHotkey(with: fn))
         XCTAssertEqual(shortcut.status(for: [fn]), .unsupported(fn))
-        XCTAssertEqual(shortcut.status(for: [fn, f13]), .needsSystemSettings(f13))
-        XCTAssertEqual(shortcut.status(for: [fn, bundled]), .complete)
+        XCTAssertEqual(shortcut.status(for: [fn, f13]), .preparing(f13))
         XCTAssertEqual(shortcut.status(for: []), .complete)
+        XCTAssertEqual(startedKeys, [])
+    }
+
+    // MARK: - Keys
+
+    func testShortcutsMatchTheirKeys() {
+        XCTAssertEqual(InsertionKey.matching(f13)?.id, "F13")
+        XCTAssertEqual(InsertionKey.matching(SetupWizardDefaultHotkey.directInsertionHotkey)?.id, "Shift-Command-Space")
+        XCTAssertEqual(InsertionKey.matching(SetupWizardDefaultHotkey.optionSpaceHotkey)?.id, "Option-Space")
+        // Recorded by an earlier version.
+        let f13WithFn = UnifiedHotkey(keyCode: 0x69, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
+        XCTAssertEqual(InsertionKey.matching(f13WithFn)?.id, "F13")
+
+        for other in [
+            fn,
+            UnifiedHotkey(mouseButton: 3),
+            UnifiedHotkey(keyCode: 0x69, modifierFlags: 0, isFn: false, isDoubleTap: true),
+            UnifiedHotkey(keyCode: 0x69, modifierFlags: NSEvent.ModifierFlags.shift.rawValue, isFn: false),
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: 0, isFn: false),
+        ] {
+            XCTAssertNil(InsertionKey.matching(other))
+        }
+        for key in InsertionKey.all {
+            XCTAssertEqual(InsertionKey.matching(key.hotkey), key)
+        }
+    }
+
+    /// macOS and TypeWhisper only find the service of a key through these values.
+    func testEachKeyBringsItsApp() throws {
+        XCTAssertEqual(InsertionKey.all.count, 22)
+        let main = Bundle.main
+        XCTAssertFalse(
+            (main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]] ?? [])
+                .contains { $0["NSMessage"] as? String == "dictate" }
+        )
+        var identifiers: Set<String> = []
+        for key in InsertionKey.all {
+            let app = try XCTUnwrap(Bundle(url: key.appURL), key.id)
+            let services = try XCTUnwrap(app.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
+            XCTAssertEqual(services.count, 1)
+            let service = try XCTUnwrap(services.first)
+            XCTAssertEqual((service["NSMenuItem"] as? [String: String])?["default"], key.serviceName)
+            XCTAssertEqual(service["NSPortName"] as? String, app.executableURL?.lastPathComponent)
+            XCTAssertEqual(service["NSTimeout"] as? String, "120000")
+            XCTAssertNil(service["NSSendTypes"])
+            XCTAssertEqual(app.object(forInfoDictionaryKey: "TypeWhisperInsertionKey") as? String, key.id)
+            XCTAssertEqual(
+                app.object(forInfoDictionaryKey: "TypeWhisperAppGroup") as? String,
+                main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
+            )
+            XCTAssertEqual(app.object(forInfoDictionaryKey: "TypeWhisperAppBundleIdentifier") as? String, main.bundleIdentifier)
+            for version in ["CFBundleVersion", "CFBundleShortVersionString"] {
+                XCTAssertEqual(
+                    app.object(forInfoDictionaryKey: version) as? String,
+                    main.object(forInfoDictionaryKey: version) as? String
+                )
+            }
+            XCTAssertEqual(app.object(forInfoDictionaryKey: "LSUIElement") as? Bool, true)
+            identifiers.insert(try XCTUnwrap(app.bundleIdentifier))
+        }
+        XCTAssertEqual(identifiers.count, InsertionKey.all.count)
+    }
+
+    func testTheAnswerKeepsAllFormats() throws {
+        let source = NSPasteboard.withUniqueName()
+        let target = NSPasteboard.withUniqueName()
+        defer {
+            source.releaseGlobally()
+            target.releaseGlobally()
+        }
+        source.clearContents()
+        XCTAssertNil(InsertionKeyMessage.encode(source))
+        source.setString("Hello", forType: .string)
+        source.setData(Data("<b>Hello</b>".utf8), forType: .html)
+
+        target.clearContents()
+        target.writeObjects(InsertionKeyMessage.decode(try XCTUnwrap(InsertionKeyMessage.encode(source))))
+        XCTAssertEqual(target.string(forType: .string), "Hello")
+        XCTAssertEqual(target.data(forType: .html), Data("<b>Hello</b>".utf8))
     }
 }
