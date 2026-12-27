@@ -183,6 +183,9 @@ final class DirectInsertionShortcutTests: XCTestCase {
         }
         for key in InsertionKey.all {
             XCTAssertEqual(InsertionKey.matching(key.hotkey), key)
+            if key.hotkey.kind == .bareKey {
+                XCTAssertEqual(HotkeyService.displayName(for: key.hotkey), key.id)
+            }
         }
     }
 

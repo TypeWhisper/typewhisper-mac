@@ -4006,6 +4006,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             0x66: "英数", 0x68: "かな",
         ]
         if let name = specialKeys[keyCode] { return name }
+#if APPSTORE
+        // Offered as insertion keys.
+        if let name = [0x6A: "F16", 0x40: "F17", 0x4F: "F18", 0x50: "F19"][keyCode] { return name }
+#endif
 
         let modifierNames: [UInt16: String] = [
             0x37: String(localized: "Left Command"), 0x36: String(localized: "Right Command"),
