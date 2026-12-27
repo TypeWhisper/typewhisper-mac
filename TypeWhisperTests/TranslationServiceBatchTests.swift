@@ -317,6 +317,25 @@ final class TranslationServiceBatchTests: XCTestCase {
         XCTAssertEqual(translated, ["Good morning, how are you today?"])
     }
 
+    func testABatchStartingWithNumbersIsTranslatedWhileDownloadsAreRefused() async throws {
+        var checkedSources: [String?] = []
+        let service = makeManagedService(.installed) { checkedSources.append($0?.minimalIdentifier) }
+        let numbers = ["1", "2", "3", "4", "5"]
+        let batch = startBatch(
+            service,
+            texts: numbers + ["Guten Morgen, wie geht es dir heute?"],
+            target: Locale.Language(identifier: "en")
+        )
+        try await awaitClaim(on: service)
+        XCTAssertEqual(service.configuration?.source?.minimalIdentifier, "de")
+        XCTAssertEqual(checkedSources, ["de"])
+
+        let expected = numbers + ["Good morning, how are you today?"]
+        await service.handleBatchSession(ControllableBatchSession(results: { _ in expected }))
+        let translated = try await awaitBatch(batch).get()
+        XCTAssertEqual(translated, expected)
+    }
+
     func testTextWithoutALanguageStaysAsItIsWhileDownloadsAreRefused() async throws {
         let service = makeManagedService(.supported)
         let english = Locale.Language(identifier: "en")

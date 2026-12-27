@@ -434,6 +434,27 @@ final class LiveSubtitlesTests: XCTestCase {
         translator.reset()
         XCTAssertNil(translator.translationRefusal)
     }
+
+    @available(macOS 15, *)
+    @MainActor
+    func testATranslationFinishedBeforeAResetIsDroppedAfterIt() async throws {
+        struct Session: TranslationService.SingleSessionTranslator {
+            func prepareTranslation() async throws {}
+            func translateText(_ text: String) async throws -> String { "Good morning" }
+        }
+        let service = TranslationService()
+        service.availabilityStub = { _, _, _ in .installed }
+        let translator = LiveSubtitlesTranslator(translationService: service)
+        let request = Task { await translator.translate("Guten Morgen", source: nil, target: "en") }
+        try await waitUntil { service.configuration != nil }
+
+        // The session has its result, but the request only resumes after the reset.
+        await service.handleSingleSession(Session())
+        translator.reset()
+
+        let result = await request.value
+        XCTAssertNil(result)
+    }
     #endif
 
     @MainActor

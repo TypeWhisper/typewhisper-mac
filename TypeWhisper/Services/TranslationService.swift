@@ -100,7 +100,7 @@ final class TranslationService: ObservableObject {
         let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedText.isEmpty else { return text }
 
-        let sourceLanguage = sourceUnderPolicy(sourceLanguage, text: normalizedText)
+        let sourceLanguage = sourceUnderPolicy(sourceLanguage, texts: [normalizedText])
         if sourceLanguage == nil, modelDownloadRefusal() != nil {
             if strict { throw TranslationError.noTranslation }
             return text
@@ -262,7 +262,7 @@ final class TranslationService: ObservableObject {
         let requestId = String(UUID().uuidString.prefix(8))
         guard !texts.isEmpty else { return [] }
         let sample = String(texts.prefix(5).joined(separator: "\n").prefix(2000))
-        let sourceLanguage = sourceUnderPolicy(sourceLanguage, text: sample)
+        let sourceLanguage = sourceUnderPolicy(sourceLanguage, texts: texts)
         if sourceLanguage == nil, modelDownloadRefusal() != nil {
             if strict { throw TranslationError.noTranslation }
             return texts
@@ -474,10 +474,11 @@ final class TranslationService: ObservableObject {
     /// The source language to translate from. Without one, the framework detects it again
     /// in the session and offers to download that language. While downloads are refused,
     /// the detected language is named here, so the session uses the pair that was checked.
-    private func sourceUnderPolicy(_ source: Locale.Language?, text: String) -> Locale.Language? {
+    /// All texts with letters count, because a batch can start with numbers only.
+    private func sourceUnderPolicy(_ source: Locale.Language?, texts: [String]) -> Locale.Language? {
         guard source == nil, modelDownloadRefusal() != nil else { return source }
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
+        recognizer.processString(texts.filter { $0.contains(where: \.isLetter) }.joined(separator: "\n"))
         guard let language = recognizer.dominantLanguage, language != .undetermined else { return nil }
         return Locale.Language(identifier: language.rawValue)
     }

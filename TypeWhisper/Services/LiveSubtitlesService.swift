@@ -432,6 +432,7 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
            let session = await fastSession(source: source, target: target) as? TranslationSession {
             switch await translateInOrder(text, with: session, epoch: epoch) {
             case .success(let response):
+                guard queueEpoch == epoch else { return nil }
                 translationRefusal = nil
                 return response
             case .failure(let error):
@@ -456,6 +457,7 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
                         source: source.map { Locale.Language(identifier: $0) },
                         strict: true
                     )
+                    guard self.queueEpoch == epoch else { return nil }
                     self.translationRefusal = nil
                     return translated == text ? nil : translated
                 } catch {
