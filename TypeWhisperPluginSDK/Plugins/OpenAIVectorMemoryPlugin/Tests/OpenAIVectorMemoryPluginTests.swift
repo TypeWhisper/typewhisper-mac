@@ -136,6 +136,58 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         ])
         XCTAssertEqual(host.userDefault(forKey: "vectorStoreId") as? String, "vs_1")
     }
+
+    func testAPluginTurnedOnAgainDuringTheStoreCreationUsesThatStore() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let stopped = activePlugin(host)
+        try await stopped.store(memories(3))
+        server.holdsStoreCreation = true
+        stopped.deactivate()
+        try await waitUntil { !server.requests.isEmpty }
+
+        let plugin = activePlugin(host)
+        let laterMemories = memories(10, "later")
+        async let later: Void = plugin.store(laterMemories)
+        // The later upload waits for the store now; a second creation would show up here.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(server.requests, ["POST /v1/vector_stores"])
+        server.holdsStoreCreation = false
+        try await later
+        try await waitUntil { server.requests.count == 5 }
+
+        XCTAssertEqual(server.requests.filter { $0 == "POST /v1/vector_stores" }.count, 1)
+        XCTAssertEqual(server.requests.filter { $0 == "POST /v1/vector_stores/vs_1/files" }.count, 2)
+        _ = try await plugin.search(MemoryQuery(text: "memory"))
+        XCTAssertEqual(server.requests.last, "POST /v1/vector_stores/vs_1/search")
+    }
+
+    func testAnUploadOfTheStoppedPluginKeepsMemoriesSavedMeanwhile() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let stopped = activePlugin(host)
+        let uploaded = memories(3)
+        try await stopped.store(uploaded)
+        server.holdsStoreCreation = true
+        stopped.deactivate()
+        try await waitUntil { !server.requests.isEmpty }
+
+        let plugin = activePlugin(host)
+        try await plugin.store(memories(1, "later"))
+        try await plugin.delete([uploaded[0].id])
+        server.holdsStoreCreation = false
+        let mappingURL = host.pluginDataDirectory.appendingPathComponent("file-mapping.json")
+        func mapping() -> [String: String] {
+            (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: mappingURL))) ?? [:]
+        }
+        try await waitUntil { !mapping().isEmpty }
+
+        XCTAssertEqual(Set(mapping().keys), Set(uploaded.dropFirst().map(\.id.uuidString)))
+        let entriesURL = host.pluginDataDirectory.appendingPathComponent("entries.json")
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: entriesURL)) as? [[String: Any]])
+        XCTAssertEqual(saved.compactMap { $0["content"] as? String }, ["memory-1;", "memory-2;", "later-0;"])
+        // The turned-on plugin knows the uploaded files, so it can delete them.
+        try await plugin.delete([uploaded[1].id])
+        XCTAssertEqual(server.requests.last, "DELETE /v1/files/file_1")
+    }
 }
 
 /// Answers like the OpenAI API for the requests the plugin makes. Nothing leaves the Mac.

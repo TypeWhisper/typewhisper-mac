@@ -16,25 +16,42 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     var storageName: String { String(localized: "OpenAI Vector Store", bundle: openAIVectorMemoryLocalizationBundle) }
     /// The vector store is created with the first upload, so a key is all it takes.
     var isReady: Bool { lock.withLock { state.apiKey } != nil }
-    var memoryCount: Int { lock.withLock { state.entries.count } }
+    var memoryCount: Int { lock.withLock { state.memories.entries.count } }
 
     /// Memories can be saved, searched and deleted at the same time, so all of it is read
     /// and changed with the lock held. The host is called without the lock.
     private struct State {
         var host: HostServices?
         var apiKey: String?
+        var memories = Memories()
+    }
+
+    /// The saved memories and their vector store. An upload can go on after the plugin is
+    /// turned off. Turned on again meanwhile, the new instance shares this with the old one,
+    /// so there is one vector store and neither overwrites what the other saved.
+    private final class Memories: @unchecked Sendable {
+        var localEntriesURL: URL?
+        var fileMappingURL: URL?
         var vectorStoreId: String?
         /// The running creation of the vector store. Uploads that need it meanwhile wait for it.
         var storeCreation: Task<String, Error>?
+        var runningUploads = 0
         var entries: [MemoryEntry] = []
         var unsyncedIds: Set<UUID> = []
         var fileMapping: [UUID: String] = [:]
     }
 
-    private let lock = NSLock()
+    private struct WeakMemories {
+        weak var memories: Memories?
+    }
+
+    /// One lock for all instances, because they can share their memories.
+    private static let lock = NSLock()
+    /// The memories in use, by the plugin's data directory.
+    nonisolated(unsafe) private static var memoriesInUse: [URL: WeakMemories] = [:]
+
+    private var lock: NSLock { Self.lock }
     private var state = State()
-    private var localEntriesURL: URL?
-    private var fileMappingURL: URL?
     private let batchSize = 10
 
     required override init() {
@@ -42,14 +59,20 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     func activate(host: HostServices) {
-        localEntriesURL = host.pluginDataDirectory.appendingPathComponent("entries.json")
-        fileMappingURL = host.pluginDataDirectory.appendingPathComponent("file-mapping.json")
+        let directory = host.pluginDataDirectory
         let apiKey = host.loadSecret(key: "api-key")
         let vectorStoreId = host.userDefault(forKey: "vectorStoreId") as? String
         lock.withLock {
             state.host = host
             state.apiKey = apiKey
-            state.vectorStoreId = vectorStoreId
+            let memories = Self.memoriesInUse[directory]?.memories ?? Memories()
+            Self.memoriesInUse[directory] = WeakMemories(memories: memories)
+            state.memories = memories
+            // During an upload the shared state is newer than the files and the host's value.
+            guard memories.runningUploads == 0 else { return }
+            memories.localEntriesURL = directory.appendingPathComponent("entries.json")
+            memories.fileMappingURL = directory.appendingPathComponent("file-mapping.json")
+            memories.vectorStoreId = vectorStoreId
             loadLocalData()
         }
     }
@@ -76,10 +99,10 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     func store(_ entries: [MemoryEntry]) async throws {
         let upload = lock.withLock { () -> Upload? in
-            state.entries.append(contentsOf: entries)
-            state.unsyncedIds.formUnion(entries.map(\.id))
+            state.memories.entries.append(contentsOf: entries)
+            state.memories.unsyncedIds.formUnion(entries.map(\.id))
             saveLocalData()
-            return state.unsyncedIds.count >= batchSize ? claimUnsyncedEntries() : nil
+            return state.memories.unsyncedIds.count >= batchSize ? claimUnsyncedEntries() : nil
         }
         if let upload {
             try await send(upload)
@@ -87,7 +110,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     func search(_ query: MemoryQuery) async throws -> [MemorySearchResult] {
-        let (apiKey, vectorStoreId) = lock.withLock { (state.apiKey, state.vectorStoreId) }
+        let (apiKey, vectorStoreId) = lock.withLock { (state.apiKey, state.memories.vectorStoreId) }
         guard let key = apiKey, let storeId = vectorStoreId else { return [] }
 
         let url = URL(string: "https://api.openai.com/v1/vector_stores/\(storeId)/search")!
@@ -108,7 +131,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             return fallbackLocalSearch(query)
         }
 
-        let localEntries = lock.withLock { state.entries }
+        let localEntries = lock.withLock { state.memories.entries }
         let contentIndex = Dictionary(localEntries.map { ($0.content, $0) }, uniquingKeysWith: { first, _ in first })
 
         return results.compactMap { result -> MemorySearchResult? in
@@ -130,9 +153,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     /// Removes the memories from this Mac and returns their uploaded files.
     private func removeLocally(_ ids: [UUID]) -> [String] {
         lock.withLock {
-            let fileIds = ids.compactMap { state.fileMapping.removeValue(forKey: $0) }
-            state.unsyncedIds.subtract(ids)
-            state.entries.removeAll { ids.contains($0.id) }
+            let fileIds = ids.compactMap { state.memories.fileMapping.removeValue(forKey: $0) }
+            state.memories.unsyncedIds.subtract(ids)
+            state.memories.entries.removeAll { ids.contains($0.id) }
             saveLocalData()
             return fileIds
         }
@@ -140,8 +163,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     func update(_ entry: MemoryEntry) async throws {
         lock.withLock {
-            guard let index = state.entries.firstIndex(where: { $0.id == entry.id }) else { return }
-            state.entries[index] = entry
+            guard let index = state.memories.entries.firstIndex(where: { $0.id == entry.id }) else { return }
+            state.memories.entries[index] = entry
             saveLocalData()
         }
     }
@@ -154,11 +177,11 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     func deleteAll() async throws {
         let (storeId, host) = lock.withLock { () -> (String?, HostServices?) in
-            let storeId = state.vectorStoreId
-            state.entries.removeAll()
-            state.unsyncedIds.removeAll()
-            state.fileMapping.removeAll()
-            state.vectorStoreId = nil
+            let storeId = state.memories.vectorStoreId
+            state.memories.entries.removeAll()
+            state.memories.unsyncedIds.removeAll()
+            state.memories.fileMapping.removeAll()
+            state.memories.vectorStoreId = nil
             saveLocalData()
             return (storeId, state.host)
         }
@@ -178,23 +201,25 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     /// Takes the memories that are not uploaded yet, so no other upload sends them too.
     /// Call it with the lock held.
     private func claimUnsyncedEntries() -> Upload? {
-        guard let apiKey = state.apiKey, !state.unsyncedIds.isEmpty else { return nil }
-        let ids = state.unsyncedIds
-        state.unsyncedIds.removeAll()
+        guard let apiKey = state.apiKey, !state.memories.unsyncedIds.isEmpty else { return nil }
+        let ids = state.memories.unsyncedIds
+        state.memories.unsyncedIds.removeAll()
+        state.memories.runningUploads += 1
         return Upload(ids: ids, apiKey: apiKey, host: state.host)
     }
 
     private func send(_ upload: Upload) async throws {
+        defer { lock.withLock { state.memories.runningUploads -= 1 } }
         do {
             let storeId = try await vectorStoreId(for: upload)
             // Memories deleted while the store was created are not uploaded.
-            let entries = lock.withLock { state.entries.filter { upload.ids.contains($0.id) } }
+            let entries = lock.withLock { state.memories.entries.filter { upload.ids.contains($0.id) } }
             guard !entries.isEmpty else { return }
             try await uploadAndAttach(entries: entries, apiKey: upload.apiKey, storeId: storeId)
         } catch {
             // The next upload sends them again.
             lock.withLock {
-                state.unsyncedIds.formUnion(state.entries.map(\.id).filter(upload.ids.contains))
+                state.memories.unsyncedIds.formUnion(state.memories.entries.map(\.id).filter(upload.ids.contains))
             }
             throw error
         }
@@ -206,8 +231,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     /// for it at the same time share one creation.
     private func vectorStoreId(for upload: Upload) async throws -> String {
         let creation = lock.withLock { () -> Task<String, Error> in
-            if let storeId = state.vectorStoreId { return Task { storeId } }
-            if let running = state.storeCreation { return running }
+            if let storeId = state.memories.vectorStoreId { return Task { storeId } }
+            if let running = state.memories.storeCreation { return running }
             let creation = Task {
                 let result: Result<String, Error>
                 do {
@@ -216,14 +241,14 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
                     result = .failure(error)
                 }
                 self.lock.withLock {
-                    self.state.storeCreation = nil
-                    if case .success(let storeId) = result { self.state.vectorStoreId = storeId }
+                    self.state.memories.storeCreation = nil
+                    if case .success(let storeId) = result { self.state.memories.vectorStoreId = storeId }
                 }
                 let storeId = try result.get()
                 upload.host?.setUserDefault(storeId, forKey: "vectorStoreId")
                 return storeId
             }
-            state.storeCreation = creation
+            state.memories.storeCreation = creation
             return creation
         }
         return try await creation.value
@@ -251,8 +276,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         let fileId = try await uploadFile(content: content, apiKey: apiKey)
         try await attachFileToStore(fileId: fileId, storeId: storeId, apiKey: apiKey)
         lock.withLock {
-            let present = Set(state.entries.map(\.id))
-            for entry in entries where present.contains(entry.id) { state.fileMapping[entry.id] = fileId }
+            let present = Set(state.memories.entries.map(\.id))
+            for entry in entries where present.contains(entry.id) { state.memories.fileMapping[entry.id] = fileId }
             saveLocalData()
         }
     }
@@ -312,7 +337,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     private func fallbackLocalSearch(_ query: MemoryQuery) -> [MemorySearchResult] {
         let queryTokens = Set(query.text.lowercased().split(separator: " ").map(String.init))
-        return Array(lock.withLock { state.entries }
+        return Array(lock.withLock { state.memories.entries }
             .filter { $0.confidence >= query.minConfidence }
             .compactMap { entry -> MemorySearchResult? in
                 let content = entry.content.lowercased()
@@ -327,22 +352,26 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     /// Call it with the lock held.
     private func loadLocalData() {
-        if let url = localEntriesURL, let data = try? Data(contentsOf: url) {
-            state.entries = (try? JSONDecoder.memoryDecoder.decode([MemoryEntry].self, from: data)) ?? []
+        // Shared memories can still hold what was in files that are gone by now.
+        state.memories.entries = []
+        state.memories.fileMapping = [:]
+        defer { state.memories.unsyncedIds.formIntersection(state.memories.entries.map(\.id)) }
+        if let url = state.memories.localEntriesURL, let data = try? Data(contentsOf: url) {
+            state.memories.entries = (try? JSONDecoder.memoryDecoder.decode([MemoryEntry].self, from: data)) ?? []
         }
-        if let url = fileMappingURL, let data = try? Data(contentsOf: url) {
+        if let url = state.memories.fileMappingURL, let data = try? Data(contentsOf: url) {
             let raw = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
-            state.fileMapping = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+            state.memories.fileMapping = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
         }
     }
 
     /// Call it with the lock held.
     private func saveLocalData() {
-        if let url = localEntriesURL, let data = try? JSONEncoder.memoryEncoder.encode(state.entries) {
+        if let url = state.memories.localEntriesURL, let data = try? JSONEncoder.memoryEncoder.encode(state.memories.entries) {
             try? data.write(to: url, options: .atomic)
         }
-        if let url = fileMappingURL {
-            let raw = Dictionary(uniqueKeysWithValues: state.fileMapping.map { ($0.key.uuidString, $0.value) })
+        if let url = state.memories.fileMappingURL {
+            let raw = Dictionary(uniqueKeysWithValues: state.memories.fileMapping.map { ($0.key.uuidString, $0.value) })
             if let data = try? JSONEncoder().encode(raw) {
                 try? data.write(to: url, options: .atomic)
             }
@@ -361,9 +390,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     fileprivate func getApiKey() -> String { lock.withLock { state.apiKey } ?? "" }
-    fileprivate func getStoreId() -> String? { lock.withLock { state.vectorStoreId } }
+    fileprivate func getStoreId() -> String? { lock.withLock { state.memories.vectorStoreId } }
     fileprivate func getAllMemories() -> [MemoryEntry] {
-        lock.withLock { state.entries }.sorted { $0.createdAt > $1.createdAt }
+        lock.withLock { state.memories.entries }.sorted { $0.createdAt > $1.createdAt }
     }
 
     fileprivate func deleteMemory(_ id: UUID) {
@@ -375,9 +404,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     fileprivate func updateMemoryContent(_ id: UUID, newContent: String) {
         lock.withLock {
-            guard let index = state.entries.firstIndex(where: { $0.id == id }) else { return }
-            state.entries[index].content = newContent
-            state.entries[index].lastAccessedAt = Date()
+            guard let index = state.memories.entries.firstIndex(where: { $0.id == id }) else { return }
+            state.memories.entries[index].content = newContent
+            state.memories.entries[index].lastAccessedAt = Date()
             saveLocalData()
         }
     }
