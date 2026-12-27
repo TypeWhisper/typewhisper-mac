@@ -28,7 +28,7 @@ def info_plist(key: dict) -> dict:
         "CFBundleExecutable": "$(EXECUTABLE_NAME)",
         "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": "$(PRODUCT_NAME)",
+        "CFBundleName": "$(EXECUTABLE_NAME)",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": "$(MARKETING_VERSION)",
         "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
@@ -43,7 +43,7 @@ def info_plist(key: dict) -> dict:
                 # InsertionKey.serviceName in the app.
                 "NSMenuItem": {"default": f"Dictate with $(TYPEWHISPER_APPSTORE_PRODUCT_NAME) ({key['id']})"},
                 "NSMessage": "dictate",
-                "NSPortName": "$(PRODUCT_NAME)",
+                "NSPortName": "$(EXECUTABLE_NAME)",
                 "NSKeyEquivalent": {"default": key_equivalent(key)},
                 "NSReturnTypes": ["public.utf8-plain-text", "NSStringPboardType"],
                 "NSTimeout": "120000",

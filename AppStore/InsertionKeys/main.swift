@@ -15,7 +15,8 @@ final class InsertionKeyApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_: Notification) {
-        NSApp.servicesProvider = self
+        // NSPortName in Info.plist.
+        NSRegisterServicesProvider(self, InsertionKeyApp.info("CFBundleExecutable"))
     }
 
     func applicationDidFinishLaunching(_: Notification) {

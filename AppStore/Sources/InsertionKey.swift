@@ -54,7 +54,7 @@ struct InsertionKey: Decodable, Equatable, Identifiable {
 
     var appURL: URL {
         Bundle.main.bundleURL.appendingPathComponent(
-            "Contents/Library/InsertionKeys/\(Self.appName) \(id).app", isDirectory: true
+            "Contents/Library/InsertionKeys/TypeWhisper \(id).app", isDirectory: true
         )
     }
 }

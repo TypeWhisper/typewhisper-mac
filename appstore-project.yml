@@ -114,7 +114,10 @@ targetTemplates:
           - "*.swift"
     settings:
       base:
-        PRODUCT_NAME: $(TYPEWHISPER_APPSTORE_PRODUCT_NAME) ${key}
+        # The same in every configuration: Xcode embeds these apps under their Debug name.
+        PRODUCT_NAME: TypeWhisper ${key}
+        # Also the name of the service port, so editions must not share it.
+        EXECUTABLE_NAME: $(TYPEWHISPER_APPSTORE_PRODUCT_NAME) ${key}
         PRODUCT_MODULE_NAME: ${module}
         PRODUCT_BUNDLE_IDENTIFIER: $(TYPEWHISPER_APPSTORE_BUNDLE_ID).key.${key}
         INFOPLIST_FILE: AppStore/InsertionKeys/Generated/${key}.plist

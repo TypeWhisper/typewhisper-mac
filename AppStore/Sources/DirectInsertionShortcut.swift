@@ -236,9 +236,20 @@ extension DirectInsertionShortcut.System {
             pasteboard.setData(Data([1]), forType: InsertionKeyMessage.checkType)
             return NSPerformService(key.serviceName, pasteboard) && pasteboard.string(forType: .string) == key.id
         },
-        frontmostAppLaunchDate: { NSWorkspace.shared.frontmostApplication?.launchDate },
+        frontmostAppLaunchDate: { NSWorkspace.shared.frontmostApplication.flatMap { launchDate(of: $0.processIdentifier) } },
         now: { Date() },
         sleep: { try await Task.sleep(for: $0) }
     )
+
+    /// `NSRunningApplication.launchDate` is nil for login items and other apps that macOS
+    /// started without LaunchServices.
+    private static func launchDate(of processID: pid_t) -> Date? {
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, processID]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&name, UInt32(name.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_starttime
+        return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
+    }
 }
 #endif
