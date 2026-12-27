@@ -122,7 +122,8 @@ final class DictationTextService {
             break
         }
         let shortcut = heldModifiers()
-        guard !shortcut.isEmpty || !isRepeatOfBareKey() else { return }
+        guard !(shortcut.isEmpty && isRepeatOfBareKey()), !isHandedOverTwice() else { return }
+        if shortcut.isEmpty { lastBareRequestTime = uptime() }
         unreportedPressTime = uptime()
         defer { lastRequestEnd = uptime() }
         isAnswering = true
@@ -224,19 +225,23 @@ final class DictationTextService {
     // MARK: - Held keys without modifiers
 
     /// Without modifiers and without a report nothing tells a held key from new presses, except
-    /// that key repeat follows the first press after the delay set in System Settings.
+    /// that key repeat follows the first press after the delay set in System Settings. Browsers
+    /// ask up to 0.2 s after the press.
     private func isRepeatOfBareKey() -> Bool {
         let time = uptime()
         let (delay, interval) = keyRepeat()
-        let pause = interval + 0.1
-        defer { lastBareRequestTime = time }
-        if isBareKeyRepeating { return true }
+        let pause = interval + 0.2
+        if isBareKeyRepeating {
+            lastBareRequestTime = time
+            return true
+        }
         let sinceRequest = lastBareRequestTime.map { time - $0 } ?? .infinity
         // A request that waited for its text ends in the middle of the repeats.
         let isAfterLongRequest = lastRequestEnd.map { end in
             end - (lastBareRequestTime ?? end) > delay && time - end < pause
         } ?? false
-        guard abs(sinceRequest - delay) < 0.05 || isAfterLongRequest else { return false }
+        guard (-0.2...0.15).contains(sinceRequest - delay) || isAfterLongRequest else { return false }
+        lastBareRequestTime = time
         isBareKeyRepeating = true
         Task {
             while let last = lastBareRequestTime, uptime() - last < pause {
@@ -246,6 +251,11 @@ final class DictationTextService {
             _ = hotkeyService.serviceShortcutReleased()
         }
         return true
+    }
+
+    /// Chromium browsers ask twice for one press, the second time about 0.1 s later.
+    private func isHandedOverTwice() -> Bool {
+        lastRequestEnd.map { uptime() - $0 < 2 * Self.reportTolerance } ?? false
     }
 
     /// Answers the open request with the text of `sessionID`. False when no request waits for

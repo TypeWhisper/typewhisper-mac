@@ -43,6 +43,7 @@ final class DictationTextServiceTests: XCTestCase {
             pressedModifiers: { [unowned self] in modifiers },
             processEvents: { [unowned self] in onEvents() },
             uptime: { [unowned self] in time },
+            keyRepeat: { (0.5, 0.083) },
             isShowingModalDialog: { [unowned self] in isShowingModalDialog }
         )
     }
@@ -56,6 +57,7 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertNil(pasteboard.string(forType: .string))
         let sessionID = try XCTUnwrap(recordingID)
         XCTAssertTrue(hotkeys.activeDictationCanBecomeToggle)
+        time += 2
 
         onEvents = { [unowned self] in
             XCTAssertFalse(service.deliver("Another dictation", outputFormat: nil, sessionID: UUID()))
@@ -93,6 +95,7 @@ final class DictationTextServiceTests: XCTestCase {
         let service = makeService()
         service.answerRequest(on: pasteboard)
         let sessionID = try XCTUnwrap(recordingID)
+        time += 2
         service.answerRequest(on: pasteboard)
 
         XCTAssertEqual(processingID, sessionID)
@@ -122,6 +125,7 @@ final class DictationTextServiceTests: XCTestCase {
         let service = makeService()
         service.answerRequest(on: pasteboard)
         let sessionID = try XCTUnwrap(recordingID)
+        time += 2
         modifiers = [.command, .control]
         onEvents = { [unowned self] in
             XCTAssertTrue(service.deliver("Hello", outputFormat: nil, sessionID: sessionID))
@@ -157,6 +161,7 @@ final class DictationTextServiceTests: XCTestCase {
         let service = makeService()
         service.answerRequest(on: pasteboard)
         let sessionID = try XCTUnwrap(recordingID)
+        time += 2
         onEvents = { [unowned self] in
             time += 29.5
             XCTAssertTrue(service.deliver("Just in time", outputFormat: nil, sessionID: sessionID))
@@ -209,13 +214,54 @@ final class DictationTextServiceTests: XCTestCase {
         let service = makeService()
         service.answerRequest(on: pasteboard)
         let sessionID = try XCTUnwrap(recordingID)
-        time += NSEvent.keyRepeatDelay
+        time += 0.5
         service.answerRequest(on: pasteboard)
-        time += NSEvent.keyRepeatInterval
+        time += 0.083
         service.answerRequest(on: pasteboard)
 
         XCTAssertEqual(recordingID, sessionID)
         XCTAssertNil(processingID)
+    }
+
+    /// Times measured in Chrome with F13 held.
+    func testAHeldKeyInABrowserDoesNotStopItsDictation() throws {
+        let service = makeService()
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        for pause in [0.404, 0.211, 0.115, 0.21, 0.114] {
+            time += pause
+            service.answerRequest(on: pasteboard)
+        }
+
+        XCTAssertEqual(recordingID, sessionID)
+        XCTAssertNil(processingID)
+    }
+
+    /// Chromium browsers ask twice for one press.
+    func testAPressThatAsksTwiceCountsOnce() async throws {
+        let service = makeService()
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        time += 0.1
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(recordingID, sessionID)
+
+        time += 2
+        onEvents = { [unowned self] in
+            time += 1
+            XCTAssertTrue(service.deliver("Hello", outputFormat: nil, sessionID: sessionID))
+            processingID = nil
+        }
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Hello")
+        time += 0.1
+        service.answerRequest(on: pasteboard)
+        XCTAssertNil(recordingID)
+
+        time += 2
+        try await Task.sleep(for: .milliseconds(100))
+        service.answerRequest(on: pasteboard)
+        XCTAssertNotNil(recordingID)
     }
 
     // MARK: - Shortcut that HotkeyService reports too

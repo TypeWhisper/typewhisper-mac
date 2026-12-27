@@ -166,13 +166,14 @@ final class DirectInsertionShortcutTests: XCTestCase {
     func testShortcutsMatchTheirKeys() {
         XCTAssertEqual(InsertionKey.matching(f13)?.id, "F13")
         XCTAssertEqual(InsertionKey.matching(SetupWizardDefaultHotkey.directInsertionHotkey)?.id, "Shift-Command-Space")
-        XCTAssertEqual(InsertionKey.matching(SetupWizardDefaultHotkey.optionSpaceHotkey)?.id, "Option-Space")
         // Recorded by an earlier version.
         let f13WithFn = UnifiedHotkey(keyCode: 0x69, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false)
         XCTAssertEqual(InsertionKey.matching(f13WithFn)?.id, "F13")
 
         for other in [
             fn,
+            // Chrome does not pass it on, and Electron apps also insert a space.
+            SetupWizardDefaultHotkey.optionSpaceHotkey,
             UnifiedHotkey(mouseButton: 3),
             UnifiedHotkey(keyCode: 0x69, modifierFlags: 0, isFn: false, isDoubleTap: true),
             UnifiedHotkey(keyCode: 0x69, modifierFlags: NSEvent.ModifierFlags.shift.rawValue, isFn: false),
@@ -187,7 +188,7 @@ final class DirectInsertionShortcutTests: XCTestCase {
 
     /// macOS and TypeWhisper only find the service of a key through these values.
     func testEachKeyBringsItsApp() throws {
-        XCTAssertEqual(InsertionKey.all.count, 22)
+        XCTAssertEqual(InsertionKey.all.count, 21)
         let main = Bundle.main
         XCTAssertFalse(
             (main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]] ?? [])

@@ -18,7 +18,6 @@
   {"id": "F17", "keyCode": 64, "character": "\uf714", "modifiers": [], "offered": true},
   {"id": "F18", "keyCode": 79, "character": "\uf715", "modifiers": [], "offered": true},
   {"id": "F19", "keyCode": 80, "character": "\uf716", "modifiers": [], "offered": true},
-  {"id": "Option-Space", "keyCode": 49, "character": " ", "modifiers": ["option"], "offered": true},
   {"id": "Shift-Command-Space", "keyCode": 49, "character": " ", "modifiers": ["command", "shift"], "offered": true},
   {"id": "Control-Option-Command-Space", "keyCode": 49, "character": " ", "modifiers": ["command", "control", "option"], "offered": true}
 ]
