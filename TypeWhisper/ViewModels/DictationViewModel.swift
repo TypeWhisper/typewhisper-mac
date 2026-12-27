@@ -1493,6 +1493,17 @@ final class DictationViewModel: ObservableObject {
     }
 #endif
 
+    /// Hands the text to the frontmost app when that app asked for it and inserts it itself.
+    /// Only the App Store edition gets such requests.
+    private func answerOpenTextRequest(with text: String, outputFormat: String?, sessionID: UUID?) -> Bool {
+#if APPSTORE
+        guard !Task.isCancelled, let sessionID else { return false }
+        return DictationTextService.shared.deliver(text, outputFormat: outputFormat, sessionID: sessionID)
+#else
+        return false
+#endif
+    }
+
     func apiDictationSession(id: UUID) -> DictationSessionSnapshot? {
         if let session = dictationSessions[id] {
             return session
@@ -3914,18 +3925,11 @@ final class DictationViewModel: ObservableObject {
                         // needs the paste to have landed before insertText returns. Otherwise
                         // the dictation finishes right after the paste, and the verification
                         // reports a missed field later (#2181).
-#if APPSTORE
-                        // The frontmost app asked for this text and inserts it itself.
-                        let answersOpenRequest = !Task.isCancelled && sessionID.map {
-                            DictationTextService.shared.deliver(
-                                insertionText,
-                                outputFormat: resolvedOutputFormat,
-                                sessionID: $0
-                            )
-                        } == true
-#else
-                        let answersOpenRequest = false
-#endif
+                        let answersOpenRequest = answerOpenTextRequest(
+                            with: insertionText,
+                            outputFormat: resolvedOutputFormat,
+                            sessionID: sessionID
+                        )
                         insertionResult = try await answersOpenRequest ? .pasted(verification: .notAwaited) : textInsertionService.insertText(
                             insertionText,
                             preserveClipboard: preserveClipboard,
