@@ -123,6 +123,8 @@ enum R2T2ManagedError: LocalizedError {
 /// `Runtime/audio.cpp-v0.9.0/audiocpp_server` and `Models/<model id>/<gguf + license files>`.
 struct R2T2ManagedAssets: Sendable {
     let pluginDataDirectory: URL
+    /// Throws when the organization does not allow model downloads. Called before every download.
+    var requireDownloadAllowed: @Sendable () throws -> Void = {}
 
     var runtimeDirectory: URL {
         pluginDataDirectory.appendingPathComponent("Runtime/audio.cpp-\(R2T2Runtime.version)", isDirectory: true)
@@ -157,6 +159,7 @@ struct R2T2ManagedAssets: Sendable {
     }
 
     private func installAssets(_ model: R2T2ModelDefinition, progress: @Sendable @escaping (Double) -> Void) async throws {
+        try requireDownloadAllowed()
         try PluginHTTPClient.ensureNetworkAccessIsAllowed()
         let fileManager = FileManager.default
         let directory = modelDirectory(model)
@@ -177,6 +180,7 @@ struct R2T2ManagedAssets: Sendable {
         for name in R2T2ModelDefinition.licenseFileNames {
             let destination = directory.appendingPathComponent(name)
             if Self.fileSize(destination) == 0 {
+                try requireDownloadAllowed()
                 try await R2T2Download.file(from: model.fileURL(name), to: destination, name: name)
             }
         }
@@ -185,6 +189,7 @@ struct R2T2ManagedAssets: Sendable {
             // Verified at a staging path first: isModelInstalled checks only the size of the final file.
             let staged = modelFileURL(model).appendingPathExtension("partial")
             defer { try? fileManager.removeItem(at: staged) }
+            try requireDownloadAllowed()
             try await R2T2Download.file(from: model.fileURL(model.fileName), to: staged, name: model.fileName) { fraction in
                 progress(0.01 + fraction * 0.98)
             }

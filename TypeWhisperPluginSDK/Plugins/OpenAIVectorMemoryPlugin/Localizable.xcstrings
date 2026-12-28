@@ -35,6 +35,40 @@
         }
       }
     },
+    "API key saved. The vector store is created with the first upload.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel gespeichert. Der Vector Store wird beim ersten Hochladen angelegt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave de API guardada. El Vector Store se crea con la primera subida."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APIキーを保存しました。Vector Storeは最初のアップロード時に作成されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ API сохранён. Векторное хранилище будет создано при первой загрузке данных."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 密钥已保存。首次上传时会创建向量存储。"
+          }
+        }
+      }
+    },
     "Clear All": {
       "localizations": {
         "de": {

@@ -25,7 +25,14 @@ protocol PromptPaletteControlling: AnyObject {
     /// Presents the palette. `clipboardText` is the text the workflows will process
     /// when it comes from the clipboard rather than a selection; the palette then
     /// shows it under a label, so the user sees what a workflow would send.
-    func show(entries: [PromptPaletteEntry], clipboardText: String?, onSelect: @escaping (PromptPaletteEntry) -> Void)
+    /// `notice` appears above the recent transcriptions when no workflow is listed and
+    /// says why.
+    func show(
+        entries: [PromptPaletteEntry],
+        clipboardText: String?,
+        notice: String?,
+        onSelect: @escaping (PromptPaletteEntry) -> Void
+    )
     func hide()
 }
 
@@ -41,7 +48,12 @@ final class PromptPaletteController: PromptPaletteControlling {
 
     var isVisible: Bool { paletteController.isVisible }
 
-    func show(entries: [PromptPaletteEntry], clipboardText: String?, onSelect: @escaping (PromptPaletteEntry) -> Void) {
+    func show(
+        entries: [PromptPaletteEntry],
+        clipboardText: String?,
+        notice: String? = nil,
+        onSelect: @escaping (PromptPaletteEntry) -> Void
+    ) {
         let visibleEntries = entries.filter { entry in
             switch entry {
             case .workflow(let workflow):
@@ -63,7 +75,7 @@ final class PromptPaletteController: PromptPaletteControlling {
         if workflowEntries.isEmpty {
             // No workflows to list: skip the lone group item and show the
             // recent transcriptions directly, so a single Return inserts one.
-            showRecentTranscriptions(recentEntries, onSelect: onSelect)
+            showRecentTranscriptions(recentEntries, notice: notice, onSelect: onSelect)
             return
         }
 
@@ -155,12 +167,13 @@ final class PromptPaletteController: PromptPaletteControlling {
     /// instead of dismissing the palette; with nil it dismisses.
     private func showRecentTranscriptions(
         _ recentEntries: [RecentTranscriptionStore.Entry],
+        notice: String? = nil,
         onSelect: @escaping (PromptPaletteEntry) -> Void,
         onBack: (() -> Void)? = nil
     ) {
         let (items, entriesByID) = paletteIndex(for: recentEntries.map(PromptPaletteEntry.recentTranscription))
         paletteController.show(
-            configuration: recentTranscriptionsConfiguration,
+            configuration: recentTranscriptionsConfiguration(notice: notice),
             items: items,
             onSelect: { item in
                 guard let entry = entriesByID[item.id] else { return }
@@ -207,11 +220,11 @@ final class PromptPaletteController: PromptPaletteControlling {
         return preview.isEmpty ? nil : preview
     }
 
-    private var recentTranscriptionsConfiguration: SelectionPaletteConfiguration {
+    private func recentTranscriptionsConfiguration(notice: String?) -> SelectionPaletteConfiguration {
         SelectionPaletteConfiguration(
             panelWidth: 520,
-            panelHeight: 380,
-            previewText: nil,
+            panelHeight: notice == nil ? 380 : 440,
+            previewText: notice,
             previewLineLimit: 3,
             titleLineLimit: 2,
             searchPrompt: localizedAppText(

@@ -66,6 +66,8 @@ struct LiveSubtitlesSettingsSection: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            } else if service.isActive, let refusal = service.translationRefusal {
+                ManagedByOrganizationLabel(text: refusal)
             }
 
             Text(String(localized: "liveSubtitles.description"))

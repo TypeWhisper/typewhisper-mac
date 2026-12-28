@@ -6,8 +6,60 @@ import TypeWhisperPluginSDK
 
 private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "typewhisper-mac", category: "PromptPaletteHandler")
 
+/// Clipboard content that the app it came from marked as confidential, for example a password.
+enum ConfidentialClipboard {
+    /// The nspasteboard.org marker, and the one 1Password used before it. Transient and
+    /// auto-generated content is not confidential: text expanders and TypeWhisper itself
+    /// set those markers on ordinary text.
+    static let markerTypes: Set<NSPasteboard.PasteboardType> = [
+        .init("org.nspasteboard.ConcealedType"),
+        .init("com.agilebits.onepassword")
+    ]
+
+    static func isMarked(_ pasteboard: NSPasteboard) -> Bool {
+        let itemTypes = (pasteboard.pasteboardItems ?? []).flatMap(\.types)
+        return !markerTypes.isDisjoint(with: itemTypes + (pasteboard.types ?? []))
+    }
+
+    /// Shown in the palette above the recent transcriptions.
+    static var recentTranscriptionsMessage: String {
+#if APPSTORE
+        localizedAppText(
+            "The clipboard content is private and is not used. Copy other text, or choose a recent transcription to insert.",
+            de: "Der Inhalt der Zwischenablage ist vertraulich und wird nicht verwendet. Kopiere anderen Text oder wähle eine letzte Transkription zum Einfügen."
+        )
+#else
+        localizedAppText(
+            "The clipboard content is private and is not used. Select some text, or choose a recent transcription to insert.",
+            de: "Der Inhalt der Zwischenablage ist vertraulich und wird nicht verwendet. Markiere Text oder wähle eine letzte Transkription zum Einfügen."
+        )
+#endif
+    }
+
+    /// Shown as feedback when there is nothing else to choose. Workflows in the App Store
+    /// edition work on copied text only, so selecting text would not help there.
+    static var missingTextMessage: String {
+#if APPSTORE
+        localizedAppText(
+            "The clipboard content is private and is not used. Copy other text first.",
+            de: "Der Inhalt der Zwischenablage ist vertraulich und wird nicht verwendet. Kopiere zuerst anderen Text."
+        )
+#else
+        localizedAppText(
+            "The clipboard content is private and is not used. Select some text first.",
+            de: "Der Inhalt der Zwischenablage ist vertraulich und wird nicht verwendet. Markiere zuerst etwas Text."
+        )
+#endif
+    }
+}
+
 @MainActor
 final class PromptPaletteHandler {
+    private enum UnavailableReason {
+        case noText
+        case confidentialClipboard
+    }
+
     private enum InsertionOutcome {
         case failed
         case insertedViaAccessibility
@@ -109,16 +161,19 @@ final class PromptPaletteHandler {
             activeApp: activeApp,
             browserInfoTask: browserInfoTask,
             deferClipboardRestoreForCopyFallback: false,
-            onUnavailable: { [weak self] in
+            onUnavailable: { [weak self] reason in
                 guard let self else { return }
                 guard !recentEntries.isEmpty else {
-                    self.showMissingTextFeedback(soundFeedbackEnabled: soundFeedbackEnabled)
+                    self.showMissingTextFeedback(reason: reason, soundFeedbackEnabled: soundFeedbackEnabled)
                     return
                 }
                 self.showPalette(
                     context: nil,
                     workflows: [],
                     recentEntries: recentEntries,
+                    notice: reason == .confidentialClipboard
+                        ? ConfidentialClipboard.recentTranscriptionsMessage
+                        : nil,
                     soundFeedbackEnabled: soundFeedbackEnabled
                 )
             }
@@ -150,8 +205,8 @@ final class PromptPaletteHandler {
             activeApp: activeApp,
             browserInfoTask: browserInfoTask,
             deferClipboardRestoreForCopyFallback: getPreserveClipboard?() ?? false,
-            onUnavailable: { [weak self] in
-                self?.showMissingTextFeedback(soundFeedbackEnabled: soundFeedbackEnabled)
+            onUnavailable: { [weak self] reason in
+                self?.showMissingTextFeedback(reason: reason, soundFeedbackEnabled: soundFeedbackEnabled)
             }
         ) { [weak self] context in
             guard let self else { return }
@@ -188,11 +243,11 @@ final class PromptPaletteHandler {
         activeApp: (name: String?, bundleId: String?, url: String?),
         browserInfoTask: Task<(url: String?, title: String?), Never>?,
         deferClipboardRestoreForCopyFallback: Bool,
-        onUnavailable: @escaping () -> Void,
+        onUnavailable: @escaping (UnavailableReason) -> Void,
         completion: @escaping (PaletteContext) -> Void
     ) {
         if let sel = textInsertionService.getTextSelection() {
-            logger.info("[PromptPalette] Got selected text via AX: \(sel.text.prefix(80))")
+            logger.info("[PromptPalette] Got selected text via AX, length=\(sel.text.count, privacy: .public)")
             completion(PaletteContext(
                 text: sel.text,
                 selection: sel,
@@ -207,7 +262,7 @@ final class PromptPaletteHandler {
             Task {
                 if deferClipboardRestoreForCopyFallback,
                    let copied = await tis.getTextSelectionViaCopyPreservingClipboardForInsertion() {
-                    logger.info("[PromptPalette] Got selected text via Cmd+C: \(copied.text.prefix(80))")
+                    logger.info("[PromptPalette] Got selected text via Cmd+C, length=\(copied.text.count, privacy: .public)")
                     completion(PaletteContext(
                         text: copied.text,
                         selection: nil,
@@ -219,7 +274,7 @@ final class PromptPaletteHandler {
                     ))
                 } else if !deferClipboardRestoreForCopyFallback,
                           let copied = await tis.getTextSelectionViaCopy() {
-                    logger.info("[PromptPalette] Got selected text via Cmd+C: \(copied.prefix(80))")
+                    logger.info("[PromptPalette] Got selected text via Cmd+C, length=\(copied.count, privacy: .public)")
                     completion(PaletteContext(
                         text: copied,
                         selection: nil,
@@ -229,9 +284,12 @@ final class PromptPaletteHandler {
                         selectionViaCopy: true,
                         deferredClipboardRestore: nil
                     ))
-                } else if let clipboard = NSPasteboard.general.string(forType: .string), !clipboard.isEmpty {
+                } else if ConfidentialClipboard.isMarked(tis.pasteboardProvider()) {
+                    logger.info("[PromptPalette] No selection, clipboard is marked as confidential")
+                    onUnavailable(.confidentialClipboard)
+                } else if let clipboard = tis.pasteboardProvider().string(forType: .string), !clipboard.isEmpty {
                     let focusedElement = tis.getFocusedTextElement()
-                    logger.info("[PromptPalette] No selection, using clipboard: \(clipboard.prefix(80))")
+                    logger.info("[PromptPalette] No selection, using clipboard, length=\(clipboard.count, privacy: .public)")
                     completion(PaletteContext(
                         text: clipboard,
                         selection: nil,
@@ -244,7 +302,7 @@ final class PromptPaletteHandler {
                     ))
                 } else {
                     logger.info("[PromptPalette] No text available")
-                    onUnavailable()
+                    onUnavailable(.noText)
                 }
             }
         }
@@ -254,6 +312,7 @@ final class PromptPaletteHandler {
         context: PaletteContext?,
         workflows: [Workflow],
         recentEntries: [RecentTranscriptionStore.Entry],
+        notice: String? = nil,
         soundFeedbackEnabled: Bool
     ) {
         paletteContext = context
@@ -268,8 +327,10 @@ final class PromptPaletteHandler {
         let clipboardText = context?.isFromClipboard == true ? context?.text : nil
         if clipboardText != nil {
             accessibilityAnnouncementService.announce(PromptPaletteController.clipboardPreviewTitle)
+        } else if let notice {
+            accessibilityAnnouncementService.announce(notice)
         }
-        promptPaletteController.show(entries: entries, clipboardText: clipboardText) { [weak self] entry in
+        promptPaletteController.show(entries: entries, clipboardText: clipboardText, notice: notice) { [weak self] entry in
             guard let self else { return }
             switch entry {
             case .workflow(let workflow):
@@ -283,8 +344,11 @@ final class PromptPaletteHandler {
         }
     }
 
-    private func showMissingTextFeedback(soundFeedbackEnabled: Bool) {
-        let message = "Please select or copy some text first."
+    private func showMissingTextFeedback(reason: UnavailableReason, soundFeedbackEnabled: Bool) {
+        let message = switch reason {
+        case .noText: "Please select or copy some text first."
+        case .confidentialClipboard: ConfidentialClipboard.missingTextMessage
+        }
         soundService.play(.error, enabled: soundFeedbackEnabled)
         // The feedback banner announces itself to VoiceOver.
         onShowNotchFeedback?(message, "xmark.circle.fill", 2.5, true, "workflow")

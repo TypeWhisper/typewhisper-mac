@@ -254,6 +254,100 @@ final class TranslationServiceBatchTests: XCTestCase {
         XCTAssertEqual(firstTranslated, ["Hallo Welt", "Guten Morgen"])
     }
 
+    // MARK: - Managed model downloads
+
+    private static let refusal = "Downloads are off"
+
+    private func makeManagedService(
+        _ status: LanguageAvailability.Status,
+        onCheck: @escaping (Locale.Language?) -> Void = { _ in }
+    ) -> TranslationService {
+        let service = makeService(availability: { _, source, _ in
+            onCheck(source)
+            return status
+        })
+        service.modelDownloadRefusal = { Self.refusal }
+        return service
+    }
+
+    func testRefusedDownloadStartsNoSessionForAMissingLanguage() async throws {
+        let service = makeManagedService(.supported)
+        var hostModes: [Bool] = []
+        service.setInteractiveHostMode = { hostModes.append($0) }
+        let english = Locale.Language(identifier: "en")
+        let german = Locale.Language(identifier: "de")
+        let expected = ManagedPolicyRefusal(reason: Self.refusal)
+
+        // Not strict either: the caller has to learn why the text is not translated.
+        for strict in [true, false] {
+            do {
+                _ = try await service.translate(text: "Guten Morgen", to: english, source: german, strict: strict)
+                XCTFail("a missing language must not be requested")
+            } catch {
+                XCTAssertEqual(error as? ManagedPolicyRefusal, expected)
+            }
+            do {
+                _ = try await service.translateBatch(
+                    texts: ["Guten Morgen"], to: english, source: german, strict: strict
+                )
+                XCTFail("a missing language must not be requested")
+            } catch {
+                XCTAssertEqual(error as? ManagedPolicyRefusal, expected)
+            }
+        }
+        XCTAssertNil(service.configuration)
+        XCTAssertEqual(hostModes, [], "no download UI")
+    }
+
+    func testInstalledLanguageTranslatesWhileDownloadsAreRefused() async throws {
+        var checkedSources: [String?] = []
+        let service = makeManagedService(.installed) { checkedSources.append($0?.minimalIdentifier) }
+        let batch = startBatch(
+            service,
+            texts: ["Guten Morgen, wie geht es dir heute?"],
+            target: Locale.Language(identifier: "en")
+        )
+        try await awaitClaim(on: service)
+        // The session gets the language that was checked, so it cannot pick a missing one.
+        XCTAssertEqual(service.configuration?.source?.minimalIdentifier, "de")
+        XCTAssertEqual(checkedSources, ["de"])
+
+        await service.handleBatchSession(ControllableBatchSession(results: { _ in ["Good morning, how are you today?"] }))
+        let translated = try await awaitBatch(batch).get()
+        XCTAssertEqual(translated, ["Good morning, how are you today?"])
+    }
+
+    func testABatchStartingWithNumbersIsTranslatedWhileDownloadsAreRefused() async throws {
+        var checkedSources: [String?] = []
+        let service = makeManagedService(.installed) { checkedSources.append($0?.minimalIdentifier) }
+        let numbers = ["1", "2", "3", "4", "5"]
+        let batch = startBatch(
+            service,
+            texts: numbers + ["Guten Morgen, wie geht es dir heute?"],
+            target: Locale.Language(identifier: "en")
+        )
+        try await awaitClaim(on: service)
+        XCTAssertEqual(service.configuration?.source?.minimalIdentifier, "de")
+        XCTAssertEqual(checkedSources, ["de"])
+
+        let expected = numbers + ["Good morning, how are you today?"]
+        await service.handleBatchSession(ControllableBatchSession(results: { _ in expected }))
+        let translated = try await awaitBatch(batch).get()
+        XCTAssertEqual(translated, expected)
+    }
+
+    func testTextWithoutALanguageStaysAsItIsWhileDownloadsAreRefused() async throws {
+        let service = makeManagedService(.supported)
+        let english = Locale.Language(identifier: "en")
+
+        let text = try await service.translate(text: "123", to: english)
+        let texts = try await service.translateBatch(texts: ["123"], to: english)
+
+        XCTAssertEqual(text, "123")
+        XCTAssertEqual(texts, ["123"])
+        XCTAssertNil(service.configuration)
+    }
+
     // MARK: - P2: strict fallback rejects invalid final output
 
     /// Drives one full fallback round: the direct leg echoes the source, the
