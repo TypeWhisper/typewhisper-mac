@@ -93,7 +93,7 @@ source = "git+https://github.com/dkaraush/tinyasr?rev=39021c5372df3d311c9968583c
 
 [[package]]
 name = "tinyasr-helper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",

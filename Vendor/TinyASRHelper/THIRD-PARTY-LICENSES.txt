@@ -9,7 +9,8 @@ https://huggingface.co/TelegramMessenger/TinyASR
 GNU General Public License, version 3 or later (see LICENSE).
 
 The complete source of this program, with the revision of tinyasr it is built from, is in
-Vendor/TinyASRHelper of https://github.com/TypeWhisper/typewhisper-mac.
+Vendor/TinyASRHelper of https://github.com/TypeWhisper/typewhisper-mac. HELPER-SOURCE.txt next to
+this file links the commit it was built from.
 
 The voice activity model, downloaded with the language packs, is Silero VAD,
 https://github.com/snakers4/silero-vad, Copyright (c) 2020-present Silero Team, MIT License (below).

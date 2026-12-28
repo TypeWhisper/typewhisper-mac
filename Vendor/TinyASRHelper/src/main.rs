@@ -4,6 +4,8 @@
 //! The main thread only reads requests, so it notices the end of standard input at once, even while a recognition
 //! runs. Every session and detector works on a thread of its own and answers in the order of its requests.
 
+mod terms;
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{self, BufRead, Read, Write};
@@ -12,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use terms::Terms;
 use tinyasr::{
     DEFAULT_BEAM, Event, Models, Options, SAMPLE_RATE, Session, Transcription, Word, lid,
 };
@@ -275,6 +278,7 @@ fn handle(request: Request, audio: Vec<f32>, objects: &Objects) {
                 .unwrap()
                 .insert(id, Object::Session(jobs, closed.clone()));
             let objects = objects.clone();
+            let terms = Terms::new(terms);
             thread::spawn(move || {
                 let result = match mode {
                     Mode::Live => live(&models, &language, &terms, id, queue, &closed),
@@ -319,20 +323,34 @@ fn handle(request: Request, audio: Vec<f32>, objects: &Objects) {
 fn live(
     models: &Models,
     language: &str,
-    terms: &[String],
+    terms: &Terms,
     id: u64,
     queue: Receiver<Job>,
     closed: &AtomicBool,
 ) -> Result<(), String> {
     let mut session = Session::new(models, language, Options::default())?;
-    session.set_context_phrases(&as_strs(terms), TERM_SCORE);
+    session.set_context_phrases(&terms.first(), TERM_SCORE);
+    let mut chosen = Vec::new();
+    let mut last = String::new(); // the end of the final words
     reply(id, Body::Opened(true));
     for job in queue {
         if closed.load(Ordering::Relaxed) {
             break;
         }
         match job {
-            Job::Push(id, audio) => reply(id, Body::Events(events(session.push(&audio)))),
+            Job::Push(id, audio) => {
+                let events = events(session.push(&audio));
+                // The words that are still open are recognized again, then with the terms that resemble them.
+                let heard = terms.is_long().then(|| heard(&events, &mut last)).flatten();
+                reply(id, Body::Events(events));
+                if let Some(heard) = heard {
+                    let now = terms.resembling(&heard);
+                    if now != chosen {
+                        session.set_context_phrases(&now, TERM_SCORE);
+                        chosen = now;
+                    }
+                }
+            }
             Job::Finish(id) => {
                 reply(id, Body::Events(events(session.finish())));
                 break;
@@ -347,26 +365,49 @@ fn live(
 fn file(
     models: &Models,
     language: &str,
-    terms: &[String],
+    terms: &Terms,
     id: u64,
     queue: Receiver<Job>,
     closed: &AtomicBool,
 ) -> Result<(), String> {
     let mut transcription = Transcription::new(models, language, DEFAULT_BEAM)?;
-    transcription.set_context_phrases(&as_strs(terms), TERM_SCORE);
+    transcription.set_context_phrases(&terms.first(), TERM_SCORE);
+    // Hears everything first, without terms, to choose those of a long list.
+    let mut scout = match terms.is_long() {
+        true => Some(Transcription::new(models, language, 1)?),
+        false => None,
+    };
+    let mut heard = String::new();
     reply(id, Body::Opened(true));
     for job in queue {
         let (id, is_last) = match job {
             Job::Push(id, audio) => {
+                if let Some(scout) = &mut scout {
+                    scout.push(&audio);
+                }
                 transcription.push(&audio);
                 (id, false)
             }
             Job::Finish(id) => {
+                if let Some(scout) = &mut scout {
+                    scout.finish();
+                }
                 transcription.finish();
                 (id, true)
             }
             _ => continue,
         };
+        if let Some(scout) = &mut scout {
+            // The transcription may still have to work through the end of the piece before.
+            let before = std::mem::take(&mut heard);
+            while !closed.load(Ordering::Relaxed)
+                && let Some(piece) = scout.next()
+            {
+                piece.iter().for_each(|w| add_word(&mut heard, &w.text));
+            }
+            let now = terms.resembling(&format!("{} {heard}", tail(&before, 400)));
+            transcription.set_context_phrases(&now, TERM_SCORE);
+        }
         let mut result = Vec::new();
         while !closed.load(Ordering::Relaxed) {
             let Some(piece) = transcription.next() else {
@@ -385,8 +426,35 @@ fn file(
     Ok(())
 }
 
-fn as_strs(terms: &[String]) -> Vec<&str> {
-    terms.iter().map(String::as_str).collect()
+/// The words that can still change after these events, with the last final ones, or nothing when none changed.
+fn heard(events: &[JsonEvent], last: &mut String) -> Option<String> {
+    let mut open = String::new();
+    for event in events {
+        match event {
+            JsonEvent::Commit { words } | JsonEvent::Replace { words } => {
+                words.iter().for_each(|w| add_word(last, &w.text));
+                *last = tail(last, 60).to_string();
+            }
+            JsonEvent::Partial { open: words, tail } => {
+                open.clear();
+                words
+                    .iter()
+                    .chain(tail)
+                    .for_each(|w| add_word(&mut open, &w.text));
+            }
+        }
+    }
+    (!events.is_empty()).then(|| format!("{last} {open}"))
+}
+
+fn add_word(text: &mut String, word: &str) {
+    text.push(' ');
+    text.push_str(word);
+}
+
+/// About the last `bytes` bytes, from the start of a character.
+fn tail(text: &str, bytes: usize) -> &str {
+    &text[text.ceil_char_boundary(text.len().saturating_sub(bytes))..]
 }
 
 fn load_detector(model: &str, vad: &str, threads: usize) -> Result<lid::Model, String> {

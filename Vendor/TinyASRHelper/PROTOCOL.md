@@ -8,7 +8,7 @@ output. It opens no network connection and only the files a request names.
   ten minutes at once.
 - An answer is one JSON object on one line.
 - Right after its start the helper writes
-  `{"protocol": 1, "helper": "0.1.0", "library": 10}`.
+  `{"protocol": 1, "helper": "0.2.0", "library": 10}`.
 - The helper exits when its standard input ends, also in the middle of a
   recognition. It exits with status 2 when it cannot understand a request.
 
@@ -30,9 +30,11 @@ its handle in later requests, once the answer arrived.
 An answer has `error` with a `code` and a `message` instead when a request fails.
 The codes are `load`, `language` and `handle`.
 
-`terms` are up to 64 words or phrases to prefer where the audio leaves a choice, such
-as names. The answer may write them in another case; more than 64 are ignored. Terms
-the model has a single token for have no effect.
+`terms` are words or phrases to prefer where the audio leaves a choice, such as names.
+The answer may write them in another case ("Typewhisper"), so the client restores their
+spelling. Up to 64 are all used. Of more, the helper chooses again and again the 64 that
+resemble what it hears; a `file` session then takes about twice the time. Terms the model
+has a single token for have no effect.
 
 `words` are the new final words: `text`, `start` and `end` in seconds, and `join`
 if the word follows without a space. `events` change the words of a live session:

@@ -12,15 +12,31 @@ contains no models: the plugin downloads them from
 
 ## Build
 
-macOS on Apple silicon, Rust 1.101.0:
+The program needs Rust 1.101.0 and nothing from the system beyond the standard
+library, so it builds on any platform tinyasr supports:
 
 ```sh
-./build.sh tinyasr-helper
+cargo build --release --locked
 ```
 
-`Cargo.toml` names the revision of tinyasr, `Cargo.lock` the ones of all other
-libraries. In the repository of the app, write the result to
-`TypeWhisperPluginSDK/Plugins/TinyASRPlugin/Helpers/tinyasr-helper`.
+For the plugin of the Mac app, commit the sources first, then run
+
+```sh
+./build.sh ../../TypeWhisperPluginSDK/Plugins/TinyASRPlugin
+```
+
+It writes `Helpers/tinyasr-helper` and `HELPER-SOURCE.txt`, the link to the commit it
+was built from. `Cargo.toml` names the revision of tinyasr, `Cargo.lock` the ones of
+all other libraries.
+
+## Changes
+
+The protocol version only changes when an old client would stop working. New optional
+fields raise the version of the helper, which it reports when it starts.
+
+- 0.2.0: `open` takes `terms`, words the recognition should prefer, such as the entries
+  of a dictionary. The client restores their spelling, see [PROTOCOL.md](PROTOCOL.md).
+- 0.1.0: First version.
 
 ## License
 
