@@ -120,10 +120,20 @@ final class SpeechPunctuationService {
     // Start of Supplementary Private Use Area-A; speech engines never emit these scalars.
     private static let placeholderBase: UInt32 = 0xF0000
 
+    private static let preservedPhraseMaskBase = placeholderBase + 0x1000
+
     /// Hides a phrase an exception kept from the shorter rules, so `point` does not match inside a
     /// kept "point-virgule".
     private static func preservedPhraseMask(_ index: Int) -> String? {
-        Unicode.Scalar(placeholderBase + 0x1000 + UInt32(index)).map { String(Character($0)) }
+        Unicode.Scalar(preservedPhraseMaskBase + UInt32(index)).map { String(Character($0)) }
+    }
+
+    /// The kept phrase that `character` hides, if it is a mask.
+    private static func preservedPhrase(maskedBy character: Character, in preservedPhrases: [String]) -> String? {
+        let scalars = character.unicodeScalars
+        guard let scalar = scalars.first, scalars.count == 1, scalar.value >= preservedPhraseMaskBase else { return nil }
+        let index = Int(scalar.value - preservedPhraseMaskBase)
+        return index < preservedPhrases.count ? preservedPhrases[index] : nil
     }
 
     private static func unmasking(_ preservedPhrases: [String], in text: String) -> String {
@@ -204,11 +214,16 @@ final class SpeechPunctuationService {
         preservedPhrases: [String]
     ) -> Bool {
         // Kept phrases still count as context: "deux" in "trois virgule deux points de pourcentage".
-        let textBefore = Self.unmasking(preservedPhrases, in: String(text[..<range.lowerBound]))
-        let textAfter = Self.unmasking(preservedPhrases, in: String(text[range.upperBound...]))
-        let preceding = adjacentWords(in: textBefore.reversed(), joiningElisions: true)
+        // Read lazily: only the nearest words count, and this runs for every match in the text.
+        let charactersBefore = text[..<range.lowerBound].lazy.reversed().flatMap { character in
+            Self.preservedPhrase(maskedBy: character, in: preservedPhrases).map { Array($0.reversed()) } ?? [character]
+        }
+        let charactersAfter = text[range.upperBound...].lazy.flatMap { character in
+            Self.preservedPhrase(maskedBy: character, in: preservedPhrases).map { Array($0) } ?? [character]
+        }
+        let preceding = adjacentWords(in: charactersBefore, joiningElisions: true)
             .map { String($0.reversed()) }
-        let following = adjacentWords(in: textAfter, joiningElisions: false)
+        let following = adjacentWords(in: charactersAfter, joiningElisions: false)
 
         func matches(_ entries: [String]?, _ words: [String]) -> Bool {
             (entries ?? []).contains { entry in

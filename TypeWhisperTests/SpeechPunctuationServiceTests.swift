@@ -217,6 +217,17 @@ final class SpeechPunctuationServiceTests: XCTestCase {
         ])
     }
 
+    /// Every kept phrase stays hidden from the shorter rules and still counts as context.
+    @MainActor
+    func testFrenchKeepsManyPhrasesInALongText() {
+        let spoken = "il reste trois virgule deux points de pourcentage et un point-virgule virgule merci point"
+        let expected = "il reste trois virgule deux points de pourcentage et un point-virgule, merci."
+        assertFrench([(
+            Array(repeating: spoken, count: 30).joined(separator: " "),
+            Array(repeating: expected, count: 30).joined(separator: " ")
+        )])
+    }
+
     @MainActor
     func testFrenchKeepsEngineSpacingBeforeMarks() {
         assertFrench([
