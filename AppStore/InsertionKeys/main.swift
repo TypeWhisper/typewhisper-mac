@@ -9,6 +9,7 @@ final class InsertionKeyApp: NSObject, NSApplicationDelegate {
     private let key = InsertionKeyApp.info("TypeWhisperInsertionKey")
     private var keyInUseObserver: NSObjectProtocol?
     private var port: CFMessagePort?
+    private lazy var lifetime = InsertionKeyLifetime(key: key)
 
     private static func info(_ name: String) -> String {
         Bundle.main.object(forInfoDictionaryKey: name) as? String ?? ""
@@ -25,8 +26,9 @@ final class InsertionKeyApp: NSObject, NSApplicationDelegate {
         ) { [weak self] notification in
             let keyInUse = notification.object as? String
             MainActor.assumeIsolated {
-                guard let self, self.key != keyInUse else { return }
-                exit(0)
+                guard let self else { return }
+                self.lifetime.keyInUseChanged(to: keyInUse)
+                if self.lifetime.shouldQuit { exit(0) }
             }
         }
         guard typeWhisper == nil else { return }
@@ -44,7 +46,10 @@ final class InsertionKeyApp: NSObject, NSApplicationDelegate {
     /// has started runs.
     private var typeWhisper: CFMessagePort? {
         if let port { return port }
-        port = CFMessagePortCreateRemote(nil, InsertionKeyMessage.portName(appGroup: appGroup))
+        guard let port = CFMessagePortCreateRemote(nil, InsertionKeyMessage.portName(appGroup: appGroup)) else {
+            return nil
+        }
+        self.port = port
         CFMessagePortSetInvalidationCallBack(port) { _, _ in
             // Leaves time for the empty answer to an open request.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { exit(0) }
@@ -66,6 +71,16 @@ final class InsertionKeyApp: NSObject, NSApplicationDelegate {
             return
         }
         guard let typeWhisper else { return }
+        lifetime.requestStarted()
+        defer {
+            lifetime.requestAnswered()
+            // Leaves time for the answer to reach the frontmost app.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                MainActor.assumeIsolated {
+                    if self?.lifetime.shouldQuit == true { exit(0) }
+                }
+            }
+        }
         var answer: Unmanaged<CFData>?
         let status = CFMessagePortSendRequest(
             typeWhisper,

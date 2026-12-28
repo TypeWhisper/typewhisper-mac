@@ -51,6 +51,8 @@ final class DirectInsertionShortcut: ObservableObject {
 
     /// The key the user chose another one for since the launch. macOS keeps it.
     @Published private(set) var replacedKey: InsertionKey?
+    /// The last key whose app was started.
+    private var startedKey: InsertionKey?
     /// When macOS had the service of a key for the first time, by key ID.
     @Published private var registrations: [String: Date]
     @Published private var hasPremium = false
@@ -110,6 +112,10 @@ final class DirectInsertionShortcut: ObservableObject {
             }
             DictationTextService.shared.answerRequest(on: pasteboard)
         }
+        observePresses()
+    }
+
+    static func observePresses() {
         _ = shared
         // Listens for presses that HotkeyService reports. Without it, the request of the first
         // press would count as a second press and stop the dictation.
@@ -133,6 +139,11 @@ final class DirectInsertionShortcut: ObservableObject {
         guard let hotkey = hotkeys.first(where: { InsertionKey.matching($0) != nil }),
               let key = InsertionKey.matching(hotkey) else { return .unsupported(first) }
         return isReady(key) ? .complete : .preparing(hotkey)
+    }
+
+    /// The replaced key, unless one of `hotkeys` still records with it.
+    func replacedKey(for hotkeys: [UnifiedHotkey]) -> InsertionKey? {
+        hotkeys.contains { InsertionKey.matching($0) == replacedKey } ? nil : replacedKey
     }
 
     /// Whether text goes to the clipboard only because the frontmost app was open before macOS
@@ -170,18 +181,20 @@ final class DirectInsertionShortcut: ObservableObject {
     private func useKey(among hotkeys: [UnifiedHotkey]) {
         let key = hasPremium ? hotkeys.lazy.compactMap(InsertionKey.matching).first : nil
         guard key != keyInUse else { return }
-        let previousKey = keyInUse
         keyInUse = key
         checkTask?.cancel()
         system.announceKeyInUse(key)
         let hasPremium = hasPremium
         // SwiftUI may be updating when the shortcuts change.
         checkTask = Task { [weak self] in
-            if hasPremium, let previousKey { self?.replacedKey = previousKey }
-            if self?.replacedKey == key { self?.replacedKey = nil }
+            // Another key may have been chosen before this runs.
+            guard let self, !Task.isCancelled else { return }
+            if hasPremium, let startedKey { replacedKey = startedKey }
+            if replacedKey == key { replacedKey = nil }
             guard let key else { return }
-            self?.system.startApp(key)
-            await self?.check(key)
+            startedKey = key
+            system.startApp(key)
+            await check(key)
         }
     }
 
@@ -191,13 +204,15 @@ final class DirectInsertionShortcut: ObservableObject {
         let start = system.now()
         while !Task.isCancelled {
             let elapsed = system.now().timeIntervalSince(start)
-            if elapsed >= Self.recheckLimit, isReady(key) { setRegistration(nil, for: key) }
             do {
                 try await system.sleep(elapsed < 60 ? .milliseconds(500) : .seconds(5))
             } catch { return }
             // The check blocks the main thread for a moment.
             guard !hotkeyService.isDictationActive else { continue }
-            guard system.knowsService(key) else { continue }
+            guard system.knowsService(key) else {
+                if elapsed >= Self.recheckLimit, isReady(key) { setRegistration(nil, for: key) }
+                continue
+            }
             if !isReady(key) { setRegistration(system.now(), for: key) }
             return
         }

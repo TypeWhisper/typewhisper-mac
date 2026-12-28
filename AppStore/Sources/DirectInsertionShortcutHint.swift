@@ -10,7 +10,8 @@ struct DirectInsertionShortcutHint: View {
     private static let slots: [HotkeySlotType] = [.hybrid, .pushToTalk, .toggle]
 
     var body: some View {
-        switch shortcut.status(for: Self.slots.flatMap { dictation.hotkeys(for: $0) }) {
+        let hotkeys = Self.slots.flatMap { dictation.hotkeys(for: $0) }
+        switch shortcut.status(for: hotkeys) {
         case .complete:
             EmptyView()
         case .preparing(let hotkey):
@@ -18,7 +19,7 @@ struct DirectInsertionShortcutHint: View {
         case .unsupported(let hotkey):
             unsupportedRow(for: hotkey)
         }
-        if let replacedKey = shortcut.replacedKey {
+        if let replacedKey = shortcut.replacedKey(for: hotkeys) {
             replacedRow(for: replacedKey)
         }
     }

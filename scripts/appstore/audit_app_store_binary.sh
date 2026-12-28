@@ -256,7 +256,7 @@ while IFS= read -r -d '' nested; do
         [[ "$(plist_value "$nested_info" "$version_key")" == "$(plist_value "$info_path" "$version_key")" ]] \
             || key_fail "$version_key of $(relative "$nested") differs from the app"
     done
-done < <(find "$contents" -name '*.app' -prune -print0)
+done < <(find "$contents" -name '*.app' -print0)
 if [[ "$(sort <<<"${found_keys%$'\n'}")" != "$expected_keys" ]]; then
     key_fail "Contents/Library/InsertionKeys does not match InsertionKeys.json"
 fi
@@ -384,7 +384,7 @@ fi
 
 # Undefined symbols of a binary that match a pattern, on one line.
 matching_imports() {
-    nm -u -j "$1" 2>/dev/null | grep -E "$2" | sort -u | paste -sd ' ' -
+    nm -arch all -u -j "$1" 2>/dev/null | grep -E "$2" | sort -u | paste -sd ' ' -
 }
 
 # --- Process launching ----------------------------------------------------------

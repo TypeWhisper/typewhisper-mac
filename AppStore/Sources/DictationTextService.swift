@@ -63,6 +63,8 @@ final class DictationTextService {
         let time: TimeInterval
         /// The dictation this press stops.
         let stoppedSessionID: UUID?
+        /// The dictation this press started, set at its release.
+        var startedSessionID: UUID?
         var isClaimed = false
     }
 
@@ -103,6 +105,10 @@ final class DictationTextService {
         hotkeyService.onServiceHotkeyPress = { [weak self] in
             self?.noteReportedPress() ?? true
         }
+        hotkeyService.onServiceHotkeyRelease = { [weak self] in
+            guard let self, reportedPress?.stoppedSessionID == nil else { return }
+            reportedPress?.startedSessionID = recordingSessionID()
+        }
     }
 
     /// Answers one request of the frontmost app. An empty pasteboard leaves its text and
@@ -121,9 +127,15 @@ final class DictationTextService {
         case .unreported:
             break
         }
-        let shortcut = heldModifiers()
-        guard !(shortcut.isEmpty && isRepeatOfBareKey()), !isHandedOverTwice() else { return }
-        if shortcut.isEmpty { lastBareRequestTime = uptime() }
+        let modifiers = heldModifiers()
+        guard !(modifiers.isEmpty && isRepeatOfBareKey()) else { return }
+        guard !isHandedOverTwice() else {
+            // Key repeat that piled up while the target app waited comes in a row.
+            lastRequestEnd = uptime()
+            return
+        }
+        if modifiers.isEmpty { lastBareRequestTime = uptime() }
+        let shortcut: HeldShortcut = hotkeyService.isServiceHotkeyHeld ? .key : .modifiers(modifiers)
         unreportedPressTime = uptime()
         defer { lastRequestEnd = uptime() }
         isAnswering = true
@@ -135,7 +147,7 @@ final class DictationTextService {
         let answersWithText = answersWithText()
         let deadline = uptime() + Self.answerTimeout
         var sessionID = recordingSessionID()
-        if hotkeyService.serviceShortcutPressed() {
+        if hotkeyService.serviceShortcutPressed(reportsRelease: shortcut != .modifiers([])) {
             while answersWithText, isHeld(shortcut), uptime() < deadline {
                 processEvents()
             }
@@ -217,16 +229,18 @@ final class DictationTextService {
             }
             // After a short press the dictation goes on, and the next press fetches its text.
             guard recordingSessionID() == nil else { return }
+            // A busy app may ask only after the release.
+            sessionID = sessionID ?? reportedPress?.startedSessionID
         }
         guard let sessionID else { return }
         awaitText(of: sessionID, on: pasteboard, until: deadline)
     }
 
-    // MARK: - Held keys without modifiers
+    // MARK: - Repeated requests
 
-    /// Without modifiers and without a report nothing tells a held key from new presses, except
-    /// that key repeat follows the first press after the delay set in System Settings. Browsers
-    /// ask up to 0.2 s after the press.
+    /// Without modifiers and without the state of the key, only the timing tells a held key from
+    /// new presses: key repeat follows the first press after the delay set in System Settings.
+    /// Browsers ask up to 0.2 s after the press.
     private func isRepeatOfBareKey() -> Bool {
         let time = uptime()
         let (delay, interval) = keyRepeat()
@@ -278,12 +292,25 @@ final class DictationTextService {
         pressedModifiers().intersection([.command, .option, .control, .shift])
     }
 
-    private func isHeld(_ shortcut: NSEvent.ModifierFlags) -> Bool {
-        !shortcut.isEmpty && pressedModifiers().isSuperset(of: shortcut)
+    /// What tells the release of a shortcut.
+    private enum HeldShortcut: Equatable {
+        /// The key of the shortcut chosen in TypeWhisper.
+        case key
+        /// All there is when that key was not down as the request arrived: it was released already,
+        /// its state cannot be read, or the shortcut was changed in System Settings. Without
+        /// modifiers there is nothing to watch.
+        case modifiers(NSEvent.ModifierFlags)
+    }
+
+    private func isHeld(_ shortcut: HeldShortcut) -> Bool {
+        switch shortcut {
+        case .key: hotkeyService.isServiceHotkeyHeld
+        case .modifiers(let modifiers): !modifiers.isEmpty && pressedModifiers().isSuperset(of: modifiers)
+        }
     }
 
     /// Watches a shortcut that is held longer than its request took.
-    private func reportRelease(of shortcut: NSEvent.ModifierFlags) {
+    private func reportRelease(of shortcut: HeldShortcut) {
         awaitsRelease = true
         Task {
             while isHeld(shortcut) {

@@ -39,3 +39,24 @@ enum InsertionKeyMessage {
         }
     }
 }
+
+/// When the app of a key has to quit because the user chose another key. A request that is still
+/// open brings the text of its dictation first.
+struct InsertionKeyLifetime {
+    let key: String
+    private var isReplaced = false
+    private var isAnswering = false
+
+    init(key: String) {
+        self.key = key
+    }
+
+    var shouldQuit: Bool { isReplaced && !isAnswering }
+
+    mutating func keyInUseChanged(to keyInUse: String?) {
+        isReplaced = key != keyInUse
+    }
+
+    mutating func requestStarted() { isAnswering = true }
+    mutating func requestAnswered() { isAnswering = false }
+}

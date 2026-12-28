@@ -17,10 +17,13 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 folder="${1:-$repo_root/build}"
 case "$folder" in
     -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    /*) ;;
-    *) folder="$PWD/$folder" ;;
 esac
-folder="${folder%/}"
+# Launch Services stores paths without "..", "." and symbolic links.
+folder="$(perl -MCwd=realpath -e 'print realpath($ARGV[0]) // ""' "$folder")"
+if [[ -z "$folder" ]]; then
+    echo "No such folder: ${1:-build}" >&2
+    exit 1
+fi
 
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 pbs=/System/Library/CoreServices/pbs

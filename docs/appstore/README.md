@@ -355,7 +355,9 @@ up in System Settings.
 - Without Premium no key app starts, the shortcut stays a Carbon hotkey, and the text is copied.
 - The frontmost app ignores the keyboard until its request is answered. A short press is therefore
   answered with nothing at once, and the next press stops the dictation and gets the text. Only a
-  held shortcut keeps its request open. After the stop the app waits at most
+  held shortcut keeps its request open. Without Input Monitoring, `DictationTextService` asks macOS
+  whether the key is still down. If macOS did not say so, a held shortcut without modifiers would
+  copy its text. After the stop the app waits at most
   30 seconds for the text, and `NSTimeout` limits the whole request to 120 seconds. Later text
   goes to the clipboard.
 - While TypeWhisper shows a modal dialog, such as a file panel, requests are answered with nothing

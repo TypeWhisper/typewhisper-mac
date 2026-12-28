@@ -877,6 +877,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// Called for each press of `serviceHotkey` that the event tap or a local monitor reports,
     /// before it starts or stops a dictation. False when the service handled this press already.
     var onServiceHotkeyPress: (() -> Bool)?
+    /// Called for each reported release of `serviceHotkey`, before it may stop the dictation.
+    var onServiceHotkeyRelease: (() -> Void)?
     /// Presses and releases the event tap reported that Carbon still has to report. The tap is
     /// listen-only, so Carbon sees them too, but its copy waits until the main thread is free.
     /// Starting a dictation can take longer than `monitorDedupWindow`.
@@ -3579,6 +3581,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func handleKeyUp(slotType: HotkeySlotType, hotkey: UnifiedHotkey? = nil) {
+#if APPSTORE
+        if slotType.startsDictation, let hotkey, hotkey == serviceHotkey { onServiceHotkeyRelease?() }
+#endif
         if slotType == .hybrid, pendingHybridModifierHoldWorkItem != nil {
             cancelPendingHybridModifierHold()
             return
@@ -3823,9 +3828,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     // MARK: - Shortcut of the macOS Service
 
     /// macOS hands this shortcut to the frontmost app, so `DictationTextService` reports it
-    /// here. It acts like a hybrid shortcut: any dictation shortcut stops its dictation, and it
-    /// stops theirs. Returns whether it started a dictation.
-    func serviceShortcutPressed() -> Bool {
+    /// here. It records in the mode of its slot. Any dictation shortcut stops its dictation, and
+    /// it stops theirs. Returns whether it started a dictation.
+    ///
+    /// `reportsRelease`: false when the release cannot be seen. Push-to-Talk would end at once
+    /// then, so it records until the next press.
+    func serviceShortcutPressed(reportsRelease: Bool = true) -> Bool {
         onHotkeyAction?()
         if isActive {
             stopActiveDictation()
@@ -3833,13 +3841,19 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         guard !dictationHotkeysPaused else { return false }
         cancelPendingHybridModifierHold()
-        activeSlotType = .hybrid
+        let slotType = serviceSlotType == .pushToTalk && !reportsRelease ? .hybrid : serviceSlotType
+        activeSlotType = slotType
         keyDownTime = now()
         isActive = true
-        currentMode = .pushToTalk
+        currentMode = slotType == .toggle ? .toggle : .pushToTalk
         onDictationStart?(Self.requestTimestamp())
         // A rejected start has reset this already.
         return isActive
+    }
+
+    private var serviceSlotType: HotkeySlotType {
+        guard let serviceHotkey else { return .hybrid }
+        return [HotkeySlotType.hybrid, .pushToTalk, .toggle].first { hotkeys(for: $0).contains(serviceHotkey) } ?? .hybrid
     }
 
     /// Shortcuts that start a dictation, in the order the settings show them.
@@ -3867,6 +3881,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// Whether `serviceHotkey` is held now, also when nothing reports its presses.
+    var isServiceHotkeyHeld: Bool {
+        guard let serviceHotkey else { return false }
+        let modifiers = NSEvent.ModifierFlags(rawValue: serviceHotkey.modifierFlags)
+            .intersection([.command, .option, .control, .shift])
+        return keyStateProvider(serviceHotkey.keyCode) && modifierFlagsStateProvider().isSuperset(of: modifiers)
+    }
+
     var isDictationActive: Bool { isActive }
 
     /// Whether the release of the shortcut decides if the dictation goes on.
@@ -3883,8 +3905,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     /// Returns whether the release stopped the dictation. A short press keeps it running.
     func serviceShortcutReleased() -> Bool {
-        guard isActive, activeSlotType == .hybrid, activeGlobalHotkey == nil else { return false }
-        handleKeyUp(slotType: .hybrid)
+        guard isActive, let activeSlotType, activeSlotType.startsDictation, activeGlobalHotkey == nil else { return false }
+        handleKeyUp(slotType: activeSlotType)
         return !isActive
     }
 #endif

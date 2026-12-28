@@ -133,6 +133,44 @@ final class DirectInsertionShortcutTests: XCTestCase {
         XCTAssertNil(serviceHotkey(with: f13))
     }
 
+    func testADictationDuringTheCheckDoesNotMakeAKeyNew() async throws {
+        defaults.set(["F13": time], forKey: DirectInsertionShortcut.registrationsDefaultsKey)
+        launchDate = time + 1
+        knownKeys = ["F13"]
+        XCTAssertTrue(hotkeys.serviceShortcutPressed())
+        let shortcut = makeShortcut()
+        XCTAssertEqual(serviceHotkey(with: f13), f13)
+        let start = time
+        try await wait { self.time.timeIntervalSince(start) > 60 }
+        XCTAssertEqual(shortcut.status(for: [f13]), .complete)
+        XCTAssertEqual(checks, 0)
+
+        XCTAssertFalse(hotkeys.serviceShortcutPressed())
+        try await wait { self.checks > 0 }
+        XCTAssertFalse(shortcut.frontmostAppNeedsRestart)
+        XCTAssertEqual(serviceHotkey(with: f13), f13)
+    }
+
+    func testAKeyThatWasReplacedAtOnceIsNeverStarted() async throws {
+        let shortcut = makeShortcut()
+        _ = serviceHotkey(with: f13)
+        _ = serviceHotkey(with: f14)
+        try await wait { !self.startedKeys.isEmpty }
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(startedKeys, ["F14"])
+        XCTAssertNil(shortcut.replacedKey)
+    }
+
+    func testAReplacedKeyThatStillRecordsIsNotNamed() async throws {
+        let shortcut = makeShortcut()
+        _ = serviceHotkey(with: f13)
+        try await wait { self.startedKeys == ["F13"] }
+        _ = serviceHotkey(with: f14)
+        try await wait { shortcut.replacedKey?.id == "F13" }
+        XCTAssertEqual(shortcut.replacedKey(for: [f14])?.id, "F13")
+        XCTAssertNil(shortcut.replacedKey(for: [f14, f13]))
+    }
+
     func testWithoutPremiumNoAppIsStarted() async throws {
         premium.send(false)
         launchDate = .distantFuture
@@ -222,6 +260,30 @@ final class DirectInsertionShortcutTests: XCTestCase {
             identifiers.insert(try XCTUnwrap(app.bundleIdentifier))
         }
         XCTAssertEqual(identifiers.count, InsertionKey.all.count)
+    }
+
+    /// The user may choose another key while a dictation is transcribed.
+    func testTheAppOfAReplacedKeyAnswersItsOpenRequestFirst() {
+        var lifetime = InsertionKeyLifetime(key: "F13")
+        lifetime.keyInUseChanged(to: "F13")
+        XCTAssertFalse(lifetime.shouldQuit)
+
+        lifetime.requestStarted()
+        lifetime.keyInUseChanged(to: "F14")
+        XCTAssertFalse(lifetime.shouldQuit)
+        lifetime.requestAnswered()
+        XCTAssertTrue(lifetime.shouldQuit)
+
+        lifetime.keyInUseChanged(to: "F13")
+        XCTAssertFalse(lifetime.shouldQuit)
+        lifetime.keyInUseChanged(to: nil)
+        XCTAssertTrue(lifetime.shouldQuit)
+    }
+
+    /// Otherwise the request of the first press after the launch would count as a second press.
+    func testPressesAreObservedBeforeTheFirstRequest() {
+        DirectInsertionShortcut.observePresses()
+        XCTAssertNotNil(ServiceContainer.shared.hotkeyService.onServiceHotkeyPress)
     }
 
     func testTheAnswerKeepsAllFormats() throws {

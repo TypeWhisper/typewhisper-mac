@@ -332,6 +332,111 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "Held")
     }
 
+    /// The frontmost app was busy while the user held the shortcut.
+    func testARequestAfterTheReleaseOfAReportedShortcutGetsItsText() throws {
+        let service = makeServiceWithReportedShortcut()
+        report(isDown: true)
+        let sessionID = try XCTUnwrap(recordingID)
+        clock += 1
+        time += 1
+        report(isDown: false)
+        XCTAssertEqual(processingID, sessionID)
+        onEvents = { [unowned self] in
+            XCTAssertTrue(service.deliver("Held", outputFormat: nil, sessionID: sessionID))
+            processingID = nil
+        }
+        service.answerRequest(on: pasteboard)
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+    }
+
+    // MARK: - Shortcut that only the service sees
+
+    private var isKeyDown = false
+
+    private func makeServiceWithUnreportedShortcut(
+        _ hotkey: UnifiedHotkey, in slot: HotkeySlotType = .hybrid
+    ) -> DictationTextService {
+        hotkeys.suspendMonitoring()
+        hotkeys.keyStateProvider = { [unowned self] in isKeyDown && $0 == hotkey.keyCode }
+        hotkeys.modifierFlagsStateProvider = { [unowned self] in modifiers }
+        hotkeys.setHotkeyForTesting(hotkey, for: slot)
+        hotkeys.serviceHotkeyProvider = { $0.first }
+        hotkeys.updateServiceHotkeyForTesting()
+        return makeService()
+    }
+
+    /// Holds the key for `duration`, then delivers a text.
+    private func hold(_ service: DictationTextService, for duration: TimeInterval) {
+        isKeyDown = true
+        onEvents = { [unowned self] in
+            if let processingID {
+                XCTAssertTrue(service.deliver("Held", outputFormat: nil, sessionID: processingID))
+                self.processingID = nil
+            } else {
+                clock += duration
+                time += duration
+                isKeyDown = false
+            }
+        }
+        service.answerRequest(on: pasteboard)
+    }
+
+    func testAHeldFunctionKeyAnswersAfterItsRelease() {
+        let service = makeServiceWithUnreportedShortcut(shortcut)
+        hold(service, for: 2)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+
+        // Key repeat from the time the target app was waiting.
+        for _ in 0..<100 {
+            time += 0.01
+            service.answerRequest(on: pasteboard)
+        }
+        XCTAssertNil(recordingID)
+    }
+
+    /// The user may keep the modifiers down after the key.
+    func testAShortPressEndsWithTheKeyAndNotWithItsModifiers() {
+        let service = makeServiceWithUnreportedShortcut(SetupWizardDefaultHotkey.directInsertionHotkey)
+        modifiers = [.command, .shift]
+        hold(service, for: 0.1)
+
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertNotNil(recordingID)
+        XCTAssertFalse(hotkeys.activeDictationAwaitsRelease)
+    }
+
+    func testPushToTalkStopsAfterAShortPressToo() {
+        let service = makeServiceWithUnreportedShortcut(shortcut, in: .pushToTalk)
+        hold(service, for: 0.1)
+
+        XCTAssertNil(recordingID)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+    }
+
+    func testPushToTalkRecordsUntilTheNextPressWhenItsReleaseCannotBeSeen() throws {
+        let service = makeServiceWithUnreportedShortcut(shortcut, in: .pushToTalk)
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        clock += 2
+        time += 2
+        onEvents = { [unowned self] in
+            XCTAssertTrue(service.deliver("Next press", outputFormat: nil, sessionID: sessionID))
+            processingID = nil
+        }
+        service.answerRequest(on: pasteboard)
+        XCTAssertNil(recordingID)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Next press")
+    }
+
+    func testToggleKeepsRecordingAfterALongPress() {
+        let service = makeServiceWithUnreportedShortcut(shortcut, in: .toggle)
+        hold(service, for: 2)
+
+        XCTAssertNotNil(recordingID)
+        XCTAssertNil(pasteboard.string(forType: .string))
+    }
+
     func testARequestDuringAModalDialogIsAnsweredWithNothingAtOnce() throws {
         onEvents = { XCTFail("The request must not wait") }
         let service = makeService()
