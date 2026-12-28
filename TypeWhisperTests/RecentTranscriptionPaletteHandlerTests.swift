@@ -907,6 +907,192 @@ final class PromptPaletteHandlerTests: XCTestCase {
         XCTAssertEqual(errorMessage, "Please select or copy some text first.")
     }
 
+    func testConfidentialClipboardIsNeitherShownNorProcessed() async throws {
+        for marker in ["org.nspasteboard.ConcealedType", "com.agilebits.onepassword"] {
+            for opensPalette in [false, true] {
+                let context = try makeClipboardContext(marker: marker)
+                defer { context.cleanUp() }
+
+                let errorShown = expectation(description: "private clipboard error shown")
+                var errorMessage: String?
+                context.handler.onShowError = { message in
+                    errorMessage = message
+                    errorShown.fulfill()
+                }
+                if opensPalette {
+                    context.handler.triggerSelection(currentState: .idle, soundFeedbackEnabled: false)
+                } else {
+                    context.handler.processWorkflowDirectly(
+                        workflow: context.workflow,
+                        currentState: .idle,
+                        soundFeedbackEnabled: false
+                    )
+                }
+                await fulfillment(of: [errorShown], timeout: asyncWorkTimeout)
+
+                XCTAssertEqual(errorMessage, ConfidentialClipboard.missingTextMessage)
+                XCTAssertFalse(context.controller.isVisible)
+            }
+        }
+    }
+
+    func testConfidentialClipboardKeepsRecentTranscriptionsSelectable() async throws {
+        let context = try makeClipboardContext(
+            marker: "org.nspasteboard.ConcealedType",
+            recentText: "Recent dictation"
+        )
+        defer { context.cleanUp() }
+
+        let paletteShown = expectation(description: "palette shown")
+        context.controller.onShow = { paletteShown.fulfill() }
+        context.handler.triggerSelection(currentState: .idle, soundFeedbackEnabled: false)
+        await fulfillment(of: [paletteShown], timeout: asyncWorkTimeout)
+
+        XCTAssertEqual(context.controller.lastEntryDescriptions, ["recent:Recent dictation"])
+        XCTAssertNil(context.controller.lastClipboardText)
+        XCTAssertEqual(context.controller.lastNotice, ConfidentialClipboard.recentTranscriptionsMessage)
+    }
+
+    /// Looking for a selection saves and restores the clipboard, which must keep the marker.
+    func testConfidentialMarkerWithoutDataStillCountsForTheNextRequest() async throws {
+        for marker in ["org.nspasteboard.ConcealedType", "com.agilebits.onepassword"] {
+            let context = try makeClipboardContext(marker: marker, markerHasData: false)
+            defer { context.cleanUp() }
+
+            for _ in 1...2 {
+                let errorShown = expectation(description: "private clipboard error shown")
+                var errorMessage: String?
+                context.handler.onShowError = { message in
+                    errorMessage = message
+                    errorShown.fulfill()
+                }
+                context.controller.onShow = {
+                    XCTFail("The palette may not show confidential clipboard content")
+                    errorShown.fulfill()
+                }
+                context.handler.processWorkflowDirectly(
+                    workflow: context.workflow,
+                    currentState: .idle,
+                    soundFeedbackEnabled: false
+                )
+                await fulfillment(of: [errorShown], timeout: asyncWorkTimeout)
+
+                XCTAssertEqual(errorMessage, ConfidentialClipboard.missingTextMessage)
+            }
+        }
+    }
+
+    func testTransientClipboardTextStaysAvailableToWorkflows() async throws {
+        let context = try makeClipboardContext(
+            marker: "org.nspasteboard.TransientType",
+            recentText: "Recent dictation"
+        )
+        defer { context.cleanUp() }
+
+        let paletteShown = expectation(description: "palette shown")
+        context.controller.onShow = { paletteShown.fulfill() }
+        context.handler.triggerSelection(currentState: .idle, soundFeedbackEnabled: false)
+        await fulfillment(of: [paletteShown], timeout: asyncWorkTimeout)
+
+        XCTAssertEqual(context.controller.lastClipboardText, "Invented sample text")
+        XCTAssertNil(context.controller.lastNotice)
+        XCTAssertEqual(
+            context.controller.lastEntryDescriptions,
+            ["workflow:Clipboard Cleanup", "recent:Recent dictation"]
+        )
+    }
+
+    func testNoticeAppearsAboveRecentTranscriptions() {
+        let paletteController = SelectionPaletteControllerSpy()
+        let entry = RecentTranscriptionStore.Entry(
+            id: UUID(),
+            finalText: "Recent dictation",
+            timestamp: Date(),
+            appName: nil,
+            appBundleIdentifier: nil,
+            source: .session
+        )
+        PromptPaletteController(paletteController: paletteController).show(
+            entries: [.recentTranscription(entry)],
+            clipboardText: nil,
+            notice: "Notice"
+        ) { _ in }
+
+        XCTAssertEqual(paletteController.lastConfiguration?.previewText, "Notice")
+        XCTAssertEqual(paletteController.lastItems?.count, 1)
+    }
+
+    private struct ClipboardContext {
+        let handler: PromptPaletteHandler
+        let controller: PromptPaletteControllerSpy
+        let workflow: Workflow
+        let cleanUp: () -> Void
+    }
+
+    /// Nothing is selected, and a clipboard of its own holds plain text next to `marker`.
+    private func makeClipboardContext(
+        marker: String,
+        markerHasData: Bool = true,
+        recentText: String? = nil
+    ) throws -> ClipboardContext {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("PromptPaletteHandlerTests-\(UUID().uuidString)"))
+        pasteboard.clearContents()
+        pasteboard.setString("Invented sample text", forType: .string)
+        pasteboard.addTypes([.init(marker)], owner: nil)
+        if markerHasData {
+            // An empty payload, as nspasteboard.org suggests for its markers.
+            pasteboard.setData(Data(), forType: .init(marker))
+        }
+
+        let textInsertionService = TextInsertionService()
+        textInsertionService.accessibilityGrantedOverride = true
+        textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        textInsertionService.textSelectionOverride = { nil }
+        textInsertionService.textSelectionViaCopyOverride = { nil }
+        textInsertionService.focusedTextElementOverride = { nil }
+        textInsertionService.pasteboardProvider = { pasteboard }
+
+        let workflowService = WorkflowService(appSupportDirectory: appSupportDirectory)
+        let workflow = try XCTUnwrap(workflowService.addWorkflow(
+            name: "Clipboard Cleanup",
+            template: .cleanedText,
+            trigger: .manual()
+        ))
+        let recentTranscriptionStore = RecentTranscriptionStore()
+        if let recentText {
+            recentTranscriptionStore.recordTranscription(
+                id: UUID(),
+                finalText: recentText,
+                timestamp: Date(),
+                appName: nil,
+                appBundleIdentifier: nil
+            )
+        }
+        let controller = PromptPaletteControllerSpy()
+        let handler = PromptPaletteHandler(
+            textInsertionService: textInsertionService,
+            workflowService: workflowService,
+            historyService: HistoryService(appSupportDirectory: appSupportDirectory),
+            recentTranscriptionStore: recentTranscriptionStore,
+            promptProcessingService: PromptProcessingService(),
+            workflowTextProcessingService: WorkflowTextProcessingService(
+                promptProcessor: { _, _, _, _, _ in
+                    XCTFail("No workflow may run on the clipboard without a confirmation")
+                    return ""
+                },
+                appleTranslator: nil
+            ),
+            soundService: SoundService(),
+            accessibilityAnnouncementService: AccessibilityAnnouncementService(),
+            promptPaletteController: controller
+        )
+        return ClipboardContext(handler: handler, controller: controller, workflow: workflow) {
+            pasteboard.releaseGlobally()
+            TestSupport.remove(appSupportDirectory)
+        }
+    }
+
     func testWorkflowPaletteShowsRecentTranscriptionsWhenNoTextContextExists() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }
@@ -1577,6 +1763,7 @@ private final class PromptPaletteControllerSpy: PromptPaletteControlling {
     private(set) var isVisible = false
     private(set) var lastEntries: [PromptPaletteEntry]?
     private(set) var lastClipboardText: String?
+    private(set) var lastNotice: String?
     var onShow: (() -> Void)?
     private var onSelect: ((PromptPaletteEntry) -> Void)?
 
@@ -1591,10 +1778,16 @@ private final class PromptPaletteControllerSpy: PromptPaletteControlling {
         } ?? []
     }
 
-    func show(entries: [PromptPaletteEntry], clipboardText: String?, onSelect: @escaping (PromptPaletteEntry) -> Void) {
+    func show(
+        entries: [PromptPaletteEntry],
+        clipboardText: String?,
+        notice: String?,
+        onSelect: @escaping (PromptPaletteEntry) -> Void
+    ) {
         isVisible = true
         lastEntries = entries
         lastClipboardText = clipboardText
+        lastNotice = notice
         self.onSelect = onSelect
         onShow?()
     }
