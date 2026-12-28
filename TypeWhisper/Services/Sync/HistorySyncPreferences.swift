@@ -81,11 +81,17 @@ final class HistorySyncPreferences: ObservableObject {
     }
 
     func recordExplicitDeletions(_ deletions: [UUID: Date]) {
+        // Changing an entry of a published dictionary copies all of it, so the entries
+        // go into local copies, which are published once.
+        var explicitDeletions = explicitDeletions
+        var suppressedRecordIDs = suppressedRecordIDs
         for (recordID, date) in deletions {
             let key = recordID.uuidString.lowercased()
             explicitDeletions[key] = date
             suppressedRecordIDs.removeValue(forKey: key)
         }
+        self.explicitDeletions = explicitDeletions
+        self.suppressedRecordIDs = suppressedRecordIDs
         persistJournal()
     }
 
@@ -94,9 +100,11 @@ final class HistorySyncPreferences: ObservableObject {
     }
 
     func recordRetentionPrunes(_ recordIDs: [UUID], at date: Date = Date()) {
+        var suppressedRecordIDs = suppressedRecordIDs
         for recordID in recordIDs {
             suppressedRecordIDs[recordID.uuidString.lowercased()] = date
         }
+        self.suppressedRecordIDs = suppressedRecordIDs
         persistJournal()
     }
 
