@@ -5,7 +5,10 @@ import TypeWhisperPluginSDK
 struct TinyASRSettingsView: View {
     let plugin: TinyASRPlugin
 
-    private static let helperSource = URL(string: "https://github.com/TypeWhisper/typewhisper-mac/tree/main/Vendor/TinyASRHelper")!
+    /// The commit the helper was built from, written by its build script.
+    static let helperSource = TinyASRPlugin.localizationBundle.url(forResource: "HELPER-SOURCE", withExtension: "txt")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        .flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     private let bundle = TinyASRPlugin.localizationBundle
     private let timer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
     @State private var installedIds: Set<String> = []
@@ -46,7 +49,9 @@ struct TinyASRSettingsView: View {
                 HStack(spacing: 14) {
                     Link(String(localized: "Models", bundle: bundle), destination: URL(string: "https://huggingface.co/\(TinyASRCatalog.repository)")!)
                     Link(String(localized: "Source code", bundle: bundle), destination: URL(string: "https://github.com/dkaraush/tinyasr")!)
-                    Link(String(localized: "Source code of the helper program", bundle: bundle), destination: Self.helperSource)
+                    if let helperSource = Self.helperSource {
+                        Link(String(localized: "Source code of the helper program", bundle: bundle), destination: helperSource)
+                    }
                 }
             }
             .font(.caption)

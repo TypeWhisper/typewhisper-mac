@@ -7,15 +7,21 @@ struct TinyASRTerms: Sendable {
     /// Terms with capitals inside, such as TypeWhisper, by their letters. A term like Notion or
     /// IT stays as the engine wrote it, since it may be the ordinary word.
     private let spellings: [String: String]
+    /// Terms of several words, the longest first.
+    private let phrases: [[String]]
 
     init(_ texts: [String]) {
         self.texts = texts
+        phrases = texts.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
+            .filter { $0.count > 1 }
+            .sorted { $0.count > $1.count }
         spellings = texts.filter(Self.hasOwnSpelling).reduce(into: [:]) { $0[Self.key($1)] = $1 }
     }
 
-    /// Changes only the case of a term and the space inside it ("Type Whisper").
+    /// Changes only the case of a term and a space inside it ("Type Whisper").
     func applySpelling(to words: [RecognizedWord]) -> [RecognizedWord] {
-        guard !spellings.isEmpty else { return words }
+        guard !spellings.isEmpty || !phrases.isEmpty else { return words }
+        let words = applyPhrases(to: words)
         var result: [RecognizedWord] = []
         for word in words {
             if let previous = result.last, !word.joinsPrevious, let joined = joined(previous, word) {
@@ -25,6 +31,43 @@ struct TinyASRTerms: Sendable {
                     text: spelled(word.text), start: word.start, end: word.end, joinsPrevious: word.joinsPrevious
                 ))
             }
+        }
+        return result
+    }
+
+    /// "home assistant" becomes "Home Assistant". A capital the engine wrote first stays: it may
+    /// start the sentence.
+    private func applyPhrases(to words: [RecognizedWord]) -> [RecognizedWord] {
+        var words = words
+        for phrase in phrases where phrase.count <= words.count {
+            var start = 0
+            while start + phrase.count <= words.count {
+                guard let texts = spelled(phrase, words[start..<start + phrase.count]) else {
+                    start += 1
+                    continue
+                }
+                for (offset, text) in texts.enumerated() {
+                    let word = words[start + offset]
+                    words[start + offset] = RecognizedWord(
+                        text: text, start: word.start, end: word.end, joinsPrevious: word.joinsPrevious
+                    )
+                }
+                start += phrase.count
+            }
+        }
+        return words
+    }
+
+    private func spelled(_ phrase: [String], _ words: ArraySlice<RecognizedWord>) -> [String]? {
+        var result: [String] = []
+        for (part, word) in zip(phrase, words) {
+            guard let range = word.text.range(of: part, options: .caseInsensitive) else { return nil }
+            let before = word.text[..<range.lowerBound], after = word.text[range.upperBound...]
+            // Punctuation only around the whole term.
+            guard !before.contains(where: { $0.isLetter || $0.isNumber }), !after.contains(where: { $0.isLetter || $0.isNumber }),
+                  before.isEmpty || result.isEmpty, after.isEmpty || result.count == phrase.count - 1 else { return nil }
+            let keepsCapital = result.isEmpty && word.text[range].first?.isUppercase == true
+            result.append(before + (keepsCapital ? part.prefix(1).uppercased() + part.dropFirst() : part) + after)
         }
         return result
     }

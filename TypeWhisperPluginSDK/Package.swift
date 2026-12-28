@@ -366,6 +366,7 @@ let package = Package(
             resources: [
                 .process("Localizable.xcstrings"),
                 .process("manifest.json"),
+                .process("HELPER-SOURCE.txt"),
             ]
         ),
         .target(

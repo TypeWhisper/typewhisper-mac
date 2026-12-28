@@ -128,8 +128,8 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     var liveTranscriptionProgressMode: LiveTranscriptionProgressMode { .completeSnapshot }
 
     var dictionaryTermsSupport: DictionaryTermsSupport { .supported }
-    /// The library ignores more.
-    var dictionaryTermsBudget: DictionaryTermsBudget { DictionaryTermsBudget(maxTerms: 64) }
+    /// The helper chooses from a long list what resembles the audio.
+    var dictionaryTermsBudget: DictionaryTermsBudget { DictionaryTermsBudget(maxTerms: 1000) }
 
     /// The languages of the installed packs, or of all packs while none is installed.
     var supportedLanguages: [String] {

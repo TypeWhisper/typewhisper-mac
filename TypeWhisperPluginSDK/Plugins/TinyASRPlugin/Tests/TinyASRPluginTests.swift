@@ -19,12 +19,12 @@ final class TinyASRPluginTests: XCTestCase {
             language: "de", translate: false, prompt: nil, dictionaryTermHints: Array(hints.prefix(2))
         ) { _ in true }
         _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: "Grafana, Kafka")
-        XCTAssertEqual(engine.terms.value.map(\.count), [64, 2, 2])
+        XCTAssertEqual(engine.terms.value.map(\.count), [70, 2, 2])
         XCTAssertEqual(engine.terms.value.last, ["Grafana", "Kafka"])
     }
 
     func testTermsGetTheirOwnSpellingAndOrdinaryWordsStay() {
-        let terms = TinyASRTerms(["TypeWhisper", "PostgreSQL", "Notion", "IT", "Claude Code"])
+        let terms = TinyASRTerms(["TypeWhisper", "PostgreSQL", "Notion", "IT", "Claude Code", "Diabetes mellitus", "helicobacter pylori"])
         func spelled(_ text: String) -> String {
             terms.applySpelling(to: text.split(separator: " ").map {
                 RecognizedWord(text: String($0), start: 0, end: 1)
@@ -32,7 +32,14 @@ final class TinyASRPluginTests: XCTestCase {
         }
         XCTAssertEqual(spelled("Mit Typewhisper. Und typewhisper-App, \"Type Whisper\"!"), "Mit TypeWhisper. Und TypeWhisper-App, \"TypeWhisper\"!")
         XCTAssertEqual(spelled("Typewhispers Version von Postgresql"), "TypeWhispers Version von PostgreSQL")
+        XCTAssertEqual(spelled("Mit claude code, nicht claude, code."), "Mit Claude Code, nicht claude, code.")
+        XCTAssertEqual(spelled("Diabetes Mellitus und helicobacter Pylori."), "Diabetes mellitus und helicobacter pylori.")
         XCTAssertEqual(spelled("a notion of it, I type, whisper and typewhisperer"), "a notion of it, I type, whisper and typewhisperer")
+    }
+
+    func testTheHelperNamesTheCommitItWasBuiltFrom() throws {
+        let path = try XCTUnwrap(TinyASRSettingsView.helperSource).path
+        XCTAssertNotNil(path.wholeMatch(of: /\/TypeWhisper\/typewhisper-mac\/tree\/[0-9a-f]{40}\/Vendor\/TinyASRHelper/), path)
     }
 
     func testKurdishPackNamesItsTwoLanguagesApart() throws {

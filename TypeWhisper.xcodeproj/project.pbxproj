@@ -874,6 +874,7 @@
 		7A5200000000000000000041 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000031 /* Localizable.xcstrings */; };
 		7A5200000000000000000042 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000032 /* LICENSE */; };
 		7A5200000000000000000043 /* THIRD-PARTY-LICENSES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000033 /* THIRD-PARTY-LICENSES.txt */; };
+		7A5200000000000000000074 /* HELPER-SOURCE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000073 /* HELPER-SOURCE.txt */; };
 		7A5200000000000000000044 /* tinyasr-helper in Embed Helper */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000034 /* tinyasr-helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		7A5200000000000000000025 /* SpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000015 /* SpeechEngine.swift */; };
 		7A5200000000000000000026 /* TinyASRHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000016 /* TinyASRHelper.swift */; };
@@ -1830,6 +1831,7 @@
 		7A5200000000000000000031 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		7A5200000000000000000032 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../../Vendor/TinyASRHelper/LICENSE; sourceTree = "<group>"; };
 		7A5200000000000000000033 /* THIRD-PARTY-LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "THIRD-PARTY-LICENSES.txt"; path = "../../../Vendor/TinyASRHelper/THIRD-PARTY-LICENSES.txt"; sourceTree = "<group>"; };
+		7A5200000000000000000073 /* HELPER-SOURCE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "HELPER-SOURCE.txt"; sourceTree = "<group>"; };
 		7A5200000000000000000034 /* tinyasr-helper */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; name = "tinyasr-helper"; path = "Helpers/tinyasr-helper"; sourceTree = "<group>"; };
 		7A5200000000000000000015 /* SpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngine.swift; sourceTree = "<group>"; };
 		7A5200000000000000000016 /* TinyASRHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRHelper.swift; sourceTree = "<group>"; };
@@ -4027,6 +4029,7 @@
 				7A5200000000000000000031 /* Localizable.xcstrings */,
 				7A5200000000000000000032 /* LICENSE */,
 				7A5200000000000000000033 /* THIRD-PARTY-LICENSES.txt */,
+				7A5200000000000000000073 /* HELPER-SOURCE.txt */,
 				7A5200000000000000000034 /* tinyasr-helper */,
 			);
 			name = TinyASRPlugin;
@@ -6192,6 +6195,7 @@
 				7A5200000000000000000041 /* Localizable.xcstrings in Resources */,
 				7A5200000000000000000042 /* LICENSE in Resources */,
 				7A5200000000000000000043 /* THIRD-PARTY-LICENSES.txt in Resources */,
+				7A5200000000000000000074 /* HELPER-SOURCE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
