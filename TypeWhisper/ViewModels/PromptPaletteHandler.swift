@@ -259,9 +259,6 @@ final class PromptPaletteHandler {
             ))
         } else {
             let tis = textInsertionService
-            // Also checked before the copy below: it saves and restores the clipboard, and
-            // a marker without data may not survive that.
-            let wasConfidential = ConfidentialClipboard.isMarked(tis.pasteboardProvider())
             Task {
                 if deferClipboardRestoreForCopyFallback,
                    let copied = await tis.getTextSelectionViaCopyPreservingClipboardForInsertion() {
@@ -287,7 +284,7 @@ final class PromptPaletteHandler {
                         selectionViaCopy: true,
                         deferredClipboardRestore: nil
                     ))
-                } else if wasConfidential || ConfidentialClipboard.isMarked(tis.pasteboardProvider()) {
+                } else if ConfidentialClipboard.isMarked(tis.pasteboardProvider()) {
                     logger.info("[PromptPalette] No selection, clipboard is marked as confidential")
                     onUnavailable(.confidentialClipboard)
                 } else if let clipboard = tis.pasteboardProvider().string(forType: .string), !clipboard.isEmpty {

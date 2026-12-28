@@ -953,6 +953,35 @@ final class PromptPaletteHandlerTests: XCTestCase {
         XCTAssertEqual(context.controller.lastNotice, ConfidentialClipboard.recentTranscriptionsMessage)
     }
 
+    /// Looking for a selection saves and restores the clipboard, which must keep the marker.
+    func testConfidentialMarkerWithoutDataStillCountsForTheNextRequest() async throws {
+        for marker in ["org.nspasteboard.ConcealedType", "com.agilebits.onepassword"] {
+            let context = try makeClipboardContext(marker: marker, markerHasData: false)
+            defer { context.cleanUp() }
+
+            for _ in 1...2 {
+                let errorShown = expectation(description: "private clipboard error shown")
+                var errorMessage: String?
+                context.handler.onShowError = { message in
+                    errorMessage = message
+                    errorShown.fulfill()
+                }
+                context.controller.onShow = {
+                    XCTFail("The palette may not show confidential clipboard content")
+                    errorShown.fulfill()
+                }
+                context.handler.processWorkflowDirectly(
+                    workflow: context.workflow,
+                    currentState: .idle,
+                    soundFeedbackEnabled: false
+                )
+                await fulfillment(of: [errorShown], timeout: asyncWorkTimeout)
+
+                XCTAssertEqual(errorMessage, ConfidentialClipboard.missingTextMessage)
+            }
+        }
+    }
+
     func testTransientClipboardTextStaysAvailableToWorkflows() async throws {
         let context = try makeClipboardContext(
             marker: "org.nspasteboard.TransientType",
@@ -1001,14 +1030,20 @@ final class PromptPaletteHandlerTests: XCTestCase {
     }
 
     /// Nothing is selected, and a clipboard of its own holds plain text next to `marker`.
-    private func makeClipboardContext(marker: String, recentText: String? = nil) throws -> ClipboardContext {
+    private func makeClipboardContext(
+        marker: String,
+        markerHasData: Bool = true,
+        recentText: String? = nil
+    ) throws -> ClipboardContext {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("PromptPaletteHandlerTests-\(UUID().uuidString)"))
         pasteboard.clearContents()
         pasteboard.setString("Invented sample text", forType: .string)
-        // An empty payload, as nspasteboard.org suggests for its markers.
         pasteboard.addTypes([.init(marker)], owner: nil)
-        pasteboard.setData(Data(), forType: .init(marker))
+        if markerHasData {
+            // An empty payload, as nspasteboard.org suggests for its markers.
+            pasteboard.setData(Data(), forType: .init(marker))
+        }
 
         let textInsertionService = TextInsertionService()
         textInsertionService.accessibilityGrantedOverride = true
