@@ -29,6 +29,7 @@ final class DictationSpeechGate: Sendable {
     private let makeClassifier: MakeClassifier
     private let timeout: TimeInterval
     private let current = OSAllocatedUnfairLock<DictationSpeechCheck?>(initialState: nil)
+    private let idleClassifier = IdleSpeechClassifier()
 
     /// `timeout` limits the wait after the stop. It is far above what the rest of a take
     /// needs, so only a classifier that hangs runs into it.
@@ -42,7 +43,7 @@ final class DictationSpeechGate: Sendable {
 
     /// Listens to a recording that just started and drops the check of an earlier one.
     func start(readSamples: @escaping ReadSamples) {
-        let check = DictationSpeechCheck(makeClassifier: makeClassifier)
+        let check = makeCheck()
         replaceCurrent(with: check)
         check.listen(readSamples: readSamples)
     }
@@ -56,8 +57,12 @@ final class DictationSpeechGate: Sendable {
         let check = current.withLock { current in
             defer { current = nil }
             return current
-        } ?? DictationSpeechCheck(makeClassifier: makeClassifier)
+        } ?? makeCheck()
         return await check.finish(samples: samples, timeout: timeout)
+    }
+
+    private func makeCheck() -> DictationSpeechCheck {
+        DictationSpeechCheck(makeClassifier: makeClassifier, idleClassifier: idleClassifier)
     }
 
     private func replaceCurrent(with check: DictationSpeechCheck?) {
@@ -74,7 +79,27 @@ protocol DictationSpeechClassifying: AnyObject {
     /// Returns whether speech was heard in the audio so far.
     func append(_ samples: ArraySlice<Float>) throws -> Bool
     /// Judges the end of the recording; nil when there was too little audio for a verdict.
+    /// The classifier hears nothing after it.
     func finish() throws -> Bool?
+    /// Forgets the audio so far and gets ready for another recording.
+    func startNextRecording() throws
+}
+
+/// The classifier between two dictations. Loading it takes most of the check's CPU time, so
+/// the next dictation uses it again. Only one check has it at a time.
+private final class IdleSpeechClassifier: Sendable {
+    private let classifier = OSAllocatedUnfairLock<(any DictationSpeechClassifying)?>(uncheckedState: nil)
+
+    func take() -> (any DictationSpeechClassifying)? {
+        classifier.withLockUnchecked { classifier in
+            defer { classifier = nil }
+            return classifier
+        }
+    }
+
+    func keep(_ newClassifier: any DictationSpeechClassifying) {
+        classifier.withLockUnchecked { $0 = newClassifier }
+    }
 }
 
 final class SoundAnalysisDictationSpeechClassifier: DictationSpeechClassifying {
@@ -101,6 +126,11 @@ final class SoundAnalysisDictationSpeechClassifier: DictationSpeechClassifying {
         let windows = stream.windows
         return windows.isEmpty ? nil : SpeechRegionPolicy.holdsSpeech(windows)
     }
+
+    func startNextRecording() throws {
+        try stream.startNextRecording()
+        sampleCount = 0
+    }
 }
 
 /// The check of one recording. Its queue owns the classifier, which works synchronously and
@@ -112,6 +142,7 @@ private final class DictationSpeechCheck: @unchecked Sendable {
         autoreleaseFrequency: .workItem
     )
     private let makeClassifier: DictationSpeechGate.MakeClassifier
+    private let idleClassifier: IdleSpeechClassifier
     /// Set once the check is settled; read from any thread.
     private let settledVerdict = OSAllocatedUnfairLock<DictationSpeechGate.Verdict?>(initialState: nil)
 
@@ -120,8 +151,9 @@ private final class DictationSpeechCheck: @unchecked Sendable {
     private var heardSampleCount = 0
     private var timer: (any DispatchSourceTimer)?
 
-    init(makeClassifier: @escaping DictationSpeechGate.MakeClassifier) {
+    init(makeClassifier: @escaping DictationSpeechGate.MakeClassifier, idleClassifier: IdleSpeechClassifier) {
         self.makeClassifier = makeClassifier
+        self.idleClassifier = idleClassifier
     }
 
     func listen(readSamples: @escaping DictationSpeechGate.ReadSamples) {
@@ -141,7 +173,7 @@ private final class DictationSpeechCheck: @unchecked Sendable {
     func cancel() {
         queue.async { [self] in
             stopListening()
-            classifier = nil
+            releaseClassifier()
         }
     }
 
@@ -188,6 +220,7 @@ private final class DictationSpeechCheck: @unchecked Sendable {
         }
         settle {
             if try hear(samples[heardSampleCount...]) { return .speech }
+            defer { classifier = nil }
             guard let holdsSpeech = try classifier?.finish() else { return .unavailable }
             return holdsSpeech ? .speech : .noSpeech
         }
@@ -195,7 +228,7 @@ private final class DictationSpeechCheck: @unchecked Sendable {
     }
 
     private func hear(_ samples: ArraySlice<Float>) throws -> Bool {
-        let classifier = try classifier ?? makeClassifier()
+        let classifier = try classifier ?? loadClassifier()
         self.classifier = classifier
         // A short block at a time, so a long rest ends at its first speech too.
         let blockLength = Int(10 * AudioRecordingService.targetSampleRate)
@@ -207,6 +240,17 @@ private final class DictationSpeechCheck: @unchecked Sendable {
             position = end
         }
         return false
+    }
+
+    private func loadClassifier() throws -> any DictationSpeechClassifying {
+        if let idle = idleClassifier.take(), (try? idle.startNextRecording()) != nil { return idle }
+        return try makeClassifier()
+    }
+
+    /// Leaves a classifier that can hear another recording to the next check.
+    private func releaseClassifier() {
+        if let classifier { idleClassifier.keep(classifier) }
+        classifier = nil
     }
 
     /// Keeps the first verdict; after it there is nothing left to hear.
@@ -224,7 +268,9 @@ private final class DictationSpeechCheck: @unchecked Sendable {
         guard let result else { return }
         settledVerdict.withLock { $0 = result }
         stopListening()
-        classifier = nil
+        // One that failed is not used again.
+        if result == .unavailable { classifier = nil }
+        releaseClassifier()
     }
 
     private func stopListening() {

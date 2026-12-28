@@ -9,7 +9,7 @@ final class DictationSpeechGateTests: XCTestCase {
     /// Hears speech in every sample above zero and records what it was given.
     private final class FakeClassifier: DictationSpeechClassifying {
         final class Log: Sendable {
-            let state = OSAllocatedUnfairLock(initialState: (created: 0, heard: [Float](), finished: 0))
+            let state = OSAllocatedUnfairLock(initialState: (created: 0, heard: [Float](), finished: 0, reused: 0))
         }
         struct Failure: Error {}
 
@@ -31,6 +31,10 @@ final class DictationSpeechGateTests: XCTestCase {
             log.state.withLock { $0.finished += 1 }
             if failsToFinish { throw Failure() }
             return false
+        }
+
+        func startNextRecording() throws {
+            log.state.withLock { $0.reused += 1 }
         }
     }
 
@@ -106,6 +110,58 @@ final class DictationSpeechGateTests: XCTestCase {
         XCTAssertEqual(log.state.withLock { $0.created }, 2)
     }
 
+    // MARK: - Reuse
+
+    func testNextRecordingUsesTheLoadedClassifierAgain() async {
+        let log = FakeClassifier.Log()
+        let gate = DictationSpeechGate { FakeClassifier(log: log) }
+
+        for recording in 0..<3 {
+            let verdict = await gate.verdict(for: [0, 1])
+            XCTAssertEqual(verdict, .speech)
+            log.state.withLock {
+                XCTAssertEqual($0.created, 1)
+                XCTAssertEqual($0.reused, recording)
+            }
+        }
+    }
+
+    func testCancelledRecordingLeavesItsClassifierToTheNextOne() async throws {
+        let log = FakeClassifier.Log()
+        let recording = Recording()
+        let gate = DictationSpeechGate { FakeClassifier(log: log) }
+        gate.start { recording.read(since: $0) }
+        recording.samples.withLock { $0 = [Float](repeating: 0, count: 100) }
+        try await waitUntil { log.state.withLock { $0.heard.count == 100 } }
+        gate.cancel()
+        try await Task.sleep(for: .milliseconds(100))
+
+        let verdict = await gate.verdict(for: [0, 1])
+
+        XCTAssertEqual(verdict, .speech)
+        log.state.withLock {
+            XCTAssertEqual($0.created, 1)
+            XCTAssertEqual($0.reused, 1)
+        }
+    }
+
+    func testClassifierThatFinishedOrFailedIsNotUsedAgain() async {
+        for failsToFinish in [false, true] {
+            let log = FakeClassifier.Log()
+            let gate = DictationSpeechGate { FakeClassifier(log: log, failsToFinish: failsToFinish) }
+
+            for _ in 0..<2 {
+                let verdict = await gate.verdict(for: [0, 0])
+                XCTAssertEqual(verdict, failsToFinish ? .unavailable : .noSpeech)
+            }
+
+            log.state.withLock {
+                XCTAssertEqual($0.created, 2)
+                XCTAssertEqual($0.reused, 0)
+            }
+        }
+    }
+
     // MARK: - Failure fallback
 
     func testClassifierThatCannotStartOrFinishGivesNoVerdict() async {
@@ -160,6 +216,30 @@ final class DictationSpeechGateTests: XCTestCase {
         let verdict = await DictationSpeechGate(timeout: 30).verdict(for: quiet)
 
         XCTAssertEqual(verdict, .speech)
+    }
+
+    func testSoundClassifierJudgesTheNextRecordingLikeANewOne() async throws {
+        let speech = try await SpeechOnlyAudioTests().synthesizedSpeech("Please send the report before noon.")
+        let silence = [Float](repeating: 0, count: 2 * Self.sampleRate)
+        // None of the lengths ends where a window begins.
+        let recordings = [speech.dropLast(speech.count % 8_000 + 1_234), silence[...], speech[4_321...]]
+        let reused = try SpeechClassifierStream(sampleRate: AudioRecordingService.targetSampleRate)
+
+        for (index, recording) in recordings.enumerated() {
+            if index > 0 { try reused.startNextRecording() }
+            try reused.append(recording)
+            let new = try SpeechClassifierStream(sampleRate: AudioRecordingService.targetSampleRate)
+            try new.append(recording)
+
+            XCTAssertFalse(new.windows.isEmpty)
+            XCTAssertEqual(reused.windows.count, new.windows.count)
+            for (window, expected) in zip(reused.windows, new.windows) {
+                XCTAssertEqual(window.start, expected.start, accuracy: 0.001)
+                XCTAssertEqual(window.end, expected.end, accuracy: 0.001)
+                XCTAssertEqual(window.speechConfidence, expected.speechConfidence, accuracy: 0.0001)
+                XCTAssertEqual(window.bodySoundConfidence, expected.bodySoundConfidence, accuracy: 0.0001)
+            }
+        }
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {
