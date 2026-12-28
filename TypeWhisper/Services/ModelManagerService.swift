@@ -266,6 +266,13 @@ extension TranscriptionEnginePlugin {
     }
 }
 
+/// Tells the caller of a transcription when the engine prepares its model, which can include a
+/// slow load, so a deadline can bound the transcription alone.
+enum TranscriptionModelPreparation {
+    /// Called with true when a preparation starts and with false when it ends.
+    @TaskLocal static var observer: (@MainActor @Sendable (_ isPreparing: Bool) -> Void)?
+}
+
 enum ModelAutoUnloadPolicy {
     static let defaultSeconds = 600
 
@@ -932,6 +939,24 @@ final class ModelManagerService: ObservableObject {
             hasPersistedRestorableModel: hasPersistedRestorableModel || hasTransientModel,
             hasPreparationFallback: hasPreparationFallback
         )
+    }
+
+    /// Whether a transcription can run on this model, or without one on the engine's own model,
+    /// with nothing to download first. An unloaded local model counts when it is on this Mac.
+    /// Plugins load a requested model with downloads allowed, so an engine that does not report
+    /// which models are downloaded only counts for the model it loaded last.
+    func canPrepareWithoutDownload(_ engine: TranscriptionEnginePlugin, modelId: String?) -> Bool {
+        guard canUseForTranscription(engine), !lacksDownloadedModel(engine) else { return false }
+        if let modelId, let isDownloaded = engine.modelCatalog.first(where: { $0.id == modelId })?.downloaded {
+            return isDownloaded
+        }
+        if engine.isConfigured { return true }
+        if modelId == nil, (engine as? any TransientModelSelectionProviding)?.transientModelId != nil { return true }
+        guard let pluginId = PluginManager.shared?.loadedTranscriptionPlugin(for: engine.providerId)?.manifest.id,
+              let loadedModelId = TranscriptionEngineReadiness.persistedRestorableModelId(pluginId: pluginId) else {
+            return false
+        }
+        return modelId.map { engine.currentModelId(for: $0) == engine.currentModelId(for: loadedModelId) } ?? true
     }
 
     /// Resolve display name for a given engine/model override combination
@@ -2298,16 +2323,25 @@ final class ModelManagerService: ObservableObject {
         )
         autoUnloadTargets[key] = AutoUnloadTarget(plugin: nsPlugin)
         autoUnloadTasks[key] = Task { [weak self] in
-            if seconds == -1 {
-                // Small delay to let transcription call stack fully unwind
-                // before releasing the model (avoids EXC_BAD_ACCESS from MLX cleanup)
-                try? await Task.sleep(for: .milliseconds(100))
-            } else {
-                try? await Task.sleep(for: .seconds(seconds))
-            }
-            guard !Task.isCancelled else { return }
+            // Small delay to let transcription call stack fully unwind
+            // before releasing the model (avoids EXC_BAD_ACCESS from MLX cleanup)
+            var delay: Duration = seconds == -1 ? .milliseconds(100) : .seconds(seconds)
+            repeat {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                delay = .seconds(max(seconds, 1))
+                // A cancelled transcription can leave a model load behind. Some plugins cannot
+                // stop it, and an unload now would leave the model in memory once it has loaded.
+            } while self?.isModelLoadInFlight(for: key) == true
             self?.performAutoUnload(for: key)
         }
+    }
+
+    private func isModelLoadInFlight(for key: ObjectIdentifier) -> Bool {
+        guard let engine = autoUnloadTargets[key]?.plugin as? any TranscriptionEnginePlugin,
+              !engine.isConfigured,
+              let activity = pluginSettingsActivity(engine) else { return false }
+        return !activity.isError
     }
 
     private func clearAutoUnloadSchedule(for key: ObjectIdentifier) {
@@ -2918,6 +2952,10 @@ final class ModelManagerService: ObservableObject {
         requestedLanguage: String?,
         cloudModelOverride: String?
     ) async throws -> String? {
+        let preparationObserver = TranscriptionModelPreparation.observer
+        preparationObserver?(true)
+        defer { preparationObserver?(false) }
+
         let cloudModelOverride = effectiveModelOverride(cloudModelOverride)
         let modelOverride = applyCloudModelOverride(plugin: plugin, override: cloudModelOverride)
         let previousModelId = modelOverride.previousId
@@ -3140,6 +3178,8 @@ final class ModelManagerService: ObservableObject {
                 }
             }
             try? await Task.sleep(for: pluginConfiguredPollInterval)
+            // Without this, the remaining attempts would run through without a pause.
+            if Task.isCancelled { return .timedOut(activity: latestActivity) }
         }
 
         if let configured = pluginConfiguredState(
@@ -3174,6 +3214,7 @@ final class ModelManagerService: ObservableObject {
                 return .failed(activity.message)
             }
             try? await Task.sleep(for: pluginConfiguredPollInterval)
+            if Task.isCancelled { return .timedOut(activity: latestActivity) }
         }
 
         if let configured = pluginConfiguredState(

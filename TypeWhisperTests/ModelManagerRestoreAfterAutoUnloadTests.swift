@@ -484,6 +484,71 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// #2324: the primary engine can win the race while the fallback's model still loads.
+    func testCancelledTranscriptionStillUnloadsTheModelItWasLoading() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = UninterruptibleLoadMockPlugin(
+            configured: false,
+            restoreResult: .succeedAfter(.milliseconds(500)),
+            publishesActivitySynchronously: true
+        )
+        let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        let previousAutoUnload = modelManager.autoUnloadSeconds
+        modelManager.autoUnloadSeconds = -1
+        defer { modelManager.autoUnloadSeconds = previousAutoUnload }
+
+        let transcription = Task {
+            try await modelManager.transcribe(
+                audioSamples: [Float](repeating: 0, count: 1_600),
+                language: nil,
+                task: .transcribe,
+                engineOverrideId: plugin.providerId
+            )
+        }
+        try await waitUntil { plugin.restoreCount == 1 }
+        transcription.cancel()
+        let result = await transcription.result
+        XCTAssertThrowsError(try result.get())
+        XCTAssertFalse(plugin.isConfigured, "the model must still be loading here")
+        XCTAssertFalse(modelManager.hasProtectedEngineUse)
+
+        try await waitUntil { plugin.unloadedLoadedModel }
+        XCTAssertFalse(plugin.isConfigured)
+    }
+
+    func testFallbackModelLoadsOnDemandAndLeavesTheSelectionsAlone() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+        let plugin = UninterruptibleLoadMockPlugin(
+            configured: false,
+            restoreResult: .succeedAfter(.milliseconds(50)),
+            publishesActivitySynchronously: true
+        )
+        let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.selectProvider("primary-cloud")
+
+        let log = PreparationLog()
+        let result = try await TranscriptionModelPreparation.$observer.withValue({
+            log.entries.append((isPreparing: $0, isLoaded: plugin.isConfigured))
+        }) {
+            try await modelManager.transcribe(
+                audioSamples: [Float](repeating: 0, count: 1_600),
+                language: nil,
+                task: .transcribe,
+                engineOverrideId: plugin.providerId,
+                cloudModelOverride: "base"
+            )
+        }
+        XCTAssertEqual(log.entries.map(\.isPreparing), [true, false], "the deadline pauses during the load")
+        XCTAssertEqual(log.entries.map(\.isLoaded), [false, true])
+
+        XCTAssertEqual(result.text, "restored-transcript")
+        XCTAssertEqual(plugin.transcribedModelId, "base")
+        XCTAssertEqual(plugin.selectedModelId, "tiny", "the engine keeps its own model")
+        XCTAssertEqual(modelManager.selectedProviderId, "primary-cloud")
+    }
+
     private func waitUntil(
         timeout: Duration = .seconds(3),
         _ condition: () -> Bool,
@@ -586,6 +651,10 @@ private class RestoreAfterUnloadMockPlugin: NSObject, TranscriptionEnginePlugin,
         lock.withLock { _restoreInFlight = inFlight }
     }
 
+    func setConfigured(_ configured: Bool) {
+        lock.withLock { _configured = configured }
+    }
+
     func activate(host: HostServices) {}
     func deactivate() {}
 
@@ -649,6 +718,43 @@ private class RestoreAfterUnloadMockPlugin: NSObject, TranscriptionEnginePlugin,
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> PluginTranscriptionResult {
         try await transcribe(audio: audio, language: language, translate: translate, prompt: prompt)
+    }
+}
+
+@MainActor
+private final class PreparationLog {
+    var entries: [(isPreparing: Bool, isLoaded: Bool)] = []
+}
+
+/// Loads run to their end like Parakeet's and WhisperKit's: an unload during a load does nothing.
+private final class UninterruptibleLoadMockPlugin: RestoreAfterUnloadMockPlugin, @unchecked Sendable {
+    private var modelId = "tiny"
+    private(set) var transcribedModelId: String?
+    private(set) var unloadedLoadedModel = false
+
+    override var selectedModelId: String? { modelId }
+    override func selectModel(_ modelId: String) { self.modelId = modelId }
+
+    @objc(triggerRestoreModelForModel:)
+    func triggerRestoreModel(forModel modelId: NSString?) {
+        if let modelId { self.modelId = modelId as String }
+        triggerRestoreModel()
+    }
+
+    @objc func triggerAutoUnload() {
+        guard isConfigured else { return }
+        setConfigured(false)
+        unloadedLoadedModel = true
+    }
+
+    override func transcribe(
+        audio: AudioData,
+        language: String?,
+        translate: Bool,
+        prompt: String?
+    ) async throws -> PluginTranscriptionResult {
+        transcribedModelId = modelId
+        return try await super.transcribe(audio: audio, language: language, translate: translate, prompt: prompt)
     }
 }
 

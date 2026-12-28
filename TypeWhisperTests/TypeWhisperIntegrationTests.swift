@@ -23489,6 +23489,83 @@ extension TypeWhisperIntegrationTests {
         XCTAssertEqual(waitedEngineId, "primary")
     }
 
+    /// Stands in for an engine that loads its model and then transcribes.
+    @MainActor
+    private static func simulateModelLoad(seconds: TimeInterval) async throws {
+        TranscriptionModelPreparation.observer?(true)
+        defer { TranscriptionModelPreparation.observer?(false) }
+        try await Task.sleep(for: .seconds(seconds))
+    }
+
+    /// #2324: the fallback may have to load a large model first, which must not use up the
+    /// deadline, after a failed primary as well as in the race against a hung one.
+    @MainActor
+    func testTranscriptionDeadlinePausesWhileTheFallbackLoadsItsModel() async throws {
+        for hedgeThreshold in [nil, 0.1] as [TimeInterval?] {
+            let harness = try makeHedgedDictationViewModel(
+                hedgeThreshold: hedgeThreshold,
+                transcriptionDeadline: 0.5,
+                primaryRunner: { _, _, _, _, _, _, _, _ in
+                    guard hedgeThreshold != nil else { throw PluginTranscriptionError.rateLimited }
+                    try await Task.sleep(for: .seconds(30))
+                    return Self.hedgeTranscriptionResult(text: "primary", engine: "primary")
+                },
+                fallbackRunner: { _, _, _, _, _, _, _ in
+                    try await Self.simulateModelLoad(seconds: 1)
+                    return Self.hedgeTranscriptionResult(text: "fallback", engine: "test-fallback")
+                }
+            )
+            defer { harness.cleanup() }
+
+            let output = try await harness.viewModel.transcribeFinalAudioForTesting()
+            XCTAssertEqual(output.text, "fallback")
+            XCTAssertTrue(output.usedRecoveryFallback)
+        }
+    }
+
+    /// With a fallback configured, a slow load of the primary's model must not end the
+    /// dictation either (#2111).
+    @MainActor
+    func testTranscriptionDeadlinePausesWhileThePrimaryLoadsItsModel() async throws {
+        let harness = try makeHedgedDictationViewModel(
+            hedgeThreshold: nil,
+            transcriptionDeadline: 0.5,
+            primaryRunner: { _, _, _, _, _, _, _, _ in
+                try await Self.simulateModelLoad(seconds: 1)
+                return Self.hedgeTranscriptionResult(text: "primary", engine: "primary")
+            },
+            fallbackRunner: { _, _, _, _, _, _, _ in
+                Self.hedgeTranscriptionResult(text: "fallback", engine: "test-fallback")
+            }
+        )
+        defer { harness.cleanup() }
+
+        let output = try await harness.viewModel.transcribeFinalAudioForTesting()
+        XCTAssertEqual(output.text, "primary")
+    }
+
+    @MainActor
+    func testTranscriptionDeadlineResumesAfterTheModelLoad() async throws {
+        let harness = try makeHedgedDictationViewModel(
+            hedgeThreshold: nil,
+            transcriptionDeadline: 0.5,
+            primaryRunner: { _, _, _, _, _, _, _, _ in throw PluginTranscriptionError.rateLimited },
+            fallbackRunner: { _, _, _, _, _, _, _ in
+                try await Self.simulateModelLoad(seconds: 1)
+                try await Task.sleep(for: .seconds(30))
+                return Self.hedgeTranscriptionResult(text: "fallback", engine: "test-fallback")
+            }
+        )
+        defer { harness.cleanup() }
+
+        let start = ContinuousClock.now
+        do {
+            _ = try await harness.viewModel.transcribeFinalAudioForTesting()
+            XCTFail("a transcription that hangs after the load must still hit the deadline")
+        } catch is DictationViewModel.TranscriptionDeadlineExceeded {}
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
+    }
+
     @MainActor
     func testTranscriptionDeadlineHoldsAgainstRunnersThatIgnoreCancellation() async throws {
         // Both runners wait on plain dispatch timers that no Task cancellation can
