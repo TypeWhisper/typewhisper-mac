@@ -2892,6 +2892,14 @@
       "detailsURL": "https://www.typewhisper.com/addons/openai-vector-memory/",
       "releases": [
         {
+          "version": "1.0.6",
+          "minHostVersion": "1.9.0",
+          "sdkCompatibilityVersion": "v1",
+          "size": 229487,
+          "downloadURL": "https://github.com/TypeWhisper/typewhisper-mac/releases/download/plugin-openai-vector-memory-v1.0.6/OpenAIVectorMemoryPlugin.zip",
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.0.5",
           "minHostVersion": "1.7.0",
           "sdkCompatibilityVersion": "v1",
