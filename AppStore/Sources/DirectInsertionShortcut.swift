@@ -7,8 +7,9 @@ import Combine
 /// Settings.
 ///
 /// For a shortcut in `InsertionKey.all`, TypeWhisper starts the app of that key. The launch
-/// makes macOS read its service, which takes a few seconds. Apps read the services when they
-/// launch, so apps that were open before do not know the key until they restart.
+/// makes macOS read its service, which takes a few seconds. Apps
+/// that were open before may still use their old list of services, so they count as ready only
+/// after a restart.
 ///
 /// Where the frontmost app knows the key, `HotkeyService` does not register it with Carbon, so
 /// that app gets it and asks for the text. Everywhere else it stays a Carbon shortcut, and the
@@ -118,7 +119,7 @@ final class DirectInsertionShortcut: ObservableObject {
 
     private func serviceHotkey(among hotkeys: [UnifiedHotkey]) -> UnifiedHotkey? {
         guard hasPremium, let keyInUse, let registration = registrations[keyInUse.id],
-              // The app read the services at its launch.
+              // An app that was open before may still use its old list of services.
               let launchDate = system.frontmostAppLaunchDate(), launchDate > registration
         else { return nil }
         return hotkeys.first { InsertionKey.matching($0) == keyInUse }

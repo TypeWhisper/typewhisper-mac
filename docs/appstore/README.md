@@ -66,7 +66,12 @@ launching quits any running App Store Dev build first. `--language` and
 `--install-plugin` apply to that launch only.
 
 Run the unit tests in Xcode or with `xcodebuild ... test` on the generated
-`TypeWhisperAppStore.xcodeproj`. After changing the plugin set in
+`TypeWhisperAppStore.xcodeproj`. Xcode registers every build with macOS, and its
+insertion keys then take F keys on your Mac. `build-dev.sh` and `release-audit.sh`
+undo that. After building or testing in Xcode or with `xcodebuild`, run
+`scripts/appstore/unregister_builds.sh [folder with the build output]`.
+
+After changing the plugin set in
 `appstore-project.yml`, refresh the marketplace metadata with
 `scripts/appstore/update_plugin_catalog.py`.
 
@@ -336,9 +341,11 @@ up in System Settings.
   read its service, in tests after 5 seconds on average and 11 at most. `DirectInsertionShortcut` asks
   for the service with `NSPerformService` until it answers. Until then the Hotkeys page says that the
   key is being prepared, and dictations are copied.
-- An app reads the services when it launches. For an app that was open before macOS had the key,
-  the shortcut stays a Carbon hotkey, the text is copied, and the message asks for one restart of that
-  app. Everywhere else the shortcut is not registered with Carbon, so the frontmost app gets it.
+- Apps keep a list of the services. In tests they read it at the first key press after their launch,
+  and again when the user opens the Services menu or right-clicks a text field, not when the user
+  switches apps. TypeWhisper cannot see that and goes by the launch. For an app that was open before
+  macOS had the key, the shortcut stays a Carbon hotkey, the text is copied, and the message asks for
+  one restart of that app. Everywhere else the shortcut is not registered with Carbon, so the frontmost app gets it.
 - macOS keeps a key it has read, also across updates of TypeWhisper and after the user chose
   another one. Neither quitting the key's app nor `LSRegisterURL` (error -10819 in the sandbox)
   takes it back. The old key then does nothing in text fields, and the Hotkeys page says that macOS keeps it reserved.
@@ -359,8 +366,8 @@ up in System Settings.
   of one. With Input Monitoring the listen-only tap starts and stops the dictation everywhere, and
   the request only fetches the text (`HotkeyService.onServiceHotkeyPress`). Any other dictation
   shortcut stops the dictation too.
-- A local build that ran with Premium leaves its key with macOS. Remove the build and unregister
-  the app of the key (`lsregister -u`) afterwards, or the next press starts it again.
+- A local build that ran with Premium leaves its key with macOS, and the next press starts it again.
+  Quit it and run `scripts/appstore/unregister_builds.sh` afterwards.
 
 ## Open work
 

@@ -96,6 +96,12 @@ signing_identity() {
     fi
 }
 
+# Otherwise the insertion keys of this build take F keys on this Mac.
+unregister_builds() {
+    "$repo_root/scripts/appstore/unregister_builds.sh" "$output_root" \
+        || echo "Could not unregister the build; insertion keys may stay taken on this Mac." >&2
+}
+
 build() {
     $clean && rm -rf "$output_root"
     mkdir -p "$output_root"
@@ -124,11 +130,13 @@ build() {
         -derivedDataPath "$derived_data" \
         -skipPackagePluginValidation -skipMacroValidation \
         "${signing_args[@]}" build >"$log_path" 2>&1; then
+        unregister_builds
         grep -E ' error:' "$log_path" | sort -u | head -20 >&2 || true
         echo "Build failed; see ${log_path#"$repo_root/"}." >&2
         exit 1
     fi
 
+    unregister_builds
     if ! $check; then
         codesign --verify --deep --strict "$app_path"
     fi
