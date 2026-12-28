@@ -516,6 +516,13 @@ enum CloudFolderSyncEngine {
             )
             let preparedSnapshot = assetPreparation.snapshot
             let snapshotRecords = records(from: preparedSnapshot)
+            // To the lines below, these items were added again after their deletion.
+            markPublished(
+                PublishedPass(timestamp: operationTimestamp(now), startedAt: now, operations: try deletionsOfChangedItems(
+                    in: snapshotRecords, state: resumedState, operationsURL: operationsURL, cache: syncCache
+                )),
+                in: &resumedState
+            )
             let laterDates = laterDatesForReplacements(in: snapshotRecords, state: resumedState, now: now)
             let initialRecords = records(afterApplying: laterDates, to: snapshotRecords)
             var publicationState = stateSnapshot
@@ -1322,6 +1329,7 @@ enum CloudFolderSyncEngine {
         let operations = withoutDeletionsOfMovedItems(operations.filter(operationRegexIsSupported))
         let legacyWinners = legacyWinningOperations(from: operations)
         let legacyItemIDs = LegacyItemIDs(operations: operations, localRecords: localRecords)
+        let legacyRegexCreationDates = legacyRegexCreationDates(in: operations)
         return operations.reduce(into: [:]) { result, operation in
             guard operationSchemaIsSupported(operation) else { return }
             guard operationIsValid(operation) else { return }
@@ -1340,12 +1348,12 @@ enum CloudFolderSyncEngine {
             if operation.kind == .upsert, let entry = operation.dictionary {
                 var effectiveEntry = entry
                 // An old peer may omit the mode of a regex entry it previously received.
-                // Only recover an exact pattern, and never steal an existing literal entry.
-                if !entry.isRegexFieldPresent,
+                // Only change a regex that is here, and never steal an existing literal entry.
+                if isChangeOfLegacyRegex(entry, creationDates: legacyRegexCreationDates),
                    localRecords[UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original)] == nil,
-                   localRecords.values.contains(where: {
-                       $0.dictionary?.isRegex == true && $0.dictionary?.original.utf8.elementsEqual(entry.original.utf8) == true
-                   }) {
+                   localRecords[UserDataSyncIdentity.dictionaryItemID(
+                       entryType: entry.entryType, original: entry.original, isRegex: true
+                   )] != nil {
                     effectiveEntry = entry.preservingRegexMode(true)
                     operation.dictionary = effectiveEntry
                 }
@@ -1496,6 +1504,35 @@ enum CloudFolderSyncEngine {
         )
     }
 
+    /// The creation dates of the regex corrections in schema 1, by regex ID. Only Windows before
+    /// 1.2.0 sent them that way.
+    private static func legacyRegexCreationDates(in operations: [CloudFolderSyncOperation]) -> [String: [Date]] {
+        operations.reduce(into: [:]) { dates, operation in
+            guard operation.schemaVersion == 1, operation.kind == .upsert,
+                  let entry = operation.dictionary, entry.isRegex else { return }
+            let regexID = UserDataSyncIdentity.dictionaryItemID(
+                entryType: entry.entryType, original: entry.original, isRegex: true
+            )
+            dates[regexID, default: []].append(entry.createdAt)
+        }
+    }
+
+    /// Macs before 1.8.0 and iPhones stored such a regex as a plain correction. A change made there
+    /// has no mode, but still the creation date. Any other correction without a mode is a plain one
+    /// and must leave the regex with the same text alone.
+    private static func isChangeOfLegacyRegex(
+        _ entry: UserDataSyncDictionaryEntry, creationDates: [String: [Date]]
+    ) -> Bool {
+        guard entry.entryType == .correction, !entry.isRegexFieldPresent, !creationDates.isEmpty else { return false }
+        let regexID = UserDataSyncIdentity.dictionaryItemID(
+            entryType: entry.entryType, original: entry.original, isRegex: true
+        )
+        // Devices can round the date. Windows accepts the same second of difference.
+        return creationDates[regexID]?.contains {
+            (abs($0.timeIntervalSince(entry.createdAt)) * 1000).rounded() <= 1000
+        } == true
+    }
+
     private static func makeLocalOperations(
         records: [String: CloudFolderSyncRecord],
         deletedHistoryRecords: [UserDataSyncHistoryDeletion],
@@ -1563,6 +1600,30 @@ enum CloudFolderSyncEngine {
         }
 
         return operations
+    }
+
+    /// The deletions this Mac has already applied to dictionary entries and snippets that were
+    /// edited or added here since the last sync. Versions up to 1.9.0 did not keep the date of a
+    /// deletion, so an entry added again can be older than that and only be on this Mac.
+    private static func deletionsOfChangedItems(
+        in records: [String: CloudFolderSyncRecord],
+        state: CloudFolderSyncState,
+        operationsURL: URL,
+        cache: CloudFolderSyncCache
+    ) throws -> [CloudFolderSyncOperation] {
+        let changedRecords = records.filter { itemID, record in
+            guard record.collection != .history else { return false }
+            guard let version = state.exportedItemVersions[itemID] else {
+                return !state.knownLocalItemIDs.contains(itemID)
+            }
+            guard version != record.version, let syncedDate = date(ofVersion: version) else { return false }
+            return HistoryService.isSyncedDate(record.updatedAt, laterThan: syncedDate)
+        }
+        guard !changedRecords.isEmpty else { return [] }
+        let operations = try readOperations(from: operationsURL, cache: cache).operations
+        return winningOperations(from: operations, localRecords: records).values.filter {
+            $0.kind == .delete && changedRecords[$0.itemId] != nil && state.appliedOperationIDs.contains($0.operationId)
+        }
     }
 
     /// Whether an item that was deleted in this sync location was added again here. One that is

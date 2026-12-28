@@ -1170,6 +1170,118 @@
         }
       }
     },
+    "The clipboard content is private and is not used. Copy other text first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержимое буфера обмена конфиденциально и не используется. Сначала скопируйте другой текст."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contenido del portapapeles es confidencial y no se utiliza. Primero copia otro texto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップボードの内容は機密情報のため、使用されません。先に別のテキストをコピーしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板内容为机密信息，不会被使用。请先复制其他文本。"
+          }
+        }
+      }
+    },
+    "The clipboard content is private and is not used. Copy other text, or choose a recent transcription to insert." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержимое буфера обмена конфиденциально и не используется. Скопируйте другой текст или выберите недавнюю расшифровку для вставки."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contenido del portapapeles es confidencial y no se utiliza. Copia otro texto o elige una transcripción reciente para insertarla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップボードの内容は機密情報のため、使用されません。別のテキストをコピーするか、挿入する最近の文字起こしを選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板内容为机密信息，不会被使用。请复制其他文本，或选择要插入的最近转录。"
+          }
+        }
+      }
+    },
+    "The clipboard content is private and is not used. Select some text first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержимое буфера обмена конфиденциально и не используется. Сначала выделите текст."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contenido del portapapeles es confidencial y no se utiliza. Primero selecciona algo de texto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップボードの内容は機密情報のため、使用されません。先にテキストを選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板内容为机密信息，不会被使用。请先选择一些文本。"
+          }
+        }
+      }
+    },
+    "The clipboard content is private and is not used. Select some text, or choose a recent transcription to insert." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержимое буфера обмена конфиденциально и не используется. Выделите текст или выберите недавнюю расшифровку для вставки."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contenido del portapapeles es confidencial y no se utiliza. Selecciona texto o elige una transcripción reciente para insertarla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップボードの内容は機密情報のため、使用されません。テキストを選択するか、挿入する最近の文字起こしを選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板内容为机密信息，不会被使用。请选择一些文本，或选择要插入的最近转录。"
+          }
+        }
+      }
+    },
     "The private iCloud sync helper is unavailable." : {
       "localizations" : {
         "ru" : {
