@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import os
 
 #if canImport(Translation)
@@ -36,6 +37,10 @@ final class TranslationService: ObservableObject {
     var availabilityStub: ((String, Locale.Language?, Locale.Language) async -> LanguageAvailability.Status?)?
     /// Test seam: overrides the batch watchdog duration.
     var batchTimeoutOverride: Duration?
+    /// Why language files may not be downloaded (`AllowModelDownloads`), or nil. Replaceable in tests.
+    var modelDownloadRefusal: () -> String? = {
+        ManagedPolicySnapshotStore.shared.providerPolicy.modelDownloadRefusal
+    }
     /// Test hook: requestId of the currently claimed batch request, if any.
     var claimedBatchRequestId: String? { batchRequest?.requestId }
     private static let logger = Logger(subsystem: AppConstants.loggerSubsystem, category: "Translation")
@@ -94,6 +99,12 @@ final class TranslationService: ObservableObject {
         let requestId = String(UUID().uuidString.prefix(8))
         let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedText.isEmpty else { return text }
+
+        let sourceLanguage = sourceUnderPolicy(sourceLanguage, texts: [normalizedText])
+        if sourceLanguage == nil, modelDownloadRefusal() != nil {
+            if strict { throw TranslationError.noTranslation }
+            return text
+        }
 
         let english = Locale.Language(identifier: "en")
         let sourceId = sourceLanguage?.minimalIdentifier ?? "auto"
@@ -250,13 +261,19 @@ final class TranslationService: ObservableObject {
     ) async throws -> [String] {
         let requestId = String(UUID().uuidString.prefix(8))
         guard !texts.isEmpty else { return [] }
+        let sample = String(texts.prefix(5).joined(separator: "\n").prefix(2000))
+        let sourceLanguage = sourceUnderPolicy(sourceLanguage, texts: texts)
+        if sourceLanguage == nil, modelDownloadRefusal() != nil {
+            if strict { throw TranslationError.noTranslation }
+            return texts
+        }
         Self.logger.info("Translation[\(requestId)] batch start \(sourceLanguage?.minimalIdentifier ?? "auto") -> \(target.minimalIdentifier), count=\(texts.count)")
 
         // Match translate's unsupported-pair behavior: a direct batch session
         // for an unsupported pair throws (HTTP 500 in strict mode), so go
         // through English in two batches instead.
         let directStatus = await availabilityStatus(
-            for: String(texts.prefix(5).joined(separator: "\n").prefix(2000)),
+            for: sample,
             source: sourceLanguage,
             target: target,
             requestId: requestId
@@ -272,6 +289,8 @@ final class TranslationService: ObservableObject {
                 english: english, allowUnchangedFallback: false
             )
         }
+
+        try requireDownloadAllowed(for: directStatus, requestId: requestId)
 
         // A batch never shares the session with another request. The cancel
         // runs after the reset sleep, immediately before the new request is
@@ -452,6 +471,27 @@ final class TranslationService: ObservableObject {
         }
     }
 
+    /// The source language to translate from. Without one, the framework detects it again
+    /// in the session and offers to download that language. While downloads are refused,
+    /// the detected language is named here, so the session uses the pair that was checked.
+    /// All texts with letters count, because a batch can start with numbers only.
+    private func sourceUnderPolicy(_ source: Locale.Language?, texts: [String]) -> Locale.Language? {
+        guard source == nil, modelDownloadRefusal() != nil else { return source }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(texts.filter { $0.contains(where: \.isLetter) }.joined(separator: "\n"))
+        guard let language = recognizer.dominantLanguage, language != .undetermined else { return nil }
+        return Locale.Language(identifier: language.rawValue)
+    }
+
+    /// A session for a pair that is not installed downloads its language files, from
+    /// `prepareTranslation()` as well as from a translation. Installed pairs need no
+    /// download, and the framework rejects unsupported pairs itself.
+    private func requireDownloadAllowed(for status: LanguageAvailability.Status?, requestId: String) throws {
+        guard status != .installed, status != .unsupported, let reason = modelDownloadRefusal() else { return }
+        Self.logger.notice("Translation[\(requestId)] needs a language download, which the managed settings refuse")
+        throw ManagedPolicyRefusal(reason: reason)
+    }
+
     private func requestTranslation(
         requestId: String,
         text: String,
@@ -461,6 +501,7 @@ final class TranslationService: ObservableObject {
         strict: Bool
     ) async throws -> String {
         try Task.checkCancellation()
+        try requireDownloadAllowed(for: availabilityStatus, requestId: requestId)
         let needsInteractiveHost = availabilityStatus == .supported
         if needsInteractiveHost {
             Self.logger.notice("Translation[\(requestId)] assets for \(target.minimalIdentifier) need user action; enabling interactive host")

@@ -122,6 +122,14 @@ The App Store edition is updated by the App Store and has its plugins built in:
 `UpdateMode`, `UpdateChannel`, `AllowedUpdateChannels`, `AllowPluginDownloads` and
 `ManagedLicenseKey` do not apply there and are listed as policy problems.
 
+`AllowModelDownloads` also applies to the language files of Apple's translation, which
+Apple Translate workflows, the HTTP API and live subtitles use. With `false`, installed
+languages keep translating. For a missing one the user sees that the organization does
+not allow model downloads, and the HTTP API answers 403. Install the languages beforehand
+in System Settings > General > Language & Region > Translation Languages. macOS downloads
+these files from Apple itself, so TypeWhisper cannot stop a download started there or by
+another app.
+
 ## Provider and model pairs
 
 A pair names a provider by its [provider ID](#provider-ids) and a model by the ID the
