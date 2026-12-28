@@ -8,6 +8,11 @@ import XCTest
 final class TinyASRPluginTests: XCTestCase {
     // MARK: - Languages
 
+    func testKurdishPackNamesItsTwoLanguagesApart() throws {
+        let pack = try XCTUnwrap(TinyASRCatalog.packs.first { $0.id == "ku" })
+        XCTAssertEqual(Set(pack.displayName().components(separatedBy: ", ")).count, 2)
+    }
+
     func testLanguageCodesFindTheirPack() throws {
         let packs = TinyASRCatalog.packs
         func engineCode(_ code: String) -> String? { TinyASRCatalog.target(for: code, in: packs)?.language.engineCode }

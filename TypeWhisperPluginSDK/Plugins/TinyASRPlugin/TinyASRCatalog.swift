@@ -23,6 +23,15 @@ struct TinyASRLanguage: Sendable, Equatable {
         self.code = code
         engineCode = engine ?? code
     }
+
+    /// The system calls both Kurmanji and the whole language "Kurdish".
+    func displayName(locale: Locale) -> String {
+        switch code {
+        case "ku": String(localized: "Kurdish (Kurmanji)", bundle: TinyASRPlugin.localizationBundle)
+        case "ckb": String(localized: "Kurdish (Sorani)", bundle: TinyASRPlugin.localizationBundle)
+        default: locale.localizedString(forLanguageCode: code) ?? code
+        }
+    }
 }
 
 /// One recognizer for a group of languages. It needs to be told which of them is spoken.
@@ -36,7 +45,7 @@ struct TinyASRPack: Sendable, Equatable, Identifiable {
         var seen = Set<String>()
         return languages
             .filter { seen.insert(TinyASRCatalog.baseCode($0.code)).inserted }
-            .map { locale.localizedString(forLanguageCode: $0.code) ?? $0.code }
+            .map { $0.displayName(locale: locale) }
             .joined(separator: ", ")
     }
 }

@@ -81,6 +81,26 @@
         }
       }
     },
+    "Kurdish (Kurmanji)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurdisch (Kurmandschi)"
+          }
+        }
+      }
+    },
+    "Kurdish (Sorani)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurdisch (Sorani)"
+          }
+        }
+      }
+    },
     "Language Packs" : {
       "localizations" : {
         "de" : {
