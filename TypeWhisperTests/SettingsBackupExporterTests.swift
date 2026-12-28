@@ -209,7 +209,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         }
         for source in Source.allCases {
             // With the clock ahead, the deletion gets a date ahead. It is right again for the import.
-            for (clockAhead, passesAfterDeletion) in [(0, 1), (0, 2), (600, 1)] as [(TimeInterval, Int)] {
+            for (clockAhead, passesAfterDeletion) in [(0, 1), (0, 2), (600, 1), (600, 2)] as [(TimeInterval, Int)] {
                 let context = "\(source), clock ahead \(clockAhead), \(passesAfterDeletion) passes"
                 let folder = try TestSupport.makeTemporaryDirectory(prefix: "ImportAfterDeletion")
                 defer { TestSupport.remove(folder) }
