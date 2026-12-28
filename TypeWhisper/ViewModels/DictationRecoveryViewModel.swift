@@ -496,7 +496,11 @@ final class DictationRecoveryViewModel: ObservableObject {
 
         guard let engine = resolvedEngine else { return false }
         guard modelManager.canUseForTranscription(engine) else { return false }
-        return engine.isConfigured
+        // An auto-unloaded local model counts: the transcription loads it again (#2324).
+        return engine.isConfigured || modelManager.canPrepareWithoutDownload(
+            engine,
+            modelId: modelManager.effectiveModelOverride(selectedModel)
+        )
     }
 
     private func reconcileSelectionWithAvailablePlugins() {

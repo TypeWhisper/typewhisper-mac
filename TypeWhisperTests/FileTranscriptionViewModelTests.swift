@@ -2353,6 +2353,38 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe))
     }
 
+    /// #2324: Transcribe stayed disabled for a kept recording while the model was unloaded.
+    func testRecoveryCanTranscribeWithAnUnloadedDownloadedModel() throws {
+        let engine = UnloadedFallbackMockPlugin()
+        setupPluginManager()
+        PluginManager.shared.loadedPlugins.append(
+            loadedPlugin(for: engine, appSupportDirectory: makeTemporaryDirectory())
+        )
+        let directory = makeTemporaryDirectory()
+        FileManager.default.createFile(
+            atPath: directory.appendingPathComponent("last-dictation-recovery.wav").path,
+            contents: Data([1])
+        )
+        let viewModel = DictationRecoveryViewModel(
+            audioRecordingService: AudioRecordingService(
+                recoveryAudioStore: DictationRecoveryAudioStore(directory: directory)
+            ),
+            modelManager: ModelManagerService(),
+            historyService: HistoryService(appSupportDirectory: makeTemporaryDirectory()),
+            audioFileService: AudioFileService(),
+            defaults: try makeDefaults()
+        )
+        XCTAssertTrue(viewModel.hasRecovery)
+        viewModel.selectedEngine = engine.providerId
+        viewModel.selectedModel = "large"
+
+        engine.downloadedModelIds = ["large"]
+        XCTAssertTrue(viewModel.canTranscribe)
+
+        engine.downloadedModelIds = []
+        XCTAssertFalse(viewModel.canTranscribe)
+    }
+
     private func makeFallbackViewModel(for engine: UnloadedFallbackMockPlugin) throws -> DictationRecoveryViewModel {
         setupPluginManager()
         PluginManager.shared.loadedPlugins.append(
