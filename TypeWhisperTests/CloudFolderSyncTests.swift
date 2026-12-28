@@ -8343,9 +8343,10 @@ final class CloudFolderSyncTests: XCTestCase {
     /// neither the entries nor the date of their deletion.
     @MainActor
     func testEntriesAddedAgainJustBeforeTheUpdateReachEveryDevice() async throws {
-        for deletedAt: TimeInterval in [80, 620] {
+        // The last deletion is already in the past when the updated app syncs.
+        for (deletedAt, syncedAt) in [(80, 51), (620, 51), (80, 100)] as [(TimeInterval, TimeInterval)] {
             for ending: EntriesDevice.Ending? in [nil, .afterWritingFiles, .beforeStoring, .afterStoring] {
-                let context = "deleted at \(deletedAt), app ends \(String(describing: ending))"
+                let context = "deleted at \(deletedAt), synced at \(syncedAt), app ends \(String(describing: ending))"
                 let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAddedBeforeUpdate")
                 defer { TestSupport.remove(folder) }
                 let (mac, other) = try await Self.devicesSharingEntries(in: folder)
@@ -8355,9 +8356,9 @@ final class CloudFolderSyncTests: XCTestCase {
 
                 mac.set(50)
                 try mac.relaunch()
-                try await mac.sync(folder, at: 51, endingEarly: ending)
-                if ending != nil { try await mac.sync(folder, at: 52) }
-                for device in [other, mac] { try await device.sync(folder, at: deletedAt + 10) }
+                try await mac.sync(folder, at: syncedAt, endingEarly: ending)
+                if ending != nil { try await mac.sync(folder, at: syncedAt + 1) }
+                for device in [other, mac] { try await device.sync(folder, at: max(deletedAt, syncedAt) + 10) }
 
                 // Sent by a pass that ended before it stored the later date, they get another one.
                 let sentTwice = ending == .afterWritingFiles || ending == .beforeStoring
@@ -8366,7 +8367,7 @@ final class CloudFolderSyncTests: XCTestCase {
                     XCTAssertEqual(device.times.map { ($0 * 1_000).rounded() }, expected, context)
                 }
                 for device in [other, mac] {
-                    let written = try await device.sync(folder, at: deletedAt + 20)
+                    let written = try await device.sync(folder, at: max(deletedAt, syncedAt) + 20)
                     XCTAssertEqual(written, 0, context)
                     XCTAssertFalse(device.requiresFollowUpSync, context)
                 }
