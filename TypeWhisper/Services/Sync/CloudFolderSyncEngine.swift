@@ -597,6 +597,7 @@ enum CloudFolderSyncEngine {
             let acceptedUntil = now.addingTimeInterval(futureDateTolerance)
             let countingEarlyIDs = deletionIDsCountingEarly(
                 among: readResult.operations.filter { latestDate(of: $0) > acceptedUntil },
+                otherOperations: readResult.operations.filter { latestDate(of: $0) <= acceptedUntil },
                 records: initialRecords, state: resumedState, now: now
             )
             func takesPart(_ operation: CloudFolderSyncOperation) -> Bool {
@@ -1181,12 +1182,14 @@ enum CloudFolderSyncEngine {
     /// The items that IDs from schema 1 deletes stand for.
     private struct LegacyItemIDs {
         private var canonicalIDs = Set<String>()
+        private var localCanonicalIDs = Set<String>()
         private var canonicalIDsByAlias: [String: Set<String>] = [:]
 
         init(operations: [CloudFolderSyncOperation], localRecords: [String: CloudFolderSyncRecord] = [:]) {
             for record in localRecords.values {
                 remember(dictionary: record.dictionary, snippet: record.snippet)
             }
+            localCanonicalIDs = canonicalIDs
             for operation in operations
             where operation.schemaVersion == 1 && operation.kind == .upsert && operationIsValid(operation) {
                 remember(
@@ -1224,9 +1227,10 @@ enum CloudFolderSyncEngine {
             canonicalIDsByAlias[itemID] != nil
         }
 
-        /// Whether a schema 1 deletion of this ID can mean one of the items.
-        func canMeanAnItem(_ itemID: String) -> Bool {
-            isAlias(itemID) || canonicalIDs.contains(resolve(itemID))
+        /// Whether a schema 1 deletion of this ID can mean one of the local items.
+        func canMeanALocalItem(_ itemID: String) -> Bool {
+            let candidates = canonicalIDsByAlias[itemID, default: []].union([itemID, resolve(itemID)])
+            return !candidates.isDisjoint(with: localCanonicalIDs)
         }
 
         /// The older IDs that `resolve` learns from this upsert.
@@ -1597,6 +1601,7 @@ enum CloudFolderSyncEngine {
     /// added again has a later date than its deletion and does not need this.
     private static func deletionIDsCountingEarly(
         among heldBackOperations: [CloudFolderSyncOperation],
+        otherOperations: [CloudFolderSyncOperation],
         records: [String: CloudFolderSyncRecord],
         state: CloudFolderSyncState,
         now: Date
@@ -1605,13 +1610,17 @@ enum CloudFolderSyncEngine {
             isCarriedOut($0, state: state) && !UserDataSyncDate.isTooFarAhead($0.updatedAt, of: now)
         }
         guard !deletions.isEmpty else { return [] }
-        let legacyItemIDs = LegacyItemIDs(operations: [], localRecords: records)
+        // An old ID can stand for an item here under a spelling only another device has sent. The
+        // comparison of all changes resolves it the same way.
+        let legacyItemIDs = LegacyItemIDs(
+            operations: otherOperations.filter(operationRegexIsSupported), localRecords: records
+        )
         return Set(deletions.filter { deletion in
             if deletion.collection == .history {
                 return records[UserDataSyncIdentity.historyStateKey(itemID: deletion.itemId, component: .content)] == nil
             }
             return deletion.schemaVersion == 1
-                ? !legacyItemIDs.canMeanAnItem(deletion.itemId) : records[deletion.itemId] == nil
+                ? !legacyItemIDs.canMeanALocalItem(deletion.itemId) : records[deletion.itemId] == nil
         }.map(\.operationId))
     }
 

@@ -8640,6 +8640,42 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// Windows before 1.2.0 gives "Straße" an ID of its own, but only entries spelled like that tell
+    /// so. The entry here is "Strasse", and the edit from the other device brings the old ID along.
+    @MainActor
+    func testCarriedOutDeletionUnderAnOldIDOfAnotherSpelling() async throws {
+        let oldID = "dictionary:correction:straße"
+        func write(_ original: String, _ replacement: String, at seconds: TimeInterval, to folder: URL) throws {
+            try Self.writeOperation(.upsertDictionary(
+                Self.dictionaryEntry(
+                    entryType: .correction, original: original, replacement: replacement, updatedAt: Self.date(seconds)
+                ), itemID: UserDataSyncIdentity.dictionaryItemID(
+                    entryType: UserDataSyncDictionaryEntryType.correction, original: original
+                ), deviceId: "older"
+            ), to: folder)
+        }
+        for entryIsHere in [true, false] {
+            let context = "entry is here \(entryIsHere)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncCarriedOutSpelling")
+            defer { TestSupport.remove(folder) }
+            let store = InMemoryUserDataSyncStore()
+            var state = CloudFolderSyncState(deviceId: "mac")
+            if entryIsHere { try write("Strasse", "old", at: 10, to: folder) }
+            for seconds: TimeInterval in [20, 21] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+            XCTAssertEqual(store.dictionaryEntries.map(\.replacement), entryIsHere ? ["old"] : [], context)
+
+            let deletion = CloudFolderSyncOperation.delete(
+                collection: .dictionary, itemID: oldID, deviceId: "older", deletedAt: Self.date(620)
+            )
+            try Self.writeOperation(deletion, to: folder)
+            state.appliedOperationIDs.insert(deletion.operationId)
+            try write("Straße", "new", at: 50, to: folder)
+            for seconds: TimeInterval in [51, 52] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+
+            XCTAssertEqual(store.dictionaryEntries.map(\.replacement), entryIsHere ? ["new"] : [], context)
+        }
+    }
+
     /// The same with the stores of the app, and for a recording.
     @MainActor
     func testRecordingsStayDeletedByADeletionCarriedOutHere() async throws {
