@@ -8339,6 +8339,58 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// Added again with version 1.9.0, but not synced before the update: the saved state knows
+    /// neither the entries nor the date of their deletion.
+    @MainActor
+    func testEntriesAddedAgainJustBeforeTheUpdateReachEveryDevice() async throws {
+        for deletedAt: TimeInterval in [80, 620] {
+            for ending: EntriesDevice.Ending? in [nil, .afterWritingFiles, .beforeStoring, .afterStoring] {
+                let context = "deleted at \(deletedAt), app ends \(String(describing: ending))"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAddedBeforeUpdate")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+                other.set(nil)
+                try await other.sync(folder, at: deletedAt)
+                try mac.deleteLikeVersion190(in: folder)
+
+                mac.set(50)
+                try mac.relaunch()
+                try await mac.sync(folder, at: 51, endingEarly: ending)
+                if ending != nil { try await mac.sync(folder, at: 52) }
+                for device in [other, mac] { try await device.sync(folder, at: deletedAt + 10) }
+
+                // Sent by a pass that ended before it stored the later date, they get another one.
+                let sentTwice = ending == .afterWritingFiles || ending == .beforeStoring
+                let expected = Array(repeating: deletedAt * 1_000 + (sentTwice ? 4 : 2), count: 3)
+                for device in [mac, other] {
+                    XCTAssertEqual(device.times.map { ($0 * 1_000).rounded() }, expected, context)
+                }
+                for device in [other, mac] {
+                    let written = try await device.sync(folder, at: deletedAt + 20)
+                    XCTAssertEqual(written, 0, context)
+                    XCTAssertFalse(device.requiresFollowUpSync, context)
+                }
+            }
+        }
+    }
+
+    /// Entries older than the last sync came from the other sync location. They were not added again.
+    @MainActor
+    func testEntriesFromTheOtherSyncLocationDoNotOutrankADeletionAppliedByVersion190() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOtherLocation190")
+        defer { TestSupport.remove(folder) }
+        let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+        other.set(nil)
+        try await other.sync(folder, at: 35)
+        try mac.deleteLikeVersion190(in: folder)
+
+        mac.set(32)
+        for seconds: TimeInterval in [51, 60] {
+            for device in [mac, other] { try await device.sync(folder, at: seconds) }
+            XCTAssertEqual([mac.times, other.times], [[32, 32, 32], []], "\(seconds)")
+        }
+    }
+
     /// Nothing tells an edit that 1.9.0 has synced from an entry that was only added again.
     @MainActor
     func testEntriesOlderThanTheirDeletionStayOnOneMacUntilTheyAreEdited() async throws {
