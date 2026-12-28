@@ -38,7 +38,7 @@ enum TinyASRPluginError: LocalizedError, Equatable {
 }
 
 @objc(TinyASRPlugin)
-final class TinyASRPlugin: NSObject, LanguageHintTranscriptionEnginePlugin, LiveLanguageHintTranscriptionCapablePlugin, LiveTranscriptionProgressModeProviding, HostModelLifecyclePolicyAwarePlugin, PluginDownloadedModelManaging, PluginSettingsActivityReporting, @unchecked Sendable {
+final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscriptionEnginePlugin, LiveLanguageHintDictionaryTermHintTranscriptionCapablePlugin, DictionaryTermsCapabilityProviding, DictionaryTermsBudgetProviding, LiveTranscriptionProgressModeProviding, HostModelLifecyclePolicyAwarePlugin, PluginDownloadedModelManaging, PluginSettingsActivityReporting, @unchecked Sendable {
     static let pluginId = "com.typewhisper.tinyasr"
     static let pluginName = "TinyASR"
     static let modelId = "tinyasr"
@@ -127,6 +127,10 @@ final class TinyASRPlugin: NSObject, LanguageHintTranscriptionEnginePlugin, Live
     var supportsStreaming: Bool { true }
     var liveTranscriptionProgressMode: LiveTranscriptionProgressMode { .completeSnapshot }
 
+    var dictionaryTermsSupport: DictionaryTermsSupport { .supported }
+    /// The library ignores more.
+    var dictionaryTermsBudget: DictionaryTermsBudget { DictionaryTermsBudget(maxTerms: 64) }
+
     /// The languages of the installed packs, or of all packs while none is installed.
     var supportedLanguages: [String] {
         let installed = installedPacks
@@ -167,9 +171,50 @@ final class TinyASRPlugin: NSObject, LanguageHintTranscriptionEnginePlugin, Live
         audio: AudioData, languageSelection: PluginLanguageSelection, translate: Bool, prompt: String?,
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> PluginTranscriptionResult {
+        try await transcribe(
+            audio: audio, languageSelection: languageSelection, translate: translate, prompt: prompt,
+            dictionaryTermHints: [], onProgress: onProgress
+        )
+    }
+
+    func transcribe(
+        audio: AudioData, language: String?, translate: Bool, prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint]
+    ) async throws -> PluginTranscriptionResult {
+        try await transcribe(
+            audio: audio, language: language, translate: translate, prompt: prompt,
+            dictionaryTermHints: dictionaryTermHints
+        ) { _ in true }
+    }
+
+    func transcribe(
+        audio: AudioData, language: String?, translate: Bool, prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint], onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> PluginTranscriptionResult {
+        try await transcribe(
+            audio: audio, languageSelection: PluginLanguageSelection(requestedLanguage: language),
+            translate: translate, prompt: prompt, dictionaryTermHints: dictionaryTermHints, onProgress: onProgress
+        )
+    }
+
+    func transcribe(
+        audio: AudioData, languageSelection: PluginLanguageSelection, translate: Bool, prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint]
+    ) async throws -> PluginTranscriptionResult {
+        try await transcribe(
+            audio: audio, languageSelection: languageSelection, translate: translate, prompt: prompt,
+            dictionaryTermHints: dictionaryTermHints
+        ) { _ in true }
+    }
+
+    func transcribe(
+        audio: AudioData, languageSelection: PluginLanguageSelection, translate: Bool, prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint], onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> PluginTranscriptionResult {
         guard !translate else { throw TinyASRPluginError.translationUnsupported }
         let (targets, store) = try targets(for: languageSelection)
         guard !audio.samples.isEmpty else { return PluginTranscriptionResult(text: "") }
+        let terms = terms(from: dictionaryTermHints, prompt: prompt)
 
         return try await runtime.withRestart { [runtime] in
             var target = targets[0]
@@ -183,10 +228,12 @@ final class TinyASRPlugin: NSObject, LanguageHintTranscriptionEnginePlugin, Live
                 target = match
             }
             let model = try await runtime.model(for: target.pack, store: store)
-            let words = try await model.transcribe(audio.samples, language: target.language.engineCode) {
-                onProgress($0.transcript)
+            let words = try await model.transcribe(
+                audio.samples, language: target.language.engineCode, terms: terms.texts
+            ) {
+                onProgress(terms.applySpelling(to: $0).transcript)
             }
-            return TinyASRResult.make(words, language: target.language)
+            return TinyASRResult.make(terms.applySpelling(to: words), language: target.language)
         }
     }
 
@@ -204,17 +251,44 @@ final class TinyASRPlugin: NSObject, LanguageHintTranscriptionEnginePlugin, Live
         languageSelection: PluginLanguageSelection, translate: Bool, prompt: String?,
         onProgress: @Sendable @escaping (String) -> Bool
     ) async throws -> any LiveTranscriptionSession {
+        try await createLiveTranscriptionSession(
+            languageSelection: languageSelection, translate: translate, prompt: prompt,
+            dictionaryTermHints: [], onProgress: onProgress
+        )
+    }
+
+    func createLiveTranscriptionSession(
+        language: String?, translate: Bool, prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint], onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> any LiveTranscriptionSession {
+        try await createLiveTranscriptionSession(
+            languageSelection: PluginLanguageSelection(requestedLanguage: language),
+            translate: translate, prompt: prompt, dictionaryTermHints: dictionaryTermHints, onProgress: onProgress
+        )
+    }
+
+    func createLiveTranscriptionSession(
+        languageSelection: PluginLanguageSelection, translate: Bool, prompt: String?,
+        dictionaryTermHints: [PluginDictionaryTermHint], onProgress: @Sendable @escaping (String) -> Bool
+    ) async throws -> any LiveTranscriptionSession {
         guard !translate else { throw TinyASRPluginError.translationUnsupported }
         let (targets, store) = try targets(for: languageSelection)
+        let terms = terms(from: dictionaryTermHints, prompt: prompt)
         return try await runtime.withRestart { [runtime] in
             let detector = targets.count > 1 ? try await runtime.languageDetector(store: store) : nil
-            return try await TinyASRLiveTranscription(targets: targets, detector: detector, open: { target in
+            return try await TinyASRLiveTranscription(targets: targets, detector: detector, terms: terms, open: { target in
                 try await runtime.withRestart {
                     try await runtime.model(for: target.pack, store: store)
-                        .makeLiveSession(language: target.language.engineCode)
+                        .makeLiveSession(language: target.language.engineCode, terms: terms.texts)
                 }
             }, onProgress: onProgress)
         }
+    }
+
+    /// Hosts without term hints put the dictionary terms into the prompt.
+    private func terms(from hints: [PluginDictionaryTermHint], prompt: String?) -> TinyASRTerms {
+        let hints = hints.isEmpty ? PluginDictionaryTerms.termHints(fromPrompt: prompt) : hints
+        return TinyASRTerms(PluginDictionaryTerms.clippedTermHints(from: hints, budget: dictionaryTermsBudget).map(\.text))
     }
 
     /// The requested language, or the languages to choose from: the user's selected ones, or all

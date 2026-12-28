@@ -20,7 +20,7 @@ its handle in later requests, once the answer arrived.
 |---|---|---|
 | `load` | `model`, `vad` (paths), `threads` | `languages`: the codes of the model |
 | `loadDetector` | `model`, `vad` (paths), `threads` | `languages`: the codes it knows |
-| `open` | `model` (handle), `language`, `mode`: `live` or `file` | `opened` |
+| `open` | `model` (handle), `language`, `mode`: `live` or `file`, optional `terms` | `opened` |
 | `push` | `session` (handle), `samples` | `events` (live) or `words` (file) |
 | `finish` | `session` | the last `events` or `words`; the session is over |
 | `speech` | `detector` (handle), `samples` | `speech`: seconds of speech |
@@ -29,6 +29,10 @@ its handle in later requests, once the answer arrived.
 
 An answer has `error` with a `code` and a `message` instead when a request fails.
 The codes are `load`, `language` and `handle`.
+
+`terms` are up to 64 words or phrases to prefer where the audio leaves a choice, such
+as names. The answer may write them in another case; more than 64 are ignored. Terms
+the model has a single token for have no effect.
 
 `words` are the new final words: `text`, `start` and `end` in seconds, and `join`
 if the word follows without a space. `events` change the words of a live session:

@@ -17,6 +17,8 @@ use tinyasr::{
 };
 
 const PROTOCOL: u32 = 1;
+/// How strongly the recognition prefers the terms of a session, per token of the model.
+const TERM_SCORE: f32 = 1.6;
 /// Ten minutes of audio in one request.
 const MAX_SAMPLES: usize = 600 * SAMPLE_RATE as usize;
 
@@ -40,6 +42,8 @@ enum Request {
         model: u64,
         language: String,
         mode: Mode,
+        #[serde(default)]
+        terms: Vec<String>,
     },
     Push {
         id: u64,
@@ -259,6 +263,7 @@ fn handle(request: Request, audio: Vec<f32>, objects: &Objects) {
             model,
             language,
             mode,
+            terms,
         } => {
             let Some(Object::Model(models)) = get(model) else {
                 return fail(id, "handle", "no model is loaded under this handle");
@@ -272,8 +277,8 @@ fn handle(request: Request, audio: Vec<f32>, objects: &Objects) {
             let objects = objects.clone();
             thread::spawn(move || {
                 let result = match mode {
-                    Mode::Live => live(&models, &language, id, queue, &closed),
-                    Mode::File => file(&models, &language, id, queue, &closed),
+                    Mode::Live => live(&models, &language, &terms, id, queue, &closed),
+                    Mode::File => file(&models, &language, &terms, id, queue, &closed),
                 };
                 objects.lock().unwrap().remove(&id);
                 if let Err(e) = result {
@@ -314,11 +319,13 @@ fn handle(request: Request, audio: Vec<f32>, objects: &Objects) {
 fn live(
     models: &Models,
     language: &str,
+    terms: &[String],
     id: u64,
     queue: Receiver<Job>,
     closed: &AtomicBool,
 ) -> Result<(), String> {
     let mut session = Session::new(models, language, Options::default())?;
+    session.set_context_phrases(&as_strs(terms), TERM_SCORE);
     reply(id, Body::Opened(true));
     for job in queue {
         if closed.load(Ordering::Relaxed) {
@@ -340,11 +347,13 @@ fn live(
 fn file(
     models: &Models,
     language: &str,
+    terms: &[String],
     id: u64,
     queue: Receiver<Job>,
     closed: &AtomicBool,
 ) -> Result<(), String> {
     let mut transcription = Transcription::new(models, language, DEFAULT_BEAM)?;
+    transcription.set_context_phrases(&as_strs(terms), TERM_SCORE);
     reply(id, Body::Opened(true));
     for job in queue {
         let (id, is_last) = match job {
@@ -374,6 +383,10 @@ fn file(
         }
     }
     Ok(())
+}
+
+fn as_strs(terms: &[String]) -> Vec<&str> {
+    terms.iter().map(String::as_str).collect()
 }
 
 fn load_detector(model: &str, vad: &str, threads: usize) -> Result<lid::Model, String> {

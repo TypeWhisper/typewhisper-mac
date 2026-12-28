@@ -73,9 +73,10 @@ private final class TinyASRHelperModel: SpeechModel {
     func transcribe(
         _ samples: [Float],
         language: String,
+        terms: [String],
         onProgress: @escaping @Sendable ([RecognizedWord]) -> Bool
     ) async throws -> [RecognizedWord] {
-        let session = try await openSession(language: language, mode: .file)
+        let session = try await openSession(language: language, terms: terms, mode: .file)
         defer { helper.close(session) }
         return try await withTaskCancellationHandler {
             var words: [RecognizedWord] = []
@@ -100,13 +101,16 @@ private final class TinyASRHelperModel: SpeechModel {
         }
     }
 
-    func makeLiveSession(language: String) async throws -> any LiveSpeechSession {
-        TinyASRHelperLiveSession(model: self, helper: helper, handle: try await openSession(language: language, mode: .live))
+    func makeLiveSession(language: String, terms: [String]) async throws -> any LiveSpeechSession {
+        let handle = try await openSession(language: language, terms: terms, mode: .live)
+        return TinyASRHelperLiveSession(model: self, helper: helper, handle: handle)
     }
 
-    private func openSession(language: String, mode: TinyASRHelper.SessionMode) async throws -> UInt64 {
+    private func openSession(
+        language: String, terms: [String], mode: TinyASRHelper.SessionMode
+    ) async throws -> UInt64 {
         guard languages.contains(language) else { throw SpeechEngineError.unsupportedLanguage(language) }
-        return try await helper.openSession(model: handle, language: language, mode: mode)
+        return try await helper.openSession(model: handle, language: language, terms: terms, mode: mode)
     }
 }
 

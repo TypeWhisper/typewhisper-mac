@@ -117,6 +117,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
 
     private let targets: [TinyASRTarget]
     private let detector: (any SpokenLanguageDetector)?
+    private let terms: TinyASRTerms
     private let open: OpenSession
     private let onProgress: @Sendable (String) -> Bool
     /// Keeps the audio in order while a call waits for the engine.
@@ -135,11 +136,13 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
     init(
         targets: [TinyASRTarget],
         detector: (any SpokenLanguageDetector)?,
+        terms: TinyASRTerms = TinyASRTerms([]),
         open: @escaping OpenSession,
         onProgress: @escaping @Sendable (String) -> Bool
     ) async throws {
         self.targets = targets
         self.detector = detector
+        self.terms = terms
         self.open = open
         self.onProgress = onProgress
         if targets.count == 1 { try await start(targets[0]) }
@@ -170,7 +173,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
             }
             return (try await session?.finish() ?? [], target?.language)
         }
-        return TinyASRResult.make(words, language: language)
+        return TinyASRResult.make(terms.applySpelling(to: words), language: language)
     }
 
     func cancel() async {
@@ -222,7 +225,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
 
     private func report(_ words: [RecognizedWord]?) {
         guard let words, wantsProgress, !lock.withLock({ isEnded }) else { return }
-        let text = words.transcript
+        let text = terms.applySpelling(to: words).transcript
         if !text.isEmpty, !onProgress(text) { wantsProgress = false }
     }
 }

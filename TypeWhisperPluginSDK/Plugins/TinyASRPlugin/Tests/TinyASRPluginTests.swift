@@ -8,6 +8,33 @@ import XCTest
 final class TinyASRPluginTests: XCTestCase {
     // MARK: - Languages
 
+    func testDictionaryTermsReachTheEngineInFilesAndLiveSessions() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de"])
+        XCTAssertEqual(plugin.dictionaryTermsSupport, .supported)
+        let hints = (0..<70).map { PluginDictionaryTermHint(text: "Term\($0)") }
+        _ = try await plugin.transcribe(
+            audio: Self.audio, language: "de", translate: false, prompt: nil, dictionaryTermHints: hints
+        )
+        _ = try await plugin.createLiveTranscriptionSession(
+            language: "de", translate: false, prompt: nil, dictionaryTermHints: Array(hints.prefix(2))
+        ) { _ in true }
+        _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: "Grafana, Kafka")
+        XCTAssertEqual(engine.terms.value.map(\.count), [64, 2, 2])
+        XCTAssertEqual(engine.terms.value.last, ["Grafana", "Kafka"])
+    }
+
+    func testTermsGetTheirOwnSpellingAndOrdinaryWordsStay() {
+        let terms = TinyASRTerms(["TypeWhisper", "PostgreSQL", "Notion", "IT", "Claude Code"])
+        func spelled(_ text: String) -> String {
+            terms.applySpelling(to: text.split(separator: " ").map {
+                RecognizedWord(text: String($0), start: 0, end: 1)
+            }).transcript
+        }
+        XCTAssertEqual(spelled("Mit Typewhisper. Und typewhisper-App, \"Type Whisper\"!"), "Mit TypeWhisper. Und TypeWhisper-App, \"TypeWhisper\"!")
+        XCTAssertEqual(spelled("Typewhispers Version von Postgresql"), "TypeWhispers Version von PostgreSQL")
+        XCTAssertEqual(spelled("a notion of it, I type, whisper and typewhisperer"), "a notion of it, I type, whisper and typewhisperer")
+    }
+
     func testKurdishPackNamesItsTwoLanguagesApart() throws {
         let pack = try XCTUnwrap(TinyASRCatalog.packs.first { $0.id == "ku" })
         XCTAssertEqual(Set(pack.displayName().components(separatedBy: ", ")).count, 2)
@@ -229,6 +256,7 @@ private final class FakeEngine: SpeechEngine, @unchecked Sendable {
     let loads = Recorded<[String]>([])
     let candidates = Recorded<[String]>([])
     let models = Recorded<[FakeModel]>([])
+    let terms = Recorded<[[String]]>([])
     /// Recognitions that end with a stopped engine.
     let stops = Recorded(0)
     let detected: String
@@ -255,8 +283,9 @@ private final class FakeModel: SpeechModel, @unchecked Sendable {
     init(engine: FakeEngine) { self.engine = engine }
 
     func transcribe(
-        _ samples: [Float], language: String, onProgress: @escaping @Sendable ([RecognizedWord]) -> Bool
+        _ samples: [Float], language: String, terms: [String], onProgress: @escaping @Sendable ([RecognizedWord]) -> Bool
     ) async throws -> [RecognizedWord] {
+        engine.terms.update { $0.append(terms) }
         if engine.stops.value > 0 {
             engine.stops.update { $0 -= 1 }
             isUsable = false
@@ -267,7 +296,10 @@ private final class FakeModel: SpeechModel, @unchecked Sendable {
         }
     }
 
-    func makeLiveSession(language: String) async throws -> any LiveSpeechSession { FakeSession(language: language) }
+    func makeLiveSession(language: String, terms: [String]) async throws -> any LiveSpeechSession {
+        engine.terms.update { $0.append(terms) }
+        return FakeSession(language: language)
+    }
 }
 
 private final class FakeSession: LiveSpeechSession, @unchecked Sendable {

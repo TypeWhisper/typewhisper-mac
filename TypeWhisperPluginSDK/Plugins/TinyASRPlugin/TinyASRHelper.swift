@@ -59,6 +59,7 @@ final class TinyASRHelper: @unchecked Sendable {
         var detector: UInt64?
         var language: String?
         var mode: String?
+        var terms: [String]?
         var candidates: [String]?
         var samples: Int?
 
@@ -150,9 +151,15 @@ final class TinyASRHelper: @unchecked Sendable {
         )).id
     }
 
-    func openSession(model: UInt64, language: String, mode: SessionMode) async throws -> UInt64 {
+    func openSession(
+        model: UInt64, language: String, terms: [String], mode: SessionMode
+    ) async throws -> UInt64 {
         try await send(
-            Request(op: "open", model: .handle(model), language: language, mode: mode.rawValue), opensSession: true
+            Request(
+                op: "open", model: .handle(model), language: language, mode: mode.rawValue,
+                terms: terms.isEmpty ? nil : terms
+            ),
+            opensSession: true
         ).id
     }
 

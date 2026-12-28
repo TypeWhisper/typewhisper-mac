@@ -17,15 +17,17 @@ protocol SpeechModel: AnyObject, Sendable {
     /// False once the engine stopped. The model has to be loaded again then.
     var isUsable: Bool { get }
 
-    /// Transcribes a finished recording, 16 kHz mono. `onProgress` gets the words so far and
+    /// Transcribes a finished recording, 16 kHz mono. The engine prefers `terms` where the audio
+    /// leaves a choice; it may write them in another case. `onProgress` gets the words so far and
     /// returns false to stop. Cancelling the task stops after the current piece.
     func transcribe(
         _ samples: [Float],
         language: String,
+        terms: [String],
         onProgress: @escaping @Sendable ([RecognizedWord]) -> Bool
     ) async throws -> [RecognizedWord]
 
-    func makeLiveSession(language: String) async throws -> any LiveSpeechSession
+    func makeLiveSession(language: String, terms: [String]) async throws -> any LiveSpeechSession
 }
 
 /// Recognizes audio while it is recorded.

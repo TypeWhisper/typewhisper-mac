@@ -868,6 +868,7 @@
 		7A5200000000000000000021 /* TinyASRCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000011 /* TinyASRCatalog.swift */; };
 		7A5200000000000000000022 /* TinyASRPackStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000012 /* TinyASRPackStore.swift */; };
 		7A5200000000000000000023 /* TinyASRTranscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000013 /* TinyASRTranscription.swift */; };
+		7A5200000000000000000072 /* TinyASRTerms.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000071 /* TinyASRTerms.swift */; };
 		7A5200000000000000000024 /* TinyASRSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000014 /* TinyASRSettingsView.swift */; };
 		7A5200000000000000000040 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000030 /* manifest.json */; };
 		7A5200000000000000000041 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000031 /* Localizable.xcstrings */; };
@@ -1823,6 +1824,7 @@
 		7A5200000000000000000011 /* TinyASRCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRCatalog.swift; sourceTree = "<group>"; };
 		7A5200000000000000000012 /* TinyASRPackStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRPackStore.swift; sourceTree = "<group>"; };
 		7A5200000000000000000013 /* TinyASRTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRTranscription.swift; sourceTree = "<group>"; };
+		7A5200000000000000000071 /* TinyASRTerms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRTerms.swift; sourceTree = "<group>"; };
 		7A5200000000000000000014 /* TinyASRSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRSettingsView.swift; sourceTree = "<group>"; };
 		7A5200000000000000000030 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		7A5200000000000000000031 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -4016,6 +4018,7 @@
 				7A5200000000000000000011 /* TinyASRCatalog.swift */,
 				7A5200000000000000000012 /* TinyASRPackStore.swift */,
 				7A5200000000000000000013 /* TinyASRTranscription.swift */,
+				7A5200000000000000000071 /* TinyASRTerms.swift */,
 				7A5200000000000000000014 /* TinyASRSettingsView.swift */,
 				7A5200000000000000000015 /* SpeechEngine.swift */,
 				7A5200000000000000000016 /* TinyASRHelper.swift */,
@@ -7267,6 +7270,7 @@
 				7A5200000000000000000021 /* TinyASRCatalog.swift in Sources */,
 				7A5200000000000000000022 /* TinyASRPackStore.swift in Sources */,
 				7A5200000000000000000023 /* TinyASRTranscription.swift in Sources */,
+				7A5200000000000000000072 /* TinyASRTerms.swift in Sources */,
 				7A5200000000000000000024 /* TinyASRSettingsView.swift in Sources */,
 				7A5200000000000000000025 /* SpeechEngine.swift in Sources */,
 				7A5200000000000000000026 /* TinyASRHelper.swift in Sources */,
