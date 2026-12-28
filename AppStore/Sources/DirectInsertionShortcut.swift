@@ -111,6 +111,9 @@ final class DirectInsertionShortcut: ObservableObject {
             DictationTextService.shared.answerRequest(on: pasteboard)
         }
         _ = shared
+        // Listens for presses that HotkeyService reports. Without it, the request of the first
+        // press would count as a second press and stop the dictation.
+        _ = DictationTextService.shared
     }
 
     // MARK: - State
