@@ -4388,6 +4388,53 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(cloud.downloadStarts, 1)
     }
 
+    /// The download can take minutes, and the Recorder's settings are free meanwhile. A recording
+    /// sent to a local engine must not go to the cloud engine chosen for the next one.
+    func testRecordingFromICloudKeepsTheEngineItWasSentTo() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { _ in [0.25, -0.25] }
+        viewModel.selectedEngine = "assemblyai"
+        viewModel.selectedModel = "universal-3-5-pro"
+        viewModel.languageSelection = .exact("de")
+
+        viewModel.transcribeRecording(item)
+        viewModel.selectedEngine = "groq"
+        viewModel.selectedModel = nil
+        viewModel.languageSelection = .exact("en")
+        cloud.isLocal = true
+        try await waitUntil("the recording is transcribed") {
+            viewModel.recordings.first?.transcript != nil && viewModel.retranscribingRecordingURL == nil
+        }
+
+        XCTAssertEqual(try engine("groq").requests.count, 0)
+        XCTAssertEqual(try engine("assemblyai").requests.map(\.language), ["de"])
+        XCTAssertEqual(try engine("assemblyai").selectedModelOverrides.first, "universal-3-5-pro")
+    }
+
+    /// An update can unload the engine during the download. The default engine may be a cloud one.
+    func testRecordingFromICloudDoesNotGoToTheDefaultEngineWhenItsOwnIsGone() async throws {
+        let cloud = FakeICloudAudio(isLocal: false)
+        let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { _ in [0.25, -0.25] }
+        viewModel.selectedEngine = "assemblyai"
+
+        viewModel.transcribeRecording(item)
+        PluginManager.shared.unloadPlugin("com.typewhisper.mock.assemblyai", keepsSavedEngine: true)
+        cloud.isLocal = true
+        try await waitUntil("the transcription ended") {
+            viewModel.cloudTranscriptions.isEmpty && viewModel.retranscribingRecordingURL == nil
+                && (viewModel.recordings.first?.transcriptionFailure != nil || viewModel.recordings.first?.transcript != nil)
+        }
+
+        XCTAssertEqual(try engine("groq").requests.count, 0)
+        XCTAssertNil(viewModel.recordings.first?.transcript)
+        XCTAssertNotNil(viewModel.recordings.first?.transcriptionFailure)
+        XCTAssertTrue(viewModel.canTranscribeRecording(item))
+    }
+
+    private func engine(_ providerId: String) throws -> AudioRecorderMockTranscriptionPlugin {
+        try XCTUnwrap(PluginManager.shared.transcriptionEngine(for: providerId) as? AudioRecorderMockTranscriptionPlugin)
+    }
+
     func testCancelledICloudDownloadLeavesTheRecordingAsItWas() async throws {
         let cloud = FakeICloudAudio(isLocal: false)
         var loadCount = 0

@@ -1555,9 +1555,11 @@ final class HistoryService: ObservableObject {
         }
     }
 
-    /// This Mac's copy of a recording another device sent, in case the sync folder lost it.
+    /// This Mac's copy of a recording another device sent, in case the sync folder lost it. One
+    /// from before audio sync was turned on stays here: it can be from another sync folder.
     private func receivedAudioFileURL(for record: TranscriptionRecord) -> URL? {
-        guard record.hasRemoteAudio, historySyncPreferences?.isAudioEnabled == true else { return nil }
+        guard record.hasRemoteAudio, let createdAt = record.remoteAudioCreatedAt,
+              historySyncPreferences?.shouldReceiveSynchronizedAudio(createdAt: createdAt) == true else { return nil }
         return record.audioFileName.map(audioDirectory.appendingPathComponent)
     }
 

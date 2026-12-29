@@ -1599,19 +1599,35 @@ final class AudioRecorderViewModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
 
+    /// The Recorder's settings when a saved recording was sent. They can change while its audio
+    /// downloads, and the recording must not go to another engine then.
+    private struct RetranscriptionSettings {
+        let engine: RecordingEngine
+        let languageSelection: LanguageSelection
+        let task: TranscriptionTask
+        let translationTarget: String?
+    }
+
     func transcribeRecording(_ item: RecordingItem) {
         guard canTranscribeRecording(item) else { return }
         errorMessage = nil
+        reconcileSelectionWithAvailablePlugins()
+        let settings = RetranscriptionSettings(
+            engine: currentRecordingEngine,
+            languageSelection: languageSelection,
+            task: selectedTask,
+            translationTarget: translationTarget
+        )
         if fileDownloader.isLocal(item.url) {
-            startRetranscription(of: item.url)
+            startRetranscription(of: item.url, with: settings)
         } else {
-            downloadAndTranscribe(item.url)
+            downloadAndTranscribe(item.url, with: settings)
         }
     }
 
     /// Downloads the audio from iCloud Drive and transcribes it once the Recorder is
     /// free. The Recorder can start a recording meanwhile.
-    private func downloadAndTranscribe(_ url: URL) {
+    private func downloadAndTranscribe(_ url: URL, with settings: RetranscriptionSettings) {
         let path = url.resolvingSymlinksInPath().path
         let downloader = fileDownloader
         cloudTranscriptions[path] = .downloading
@@ -1647,7 +1663,7 @@ final class AudioRecorderViewModel: ObservableObject {
                 self.loadRecordings()
                 return
             }
-            self.startRetranscription(of: url)
+            self.startRetranscription(of: url, with: settings)
         }
     }
 
@@ -1681,7 +1697,7 @@ final class AudioRecorderViewModel: ObservableObject {
         }
     }
 
-    private func startRetranscription(of url: URL) {
+    private func startRetranscription(of url: URL, with settings: RetranscriptionSettings) {
         // The meeting saved beside the recording: the row may be from before it changed.
         let calendarEvent = loadTranscriptDocument(for: url.resolvingSymlinksInPath())?.calendarEvent
         retranscribingRecordingURL = url
@@ -1706,17 +1722,18 @@ final class AudioRecorderViewModel: ObservableObject {
                 return
             }
 
-            self.reconcileSelectionWithAvailablePlugins()
-            let providerId = self.effectiveProviderId
+            // An engine that is gone by now fails; the default engine could be a cloud one.
+            let engine = Self.validated(settings.engine)
+            let providerId = engine.providerId
             let request = FinalTranscriptionRequest(
                 outputURL: url,
                 buffer: samples,
-                languageSelection: self.languageSelection,
-                task: self.selectedTask,
-                translationTarget: self.translationTarget,
+                languageSelection: settings.languageSelection,
+                task: settings.task,
+                translationTarget: settings.translationTarget,
                 providerId: providerId,
-                modelOverrideId: self.availableSelectedModel,
-                prompt: self.dictionaryService.getTermsForPrompt(providerId: providerId, modelId: self.availableSelectedModel),
+                modelOverrideId: engine.modelId,
+                prompt: self.dictionaryService.getTermsForPrompt(providerId: providerId, modelId: engine.modelId),
                 dictionaryTermHints: self.dictionaryService.getTermHints(providerId: providerId),
                 liveSessionResult: nil,
                 liveSessionFailed: false,
