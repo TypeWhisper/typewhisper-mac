@@ -30,9 +30,4 @@ TYPEWHISPER_RELEASE_TAG =
 MARKETING_VERSION = 1.9.1
 CURRENT_PROJECT_VERSION = 1
 
-// Paste dictated text with a synthetic Cmd+V (PostEvent access, listed under
-// Accessibility). NO builds a clipboard-only edition that never posts events and
-// never asks for that access. App Review rejects YES under guideline 2.4.5.
-TYPEWHISPER_APPSTORE_AUTOPASTE = NO
-
 #include? "AppStore.local.xcconfig"

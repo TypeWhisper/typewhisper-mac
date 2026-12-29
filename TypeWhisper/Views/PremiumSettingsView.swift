@@ -1,5 +1,6 @@
 import AuthenticationServices
 import SwiftUI
+import TypeWhisperModuleKit
 
 @MainActor
 struct PremiumSettingsView: View {
@@ -40,6 +41,14 @@ struct PremiumSettingsView: View {
         )
     }
 
+    private var activeFeatureCards: [ModulePremiumCard] {
+        #if APPSTORE
+        [DictationTextServiceCopy.premiumCard] + modules.contributions.premiumCards
+        #else
+        modules.contributions.premiumCards
+        #endif
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             SettingsPageHeader(String(localized: "Premium"))
@@ -66,7 +75,7 @@ struct PremiumSettingsView: View {
                             correctionLearningService: correctionLearningService,
                             calendarController: ServiceContainer.shared.calendarMeetingAutomationController,
                             windowPresenter: windowPresenter,
-                            moduleCards: modules.contributions.premiumCards
+                            moduleCards: activeFeatureCards
                         )
                     } else {
                         #if !APPSTORE

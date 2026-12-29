@@ -37,6 +37,7 @@ FILE E INTEGRAZIONI
 
 TYPEWHISPER PREMIUM
 
+• Inserimento diretto: detta direttamente nel campo di testo, senza ⌘V, nelle app compatibili con i servizi di macOS
 • Automazione delle riunioni: ricevi un promemoria prima delle riunioni in calendario o avvia la registrazione automaticamente quando partecipi
 • Rilevamento degli interlocutori: scopri chi ha detto cosa nelle registrazioni e nei file trascritti, con il rilevamento eseguito sul Mac
 • Sincronizzazione cloud: mantieni dizionario e frammenti sincronizzati tra i tuoi dispositivi tramite iCloud o una cartella a tua scelta
@@ -51,6 +52,6 @@ PRIMA DI TUTTO LA PRIVACY
 • I provider cloud sono facoltativi e vengono usati solo se li configuri
 • Nessuna pubblicità o tracciamento di terze parti
 
-Dettatura, modelli sul dispositivo, workflow, dizionario e frammenti funzionano senza account o abbonamento. Alcuni modelli richiedono un Mac con chip Apple, il download di un modello o una connessione Internet. I provider cloud richiedono le tue credenziali. TypeWhisper copia la dettatura negli appunti e tu la incolli con ⌘V.
+Dettatura, modelli sul dispositivo, workflow, dizionario e frammenti funzionano senza account o abbonamento. Alcuni modelli richiedono un Mac con chip Apple, il download di un modello o una connessione Internet. I provider cloud richiedono le tue credenziali. TypeWhisper copia la dettatura negli appunti e tu la incolli con ⌘V. Premium aggiunge l’inserimento diretto nelle app compatibili con i servizi di macOS.
 
 Termini di utilizzo (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

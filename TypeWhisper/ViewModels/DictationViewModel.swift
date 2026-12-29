@@ -1273,12 +1273,13 @@ final class DictationViewModel: ObservableObject {
     }
 
     var needsAccessibilityPermission: Bool {
-        if AppConstants.isScreenshotAutomation { return false }
 #if APPSTORE
-        // A clipboard-only build never asks for PostEvent access.
-        guard AppStoreInputAccess.isAutoPasteEnabled else { return false }
-#endif
+        // This edition copies the text and never asks for the permission.
+        return false
+#else
+        if AppConstants.isScreenshotAutomation { return false }
         return !textInsertionService.isAccessibilityGranted
+#endif
     }
 
 #if APPSTORE
@@ -1300,10 +1301,16 @@ final class DictationViewModel: ObservableObject {
 
     /// - Parameter leadingMessage: Shown before the paste hint, e.g. a post-processing failure.
     private func showManualPasteFeedback(leadingMessage: String? = nil) {
+        var message = [leadingMessage, TextInsertionService.manualPasteMessage]
+            .compactMap { $0 }
+            .joined(separator: " ")
+#if APPSTORE
+        if let restartMessage = DirectInsertionShortcut.restartMessage {
+            message += "\n" + restartMessage
+        }
+#endif
         showNotchFeedback(
-            message: [leadingMessage, TextInsertionService.manualPasteMessage]
-                .compactMap { $0 }
-                .joined(separator: " "),
+            message: message,
             icon: "doc.on.clipboard.fill",
             duration: 4.0,
             action: TextInsertionService.canEnableAutomaticPaste ? .openSettings(.home) : nil
@@ -1477,6 +1484,24 @@ final class DictationViewModel: ObservableObject {
         }
         stopDictation()
         return sessionID
+    }
+
+#if APPSTORE
+    /// The dictation a stop would transcribe, for `DictationTextService`.
+    var recordingDictationSessionID: UUID? {
+        state == .recording && !isStopInFlight ? activeDictationSessionID : nil
+    }
+#endif
+
+    /// Hands the text to the frontmost app when that app asked for it and inserts it itself.
+    /// Only the App Store edition gets such requests.
+    private func answerOpenTextRequest(with text: String, outputFormat: String?, sessionID: UUID?) -> Bool {
+#if APPSTORE
+        guard !Task.isCancelled, let sessionID else { return false }
+        return DictationTextService.shared.deliver(text, outputFormat: outputFormat, sessionID: sessionID)
+#else
+        return false
+#endif
     }
 
     func apiDictationSession(id: UUID) -> DictationSessionSnapshot? {
@@ -3900,7 +3925,12 @@ final class DictationViewModel: ObservableObject {
                         // needs the paste to have landed before insertText returns. Otherwise
                         // the dictation finishes right after the paste, and the verification
                         // reports a missed field later (#2181).
-                        insertionResult = try await textInsertionService.insertText(
+                        let answersOpenRequest = answerOpenTextRequest(
+                            with: insertionText,
+                            outputFormat: resolvedOutputFormat,
+                            sessionID: sessionID
+                        )
+                        insertionResult = try await answersOpenRequest ? .pasted(verification: .notAwaited) : textInsertionService.insertText(
                             insertionText,
                             preserveClipboard: preserveClipboard,
                             autoEnter: shouldAutoEnterAfterInsertion,
@@ -3911,7 +3941,7 @@ final class DictationViewModel: ObservableObject {
                         )
                         deferredPasteVerification = textInsertionService.lastDeferredPasteVerification
                         if let insertionResult {
-                            let timing = textInsertionService.lastInsertionTiming
+                            let timing = (answersOpenRequest ? nil : textInsertionService.lastInsertionTiming)
                                 ?? TextInsertionService.InsertionTiming(
                                     insertedUptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
                                     verifiedUptimeNanoseconds: nil
@@ -4713,7 +4743,9 @@ final class DictationViewModel: ObservableObject {
         settingsHandler.requestMicPermissionIfUndetermined()
     }
 
+#if !APPSTORE
     func requestAccessibilityPermission() { settingsHandler.requestAccessibilityPermission() }
+#endif
     func hotkeys(for slot: HotkeySlotType) -> [UnifiedHotkey] { settingsHandler.hotkeys(for: slot) }
     func setHotkey(_ hotkey: UnifiedHotkey, for slot: HotkeySlotType) { settingsHandler.setHotkey(hotkey, for: slot) }
     func addHotkey(_ hotkey: UnifiedHotkey, for slot: HotkeySlotType) { settingsHandler.addHotkey(hotkey, for: slot) }

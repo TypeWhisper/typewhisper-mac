@@ -378,7 +378,13 @@ final class LiveSubtitlesSystemAudioListener: NSObject, SCStreamOutput, SCStream
 protocol LiveSubtitlesTranslating: AnyObject {
     func canTranslateDrafts(source: String?, target: String) async -> Bool
     func translate(_ text: String, source: String?, target: String) async -> String?
+    /// Why the managed settings refused the last translation, if they did.
+    var translationRefusal: String? { get }
     func reset()
+}
+
+extension LiveSubtitlesTranslating {
+    var translationRefusal: String? { nil }
 }
 
 @MainActor
@@ -394,6 +400,7 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
     private var fastTasks: [UUID: Task<Result<String, Error>, Never>] = [:]
     /// Advances with every reset; queued requests of an earlier run then skip their turn.
     private var queueEpoch = 0
+    private(set) var translationRefusal: String?
 
     /// - Parameter translationService: a `TranslationService` to use instead of the own one (tests).
     init(translationService: AnyObject? = nil) {
@@ -425,6 +432,8 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
            let session = await fastSession(source: source, target: target) as? TranslationSession {
             switch await translateInOrder(text, with: session, epoch: epoch) {
             case .success(let response):
+                guard queueEpoch == epoch else { return nil }
+                translationRefusal = nil
                 return response
             case .failure(let error):
                 guard queueEpoch == epoch else { return nil }
@@ -441,14 +450,21 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
                 _ = await previous?.value
                 guard !Task.isCancelled, let self, self.queueEpoch == epoch else { return nil }
                 // Strict, so a stop that cancels the request ends it instead of retrying via English.
-                let translated = try? await service.translate(
-                    text: text,
-                    to: Locale.Language(identifier: target),
-                    source: source.map { Locale.Language(identifier: $0) },
-                    strict: true
-                )
-                guard let translated, translated != text else { return nil }
-                return translated
+                do {
+                    let translated = try await service.translate(
+                        text: text,
+                        to: Locale.Language(identifier: target),
+                        source: source.map { Locale.Language(identifier: $0) },
+                        strict: true
+                    )
+                    guard self.queueEpoch == epoch else { return nil }
+                    self.translationRefusal = nil
+                    return translated == text ? nil : translated
+                } catch {
+                    guard self.queueEpoch == epoch else { return nil }
+                    self.translationRefusal = (error as? ManagedPolicyRefusal)?.reason
+                    return nil
+                }
             }
             let taskId = UUID()
             lastServiceTranslation = task
@@ -464,6 +480,7 @@ final class LiveSubtitlesTranslator: LiveSubtitlesTranslating {
     func reset() {
         fastSessions.removeAll()
         queueEpoch += 1
+        translationRefusal = nil
         lastFastTranslation = nil
         serviceTasks.values.forEach { $0.cancel() }
         serviceTasks.removeAll()
@@ -551,6 +568,8 @@ final class LiveSubtitlesService: ObservableObject {
     @Published private(set) var draft: LiveSubtitleLine?
     /// Why the last line could not be transcribed. Subtitles keep running; the next line clears it.
     @Published private(set) var lineFailure: String?
+    /// Why the managed settings refuse to translate the lines, if they do.
+    @Published private(set) var translationRefusal: String?
 
     @Published var startsWithRecorder: Bool {
         didSet { defaults.set(startsWithRecorder, forKey: UserDefaultsKeys.liveSubtitlesStartWithRecorder) }
@@ -689,6 +708,7 @@ final class LiveSubtitlesService: ObservableObject {
         lines.removeAll()
         draft = nil
         lineFailure = nil
+        translationRefusal = nil
         panelController.show()
 
         let (stream, continuation) = AsyncStream<[Float]>.makeStream(bufferingPolicy: .bufferingNewest(400))
@@ -733,6 +753,7 @@ final class LiveSubtitlesService: ObservableObject {
         pipelineTask = nil
         cancelUtterances()
         lineFailure = nil
+        translationRefusal = nil
         panelController.hide()
         Task { await listener?.stop() }
         logger.info("Live subtitles stopped")
@@ -747,6 +768,7 @@ final class LiveSubtitlesService: ObservableObject {
         pipelineTask = nil
         cancelUtterances()
         lineFailure = nil
+        translationRefusal = nil
         state = .failed(message)
         panelController.hide()
         Task { await listener?.stop() }
@@ -1035,9 +1057,9 @@ final class LiveSubtitlesService: ObservableObject {
         Task { [weak self] in
             guard let self, self.generation == generation else { return }
             let translated = await self.translator.translate(line.original, source: line.sourceLanguage, target: target)
-            guard self.generation == generation,
-                  self.targetLanguage == target,
-                  let translated,
+            guard self.generation == generation, self.targetLanguage == target else { return }
+            self.translationRefusal = self.translator.translationRefusal
+            guard let translated,
                   let lineIndex = self.lines.firstIndex(where: { $0.id == line.id }) else { return }
             self.lines[lineIndex].translation = translated
             self.lines[lineIndex].updatedAt = Date()
@@ -1053,6 +1075,7 @@ final class LiveSubtitlesService: ObservableObject {
         }
         draft?.translation = nil
         draftTranslationSource = nil
+        translationRefusal = nil
         let cutoff = Date().addingTimeInterval(-LiveSubtitlesPanelController.lineLifetime)
         for line in lines where line.updatedAt >= cutoff {
             translateLine(line, generation: generation)

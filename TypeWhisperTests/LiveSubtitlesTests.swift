@@ -416,6 +416,45 @@ final class LiveSubtitlesTests: XCTestCase {
         XCTAssertEqual(record.hostModes, [], "no download UI after a stop")
         XCTAssertNil(service.configuration)
     }
+
+    @available(macOS 15, *)
+    @MainActor
+    func testAMissingLanguageReportsTheRefusedDownloadUntilAReset() async throws {
+        let service = TranslationService()
+        service.availabilityStub = { _, _, _ in .supported }
+        service.modelDownloadRefusal = { "Downloads are off" }
+        let translator = LiveSubtitlesTranslator(translationService: service)
+
+        // No source language, so the request goes to the service, not a fast session.
+        let translated = await translator.translate("Guten Morgen zusammen", source: nil, target: "en")
+
+        XCTAssertNil(translated)
+        XCTAssertNil(service.configuration)
+        XCTAssertEqual(translator.translationRefusal, "Downloads are off")
+        translator.reset()
+        XCTAssertNil(translator.translationRefusal)
+    }
+
+    @available(macOS 15, *)
+    @MainActor
+    func testATranslationFinishedBeforeAResetIsDroppedAfterIt() async throws {
+        struct Session: TranslationService.SingleSessionTranslator {
+            func prepareTranslation() async throws {}
+            func translateText(_ text: String) async throws -> String { "Good morning" }
+        }
+        let service = TranslationService()
+        service.availabilityStub = { _, _, _ in .installed }
+        let translator = LiveSubtitlesTranslator(translationService: service)
+        let request = Task { await translator.translate("Guten Morgen", source: nil, target: "en") }
+        try await waitUntil { service.configuration != nil }
+
+        // The session has its result, but the request only resumes after the reset.
+        await service.handleSingleSession(Session())
+        translator.reset()
+
+        let result = await request.value
+        XCTAssertNil(result)
+    }
     #endif
 
     @MainActor

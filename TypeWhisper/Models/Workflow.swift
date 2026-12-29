@@ -582,7 +582,7 @@ enum WorkflowAutoEnterMode: String, CaseIterable, Identifiable, Codable, Sendabl
     /// Enter after an automatic paste, so without one a spoken "press enter" stays in the text.
     var isAvailable: Bool {
 #if APPSTORE
-        self == .never || (self != .duringDictation && AppStoreInputAccess.isAutoPasteEnabled)
+        self == .never
 #else
         true
 #endif

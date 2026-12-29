@@ -37,6 +37,7 @@ ARCHIVOS E INTEGRACIONES
 
 TYPEWHISPER PREMIUM
 
+• Inserción directa: dicta directamente en el campo de texto, sin ⌘V, en las apps compatibles con los servicios de macOS
 • Automatización de reuniones: recibe un aviso antes de las reuniones del calendario o empieza a grabar automáticamente al unirte
 • Detección de hablantes: ve quién dijo qué en grabaciones y archivos transcritos, con una detección realizada en tu Mac
 • Sincronización en la nube: mantén tu diccionario y tus fragmentos sincronizados entre tus dispositivos mediante iCloud o una carpeta que elijas
@@ -51,6 +52,6 @@ LA PRIVACIDAD ES LO PRIMERO
 • Los proveedores en la nube son opcionales y solo se usan si los configuras
 • Sin publicidad ni seguimiento de terceros
 
-El dictado, los modelos en el dispositivo, los flujos de trabajo, el diccionario y los fragmentos funcionan sin cuenta ni suscripción. Algunos modelos requieren un Mac con chip de Apple, descargar un modelo o conexión a Internet. Los proveedores en la nube requieren tus propias credenciales. TypeWhisper copia el dictado al portapapeles y tú lo pegas con ⌘V.
+El dictado, los modelos en el dispositivo, los flujos de trabajo, el diccionario y los fragmentos funcionan sin cuenta ni suscripción. Algunos modelos requieren un Mac con chip de Apple, descargar un modelo o conexión a Internet. Los proveedores en la nube requieren tus propias credenciales. TypeWhisper copia el dictado al portapapeles y tú lo pegas con ⌘V. Premium añade la inserción directa en las apps compatibles con los servicios de macOS.
 
 Términos de uso (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

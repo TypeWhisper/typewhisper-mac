@@ -1,7 +1,7 @@
 {
     "id": "com.typewhisper.speechanalyzer",
     "name": "Apple Speech",
-    "version": "1.0.18",
+    "version": "1.0.19",
     "minHostVersion": "1.8.2",
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "26.0",

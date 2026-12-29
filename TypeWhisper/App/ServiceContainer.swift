@@ -847,6 +847,9 @@ final class ServiceContainer: ObservableObject {
         speakerVoiceProfileService.removeEmbeddingsOfDeletedRecordings()
         historySearchIndexer.checkAfterLaunch()
 
+        #if APPSTORE
+        DirectInsertionShortcut.start()
+        #endif
         hotkeyService.setup()
         dictationViewModel.registerInitialTriggerHotkeys()
         usageStatisticsService.backfillFromHistoryIfNeeded {

@@ -557,7 +557,7 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
 }
 
 @available(macOS 26, *)
-private actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
+actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
     private let locale: Locale
     private let prompt: String?
     private let onProgress: @Sendable (String) -> Bool
@@ -567,6 +567,7 @@ private actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
     private let continuation: AsyncStream<AnalyzerInput>.Continuation
     private let resultTask: Task<String, Error>
     private var didFinish = false
+    private var hasSentAudio = false
 
     init(locale: Locale, prompt: String?, onProgress: @escaping @Sendable (String) -> Bool) {
         self.locale = locale
@@ -607,6 +608,8 @@ private actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
     func appendAudio(samples: [Float]) async throws {
         guard !didFinish, !samples.isEmpty else { return }
         let buffer = await SpeechAnalyzerPlugin.prepareBuffer(samples, for: [transcriber])
+        guard !didFinish else { return }
+        hasSentAudio = true
         continuation.yield(AnalyzerInput(buffer: buffer))
     }
 
@@ -621,6 +624,15 @@ private actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
 
         didFinish = true
         continuation.finish()
+        guard hasSentAudio else {
+            // Without any audio, `transcriber.results` does not end after the analyzer finished.
+            resultTask.cancel()
+            await analyzer.cancelAndFinishNow()
+            return PluginTranscriptionResult(
+                text: "",
+                detectedLanguage: locale.language.languageCode?.identifier
+            )
+        }
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         let text = try await resultTask.value
 

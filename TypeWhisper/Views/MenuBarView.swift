@@ -34,6 +34,9 @@ private final class MenuBarState: ObservableObject {
     @Published var dictationShortcuts: [MenuBarStatusFormatting.DictationShortcut]
     @Published var needsEngineSetup: Bool
     @Published var lastDictationError: DictationViewModel.ErrorSummary?
+    #if APPSTORE
+    @Published var isDictating = false
+    #endif
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -193,6 +196,9 @@ private final class MenuBarState: ObservableObject {
         // so "Choose Engine..." follows changes made in Settings in the meantime.
         isModelReady = modelManager.isModelReady
         needsEngineSetup = modelManager.activeModelName == nil
+        #if APPSTORE
+        isDictating = state == .recording
+        #endif
 
         switch state {
         case .recording:
@@ -302,8 +308,13 @@ enum MenuBarStatusFormatting {
     static func dictationShortcuts(
         labels: @MainActor (HotkeySlotType) -> [String] = DictationSettingsHandler.loadHotkeyLabels
     ) -> [DictationShortcut] {
+        #if APPSTORE
+        let hybridTitle = SetupWizardDefaultHotkey.dictateTitle
+        #else
+        let hybridTitle = String(localized: "Hybrid")
+        #endif
         let slots: [(HotkeySlotType, String)] = [
-            (.hybrid, String(localized: "Hybrid")),
+            (.hybrid, hybridTitle),
             (.pushToTalk, String(localized: "Push-to-Talk")),
             (.toggle, String(localized: "Toggle")),
         ]
@@ -476,6 +487,28 @@ struct MenuBarView: View {
             } else if status.needsEngineSetup {
                 menuItem(for: .chooseEngine)
             }
+
+            #if APPSTORE
+            // Without Input Monitoring the shortcut for direct insertion only works in text
+            // fields. This stops a dictation after leaving the field.
+            if status.isDictating {
+                Button {
+                    _ = DictationViewModel.shared.apiStopRecording()
+                } label: {
+                    Label(
+                        localizedAppText(
+                            "Stop Dictation",
+                            de: "Diktat stoppen",
+                            ja: "音声入力を停止",
+                            zh: "停止听写",
+                            es: "Detener dictado",
+                            ru: "Остановить диктовку"
+                        ),
+                        systemImage: "stop.circle"
+                    )
+                }
+            }
+            #endif
 
             // Dictation starts with its shortcut. Showing it here keeps the Recorder
             // entry below from reading as the way to dictate.

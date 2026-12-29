@@ -472,25 +472,7 @@ struct SetupWizardView: View {
             )
 
 #if APPSTORE
-            // Both are optional: without them, text is copied to the clipboard and only
-            // shortcuts with a regular key work.
-            if AppStoreInputAccess.isAutoPasteEnabled {
-                permissionCard(
-                    title: AppStoreInputAccess.postEventSettingsName,
-                    description: localizedAppText(
-                        "Pastes text into other apps. Without it, text is copied to the clipboard.",
-                        de: "Fügt Text in andere Apps ein. Ohne diesen Zugriff wird der Text in die Zwischenablage kopiert."
-                    ),
-                    systemImage: "figure.stand",
-                    isGranted: !dictation.needsAccessibilityPermission,
-                    isRequired: false,
-                    action: { dictation.requestAccessibilityPermission() }
-                )
-
-                AppStorePermissionRestartHint(dictation: dictation, kind: .accessibility)
-                    .padding(.horizontal, 4)
-            }
-
+            // Optional: without it, only shortcuts with a regular key work.
             permissionCard(
                 title: AppStoreInputAccess.listenEventSettingsName,
                 description: localizedAppText(
@@ -503,7 +485,7 @@ struct SetupWizardView: View {
                 action: { dictation.requestInputMonitoringPermission() }
             )
 
-            AppStorePermissionRestartHint(dictation: dictation, kind: .inputMonitoring)
+            AppStorePermissionRestartHint(dictation: dictation)
                 .padding(.horizontal, 4)
 #else
             permissionCard(
@@ -632,17 +614,21 @@ struct SetupWizardView: View {
             recommendedHotkeyCard
 
             VStack(spacing: 8) {
-                compactHotkeyModeCard(
-                    mode: .pushToTalk,
-                    title: localizedAppText("Push-to-Talk", de: "Push-to-Talk"),
-                    description: localizedAppText("Hold to record, release to stop.", de: "Zum Aufnehmen halten, zum Stoppen loslassen.")
-                )
+                if showsHotkeyMode(.pushToTalk) {
+                    compactHotkeyModeCard(
+                        mode: .pushToTalk,
+                        title: localizedAppText("Push-to-Talk", de: "Push-to-Talk"),
+                        description: localizedAppText("Hold to record, release to stop.", de: "Zum Aufnehmen halten, zum Stoppen loslassen.")
+                    )
+                }
 
-                compactHotkeyModeCard(
-                    mode: .toggle,
-                    title: localizedAppText("Toggle", de: "Toggle"),
-                    description: localizedAppText("Press to start, press again to stop.", de: "Zum Starten drücken, zum Stoppen erneut drücken.")
-                )
+                if showsHotkeyMode(.toggle) {
+                    compactHotkeyModeCard(
+                        mode: .toggle,
+                        title: localizedAppText("Toggle", de: "Toggle"),
+                        description: localizedAppText("Press to start, press again to stop.", de: "Zum Starten drücken, zum Stoppen erneut drücken.")
+                    )
+                }
             }
 
             if let hotkeyMessage {
@@ -655,10 +641,25 @@ struct SetupWizardView: View {
         }
     }
 
+    /// The App Store edition has one dictation shortcut. The other modes only show up with a
+    /// shortcut from an earlier version.
+    private func showsHotkeyMode(_ mode: HotkeySlotType) -> Bool {
+        #if APPSTORE
+        return !dictation.hotkeys(for: mode).isEmpty
+        #else
+        return true
+        #endif
+    }
+
     private var recommendedHotkeyCard: some View {
+        #if APPSTORE
+        let title = SetupWizardDefaultHotkey.dictateTitle
+        let description = SetupWizardDefaultHotkey.dictateDescription
+        #else
         let title = localizedAppText("Hybrid", de: "Hybrid")
-        let badge = localizedAppText("Recommended", de: "Empfohlen")
         let description = localizedAppText("Short press to toggle, hold to push-to-talk.", de: "Kurz drücken zum Umschalten, halten für Push-to-Talk.")
+        #endif
+        let badge = localizedAppText("Recommended", de: "Empfohlen")
 
         return setupCard(isSelected: selectedHotkeyMode == .hybrid) {
             VStack(spacing: 12) {
@@ -1736,7 +1737,12 @@ struct SetupWizardView: View {
         if !hasAnyTriggerHotkey {
             return localizedAppText("A hotkey still needs to be set before dictation can start.", de: "Lege noch einen Hotkey fest, damit Diktieren starten kann.")
         }
-        guard TextInsertionService.canEnableAutomaticPaste else {
+        #if APPSTORE
+        let insertsText = ServiceContainer.shared.hotkeyService.serviceHotkey != nil
+        #else
+        let insertsText = false
+        #endif
+        guard insertsText || TextInsertionService.canEnableAutomaticPaste else {
             return manualPasteTrialText
         }
         return localizedAppText("Press your hotkey and say something.", de: "Drücke deinen Hotkey und sag etwas.")
@@ -2061,7 +2067,12 @@ struct SetupWizardView: View {
 
     private func hotkeyModeTitle(for mode: HotkeySlotType) -> String {
         switch mode {
-        case .hybrid: return localizedAppText("Hybrid", de: "Hybrid")
+        case .hybrid:
+            #if APPSTORE
+            return SetupWizardDefaultHotkey.dictateTitle
+            #else
+            return localizedAppText("Hybrid", de: "Hybrid")
+            #endif
         case .pushToTalk: return localizedAppText("Push-to-Talk", de: "Push-to-Talk")
         case .toggle: return localizedAppText("Toggle", de: "Toggle")
         case .promptPalette: return localizedAppText("Workflow Palette", de: "Workflow-Palette")
@@ -2222,12 +2233,37 @@ enum SetupWizardDefaultHotkey {
         isFn: false
     )
 
+#if APPSTORE
+    /// One of the insertion keys (`InsertionKey`). It contains Command, so an app that does not
+    /// know the key yet types nothing.
+    static let directInsertionHotkey = UnifiedHotkey(
+        keyCode: 49,
+        modifierFlags: NSEvent.ModifierFlags([.command, .shift]).rawValue,
+        isFn: false
+    )
+
+    static var dictateTitle: String {
+        localizedAppText("Dictate", de: "Diktieren", ja: "音声入力", zh: "听写", es: "Dictar", ru: "Диктовать")
+    }
+
+    static var dictateDescription: String {
+        localizedAppText(
+            "Tap or hold.",
+            de: "Tippen oder halten.",
+            ja: "短く押すか、押し続けます。",
+            zh: "轻按或按住。",
+            es: "Pulsa o mantén pulsado.",
+            ru: "Нажмите или удерживайте."
+        )
+    }
+#endif
+
     /// Option-Space is a Carbon hotkey and needs no permission. Fn needs the event tap, which
-    /// needs Accessibility; in the sandbox it needs Input Monitoring and cannot suppress the
-    /// globe-key action.
+    /// needs Accessibility. In the sandbox it needs Input Monitoring, cannot suppress the
+    /// globe-key action and cannot insert directly.
     static func recommendedHybridHotkey(accessibilityGranted: Bool) -> UnifiedHotkey {
     #if APPSTORE
-        optionSpaceHotkey
+        directInsertionHotkey
     #else
         accessibilityGranted ? fnHotkey : optionSpaceHotkey
     #endif

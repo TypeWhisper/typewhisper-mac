@@ -1,22 +1,14 @@
 #if APPSTORE
 import SwiftUI
 
-/// A missing input permission of the App Store edition with a button that requests it.
+/// Missing Input Monitoring in the App Store edition with a button that requests it.
 struct AppStorePermissionRow: View {
-    enum Kind {
-        /// PostEvent access, listed under Accessibility in System Settings.
-        case accessibility
-        /// ListenEvent access, listed under Input Monitoring in System Settings.
-        case inputMonitoring
-    }
-
     enum TitleStyle {
         case short
         case explanatory
     }
 
     @ObservedObject var dictation: DictationViewModel
-    let kind: Kind
     var titleStyle: TitleStyle = .explanatory
     var labelColor: Color?
 
@@ -32,46 +24,25 @@ struct AppStorePermissionRow: View {
                 Spacer()
 
                 Button(String(localized: "Grant Access")) {
-                    switch kind {
-                    case .accessibility:
-                        dictation.requestAccessibilityPermission()
-                    case .inputMonitoring:
-                        dictation.requestInputMonitoringPermission()
-                    }
+                    dictation.requestInputMonitoringPermission()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             }
 
-            AppStorePermissionRestartHint(dictation: dictation, kind: kind)
+            AppStorePermissionRestartHint(dictation: dictation)
         }
     }
 
     private var label: some View {
-        Label(title, systemImage: systemImage)
-    }
-
-    private var systemImage: String {
-        switch kind {
-        case .accessibility: "lock.shield"
-        case .inputMonitoring: "keyboard"
-        }
+        Label(title, systemImage: "keyboard")
     }
 
     private var title: String {
-        switch (kind, titleStyle) {
-        case (.accessibility, .short):
-            AppStoreInputAccess.postEventSettingsName
-        case (.accessibility, .explanatory):
-            localizedAppText(
-                "\(AppStoreInputAccess.postEventSettingsName) needed to paste automatically",
-                de: "\(AppStoreInputAccess.postEventSettingsName) zum automatischen Einfügen nötig",
-                es: "Se necesita \(AppStoreInputAccess.postEventSettingsName) para pegar automáticamente",
-                ru: "Для автоматической вставки нужен доступ в разделе «\(AppStoreInputAccess.postEventSettingsName)»"
-            )
-        case (.inputMonitoring, .short):
+        switch titleStyle {
+        case .short:
             AppStoreInputAccess.listenEventSettingsName
-        case (.inputMonitoring, .explanatory):
+        case .explanatory:
             localizedAppText(
                 "Input Monitoring needed for your shortcuts",
                 de: "Eingabeüberwachung für deine Kurzbefehle nötig"

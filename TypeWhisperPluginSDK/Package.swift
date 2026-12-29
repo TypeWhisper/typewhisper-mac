@@ -383,6 +383,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "OpenAIVectorMemoryPlugin",
+            dependencies: ["TypeWhisperPluginSDK"],
+            path: "Plugins/OpenAIVectorMemoryPlugin",
+            exclude: ["Tests"],
+            resources: [
+                .process("Localizable.xcstrings"),
+                .process("manifest.json"),
+            ]
+        ),
+        .target(
             name: "MemPalacePlugin",
             dependencies: ["TypeWhisperPluginSDK"],
             path: "Plugins/MemPalacePlugin",
@@ -844,6 +854,15 @@ let package = Package(
                 "FileMemoryPlugin",
             ],
             path: "Plugins/FileMemoryPlugin/Tests"
+        ),
+        .testTarget(
+            name: "OpenAIVectorMemoryPluginTests",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+                "TypeWhisperPluginSDKTesting",
+                "OpenAIVectorMemoryPlugin",
+            ],
+            path: "Plugins/OpenAIVectorMemoryPlugin/Tests"
         ),
         .testTarget(
             name: "LiveTranscriptPluginTests",

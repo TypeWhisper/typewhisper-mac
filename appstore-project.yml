@@ -7,6 +7,9 @@
 #
 # Generate with: scripts/appstore/generate_project.sh
 name: TypeWhisperAppStore
+# One small app per insertion key, written by generate_insertion_keys.py.
+include:
+  - AppStore/InsertionKeys/Generated/targets.yml
 options:
   deploymentTarget:
     macOS: "14.0"
@@ -102,6 +105,29 @@ targetTemplates:
         SWIFT_EMIT_LOC_STRINGS: NO
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+  InsertionKey:
+    type: application
+    platform: macOS
+    sources:
+      - path: AppStore/InsertionKeys
+        includes:
+          - "*.swift"
+    settings:
+      base:
+        # The same in every configuration: Xcode embeds these apps under their Debug name.
+        PRODUCT_NAME: TypeWhisper ${key}
+        # Also the name of the service port, so editions must not share it.
+        EXECUTABLE_NAME: $(TYPEWHISPER_APPSTORE_PRODUCT_NAME) ${key}
+        PRODUCT_MODULE_NAME: ${module}
+        PRODUCT_BUNDLE_IDENTIFIER: $(TYPEWHISPER_APPSTORE_BUNDLE_ID).key.${key}
+        INFOPLIST_FILE: AppStore/InsertionKeys/Generated/${key}.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # Only the sandbox and the app group, so it needs neither an App ID nor a profile.
+        CODE_SIGN_ENTITLEMENTS: AppStore/InsertionKeys/InsertionKey.entitlements
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+        SWIFT_EMIT_LOC_STRINGS: NO
 
 targets:
   TypeWhisperAppStore:
@@ -122,6 +148,9 @@ targets:
       - path: TypeWhisperICloudBridge/PremiumICloudBridgeShared.swift
       - path: TypeWhisperICloudBridge/SharedAPIKeyKeychain.swift
       - path: AppStore/Sources
+      - path: AppStore/InsertionKeys/InsertionKeyMessage.swift
+      - path: AppStore/InsertionKeys/InsertionKeys.json
+        buildPhase: resources
       - path: AppStore/Resources/AppStorePluginCatalog.json
         buildPhase: resources
     dependencies:

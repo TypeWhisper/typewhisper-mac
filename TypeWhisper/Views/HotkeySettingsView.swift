@@ -26,6 +26,34 @@ struct HotkeySettingsView: View {
                     }
                 }
 
+                #if APPSTORE
+                Section(localizedAppText("Dictation", de: "Diktat", ja: "音声入力", zh: "听写", es: "Dictado", ru: "Диктовка")) {
+                    MultiHotkeySlotRecorder(
+                        slot: .hybrid,
+                        title: SetupWizardDefaultHotkey.dictateTitle,
+                        subtitle: SetupWizardDefaultHotkey.dictateDescription
+                    )
+
+                    // Shortcuts from an earlier version keep working and can be changed or removed.
+                    if !dictation.hotkeys(for: .pushToTalk).isEmpty {
+                        MultiHotkeySlotRecorder(
+                            slot: .pushToTalk,
+                            title: String(localized: "Push-to-Talk"),
+                            subtitle: String(localized: "Hold to record, release to stop.")
+                        )
+                    }
+
+                    if !dictation.hotkeys(for: .toggle).isEmpty {
+                        MultiHotkeySlotRecorder(
+                            slot: .toggle,
+                            title: String(localized: "Toggle"),
+                            subtitle: String(localized: "Press to start, press again to stop.")
+                        )
+                    }
+
+                    DirectInsertionShortcutHint()
+                }
+                #else
                 Section(String(localized: "Hotkeys")) {
                 MultiHotkeySlotRecorder(
                     slot: .hybrid,
@@ -45,6 +73,8 @@ struct HotkeySettingsView: View {
                     subtitle: String(localized: "Press to start, press again to stop.")
                 )
             }
+
+                #endif
 
                 Section(localizedAppText("Workflow Palette", de: "Workflow-Palette")) {
                 MultiHotkeySlotRecorder(

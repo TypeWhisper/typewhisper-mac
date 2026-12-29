@@ -2,10 +2,10 @@ import AppKit
 import XCTest
 @testable import TypeWhisper
 
-/// App Review rejects synthetic paste under guideline 2.4.5, so store builds only copy.
+/// App Review rejects synthetic paste under guideline 2.4.5, so this edition only copies.
 @MainActor
 final class AppStoreClipboardOnlyTests: XCTestCase {
-    func testDictationIsCopiedWithoutAskingForAccessibility() async throws {
+    func testDictationIsCopied() async throws {
         XCTAssertFalse(TextInsertionService.canEnableAutomaticPaste)
 
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("AppStoreClipboardOnlyTests-\(UUID().uuidString)"))
@@ -22,9 +22,16 @@ final class AppStoreClipboardOnlyTests: XCTestCase {
 
         XCTAssertEqual(result, .copiedToClipboard)
         XCTAssertEqual(pasteboard.string(forType: .string), "Hello")
+    }
 
-        service.requestAccessibilityPermission()
-        XCTAssertFalse(AppStoreInputAccess.hasRequestedPostEventAccess)
+    /// The stand-ins in AppStoreAccessibilityStubs.swift answer like a denied access.
+    func testSharedCodeCannotReadOtherApps() {
+        let service = TextInsertionService()
+        service.accessibilityGrantedOverride = true
+
+        XCTAssertNil(service.getFocusedTextElement())
+        XCTAssertNil(service.focusedElementPosition())
+        XCTAssertFalse(service.insertTextAt(element: TypeWhisper.AXUIElementCreateSystemWide(), text: "Hello"))
     }
 
     /// Otherwise a workflow saved with "When I say press enter" drops those words without pressing Enter.
