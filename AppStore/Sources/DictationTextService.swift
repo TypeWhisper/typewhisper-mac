@@ -108,7 +108,8 @@ final class DictationTextService {
             self?.noteReportedPress() ?? true
         }
         hotkeyService.onServiceHotkeyRelease = { [weak self] in
-            guard let self, reportedPress?.stoppedSessionID == nil else { return }
+            // A modifier and the key may each report a release. The first one ends the dictation.
+            guard let self, reportedPress?.stoppedSessionID == nil, reportedPress?.startedSessionID == nil else { return }
             reportedPress?.startedSessionID = recordingSessionID()
         }
     }
@@ -136,8 +137,9 @@ final class DictationTextService {
             lastRequestEnd = uptime()
             return
         }
-        if modifiers.isEmpty { lastBareRequestTime = uptime() }
         let shortcut = heldShortcut(modifiers: modifiers)
+        // The timing only matters when the state of the key does not tell its release.
+        if modifiers.isEmpty { lastBareRequestTime = shortcut == .modifiers([]) ? uptime() : nil }
         unreportedPressTime = uptime()
         defer { lastRequestEnd = uptime() }
         isAnswering = true
@@ -296,8 +298,8 @@ final class DictationTextService {
 
     /// What tells the release of a shortcut.
     private enum HeldShortcut: Equatable {
-        /// The key of the shortcut chosen in TypeWhisper.
-        case key
+        /// The key of the shortcut chosen in TypeWhisper. Its modifiers may be released first.
+        case key(UInt16)
         /// All there is when that key was not down as the request arrived: it was released already,
         /// its state cannot be read, or the shortcut was changed in System Settings. Without
         /// modifiers there is nothing to watch.
@@ -305,17 +307,20 @@ final class DictationTextService {
     }
 
     private func heldShortcut(modifiers: NSEvent.ModifierFlags) -> HeldShortcut {
+        guard let hotkey = hotkeyService.serviceHotkey else { return .modifiers(modifiers) }
         if hotkeyService.isServiceHotkeyHeld {
             canReadKeyState = true
-            return .key
+            return .key(hotkey.keyCode)
         }
-        // A busy app may ask after the release, while the modifiers are still down.
-        return .modifiers(canReadKeyState ? [] : modifiers)
+        // A busy app may ask after the release, while the modifiers are still down. Other modifiers
+        // belong to a shortcut chosen in System Settings, whose key is unknown.
+        let isReleased = canReadKeyState && NSEvent.ModifierFlags(rawValue: hotkey.modifierFlags).isSuperset(of: modifiers)
+        return .modifiers(isReleased ? [] : modifiers)
     }
 
     private func isHeld(_ shortcut: HeldShortcut) -> Bool {
         switch shortcut {
-        case .key: hotkeyService.isServiceHotkeyHeld
+        case .key(let keyCode): hotkeyService.keyStateProvider(keyCode)
         case .modifiers(let modifiers): !modifiers.isEmpty && pressedModifiers().isSuperset(of: modifiers)
         }
     }

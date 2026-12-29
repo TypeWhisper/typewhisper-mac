@@ -341,7 +341,10 @@ final class DictationTextServiceTests: XCTestCase {
         time += 1
         report(isDown: false)
         XCTAssertEqual(processingID, sessionID)
+        // Releasing a modifier before the key reports two releases.
+        hotkeys.onServiceHotkeyRelease?()
         onEvents = { [unowned self] in
+            time += 0.01
             XCTAssertTrue(service.deliver("Held", outputFormat: nil, sessionID: sessionID))
             processingID = nil
         }
@@ -428,6 +431,64 @@ final class DictationTextServiceTests: XCTestCase {
         }
         service.answerRequest(on: pasteboard)
         XCTAssertEqual(pasteboard.string(forType: .string), "Short")
+    }
+
+    func testAReleasedModifierDoesNotEndTheHoldOfTheKey() {
+        let service = makeServiceWithUnreportedShortcut(SetupWizardDefaultHotkey.directInsertionHotkey)
+        modifiers = [.command, .shift]
+        isKeyDown = true
+        onEvents = { [unowned self] in
+            if let processingID {
+                XCTAssertTrue(service.deliver("Held", outputFormat: nil, sessionID: processingID))
+                self.processingID = nil
+            } else {
+                // Command goes up after a time that alone would be a short press.
+                let isFirstRelease = modifiers == [.command, .shift]
+                clock += isFirstRelease ? 0.2 : 2
+                time += isFirstRelease ? 0.2 : 2
+                modifiers = [.shift]
+                isKeyDown = isFirstRelease
+            }
+        }
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+    }
+
+    /// The shortcut was changed in System Settings, so TypeWhisper does not know its key.
+    func testAHeldShortcutFromSystemSettingsStillAnswersAfterItsRelease() {
+        let service = makeServiceWithUnreportedShortcut(SetupWizardDefaultHotkey.directInsertionHotkey)
+        modifiers = [.command, .shift]
+        hold(service, for: 2)
+        pasteboard.clearContents()
+
+        clock += 1
+        time += 1
+        modifiers = [.command, .option, .control]
+        onEvents = { [unowned self] in
+            if let processingID {
+                XCTAssertTrue(service.deliver("Changed", outputFormat: nil, sessionID: processingID))
+                self.processingID = nil
+            } else {
+                clock += 2
+                time += 2
+                modifiers = []
+            }
+        }
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Changed")
+    }
+
+    func testASecondPressAfterTheKeyRepeatDelayIsNoRepeat() {
+        let service = makeServiceWithUnreportedShortcut(shortcut)
+        hold(service, for: 0.1)
+        XCTAssertNotNil(recordingID)
+
+        // The key repeat delay is 0.5 s, and the first press took 0.1 s.
+        clock += 0.4
+        time += 0.4
+        hold(service, for: 0.1)
+        XCTAssertNil(recordingID)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
     }
 
     func testPushToTalkStopsAfterAShortPressToo() {
