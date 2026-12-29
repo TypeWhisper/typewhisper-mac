@@ -477,6 +477,7 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         let host = try makeHost()
         defer { TestSupport.remove(host.pluginDataDirectory) }
         let plugin = WhisperKitPlugin()
+        plugin.applicationSupportDirectory = host.pluginDataDirectory.appendingPathComponent("Application Support")
         plugin.activate(host: host)
 
         XCTAssertFalse(plugin.availableModels.contains { $0.displayName.hasPrefix("Distil") })
@@ -490,6 +491,30 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertEqual(distil.first?.languageCount, 0)
         XCTAssertEqual(distil.first?.sizeDescription, "~1.5 GB - English only")
         XCTAssertEqual(plugin.downloadedModels.map(\.id), [modelId])
+    }
+
+    /// Loading such a model moves it to the plugin's folder, so it needs its row in the settings.
+    func testDistilModelInAnOldModelFolderStaysListed() throws {
+        for parent in ["TypeWhisper/models", "TypeWhisper-Dev/models/models"] {
+            let host = try makeHost()
+            defer { TestSupport.remove(host.pluginDataDirectory) }
+            let plugin = WhisperKitPlugin()
+            plugin.applicationSupportDirectory = host.pluginDataDirectory.appendingPathComponent("Application Support")
+            plugin.activate(host: host)
+
+            let modelId = "distil-whisper_distil-large-v3"
+            let oldFolder = plugin.applicationSupportDirectory
+                .appendingPathComponent(parent)
+                .appendingPathComponent("argmaxinc/whisperkit-coreml")
+            try FileManager.default.createDirectory(at: oldFolder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(
+                at: makeUsableWhisperModelDirectory(host: host, modelId: modelId),
+                to: oldFolder.appendingPathComponent(modelId)
+            )
+
+            XCTAssertEqual(plugin.availableModels.filter { $0.displayName.hasPrefix("Distil") }.map(\.id), [modelId], parent)
+            XCTAssertTrue(plugin.downloadedModels.isEmpty, parent)
+        }
     }
 
     func testLongTranscriptionRetriesFailedChunkAndKeepsItsPosition() async throws {

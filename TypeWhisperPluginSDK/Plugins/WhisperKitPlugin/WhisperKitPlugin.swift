@@ -942,7 +942,9 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
     /// The built-in models followed by the imported ones. English-only models are no longer
     /// offered for download; whoever already has one keeps it.
     var modelDefinitions: [WhisperModelDef] {
-        Self.availableModels.filter { !Self.isEnglishOnly($0.id) || $0.id == loadedModelId || isModelDownloaded($0) }
+        Self.availableModels.filter {
+            !Self.isEnglishOnly($0.id) || $0.id == loadedModelId || isModelDownloaded($0) || legacyModelPath(for: $0) != nil
+        }
             + importedModels.map(WhisperModelDef.init(imported:))
     }
 
@@ -1203,6 +1205,9 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         host?.pluginDataDirectory.appendingPathComponent("models")
             ?? FileManager.default.temporaryDirectory
     }
+
+    /// Holds the TypeWhisper folders of old versions. A property for tests.
+    var applicationSupportDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
 
     private var modelStorageRoots: [URL] {
         [
@@ -1828,43 +1833,37 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         try? FileManager.default.removeItem(at: cache)
     }
 
+    /// The installed model in the old location (TypeWhisper/models/), from which loading it
+    /// moves it to the plugin data directory.
+    private func legacyModelPath(for modelDef: WhisperModelDef) -> URL? {
+        // Check both production and dev paths
+        for dirName in ["TypeWhisper", "TypeWhisper-Dev"] {
+            let models = applicationSupportDirectory
+                .appendingPathComponent(dirName)
+                .appendingPathComponent("models")
+            for parent in [models, models.appendingPathComponent("models")] {
+                let path = parent
+                    .appendingPathComponent("argmaxinc")
+                    .appendingPathComponent("whisperkit-coreml")
+                    .appendingPathComponent(modelDef.id)
+                if isUsableDownloadedModel(at: path) { return path }
+            }
+        }
+        return nil
+    }
+
     /// Migrate models from old location (TypeWhisper/models/) to plugin data directory
     private func migrateOldModels(for modelDef: WhisperModelDef) {
         let fm = FileManager.default
-        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-
         let destination = resolvedModelPath(for: modelDef)
         if isUsableDownloadedModel(at: destination) {
             return
         }
         removeIncompleteModelIfNeeded(at: destination)
 
-        // Check both production and dev paths
-        for dirName in ["TypeWhisper", "TypeWhisper-Dev"] {
-            let legacyRoots = [
-                appSupport
-                    .appendingPathComponent(dirName)
-                    .appendingPathComponent("models")
-                    .appendingPathComponent("argmaxinc")
-                    .appendingPathComponent("whisperkit-coreml"),
-                appSupport
-                    .appendingPathComponent(dirName)
-                    .appendingPathComponent("models")
-                    .appendingPathComponent("models")
-                    .appendingPathComponent("argmaxinc")
-                    .appendingPathComponent("whisperkit-coreml"),
-            ]
-
-            for legacyRoot in legacyRoots {
-                let oldPath = legacyRoot.appendingPathComponent(modelDef.id)
-                guard isUsableDownloadedModel(at: oldPath) else { continue }
-                try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? fm.moveItem(at: oldPath, to: destination)
-                if fm.fileExists(atPath: destination.path) {
-                    return
-                }
-            }
-        }
+        guard let oldPath = legacyModelPath(for: modelDef) else { return }
+        try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.moveItem(at: oldPath, to: destination)
     }
 
     // MARK: - Settings View
