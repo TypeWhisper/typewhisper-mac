@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TypeWhisperPluginSDK
 import TypeWhisperPluginSDKTesting
 import XCTest
@@ -263,6 +264,46 @@ final class R2T2PluginTests: XCTestCase {
         XCTAssertThrowsError(try result.get())
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "a cancelled download did not resume")
         XCTAssertFalse(assets.isModelInstalled(.q4km))
+    }
+
+    /// The organization's refusal stops the model and the runtime before anything is written, and the
+    /// settings show the host's reason.
+    @MainActor
+    func testRefusedModelDownloadShowsTheReasonAndInstallsNothing() async throws {
+        try XCTSkipUnless(R2T2Runtime.runsOnThisMac, "The built-in server needs Apple silicon")
+        let reason = "Your organization does not allow model downloads."
+        let host = try PluginTestHostServices(modelDownloadRefusal: reason)
+        let plugin = Self.builtInCapablePlugin()
+        plugin.activate(host: host)
+
+        plugin.startDownload(.q4km)
+        // Ends a real download if the refusal ever stops working.
+        defer { plugin.cancelDownload() }
+        let deadline = Date().addingTimeInterval(5)
+        while plugin.download.withLock({ $0.modelId }) != nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(plugin.download.withLock { $0 }, R2T2DownloadSnapshot(error: reason))
+        XCTAssertFalse(plugin.isConfigured)
+        for directory in ["Models", "Runtime"] {
+            XCTAssertFalse(FileManager.default.fileExists(
+                atPath: host.pluginDataDirectory.appendingPathComponent(directory).path
+            ))
+        }
+    }
+
+    func testInstalledModelStaysUsableWhenDownloadsAreRefused() throws {
+        let host = try PluginTestHostServices(
+            defaults: [R2T2Plugin.builtInModelKey: "r2t2-q4_k_m"],
+            modelDownloadRefusal: "Your organization does not allow model downloads."
+        )
+        try Self.fakeInstall(assets: R2T2ManagedAssets(pluginDataDirectory: host.pluginDataDirectory), models: [.q4km])
+        let plugin = Self.builtInCapablePlugin()
+        plugin.activate(host: host)
+
+        XCTAssertTrue(plugin.isConfigured)
+        XCTAssertEqual(plugin.selectedModelId, "r2t2-q4_k_m")
     }
 
     func testVerifyRejectsWrongChecksum() throws {

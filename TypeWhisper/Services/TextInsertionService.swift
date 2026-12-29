@@ -2488,8 +2488,9 @@ final class TextInsertionService {
     static func clipboardSnapshot(from items: [NSPasteboardItem]) -> ClipboardSnapshot {
         items.map { item in
             Dictionary(uniqueKeysWithValues: item.types.compactMap { type in
-                guard let data = item.data(forType: type) else { return nil }
-                return (type, data)
+                if let data = item.data(forType: type) { return (type, data) }
+                // A confidential marker counts without data too, and must survive the restore.
+                return ConfidentialClipboard.markerTypes.contains(type) ? (type, Data()) : nil
             })
         }
     }

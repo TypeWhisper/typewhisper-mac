@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import CryptoKit
 import XCTest
@@ -4070,6 +4071,7 @@ final class CloudFolderSyncTests: XCTestCase {
         private let hasRegex: Bool
         private var state: CloudFolderSyncState
         private var savedStates: [CloudFolderSyncState] = []
+        private(set) var requiresFollowUpSync = false
 
         init(_ deviceId: String, hasRegex: Bool = false) {
             self.hasRegex = hasRegex
@@ -4081,6 +4083,14 @@ final class CloudFolderSyncTests: XCTestCase {
             state.appliedOperationIDs.formUnion(
                 try CloudFolderSyncTests.publishedOperations(in: folder).map(\.operationId)
             )
+        }
+
+        /// Deletes the entries as version 1.9.0 did, also for a deletion dated ahead. Its state only
+        /// tells that everything in the folder was applied.
+        func deleteLikeVersion190(in folder: URL) throws {
+            set(nil)
+            state = CloudFolderSyncState(deviceId: state.deviceId, lastSyncAt: CloudFolderSyncTests.date(40))
+            try ignoreOperations(in: folder)
         }
 
         /// Adds or changes all three entries at that time, or deletes them.
@@ -4132,6 +4142,7 @@ final class CloudFolderSyncTests: XCTestCase {
                 now: CloudFolderSyncTests.date(seconds),
                 saveState: { [weak self] in self?.savedStates.append($0) }, afterFileIO: afterFileIO
             )
+            requiresFollowUpSync = result.requiresFollowUpSync
             switch ending {
             case nil: self.state = state
             case .afterWritingFiles: self.state = try XCTUnwrap(savedStates.first { !$0.unfinishedPasses.isEmpty })
@@ -4146,12 +4157,14 @@ final class CloudFolderSyncTests: XCTestCase {
 
     /// Two devices that share entries last changed at 10 seconds.
     @MainActor
-    private static func devicesSharingEntries(in folder: URL) async throws -> (EntriesDevice, EntriesDevice) {
-        let devices = (EntriesDevice("mac-a"), EntriesDevice("mac-b"))
+    private static func devicesSharingEntries(
+        in folder: URL, hasRegex: Bool = false
+    ) async throws -> (EntriesDevice, EntriesDevice) {
+        let devices = (EntriesDevice("mac-a", hasRegex: hasRegex), EntriesDevice("mac-b", hasRegex: hasRegex))
         devices.0.set(10)
         try await devices.0.sync(folder, at: 20)
         try await devices.1.sync(folder, at: 30)
-        XCTAssertEqual(devices.1.times, [10, 10, 10])
+        XCTAssertEqual(devices.1.times, Array(repeating: 10, count: hasRegex ? 4 : 3))
         return devices
     }
 
@@ -4380,6 +4393,22 @@ final class CloudFolderSyncTests: XCTestCase {
             defer { controller.deactivate() }
             let diagnostics = await controller.installPendingSynchronizedAudio(in: folder)
             XCTAssertEqual(diagnostics, [])
+        }
+
+        /// The app's own sync with a cloud folder. It also copies the audio another device sent.
+        func controller(for folder: URL) throws -> CloudFolderSyncController {
+            defaults.set(try folder.bookmarkData(
+                options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil
+            ), forKey: "cloudFolderSync.folderBookmark")
+            return try CloudFolderSyncTests.makeAutomaticSyncController(
+                suiteName: suiteName, defaults: defaults, folder: folder, store: store, mode: .cloudFolder,
+                historyService: historyService, historySyncPreferences: preferences
+            )
+        }
+
+        /// The names of all files in the folder where History keeps its audio.
+        func audioFileNames() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("audio").path)
         }
 
         func parts(of recordID: UUID) -> HistoryParts? {
@@ -5569,6 +5598,101 @@ final class CloudFolderSyncTests: XCTestCase {
             XCTAssertEqual(try fileNumber(), number, context)
             XCTAssertEqual(try Data(contentsOf: file), audio, context)
         }
+    }
+
+    /// Only the recording of the deleted record goes. Records are changed in the order of their IDs,
+    /// so the new one arrives once after and once before the deletion.
+    @MainActor
+    func testRecordingArrivingWithTheDeletionOfAnotherOneStays() async throws {
+        let recordIDs = [UUID(), UUID()].sorted { $0.uuidString < $1.uuidString }
+        for (deletedID, newID) in [(recordIDs[0], recordIDs[1]), (recordIDs[1], recordIDs[0])] {
+            let context = "deletion first \(deletedID == recordIDs[0])"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncArrivingAudio")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["origin", "unused"].map { try HistoryMac(deviceId: $0) }
+            defer { macs.forEach { $0.remove() } }
+            let (origin, receiver) = (macs[0], macs[1])
+            let controller = try receiver.controller(for: folder)
+            defer { controller.deactivate() }
+            await controller.initialSyncTask?.value
+            try Self.addRecordWithAllParts(deletedID, to: origin)
+            try await origin.sync(folder)
+            await controller.syncNow()
+            XCTAssertNotNil(receiver.parts(of: deletedID)?.audio, context)
+
+            try origin.delete(deletedID)
+            try Self.addRecordWithAllParts(newID, to: origin)
+            let audio = try XCTUnwrap(origin.parts(of: newID)?.audio)
+            try await origin.sync(folder)
+            XCTAssertNotNil(receiver.parts(of: deletedID), context)
+            XCTAssertNil(receiver.parts(of: newID), context)
+            await controller.syncNow()
+
+            XCTAssertNil(controller.errorMessage, context)
+            XCTAssertNil(receiver.parts(of: deletedID), context)
+            XCTAssertEqual(receiver.parts(of: newID)?.text, "Original", context)
+            XCTAssertEqual(receiver.parts(of: newID)?.audio, audio, context)
+            XCTAssertEqual(try receiver.audioFileNames(), ["\(newID.uuidString.lowercased()).wav"], context)
+            let record = try XCTUnwrap(receiver.historyService.record(withID: newID))
+            let file = try AVAudioFile(forReading: XCTUnwrap(receiver.historyService.audioFileURL(for: record)))
+            XCTAssertEqual(file.length, 3, context)
+        }
+    }
+
+    /// The folder still has the recording. A check for changes skips a folder that has not changed,
+    /// so the copy comes back with the next complete pass, which any change here starts too.
+    @MainActor
+    func testLostCopyOfAReceivedRecordingComesBack() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncLostAudio")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "unused"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let (origin, receiver) = (macs[0], macs[1])
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: origin)
+        let audio = try XCTUnwrap(origin.parts(of: recordID)?.audio)
+        try await origin.sync(folder)
+        let controller = try receiver.controller(for: folder)
+        defer { controller.deactivate() }
+        await controller.initialSyncTask?.value
+        for _ in 1...2 { await controller.syncNow() }
+        XCTAssertEqual(receiver.parts(of: recordID)?.audio, audio)
+
+        try MissingAudio.fileGone.begin(recordID, on: receiver)
+        let foundChanges = await controller.syncIfNeeded()
+        XCTAssertFalse(foundChanges)
+        XCTAssertEqual(receiver.parts(of: recordID)?.text, "Original")
+        XCTAssertNil(receiver.parts(of: recordID)?.audio)
+
+        await controller.syncNow()
+        XCTAssertEqual(receiver.parts(of: recordID)?.audio, audio)
+    }
+
+    /// The folder can deliver the file after everything else. Until then every check tries again.
+    @MainActor
+    func testReceivedRecordingFollowsWhenItsFileArrivesLater() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncLateAudio")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "unused"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let (origin, receiver) = (macs[0], macs[1])
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: origin)
+        let audio = try XCTUnwrap(origin.parts(of: recordID)?.audio)
+        try await origin.sync(folder)
+        let assets = Self.assetsURL(in: folder)
+        let undelivered = folder.appendingPathComponent("undelivered")
+        try FileManager.default.moveItem(at: assets, to: undelivered)
+
+        let controller = try receiver.controller(for: folder)
+        defer { controller.deactivate() }
+        await controller.initialSyncTask?.value
+        XCTAssertEqual(receiver.parts(of: recordID)?.text, "Original")
+        XCTAssertNil(receiver.parts(of: recordID)?.audio)
+
+        try FileManager.default.moveItem(at: undelivered, to: assets)
+        await controller.syncIfNeeded()
+        XCTAssertEqual(receiver.parts(of: recordID)?.audio, audio)
     }
 
     /// A copy that can never be used must not be read in every sync.
@@ -8160,6 +8284,422 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// The entries were deleted on another device whose clock is ahead, and added again on a Mac
+    /// with version 1.9.0. That took the deletion for applied, although its own entries are older
+    /// and never reach another device.
+    ///
+    /// - Parameter times: When they were added, and changed, on that Mac.
+    @MainActor
+    private static func devicesWithEntriesOlderThanTheirDeletion(
+        at deletedAt: TimeInterval, changedAt times: [TimeInterval], in folder: URL, hasRegex: Bool = false
+    ) async throws -> (mac: EntriesDevice, other: EntriesDevice) {
+        let (mac, other) = try await devicesSharingEntries(in: folder, hasRegex: hasRegex)
+        for time in times {
+            mac.set(time)
+            try await mac.sync(folder, at: time + 1)
+        }
+        other.set(nil)
+        try await other.sync(folder, at: deletedAt)
+        try mac.ignoreOperations(in: folder)
+        return (mac, other)
+    }
+
+    /// Whether the edit was made before the update to this version makes no difference: 1.9.0 did
+    /// not note an edit it had not synced either.
+    @MainActor
+    func testEditOfEntriesOlderThanTheirDeletionReachesEveryDevice() async throws {
+        for deletedAt: TimeInterval in [80, 620] {
+            for ending: EntriesDevice.Ending? in [nil, .afterWritingFiles, .beforeStoring, .afterStoring] {
+                let context = "deleted at \(deletedAt), app ends \(String(describing: ending))"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditAfterDeletion")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+                    at: deletedAt, changedAt: [40], in: folder
+                )
+
+                mac.set(50)
+                try mac.relaunch()
+                try await mac.sync(folder, at: 51, endingEarly: ending)
+                if ending != nil { try await mac.sync(folder, at: 52) }
+                XCTAssertFalse(mac.requiresFollowUpSync, context)
+                for device in [other, mac] { try await device.sync(folder, at: deletedAt + 10) }
+
+                XCTAssertEqual(mac.times.count, 3, context)
+                for time in mac.times {
+                    XCTAssertGreaterThanOrEqual((time * 1_000).rounded(), deletedAt * 1_000 + 2, context)
+                }
+                XCTAssertEqual(
+                    other.times.map { ($0 * 1_000).rounded() }, mac.times.map { ($0 * 1_000).rounded() }, context
+                )
+                for device in [other, mac] {
+                    let written = try await device.sync(folder, at: deletedAt + 20)
+                    XCTAssertEqual(written, 0, context)
+                    XCTAssertFalse(device.requiresFollowUpSync, context)
+                }
+            }
+        }
+    }
+
+    /// Added again with version 1.9.0, but not synced before the update: the saved state knows
+    /// neither the entries nor the date of their deletion.
+    @MainActor
+    func testEntriesAddedAgainJustBeforeTheUpdateReachEveryDevice() async throws {
+        // The last deletion is already in the past when the updated app syncs.
+        for (deletedAt, syncedAt) in [(80, 51), (620, 51), (80, 100)] as [(TimeInterval, TimeInterval)] {
+            for ending: EntriesDevice.Ending? in [nil, .afterWritingFiles, .beforeStoring, .afterStoring] {
+                let context = "deleted at \(deletedAt), synced at \(syncedAt), app ends \(String(describing: ending))"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAddedBeforeUpdate")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+                other.set(nil)
+                try await other.sync(folder, at: deletedAt)
+                try mac.deleteLikeVersion190(in: folder)
+
+                mac.set(50)
+                try mac.relaunch()
+                try await mac.sync(folder, at: syncedAt, endingEarly: ending)
+                if ending != nil { try await mac.sync(folder, at: syncedAt + 1) }
+                for device in [other, mac] { try await device.sync(folder, at: max(deletedAt, syncedAt) + 10) }
+
+                // Sent by a pass that ended before it stored the later date, they get another one.
+                let sentTwice = ending == .afterWritingFiles || ending == .beforeStoring
+                let expected = Array(repeating: deletedAt * 1_000 + (sentTwice ? 4 : 2), count: 3)
+                for device in [mac, other] {
+                    XCTAssertEqual(device.times.map { ($0 * 1_000).rounded() }, expected, context)
+                }
+                for device in [other, mac] {
+                    let written = try await device.sync(folder, at: max(deletedAt, syncedAt) + 20)
+                    XCTAssertEqual(written, 0, context)
+                    XCTAssertFalse(device.requiresFollowUpSync, context)
+                }
+            }
+        }
+    }
+
+    /// Entries older than the last sync came from the other sync location. They were not added again.
+    @MainActor
+    func testEntriesFromTheOtherSyncLocationDoNotOutrankADeletionAppliedByVersion190() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOtherLocation190")
+        defer { TestSupport.remove(folder) }
+        let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+        other.set(nil)
+        try await other.sync(folder, at: 35)
+        try mac.deleteLikeVersion190(in: folder)
+
+        mac.set(32)
+        for seconds: TimeInterval in [51, 60] {
+            for device in [mac, other] { try await device.sync(folder, at: seconds) }
+            XCTAssertEqual([mac.times, other.times], [[32, 32, 32], []], "\(seconds)")
+        }
+    }
+
+    /// Nothing tells an edit that 1.9.0 has synced from an entry that was only added again.
+    @MainActor
+    func testEntriesOlderThanTheirDeletionStayOnOneMacUntilTheyAreEdited() async throws {
+        for times: [TimeInterval] in [[40], [40, 50]] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncNoEditAfterDeletion")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+                at: 80, changedAt: times, in: folder
+            )
+            let last = try XCTUnwrap(times.last)
+            for seconds: TimeInterval in [61, 90] {
+                for device in [mac, other] { try await device.sync(folder, at: seconds) }
+                XCTAssertEqual([mac.times, other.times], [[last, last, last], []], "\(times), \(seconds)")
+            }
+
+            mac.set(100)
+            for device in [mac, other] { try await device.sync(folder, at: 101) }
+            XCTAssertEqual([mac.times, other.times], [[100, 100, 100], [100, 100, 100]], "\(times)")
+        }
+    }
+
+    /// Made before the deletion arrived, an edit loses against it.
+    @MainActor
+    func testEditMadeBeforeTheDeletionArrivedDoesNotOutrankIt() async throws {
+        for deletedAt: TimeInterval in [80, 620] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditBeforeDeletion")
+            defer { TestSupport.remove(folder) }
+            let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+            other.set(nil)
+            try await other.sync(folder, at: deletedAt)
+
+            mac.set(50)
+            for seconds in [51, deletedAt + 10] {
+                try await mac.sync(folder, at: seconds)
+                // Its clock stays ahead.
+                try await other.sync(folder, at: seconds + deletedAt)
+            }
+
+            XCTAssertEqual([mac.times, other.times], [[], []], "deleted at \(deletedAt)")
+        }
+    }
+
+    /// Such a deletion comes from a wrong clock. With a date after it, the edit would wait as long.
+    @MainActor
+    func testEditDoesNotFollowADeletionDatedFarAhead() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncEditFarAhead")
+        defer { TestSupport.remove(folder) }
+        let (mac, _) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+            at: 25 * 60 * 60, changedAt: [40], in: folder
+        )
+
+        mac.set(50)
+        try await mac.sync(folder, at: 51)
+        let written = try await mac.sync(folder, at: 52)
+
+        XCTAssertEqual(mac.times, [50, 50, 50])
+        XCTAssertEqual(written, 0)
+        XCTAssertFalse(mac.requiresFollowUpSync)
+    }
+
+    private enum Deleter: CaseIterable { case thisMac, anotherDevice, anotherDeviceForVersion190 }
+
+    /// The clock of the device that deletes the entries is ahead. This Mac has carried out the
+    /// deletion as well, because its clock was ahead too or because it still had version 1.9.0.
+    /// All clocks are right again afterwards. The other Mac does not know the deletion yet.
+    @MainActor
+    private static func devicesAfterADeletionDatedAhead(
+        by deleter: Deleter, at deletedAt: TimeInterval, in folder: URL
+    ) async throws -> (mac: EntriesDevice, other: EntriesDevice) {
+        let devices = ["mac-a", "mac-b", "mac-c"].map { EntriesDevice($0, hasRegex: true) }
+        devices[0].set(10)
+        for device in devices { try await device.sync(folder, at: 20) }
+        for device in devices { XCTAssertEqual(device.times, [10, 10, 10, 10]) }
+        let deletingDevice = deleter == .thisMac ? devices[0] : devices[2]
+        deletingDevice.set(nil)
+        try await deletingDevice.sync(folder, at: deletedAt)
+        switch deleter {
+        case .thisMac: break
+        case .anotherDevice: try await devices[0].sync(folder, at: deletedAt)
+        case .anotherDeviceForVersion190: try devices[0].deleteLikeVersion190(in: folder)
+        }
+        XCTAssertEqual(devices[0].times, [], "\(deleter)")
+        return (devices[0], devices[1])
+    }
+
+    /// Otherwise an older edit from another device brings the entries back, but only here: every
+    /// other device applies the deletion once its date comes.
+    @MainActor
+    func testDeletionCarriedOutHereCountsBeforeItsDate() async throws {
+        let day: TimeInterval = 24 * 60 * 60
+        for deleter in Deleter.allCases {
+            // The last one is more than 24 hours ahead in every pass after the clock was set.
+            for (deletedAt, counts) in [(620, true), (day + 50, true), (day + 60, false)] as [(TimeInterval, Bool)] {
+                let context = "\(deleter), deleted at \(deletedAt)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncCarriedOutDeletion")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = try await Self.devicesAfterADeletionDatedAhead(by: deleter, at: deletedAt, in: folder)
+                other.set(50)
+                try await other.sync(folder, at: 51)
+
+                for seconds: TimeInterval in [52, 53] {
+                    try await mac.sync(folder, at: seconds)
+                    XCTAssertEqual(mac.times, counts ? [] : [50, 50, 50, 50], context)
+                }
+                try await other.sync(folder, at: 54)
+                XCTAssertEqual(other.times, [50, 50, 50, 50], context)
+
+                for device in [other, mac] { try await device.sync(folder, at: deletedAt + 10) }
+                XCTAssertEqual([mac.times, other.times], [counts ? [] : [50, 50, 50, 50], []], context)
+                for device in [other, mac] {
+                    let written = try await device.sync(folder, at: deletedAt + 20)
+                    XCTAssertEqual(written, 0, context)
+                    XCTAssertFalse(device.requiresFollowUpSync, context)
+                }
+            }
+        }
+    }
+
+    /// That the entries are missing is not enough: this device has deleted them on its own before.
+    @MainActor
+    func testDeletionNotCarriedOutHereWaitsForItsDate() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncWaitingDeletion")
+        defer { TestSupport.remove(folder) }
+        let (_, other) = try await Self.devicesAfterADeletionDatedAhead(by: .thisMac, at: 620, in: folder)
+        let third = EntriesDevice("mac-d", hasRegex: true)
+        try await third.sync(folder, at: 40)
+        third.set(nil)
+        try await third.sync(folder, at: 45)
+        other.set(50)
+        for device in [other, third] { try await device.sync(folder, at: 51) }
+        XCTAssertEqual(third.times, [50, 50, 50, 50])
+
+        try await third.sync(folder, at: 630)
+        XCTAssertEqual(third.times, [])
+    }
+
+    /// The entries got a date ahead while this Mac's clock was. Their deletion gets a later one, so
+    /// it is held back from the start.
+    @MainActor
+    func testOwnDeletionOfEntriesDatedAheadCountsAtOnce() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOwnDeletionAhead")
+        defer { TestSupport.remove(folder) }
+        let (mac, other) = try await Self.devicesSharingEntries(in: folder)
+        mac.set(1000)
+        try await mac.sync(folder, at: 1000)
+        mac.set(nil)
+        try await mac.sync(folder, at: 51)
+
+        other.set(52)
+        for device in [other, mac] { try await device.sync(folder, at: 53) }
+        XCTAssertEqual([mac.times, other.times], [[], [52, 52, 52]])
+
+        for device in [other, mac] { try await device.sync(folder, at: 1010) }
+        XCTAssertEqual([mac.times, other.times], [[], []])
+    }
+
+    /// Version 1.9.0 ignored the deletion here, so the entries still follow the other devices.
+    @MainActor
+    func testEntriesThatOutlivedTheirDeletionStillGetEdits() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOutlivedDeletion")
+        defer { TestSupport.remove(folder) }
+        let (mac, _) = try await Self.devicesWithEntriesOlderThanTheirDeletion(
+            at: 620, changedAt: [40], in: folder, hasRegex: true
+        )
+        let third = EntriesDevice("mac-c", hasRegex: true)
+        try await third.sync(folder, at: 42)
+        third.set(45)
+        for device in [third, mac] { try await device.sync(folder, at: 46) }
+
+        XCTAssertEqual([mac.times, third.times], [[45, 45, 45, 45], [45, 45, 45, 45]])
+    }
+
+    /// Added again on this Mac, the entries win against the deletion and against an edit another
+    /// device made without knowing it.
+    @MainActor
+    func testEntriesAddedAgainAfterADeletionCarriedOutHereReachEveryDevice() async throws {
+        for deleter in Deleter.allCases {
+            // Passes before they are added again: none, with the clock still ahead, with the right one.
+            for passes: [TimeInterval] in [[], [630], [52]] {
+                let context = "\(deleter), passes \(passes)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAddedAfterCarriedOut")
+                defer { TestSupport.remove(folder) }
+                let (mac, other) = try await Self.devicesAfterADeletionDatedAhead(by: deleter, at: 620, in: folder)
+                for seconds in passes { try await mac.sync(folder, at: seconds) }
+                other.set(58)
+                try await other.sync(folder, at: 59)
+
+                mac.set(55)
+                try await mac.sync(folder, at: 60)
+                func milliseconds(_ device: EntriesDevice) -> [Double] { device.times.map { ($0 * 1_000).rounded() } }
+                let expected: [Double] = [620_002, 620_002, 620_002, 620_002]
+                XCTAssertEqual(milliseconds(mac), expected, context)
+
+                for device in [other, mac] { try await device.sync(folder, at: 640) }
+                XCTAssertEqual([milliseconds(mac), milliseconds(other)], [expected, expected], context)
+                for device in [other, mac] {
+                    let written = try await device.sync(folder, at: 650)
+                    XCTAssertEqual(written, 0, context)
+                    XCTAssertFalse(device.requiresFollowUpSync, context)
+                }
+            }
+        }
+    }
+
+    /// Windows before 1.2.0 gives a regex correction and its deletion the ID of a plain one. Such a
+    /// deletion does not reach the regex here, so it must not hold back a change of it either.
+    @MainActor
+    func testCarriedOutDeletionUnderTheOldIDOfARegexCorrection() async throws {
+        let oldID = UserDataSyncIdentity.dictionaryItemID(entryType: UserDataSyncDictionaryEntryType.correction, original: #"\d+"#)
+        /// - Parameter isRegex: `nil` as from a device that does not know regex corrections.
+        func write(_ replacement: String, at seconds: TimeInterval, isRegex: Bool?, to folder: URL) throws {
+            let operation = CloudFolderSyncOperation.upsertDictionary(
+                Self.dictionaryEntry(
+                    entryType: .correction, original: #"\d+"#, replacement: replacement, updatedAt: Self.date(seconds),
+                    isRegex: isRegex == true, isRegexFieldPresent: isRegex != nil
+                ), itemID: oldID, deviceId: "older"
+            )
+            var object = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: Self.entitlementEncoder.encode(operation)) as? [String: Any]
+            )
+            object["schemaVersion"] = 1
+            let directory = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/older")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: object)
+                .write(to: directory.appendingPathComponent("\(operation.operationId).json"))
+        }
+        for regexIsHere in [true, false] {
+            let context = "regex is here \(regexIsHere)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncCarriedOutOldID")
+            defer { TestSupport.remove(folder) }
+            let store = InMemoryUserDataSyncStore()
+            var state = CloudFolderSyncState(deviceId: "mac")
+            if regexIsHere { try write("old", at: 10, isRegex: true, to: folder) }
+            for seconds: TimeInterval in [20, 21] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+            XCTAssertEqual(store.dictionaryEntries.map(\.replacement), regexIsHere ? ["old"] : [], context)
+
+            let deletion = CloudFolderSyncOperation.delete(
+                collection: .dictionary, itemID: oldID, deviceId: "older", deletedAt: Self.date(620)
+            )
+            try Self.writeOperation(deletion, to: folder)
+            state.appliedOperationIDs.insert(deletion.operationId)
+            try write("new", at: 50, isRegex: regexIsHere ? nil : true, to: folder)
+            _ = try await Self.sync(folder, store, &state, at: 51)
+
+            XCTAssertEqual(store.dictionaryEntries.map(\.replacement), regexIsHere ? ["new"] : [], context)
+            XCTAssertEqual(store.dictionaryEntries.map(\.isRegex), regexIsHere ? [true] : [], context)
+        }
+    }
+
+    /// Windows before 1.2.0 gives "Straße" an ID of its own, but only entries spelled like that tell
+    /// so. The entry here is "Strasse", and the edit from the other device brings the old ID along.
+    @MainActor
+    func testCarriedOutDeletionUnderAnOldIDOfAnotherSpelling() async throws {
+        let oldID = "dictionary:correction:straße"
+        func write(_ original: String, _ replacement: String, at seconds: TimeInterval, to folder: URL) throws {
+            try Self.writeOperation(.upsertDictionary(
+                Self.dictionaryEntry(
+                    entryType: .correction, original: original, replacement: replacement, updatedAt: Self.date(seconds)
+                ), itemID: UserDataSyncIdentity.dictionaryItemID(
+                    entryType: UserDataSyncDictionaryEntryType.correction, original: original
+                ), deviceId: "older"
+            ), to: folder)
+        }
+        for entryIsHere in [true, false] {
+            let context = "entry is here \(entryIsHere)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncCarriedOutSpelling")
+            defer { TestSupport.remove(folder) }
+            let store = InMemoryUserDataSyncStore()
+            var state = CloudFolderSyncState(deviceId: "mac")
+            if entryIsHere { try write("Strasse", "old", at: 10, to: folder) }
+            for seconds: TimeInterval in [20, 21] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+            XCTAssertEqual(store.dictionaryEntries.map(\.replacement), entryIsHere ? ["old"] : [], context)
+
+            let deletion = CloudFolderSyncOperation.delete(
+                collection: .dictionary, itemID: oldID, deviceId: "older", deletedAt: Self.date(620)
+            )
+            try Self.writeOperation(deletion, to: folder)
+            state.appliedOperationIDs.insert(deletion.operationId)
+            try write("Straße", "new", at: 50, to: folder)
+            for seconds: TimeInterval in [51, 52] { _ = try await Self.sync(folder, store, &state, at: seconds) }
+
+            XCTAssertEqual(store.dictionaryEntries.map(\.replacement), entryIsHere ? ["new"] : [], context)
+        }
+    }
+
+    /// The same with the stores of the app, and for a recording.
+    @MainActor
+    func testRecordingsStayDeletedByADeletionCarriedOutHere() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncCarriedOutRecording")
+        defer { TestSupport.remove(folder) }
+        let recordID = UUID()
+        let macs = try await Self.macsSharingEntries(recordID, in: folder)
+        defer { macs.forEach { $0.remove() } }
+        let date = Self.minutesAgo(-10)
+        try Self.writePeerChanges(nil, recordID, at: date, to: folder)
+        try await macs[0].sync(folder, at: date)
+        XCTAssertEqual(Self.entries(of: macs[0], recordID), ["gone", "gone", "gone"])
+
+        try Self.writePeerChanges("Edited", recordID, at: Self.minutesAgo(1), to: folder)
+        for mac in macs { try await mac.sync(folder) }
+        XCTAssertEqual(Self.entries(of: macs[0], recordID), ["gone", "gone", "gone"])
+        XCTAssertEqual(Self.entries(of: macs[1], recordID), ["Edited", "Edited", "Edited"])
+
+        for mac in macs { try await mac.sync(folder, at: date) }
+        for mac in macs { XCTAssertEqual(Self.entries(of: mac, recordID), ["gone", "gone", "gone"]) }
+    }
+
     /// A device that was away does not know the deletion yet. It must not outrank it.
     @MainActor
     func testDeletionDatedAheadReachesADeviceThatWasAway() async throws {
@@ -8525,6 +9065,138 @@ final class CloudFolderSyncTests: XCTestCase {
                     isReplaced ? "assets/history/recording.wav" : "assets/history/here.wav",
                     "From \(peer), here \(offset) ms, there \(distance) ms"
                 )
+            }
+        }
+    }
+
+    /// Another device sends the recording this Mac already has with the same date, for example after
+    /// its sync started over. There is nothing to take over, so it stays this Mac's own.
+    @MainActor
+    func testSameAudioInTheSameMillisecondIsNotTakenOver() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondSameAudio")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "m")
+        defer { mac.remove() }
+        let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+        for offset in [-0.4, 0, 0.4] {
+            for distance in [0.0, 1] {
+                let recordID = UUID()
+                for component in [UserDataSyncHistoryComponent.content, .audio] {
+                    try Self.writeOperation(Self.peerHistoryChange(
+                        component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                    ), to: folder)
+                }
+                try await mac.sync(folder)
+                let record = try XCTUnwrap(mac.historyService.record(withID: recordID))
+                let date = millisecond.addingTimeInterval(offset / 1_000)
+                record.audioUpdatedAt = date
+
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .audio, recordID: recordID, updatedAt: millisecond.addingTimeInterval(distance / 1_000), deviceId: "z"
+                ), to: folder)
+                let result = try await mac.sync(folder)
+                let context = "here \(offset) ms, there \(distance) ms"
+                XCTAssertEqual(result.mutationsApplied, distance > 0 ? 1 : 0, context)
+                XCTAssertEqual(record.audioUpdatedAt == date, distance == 0, context)
+            }
+        }
+    }
+
+    /// While a device that does not know transcripts syncs here, a new transcript waits on this Mac.
+    /// The folder then only has the one another device sent in the same millisecond, and whether
+    /// that one outlives a deletion decides here too.
+    @MainActor
+    func testDeletionInTheSameMillisecondAsAWaitingTranscript() async throws {
+        for (sender, deleter) in [("a", "k"), ("k", "a")] {
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondWaiting")
+            defer { TestSupport.remove(folder) }
+            let mac = try HistoryMac(deviceId: "m")
+            defer { mac.remove() }
+            let offsets = [-0.4, 0, 0.4]
+            let recordIDs = offsets.map { _ in UUID() }
+            for recordID in recordIDs {
+                for component in [UserDataSyncHistoryComponent.content, .transcript] {
+                    try Self.writeOperation(Self.peerHistoryChange(
+                        component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                    ), to: folder)
+                }
+            }
+            try await mac.sync(folder)
+            try Self.entitlementEncoder.encode(CloudFolderSyncDeviceRecord(
+                deviceId: "old", platform: "macOS", appVersion: "1.7.0", updatedAt: Date(), name: "Old Mac"
+            )).write(to: CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("devices/old.json"))
+
+            let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+            for (recordID, offset) in zip(recordIDs, offsets) {
+                try Self.make(
+                    .transcript, by: 0, on: mac, recordID, at: millisecond.addingTimeInterval(offset / 1_000)
+                )
+                try Self.writeOperation(Self.peerHistoryChange(
+                    .transcript, recordID: recordID, updatedAt: millisecond, deviceId: sender
+                ), to: folder)
+                try Self.writeOperation(.deleteHistory(
+                    recordID: recordID, generation: "history-v1", deviceId: deleter, deletedAt: millisecond
+                ), to: folder)
+            }
+            try await mac.sync(folder)
+            XCTAssertFalse(try Self.publishedOperations(in: folder).contains {
+                $0.deviceId == "m" && $0.historyComponent == .transcript
+            })
+            for (recordID, offset) in zip(recordIDs, offsets) {
+                XCTAssertEqual(
+                    mac.historyService.record(withID: recordID) != nil, sender > deleter,
+                    "From \(sender), deleted by \(deleter), here \(offset) ms"
+                )
+            }
+        }
+    }
+
+    /// The folder has lost the inbox state this Mac sent, and still has one that lost against it in
+    /// the same millisecond. When the record then outlives a deletion, the losing one stays out.
+    @MainActor
+    func testInboxStateThatLostInTheSameMillisecondStaysOutAfterADeletion() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncSameMillisecondInbox")
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "m")
+        let other = try HistoryMac(deviceId: "other")
+        defer { [mac, other].forEach { $0.remove() } }
+        let offsets = [-0.4, 0, 0.4]
+        let recordIDs = offsets.map { _ in UUID() }
+        for recordID in recordIDs {
+            for component in [UserDataSyncHistoryComponent.content, .inbox] {
+                try Self.writeOperation(Self.peerHistoryChange(
+                    component, recordID: recordID, text: "Original", updatedAt: Self.minutesAgo(20)
+                ), to: folder)
+            }
+        }
+        try await mac.sync(folder)
+
+        let millisecond = UserDataSyncDate.rightAfter(Self.minutesAgo(1))
+        for (recordID, offset) in zip(recordIDs, offsets) {
+            try Self.make(.inbox, by: 0, on: mac, recordID, at: millisecond.addingTimeInterval(offset / 1_000))
+            try Self.writeOperation(Self.peerHistoryChange(
+                .inbox, recordID: recordID, inboxState: "open", updatedAt: millisecond, deviceId: "a"
+            ), to: folder)
+        }
+        try await mac.sync(folder)
+        for recordID in recordIDs { XCTAssertEqual(mac.parts(of: recordID)?.inbox, "completed") }
+
+        let sent = Self.operationFiles(folder: folder, deviceId: "m")
+        XCTAssertEqual(sent.count, recordIDs.count)
+        for file in sent { try FileManager.default.removeItem(at: file) }
+        for recordID in recordIDs {
+            try Self.writeOperation(.deleteHistory(
+                recordID: recordID, generation: "history-v1", deviceId: "a", deletedAt: millisecond.addingTimeInterval(1)
+            ), to: folder)
+            try Self.writeOperation(Self.peerHistoryChange(
+                .content, recordID: recordID, updatedAt: millisecond.addingTimeInterval(2), deviceId: "a"
+            ), to: folder)
+        }
+        try await Self.syncUntilQuiet([mac, other], folder)
+        for (recordID, offset) in zip(recordIDs, offsets) {
+            for device in [mac, other] {
+                XCTAssertEqual(device.parts(of: recordID)?.text, "Edited", "\(offset) ms")
+                XCTAssertEqual(device.parts(of: recordID)?.inbox, "completed", "\(offset) ms")
             }
         }
     }
@@ -10208,6 +10880,7 @@ final class CloudFolderSyncTests: XCTestCase {
             let store = InMemoryUserDataSyncStore(dictionaryEntries: hasLiteral ? [regex, literal] : [regex])
             let legacyEntry = Self.dictionaryEntry(entryType: .correction, original: #"\d"#, replacement: "updated", updatedAt: Self.date(20), isRegexFieldPresent: false)
             let operation = CloudFolderSyncOperation.upsertDictionary(legacyEntry, itemID: #"dictionary:correction:\d"#, deviceId: "legacy")
+            try Self.writeOlderWindowsRegex(regex, to: folder)
             try Self.writeLegacyOperation(operation, to: folder)
             var state = CloudFolderSyncState(deviceId: "mac")
             _ = try await CloudFolderSyncEngine.sync(folderURL: folder, store: store, state: &state,
@@ -10216,6 +10889,251 @@ final class CloudFolderSyncTests: XCTestCase {
             XCTAssertEqual(store.dictionaryEntries.first { $0.isRegex }?.replacement, hasLiteral ? "regex" : "updated")
             if hasLiteral { XCTAssertEqual(store.dictionaryEntries.first { !$0.isRegex }?.replacement, "updated") }
         }
+    }
+
+    /// A Mac with its real dictionary.
+    @MainActor
+    private final class DictionaryMac {
+        let directory: URL
+        let dictionary: DictionaryService
+        private let store: TypeWhisperUserDataSyncStore
+        private var state: CloudFolderSyncState
+
+        init(_ deviceID: String) throws {
+            directory = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDictionaryMac")
+            dictionary = DictionaryService(appSupportDirectory: directory)
+            store = TypeWhisperUserDataSyncStore(
+                dictionaryService: dictionary, snippetService: SnippetService(appSupportDirectory: directory)
+            )
+            state = CloudFolderSyncState(deviceId: deviceID)
+        }
+
+        /// - Returns: How many operations this Mac has written.
+        @discardableResult
+        func sync(_ folder: URL, at seconds: TimeInterval) async throws -> Int {
+            var state = state
+            defer { self.state = state }
+            return try await CloudFolderSyncEngine.sync(
+                folderURL: folder, store: store, state: &state,
+                entitlements: PaidEntitlements(canUseCloudFolderSync: true), now: CloudFolderSyncTests.date(seconds)
+            ).operationsWritten
+        }
+
+        func add(_ entry: UserDataSyncDictionaryEntry) throws {
+            try dictionary.applyUserDataSyncMutations([.upsertDictionary(entry)])
+        }
+
+        /// The replacements, regexes first.
+        var replacements: [String] {
+            dictionary.entries.sorted { $0.isRegex && !$1.isRegex }.map { "\($0.replacement ?? "")\($0.isRegex ? " (regex)" : "")" }
+        }
+
+        func remove() { TestSupport.remove(directory) }
+    }
+
+    /// An iPhone does not know regexes and leaves out the field, also in a correction of its own.
+    /// Whether the regex or that correction is applied first also depends on the text.
+    @MainActor
+    func testPlainCorrectionWithoutTheRegexFieldLeavesTheRegexAlone() async throws {
+        for original in ["foo", "\u{DF}a"] {
+            for phoneSeconds: TimeInterval in [5, 15] {
+                for order in ["at once", "regex is here", "other Mac first"] {
+                    let context = "\(original), changed at \(phoneSeconds), \(order)"
+                    let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncPlainCorrection")
+                    defer { TestSupport.remove(folder) }
+                    let macs = try ["mac-a", "mac-b", "mac-c"].map { try DictionaryMac($0) }
+                    defer { macs.forEach { $0.remove() } }
+                    try macs[0].add(Self.dictionaryEntry(
+                        entryType: .correction, original: original, replacement: "Pattern", updatedAt: Self.date(10),
+                        isRegex: true, createdAt: Self.date(2)
+                    ))
+                    let phone = Self.correctionWithoutTheRegexField(
+                        original, "Plain", createdAt: 4, updatedAt: phoneSeconds, deviceID: "phone"
+                    )
+
+                    switch order {
+                    case "at once":
+                        // The second Mac has nothing yet and gets both in one pass.
+                        try await macs[0].sync(folder, at: 20)
+                        try Self.writeLegacyOperation(phone, to: folder)
+                        try await macs[1].sync(folder, at: 21)
+                    case "regex is here":
+                        for mac in macs { try await mac.sync(folder, at: 20) }
+                        try Self.writeLegacyOperation(phone, to: folder)
+                    default:
+                        try Self.writeLegacyOperation(phone, to: folder)
+                        for _ in 1...2 { try await macs[1].sync(folder, at: 20) }
+                    }
+                    for seconds: TimeInterval in [22, 23, 24] {
+                        for mac in macs { try await mac.sync(folder, at: seconds) }
+                    }
+
+                    for mac in macs {
+                        XCTAssertEqual(mac.replacements, ["Pattern (regex)", "Plain"], context)
+                        let written = try await mac.sync(folder, at: 25)
+                        XCTAssertEqual(written, 0, context)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Windows before 1.2.0 sent a regex so that Macs before 1.8.0 and iPhones took it for a plain
+    /// correction. When it is changed there, only the creation date still tells where it is from.
+    @MainActor
+    func testChangeOfARegexTakenForAPlainCorrectionReachesTheRegex() async throws {
+        for (createdAt, hasFile, isSameEntry) in [
+            (2.25, true, true), (1.25, true, true), (3.25, true, true),
+            (1.2, true, false), (3.3, true, false), (2.25, false, false),
+        ] {
+            let context = "created at \(createdAt), file \(hasFile)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOlderRegex")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["mac-a", "mac-b"].map { try DictionaryMac($0) }
+            defer { macs.forEach { $0.remove() } }
+            let regex = Self.dictionaryEntry(
+                entryType: .correction, original: #"\d+"#, replacement: "Pattern", updatedAt: Self.date(10),
+                isRegex: true, createdAt: Self.date(2.25)
+            )
+            if hasFile { try Self.writeOlderWindowsRegex(regex, to: folder) } else { try macs[0].add(regex) }
+            for seconds: TimeInterval in [20, 21] { try await macs[0].sync(folder, at: seconds) }
+            XCTAssertEqual(macs[0].replacements, ["Pattern (regex)"], context)
+
+            try Self.writeLegacyOperation(Self.correctionWithoutTheRegexField(
+                #"\d+"#, "Changed", createdAt: createdAt, updatedAt: 15, deviceID: "older-mac"
+            ), to: folder)
+            try await macs[0].sync(folder, at: 22)
+            XCTAssertEqual(macs[0].replacements, isSameEntry ? ["Changed (regex)"] : ["Pattern (regex)", "Changed"], context)
+
+            for seconds: TimeInterval in [23, 24, 25] {
+                for mac in macs { try await mac.sync(folder, at: seconds) }
+            }
+            // The second Mac never had the regex without the change and also takes over the plain
+            // correction that the older device shows.
+            for mac in macs {
+                XCTAssertEqual(mac.replacements, [isSameEntry ? "Changed (regex)" : "Pattern (regex)", "Changed"], context)
+                let written = try await mac.sync(folder, at: 26)
+                XCTAssertEqual(written, 0, context)
+            }
+        }
+    }
+
+    /// Without the file, nothing may get lost or come back as a plain correction, and a new
+    /// correction from an iPhone must still leave the regex alone.
+    @MainActor
+    func testChangeOfAnOlderRegexIsNotRepeatedWhenItsFileIsGone() async throws {
+        for removesFile in [false, true] {
+            let context = "file removed: \(removesFile)"
+            let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOlderRegexFile")
+            defer { TestSupport.remove(folder) }
+            let macs = try ["mac-a", "mac-b"].map { try DictionaryMac($0) }
+            defer { macs.forEach { $0.remove() } }
+            func syncAll(from first: TimeInterval) async throws {
+                for seconds in [first, first + 1, first + 2] {
+                    for mac in macs { try await mac.sync(folder, at: seconds) }
+                }
+            }
+            let regexFile = try Self.writeOlderWindowsRegex(Self.dictionaryEntry(
+                entryType: .correction, original: #"\d+"#, replacement: "Pattern", updatedAt: Self.date(10),
+                isRegex: true, createdAt: Self.date(2)
+            ), to: folder)
+            try await syncAll(from: 20)
+            try Self.writeLegacyOperation(Self.correctionWithoutTheRegexField(
+                #"\d+"#, "Changed", createdAt: 2, updatedAt: 25, deviceID: "older-mac"
+            ), to: folder)
+            try await syncAll(from: 30)
+            XCTAssertEqual(macs.map(\.replacements), [["Changed (regex)"], ["Changed (regex)"]], context)
+
+            if removesFile { try FileManager.default.removeItem(at: regexFile) }
+            for mac in macs {
+                let written = try await mac.sync(folder, at: 40)
+                XCTAssertEqual(written, 0, context)
+            }
+            XCTAssertEqual(macs.map(\.replacements), [["Changed (regex)"], ["Changed (regex)"]], context)
+
+            try Self.writeLegacyOperation(Self.correctionWithoutTheRegexField(
+                #"\d+"#, "Plain", createdAt: 45, updatedAt: 45, deviceID: "phone"
+            ), to: folder)
+            try await syncAll(from: 50)
+            XCTAssertEqual(macs.map(\.replacements), [["Changed (regex)", "Plain"], ["Changed (regex)", "Plain"]], context)
+        }
+    }
+
+    @MainActor
+    func testDeletingARegexOrThePlainCorrectionWithItsTextKeepsTheOther() async throws {
+        for isOlderRegex in [false, true] {
+            for deletesPlain in [false, true] {
+                let context = "older regex: \(isOlderRegex), deletes the plain one: \(deletesPlain)"
+                let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncDeletedCorrection")
+                defer { TestSupport.remove(folder) }
+                let macs = try ["mac-a", "mac-b"].map { try DictionaryMac($0) }
+                defer { macs.forEach { $0.remove() } }
+                func syncAll(from first: TimeInterval) async throws {
+                    for seconds in [first, first + 1, first + 2] {
+                        for mac in macs { try await mac.sync(folder, at: seconds) }
+                    }
+                }
+                let regex = Self.dictionaryEntry(
+                    entryType: .correction, original: "foo", replacement: "Pattern", updatedAt: Self.date(10),
+                    isRegex: true, createdAt: Self.date(2)
+                )
+                if isOlderRegex { try Self.writeOlderWindowsRegex(regex, to: folder) } else { try macs[0].add(regex) }
+                try await syncAll(from: 20)
+                let phone = Self.correctionWithoutTheRegexField("foo", "Plain", createdAt: 25, updatedAt: 25, deviceID: "phone")
+                try Self.writeLegacyOperation(phone, to: folder)
+                try await syncAll(from: 30)
+                XCTAssertEqual(macs.map(\.replacements), [["Pattern (regex)", "Plain"], ["Pattern (regex)", "Plain"]], context)
+
+                if deletesPlain {
+                    try Self.writeOperation(.delete(
+                        collection: .dictionary, itemID: phone.itemId, deviceId: "phone", deletedAt: Self.date(35)
+                    ), to: folder)
+                } else {
+                    macs[0].dictionary.deleteEntry(try XCTUnwrap(macs[0].dictionary.entries.first(where: \.isRegex)))
+                }
+                try await syncAll(from: 40)
+
+                let expected = [deletesPlain ? "Pattern (regex)" : "Plain"]
+                XCTAssertEqual(macs.map(\.replacements), [expected, expected], context)
+                for mac in macs {
+                    let written = try await mac.sync(folder, at: 45)
+                    XCTAssertEqual(written, 0, context)
+                }
+            }
+        }
+    }
+
+    /// The way iPhones and Macs before 1.8.0 send a correction.
+    private static func correctionWithoutTheRegexField(
+        _ original: String, _ replacement: String, createdAt: TimeInterval, updatedAt: TimeInterval, deviceID: String
+    ) -> CloudFolderSyncOperation {
+        .upsertDictionary(
+            dictionaryEntry(
+                entryType: .correction, original: original, replacement: replacement, updatedAt: date(updatedAt),
+                isRegexFieldPresent: false, createdAt: date(createdAt)
+            ),
+            itemID: UserDataSyncIdentity.dictionaryItemID(
+                entryType: UserDataSyncDictionaryEntryType.correction, original: original
+            ), deviceId: deviceID
+        )
+    }
+
+    /// The way Windows sent a regex before 1.2.0.
+    @discardableResult
+    private static func writeOlderWindowsRegex(_ entry: UserDataSyncDictionaryEntry, to folder: URL) throws -> URL {
+        let operation = CloudFolderSyncOperation.upsertDictionary(
+            entry, itemID: UserDataSyncIdentity.dictionaryItemID(entryType: entry.entryType, original: entry.original),
+            deviceId: "windows"
+        )
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: entitlementEncoder.encode(operation)) as? [String: Any]
+        )
+        object["schemaVersion"] = 1
+        let directory = CloudFolderSyncEngine.packageURL(for: folder).appendingPathComponent("ops/windows")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("regex.json")
+        try JSONSerialization.data(withJSONObject: object).write(to: file)
+        return file
     }
 
     @MainActor
@@ -10228,6 +11146,7 @@ final class CloudFolderSyncTests: XCTestCase {
         let legacy = CloudFolderSyncOperation.upsertDictionary(legacyEntry, itemID: UserDataSyncIdentity.dictionaryItemID(
             entryType: legacyEntry.entryType, original: legacyEntry.original
         ), deviceId: "legacy", operationId: "legacy")
+        try Self.writeOlderWindowsRegex(entry, to: folder)
         try Self.writeLegacyOperation(legacy, to: folder)
         var state = CloudFolderSyncState(deviceId: "mac")
         let entitlement = PaidEntitlements(canUseCloudFolderSync: true)
@@ -11339,7 +12258,8 @@ final class CloudFolderSyncTests: XCTestCase {
         ctcMinSimilarity: Float? = nil,
         ctcMinSimilarityFieldPresent: Bool? = nil,
         isRegex: Bool = false,
-        isRegexFieldPresent: Bool? = nil
+        isRegexFieldPresent: Bool? = nil,
+        createdAt: Date = date(1)
     ) -> UserDataSyncDictionaryEntry {
         UserDataSyncDictionaryEntry(
             entryType: entryType,
@@ -11353,7 +12273,7 @@ final class CloudFolderSyncTests: XCTestCase {
             ctcMinSimilarity: ctcMinSimilarity,
             ctcMinSimilarityFieldPresent:
                 ctcMinSimilarityFieldPresent,
-            createdAt: date(1),
+            createdAt: createdAt,
             updatedAt: updatedAt
         )
     }
@@ -11472,6 +12392,7 @@ final class CloudFolderSyncTests: XCTestCase {
         store: any UserDataSyncStore,
         mode: PremiumSyncMode = .automaticICloud,
         bridge: RecordingPremiumICloudBridge? = nil,
+        historyService: HistoryService? = nil,
         historySyncPreferences: HistorySyncPreferences? = nil
     ) throws -> CloudFolderSyncController {
         let privateKey = P256.Signing.PrivateKey()
@@ -11490,6 +12411,7 @@ final class CloudFolderSyncTests: XCTestCase {
         return CloudFolderSyncController(
             premiumAccountService: account,
             syncStore: store,
+            historyService: historyService,
             historySyncPreferences: historySyncPreferences,
             defaults: defaults,
             automaticICloudBridge: bridge ?? RecordingPremiumICloudBridge(localFolderURL: folder),
