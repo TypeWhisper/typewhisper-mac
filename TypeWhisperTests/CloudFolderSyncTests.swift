@@ -4451,6 +4451,12 @@ final class CloudFolderSyncTests: XCTestCase {
             state.appliedOperationIDs.formUnion(appliedOperationIDs)
         }
 
+        /// As if audio sync had been turned on at the date.
+        func allowAudio(since date: Date) throws {
+            defaults.set(date, forKey: "premiumSync.historyAudioReceiveSince")
+            try relaunch()
+        }
+
         /// Like clearing the folder: the next pass starts over.
         func forgetFolder() {
             state = CloudFolderSyncState(deviceId: state.deviceId)
@@ -5376,6 +5382,38 @@ final class CloudFolderSyncTests: XCTestCase {
             for mac in [macs[1], macs[1], macs[2]] { try await mac.sync(folders[1]) }
             try await macs[2].installAudio(from: folders[1])
             XCTAssertEqual(macs[2].parts(of: recordID)?.audio, audio, "\(cause)")
+        }
+    }
+
+    /// Audio syncs only for entries made after it was turned on. A recording received before that,
+    /// in another folder, stays on this Mac.
+    @MainActor
+    func testRecordingReceivedBeforeAudioSyncWasTurnedOnStaysOutOfANewFolder() async throws {
+        for turnsAudioOn in [false, true] {
+            let context = "turns audio on \(turnsAudioOn)"
+            let folders = try (0...1).map { _ in try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncOldAudio") }
+            defer { folders.forEach { TestSupport.remove($0) } }
+            let macs = try ["origin", "other"].map { try HistoryMac(deviceId: $0) }
+            defer { macs.forEach { $0.remove() } }
+            let recordID = UUID()
+            try Self.addRecordWithAllParts(recordID, to: macs[0])
+            // Older than the tolerance for clocks that differ.
+            let record = try XCTUnwrap(macs[0].historyService.record(withID: recordID))
+            record.timestamp = Self.minutesAgo(30)
+            record.contentUpdatedAt = Self.minutesAgo(30)
+            try macs[1].allowAudio(since: Self.minutesAgo(60))
+            try await Self.syncUntilQuiet(macs, folders[0])
+            let audio = try XCTUnwrap(macs[1].parts(of: recordID)?.audio)
+
+            macs[1].forgetFolder()
+            if turnsAudioOn {
+                macs[1].preferences.isAudioEnabled = false
+                macs[1].preferences.isAudioEnabled = true
+            }
+            for _ in 1...2 { try await macs[1].sync(folders[1]) }
+
+            XCTAssertEqual(Self.assetFiles(in: folders[1]).count, turnsAudioOn ? 0 : 1, context)
+            XCTAssertEqual(macs[1].parts(of: recordID)?.audio, audio, context)
         }
     }
 
