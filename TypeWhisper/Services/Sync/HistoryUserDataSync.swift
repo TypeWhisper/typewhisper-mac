@@ -520,6 +520,8 @@ struct UserDataSyncHistoryRecord: Codable, Equatable, Sendable {
     let speakers: UserDataSyncHistorySpeakersV1?
     let localAudioFileURL: URL?
     let audioEligible: Bool
+    /// Whether a recording made here may go to the folder: only while audio sync is on.
+    let sendsOwnAudio: Bool
 
     func updatedAt(of component: UserDataSyncHistoryComponent) -> Date? {
         switch component {
@@ -538,7 +540,8 @@ struct UserDataSyncHistoryRecord: Codable, Equatable, Sendable {
         transcript: UserDataSyncHistoryTranscriptV1? = nil,
         speakers: UserDataSyncHistorySpeakersV1? = nil,
         localAudioFileURL: URL?,
-        audioEligible: Bool
+        audioEligible: Bool,
+        sendsOwnAudio: Bool = true
     ) {
         self.content = content
         self.inbox = inbox
@@ -547,6 +550,7 @@ struct UserDataSyncHistoryRecord: Codable, Equatable, Sendable {
         self.speakers = speakers
         self.localAudioFileURL = localAudioFileURL
         self.audioEligible = audioEligible
+        self.sendsOwnAudio = sendsOwnAudio
     }
 
     init(from decoder: Decoder) throws {
@@ -558,6 +562,7 @@ struct UserDataSyncHistoryRecord: Codable, Equatable, Sendable {
         speakers = try container.decodeIfPresent(UserDataSyncHistorySpeakersV1.self, forKey: .speakers)
         localAudioFileURL = nil
         audioEligible = false
+        sendsOwnAudio = false
     }
 }
 
