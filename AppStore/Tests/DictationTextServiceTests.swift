@@ -406,6 +406,30 @@ final class DictationTextServiceTests: XCTestCase {
         XCTAssertFalse(hotkeys.activeDictationAwaitsRelease)
     }
 
+    /// The frontmost app was busy, and the user still holds the modifiers when it asks.
+    func testARequestAfterTheReleaseOfTheKeyIsAShortPress() throws {
+        let service = makeServiceWithUnreportedShortcut(SetupWizardDefaultHotkey.directInsertionHotkey)
+        modifiers = [.command, .shift]
+        hold(service, for: 2)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Held")
+
+        clock += 1
+        time += 1
+        onEvents = { XCTFail("The request must not wait") }
+        service.answerRequest(on: pasteboard)
+        let sessionID = try XCTUnwrap(recordingID)
+        XCTAssertFalse(hotkeys.activeDictationAwaitsRelease)
+
+        clock += 1
+        time += 1
+        onEvents = { [unowned self] in
+            XCTAssertTrue(service.deliver("Short", outputFormat: nil, sessionID: sessionID))
+            processingID = nil
+        }
+        service.answerRequest(on: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Short")
+    }
+
     func testPushToTalkStopsAfterAShortPressToo() {
         let service = makeServiceWithUnreportedShortcut(shortcut, in: .pushToTalk)
         hold(service, for: 0.1)

@@ -18,12 +18,17 @@ folder="${1:-$repo_root/build}"
 case "$folder" in
     -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
-# Launch Services stores paths without "..", "." and symbolic links.
-folder="$(perl -MCwd=realpath -e 'print realpath($ARGV[0]) // ""' "$folder")"
-if [[ -z "$folder" ]]; then
-    echo "No such folder: ${1:-build}" >&2
-    exit 1
-fi
+# Launch Services stores paths without "..", "." and symbolic links. The folder may be deleted
+# already, so only the part that still exists is resolved.
+folder="$(perl -MCwd=realpath -MFile::Spec -e '
+    my $path = File::Spec->rel2abs($ARGV[0]);
+    my $missing = "";
+    while (!-e $path && $path =~ s{/+([^/]*)$}{}) {
+        $missing = "/$1$missing" if length $1;
+        $path = "/" if $path eq "";
+    }
+    print((realpath($path) . $missing) =~ s{^//}{/}r);
+' "$folder")"
 
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 pbs=/System/Library/CoreServices/pbs

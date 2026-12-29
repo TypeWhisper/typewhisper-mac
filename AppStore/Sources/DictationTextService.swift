@@ -54,6 +54,8 @@ final class DictationTextService {
     /// Set while the shortcut is still held after its request was answered. Key repeat sends
     /// more requests then, which are no new presses.
     private var awaitsRelease = false
+    /// macOS reported the key as down once, so it does report the state of keys.
+    private var canReadKeyState = false
     /// The dictation whose text the open request waits for.
     private var awaitedSessionID: UUID?
     private var answerPasteboard: NSPasteboard?
@@ -135,7 +137,7 @@ final class DictationTextService {
             return
         }
         if modifiers.isEmpty { lastBareRequestTime = uptime() }
-        let shortcut: HeldShortcut = hotkeyService.isServiceHotkeyHeld ? .key : .modifiers(modifiers)
+        let shortcut = heldShortcut(modifiers: modifiers)
         unreportedPressTime = uptime()
         defer { lastRequestEnd = uptime() }
         isAnswering = true
@@ -300,6 +302,15 @@ final class DictationTextService {
         /// its state cannot be read, or the shortcut was changed in System Settings. Without
         /// modifiers there is nothing to watch.
         case modifiers(NSEvent.ModifierFlags)
+    }
+
+    private func heldShortcut(modifiers: NSEvent.ModifierFlags) -> HeldShortcut {
+        if hotkeyService.isServiceHotkeyHeld {
+            canReadKeyState = true
+            return .key
+        }
+        // A busy app may ask after the release, while the modifiers are still down.
+        return .modifiers(canReadKeyState ? [] : modifiers)
     }
 
     private func isHeld(_ shortcut: HeldShortcut) -> Bool {
