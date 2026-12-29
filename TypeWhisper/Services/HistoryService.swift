@@ -1415,21 +1415,33 @@ final class HistoryService: ObservableObject {
         return counts.sorted { $0.value > $1.value }.prefix(limit).map(\.key)
     }
 
+    private func isOwnText(source: String, engine: String) -> Bool {
+        source == RecordingSource.textInput.rawValue && engine == "Own Text"
+    }
+
     func purgeOldRecords(retentionDays: Int = 90) {
         let cutoff = Calendar.current.date(byAdding: .day, value: -retentionDays, to: Date()) ?? Date()
         let descriptor = FetchDescriptor<TranscriptionRecord>(
             predicate: #Predicate { $0.timestamp < cutoff }
         )
-        let old: [TranscriptionRecord]
+        var old: [TranscriptionRecord] = []
+        var ownTextUpdates: [UUID: Date] = [:]
         do {
-            old = try modelContext.fetch(descriptor)
+            for record in try modelContext.fetch(descriptor) {
+                if isOwnText(source: record.sourceRaw, engine: record.engineUsed) {
+                    let updatedAt = synchronizedTimestamp(record.contentUpdatedAt, fallback: record.timestamp)
+                    guard updatedAt < cutoff else { continue }
+                    ownTextUpdates[record.id] = updatedAt
+                }
+                old.append(record)
+            }
         } catch {
             logger.error("Failed to fetch records for retention: \(error.localizedDescription)")
             return
         }
         guard !old.isEmpty else { return }
         let ids = old.map(\.id)
-        historySyncPreferences?.recordRetentionPrunes(ids)
+        historySyncPreferences?.recordRetentionPrunes(ids, ownTextUpdates: ownTextUpdates)
         for record in old {
             deleteAudioFile(for: record)
             modelContext.delete(record)
@@ -1616,7 +1628,8 @@ final class HistoryService: ObservableObject {
             case .upsertHistoryContent(let content):
                 // The record can have been deleted while the pass was running.
                 guard historySyncPreferences?.ignoresChange(
-                    to: content.recordID, at: content.updatedAt
+                    to: content.recordID, at: content.updatedAt,
+                    isOwnText: isOwnText(source: content.source, engine: content.engineDisplayName)
                 ) != true else { continue }
                 let record = remoteRecord(for: content.recordID, timestamp: content.createdAt)
                 if record.awaitsSynchronizedText {

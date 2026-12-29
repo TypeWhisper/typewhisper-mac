@@ -9,6 +9,7 @@ final class HistorySyncPreferences: ObservableObject {
         static let audioReceiveSince = "premiumSync.historyAudioReceiveSince"
         static let explicitDeletions = "premiumSync.historyExplicitDeletions"
         static let suppressedRecordIDs = "premiumSync.historySuppressedRecordIDs"
+        static let suppressedOwnTextUpdates = "premiumSync.historySuppressedOwnTextUpdates"
         static let deviceID = "premiumSync.historyDeviceID"
     }
 
@@ -36,6 +37,8 @@ final class HistorySyncPreferences: ObservableObject {
     @Published private(set) var audioReceiveSince: Date?
     @Published private(set) var explicitDeletions: [String: Date]
     @Published private(set) var suppressedRecordIDs: [String: Date]
+    // Keep prune dates in the original journal so older versions can still read and expire it.
+    private var suppressedOwnTextUpdates: [String: Date]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -61,6 +64,9 @@ final class HistorySyncPreferences: ObservableObject {
         explicitDeletions = Self.decode(
             [String: Date].self,
             from: defaults.data(forKey: Keys.explicitDeletions)
+        ) ?? [:]
+        suppressedOwnTextUpdates = Self.decode(
+            [String: Date].self, from: defaults.data(forKey: Keys.suppressedOwnTextUpdates)
         ) ?? [:]
         let storedSuppressions = defaults.data(forKey: Keys.suppressedRecordIDs)
         if let timestamped = Self.decode([String: Date].self, from: storedSuppressions) {
@@ -99,10 +105,12 @@ final class HistorySyncPreferences: ObservableObject {
         recordRetentionPrunes([recordID], at: date)
     }
 
-    func recordRetentionPrunes(_ recordIDs: [UUID], at date: Date = Date()) {
+    func recordRetentionPrunes(_ recordIDs: [UUID], ownTextUpdates: [UUID: Date] = [:], at date: Date = Date()) {
         var suppressedRecordIDs = suppressedRecordIDs
         for recordID in recordIDs {
-            suppressedRecordIDs[recordID.uuidString.lowercased()] = date
+            let key = recordID.uuidString.lowercased()
+            suppressedOwnTextUpdates[key] = ownTextUpdates[recordID]
+            suppressedRecordIDs[key] = date
         }
         self.suppressedRecordIDs = suppressedRecordIDs
         persistJournal()
@@ -112,13 +120,22 @@ final class HistorySyncPreferences: ObservableObject {
         suppressedRecordIDs[recordID.uuidString.lowercased()] != nil
     }
 
-    /// True for a record that retention removed here, or that was deleted here after the change.
-    /// At the precision of the sync files, whose dates have decided between the two before.
-    func ignoresChange(to recordID: UUID, at date: Date) -> Bool {
-        isSuppressed(recordID)
-            || explicitDeletions[recordID.uuidString.lowercased()].map {
-                HistoryService.isSyncedDate($0, laterThan: date)
-            } == true
+    /// A fresh edit can restore an own text even if it was made before this Mac pruned it.
+    func ignoresChange(to recordID: UUID, at date: Date, isOwnText: Bool) -> Bool {
+        let key = recordID.uuidString.lowercased()
+        if let deletedAt = explicitDeletions[key], HistoryService.isSyncedDate(deletedAt, laterThan: date) {
+            return true
+        }
+        guard let prunedAt = suppressedRecordIDs[key] else { return false }
+        guard isOwnText, HistoryService.isSyncedDate(date, laterThan: suppressedOwnTextUpdates[key] ?? prunedAt)
+        else { return true }
+        let days = defaults.integer(forKey: UserDefaultsKeys.historyRetentionDays)
+        if days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()), date < cutoff {
+            return true
+        }
+        suppressedRecordIDs.removeValue(forKey: key)
+        persistJournal()
+        return false
     }
 
     func restoreSuppressedHistory() {
@@ -139,13 +156,16 @@ final class HistorySyncPreferences: ObservableObject {
     }
 
     private func persistJournal() {
+        suppressedOwnTextUpdates = suppressedOwnTextUpdates.filter { suppressedRecordIDs[$0.key] != nil }
         let encoder = JSONEncoder()
         guard let deletionsData = try? encoder.encode(explicitDeletions),
+              let updatesData = try? encoder.encode(suppressedOwnTextUpdates),
               let suppressionsData = try? encoder.encode(suppressedRecordIDs) else {
             return
         }
         defaults.set(deletionsData, forKey: Keys.explicitDeletions)
         defaults.set(suppressionsData, forKey: Keys.suppressedRecordIDs)
+        defaults.set(updatesData, forKey: Keys.suppressedOwnTextUpdates)
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, from data: Data?) -> T? {
