@@ -275,6 +275,21 @@ final class SpeechClassifierStream {
         analyzer.completeAnalysis()
         if let error = collector.error { throw error }
     }
+
+    /// Begins another recording with the classifier that is already loaded, unless the stream
+    /// is complete. Silence fills up to where the next window begins, so the recording gets
+    /// the same windows as from a new stream.
+    func startNextRecording() throws {
+        let hopLength = AVAudioFramePosition(
+            SoundAnalysisSpeechRegionDetector.windowDuration
+                * (1 - SoundAnalysisSpeechRegionDetector.overlapFactor) * format.sampleRate
+        )
+        let remainder = framePosition % hopLength
+        if remainder > 0 {
+            try append([Float](repeating: 0, count: Int(hopLength - remainder))[...])
+        }
+        collector.startRecording(at: Double(framePosition) / format.sampleRate)
+    }
 }
 
 enum SpeechDetectionError: LocalizedError {
@@ -289,6 +304,8 @@ private final class SpeechWindowCollector: NSObject, SNResultsObserving, Sendabl
     private struct State {
         var windows: [SpeechActivityWindow] = []
         var error: (any Error)?
+        /// Where the current recording begins in the audio of the stream.
+        var recordingStart: TimeInterval = 0
     }
 
     private let offset: TimeInterval
@@ -303,14 +320,24 @@ private final class SpeechWindowCollector: NSObject, SNResultsObserving, Sendabl
     var windows: [SpeechActivityWindow] { state.withLock { $0.windows } }
     var error: (any Error)? { state.withLock { $0.error } }
 
+    func startRecording(at start: TimeInterval) {
+        state.withLock {
+            $0.windows = []
+            $0.recordingStart = start
+        }
+    }
+
     func request(_ request: SNRequest, didProduce result: SNResult) {
         guard let result = result as? SNClassificationResult else { return }
         func confidence(_ labels: Set<String>) -> Double {
             result.classifications.filter { labels.contains($0.identifier) }.map(\.confidence).max() ?? 0
         }
+        let recordingStart = state.withLock { $0.recordingStart }
+        // A window that begins earlier still holds audio of the recording before.
+        guard result.timeRange.start.seconds > recordingStart - 0.001 else { return }
         let window = SpeechActivityWindow(
-            start: offset + result.timeRange.start.seconds,
-            end: offset + result.timeRange.end.seconds,
+            start: offset + result.timeRange.start.seconds - recordingStart,
+            end: offset + result.timeRange.end.seconds - recordingStart,
             speechConfidence: confidence(speechLabels),
             talkingConfidence: confidence([SoundAnalysisSpeechRegionDetector.talkingLabel]),
             bodySoundConfidence: confidence(SoundAnalysisSpeechRegionDetector.bodySoundLabels)

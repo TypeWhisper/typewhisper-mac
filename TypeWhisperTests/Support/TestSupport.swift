@@ -231,6 +231,7 @@ extension DictationSpeechGate {
         init(holdsSpeech: Bool) { self.holdsSpeech = holdsSpeech }
         func append(_ samples: ArraySlice<Float>) throws -> Bool { false }
         func finish() throws -> Bool? { holdsSpeech }
+        func startNextRecording() throws {}
     }
 
     /// A classifier that fails, so dictations of synthetic test audio go by their level.
