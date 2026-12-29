@@ -2334,6 +2334,9 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         engine.downloadedModelIds = ["large"]
         XCTAssertNil(fallback("small"), "the fallback must not download a model")
 
+        engine.downloadedModelIds = ["small"]
+        XCTAssertNil(fallback(nil), "the engine would load the model it loaded last, whose files are gone")
+
         engine.downloadedModelIds = nil
         XCTAssertNotNil(fallback("large"), "the model loaded last is on this Mac")
         XCTAssertNil(fallback("small"), "an engine that does not report downloads may have to download this model")

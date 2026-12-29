@@ -956,7 +956,10 @@ final class ModelManagerService: ObservableObject {
               let loadedModelId = TranscriptionEngineReadiness.persistedRestorableModelId(pluginId: pluginId) else {
             return false
         }
-        return modelId.map { engine.currentModelId(for: $0) == engine.currentModelId(for: loadedModelId) } ?? true
+        let restoredModelId = engine.currentModelId(for: loadedModelId)
+        if let modelId { return engine.currentModelId(for: modelId) == restoredModelId }
+        // Without a requested model the engine loads this one, and downloads it if its files are gone.
+        return engine.modelCatalog.first { $0.id == restoredModelId }?.downloaded ?? true
     }
 
     /// Resolve display name for a given engine/model override combination
