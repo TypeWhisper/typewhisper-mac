@@ -15,14 +15,17 @@ final class DictationSpeechGateTests: XCTestCase {
 
         let log: Log
         let failsToFinish: Bool
+        let beforeHearing: @Sendable () -> Void
 
-        init(log: Log, failsToFinish: Bool = false) {
+        init(log: Log, failsToFinish: Bool = false, beforeHearing: @escaping @Sendable () -> Void = {}) {
             self.log = log
             self.failsToFinish = failsToFinish
+            self.beforeHearing = beforeHearing
             log.state.withLock { $0.created += 1 }
         }
 
         func append(_ samples: ArraySlice<Float>) throws -> Bool {
+            beforeHearing()
             log.state.withLock { $0.heard += samples }
             return samples.contains { $0 > 0 }
         }
@@ -141,6 +144,38 @@ final class DictationSpeechGateTests: XCTestCase {
         XCTAssertEqual(verdict, .speech)
         log.state.withLock {
             XCTAssertEqual($0.created, 1)
+            XCTAssertEqual($0.reused, 1)
+        }
+    }
+
+    func testRecordingThatEndsWhileThePreviousOneIsJudgedGetsItsOwnClassifier() async throws {
+        let log = FakeClassifier.Log()
+        let previousMayGoOn = DispatchSemaphore(value: 0)
+        let gate = DictationSpeechGate(timeout: 10) {
+            let isFirst = log.state.withLock { $0.created } == 0
+            return FakeClassifier(log: log, beforeHearing: {
+                guard isFirst else { return }
+                previousMayGoOn.wait()
+                previousMayGoOn.signal()
+            })
+        }
+        async let previousVerdict = gate.verdict(for: [0, 1])
+        try await waitUntil { log.state.withLock { $0.created == 1 } }
+
+        let verdict = await gate.verdict(for: [0, 1])
+        XCTAssertEqual(verdict, .speech)
+        log.state.withLock {
+            XCTAssertEqual($0.created, 2)
+            XCTAssertEqual($0.reused, 0)
+        }
+
+        previousMayGoOn.signal()
+        let finishedPreviousVerdict = await previousVerdict
+        XCTAssertEqual(finishedPreviousVerdict, .speech)
+        let nextVerdict = await gate.verdict(for: [0, 1])
+        XCTAssertEqual(nextVerdict, .speech)
+        log.state.withLock {
+            XCTAssertEqual($0.created, 2)
             XCTAssertEqual($0.reused, 1)
         }
     }
