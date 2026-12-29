@@ -230,7 +230,7 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         guard let loadedModelId else { return [] }
         return modelDefinitions
             .filter { $0.id == loadedModelId }
-            .map { PluginModelInfo(id: $0.id, displayName: $0.displayName, sizeDescription: $0.sizeDescription, languageCount: 99) }
+            .map { PluginModelInfo(id: $0.id, displayName: $0.displayName, sizeDescription: $0.listDescription, languageCount: $0.languageCount) }
     }
 
     var availableModels: [PluginModelInfo] {
@@ -238,8 +238,8 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
             PluginModelInfo(
                 id: def.id,
                 displayName: def.displayName,
-                sizeDescription: def.sizeDescription,
-                languageCount: 99,
+                sizeDescription: def.listDescription,
+                languageCount: def.languageCount,
                 downloaded: isModelDownloaded(def),
                 loaded: def.id == loadedModelId
             )
@@ -253,8 +253,8 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
                 PluginModelInfo(
                     id: def.id,
                     displayName: def.displayName,
-                    sizeDescription: def.sizeDescription,
-                    languageCount: 99,
+                    sizeDescription: def.listDescription,
+                    languageCount: def.languageCount,
                     downloaded: true,
                     loaded: def.id == loadedModelId
                 )
@@ -352,21 +352,38 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
     var dictionaryTermsSupport: DictionaryTermsSupport { .supported }
     var dictionaryTermsBudget: DictionaryTermsBudget { DictionaryTermsBudget(maxTotalChars: Self.maxConditioningPromptChars) }
 
-    var supportedLanguages: [String] {
-        [
-            "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo",
-            "br", "bs", "ca", "cs", "cy", "da", "de", "el", "en", "es",
-            "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw",
-            "he", "hi", "hr", "ht", "hu", "hy", "id", "is", "it", "ja",
-            "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo",
-            "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt",
-            "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt",
-            "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq",
-            "sr", "su", "sv", "sw", "ta", "te", "tg", "th", "tk", "tl",
-            "tr", "tt", "uk", "ur", "uz", "vi", "vo", "yi", "yo", "yue",
-            "zh",
-        ]
+    var supportedLanguages: [String] { Self.supportedLanguages(ofModel: selectedModelId) }
+
+    // Lets the host resolve the languages of a per-flow model override, such as the Recorder's.
+    // Looked up through the Objective-C runtime, so hosts that do not know it still load the plugin.
+    @objc(supportedLanguagesForModelId:)
+    func supportedLanguages(forModelId modelId: String?) -> [String] {
+        Self.supportedLanguages(ofModel: modelId ?? selectedModelId)
     }
+
+    static func supportedLanguages(ofModel modelId: String?) -> [String] {
+        isEnglishOnly(modelId) ? ["en"] : whisperLanguages
+    }
+
+    /// Distil-Whisper large-v3 keeps Whisper's multilingual vocabulary, but was trained on English
+    /// alone: speech in another language comes out as made-up English.
+    static func isEnglishOnly(_ modelId: String?) -> Bool {
+        modelId?.hasPrefix("distil-whisper_") == true
+    }
+
+    private static let whisperLanguages = [
+        "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo",
+        "br", "bs", "ca", "cs", "cy", "da", "de", "el", "en", "es",
+        "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw",
+        "he", "hi", "hr", "ht", "hu", "hy", "id", "is", "it", "ja",
+        "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo",
+        "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt",
+        "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt",
+        "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq",
+        "sr", "su", "sv", "sw", "ta", "te", "tg", "th", "tk", "tl",
+        "tr", "tt", "uk", "ur", "uz", "vi", "vo", "yi", "yo", "yue",
+        "zh",
+    ]
 
     func transcribe(
         audio: AudioData,
@@ -400,7 +417,7 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         return try await Self.transcribe(
             with: whisperKit,
             samples: audio.samples,
-            options: Self.decodingOptions(language: language, translate: translate),
+            options: Self.decodingOptions(language: language, translate: translate, modelId: loadedModelId),
             prompt: prompt,
             dictionaryTermHints: dictionaryTermHints
         )
@@ -487,7 +504,7 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         return try await Self.transcribe(
             with: whisperKit,
             samples: audio.samples,
-            options: Self.decodingOptions(language: language, translate: translate),
+            options: Self.decodingOptions(language: language, translate: translate, modelId: loadedModelId),
             prompt: prompt,
             dictionaryTermHints: dictionaryTermHints,
             onProgress: onProgress
@@ -697,15 +714,20 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         )
     }
 
-    static func decodingOptions(language: String?, translate: Bool) -> DecodingOptions {
-        DecodingOptions(
+    /// Without a language, WhisperKit detects one with the decoder cache already filled. The Turbo
+    /// models ship a precomputed prefill cache, with which Large v3 Turbo often settles on a wrong
+    /// language and sometimes writes the whole text in it, so detection starts from an empty cache.
+    static func decodingOptions(language: String?, translate: Bool, modelId: String? = nil) -> DecodingOptions {
+        let englishOnly = isEnglishOnly(modelId)
+        let language = englishOnly ? "en" : language
+        return DecodingOptions(
             verbose: false,
-            task: translate ? .translate : .transcribe,
+            task: translate && !englishOnly ? .translate : .transcribe,
             language: language,
             temperature: 0.0,
             temperatureFallbackCount: 3,
             usePrefillPrompt: true,
-            usePrefillCache: true,
+            usePrefillCache: language != nil,
             detectLanguage: language == nil,
             skipSpecialTokens: true,
             withoutTimestamps: false,
@@ -917,9 +939,11 @@ final class WhisperKitPlugin: NSObject, DictionaryTermHintSourceProgressTranscri
         }
     }
 
-    /// The built-in models followed by the imported ones.
+    /// The built-in models followed by the imported ones. English-only models are no longer
+    /// offered for download; whoever already has one keeps it.
     var modelDefinitions: [WhisperModelDef] {
-        Self.availableModels + importedModels.map(WhisperModelDef.init(imported:))
+        Self.availableModels.filter { !Self.isEnglishOnly($0.id) || $0.id == loadedModelId || isModelDownloaded($0) }
+            + importedModels.map(WhisperModelDef.init(imported:))
     }
 
     func modelDefinition(for modelId: String) -> WhisperModelDef? {
@@ -2348,6 +2372,16 @@ struct WhisperModelDef: Identifiable {
             : id.replacingOccurrences(of: "openai_", with: "openai/")
     }
 
+    var isEnglishOnly: Bool { WhisperKitPlugin.isEnglishOnly(id) }
+
+    /// What the host lists for the model: it appends "<count> languages" when the count is above
+    /// zero, so an English-only model says so itself instead.
+    var languageCount: Int { isEnglishOnly ? 0 : 99 }
+    var listDescription: String {
+        guard isEnglishOnly else { return sizeDescription }
+        return sizeDescription + " - " + String(localized: "English only", bundle: Bundle(for: WhisperKitPlugin.self))
+    }
+
     var isRecommended: Bool {
         guard importedModel == nil else { return false }
         let ram = ProcessInfo.processInfo.physicalMemory
@@ -2356,7 +2390,7 @@ struct WhisperModelDef: Identifiable {
         switch displayName {
         case "Tiny", "Base":
             return gb < 8
-        case "Small", "Medium", "Large v3 Turbo", "Distil Large v3 Turbo":
+        case "Small", "Medium", "Large v3 Turbo":
             return gb >= 8 && gb <= 16
         case "Large v3":
             return gb > 16
@@ -2671,6 +2705,14 @@ private struct WhisperKitSettingsView: View {
                             .padding(.vertical, 2)
                             .background(.blue.opacity(0.15), in: Capsule())
                             .foregroundStyle(.blue)
+                    }
+                    if modelDef.isEnglishOnly {
+                        Text("English only", bundle: bundle)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.secondary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.secondary)
                     }
                 }
                 if let importedModel = modelDef.importedModel {

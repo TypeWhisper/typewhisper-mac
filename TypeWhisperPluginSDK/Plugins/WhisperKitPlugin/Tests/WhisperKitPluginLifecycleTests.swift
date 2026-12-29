@@ -451,6 +451,47 @@ final class WhisperKitPluginLifecycleTests: XCTestCase {
         XCTAssertFalse(options.detectLanguage)
     }
 
+    func testLanguageDetectionStartsWithoutThePrefillCache() {
+        let detecting = WhisperKitPlugin.decodingOptions(language: nil, translate: false)
+        XCTAssertTrue(detecting.detectLanguage)
+        XCTAssertFalse(detecting.usePrefillCache)
+
+        XCTAssertTrue(WhisperKitPlugin.decodingOptions(language: "de", translate: false).usePrefillCache)
+    }
+
+    func testDistilModelsOfferAndDecodeOnlyEnglish() {
+        for model in WhisperKitPlugin.availableModels {
+            let isDistil = model.displayName.hasPrefix("Distil")
+            XCTAssertEqual(WhisperKitPlugin.supportedLanguages(ofModel: model.id) == ["en"], isDistil, model.id)
+
+            for language in ["de", nil] {
+                let options = WhisperKitPlugin.decodingOptions(language: language, translate: true, modelId: model.id)
+                XCTAssertEqual(options.language, isDistil ? "en" : language, model.id)
+                XCTAssertEqual(options.detectLanguage, !isDistil && language == nil, model.id)
+                XCTAssertEqual(options.task, isDistil ? .transcribe : .translate, model.id)
+            }
+        }
+    }
+
+    func testDistilModelsAreListedOnlyOnceInstalled() throws {
+        let host = try makeHost()
+        defer { TestSupport.remove(host.pluginDataDirectory) }
+        let plugin = WhisperKitPlugin()
+        plugin.activate(host: host)
+
+        XCTAssertFalse(plugin.availableModels.contains { $0.displayName.hasPrefix("Distil") })
+        XCTAssertEqual(plugin.availableModels.count, WhisperKitPlugin.availableModels.count - 2)
+
+        let modelId = "distil-whisper_distil-large-v3"
+        _ = try makeUsableWhisperModelDirectory(host: host, modelId: modelId)
+
+        let distil = plugin.availableModels.filter { $0.displayName.hasPrefix("Distil") }
+        XCTAssertEqual(distil.map(\.id), [modelId])
+        XCTAssertEqual(distil.first?.languageCount, 0)
+        XCTAssertEqual(distil.first?.sizeDescription, "~1.5 GB - English only")
+        XCTAssertEqual(plugin.downloadedModels.map(\.id), [modelId])
+    }
+
     func testLongTranscriptionRetriesFailedChunkAndKeepsItsPosition() async throws {
         let engine = try await FailingChunkWhisperKit(WhisperKitConfig(load: false, download: false))
         let samples = (1...3).flatMap { Array(repeating: Float($0), count: 30 * WhisperKit.sampleRate) }
