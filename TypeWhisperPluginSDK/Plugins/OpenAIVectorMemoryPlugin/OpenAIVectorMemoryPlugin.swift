@@ -42,10 +42,16 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         var runningUploads = 0
         var entries: [MemoryEntry] = []
         var unsyncedIds: Set<UUID> = []
+        /// The ones among them that were already waiting at the start. They go with the next
+        /// upload, but do not cause one.
+        var unsyncedIdsAtStart: Set<UUID> = []
         var fileMapping: [UUID: String] = [:]
         /// What still has to be deleted from the user's account. An entry goes only once
         /// OpenAI confirmed it, so what is left can be tried again.
         var pendingDeletions: [PendingDeletion] = []
+        /// Files among them whose replacement is not uploaded yet. Until then they stay
+        /// searchable, so the rounds of other files leave them alone.
+        var filesAwaitingReplacement: Set<String> = []
         /// Whether OpenAI did not find the store when a file was attached. After a change to a
         /// key of another project, the files are spread over both projects.
         var hasUnattachedFiles = false
@@ -75,6 +81,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     private var lock: NSLock { Self.lock }
     private var state = State()
     private let batchSize = 10
+    /// How often a new file is asked for until OpenAI finished processing it, at most 30 times.
+    var processingPollInterval: Duration = .seconds(1)
 
     required override init() {
         super.init()
@@ -124,7 +132,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
                 state.host = nil
                 state.apiKey = nil
             }
-            return claimUnsyncedEntries()
+            let memories = state.memories
+            return memories.unsyncedIds.isSubset(of: memories.unsyncedIdsAtStart) ? nil : claimUnsyncedEntries()
         }
         if let upload {
             Task { try? await self.send(upload) }
@@ -185,35 +194,71 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     func delete(_ ids: [UUID]) async throws {
-        let fileIds = try removeLocally(ids)
-        guard !fileIds.isEmpty else { return }
-        await startDeletions().value
-        let isIncomplete = lock.withLock {
-            state.memories.pendingDeletions.contains { !$0.fileIds.isDisjoint(with: fileIds) }
-        }
-        if isIncomplete { throw PluginError.deletionIncomplete }
-    }
-
-    /// Removes the memories from this Mac and notes their uploaded files for deletion.
-    /// Nothing changes if the note cannot be saved.
-    private func removeLocally(_ ids: [UUID]) throws -> Set<String> {
-        try lock.withLock {
-            let fileIds = Set(ids.compactMap { state.memories.fileMapping[$0] })
-            try saveNoteForDeletion(fileIds, storeId: state.memories.vectorStoreId)
-            for id in ids { state.memories.fileMapping[id] = nil }
-            state.memories.unsyncedIds.subtract(ids)
-            state.memories.entries.removeAll { ids.contains($0.id) }
-            saveLocalData()
-            return fileIds
-        }
+        try await finish(try removeEntries(ids))
     }
 
     func update(_ entry: MemoryEntry) async throws {
-        lock.withLock {
-            guard let index = state.memories.entries.firstIndex(where: { $0.id == entry.id }) else { return }
-            state.memories.entries[index] = entry
-            saveLocalData()
+        try await finish(try replaceEntry(entry))
+    }
+
+    /// The files a change made outdated, and the round that replaces them.
+    private struct FileReplacement {
+        let fileIds: Set<String>
+        let round: Task<Void, Never>
+    }
+
+    private func removeEntries(_ ids: [UUID]) throws -> FileReplacement? {
+        try changeEntries { memories in
+            memories.entries.removeAll { ids.contains($0.id) }
+            memories.unsyncedIds.subtract(ids)
+            return ids
         }
+    }
+
+    private func replaceEntry(_ entry: MemoryEntry) throws -> FileReplacement? {
+        try changeEntries { memories in
+            guard let index = memories.entries.firstIndex(where: { $0.id == entry.id }) else { return [] }
+            let old = memories.entries[index]
+            memories.entries[index] = entry
+            return Self.uploadedText(old) == Self.uploadedText(entry) ? [] : [entry.id]
+        }
+    }
+
+    /// Changes the memories on this Mac. A file holds several memories, so the others in the
+    /// files of the changed ones are uploaded again in a new file, and the old files deleted.
+    /// Nothing changes if the old files cannot be noted for deletion.
+    /// - Parameter change: Returns the memories whose uploaded text is outdated.
+    private func changeEntries(_ change: (Memories) -> [UUID]) throws -> FileReplacement? {
+        let (fileIds, upload) = try lock.withLock { () -> (Set<String>, Upload?) in
+            let memories = state.memories
+            let previous = (memories.entries, memories.unsyncedIds)
+            let fileIds = Set(change(memories).compactMap { memories.fileMapping[$0] })
+            do {
+                if !fileIds.isEmpty { try saveNoteForDeletion(fileIds, storeId: memories.vectorStoreId) }
+            } catch {
+                (memories.entries, memories.unsyncedIds) = previous
+                throw error
+            }
+            let affected = memories.fileMapping.filter { fileIds.contains($0.value) }.keys
+            let remaining = Set(memories.entries.map(\.id)).intersection(affected)
+            for id in Array(affected) { memories.fileMapping[id] = nil }
+            memories.unsyncedIds.formUnion(remaining)
+            saveLocalData()
+            let upload = remaining.isEmpty ? nil : claimUnsyncedEntries()
+            if upload != nil { memories.filesAwaitingReplacement.formUnion(fileIds) }
+            return (fileIds, upload)
+        }
+        guard !fileIds.isEmpty else { return nil }
+        return FileReplacement(fileIds: fileIds, round: startDeletions(after: upload, replacing: fileIds))
+    }
+
+    private func finish(_ replacement: FileReplacement?) async throws {
+        guard let replacement else { return }
+        await replacement.round.value
+        let isIncomplete = lock.withLock {
+            state.memories.pendingDeletions.contains { !$0.fileIds.isDisjoint(with: replacement.fileIds) }
+        }
+        if isIncomplete { throw PluginError.deletionIncomplete }
     }
 
     func listAll(offset: Int, limit: Int) async throws -> [MemoryEntry] {
@@ -231,6 +276,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             state.memories.entries.removeAll()
             state.memories.unsyncedIds.removeAll()
             state.memories.fileMapping.removeAll()
+            state.memories.filesAwaitingReplacement.removeAll()
             state.memories.vectorStoreId = nil
             state.memories.hasUnattachedFiles = false
             saveLocalData()
@@ -278,13 +324,19 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     /// Starts deleting everything noted for deletion. An upload passes its own key, because
     /// the plugin can be turned off by then.
+    /// - Parameter upload: Replaces the files to delete. It goes first, so the search misses
+    ///   nothing meanwhile. If it fails, they are deleted all the same.
     @discardableResult
-    private func startDeletions(apiKey: String? = nil) -> Task<Void, Never> {
+    private func startDeletions(
+        apiKey: String? = nil, after upload: Upload? = nil, replacing fileIds: Set<String> = []
+    ) -> Task<Void, Never> {
         lock.withLock {
             let key = apiKey ?? state.apiKey
             let previous = state.memories.deletionRound
             let round = Task {
                 await previous?.value
+                if let upload { try? await self.send(upload) }
+                self.lock.withLock { self.state.memories.filesAwaitingReplacement.subtract(fileIds) }
                 if let key { await self.deletePending(apiKey: key) }
                 NotificationCenter.default.post(name: Self.deletionRoundEnded, object: nil)
             }
@@ -303,6 +355,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             var hasFailures = false
             var reachesProject = false
             for fileId in pending.fileIds.sorted() {
+                if lock.withLock({ state.memories.filesAwaitingReplacement.contains(fileId) }) { continue }
                 switch await requestDeletion("files/\(fileId)", apiKey: apiKey) {
                 case .confirmed:
                     confirmDeletion([fileId], storeId: pending.storeId)
@@ -358,6 +411,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         guard let apiKey = state.apiKey, !state.memories.unsyncedIds.isEmpty else { return nil }
         let ids = state.memories.unsyncedIds
         state.memories.unsyncedIds.removeAll()
+        state.memories.unsyncedIdsAtStart.removeAll()
         state.memories.runningUploads += 1
         return Upload(ids: ids, apiKey: apiKey, host: state.host)
     }
@@ -366,11 +420,17 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         defer { lock.withLock { state.memories.runningUploads -= 1 } }
         do {
             let storeId = try await vectorStoreId(for: upload)
-            // Memories deleted while the store was created are not uploaded.
-            let entries = lock.withLock { state.memories.entries.filter { upload.ids.contains($0.id) } }
-            guard !entries.isEmpty else { return }
-            try await uploadAndAttach(entries: entries, upload: upload, storeId: storeId)
+            var isOutdated = false
+            while true {
+                // Memories deleted while the store was created are not uploaded.
+                let entries = lock.withLock { state.memories.entries.filter { upload.ids.contains($0.id) } }
+                guard !entries.isEmpty else { break }
+                if try await uploadAndAttach(entries: entries, upload: upload, storeId: storeId) { break }
+                isOutdated = true
+            }
+            if isOutdated { startDeletions(apiKey: upload.apiKey) }
         } catch {
+            if lock.withLock({ !state.memories.pendingDeletions.isEmpty }) { startDeletions(apiKey: upload.apiKey) }
             // The next upload sends them again.
             lock.withLock {
                 state.memories.unsyncedIds.formUnion(state.memories.entries.map(\.id).filter(upload.ids.contains))
@@ -425,9 +485,13 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         return storeId
     }
 
-    private func uploadAndAttach(entries: [MemoryEntry], upload: Upload, storeId: String) async throws {
+    private static func uploadedText(_ entry: MemoryEntry) -> String { "[\(entry.type.rawValue)] \(entry.content)" }
+
+    /// Returns false if a memory was changed or deleted during the upload. The file is then
+    /// noted for deletion and the memories have to be uploaded again.
+    private func uploadAndAttach(entries: [MemoryEntry], upload: Upload, storeId: String) async throws -> Bool {
         let apiKey = upload.apiKey
-        let content = entries.map { "[\($0.type.rawValue)] \($0.content)" }.joined(separator: "\n\n")
+        let content = entries.map(Self.uploadedText).joined(separator: "\n\n")
         let fileId = try await uploadFile(content: content, apiKey: apiKey)
         do {
             if try await !attachFileToStore(fileId: fileId, storeId: storeId, apiKey: apiKey) {
@@ -440,18 +504,20 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
                 noteForDeletion([fileId], storeId: storeId, isAttached: false)
                 saveLocalData()
             }
-            startDeletions(apiKey: apiKey)
             throw error
         }
-        let isUnused = lock.withLock { () -> Bool in
-            let present = Set(state.memories.entries.map(\.id)).intersection(entries.map(\.id))
-            for id in present { state.memories.fileMapping[id] = fileId }
-            // All its memories were deleted during the upload.
-            if present.isEmpty { noteForDeletion([fileId], storeId: storeId) }
+        return lock.withLock {
+            let ids = Set(entries.map(\.id))
+            let current = state.memories.entries.filter { ids.contains($0.id) }
+            let isCurrent = current.map(Self.uploadedText) == entries.map(Self.uploadedText)
+            if isCurrent {
+                for id in ids { state.memories.fileMapping[id] = fileId }
+            } else {
+                noteForDeletion([fileId], storeId: storeId)
+            }
             saveLocalData()
-            return present.isEmpty
+            return isCurrent
         }
-        if isUnused { startDeletions(apiKey: apiKey) }
     }
 
     private func uploadFile(content: String, apiKey: String) async throws -> String {
@@ -477,6 +543,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     /// Returns false if the key does not reach the store. Another attempt would not help then,
     /// so it is no error. Otherwise each new memory would upload everything again.
+    /// OpenAI processes the file afterwards. Only then it can be searched, so this waits for it.
     private func attachFileToStore(fileId: String, storeId: String, apiKey: String) async throws -> Bool {
         var request = URLRequest(url: URL(string: "https://api.openai.com/v1/vector_stores/\(storeId)/files")!)
         request.httpMethod = "POST"
@@ -485,11 +552,19 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         request.addValue("assistants=v2", forHTTPHeaderField: "OpenAI-Beta")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["file_id": fileId])
         request.timeoutInterval = 15
-        switch (try await PluginHTTPClient.data(for: request).1 as? HTTPURLResponse)?.statusCode {
-        case 200: return true
-        case 404: return false
-        default: throw PluginError.uploadFailed
+        var (data, response) = try await PluginHTTPClient.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 404 { return false }
+        for poll in 0...30 {
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { break }
+            if json["status"] as? String == "completed" { return true }
+            guard json["status"] as? String == "in_progress", poll < 30 else { break }
+            try await Task.sleep(for: processingPollInterval)
+            (data, response) = try await PluginHTTPClient.data(
+                for: self.request("GET", "vector_stores/\(storeId)/files/\(fileId)", apiKey: apiKey)
+            )
         }
+        throw PluginError.uploadFailed
     }
 
     private enum DeletionResult {
@@ -552,7 +627,12 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         if let url = state.memories.pendingDeletionsURL, let data = try? Data(contentsOf: url) {
             state.memories.pendingDeletions = (try? JSONDecoder().decode([PendingDeletion].self, from: data)) ?? []
         }
-        defer { state.memories.unsyncedIds.formIntersection(state.memories.entries.map(\.id)) }
+        defer {
+            let memories = state.memories
+            let waiting = Set(memories.entries.map(\.id)).subtracting(memories.fileMapping.keys)
+            memories.unsyncedIdsAtStart.formUnion(waiting.subtracting(memories.unsyncedIds))
+            memories.unsyncedIds = waiting
+        }
         // The app quit during Clear All, before the emptied memories were saved.
         guard !state.memories.pendingDeletions.contains(where: \.clearsMemories) else {
             saveLocalData()
@@ -625,9 +705,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         lock.withLock { state.memories.entries }.sorted { $0.createdAt > $1.createdAt }
     }
 
-    fileprivate func deleteMemory(_ id: UUID) throws {
-        guard try !removeLocally([id]).isEmpty else { return }
-        startDeletions()
+    /// Removes the memory at once. The returned task ends when its file is replaced.
+    fileprivate func deleteMemory(_ id: UUID) throws -> Task<Void, Never>? {
+        try removeEntries([id])?.round
     }
 
     /// Whether something is still to be deleted once the running deletions are over.
@@ -652,13 +732,11 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         }
     }
 
-    fileprivate func updateMemoryContent(_ id: UUID, newContent: String) {
-        lock.withLock {
-            guard let index = state.memories.entries.firstIndex(where: { $0.id == id }) else { return }
-            state.memories.entries[index].content = newContent
-            state.memories.entries[index].lastAccessedAt = Date()
-            saveLocalData()
-        }
+    fileprivate func updateMemoryContent(_ id: UUID, newContent: String) throws -> Task<Void, Never>? {
+        guard var entry = lock.withLock({ state.memories.entries.first { $0.id == id } }) else { return nil }
+        entry.content = newContent
+        entry.lastAccessedAt = Date()
+        return try replaceEntry(entry)?.round
     }
 
     fileprivate var statusText: String {
@@ -776,11 +854,9 @@ private struct OpenAIVectorMemorySettingsView: View {
                         MemoryRowView(
                             memory: memory,
                             onDelete: {
-                                couldNotSave = (try? plugin.deleteMemory(memory.id)) == nil
-                                memories = plugin.getAllMemories()
-                                Task { await refreshDeletionState() }
+                                showChange { try plugin.deleteMemory(memory.id) }
                             },
-                            onSave: { plugin.updateMemoryContent(memory.id, newContent: $0); memories = plugin.getAllMemories() }
+                            onSave: { content in showChange { try plugin.updateMemoryContent(memory.id, newContent: content) } }
                         )
                     }
                 }.listStyle(.inset)
@@ -796,6 +872,17 @@ private struct OpenAIVectorMemorySettingsView: View {
                 .receive(on: DispatchQueue.main)
         ) { _ in
             Task { await refreshDeletionState() }
+        }
+    }
+
+    private func showChange(_ change: () throws -> Task<Void, Never>?) {
+        var replacement: Task<Void, Never>?
+        couldNotSave = false
+        do { replacement = try change() } catch { couldNotSave = true }
+        memories = plugin.getAllMemories()
+        Task { [replacement] in
+            await replacement?.value
+            await refreshDeletionState()
         }
     }
 
