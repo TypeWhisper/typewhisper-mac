@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CryptoKit
 import XCTest
 @testable import TypeWhisper
@@ -10593,6 +10594,38 @@ final class CloudFolderSyncTests: XCTestCase {
         await fulfillment(of: [notified], timeout: 1)
 
         XCTAssertTrue(observedDeletion)
+    }
+
+    @MainActor
+    func testHistorySyncPreferencesPublishManyDeletionsOnce() throws {
+        let suiteName = "CloudFolderSyncHistoryDeletions-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let preferences = HistorySyncPreferences(defaults: defaults)
+        let deletedIDs = (0..<50).map { _ in UUID() }
+        let keptID = UUID()
+        let date = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        var publishedDeletions = 0
+        var publishedSuppressions = 0
+        var cancellables = Set<AnyCancellable>()
+        preferences.$explicitDeletions.dropFirst().sink { _ in publishedDeletions += 1 }.store(in: &cancellables)
+        preferences.$suppressedRecordIDs.dropFirst().sink { _ in publishedSuppressions += 1 }.store(in: &cancellables)
+
+        preferences.recordRetentionPrunes(deletedIDs + [keptID], at: date)
+        XCTAssertEqual(publishedSuppressions, 1)
+        XCTAssertEqual(publishedDeletions, 0)
+
+        preferences.recordExplicitDeletions(Dictionary(uniqueKeysWithValues: deletedIDs.map { ($0, date) }))
+        XCTAssertEqual(publishedSuppressions, 2)
+        XCTAssertEqual(publishedDeletions, 1)
+
+        for journal in [preferences, HistorySyncPreferences(defaults: defaults)] {
+            XCTAssertEqual(
+                journal.explicitDeletions,
+                Dictionary(uniqueKeysWithValues: deletedIDs.map { ($0.uuidString.lowercased(), date) })
+            )
+            XCTAssertEqual(journal.suppressedRecordIDs, [keptID.uuidString.lowercased(): date])
+        }
     }
 
     @MainActor
