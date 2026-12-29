@@ -36,6 +36,9 @@ EXPECTED_KEYCHAIN_ACCESS_GROUP="2D8ALY3LCL.com.typewhisper.writing-services"
 # Undefined symbols that indicate launching other processes.
 # shellcheck disable=SC2016 # the dollar sign is part of the ObjC class symbol
 PROCESS_SYMBOL_PATTERN='^_(posix_spawn|posix_spawnp|execve|execv|execvp|fork|vfork|system|popen)$|^_OBJC_CLASS_\$_NSTask$'
+# Undefined symbols that create or post keyboard events, ask for that permission or control other
+# apps through Accessibility. App Review rejects this under guideline 2.4.5.
+OTHER_APP_CONTROL_SYMBOL_PATTERN='^_(CGEventCreateKeyboardEvent|CGEventPost|CGEventPostToPid|CGEventPostToPSN|CGEventTapPostEvent|CGPostKeyboardEvent|CG(Preflight|Request)PostEventAccess|AXIsProcessTrusted|AXIsProcessTrustedWithOptions|AX(UIElement|Observer|Value)[A-Za-z]+)$'
 # Reviewed process-launch imports that come from third-party libraries linked
 # into plugins. Format: "<plugin bundle>:<sorted symbols>". A plugin passes only
 # if its imports match its entry exactly; any new symbol fails the audit.
@@ -146,12 +149,6 @@ for key in "${FORBIDDEN_INFO_KEYS[@]}"; do
         pass "no $key"
     fi
 done
-# Same values as AppStoreInputAccess.isAutoPasteEnabled.
-if plist_value "$info_path" TypeWhisperAutoPasteEnabled | grep -Eiqx 'yes|true|1'; then
-    fail "synthetic paste is on (TYPEWHISPER_APPSTORE_AUTOPASTE); App Review rejects it under guideline 2.4.5"
-else
-    pass "clipboard-only, no synthetic paste"
-fi
 
 # --- Bundled components -------------------------------------------------------
 section "Bundled components"
@@ -232,6 +229,38 @@ for allowed in "${allowed_plugins[@]}"; do
     [[ -d "$contents/PlugIns/$allowed" ]] || fail "catalog plugin missing from Contents/PlugIns: $allowed"
 done
 pass "${#plugin_bundles[@]} catalog plugin bundles, $appex_count app extensions in Contents/PlugIns"
+
+# --- Insertion keys -------------------------------------------------------------
+# One small app per key (docs/appstore/README.md, "Direct insertion"). No other apps may be nested.
+section "Insertion keys"
+key_list="$repo_root/AppStore/InsertionKeys/InsertionKeys.json"
+key_apps=()
+key_problems=0
+key_fail() { fail "$*"; key_problems=1; }
+expected_keys=$(plutil -convert json -o - "$key_list" 2>/dev/null | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sort)
+[[ -n "$expected_keys" ]] || key_fail "no keys in $key_list"
+found_keys=""
+while IFS= read -r -d '' nested; do
+    if [[ "$(dirname "$nested")" != "$contents/Library/InsertionKeys" ]]; then
+        key_fail "unexpected nested app: $(relative "$nested")"
+        continue
+    fi
+    key_apps+=("$nested")
+    nested_info="$nested/Contents/Info.plist"
+    key=$(plist_value "$nested_info" TypeWhisperInsertionKey)
+    found_keys+="$key"$'\n'
+    [[ "$(plist_value "$nested_info" CFBundleIdentifier)" == "$bundle_id.key.$key" ]] \
+        || key_fail "unexpected bundle identifier in $(relative "$nested")"
+    [[ "$(plist_value "$nested_info" LSUIElement)" == "true" ]] || key_fail "$(relative "$nested") shows a Dock icon"
+    for version_key in CFBundleShortVersionString CFBundleVersion; do
+        [[ "$(plist_value "$nested_info" "$version_key")" == "$(plist_value "$info_path" "$version_key")" ]] \
+            || key_fail "$version_key of $(relative "$nested") differs from the app"
+    done
+done < <(find "$contents" -name '*.app' -print0)
+if [[ "$(sort <<<"${found_keys%$'\n'}")" != "$expected_keys" ]]; then
+    key_fail "Contents/Library/InsertionKeys does not match InsertionKeys.json"
+fi
+[[ "$key_problems" -eq 0 ]] && pass "${#key_apps[@]} insertion keys match InsertionKeys.json"
 
 # --- Linked libraries ---------------------------------------------------------
 section "Linked libraries"
@@ -338,6 +367,11 @@ if [[ "$require_universal" -eq 1 ]]; then
             fi
         done < <(find_machos "$contents/Frameworks")
     fi
+    for key_app in "${key_apps[@]}"; do
+        while IFS= read -r -d '' binary; do
+            check_archs "$binary" arm64 x86_64
+        done < <(find_machos "$key_app")
+    done
     for plugin in "${plugin_bundles[@]}"; do
         while IFS= read -r -d '' binary; do
             check_archs "$binary" arm64
@@ -348,11 +382,14 @@ else
     [[ -f "$executable_path" ]] && echo "  info  $(relative "$executable_path"): $(lipo -archs "$executable_path" 2>/dev/null)"
 fi
 
+# Undefined symbols of a binary that match a pattern, on one line.
+matching_imports() {
+    nm -arch all -u -j "$1" 2>/dev/null | grep -E "$2" | sort -u | paste -sd ' ' -
+}
+
 # --- Process launching ----------------------------------------------------------
 # The host app reports these imports as warnings; plugin bundles fail on them.
-process_imports() {
-    nm -u -j "$1" 2>/dev/null | grep -E "$PROCESS_SYMBOL_PATTERN" | sort -u | paste -sd ' ' -
-}
+process_imports() { matching_imports "$1" "$PROCESS_SYMBOL_PATTERN"; }
 
 is_known_plugin_import() {
     local entry
@@ -396,6 +433,18 @@ for binary in "${all_machos[@]}"; do
     fi
 done
 [[ "$host_clean" -eq 1 ]] && pass "no process-launch imports in the host app"
+
+# --- Posting keys and Accessibility ----------------------------------------------
+section "Posting keys and controlling other apps"
+control_clean=1
+for binary in "${all_machos[@]}"; do
+    symbols=$(matching_imports "$binary" "$OTHER_APP_CONTROL_SYMBOL_PATTERN")
+    if [[ -n "$symbols" ]]; then
+        fail "$(relative "$binary") imports: $symbols"
+        control_clean=0
+    fi
+done
+[[ "$control_clean" -eq 1 ]] && pass "no imports that post keys or use Accessibility in ${#all_machos[@]} binaries"
 
 # --- Code signature and entitlements --------------------------------------------
 section "Code signature and entitlements"
@@ -442,7 +491,7 @@ else
     signed_components=("$app_path")
     while IFS= read -r -d '' component; do
         signed_components+=("$component")
-    done < <(find "$contents" \( -name '*.appex' -o -name '*.bundle' -o -name '*.framework' \) -prune -print0)
+    done < <(find "$contents" \( -name '*.appex' -o -name '*.bundle' -o -name '*.framework' -o -name '*.app' \) -prune -print0)
     for component in "${signed_components[@]}"; do
         keys=$(codesign -d --xml --entitlements - "$component" 2>/dev/null \
             | plutil -convert xml1 -o - - 2>/dev/null \
@@ -457,6 +506,20 @@ else
         fi
     done
     pass "checked forbidden entitlements in ${#signed_components[@]} signed components"
+
+    # More entitlements would need a provisioning profile per key.
+    expected_key_entitlements=$'com.apple.security.app-sandbox\ncom.apple.security.application-groups'
+    key_entitlements_ok=1
+    for key_app in "${key_apps[@]}"; do
+        keys=$(codesign -d --xml --entitlements - "$key_app" 2>/dev/null \
+            | plutil -convert xml1 -o - - 2>/dev/null \
+            | sed -n 's:.*<key>\(.*\)</key>.*:\1:p' | sort)
+        if [[ "$keys" != "$expected_key_entitlements" ]]; then
+            fail "$(relative "$key_app") must have only the sandbox and the app group: $(tr '\n' ' ' <<<"$keys")"
+            key_entitlements_ok=0
+        fi
+    done
+    [[ "$key_entitlements_ok" -eq 1 ]] && pass "the insertion keys have only the sandbox and the app group"
 fi
 
 # --- Summary --------------------------------------------------------------------

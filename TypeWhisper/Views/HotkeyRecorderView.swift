@@ -241,7 +241,12 @@ struct HotkeyRecorderView: View {
 
     private static func globalSlotDisplayName(_ slot: HotkeySlotType) -> String {
         switch slot {
-        case .hybrid: return String(localized: "Hybrid")
+        case .hybrid:
+            #if APPSTORE
+            return SetupWizardDefaultHotkey.dictateTitle
+            #else
+            return String(localized: "Hybrid")
+            #endif
         case .pushToTalk: return String(localized: "Push-to-Talk")
         case .toggle: return String(localized: "Toggle")
         case .promptPalette: return String(localized: "Palette shortcut")

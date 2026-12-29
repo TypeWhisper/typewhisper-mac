@@ -23,6 +23,13 @@ mkdir -p "$output_root"
 # the current set from scratch.
 rm -rf "$app_path/Contents/PlugIns"
 
+# Otherwise the insertion keys of this build take F keys on this Mac.
+unregister_builds() {
+    "$repo_root/scripts/appstore/unregister_builds.sh" "$output_root" \
+        || echo "Could not unregister the build; insertion keys may stay taken on this Mac." >&2
+}
+trap unregister_builds EXIT
+
 echo "Building the universal Release app (log: ${log_path#"$repo_root/"})..."
 if ! xcodebuild -project "$repo_root/TypeWhisperAppStore.xcodeproj" \
     -scheme TypeWhisperAppStore -configuration Release \

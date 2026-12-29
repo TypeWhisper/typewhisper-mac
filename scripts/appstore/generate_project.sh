@@ -9,6 +9,7 @@ if ! command -v xcodegen >/dev/null 2>&1; then
     exit 1
 fi
 
+python3 scripts/appstore/generate_insertion_keys.py
 xcodegen generate --spec appstore-project.yml --project . --quiet
 echo "Generated TypeWhisperAppStore.xcodeproj"
 

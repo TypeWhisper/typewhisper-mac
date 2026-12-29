@@ -37,6 +37,7 @@ DATEIEN UND INTEGRATIONEN
 
 TYPEWHISPER PREMIUM
 
+• Direkt einfügen: Diktiere ohne ⌘V direkt ins Textfeld, in Apps, die macOS-Dienste unterstützen
 • Meeting-Automation: Erinnerung vor Kalender-Meetings oder automatischer Aufnahmestart, sobald du beitrittst
 • Sprechererkennung: Sieh in Aufnahmen und transkribierten Dateien, wer was gesagt hat. Die Erkennung läuft auf deinem Mac
 • Cloud-Sync: Halte Wörterbuch und Snippets über iCloud oder einen Ordner deiner Wahl auf deinen Geräten synchron
@@ -51,6 +52,6 @@ DATENSCHUTZ ZUERST
 • Cloud-Anbieter sind optional und werden nur genutzt, wenn du sie einrichtest
 • Keine Werbung und kein Tracking durch Dritte
 
-Diktieren, lokale Modelle, Workflows, Wörterbuch und Snippets funktionieren ohne Account oder Abo. Einige Modelle benötigen Apple Silicon, einen Modelldownload oder eine Internetverbindung. Cloud-Anbieter benötigen eigene Zugangsdaten. TypeWhisper kopiert dein Diktat in die Zwischenablage, eingefügt wird es mit ⌘V.
+Diktieren, lokale Modelle, Workflows, Wörterbuch und Snippets funktionieren ohne Account oder Abo. Einige Modelle benötigen Apple Silicon, einen Modelldownload oder eine Internetverbindung. Cloud-Anbieter benötigen eigene Zugangsdaten. TypeWhisper kopiert dein Diktat in die Zwischenablage, und du fügst es mit ⌘V ein. Mit Premium geht es in Apps, die macOS-Dienste unterstützen, direkt ins Textfeld.
 
 Nutzungsbedingungen (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

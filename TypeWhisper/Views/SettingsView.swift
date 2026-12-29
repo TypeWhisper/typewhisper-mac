@@ -1744,19 +1744,9 @@ struct RecordingSettingsView: View {
                     }
 
 #if APPSTORE
-                    if dictation.needsAccessibilityPermission {
-                        AppStorePermissionRow(
-                            dictation: dictation,
-                            kind: .accessibility,
-                            titleStyle: .short,
-                            labelColor: .orange
-                        )
-                    }
-
                     if dictation.needsInputMonitoringPermission {
                         AppStorePermissionRow(
                             dictation: dictation,
-                            kind: .inputMonitoring,
                             titleStyle: .short,
                             labelColor: .orange
                         )
@@ -2093,12 +2083,8 @@ struct PermissionsBanner: View {
             }
 
 #if APPSTORE
-            if dictation.needsAccessibilityPermission {
-                AppStorePermissionRow(dictation: dictation, kind: .accessibility, labelColor: .red)
-            }
-
             if dictation.needsInputMonitoringPermission {
-                AppStorePermissionRow(dictation: dictation, kind: .inputMonitoring, labelColor: .red)
+                AppStorePermissionRow(dictation: dictation, labelColor: .red)
             }
 #else
             if dictation.needsAccessibilityPermission {

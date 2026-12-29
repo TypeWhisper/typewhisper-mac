@@ -868,6 +868,17 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var carbonHotkeyEventHandlerRef: EventHandlerRef?
     private var recentEventTapDispatches: [HotkeyDispatchKey: Date] = [:]
 #if APPSTORE
+    /// Picks the dictation shortcut the frontmost app handles as the shortcut of a macOS
+    /// service (`DirectInsertionShortcut`).
+    var serviceHotkeyProvider: (([UnifiedHotkey]) -> UnifiedHotkey?)?
+    /// The dictation shortcut that is not registered with Carbon, which would consume it, so
+    /// that it reaches the frontmost app and through its request `DictationTextService`.
+    private(set) var serviceHotkey: UnifiedHotkey?
+    /// Called for each press of `serviceHotkey` that the event tap or a local monitor reports,
+    /// before it starts or stops a dictation. False when the service handled this press already.
+    var onServiceHotkeyPress: (() -> Bool)?
+    /// Called for each reported release of `serviceHotkey`, before it may stop the dictation.
+    var onServiceHotkeyRelease: (() -> Void)?
     /// Presses and releases the event tap reported that Carbon still has to report. The tap is
     /// listen-only, so Carbon sees them too, but its copy waits until the main thread is free.
     /// Starting a dictation can take longer than `monitorDedupWindow`.
@@ -1532,6 +1543,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     private func installCarbonHotkeys() {
         tearDownCarbonHotkeys()
+#if APPSTORE
+        serviceHotkey = serviceHotkeyProvider?(dictationHotkeys)
+#endif
 
         var nextId: UInt32 = 1
         if let registration = meetingCountdownAction.withLock({ $0 }) {
@@ -1545,6 +1559,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         for slotType in HotkeySlotType.allCases {
             for state in slots[slotType] ?? [] {
                 guard let hotkey = state.hotkey else { continue }
+#if APPSTORE
+                if slotType.startsDictation, hotkey == serviceHotkey { continue }
+#endif
                 registerCarbonHotkeyIfSupported(
                     id: nextId,
                     target: .slot(slotType),
@@ -3480,6 +3497,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         hotkey: UnifiedHotkey,
         requestTimestamp: UInt64 = HotkeyService.requestTimestamp()
     ) {
+#if APPSTORE
+        if slotType.startsDictation, hotkey == serviceHotkey, onServiceHotkeyPress?() == false { return }
+#endif
         // A bare Control press may belong to an unrelated shortcut. Report the
         // delayed action only after its hold is confirmed, before recording starts.
         if isActive || !shouldDelayHybridModifierHold(for: slotType, hotkey: hotkey) {
@@ -3561,6 +3581,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func handleKeyUp(slotType: HotkeySlotType, hotkey: UnifiedHotkey? = nil) {
+#if APPSTORE
+        if slotType.startsDictation, let hotkey, hotkey == serviceHotkey { onServiceHotkeyRelease?() }
+#endif
         if slotType == .hybrid, pendingHybridModifierHoldWorkItem != nil {
             cancelPendingHybridModifierHold()
             return
@@ -3801,6 +3824,93 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         onDictationStop?()
     }
 
+#if APPSTORE
+    // MARK: - Shortcut of the macOS Service
+
+    /// macOS hands this shortcut to the frontmost app, so `DictationTextService` reports it
+    /// here. It records in the mode of its slot. Any dictation shortcut stops its dictation, and
+    /// it stops theirs. Returns whether it started a dictation.
+    ///
+    /// `reportsRelease`: false when the release cannot be seen. Push-to-Talk would end at once
+    /// then, so it records until the next press.
+    func serviceShortcutPressed(reportsRelease: Bool = true) -> Bool {
+        onHotkeyAction?()
+        if isActive {
+            stopActiveDictation()
+            return false
+        }
+        guard !dictationHotkeysPaused else { return false }
+        cancelPendingHybridModifierHold()
+        let slotType = serviceSlotType == .pushToTalk && !reportsRelease ? .hybrid : serviceSlotType
+        activeSlotType = slotType
+        keyDownTime = now()
+        isActive = true
+        currentMode = slotType == .toggle ? .toggle : .pushToTalk
+        onDictationStart?(Self.requestTimestamp())
+        // A rejected start has reset this already.
+        return isActive
+    }
+
+    private var serviceSlotType: HotkeySlotType {
+        guard let serviceHotkey else { return .hybrid }
+        return [HotkeySlotType.hybrid, .pushToTalk, .toggle].first { hotkeys(for: $0).contains(serviceHotkey) } ?? .hybrid
+    }
+
+    /// Shortcuts that start a dictation, in the order the settings show them.
+    var dictationHotkeys: [UnifiedHotkey] {
+        [HotkeySlotType.hybrid, .pushToTalk, .toggle].flatMap { hotkeys(for: $0) }
+    }
+
+    /// Asks `serviceHotkeyProvider` again. Does nothing while monitoring is suspended, which
+    /// asks when it resumes.
+    func updateServiceHotkey() {
+        guard localMonitor != nil, serviceHotkeyProvider?(dictationHotkeys) != serviceHotkey else { return }
+        installCarbonHotkeys()
+    }
+
+    /// Whether a press of `serviceHotkey` is reported here as well as through a service request.
+    @MainActor var reportsServiceHotkeyPresses: Bool {
+        serviceHotkey != nil && (eventTapHandle.isEnabled || (localMonitor != nil && NSApp.isActive))
+    }
+
+    /// Whether `serviceHotkey` is down, as far as its presses are reported here.
+    var isServiceHotkeyDown: Bool {
+        guard let serviceHotkey else { return false }
+        return slots.contains { slotType, states in
+            slotType.startsDictation && states.contains { $0.hotkey == serviceHotkey && $0.keyWasDown }
+        }
+    }
+
+    /// Whether `serviceHotkey` is held now, also when nothing reports its presses.
+    var isServiceHotkeyHeld: Bool {
+        guard let serviceHotkey else { return false }
+        let modifiers = NSEvent.ModifierFlags(rawValue: serviceHotkey.modifierFlags)
+            .intersection([.command, .option, .control, .shift])
+        return keyStateProvider(serviceHotkey.keyCode) && modifierFlagsStateProvider().isSuperset(of: modifiers)
+    }
+
+    var isDictationActive: Bool { isActive }
+
+    /// Whether the release of the shortcut decides if the dictation goes on.
+    var activeDictationAwaitsRelease: Bool {
+        isActive && currentMode == .pushToTalk
+    }
+
+#if DEBUG
+    /// Asks `serviceHotkeyProvider` without installing any monitor.
+    func updateServiceHotkeyForTesting() {
+        serviceHotkey = serviceHotkeyProvider?(dictationHotkeys)
+    }
+#endif
+
+    /// Returns whether the release stopped the dictation. A short press keeps it running.
+    func serviceShortcutReleased() -> Bool {
+        guard isActive, let activeSlotType, activeSlotType.startsDictation, activeGlobalHotkey == nil else { return false }
+        handleKeyUp(slotType: activeSlotType)
+        return !isActive
+    }
+#endif
+
     private func dispatchWorkflowTextProcessingWhenInputSettles(
         workflowId: UUID,
         deadline: Date? = nil,
@@ -3918,6 +4028,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             0x66: "英数", 0x68: "かな",
         ]
         if let name = specialKeys[keyCode] { return name }
+#if APPSTORE
+        // Offered as insertion keys.
+        if let name = [0x6A: "F16", 0x40: "F17", 0x4F: "F18", 0x50: "F19"][keyCode] { return name }
+#endif
 
         let modifierNames: [UInt16: String] = [
             0x37: String(localized: "Left Command"), 0x36: String(localized: "Right Command"),

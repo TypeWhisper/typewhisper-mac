@@ -435,11 +435,8 @@ struct HomeSettingsView: View {
                 .onAppear { dictation.requestMicPermissionIfUndetermined() }
             }
 #if APPSTORE
-            if dictation.needsAccessibilityPermission {
-                AppStorePermissionRow(dictation: dictation, kind: .accessibility)
-            }
             if dictation.needsInputMonitoringPermission {
-                AppStorePermissionRow(dictation: dictation, kind: .inputMonitoring)
+                AppStorePermissionRow(dictation: dictation)
             }
 #else
             if dictation.needsAccessibilityPermission {
