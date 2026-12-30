@@ -576,7 +576,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         guard let url = state.memories.pendingDeletionsURL else { return true }
         guard !state.memories.pendingDeletions.isEmpty else {
             try? FileManager.default.removeItem(at: url)
-            return true
+            return !FileManager.default.fileExists(atPath: url.path)
         }
         do {
             try JSONEncoder().encode(state.memories.pendingDeletions).write(to: url, options: .atomic)
@@ -637,10 +637,14 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     /// Forgets what could not be deleted. The user looks after it in the OpenAI account.
-    func discardPendingDeletions() {
-        lock.withLock {
+    func discardPendingDeletions() throws {
+        try lock.withLock {
+            let previous = state.memories.pendingDeletions
             state.memories.pendingDeletions = []
-            saveLocalData()
+            guard savePendingDeletions() else {
+                state.memories.pendingDeletions = previous
+                throw PluginError.deletionNotSaved
+            }
         }
     }
 
@@ -745,8 +749,8 @@ private struct OpenAIVectorMemorySettingsView: View {
                         }
                     }.controlSize(.small)
                     Button(String(localized: "Dismiss", bundle: openAIVectorMemoryLocalizationBundle)) {
-                        plugin.discardPendingDeletions()
-                        hasUnconfirmedDeletions = false
+                        couldNotSave = (try? plugin.discardPendingDeletions()) == nil
+                        hasUnconfirmedDeletions = couldNotSave
                     }.buttonStyle(.borderless).controlSize(.small)
                 }
             }
