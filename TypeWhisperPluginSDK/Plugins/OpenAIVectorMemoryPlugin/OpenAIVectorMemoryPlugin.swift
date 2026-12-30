@@ -59,6 +59,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         var fileIds: Set<String>
         var deletesStore: Bool
         var mayMixProjects: Bool
+        /// Set by Clear All until the emptied memories are saved as well.
+        var clearsMemories: Bool
     }
 
     private struct WeakMemories {
@@ -106,9 +108,13 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
                 return false
             }
             memories.vectorStoreId = nil
+            memories.hasUnattachedFiles = false
             return true
         }
-        if forgetsStore { host.setUserDefault(nil, forKey: "vectorStoreId") }
+        if forgetsStore {
+            host.setUserDefault(nil, forKey: "vectorStoreId")
+            host.setUserDefault(nil, forKey: "hasUnattachedFiles")
+        }
     }
 
     func deactivate() {
@@ -219,7 +225,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     func deleteAll() async throws {
         let host = try lock.withLock { () -> HostServices? in
             let storeId = state.memories.vectorStoreId
-            try saveNoteForDeletion(Set(state.memories.fileMapping.values), storeId: storeId, deletesStore: storeId != nil)
+            try saveNoteForDeletion(
+                Set(state.memories.fileMapping.values), storeId: storeId, deletesStore: storeId != nil, clearsMemories: true
+            )
             state.memories.entries.removeAll()
             state.memories.unsyncedIds.removeAll()
             state.memories.fileMapping.removeAll()
@@ -238,9 +246,11 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
 
     /// Notes and saves what to delete before its IDs are removed elsewhere. Without the saved
     /// note they would be lost with the next restart. Call it with the lock held.
-    private func saveNoteForDeletion(_ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false) throws {
+    private func saveNoteForDeletion(
+        _ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, clearsMemories: Bool = false
+    ) throws {
         let previous = state.memories.pendingDeletions
-        noteForDeletion(fileIds, storeId: storeId, deletesStore: deletesStore)
+        noteForDeletion(fileIds, storeId: storeId, deletesStore: deletesStore, clearsMemories: clearsMemories)
         guard savePendingDeletions() else {
             state.memories.pendingDeletions = previous
             throw PluginError.deletionNotSaved
@@ -248,16 +258,20 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     /// Call it with the lock held, and save afterwards.
-    private func noteForDeletion(_ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, isAttached: Bool = true) {
+    private func noteForDeletion(
+        _ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, isAttached: Bool = true, clearsMemories: Bool = false
+    ) {
         guard !fileIds.isEmpty || deletesStore else { return }
         let mayMixProjects = state.memories.hasUnattachedFiles || !isAttached
         if let index = state.memories.pendingDeletions.firstIndex(where: { $0.storeId == storeId }) {
             state.memories.pendingDeletions[index].fileIds.formUnion(fileIds)
             if deletesStore { state.memories.pendingDeletions[index].deletesStore = true }
             if mayMixProjects { state.memories.pendingDeletions[index].mayMixProjects = true }
+            if clearsMemories { state.memories.pendingDeletions[index].clearsMemories = true }
         } else {
             state.memories.pendingDeletions.append(PendingDeletion(
-                storeId: storeId, fileIds: fileIds, deletesStore: deletesStore, mayMixProjects: mayMixProjects
+                storeId: storeId, fileIds: fileIds, deletesStore: deletesStore, mayMixProjects: mayMixProjects,
+                clearsMemories: clearsMemories
             ))
         }
     }
@@ -539,6 +553,11 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             state.memories.pendingDeletions = (try? JSONDecoder().decode([PendingDeletion].self, from: data)) ?? []
         }
         defer { state.memories.unsyncedIds.formIntersection(state.memories.entries.map(\.id)) }
+        // The app quit during Clear All, before the emptied memories were saved.
+        guard !state.memories.pendingDeletions.contains(where: \.clearsMemories) else {
+            saveLocalData()
+            return
+        }
         if let url = state.memories.localEntriesURL, let data = try? Data(contentsOf: url) {
             state.memories.entries = (try? JSONDecoder.memoryDecoder.decode([MemoryEntry].self, from: data)) ?? []
         }
@@ -571,7 +590,11 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     private func saveLocalData() {
         savePendingDeletions()
         if let url = state.memories.localEntriesURL, let data = try? JSONEncoder.memoryEncoder.encode(state.memories.entries) {
-            try? data.write(to: url, options: .atomic)
+            let isSaved = (try? data.write(to: url, options: .atomic)) != nil
+            if isSaved, state.memories.pendingDeletions.contains(where: \.clearsMemories) {
+                for index in state.memories.pendingDeletions.indices { state.memories.pendingDeletions[index].clearsMemories = false }
+                savePendingDeletions()
+            }
         }
         if let url = state.memories.fileMappingURL {
             let raw = Dictionary(uniqueKeysWithValues: state.memories.fileMapping.map { ($0.key.uuidString, $0.value) })

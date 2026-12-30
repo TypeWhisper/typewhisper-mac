@@ -396,16 +396,37 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         try JSONEncoder.memoryEncoder.encode([memory]).write(to: directory.appendingPathComponent("entries.json"))
         try JSONEncoder().encode([memory.id.uuidString: "file_old"])
             .write(to: directory.appendingPathComponent("file-mapping.json"))
-        let note = #"[{"storeId":"vs_old","fileIds":["file_old"],"deletesStore":true,"mayMixProjects":false}]"#
+        let note = #"[{"storeId":"vs_old","fileIds":["file_old"],"deletesStore":true,"mayMixProjects":false,"clearsMemories":true}]"#
         try Data(note.utf8).write(to: directory.appendingPathComponent("pending-deletions.json"))
 
-        let plugin = activePlugin(host)
+        var plugin = activePlugin(host)
+        XCTAssertEqual(plugin.memoryCount, 0)
         XCTAssertNil(host.userDefault(forKey: "vectorStoreId"))
         await plugin.retryDeletions()
         XCTAssertEqual(server.requests, ["DELETE /v1/files/file_old", "DELETE /v1/vector_stores/vs_old"])
 
         try await plugin.store(memories(10))
         XCTAssertEqual(server.requests.last, "POST /v1/vector_stores/vs_1/files")
+        XCTAssertEqual(server.uploads.count, 1)
+        XCTAssertFalse(server.uploads.contains { $0.contains("old") })
+
+        // The new memories stay after the next restart.
+        plugin = activePlugin(host)
+        XCTAssertEqual(plugin.memoryCount, 10)
+    }
+
+    /// The files are still to be deleted, but the memories saved since then are new.
+    func testMemoriesSavedAfterAnUnfinishedClearAllAreKept() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        var plugin = try await pluginWithTwoUploads(host)
+        server.statuses = ["/v1/files/file_1": 0]
+        await assertIncomplete { try await plugin.deleteAll() }
+        try await plugin.store(memories(1, "new"))
+
+        plugin = activePlugin(host)
+        XCTAssertEqual(plugin.memoryCount, 1)
+        let isPending = await plugin.hasUnconfirmedDeletions()
+        XCTAssertTrue(isPending)
     }
 
     func testAFailedCleanupAfterClearAllIsAnnounced() async throws {
