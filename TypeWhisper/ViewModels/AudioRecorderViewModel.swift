@@ -1298,7 +1298,9 @@ final class AudioRecorderViewModel: ObservableObject {
             // session's preview stopped early, so it is not.
             // After a frozen microphone the preview holds the repeats, which the recording silenced.
             if livePreviewEnabled && !liveSessionFailed && stoppedRecording.micSilencedFrameRanges.isEmpty
-                && !partialText.isEmpty {
+                && !partialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let language = selectedTask == .translate ? translationTarget : selectedLanguage
+                partialText = correctedPreview(partialText, language: language)
                 EventBus.shared.emit(.partialTranscriptionUpdate(PartialTranscriptionPayload(
                     text: partialText, isFinal: true, elapsedSeconds: recordingDuration
                 )))
@@ -2116,8 +2118,13 @@ final class AudioRecorderViewModel: ObservableObject {
             partialText = previewText
             // A failed live session's preview stopped early, so it is only final once a
             // saved transcript replaced it.
-            let previewIsFinal = if case .transcriptSaved = outcome { true } else { !job.request.liveSessionFailed }
-            if job.livePreviewEnabled && previewIsFinal && !previewText.isEmpty {
+            let previewIsFinal = if case .transcriptSaved = outcome {
+                // A deletion rule can clear an earlier preview. Send the empty final update too.
+                !previewText.isEmpty || !job.request.livePreviewText.isEmpty
+            } else {
+                !job.request.liveSessionFailed && !previewText.isEmpty
+            }
+            if job.livePreviewEnabled && previewIsFinal {
                 EventBus.shared.emit(.partialTranscriptionUpdate(PartialTranscriptionPayload(
                     text: previewText, isFinal: true, elapsedSeconds: job.recordingDuration
                 )))
@@ -2190,17 +2197,18 @@ final class AudioRecorderViewModel: ObservableObject {
         // for the transcript.
         let preview = request.livePreviewText
         let previewCanBeTranscript = !request.liveSessionFailed
+            && !preview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         // A live session's job holds audio only for a speaker record, so the captured
         // length decides for it.
         let sampleCount = request.liveSessionResult == nil ? request.buffer.count : request.capturedSampleCount
         guard sampleCount > 8000 else { // At least 0.5s of audio
             // Use streaming result as final if buffer too short
-            if previewCanBeTranscript, !preview.isEmpty {
-                return (saveTranscriptOutcome(preview, for: request.outputURL, request: request), preview)
+            if previewCanBeTranscript {
+                return saveCorrectedPreview(preview, request: request)
             } else if let liveSessionResult = request.liveSessionResult {
                 let text = liveSessionResult.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty {
-                    return (saveTranscriptOutcome(text, for: request.outputURL, request: request), text)
+                    return saveCorrectedPreview(text, request: request)
                 }
             }
             return (.skipped, preview)
@@ -2210,13 +2218,16 @@ final class AudioRecorderViewModel: ObservableObject {
         let effectiveTask = resolvedTask(for: request)
 
         do {
-            let result = if let liveSessionResult = request.liveSessionResult {
+            let raw = if let liveSessionResult = request.liveSessionResult {
                 liveSessionResult
             } else {
                 try await transcribeFinalRecording(request, task: effectiveTask)
             }
-            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty {
+            // Only missing engine output permits a preview fallback. A correction can
+            // intentionally delete the entire transcript or add a prefix to empty text.
+            if !raw.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let result = correctedTranscript(raw, request: request, task: effectiveTask)
+                let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 // The transcript is saved first; adding the speaker record can take seconds.
                 // A live session's word times count from the stream, not from the file.
                 let (outcome, payload) = savingTranscript(
@@ -2233,8 +2244,8 @@ final class AudioRecorderViewModel: ObservableObject {
                 }
                 announce(payload, waitingForSpeakers: speakerRecordID != nil)
                 return (outcome, text)
-            } else if previewCanBeTranscript, !preview.isEmpty {
-                return (saveTranscriptOutcome(preview, for: request.outputURL, request: request), preview)
+            } else if previewCanBeTranscript {
+                return saveCorrectedPreview(preview, request: request)
             } else {
                 let failure = makeTranscriptionFailure(
                     phase: .emptyResult,
@@ -2254,8 +2265,8 @@ final class AudioRecorderViewModel: ObservableObject {
             logger.error("Final transcription failed: \(error.localizedDescription)")
             // A WhisperKit error can mean that entire audio chunks are missing.
             // Its live preview must not turn that failure into a completed recording.
-            if request.providerId != "whisper", previewCanBeTranscript, !preview.isEmpty {
-                return (saveTranscriptOutcome(preview, for: request.outputURL, request: request), preview)
+            if request.providerId != "whisper", previewCanBeTranscript {
+                return saveCorrectedPreview(preview, request: request)
             }
             let failure = makeTranscriptionFailure(
                 phase: .finalTranscription,
@@ -2272,9 +2283,8 @@ final class AudioRecorderViewModel: ObservableObject {
         let effectiveTask = resolvedTask(for: request)
 
         do {
-            let result = try await transcribeFinalRecording(request, task: effectiveTask)
-            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else {
+            let raw = try await transcribeFinalRecording(request, task: effectiveTask)
+            guard !raw.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 let failure = makeTranscriptionFailure(
                     phase: .emptyResult,
                     providerError: String(localized: "recorder.emptyFinalTranscriptionError"),
@@ -2285,6 +2295,8 @@ final class AudioRecorderViewModel: ObservableObject {
                 return .failed(recordedFailure)
             }
 
+            let result = correctedTranscript(raw, request: request, task: effectiveTask)
+            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let (outcome, payload) = savingTranscript(text, for: request.outputURL, request: request, result: result)
             // A recording that already has its speaker record keeps it; the
             // intake tells them apart by the recording ID.
@@ -2332,7 +2344,9 @@ final class AudioRecorderViewModel: ObservableObject {
         request: FinalTranscriptionRequest,
         recordingID: UUID?
     ) async -> UUID? {
-        guard request.detectsSpeakers, let speakerRecordIntake else { return nil }
+        // A timing pass on empty text could bring back words a deletion rule removed.
+        guard request.detectsSpeakers, !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let speakerRecordIntake else { return nil }
         return await speakerRecordIntake(SpeakerRecordingInput(
             result: result,
             samples: request.buffer,
@@ -3145,15 +3159,32 @@ final class AudioRecorderViewModel: ObservableObject {
         return try? String(contentsOf: txtURL, encoding: .utf8)
     }
 
-    private func saveTranscriptOutcome(
-        _ text: String,
-        for audioURL: URL,
-        request: FinalTranscriptionRequest
-    ) -> FinalTranscriptionOutcome {
-        let (outcome, payload) = savingTranscript(text, for: audioURL, request: request)
+    private func correctedTranscript(
+        _ result: TranscriptionResult, request: FinalTranscriptionRequest, task: TranscriptionTask
+    ) -> TranscriptionResult {
+        let language = task == .translate
+            ? request.translationTarget
+            : result.detectedLanguage ?? request.languageSelection.requestedLanguage
+        return result.applyingCorrections(using: dictionaryService, language: language)
+    }
+
+    private func correctedPreview(_ text: String, language: String?) -> String {
+        dictionaryService.applyCorrections(
+            to: dictionaryService.rewriteSpokenEmailAddresses(in: text), language: language
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func saveCorrectedPreview(
+        _ preview: String, request: FinalTranscriptionRequest
+    ) -> (outcome: FinalTranscriptionOutcome, previewText: String) {
+        let language = resolvedTask(for: request) == .translate
+            ? request.translationTarget
+            : request.liveSessionResult?.detectedLanguage ?? request.languageSelection.requestedLanguage
+        let text = correctedPreview(preview, language: language)
+        let (outcome, payload) = savingTranscript(text, for: request.outputURL, request: request)
         addHistoryRecord(for: payload, result: nil, request: request)
         announce(payload, waitingForSpeakers: false)
-        return outcome
+        return (outcome, text)
     }
 
     /// Emits a saved completion. With a speaker record it waits for the record's

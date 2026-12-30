@@ -2265,3 +2265,35 @@ private extension Unicode.Scalar {
         }
     }
 }
+
+extension TranscriptionResult {
+    /// Writes dictated dictionary addresses and applies the corrections, in the order the
+    /// dictation pipeline uses. `language` is the transcript's language code, if known.
+    @MainActor
+    func applyingCorrections(using dictionaryService: DictionaryService, language: String?) -> TranscriptionResult {
+        let correctedTexts = dictionaryService.applyCorrections(
+            to: [dictionaryService.rewriteSpokenEmailAddresses(in: text)]
+                + dictionaryService.rewriteSpokenEmailAddresses(inSegments: segments.map(\.text)),
+            language: language
+        )
+        let correctedSegments = zip(segments, correctedTexts.dropFirst()).map { segment, correctedText in
+            TranscriptionSegment(
+                text: correctedText,
+                start: segment.start,
+                end: segment.end,
+                speakerLabel: segment.speakerLabel,
+                speakerConfidence: segment.speakerConfidence
+            )
+        }
+
+        return TranscriptionResult(
+            text: correctedTexts.first ?? text,
+            detectedLanguage: detectedLanguage,
+            duration: duration,
+            processingTime: processingTime,
+            engineUsed: engineUsed,
+            segments: correctedSegments,
+            words: words
+        )
+    }
+}
