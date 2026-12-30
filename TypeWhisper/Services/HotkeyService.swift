@@ -657,6 +657,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// F-keys, arrows and the other keys for which `NSEvent(cgEvent:)` always sets the Fn flag.
+    /// Shortcuts are recorded from NSEvents, but tools may post these keys without it.
+    private static let functionFlagKeyCodes: Set<UInt16> = [
+        64, 71, 79, 80, 96, 97, 98, 99, 100, 101, 103, 105, 106, 107, 109,
+        111, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126,
+    ]
+
     // No AppKit conversion, preference lookup or main-queue round trip in the session filter.
     // The monitors and filter use the same gesture recognizer, with independent press state.
     private struct KeyInput: Sendable {
@@ -690,7 +697,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             }
             keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
             buttonNumber = Int(event.getIntegerValueField(.mouseEventButtonNumber))
-            modifierFlags = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))
+            var flags = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))
+            if type != .flagsChanged, functionFlagKeyCodes.contains(keyCode) { flags.insert(.function) }
+            modifierFlags = flags
             // Without a time, the filter and the main thread would measure different gestures.
             timestamp = TimeInterval(event.timestamp > 0 ? event.timestamp : requestTimestamp()) / 1_000_000_000
             isARepeat = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0

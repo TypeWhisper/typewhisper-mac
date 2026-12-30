@@ -25190,6 +25190,17 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(starts, 1, "The filter consumed the shortcut, so it must act")
     }
 
+    // Tools that post F-keys often leave out the Fn flag, which AppKit adds when they are recorded.
+    @MainActor
+    func testTapSuppressesAPostedFunctionKeyWithoutTheFnFlag() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x60, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false), for: .toggle
+        )
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x60, down: true)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x60, down: false)))
+    }
+
     func testEventTapReleasesAnEventThatAlreadyWaitedInTheQueue() throws {
         let service = HotkeyService()
         service.suspendMonitoring()
