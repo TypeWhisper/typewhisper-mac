@@ -11,7 +11,11 @@
     "author": "TypeWhisper",
     "description": "Local speech-to-text while you speak, with small TinyASR models of about 35 MB per language. Recognizes which of your languages it hears.",
     "descriptions": {
-        "de": "Lokale Spracherkennung schon beim Sprechen, mit kleinen TinyASR-Modellen von rund 35 MB je Sprache. Erkennt, welche deiner Sprachen gesprochen wird."
+        "de": "Lokale Spracherkennung schon beim Sprechen, mit kleinen TinyASR-Modellen von rund 35 MB je Sprache. Erkennt, welche deiner Sprachen gesprochen wird.",
+        "es": "Reconocimiento de voz local mientras hablas, con pequeños modelos TinyASR de unos 35 MB por idioma. Reconoce cuál de tus idiomas oye.",
+        "ja": "話しながら文字起こしするローカル音声認識です。言語ごとに約35 MBの小さなTinyASRモデルを使い、どの言語が話されているかを認識します。",
+        "ru": "Локальное распознавание речи прямо во время диктовки, с небольшими моделями TinyASR, около 35 МБ на язык. Определяет, на каком из ваших языков вы говорите.",
+        "zh-Hans": "边说边转写的本地语音识别，使用小巧的 TinyASR 模型，每种语言约 35 MB。能识别你说的是哪种语言。"
     },
     "category": "transcription",
     "iconSystemName": "waveform.badge.mic",
