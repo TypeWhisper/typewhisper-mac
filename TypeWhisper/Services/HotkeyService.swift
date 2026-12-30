@@ -691,10 +691,24 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
             buttonNumber = Int(event.getIntegerValueField(.mouseEventButtonNumber))
             modifierFlags = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))
-            timestamp = TimeInterval(event.timestamp) / 1_000_000_000
+            // Without a time, the filter and the main thread would measure different gestures.
+            timestamp = TimeInterval(event.timestamp > 0 ? event.timestamp : requestTimestamp()) / 1_000_000_000
             isARepeat = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             marker = event.getIntegerValueField(.eventSourceUserData)
         }
+    }
+
+    /// When the key moved, in seconds of uptime. Events without a time count from now.
+    private static func eventTime(_ event: KeyInput) -> TimeInterval {
+        event.timestamp > 0 ? event.timestamp : TimeInterval(requestTimestamp()) / 1_000_000_000
+    }
+
+    /// The time of a release on the hybrid threshold's clock. A release that waited for the main
+    /// thread must not turn a short press into a hold.
+    private func releaseTime(_ event: KeyInput) -> Date {
+        let delay = TimeInterval(Self.requestTimestamp()) / 1_000_000_000 - Self.eventTime(event)
+        // Some tools post events with times from another clock.
+        return now().addingTimeInterval((0..<10).contains(delay) ? -delay : 0)
     }
 
     private struct TapBinding: Sendable {
@@ -960,7 +974,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var expectedCarbonCopies: [HotkeyDispatchKey: [Date]] = [:]
     private static let carbonCopyLifetime: TimeInterval = 10
 #endif
-    private var capsLockOriginSuppressionUntil: Date?
+    private var capsLockOriginSuppressionUntil: TimeInterval?
 
 #if APPSTORE
     /// The App Store edition observes keys through a listen-only tap, which needs Input
@@ -2462,6 +2476,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 dispatchGlobalMatch(
                     slotType: slotType,
                     hotkey: hotkey,
+                    event: event,
                     keyDown: keyDown,
                     keyUp: keyUp,
                     source: source
@@ -2508,6 +2523,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             dispatchProfileMatch(
                 profileId: profileId,
                 hotkey: pState.hotkey,
+                event: event,
                 keyDown: keyDown,
                 keyUp: keyUp,
                 source: source
@@ -2698,13 +2714,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private func updateCapsLockOriginTracker(for event: KeyInput) {
-        let now = Date()
-        if let until = capsLockOriginSuppressionUntil, now >= until {
-            capsLockOriginSuppressionUntil = nil
-        }
-
         guard event.type == .flagsChanged, event.keyCode == Self.capsLockKeyCode else { return }
-        capsLockOriginSuppressionUntil = now.addingTimeInterval(Self.capsLockSuppressionWindow)
+        capsLockOriginSuppressionUntil = Self.eventTime(event) + Self.capsLockSuppressionWindow
     }
 
     private func shouldSuppressForCapsLockOrigin(
@@ -2712,7 +2723,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         hotkey: UnifiedHotkey,
         keyWasDown: Bool
     ) -> Bool {
-        guard let until = capsLockOriginSuppressionUntil, Date() < until else {
+        guard let until = capsLockOriginSuppressionUntil, Self.eventTime(event) < until else {
             capsLockOriginSuppressionUntil = nil
             return false
         }
@@ -2740,6 +2751,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private func dispatchGlobalMatch(
         slotType: HotkeySlotType,
         hotkey: UnifiedHotkey,
+        event: KeyInput,
         keyDown: Bool,
         keyUp: Bool,
         source: HotkeyEventSource
@@ -2764,8 +2776,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             hotkey: hotkey,
             source: source
         ) {
+            let releasedAt = releaseTime(event)
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleKeyUp(slotType: slotType, hotkey: hotkey)
+                self?.handleKeyUp(slotType: slotType, hotkey: hotkey, releasedAt: releasedAt)
             }
         }
     }
@@ -2773,6 +2786,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private func dispatchProfileMatch(
         profileId: UUID,
         hotkey: UnifiedHotkey,
+        event: KeyInput,
         keyDown: Bool,
         keyUp: Bool,
         source: HotkeyEventSource
@@ -2795,8 +2809,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             hotkey: hotkey,
             source: source
         ) {
+            let releasedAt = releaseTime(event)
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleProfileKeyUp(profileId: profileId)
+                self?.handleProfileKeyUp(profileId: profileId, releasedAt: releasedAt)
             }
         }
     }
@@ -2838,8 +2853,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             hotkey: hotkey,
             source: source
         ) {
+            let releasedAt = releaseTime(event)
             performHotkeyAction(source: source) { [weak self] in
-                self?.handleWorkflowKeyUp(workflowId: workflowId, hotkey: hotkey, behavior: behavior)
+                self?.handleWorkflowKeyUp(workflowId: workflowId, hotkey: hotkey, behavior: behavior, releasedAt: releasedAt)
             }
         }
     }
@@ -3241,7 +3257,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     ) -> (keyDown: Bool, keyUp: Bool, shouldSuppress: Bool) {
         // A busy main queue may deliver two distant presses in the same turn.
         // Measure the gesture at the keyboard, just as the filter does.
-        let gestureTime = event.timestamp > 0 ? event.timestamp : TimeInterval(requestTimestamp()) / 1_000_000_000
+        let gestureTime = eventTime(event)
         // A compatibility-monitor copy can arrive after recovery cleared the
         // held state and after the dispatch dedup window expired. The original
         // event timestamp still identifies the press across every binding kind.
@@ -3670,7 +3686,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func handleKeyUp(slotType: HotkeySlotType, hotkey: UnifiedHotkey? = nil) {
+    private func handleKeyUp(slotType: HotkeySlotType, hotkey: UnifiedHotkey? = nil, releasedAt: Date? = nil) {
 #if APPSTORE
         if slotType.startsDictation, let hotkey, hotkey == serviceHotkey { onServiceHotkeyRelease?() }
 #endif
@@ -3686,7 +3702,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         switch slotType {
         case .hybrid:
             guard let downTime = keyDownTime else { return }
-            if now().timeIntervalSince(downTime) < Self.toggleThreshold {
+            if (releasedAt ?? now()).timeIntervalSince(downTime) < Self.toggleThreshold {
                 currentMode = .toggle
                 activeDelayedHybridModifierHold = false
             } else {
@@ -3764,12 +3780,12 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func handleProfileKeyUp(profileId: UUID) {
+    private func handleProfileKeyUp(profileId: UUID, releasedAt: Date? = nil) {
         guard isActive, activeProfileId == profileId else { return }
 
         // Hybrid behavior: short press = toggle, long press = PTT
         guard let downTime = keyDownTime else { return }
-        if now().timeIntervalSince(downTime) < Self.toggleThreshold {
+        if (releasedAt ?? now()).timeIntervalSince(downTime) < Self.toggleThreshold {
             currentMode = .toggle
         } else {
             isActive = false
@@ -3833,7 +3849,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private func handleWorkflowKeyUp(
         workflowId: UUID,
         hotkey: UnifiedHotkey? = nil,
-        behavior: WorkflowHotkeyBehavior
+        behavior: WorkflowHotkeyBehavior,
+        releasedAt: Date? = nil
     ) {
         guard behavior == .startDictation else {
             guard activeWorkflowId == workflowId else { return }
@@ -3853,7 +3870,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         default:
             // Hybrid: a short press keeps recording as a toggle, a long press is push-to-talk.
             guard let downTime = keyDownTime else { return }
-            if now().timeIntervalSince(downTime) < Self.toggleThreshold {
+            if (releasedAt ?? now()).timeIntervalSince(downTime) < Self.toggleThreshold {
                 currentMode = .toggle
             } else {
                 stopActiveDictation()

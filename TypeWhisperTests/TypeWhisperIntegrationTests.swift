@@ -25150,6 +25150,22 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testShortHybridPressReleasedDuringAStallIsNotAHold() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .hybrid)
+        var clock = Date()
+        service.now = { clock }
+        service.onDictationStop = { XCTFail("A short press must keep recording") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate, at: -1.5)))
+        runMainQueue()
+        // Released after 0.2 s, handled after 1.5 s.
+        clock = clock.addingTimeInterval(1.5)
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: [], at: -1.3)))
+        runMainQueue()
+        XCTAssertEqual(service.currentMode, .toggle)
+    }
+
+    @MainActor
     func testShortcutActionCanReplaceItsOwnShortcut() throws {
         let service = HotkeyService()
         let replacement = UnifiedHotkey(keyCode: 0x60, modifierFlags: 0, isFn: false)
@@ -25158,6 +25174,20 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x61, down: true)))
         runMainQueue()
         XCTAssertEqual(service.hotkeys(for: .toggle), [replacement])
+    }
+
+    @MainActor
+    func testCapsLockBeforeAStallDoesNotDropALaterShortcut() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x39, flags: .maskAlphaShift, at: -1.5)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: -0.5)))
+        runMainQueue()
+        XCTAssertEqual(starts, 1, "The filter consumed the shortcut, so it must act")
     }
 
     func testEventTapReleasesAnEventThatAlreadyWaitedInTheQueue() throws {
@@ -26441,13 +26471,13 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         service.onDictationStop = { stopCount += 1 }
 
         let keyDown = try makeFnEvent(isDown: true)
-        let keyUp = try makeFnEvent(isDown: false)
 
         XCTAssertTrue(service.processEventForTesting(keyDown, source: .monitor))
         XCTAssertEqual(startCount, 1)
 
         try await Task.sleep(nanoseconds: 1_150_000_000)
 
+        let keyUp = try makeFnEvent(isDown: false)
         XCTAssertTrue(service.processEventForTesting(keyUp, source: .monitor))
         XCTAssertEqual(stopCount, 1)
         XCTAssertEqual(startCount, 1)
@@ -26764,7 +26794,6 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         service.onDictationStop = { stopCount += 1 }
 
         let keyDown = try makeControlModifierEvent(isDown: true)
-        let keyUp = try makeControlModifierEvent(isDown: false)
 
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         await fulfillment(of: [started], timeout: 1.0)
@@ -26775,6 +26804,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(1_050))
 
         currentFlags = []
+        let keyUp = try makeControlModifierEvent(isDown: false)
         XCTAssertTrue(service.processEventForTesting(keyUp, source: .monitor))
         XCTAssertEqual(startCount, 1)
         XCTAssertEqual(stopCount, 1)
