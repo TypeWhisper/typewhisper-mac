@@ -509,8 +509,7 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
         let timedText = SpeakerTranscriptBuilder.timedText(from: result.segments)
         guard !timedText.isEmpty else { throw StartError.timingMissing }
 
-        let audioURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("TypeWhisper-speakers-\(UUID().uuidString).m4a")
+        let audioURL = UserDataLocations.temporaryItemURL("speakers-\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: audioURL) }
         try await Task.detached(priority: .utility) {
             try SpeakerAudioWriter.writeAAC(samples: samples, to: audioURL)

@@ -55,12 +55,26 @@ struct UserDataLocations: Sendable {
             auxiliaryItems.append(PremiumICloudBridgeFileMirror.mirrorStateURL(localRoot: mirrorRoot))
         }
         auxiliaryItems += temporaryItems(withPrefix: temporaryItemPrefix, fileManager: fileManager)
+        auxiliaryItems += legacyTemporaryAudio(fileManager: fileManager)
 
         return UserDataLocations(
             appSupportDirectory: AppConstants.appSupportDirectory,
             auxiliaryItems: auxiliaryItems,
             preferencesDomain: AppConstants.preferencesDomain
         )
+    }
+
+    /// Audio that earlier versions left behind after a crash, under names
+    /// without `temporaryItemPrefix`. Only their exact form counts, because
+    /// other apps share the temporary directory.
+    private static func legacyTemporaryAudio(fileManager: FileManager) -> [URL] {
+        [("TypeWhisper-speakers-", ".m4a"), ("history-comparison-", ".wav")].flatMap { prefix, suffix in
+            temporaryItems(withPrefix: prefix, fileManager: fileManager).filter { url in
+                let name = url.lastPathComponent
+                return name.hasSuffix(suffix)
+                    && UUID(uuidString: String(name.dropFirst(prefix.count).dropLast(suffix.count))) != nil
+            }
+        }
     }
 
     static func temporaryItems(withPrefix prefix: String, fileManager: FileManager = .default) -> [URL] {

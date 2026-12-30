@@ -1724,8 +1724,7 @@ final class CloudFolderSyncController: ObservableObject {
         let source = try await HistorySyncAssetStore.verifiedAssetURL(packageURL: package, descriptor: descriptor)
         try Task.checkCancellation()
         guard canRetrieveHistoryAudio(record) else { throw HistoryRetranscriptionError.audioMissing }
-        let copy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("history-comparison-\(UUID().uuidString).wav")
+        let copy = UserDataLocations.temporaryItemURL("history-comparison-\(UUID().uuidString).wav")
         try FileManager.default.copyItem(at: source, to: copy)
         return copy
     }

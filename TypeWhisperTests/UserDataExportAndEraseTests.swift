@@ -221,6 +221,28 @@ final class UserDataExportAndEraseTests: XCTestCase {
         XCTAssertFalse(items.contains(otherVariant.standardizedFileURL.path))
     }
 
+    func testCurrentLocationsIncludeAudioLeftBehindByEarlierVersions() throws {
+        let directory = FileManager.default.temporaryDirectory
+        let leftovers = [
+            "TypeWhisper-speakers-\(UUID().uuidString).m4a",
+            "history-comparison-\(UUID().uuidString).wav",
+        ].map { directory.appendingPathComponent($0) }
+        let foreign = [
+            "history-comparison-\(UUID().uuidString).csv",
+            "history-comparison-notes-\(UUID().uuidString).wav",
+        ].map { directory.appendingPathComponent($0) }
+        for url in leftovers + foreign { try write("audio", to: url) }
+        defer { for url in leftovers + foreign { try? FileManager.default.removeItem(at: url) } }
+
+        let items = UserDataLocations.current().auxiliaryItems.map(\.standardizedFileURL.path)
+        for url in leftovers {
+            XCTAssertTrue(items.contains(url.standardizedFileURL.path), "missing \(url.lastPathComponent)")
+        }
+        for url in foreign {
+            XCTAssertFalse(items.contains(url.standardizedFileURL.path), "unexpected \(url.lastPathComponent)")
+        }
+    }
+
     func testCopyFailsForUnreadableSourceInsteadOfExportingNothing() throws {
         let dir = try TestSupport.makeTemporaryDirectory()
         let source = dir.appendingPathComponent("Source", isDirectory: true)
