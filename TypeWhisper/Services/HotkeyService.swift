@@ -1286,16 +1286,20 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     func registerWorkflowHotkeys(
         _ entries: [(id: UUID, hotkey: UnifiedHotkey, behavior: WorkflowHotkeyBehavior, recordingMode: WorkflowHotkeyRecordingMode)]
     ) {
+        let previous = workflowSlots
         workflowSlots.removeAll()
         for entry in entries {
-            workflowSlots[entry.id, default: []].append(
-                WorkflowHotkeyState(
-                    workflowId: entry.id,
-                    hotkey: entry.hotkey,
-                    behavior: entry.behavior,
-                    recordingMode: entry.recordingMode
-                )
+            // A sync registers the same shortcuts again. One that is held keeps its press state,
+            // because its release may already be waiting in the main queue.
+            var state = previous[entry.id]?.first { $0.hotkey == entry.hotkey } ?? WorkflowHotkeyState(
+                workflowId: entry.id,
+                hotkey: entry.hotkey,
+                behavior: entry.behavior,
+                recordingMode: entry.recordingMode
             )
+            state.behavior = entry.behavior
+            state.recordingMode = entry.recordingMode
+            workflowSlots[entry.id, default: []].append(state)
         }
         loadModuleActionHotkeys()
         tearDownMonitor()

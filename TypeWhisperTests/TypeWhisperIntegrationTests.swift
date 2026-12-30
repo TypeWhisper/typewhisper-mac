@@ -25111,6 +25111,29 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testWorkflowReleaseCountsWhenASyncRegistersTheShortcutsAgain() throws {
+        let service = HotkeyService()
+        service.accessibilityTrustedProvider = { false }
+        defer { service.suspendMonitoring() }
+        let id = UUID()
+        let hotkey = UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false)
+        func sync(_ behavior: WorkflowHotkeyBehavior) {
+            service.registerWorkflowHotkeys([(id: id, hotkey: hotkey, behavior: behavior, recordingMode: .pushToTalk)])
+        }
+        var actions: [String] = []
+        service.onWorkflowDictationStart = { _, _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        sync(.startDictation)
+        _ = service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate))
+        runMainQueue()
+        _ = service.decideEventTapEventForTesting(try tapModifier(61, flags: []))
+        sync(.startDictation)
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
     func testEveryConsumedPressDuringOneStallCounts() throws {
         for slot: HotkeySlotType in [.toggle, .pushToTalk] {
             let service = HotkeyService()
