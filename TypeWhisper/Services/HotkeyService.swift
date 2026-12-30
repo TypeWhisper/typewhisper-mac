@@ -830,6 +830,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     private let tapFilter = OSAllocatedUnfairLock(initialState: TapFilter())
+
+    /// Durations and counts only, logged after an outage. Never which keys were pressed.
+    private struct TapStatistics: Sendable {
+        var events = 0
+        var passedUndecided = 0
+        var longestCallback: UInt64 = 0
+        /// From the input itself to the callback: time lost before the filter got the event.
+        var longestDelivery: UInt64 = 0
+    }
+
+    private let tapStatistics = OSAllocatedUnfairLock(initialState: TapStatistics())
+
     /// Events that passed while the filter was being updated. Only the tap thread uses them, to
     /// catch up on the press state before its next decision.
     private let missedTapInput = OSAllocatedUnfairLock<[KeyInput]>(initialState: [])
@@ -959,6 +971,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var failedCarbonHotkeyIDs: Set<UInt32> = []
     private var carbonHotkeyEventHandlerRef: EventHandlerRef?
     private var recentEventTapDispatches: [HotkeyDispatchKey: Date] = [:]
+    private var lastLoggedMainThreadDelay: UInt64 = 0
     /// Shortcuts whose latest press came from the filter.
     private var queuedTapPresses: Set<HotkeyDispatchKey> = []
     /// Main thread. Events that the filter queued but did not consume. The monitors see them too.
@@ -2008,7 +2021,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 return Unmanaged.passUnretained(event)
             }
 
+            let startedAt = HotkeyService.requestTimestamp()
             let shouldSuppress = service.decideEventTapEvent(event, generation: generation)
+            service.recordTapCallback(eventTimestamp: event.timestamp, startedAt: startedAt)
             return shouldSuppress ? nil : Unmanaged.passUnretained(event)
         }
 
@@ -2067,6 +2082,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             // macOS reports a timeout with the next input event, and not at all once the tap is
             // back on, so this line is the only trace of an outage the watchdog ends first.
             logger.warning("CGEventTap was found disabled, re-enabling")
+            logTapStatistics()
             resyncTapFilterAfterRecovery()
         }
         DispatchQueue.main.async { [weak self] in
@@ -2150,6 +2166,30 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         button != 2
     }
 
+    private nonisolated func recordTapCallback(eventTimestamp: UInt64, startedAt: UInt64) {
+        let duration = Self.requestTimestamp() - startedAt
+        // Zero, future or very old times come from other clocks.
+        let delivery = eventTimestamp > 0 && eventTimestamp < startedAt ? startedAt - eventTimestamp : 0
+        tapStatistics.withLockIfAvailable {
+            $0.events += 1
+            $0.longestCallback = max($0.longestCallback, duration)
+            if delivery < 10_000_000_000 { $0.longestDelivery = max($0.longestDelivery, delivery) }
+        }
+    }
+
+    /// Tells a slow filter from input that was already late when it reached the filter.
+    private nonisolated func logTapStatistics() {
+        let statistics = tapStatistics.withLock { current in
+            defer { current = TapStatistics() }
+            return current
+        }
+        let callback = String(format: "%.1f", Double(statistics.longestCallback) / 1_000_000)
+        let delivery = String(format: "%.1f", Double(statistics.longestDelivery) / 1_000_000)
+        logger.warning(
+            "CGEventTap since the last outage: events=\(statistics.events, privacy: .public), longestCallbackMs=\(callback, privacy: .public), longestDeliveryMs=\(delivery, privacy: .public), passedUndecided=\(statistics.passedUndecided, privacy: .public)"
+        )
+    }
+
     /// Watchdog queue. Port operations and logging never run inside the filter callback.
     @discardableResult
     private nonisolated func reenableEventTapAfterSystemDisable(
@@ -2162,12 +2202,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         switch outcome {
         case .reenable:
             logger.warning("CGEventTap was disabled by system (\(reason, privacy: .public)), re-enabling")
+            logTapStatistics()
         case .backingOff(let seconds):
             // Later timeouts within the backoff follow no new outage.
             guard let seconds else { return outcome }
             logger.error(
                 "CGEventTap timed out \(EventTapReenableBackoff.timeoutLimit) times within \(Int(EventTapReenableBackoff.timeoutWindow / 1_000_000_000))s; leaving it disabled for \(Int(seconds))s, hotkeys keep working without suppression"
             )
+            logTapStatistics()
         }
         // Releases missed during the outage would otherwise leave a hotkey latched, also while
         // the NSEvent monitors take over during a backoff.
@@ -2310,6 +2352,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             return filter.decide(input)
         }) else {
             missedTapInput.withLock { $0.append(input) }
+            tapStatistics.withLockIfAvailable { $0.passedUndecided += 1 }
             return false
         }
         if !missed.isEmpty { missedTapInput.withLock { $0.removeAll() } }
@@ -2319,7 +2362,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         case .consume: return true
         case .cancel, .closeFeedback, .submit, .match: break
         }
+        let queuedAt = Self.requestTimestamp()
         DispatchQueue.main.async { [self] in
+            logMainThreadDelay(since: queuedAt)
             // The filter already consumed this event, so it still counts if a settings change or
             // a sync replaced the tap meanwhile. It is dropped only while monitoring is
             // suspended, e.g. for the shortcut recorder.
@@ -2351,6 +2396,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         if case .match(let suppress) = decision { return suppress }
         return true
 #endif
+    }
+
+    /// One line per stall: a shortcut came late because the main thread was busy.
+    private func logMainThreadDelay(since queuedAt: UInt64) {
+        let now = Self.requestTimestamp()
+        guard now - queuedAt > 500_000_000, queuedAt > lastLoggedMainThreadDelay else { return }
+        lastLoggedMainThreadDelay = now
+        logger.warning("Hotkey event waited \((now - queuedAt) / 1_000_000, privacy: .public)ms for the main thread")
     }
 
     /// Escape, Return and the arrow keys navigate the indicator's open model menu, so they
