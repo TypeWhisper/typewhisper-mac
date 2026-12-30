@@ -398,6 +398,7 @@
 		AA13320000000000000001 /* SetupWizardEngineRecommendation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB13320000000000000001 /* SetupWizardEngineRecommendation.swift */; };
 		AA16570000000000000002 /* InstalledAppsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB16570000000000000002 /* InstalledAppsViewModel.swift */; };
 		AA00000000000000000070 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000070 /* UpdateChecker.swift */; };
+		169F63E29175C981D4B7EFAC /* UnsavedResultsQuitPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15ED37E1F830572864FB01B /* UnsavedResultsQuitPrompt.swift */; };
 		AA00000000000000000071 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = PP00000000000000000004 /* Sparkle */; settings = {ATTRIBUTES = (Weak, ); }; };
 		AA00000000000000000072 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000072 /* Assets.xcassets */; };
 		AA00000000000000000073 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000073 /* TranslationService.swift */; };
@@ -1271,6 +1272,7 @@
 		BB16570000000000000002 /* InstalledAppsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledAppsViewModel.swift; sourceTree = "<group>"; };
 		BB00000000000000000363 /* VisualShortcutKeyboardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualShortcutKeyboardModel.swift; sourceTree = "<group>"; };
 		BB00000000000000000070 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
+		B15ED37E1F830572864FB01B /* UnsavedResultsQuitPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsavedResultsQuitPrompt.swift; sourceTree = "<group>"; };
 		BB00000000000000000072 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BB00000000000000000073 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
 		BB000000000000000000F5A1 /* LiveSubtitlesService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSubtitlesService.swift; sourceTree = "<group>"; };
@@ -2521,6 +2523,7 @@
 				BB00000000000000000352 /* TypeWhisper-Bridging-Header.h */,
 				BB00000000000000000002 /* ServiceContainer.swift */,
 				BB00000000000000000070 /* UpdateChecker.swift */,
+				B15ED37E1F830572864FB01B /* UnsavedResultsQuitPrompt.swift */,
 				BB00000000000000000119 /* UserDefaultsKeys.swift */,
 				BB00000000000000000147 /* AppConstants.swift */,
 				BB00000000000000000353 /* PostUpdatePromptCoordinator.swift */,
@@ -6477,6 +6480,7 @@
 				AA13320000000000000001 /* SetupWizardEngineRecommendation.swift in Sources */,
 				AA16570000000000000002 /* InstalledAppsViewModel.swift in Sources */,
 				AA00000000000000000070 /* UpdateChecker.swift in Sources */,
+				169F63E29175C981D4B7EFAC /* UnsavedResultsQuitPrompt.swift in Sources */,
 				AA00000000000000000073 /* TranslationService.swift in Sources */,
 				AA000000000000000000F5A1 /* LiveSubtitlesService.swift in Sources */,
 				AA00000000000000000074 /* AudioDuckingService.swift in Sources */,

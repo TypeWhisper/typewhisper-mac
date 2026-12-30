@@ -585,6 +585,41 @@ final class UnsavedSpeakerResultsTests: XCTestCase {
         XCTAssertFalse(coordinator.unsavedRecords.contains(where: coordinator.isExported))
     }
 
+    // MARK: - Quitting
+
+    func testOnlyAQuitByTheUserIsAskedAbout() {
+        func request(
+            _ event: UnsavedResultsQuitPrompt.QuitEvent?,
+            isRelaunching: Bool = false
+        ) -> UnsavedResultsQuitPrompt.Request {
+            UnsavedResultsQuitPrompt.request(for: event, isRelaunching: isRelaunching)
+        }
+        XCTAssertEqual(request(nil), .user)
+        XCTAssertEqual(request(.init(senderBundleIdentifier: "com.apple.dock")), .user)
+        XCTAssertEqual(request(.init(hasReason: true, senderBundleIdentifier: "com.apple.dock")), .system)
+        XCTAssertEqual(request(.init(hasReason: true, senderBundleIdentifier: "com.apple.loginwindow")), .system)
+        XCTAssertEqual(request(.init(senderBundleIdentifier: "org.example.updater")), .system)
+        XCTAssertEqual(request(.init(senderBundleIdentifier: nil)), .system)
+        XCTAssertEqual(request(nil, isRelaunching: true), .system)
+
+        XCTAssertTrue(UnsavedResultsQuitPrompt.shouldAsk(request: .user, unexportedCount: 1))
+        XCTAssertFalse(UnsavedResultsQuitPrompt.shouldAsk(request: .user, unexportedCount: 0))
+        XCTAssertFalse(UnsavedResultsQuitPrompt.shouldAsk(request: .system, unexportedCount: 1))
+    }
+
+    func testOnlyResultsThatWereNotExportedCountWhenQuitting() async throws {
+        let coordinator = makeCoordinator()
+        XCTAssertEqual(UnsavedResultsQuitPrompt.unexportedCount(in: coordinator), 0)
+        savesHistory = true
+        _ = await coordinator.addRecording(input(labels: true))
+        XCTAssertEqual(UnsavedResultsQuitPrompt.unexportedCount(in: coordinator), 0)
+        savesHistory = false
+        let added = await coordinator.addRecording(input(labels: true))
+        XCTAssertEqual(UnsavedResultsQuitPrompt.unexportedCount(in: coordinator), 1)
+        coordinator.markExported(recordID: try XCTUnwrap(added))
+        XCTAssertEqual(UnsavedResultsQuitPrompt.unexportedCount(in: coordinator), 0)
+    }
+
     func testTheSwitchDecidesAndIsOnByDefault() throws {
         let suite = "UnsavedSpeakerResultsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

@@ -8,6 +8,7 @@ private func completeApplicationRelaunch(_ application: NSRunningApplication?, _
         return
     }
     Task { @MainActor in
+        UnsavedResultsQuitPrompt.isRelaunching = true
         NSApplication.shared.terminate(nil)
     }
 }
@@ -154,7 +155,10 @@ enum ApplicationRelauncher {
         // waiting for the launch completion here would stall both until the
         // single-instance timeout. Quit right after handing the launch over.
         AppStoreSingleInstance.markRelaunch()
-        let terminate = DispatchWorkItem { NSApplication.shared.terminate(nil) }
+        let terminate = DispatchWorkItem {
+            UnsavedResultsQuitPrompt.isRelaunching = true
+            NSApplication.shared.terminate(nil)
+        }
         pendingTermination = terminate
         NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, error in
             guard error != nil else { return }
