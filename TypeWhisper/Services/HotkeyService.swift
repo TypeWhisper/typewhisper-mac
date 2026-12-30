@@ -724,6 +724,16 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         var submitted: Set<UInt16> = []
         var capsLockUntil: TimeInterval = 0
 
+        private func candidates(for input: KeyInput) -> [Int] {
+            switch input.type {
+            // A normal letter cannot match a different key. Fn also observes other
+            // keys to distinguish a tap from an Fn combination.
+            case .keyDown, .keyUp: keys[input.keyCode] ?? fn
+            case .flagsChanged: flags
+            default: mouse
+            }
+        }
+
         mutating func decide(_ input: KeyInput) -> TapDecision {
             let repeated = input.isARepeat
             let marker = input.marker
@@ -753,27 +763,29 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                 return cancel ? .cancel : .closeFeedback
             }
 
-            if input.type == .flagsChanged && code == capsLockKeyCode {
+            if key, !enter, !active, !input.modifierFlags.contains(.control), candidates(for: input).isEmpty {
+                // The monitors still observe ordinary typing. No work to queue for this key.
+                return .pass
+            }
+            let suppress = matchesShortcut(input)
+            if enter, down, !repeated, !suppress, let submitSession {
+                submitted.insert(code)
+                return .submit(submitSession)
+            }
+            return .match(suppress: suppress)
+        }
+
+        /// Tracks the press state of every shortcut and returns whether one of them owns `input`.
+        mutating func matchesShortcut(_ input: KeyInput) -> Bool {
+            if input.type == .flagsChanged && input.keyCode == capsLockKeyCode {
                 capsLockUntil = input.timestamp + capsLockSuppressionWindow
             }
             var suppress = false
-            // A normal letter cannot match a different key. Fn also observes other
-            // keys to distinguish a tap from an Fn combination.
-            let candidates: [Int]
-            if key {
-                candidates = keys[code] ?? fn
-                if candidates.isEmpty && !enter && !active && !input.modifierFlags.contains(.control) {
-                    // The monitors still observe ordinary typing. No work to queue for this key.
-                    return .pass
-                }
-            } else {
-                candidates = input.type == .flagsChanged ? flags : mouse
-            }
-            for index in candidates {
+            for index in candidates(for: input) {
                 let binding = bindings[index]
                 let hotkey = binding.hotkey
                 // A lost key-up must never cause us to swallow the next plain letter.
-                if down && !repeated && binding.state.keyWasDown {
+                if input.type == .keyDown && !input.isARepeat && binding.state.keyWasDown {
                     bindings[index].state.keyWasDown = false
                 }
                 if input.timestamp < capsLockUntil && HotkeyService.suppressedByCapsLock(
@@ -790,15 +802,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
                     suppress = true
                 }
             }
-            if enter, down, !repeated, !suppress, let submitSession {
-                submitted.insert(code)
-                return .submit(submitSession)
-            }
-            return .match(suppress: suppress)
+            return suppress
         }
     }
 
     private let tapFilter = OSAllocatedUnfairLock(initialState: TapFilter())
+    /// Events that passed while the filter was being updated. Only the tap thread uses them, to
+    /// catch up on the press state before its next decision.
+    private let missedTapInput = OSAllocatedUnfairLock<[KeyInput]>(initialState: [])
 
     private func refreshTapBindings() {
 #if !APPSTORE
@@ -2013,6 +2024,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             // macOS reports a timeout with the next input event, and not at all once the tap is
             // back on, so this line is the only trace of an outage the watchdog ends first.
             logger.warning("CGEventTap was found disabled, re-enabling")
+            resyncTapFilterAfterRecovery()
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.eventTapHandle.isCurrentWatchdog(generation) else { return }
@@ -2059,6 +2071,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             return
         case .recovered:
             logger.warning("CGEventTap was found disabled on demand, re-enabling")
+            resyncTapFilterAfterRecovery()
         case .retrySetup:
             guard replaceUnusableEventTap() else { return }
             logger.warning("CGEventTap was missing on demand, replaced: enabled=\(self.eventTapHandle.isEnabled, privacy: .public)")
@@ -2095,26 +2108,70 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     }
 
     /// Watchdog queue. Port operations and logging never run inside the filter callback.
-    private nonisolated func reenableEventTapAfterSystemDisable(byTimeout: Bool, generation: UInt64) {
+    @discardableResult
+    private nonisolated func reenableEventTapAfterSystemDisable(
+        byTimeout: Bool,
+        generation: UInt64
+    ) -> EventTapReenableBackoff.Outcome {
         let reason = byTimeout ? "timeout" : "user input"
-        switch eventTapHandle.reenableAfterSystemDisable(byTimeout: byTimeout, generation: generation) {
+        let outcome = eventTapHandle.reenableAfterSystemDisable(byTimeout: byTimeout, generation: generation)
+        resyncTapFilterAfterRecovery()
+        switch outcome {
         case .reenable:
             logger.warning("CGEventTap was disabled by system (\(reason, privacy: .public)), re-enabling")
         case .backingOff(let seconds):
             // Later timeouts within the backoff follow no new outage.
-            guard let seconds else { return }
+            guard let seconds else { return outcome }
             logger.error(
                 "CGEventTap timed out \(EventTapReenableBackoff.timeoutLimit) times within \(Int(EventTapReenableBackoff.timeoutWindow / 1_000_000_000))s; leaving it disabled for \(Int(seconds))s, hotkeys keep working without suppression"
             )
         }
         // Releases missed during the outage would otherwise leave a hotkey latched, also while
         // the NSEvent monitors take over during a backoff.
-        guard let generation = eventTapHandle.currentWatchdogGeneration else { return }
+        guard let generation = eventTapHandle.currentWatchdogGeneration else { return outcome }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.eventTapHandle.isCurrentWatchdog(generation) else { return }
             self.resyncHotkeyStateAfterEventTapRecovery()
             self.recoverReleasedActiveHotkeyAfterEventTapDisable()
         }
+        return outcome
+    }
+
+    private func staleFlagCleared(hotkey: UnifiedHotkey, state: inout SlotState) -> Bool {
+        switch hotkey.kind {
+        case .fn:
+            guard state.fnWasDown, !isHotkeyPhysicallyHeld(hotkey) else { return false }
+            state.fnWasDown = false
+            state.fnComboKeyPressed = false
+        case .modifierOnly, .modifierCombo:
+            guard state.modifierWasDown, !isHotkeyPhysicallyHeld(hotkey) else { return false }
+            state.modifierWasDown = false
+        case .keyWithModifiers, .bareKey:
+            guard state.keyWasDown, !isHotkeyPhysicallyHeld(hotkey) else { return false }
+            state.keyWasDown = false
+        case .mouseButton:
+            guard state.mouseButtonWasDown, !isHotkeyPhysicallyHeld(hotkey) else { return false }
+            state.mouseButtonWasDown = false
+        }
+        return true
+    }
+
+    /// The filter's own press state after an outage. A release it missed would make it consume
+    /// every later modifier change of a shortcut such as Option-Space. Runs without the main
+    /// thread, which may still be busy.
+    private func resyncTapFilterAfterRecovery() {
+#if !APPSTORE
+        let released = tapFilter.withLock { $0.bindings }.compactMap { binding -> UnifiedHotkey? in
+            var state = binding.state
+            return staleFlagCleared(hotkey: binding.hotkey, state: &state) ? binding.hotkey : nil
+        }
+        guard !released.isEmpty else { return }
+        tapFilter.withLock {
+            for index in $0.bindings.indices where released.contains($0.bindings[index].hotkey) {
+                $0.bindings[index].state.resetTransientState()
+            }
+        }
+#endif
     }
 
     /// Clears "key is down" tracking that no longer matches the physical keyboard.
@@ -2123,30 +2180,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// key repeat and the hotkey is silently swallowed. This is what previously
     /// left toggle-mode dictations stuck in recording after a missed stop press.
     private func resyncHotkeyStateAfterEventTapRecovery() {
-        let flags = modifierFlagsStateProvider()
         var resyncedCount = 0
-
-        func staleFlagCleared(hotkey: UnifiedHotkey, state: inout SlotState) -> Bool {
-            switch hotkey.kind {
-            case .fn:
-                guard state.fnWasDown, !flags.contains(.function) else { return false }
-                state.fnWasDown = false
-                state.fnComboKeyPressed = false
-                return true
-            case .modifierOnly, .modifierCombo:
-                guard state.modifierWasDown, !isHotkeyPhysicallyHeld(hotkey) else { return false }
-                state.modifierWasDown = false
-                return true
-            case .keyWithModifiers, .bareKey:
-                guard state.keyWasDown, !keyStateProvider(hotkey.keyCode) else { return false }
-                state.keyWasDown = false
-                return true
-            case .mouseButton:
-                guard state.mouseButtonWasDown, !isHotkeyPhysicallyHeld(hotkey) else { return false }
-                state.mouseButtonWasDown = false
-                return true
-            }
-        }
 
         for slotType in HotkeySlotType.allCases {
             guard var states = slots[slotType] else { continue }
@@ -2227,7 +2261,15 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         return false
 #else
-        guard let decision = tapFilter.withLockIfAvailable({ $0.decide(input) }) else { return false }
+        let missed = missedTapInput.withLock { $0 }
+        guard let decision = tapFilter.withLockIfAvailable({ filter in
+            missed.forEach { _ = filter.matchesShortcut($0) }
+            return filter.decide(input)
+        }) else {
+            missedTapInput.withLock { $0.append(input) }
+            return false
+        }
+        if !missed.isEmpty { missedTapInput.withLock { $0.removeAll() } }
 
         switch decision {
         case .pass: return false
@@ -3027,9 +3069,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         tapFilter.withLock { _ in work() }
     }
 
-    /// Hands a disable report from macOS to the tap's backoff, as the tap callback does.
+    /// Handles a disable report from macOS, as the tap callback does on the watchdog queue.
     nonisolated func reportEventTapDisableForTesting(byTimeout: Bool) -> EventTapReenableBackoff.Outcome {
-        eventTapHandle.reenableAfterSystemDisable(byTimeout: byTimeout)
+        reenableEventTapAfterSystemDisable(byTimeout: byTimeout, generation: eventTapHandle.generation)
     }
 
     func installWatchdogTapForTesting(_ tap: CFMachPort) {

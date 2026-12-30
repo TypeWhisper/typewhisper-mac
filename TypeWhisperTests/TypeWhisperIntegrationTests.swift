@@ -25003,6 +25003,67 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(cancellations, 1)
     }
 
+    /// Events for the filter with explicit times. `at` counts seconds from now.
+    private func tapKey(_ code: CGKeyCode, down: Bool, flags: CGEventFlags = [], at offset: TimeInterval = 0) throws -> CGEvent {
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down))
+        event.flags = flags
+        event.timestamp = UInt64(Double(DispatchTime.now().uptimeNanoseconds) + offset * 1_000_000_000)
+        return event
+    }
+
+    private func tapModifier(_ code: CGKeyCode, flags: CGEventFlags, at offset: TimeInterval = 0) throws -> CGEvent {
+        let event = try tapKey(code, down: true, flags: flags, at: offset)
+        event.type = .flagsChanged
+        return event
+    }
+
+    private func runMainQueue(_ seconds: TimeInterval = 0.05) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    // Holding Option-Space keeps the filter consuming modifier changes until Space is released.
+    @MainActor
+    func testTapPassesModifiersAfterAReleaseWasLostWhileItWasDisabled() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        service.keyStateProvider = { _ in false }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate)))
+        // The release never reaches the filter: macOS had switched the tap off. The main thread stays busy.
+        _ = service.reportEventTapDisableForTesting(byTimeout: true)
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app")
+    }
+
+    @MainActor
+    func testTapKeepsSuppressingAShortcutThatIsStillHeldAfterItWasDisabled() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        service.keyStateProvider = { $0 == 0x31 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate)))
+        _ = service.reportEventTapDisableForTesting(byTimeout: true)
+        let repeated = try tapKey(0x31, down: true)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(repeated), "The held key must not type into the app")
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: false)))
+    }
+
+    @MainActor
+    func testTapPassesModifiersAfterAReleasePassedDuringAnUpdate() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate)))
+        nonisolated(unsafe) let release = try tapKey(0x31, down: false)
+        service.withTapFilterLockedForTesting {
+            XCTAssertFalse(service.decideEventTapEventForTesting(release))
+        }
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app")
+    }
+
     func testEventTapReleasesAnEventThatAlreadyWaitedInTheQueue() throws {
         let service = HotkeyService()
         service.suspendMonitoring()
