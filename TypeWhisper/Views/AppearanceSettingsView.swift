@@ -11,6 +11,7 @@ struct AppearanceSettingsView: View {
         case dockWhileWindowOpen
     }
 
+    @AppStorage(UserDefaultsKeys.indicatorHideAfterInsertion) private var indicatorHideAfterInsertion = false
     @AppStorage(UserDefaultsKeys.showMenuBarIcon) private var showMenuBarIcon = true
     @AppStorage(UserDefaultsKeys.dockIconBehaviorWhenMenuBarHidden) private var dockIconBehaviorRawValue = DockIconBehavior.keepVisible.rawValue
     @ObservedObject private var pluginManager = PluginManager.shared
@@ -185,6 +186,14 @@ struct AppearanceSettingsView: View {
                             .foregroundStyle(.secondary)
                         }
                     }
+
+                    Toggle(isOn: $indicatorHideAfterInsertion) {
+                        Text(String(localized: "Hide indicator right after inserting"))
+                        Text(String(localized: "Errors and messages stay visible as usual."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .disabled(dictation.notchIndicatorVisibility == .never)
 
                     Picker(String(localized: "Display"), selection: $dictation.notchIndicatorDisplay) {
                         Text(String(localized: "Active Screen")).tag(NotchIndicatorDisplay.activeScreen)

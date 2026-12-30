@@ -302,11 +302,9 @@ class NotchIndicatorPanel: NSPanel {
         }
 
         let presentation = IndicatorPresentationState.resolve(
-            dictationState: vm.state,
+            dictation: vm,
             recorderState: recorder.indicatorState,
-            previewActive: IndicatorPreviewSession.shared.isActive,
-            isErrorFeedback: vm.actionFeedbackIsError && vm.actionFeedbackMessage != nil,
-            hasActionFeedback: vm.actionFeedbackMessage != nil
+            previewActive: IndicatorPreviewSession.shared.isActive
         )
         let normallyVisible = IndicatorPresentationState.shouldShow(
             visibility: vm.notchIndicatorVisibility,

@@ -114,6 +114,12 @@ final class DictationViewModelIndicatorSettingsTests: XCTestCase {
         XCTAssertTrue(DictationViewModel.loadIndicatorTranscriptPreviewEnabled(defaults: defaults))
     }
 
+    @MainActor
+    func testIndicatorStaysForOneAndAHalfSecondsByDefault() {
+        XCTAssertFalse(DictationViewModel.loadIndicatorHideAfterInsertion(defaults: defaults))
+        XCTAssertEqual(DictationViewModel.successfulInsertionDuration, .milliseconds(1500))
+    }
+
     func testIndicatorDefaultsToVisibleInScreenCaptures() {
         XCTAssertTrue(DictationViewModel.loadIndicatorVisibleInScreenCaptures(defaults: defaults))
     }
@@ -1337,21 +1343,47 @@ final class IndicatorPresentationStateTests: XCTestCase {
         XCTAssertFalse(IndicatorPresentationState.shouldShow(visibility: .never, presentation: recordingWithStaleFlag))
     }
 
+    func testDefaultKeepsInsertionVisibleEvenWithoutFeedback() {
+        let presentation = IndicatorPresentationState.resolve(
+            dictationState: .inserting,
+            recorderState: .recording,
+            hasActionFeedback: false
+        )
+        XCTAssertEqual(presentation.source, .dictation)
+        XCTAssertEqual(presentation.state, .inserting)
+        XCTAssertTrue(IndicatorPresentationState.shouldShow(visibility: .duringActivity, presentation: presentation))
+        XCTAssertFalse(IndicatorPresentationState.shouldShow(visibility: .never, presentation: presentation))
+    }
+
+    func testImmediateHidingKeepsErrorsVisibleEvenWhenVisibilityIsNever() {
+        let presentation = IndicatorPresentationState.resolve(
+            dictationState: .inserting,
+            recorderState: .idle,
+            isErrorFeedback: true,
+            hasActionFeedback: true,
+            hideAfterInsertion: true
+        )
+        XCTAssertTrue(IndicatorPresentationState.shouldShow(visibility: .never, presentation: presentation))
+    }
+
     func testIndicatorHidesOnceTextIsInsertedWithoutFeedback() {
         let inserted = IndicatorPresentationState.resolve(
             dictationState: .inserting,
             recorderState: .idle,
-            hasActionFeedback: false
+            hasActionFeedback: false,
+            hideAfterInsertion: true
         )
         let withFeedback = IndicatorPresentationState.resolve(
             dictationState: .inserting,
             recorderState: .idle,
-            hasActionFeedback: true
+            hasActionFeedback: true,
+            hideAfterInsertion: true
         )
         let processing = IndicatorPresentationState.resolve(
             dictationState: .processing,
             recorderState: .idle,
-            hasActionFeedback: false
+            hasActionFeedback: false,
+            hideAfterInsertion: true
         )
 
         XCTAssertEqual(inserted.state, .idle)
@@ -1365,7 +1397,8 @@ final class IndicatorPresentationStateTests: XCTestCase {
         let presentation = IndicatorPresentationState.resolve(
             dictationState: .inserting,
             recorderState: .recording,
-            hasActionFeedback: false
+            hasActionFeedback: false,
+            hideAfterInsertion: true
         )
 
         XCTAssertEqual(presentation.source, .recorder)

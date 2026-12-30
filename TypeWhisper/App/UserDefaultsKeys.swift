@@ -14,6 +14,7 @@ enum UserDefaultsKeys {
     static let soundError = "soundError"
     static let indicatorStyle = "indicatorStyle"
     static let indicatorTheme = "indicatorTheme"
+    static let indicatorHideAfterInsertion = "indicatorHideAfterInsertion"
     static let indicatorVisibleInScreenCaptures = "indicatorVisibleInScreenCaptures"
     static let indicatorTranscriptPreviewEnabled = "indicatorTranscriptPreviewEnabled"
     static let liveFieldTranscriptEnabled = "liveFieldTranscriptEnabled"
