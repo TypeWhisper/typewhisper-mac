@@ -937,6 +937,15 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         ]
         let coordinator = makeCoordinator()
         let recording = input()
+        // A crash during detection leaves the audio behind; "Delete All Data" must find it.
+        var eraseCoversAudio = false
+        provider.beforeDiarization = { [provider] in
+            guard let audioURL = provider?.requests.last?.audioURL else { return }
+            eraseCoversAudio = FileManager.default.fileExists(atPath: audioURL.path)
+                && UserDataLocations.current().auxiliaryItems.contains {
+                    $0.standardizedFileURL == audioURL.standardizedFileURL
+                }
+        }
 
         let segments = try await coordinator.labelingSpeakers(
             in: recording.result,
@@ -948,6 +957,7 @@ final class SpeakerTranscriptCoordinatorTests: XCTestCase {
         XCTAssertEqual(segments.map(\.text), ["Good morning.", "Morning.", "Let's start."])
         XCTAssertEqual(provider.requests.last?.speakerCount, 2)
         XCTAssertEqual(history.totalRecords, 0)
+        XCTAssertTrue(eraseCoversAudio)
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(provider.requests.last).audioURL.path))
         XCTAssertEqual(
             WatchFolderService.result(recording.result, labelledWith: segments).text,

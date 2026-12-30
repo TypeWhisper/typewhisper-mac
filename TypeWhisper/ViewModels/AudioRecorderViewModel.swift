@@ -1603,6 +1603,8 @@ final class AudioRecorderViewModel: ObservableObject {
     /// downloads, and the recording must not go to another engine then.
     private struct RetranscriptionSettings {
         let engine: RecordingEngine
+        /// With no model chosen for the Recorder, the engine's own model at that time.
+        let resolvedModelId: String?
         let languageSelection: LanguageSelection
         let task: TranscriptionTask
         let translationTarget: String?
@@ -1614,6 +1616,7 @@ final class AudioRecorderViewModel: ObservableObject {
         reconcileSelectionWithAvailablePlugins()
         let settings = RetranscriptionSettings(
             engine: currentRecordingEngine,
+            resolvedModelId: effectiveModelId,
             languageSelection: languageSelection,
             task: selectedTask,
             translationTarget: translationTarget
@@ -1723,8 +1726,13 @@ final class AudioRecorderViewModel: ObservableObject {
             }
 
             // An engine that is gone by now fails; the default engine could be a cloud one.
-            let engine = Self.validated(settings.engine)
+            var engine = Self.validated(settings.engine)
             let providerId = engine.providerId
+            // Only a model that changed since then has to be named.
+            if engine.modelId == nil, let modelId = settings.resolvedModelId,
+               modelId != self.modelManager.resolvedModelId(engineOverrideId: providerId) {
+                engine = Self.validated(RecordingEngine(providerId: providerId, modelId: modelId))
+            }
             let request = FinalTranscriptionRequest(
                 outputURL: url,
                 buffer: samples,
