@@ -43,14 +43,13 @@ struct TinyASRSettingsView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)))
 
             HStack {
-                footer
+                footer.foregroundStyle(.secondary)
                 Spacer()
                 Button(String(localized: "License and Source Code", bundle: bundle)) { showsLicense = true }
                     .buttonStyle(.link)
                     .popover(isPresented: $showsLicense) { license }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
