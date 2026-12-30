@@ -1,0 +1,21 @@
+{
+    "id": "com.typewhisper.tinyasr",
+    "name": "TinyASR",
+    "version": "0.1.0",
+    "minHostVersion": "1.8.0",
+    "sdkCompatibilityVersion": "v1",
+    "minOSVersion": "14.0",
+    "supportedArchitectures": [
+        "arm64"
+    ],
+    "author": "TypeWhisper",
+    "description": "Local speech-to-text while you speak, with small TinyASR language packs of about 35 MB each. Recognizes which of your languages it hears.",
+    "descriptions": {
+        "de": "Lokale Spracherkennung schon beim Sprechen, mit kleinen TinyASR-Sprachpaketen von je rund 35 MB. Erkennt, welche deiner Sprachen gesprochen wird."
+    },
+    "category": "transcription",
+    "iconSystemName": "waveform.badge.mic",
+    "principalClass": "TinyASRPlugin",
+    "locality": "local",
+    "detailsURL": "https://github.com/dkaraush/tinyasr"
+}

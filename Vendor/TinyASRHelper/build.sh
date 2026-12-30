@@ -1,0 +1,21 @@
+#!/bin/bash
+# Builds the helper for macOS arm64. The same sources and toolchain give the same program, apart
+# from its build ID, which depends on the folder.
+# Usage: build.sh <output file>
+set -euo pipefail
+TOOLCHAIN=1.101.0
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OUT="$1"
+CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
+TARGET="${CARGO_TARGET_DIR:-$HERE/target}"
+
+"$CARGO" --version | grep -q "^cargo $TOOLCHAIN " || { echo "expected Rust $TOOLCHAIN" >&2; exit 1; }
+# The remapped paths keep the builder's folders out of the program.
+cd "$HERE"
+MACOSX_DEPLOYMENT_TARGET=14.0 \
+RUSTFLAGS="--remap-path-prefix=$HERE=tinyasr-helper --remap-path-prefix=$HOME=home" \
+    "$CARGO" build --release --locked --target aarch64-apple-darwin --target-dir "$TARGET"
+mkdir -p "$(dirname "$OUT")"
+cp "$TARGET/aarch64-apple-darwin/release/tinyasr-helper" "$OUT"
+if strings "$OUT" | grep -q "$HOME"; then echo "the program names a folder of the builder" >&2; exit 1; fi
+shasum -a 256 "$OUT"

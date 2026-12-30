@@ -1,0 +1,266 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Cancel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbrechen"
+          }
+        }
+      }
+    },
+    "Download" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laden"
+          }
+        }
+      }
+    },
+    "Download %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ laden"
+          }
+        }
+      }
+    },
+    "Download a language pack in the TinyASR settings first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lade zuerst ein Sprachpaket in den TinyASR-Einstellungen."
+          }
+        }
+      }
+    },
+    "Download the language pack for %@ in the TinyASR settings first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lade zuerst das Sprachpaket für %@ in den TinyASR-Einstellungen."
+          }
+        }
+      }
+    },
+    "Downloading %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geladen"
+          }
+        }
+      }
+    },
+    "Downloading language pack" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachpaket wird geladen"
+          }
+        }
+      }
+    },
+    "Installed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert"
+          }
+        }
+      }
+    },
+    "Language Packs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachpakete"
+          }
+        }
+      }
+    },
+    "Models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle"
+          }
+        }
+      }
+    },
+    "No language pack matches." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein passendes Sprachpaket."
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entfernen"
+          }
+        }
+      }
+    },
+    "Remove language pack?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachpaket entfernen?"
+          }
+        }
+      }
+    },
+    "Search languages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachen suchen"
+          }
+        }
+      }
+    },
+    "Small models that transcribe on the processor while you speak. Audio stays on this Mac. Download a pack for each language you speak. With several languages, TinyASR recognizes which one it hears." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleine Modelle, die schon beim Sprechen auf dem Prozessor transkribieren. Audio bleibt auf diesem Mac. Lade für jede Sprache, die du sprichst, ein Paket. Bei mehreren Sprachen erkennt TinyASR, welche gesprochen wird."
+          }
+        }
+      }
+    },
+    "Source code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quellcode"
+          }
+        }
+      }
+    },
+    "Source code of the helper program" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quellcode des Hilfsprogramms"
+          }
+        }
+      }
+    },
+    "The downloaded language pack is damaged. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das geladene Sprachpaket ist beschädigt. Versuche es noch einmal."
+          }
+        }
+      }
+    },
+    "The language pack could not be downloaded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Sprachpaket konnte nicht geladen werden."
+          }
+        }
+      }
+    },
+    "The language pack could not be loaded. Remove it in the TinyASR settings and download it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Sprachpaket konnte nicht geladen werden. Entferne es in den TinyASR-Einstellungen und lade es erneut."
+          }
+        }
+      }
+    },
+    "This removes %@ from this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit wird %@ von diesem Mac entfernt."
+          }
+        }
+      }
+    },
+    "TinyASR and its models are by Dmytro Karaush and contributors, licensed under the GNU General Public License 3.0 or later. The recognition runs in a helper program under the same license." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASR und seine Modelle stammen von Dmytro Karaush und Mitwirkenden und stehen unter der GNU General Public License 3.0 oder neuer. Die Erkennung läuft in einem Hilfsprogramm unter derselben Lizenz."
+          }
+        }
+      }
+    },
+    "TinyASR does not support %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASR unterstützt %@ nicht."
+          }
+        }
+      }
+    },
+    "TinyASR does not translate." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASR übersetzt nicht."
+          }
+        }
+      }
+    },
+    "TinyASR stopped unexpectedly. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASR wurde unerwartet beendet. Versuche es noch einmal."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

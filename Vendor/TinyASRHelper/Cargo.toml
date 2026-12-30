@@ -1,0 +1,19 @@
+[package]
+name = "tinyasr-helper"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Runs tinyasr speech recognition in a process of its own, driven over standard input and output."
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "39021c5372df3d311c9968583c60331e03ab097b" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

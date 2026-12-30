@@ -1,0 +1,289 @@
+import CryptoKit
+import Foundation
+import TypeWhisperPluginSDK
+import TypeWhisperPluginSDKTesting
+import XCTest
+@testable import TinyASRPlugin
+
+final class TinyASRPluginTests: XCTestCase {
+    // MARK: - Languages
+
+    func testLanguageCodesFindTheirPack() throws {
+        let packs = TinyASRCatalog.packs
+        func engineCode(_ code: String) -> String? { TinyASRCatalog.target(for: code, in: packs)?.language.engineCode }
+        XCTAssertEqual(TinyASRCatalog.target(for: "en", in: packs)?.pack.id, "en-ru-uk")
+        XCTAssertEqual(TinyASRCatalog.target(for: "de-DE", in: packs)?.pack.id, "fr-de")
+        XCTAssertEqual(engineCode("pt-BR"), "pt")
+        XCTAssertEqual(engineCode("nb"), "no-Bokmål")
+        XCTAssertEqual(engineCode("zh"), "zh-Hans")
+        XCTAssertEqual(engineCode("zh_TW"), "zh-Hant")
+        XCTAssertEqual(engineCode("zh-Hant-HK"), "zh-Hant")
+        XCTAssertNil(engineCode("eo"))
+        let romance = packs.filter { $0.id == "en-es-it-pt" }
+        XCTAssertEqual(TinyASRCatalog.target(for: "en", in: romance)?.pack.id, "en-es-it-pt")
+    }
+
+    func testDetectionOffersEachLanguageOnce() {
+        let packs = TinyASRCatalog.packs.filter { ["en-ru-uk", "en-es-it-pt", "zh"].contains($0.id) }
+        let targets = TinyASRCatalog.detectionTargets(among: [], in: packs)
+        XCTAssertEqual(targets.map(\.language.code), ["en", "ru", "uk", "es", "it", "pt", "zh"])
+        XCTAssertEqual(TinyASRCatalog.detectionTargets(among: ["es", "de", "en"], in: packs).map(\.language.code), ["es", "en"])
+    }
+
+    // MARK: - Installation
+
+    func testInstallVerifiesUnpacksAndRemovesFiles() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // "tiny" with a file name in the header, as gzip writes it.
+        let archive = try XCTUnwrap(Data(base64Encoded: "H4sICAAAAAAAA2EAK8nMqwQAyZe4UAQAAAA="))
+        XCTAssertEqual(try TinyASRPackStore.unzipped(archive), Data("tiny".utf8))
+        XCTAssertThrowsError(try TinyASRPackStore.unzipped(archive.dropLast(9)))
+
+        var store = TinyASRPackStore(pluginDataDirectory: folder)
+        store.fetch = { _, _ in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try archive.write(to: url)
+            return url
+        }
+        let digest = SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined()
+        let file = TinyASRFile(name: "x.tzf", size: Int64(archive.count), sha256: digest)
+        for shared in [TinyASRCatalog.voiceActivity, TinyASRCatalog.languageDetector] {
+            try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+            try Data([1]).write(to: store.url(of: shared))
+        }
+        try await store.install(TinyASRPack(id: "x", file: file, languages: [])) { _ in }
+        XCTAssertEqual(try Data(contentsOf: store.url(of: file)), Data("tiny".utf8))
+
+        let damaged = TinyASRCatalog.packs[0]
+        do {
+            try await store.install(damaged) { _ in }
+            XCTFail("installed a damaged file")
+        } catch {
+            XCTAssertEqual(error as? TinyASRPluginError, .verificationFailed(damaged.file.name))
+        }
+        XCTAssertFalse(store.isInstalled(damaged.file))
+
+        try Data([1]).write(to: store.url(of: damaged.file))
+        XCTAssertEqual(store.installedPacks(), [damaged])
+        try store.remove(damaged)
+        XCTAssertFalse(store.isInstalled(TinyASRCatalog.voiceActivity))
+    }
+
+    // MARK: - Transcription
+
+    func testNothingLoadsOrDownloadsWithoutAPack() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: [])
+        XCTAssertFalse(plugin.isConfigured)
+        await assertThrows(.noPackInstalled) { _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil) }
+        XCTAssertEqual(engine.loads.value, [])
+    }
+
+    func testRequestedLanguagePicksItsPackAndReportsSentences() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"])
+        let collector = PluginWordTimingCollector()
+        let result = try await PluginWordTimings.$collector.withValue(collector) {
+            try await plugin.transcribe(audio: Self.audio, language: "en-GB", translate: false, prompt: nil)
+        }
+        XCTAssertEqual(result.text, "en one. en two.")
+        XCTAssertEqual(result.detectedLanguage, "en")
+        XCTAssertEqual(result.segments.map(\.text), ["en one.", "en two."])
+        XCTAssertEqual(collector.words.count, 4)
+        XCTAssertEqual(engine.loads.value, ["en-ru-uk.tzf"])
+        await assertThrows(.languageNotInstalled("es")) { _ = try await plugin.transcribe(audio: Self.audio, language: "es", translate: false, prompt: nil) }
+        await assertThrows(.languageUnavailable("eo")) { _ = try await plugin.transcribe(audio: Self.audio, language: "eo", translate: false, prompt: nil) }
+        await assertThrows(.translationUnsupported) { _ = try await plugin.transcribe(audio: Self.audio, language: "en", translate: true, prompt: nil) }
+    }
+
+    func testAutomaticLanguageIsDetectedAmongTheInstalledOrHintedOnes() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "de")
+        let result = try await plugin.transcribe(audio: Self.audio, language: "auto", translate: false, prompt: nil)
+        XCTAssertEqual(result.detectedLanguage, "de")
+        XCTAssertEqual(engine.candidates.value, ["de", "fr", "en", "ru", "uk"])
+        _ = try await plugin.transcribe(
+            audio: Self.audio, languageSelection: .init(languageHints: ["en", "de"]), translate: false, prompt: nil
+        )
+        XCTAssertEqual(engine.candidates.value, ["en", "de"])
+    }
+
+    func testLiveSessionWaitsForTheLanguageAndKeepsTheEarlierAudio() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "de")
+        let progress = Recorded<[String]>([])
+        let session = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { text in
+            progress.update { $0.append(text) }
+            return true
+        }
+        try await session.appendAudio(samples: Self.speech(seconds: 1))
+        XCTAssertEqual(progress.value, [])
+        XCTAssertEqual(engine.loads.value, ["tinylid.bin"])
+        try await session.appendAudio(samples: Self.speech(seconds: 1))
+        XCTAssertFalse(progress.value.isEmpty)
+        let result = try await session.finish()
+        XCTAssertEqual(result.text, "de 32000")
+        XCTAssertEqual(result.detectedLanguage, "de")
+    }
+
+    func testShortLiveRecordingIsDetectedAtTheEndAndSilenceStaysEmpty() async throws {
+        let (plugin, _, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "en")
+        let short = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+        try await short.appendAudio(samples: Self.speech(seconds: 0.4))
+        let result = try await short.finish()
+        XCTAssertEqual(result.text, "en 6400")
+
+        let silent = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+        try await silent.appendAudio(samples: [Float](repeating: 0, count: 48_000))
+        let nothing = try await silent.finish()
+        XCTAssertEqual(nothing.text, "")
+    }
+
+    func testAStoppedEngineIsReplacedAndTheRecordingTranscribedAgain() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"])
+        _ = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
+        // Ended while nobody used it: the detector and the model are loaded again.
+        engine.models.value.forEach { $0.isUsable = false }
+        engine.loads.update { $0 = [] }
+        let idle = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
+        XCTAssertEqual(idle.text, "de one. de two.")
+        XCTAssertEqual(engine.loads.value, ["fr-de.tzf"])
+
+        // Ends during the recognition, once and then every time.
+        engine.stops.update { $0 = 1 }
+        let recovered = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil)
+        XCTAssertEqual(recovered.text, "de one. de two.")
+        engine.stops.update { $0 = .max }
+        do {
+            _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil)
+            XCTFail("no error")
+        } catch {
+            XCTAssertEqual(error as? SpeechEngineError, .engineStopped)
+        }
+    }
+
+    func testAPackRemovedInTheFinderIsNoticed() async throws {
+        let (plugin, engine, host) = try makePlugin(packs: ["fr-de"])
+        let pack = try XCTUnwrap(TinyASRCatalog.pack("fr-de"))
+        try FileManager.default.removeItem(at: TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory).url(of: pack.file))
+        await assertThrows(.noPackInstalled) { _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil) }
+        XCTAssertFalse(plugin.isConfigured)
+        XCTAssertEqual(engine.loads.value, [])
+    }
+
+    func testCancelledLiveSessionTakesNoMoreAudio() async throws {
+        let (plugin, _, _) = try makePlugin(packs: ["fr-de"])
+        let session = try await plugin.createLiveTranscriptionSession(language: "de", translate: false, prompt: nil) { _ in true }
+        await session.cancel()
+        do {
+            try await session.appendAudio(samples: Self.speech(seconds: 1))
+            XCTFail("took audio")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static let audio = AudioData(samples: speech(seconds: 1), wavData: Data(), duration: 1)
+
+    private static func speech(seconds: Double) -> [Float] {
+        [Float](repeating: 0.1, count: Int(seconds * 16_000))
+    }
+
+    private func makePlugin(packs: [String], detected: String = "de") throws -> (TinyASRPlugin, FakeEngine, PluginTestHostServices) {
+        let host = try PluginTestHostServices()
+        addTeardownBlock { host.cleanup() }
+        let store = TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory)
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        for file in [TinyASRCatalog.voiceActivity, TinyASRCatalog.languageDetector] + packs.compactMap({ TinyASRCatalog.pack($0)?.file }) {
+            try Data([1]).write(to: store.url(of: file))
+        }
+        let engine = FakeEngine(detected: detected)
+        let plugin = TinyASRPlugin(runtime: TinyASRRuntime(engine: engine))
+        plugin.activate(host: host, store: store)
+        return (plugin, engine, host)
+    }
+
+    private func assertThrows(_ expected: TinyASRPluginError, _ work: () async throws -> Void) async {
+        do {
+            try await work()
+            XCTFail("no error, expected \(expected)")
+        } catch {
+            XCTAssertEqual(error as? TinyASRPluginError, expected)
+        }
+    }
+}
+
+private final class Recorded<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value { lock.withLock { stored } }
+    func update(_ change: (inout Value) -> Void) { lock.withLock { change(&stored) } }
+}
+
+private final class FakeEngine: SpeechEngine, @unchecked Sendable {
+    let loads = Recorded<[String]>([])
+    let candidates = Recorded<[String]>([])
+    let models = Recorded<[FakeModel]>([])
+    /// Recognitions that end with a stopped engine.
+    let stops = Recorded(0)
+    let detected: String
+
+    init(detected: String) { self.detected = detected }
+
+    func loadModel(recognizer: URL, voiceActivity: URL) async throws -> any SpeechModel {
+        loads.update { $0.append(recognizer.lastPathComponent) }
+        let model = FakeModel(engine: self)
+        models.update { $0.append(model) }
+        return model
+    }
+
+    func loadLanguageDetector(model: URL, voiceActivity: URL) async throws -> any SpokenLanguageDetector {
+        loads.update { $0.append(model.lastPathComponent) }
+        return FakeDetector(engine: self)
+    }
+}
+
+private final class FakeModel: SpeechModel, @unchecked Sendable {
+    let languages: [String] = []
+    var isUsable = true
+    private let engine: FakeEngine
+    init(engine: FakeEngine) { self.engine = engine }
+
+    func transcribe(
+        _ samples: [Float], language: String, onProgress: @escaping @Sendable ([RecognizedWord]) -> Bool
+    ) async throws -> [RecognizedWord] {
+        if engine.stops.value > 0 {
+            engine.stops.update { $0 -= 1 }
+            isUsable = false
+            throw SpeechEngineError.engineStopped
+        }
+        return [language, "one.", language, "two."].enumerated().map {
+            RecognizedWord(text: $1, start: Double($0), end: Double($0) + 0.5)
+        }
+    }
+
+    func makeLiveSession(language: String) async throws -> any LiveSpeechSession { FakeSession(language: language) }
+}
+
+private final class FakeSession: LiveSpeechSession, @unchecked Sendable {
+    private let language: String
+    private var count = 0
+    init(language: String) { self.language = language }
+    private var words: [RecognizedWord] {
+        [RecognizedWord(text: language, start: 0, end: 1), RecognizedWord(text: "\(count)", start: 1, end: 2)]
+    }
+    func append(_ samples: [Float]) async throws -> [RecognizedWord]? { count += samples.count; return words }
+    func finish() async throws -> [RecognizedWord] { words }
+    func cancel() {}
+}
+
+private final class FakeDetector: SpokenLanguageDetector {
+    let isUsable = true
+    let engine: FakeEngine
+    init(engine: FakeEngine) { self.engine = engine }
+    func speechDuration(in samples: [Float]) async throws -> Double { Double(samples.filter { $0 != 0 }.count) / 16_000 }
+    func detect(in samples: [Float], among candidates: [String]) async throws -> DetectedLanguage? {
+        engine.candidates.update { $0 = candidates }
+        return try await speechDuration(in: samples) > 0 ? DetectedLanguage(code: engine.detected, probability: 0.95) : nil
+    }
+}

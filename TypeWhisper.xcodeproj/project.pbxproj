@@ -864,6 +864,20 @@
 		9DA7BD7932F43C516ABA7AC4 /* HistoryLLMUsageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB812023194EF7026721F4F3 /* HistoryLLMUsageTests.swift */; };
 		348F609D334BDF2713E83410 /* LLMUsageRecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75DC15B3FC3545BA8471BBB /* LLMUsageRecordingTests.swift */; };
 		18BC79E19C68403992E7786A /* WatchFolderServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC62D284F14D4F42AD78E35C /* WatchFolderServiceTests.swift */; };
+		7A5200000000000000000020 /* TinyASRPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000010 /* TinyASRPlugin.swift */; };
+		7A5200000000000000000021 /* TinyASRCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000011 /* TinyASRCatalog.swift */; };
+		7A5200000000000000000022 /* TinyASRPackStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000012 /* TinyASRPackStore.swift */; };
+		7A5200000000000000000023 /* TinyASRTranscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000013 /* TinyASRTranscription.swift */; };
+		7A5200000000000000000024 /* TinyASRSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000014 /* TinyASRSettingsView.swift */; };
+		7A5200000000000000000040 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000030 /* manifest.json */; };
+		7A5200000000000000000041 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000031 /* Localizable.xcstrings */; };
+		7A5200000000000000000042 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000032 /* LICENSE */; };
+		7A5200000000000000000043 /* THIRD-PARTY-LICENSES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000033 /* THIRD-PARTY-LICENSES.txt */; };
+		7A5200000000000000000044 /* tinyasr-helper in Embed Helper */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000034 /* tinyasr-helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		7A5200000000000000000025 /* SpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000015 /* SpeechEngine.swift */; };
+		7A5200000000000000000026 /* TinyASRHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000016 /* TinyASRHelper.swift */; };
+		7A5200000000000000000027 /* TinyASRHelperEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5200000000000000000017 /* TinyASRHelperEngine.swift */; };
+		7A520000000000000000000D /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 7A520000000000000000000A /* TypeWhisperPluginSDK */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -982,6 +996,17 @@
 				6CB202A0A4799036AF9067A7 /* SpeakerDiarizationPlugin.bundle in Embed Built-In Plugins */,
 			);
 			name = "Embed Built-In Plugins";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A520000000000000000000F /* Embed Helper */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				7A5200000000000000000044 /* tinyasr-helper in Embed Helper */,
+			);
+			name = "Embed Helper";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -1794,6 +1819,20 @@
 		DB812023194EF7026721F4F3 /* HistoryLLMUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryLLMUsageTests.swift; sourceTree = "<group>"; };
 		C75DC15B3FC3545BA8471BBB /* LLMUsageRecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMUsageRecordingTests.swift; sourceTree = "<group>"; };
 		AC62D284F14D4F42AD78E35C /* WatchFolderServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFolderServiceTests.swift; sourceTree = "<group>"; };
+		7A5200000000000000000010 /* TinyASRPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRPlugin.swift; sourceTree = "<group>"; };
+		7A5200000000000000000011 /* TinyASRCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRCatalog.swift; sourceTree = "<group>"; };
+		7A5200000000000000000012 /* TinyASRPackStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRPackStore.swift; sourceTree = "<group>"; };
+		7A5200000000000000000013 /* TinyASRTranscription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRTranscription.swift; sourceTree = "<group>"; };
+		7A5200000000000000000014 /* TinyASRSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRSettingsView.swift; sourceTree = "<group>"; };
+		7A5200000000000000000030 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		7A5200000000000000000031 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		7A5200000000000000000032 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE; path = ../../../Vendor/TinyASRHelper/LICENSE; sourceTree = "<group>"; };
+		7A5200000000000000000033 /* THIRD-PARTY-LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "THIRD-PARTY-LICENSES.txt"; path = "../../../Vendor/TinyASRHelper/THIRD-PARTY-LICENSES.txt"; sourceTree = "<group>"; };
+		7A5200000000000000000034 /* tinyasr-helper */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; name = "tinyasr-helper"; path = "Helpers/tinyasr-helper"; sourceTree = "<group>"; };
+		7A5200000000000000000015 /* SpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngine.swift; sourceTree = "<group>"; };
+		7A5200000000000000000016 /* TinyASRHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRHelper.swift; sourceTree = "<group>"; };
+		7A5200000000000000000017 /* TinyASRHelperEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRHelperEngine.swift; sourceTree = "<group>"; };
+		7A5200000000000000000009 /* TinyASRPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TinyASRPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2362,6 +2401,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7A5200000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A520000000000000000000D /* TypeWhisperPluginSDK in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -2455,6 +2502,7 @@
 				CC00000000000000000032 /* LiveTranscriptPlugin */,
 				CC00000000000000000033 /* GranitePlugin */,
 				50F700000000000000000005 /* SOVTranscribePlugin */,
+				7A5200000000000000000001 /* TinyASRPlugin */,
 				79F8EC6C4D974ED9A637B4DE /* CanaryPlugin */,
 				CC00000000000000000034 /* CloudflareASRPlugin */,
 				4D4554410000000000000020 /* MetaPlugin */,
@@ -3765,6 +3813,7 @@
 				BB00000000000000000219 /* LiveTranscriptPlugin.bundle */,
 				BB00000000000000000224 /* GranitePlugin.bundle */,
 				50F700000000000000000004 /* SOVTranscribePlugin.bundle */,
+				7A5200000000000000000009 /* TinyASRPlugin.bundle */,
 				9A5C56DC96AE4CD595EEF826 /* CanaryPlugin.bundle */,
 				BB00000000000000000227 /* CloudflareASRPlugin.bundle */,
 				4D4554410000000000000013 /* MetaPlugin.bundle */,
@@ -3958,6 +4007,27 @@
 			);
 			name = CanaryPlugin;
 			path = TypeWhisperPluginSDK/Plugins/CanaryPlugin;
+			sourceTree = "<group>";
+		};
+		7A5200000000000000000001 /* TinyASRPlugin */ = {
+			isa = PBXGroup;
+			children = (
+				7A5200000000000000000010 /* TinyASRPlugin.swift */,
+				7A5200000000000000000011 /* TinyASRCatalog.swift */,
+				7A5200000000000000000012 /* TinyASRPackStore.swift */,
+				7A5200000000000000000013 /* TinyASRTranscription.swift */,
+				7A5200000000000000000014 /* TinyASRSettingsView.swift */,
+				7A5200000000000000000015 /* SpeechEngine.swift */,
+				7A5200000000000000000016 /* TinyASRHelper.swift */,
+				7A5200000000000000000017 /* TinyASRHelperEngine.swift */,
+				7A5200000000000000000030 /* manifest.json */,
+				7A5200000000000000000031 /* Localizable.xcstrings */,
+				7A5200000000000000000032 /* LICENSE */,
+				7A5200000000000000000033 /* THIRD-PARTY-LICENSES.txt */,
+				7A5200000000000000000034 /* tinyasr-helper */,
+			);
+			name = TinyASRPlugin;
+			path = TypeWhisperPluginSDK/Plugins/TinyASRPlugin;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -5333,6 +5403,27 @@
 			productReference = 9A5C56DC96AE4CD595EEF826 /* CanaryPlugin.bundle */;
 			productType = "com.apple.product-type.bundle";
 		};
+		7A5200000000000000000002 /* TinyASRPlugin */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A5200000000000000000006 /* Build configuration list for PBXNativeTarget "TinyASRPlugin" */;
+			buildPhases = (
+				7A5200000000000000000003 /* Sources */,
+				7A5200000000000000000004 /* Frameworks */,
+				7A5200000000000000000005 /* Resources */,
+				7A520000000000000000000F /* Embed Helper */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TinyASRPlugin;
+			packageProductDependencies = (
+				7A520000000000000000000A /* TypeWhisperPluginSDK */,
+			);
+			productName = TinyASRPlugin;
+			productReference = 7A5200000000000000000009 /* TinyASRPlugin.bundle */;
+			productType = "com.apple.product-type.bundle";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -5432,6 +5523,7 @@
 				DD00000000000000000020 /* LiveTranscriptPlugin */,
 				DD00000000000000000021 /* GranitePlugin */,
 				50F700000000000000000006 /* SOVTranscribePlugin */,
+				7A5200000000000000000002 /* TinyASRPlugin */,
 				D87EFD213FEC41A1ACFAC052 /* CanaryPlugin */,
 				DD00000000000000000022 /* CloudflareASRPlugin */,
 				4D4554410000000000000030 /* MetaPlugin */,
@@ -6086,6 +6178,17 @@
 			files = (
 				90BCF178D8E84684B86B5B58 /* manifest.json in Resources */,
 				26E3913BE45D4A84AE22741A /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A5200000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A5200000000000000000040 /* manifest.json in Resources */,
+				7A5200000000000000000041 /* Localizable.xcstrings in Resources */,
+				7A5200000000000000000042 /* LICENSE in Resources */,
+				7A5200000000000000000043 /* THIRD-PARTY-LICENSES.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -7153,6 +7256,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				B41E711A0DF84CA1B8742F6D /* CanaryPlugin.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A5200000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A5200000000000000000020 /* TinyASRPlugin.swift in Sources */,
+				7A5200000000000000000021 /* TinyASRCatalog.swift in Sources */,
+				7A5200000000000000000022 /* TinyASRPackStore.swift in Sources */,
+				7A5200000000000000000023 /* TinyASRTranscription.swift in Sources */,
+				7A5200000000000000000024 /* TinyASRSettingsView.swift in Sources */,
+				7A5200000000000000000025 /* SpeechEngine.swift in Sources */,
+				7A5200000000000000000026 /* TinyASRHelper.swift in Sources */,
+				7A5200000000000000000027 /* TinyASRHelperEngine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -10629,6 +10747,54 @@
 			};
 			name = Release;
 		};
+		7A5200000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				EXPORTED_SYMBOLS_FILE = TypeWhisperPluginSDK/Plugins/TinyASRPlugin/TinyASRPlugin.exp;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TinyASR;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = TinyASRPlugin;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.tinyasr;
+				PRODUCT_NAME = TinyASRPlugin;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				WRAPPER_EXTENSION = bundle;
+			};
+			name = Debug;
+		};
+		7A5200000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				EXPORTED_SYMBOLS_FILE = TypeWhisperPluginSDK/Plugins/TinyASRPlugin/TinyASRPlugin.exp;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = TinyASR;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = TinyASRPlugin;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.typewhisper.tinyasr;
+				PRODUCT_NAME = TinyASRPlugin;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				WRAPPER_EXTENSION = bundle;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -11244,6 +11410,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		7A5200000000000000000006 /* Build configuration list for PBXNativeTarget "TinyASRPlugin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A5200000000000000000007 /* Debug */,
+				7A5200000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -11259,6 +11434,7 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = TypeWhisperPluginSDK;
 		};
+
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -11715,6 +11891,11 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = MLXAudioSTT;
 		};
+		7A520000000000000000000A /* TypeWhisperPluginSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TypeWhisperPluginSDK;
+		};
+
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = EE00000000000000000001 /* Project object */;

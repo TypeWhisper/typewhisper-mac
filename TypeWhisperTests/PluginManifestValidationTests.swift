@@ -67,7 +67,7 @@ final class PluginManifestValidationTests: XCTestCase {
             "com.typewhisper.memory.file": .local, "com.typewhisper.parakeet": .local,
             "com.typewhisper.qwen3": .local, "com.typewhisper.sov-transcribe": .local,
             "com.typewhisper.speaker-diarization": .local,
-            "com.typewhisper.speechanalyzer": .local, "com.typewhisper.tts.supertonic": .local,
+            "com.typewhisper.speechanalyzer": .local, "com.typewhisper.tinyasr": .local, "com.typewhisper.tts.supertonic": .local,
             "com.typewhisper.tts.system": .local, "com.typewhisper.voxtral": .local,
             "com.typewhisper.web-link": .local, "com.typewhisper.whisperkit": .local,
             "com.mempalace.memory": .configurable, "com.scriptease.r2t2": .configurable,
@@ -121,7 +121,7 @@ final class PluginManifestValidationTests: XCTestCase {
     func testPluginsThatDownloadModelsRequireTheHostWithTheDownloadPolicy() throws {
         let downloaders = [
             "CanaryPlugin", "CohereLocalPlugin", "GigaAMPlugin", "GranitePlugin", "LlamaCppPlugin", "LocalLLMPlugin", "ParakeetPlugin",
-            "Qwen3Plugin", "SOVTranscribePlugin", "SpeechAnalyzerPlugin", "SupertonicPlugin", "VoxtralPlugin", "WhisperKitPlugin",
+            "Qwen3Plugin", "SOVTranscribePlugin", "SpeechAnalyzerPlugin", "SupertonicPlugin", "TinyASRPlugin", "VoxtralPlugin", "WhisperKitPlugin",
         ]
         for directory in downloaders {
             let manifestURL = TestSupport.repoRoot.appendingPathComponent("TypeWhisperPluginSDK/Plugins/\(directory)/manifest.json")
