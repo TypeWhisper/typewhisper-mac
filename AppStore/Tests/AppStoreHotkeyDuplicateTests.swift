@@ -12,6 +12,23 @@ final class AppStoreHotkeyDuplicateTests: XCTestCase {
         isFn: false
     )
 
+    func testListenOnlyCallbackPassesEscapeAndReturnWhileMainIsBusy() async throws {
+        let service = HotkeyService()
+        service.isCancellationAvailable = true
+        service.submitOnEnterSessionID = UUID()
+        let cancel = expectation(description: "Escape reaches the cancellation handler")
+        service.onCancelPressed = { cancel.fulfill() }
+        service.onSubmitDictationPressed = { _ in XCTFail("A listen-only tap must never submit") }
+        for key: CGKeyCode in [0x24, 0x35] {
+            let input = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true))
+            input.flags = []
+            let start = DispatchTime.now().uptimeNanoseconds
+            XCTAssertFalse(service.decideEventTapEventForTesting(input))
+            XCTAssertLessThan(DispatchTime.now().uptimeNanoseconds - start, 50_000_000)
+        }
+        await fulfillment(of: [cancel], timeout: 1)
+    }
+
     func testLateCarbonCopyNeitherStopsNorStartsADictation() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()

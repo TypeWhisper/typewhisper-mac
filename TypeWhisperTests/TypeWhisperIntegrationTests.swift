@@ -24810,52 +24810,521 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     #if !APPSTORE
-    // The App Store edition's listen-only tap never waits for the main thread.
-    func testEventTapReleasesInputWhileMainThreadIsBlocked() throws {
+    @MainActor
+    func testInputNeverWaitsForMainThreadOrFeedbackHandler() throws {
+        // No tap or monitors installed. The events never leave this process.
         let service = HotkeyService()
-        service.suspendMonitoring()
-        defer { service.suspendMonitoring() }
-        service.isCancellationAvailable = true
-        var cancelCount = 0
-        service.onCancelPressed = { cancelCount += 1 }
-        nonisolated(unsafe) let escapeDown = try XCTUnwrap(
-            CGEvent(keyboardEventSource: nil, virtualKey: 0x35, keyDown: true)
-        )
-        final class Answers: @unchecked Sendable {
-            var suppressed: [Bool] = []
-            var durations: [TimeInterval] = []
-        }
-        let answers = Answers()
         let finished = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            for _ in 0..<2 {
-                let start = Date()
-                answers.suppressed.append(service.decideEventTapEventForTesting(escapeDown))
-                answers.durations.append(Date().timeIntervalSince(start))
+        service.closesFeedbackOnEscape = {
+            _ = finished.wait(timeout: .now() + 0.8)
+            return false
+        }
+        final class Result: @unchecked Sendable {
+            var elapsed: UInt64 = 0
+            var suppressed = false
+        }
+        for code: CGKeyCode in [0x00, 0x35] {
+            nonisolated(unsafe) let key = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+            key.flags = []
+            let result = Result()
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                let start = DispatchTime.now().uptimeNanoseconds
+                key.timestamp = start
+                result.suppressed = service.decideEventTapEventForTesting(key)
+                result.elapsed = DispatchTime.now().uptimeNanoseconds - start
+                finished.signal()
+                done.signal()
             }
-            finished.signal()
+            if code == 0x35 {
+                // Run the pending handler, but make its feedback lookup wait for the callback.
+                let deadline = Date().addingTimeInterval(2)
+                while done.wait(timeout: .now()) == .timedOut {
+                    guard Date() < deadline else { return XCTFail("Callback did not return") }
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                }
+            } else {
+                // A normal keystroke must pass even while the main queue cannot run.
+                guard done.wait(timeout: .now() + 2) == .success else { return XCTFail("Callback did not return") }
+                _ = finished.wait(timeout: .now())
+            }
+            print("Synthetic tap callback \(code == 0 ? "blocked main" : "feedback"): \(result.elapsed) ns")
+            XCTAssertFalse(result.suppressed)
+            XCTAssertLessThan(result.elapsed, 50_000_000)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
-        // Deliberately block the main thread: the tap must give up on it instead of holding input.
-        XCTAssertEqual(finished.wait(timeout: .now() + 2), .success)
-        XCTAssertEqual(answers.suppressed, [false, false])
-        XCTAssertLessThan(answers.durations[0], 0.5)
-        XCTAssertLessThan(answers.durations[1], 0.05, "A known stall must release input without waiting")
+    }
 
-        // Released events are left to the NSEvent monitors; the late main-thread work must not act on them.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(cancelCount, 0)
-
+    @MainActor
+    func testTapPassesInputWhileFilterIsBeingUpdated() throws {
+        let service = HotkeyService()
+        service.isCancellationAvailable = true
+        let locked = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
-            answers.suppressed.append(service.decideEventTapEventForTesting(escapeDown))
-            finished.signal()
+            service.withTapFilterLockedForTesting {
+                locked.signal()
+                _ = release.wait(timeout: .now() + 1)
+            }
         }
-        let deadline = Date().addingTimeInterval(2)
-        while finished.wait(timeout: .now()) == .timedOut, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        defer { release.signal() }
+        let escape = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x35, keyDown: true))
+        guard locked.wait(timeout: .now() + 2) == .success else { return XCTFail("No lock contention") }
+        let start = DispatchTime.now().uptimeNanoseconds
+        XCTAssertFalse(service.decideEventTapEventForTesting(escape))
+        XCTAssertLessThan(DispatchTime.now().uptimeNanoseconds - start, 50_000_000)
+    }
+
+    @MainActor
+    func testTapHandlesQueuedPressAndReleaseAndDoubleTapInOrder() throws {
+        for doubleTap in [false, true] {
+            let service = HotkeyService()
+            let hotkey = UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue,
+                                       isFn: false, isDoubleTap: doubleTap)
+            service.setHotkeyForTesting(hotkey, for: .pushToTalk)
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            func press(_ down: Bool, flags: CGEventFlags) throws -> Bool {
+                let key = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x31, keyDown: down))
+                key.flags = flags
+                return service.decideEventTapEventForTesting(key)
+            }
+            XCTAssertFalse(try press(true, flags: []))
+            XCTAssertFalse(try press(false, flags: []))
+            if doubleTap {
+                XCTAssertTrue(try press(true, flags: .maskAlternate))
+                XCTAssertTrue(try press(false, flags: []))
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                XCTAssertTrue(actions.isEmpty)
+            }
+            XCTAssertTrue(try press(true, flags: .maskAlternate))
+            XCTAssertTrue(try press(false, flags: []))
+            XCTAssertTrue(actions.isEmpty)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertEqual(actions, ["start", "stop"])
         }
-        XCTAssertEqual(answers.suppressed, [false, false, true], "A responsive main thread decides again")
+    }
+
+    @MainActor
+    func testTapFiltersRightOptionAndPassesOrdinaryTypingInABurst() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .pushToTalk)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        for down in [true, false] {
+            let option = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 61, keyDown: down))
+            option.type = .flagsChanged
+            option.flags = down ? .maskAlternate : []
+            XCTAssertTrue(service.decideEventTapEventForTesting(option))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            XCTAssertEqual(actions, down ? ["start"] : ["start", "stop"])
+        }
+        let key = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true))
+        var durations: [UInt64] = []
+        for _ in 0..<1_000 {
+            let start = DispatchTime.now().uptimeNanoseconds
+            let suppressed = service.decideEventTapEventForTesting(key)
+            durations.append(DispatchTime.now().uptimeNanoseconds - start)
+            XCTAssertFalse(suppressed)
+        }
+        durations.sort()
+        print("Synthetic tap burst (ns): median \(durations[500]), p99 \(durations[989]), max \(durations[999])")
+        XCTAssertLessThan(durations[989], 5_000_000)
+    }
+
+    @MainActor
+    func testTapDoesNotMergeDistantPressesWhileMainIsBusy() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false, isDoubleTap: true),
+            for: .toggle
+        )
+        service.onDictationStart = { _ in XCTFail("Distant presses became a double tap") }
+        let base = DispatchTime.now().uptimeNanoseconds
+        for offset: UInt64 in [0, 900_000_000] {
+            for down in [true, false] {
+                let key = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x31, keyDown: down))
+                key.timestamp = base + offset + (down ? 0 : 20_000_000)
+                key.flags = .maskAlternate
+                XCTAssertTrue(service.decideEventTapEventForTesting(key))
+            }
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        XCTAssertEqual(cancelCount, 1)
+    }
+
+    @MainActor
+    func testTapPreservesSubmissionIdentityAndBannerEscape() throws {
+        let service = HotkeyService()
+        let session = UUID()
+        service.submitOnEnterSessionID = session
+        var submitted: [UUID] = []
+        service.onSubmitDictationPressed = { submitted.append($0) }
+        let enter = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x24, keyDown: true))
+        enter.setIntegerValueField(.eventSourceUserData, value: TextInsertionService.simulatedReturnEventMarker)
+        XCTAssertFalse(service.decideEventTapEventForTesting(enter))
+        let physical = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x24, keyDown: true))
+        physical.flags = []
+        XCTAssertTrue(service.decideEventTapEventForTesting(physical))
+        service.submitOnEnterSessionID = UUID()
+
+        var closed = 0
+        service.closesFeedbackOnEscape = { true }
+        service.refreshFeedbackEscape()
+        service.onCloseFeedbackPressed = { closed += 1 }
+        service.onCancelPressed = { XCTFail("Banner Escape cancelled a subsequent dictation") }
+        let escape = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x35, keyDown: true))
+        escape.flags = []
+        service.isIndicatorMenuOpen = true
+        XCTAssertFalse(service.decideEventTapEventForTesting(escape))
+        service.isIndicatorMenuOpen = false
+        XCTAssertTrue(service.decideEventTapEventForTesting(escape))
+        service.isCancellationAvailable = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(submitted, [session])
+        XCTAssertEqual(closed, 1)
+    }
+
+    @MainActor
+    func testTapSuppressesEscapeWithoutWaitingForMainAndCancelsOnce() throws {
+        let service = HotkeyService()
+        service.isCancellationAvailable = true
+        var cancellations = 0
+        service.onCancelPressed = { cancellations += 1 }
+        let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x35, keyDown: true))
+        let up = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 0x35, keyDown: false))
+        XCTAssertTrue(service.decideEventTapEventForTesting(down))
+        down.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(down))
+        XCTAssertTrue(service.decideEventTapEventForTesting(up))
+        XCTAssertEqual(cancellations, 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(cancellations, 1)
+    }
+
+    /// Events for the filter with explicit times. `at` counts seconds from now.
+    private func tapKey(_ code: CGKeyCode, down: Bool, flags: CGEventFlags = [], at offset: TimeInterval = 0) throws -> CGEvent {
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down))
+        event.flags = flags
+        event.timestamp = UInt64(Double(DispatchTime.now().uptimeNanoseconds) + offset * 1_000_000_000)
+        return event
+    }
+
+    private func tapModifier(_ code: CGKeyCode, flags: CGEventFlags, at offset: TimeInterval = 0) throws -> CGEvent {
+        let event = try tapKey(code, down: true, flags: flags, at: offset)
+        event.type = .flagsChanged
+        return event
+    }
+
+    private func runMainQueue(_ seconds: TimeInterval = 0.05) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    // Holding Option-Space keeps the filter consuming modifier changes until Space is released.
+    @MainActor
+    func testTapPassesModifiersAfterAReleaseWasLostWhileItWasDisabled() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        service.keyStateProvider = { _ in false }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate)))
+        // The release never reaches the filter: macOS had switched the tap off. The main thread stays busy.
+        _ = service.reportEventTapDisableForTesting(byTimeout: true)
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app")
+    }
+
+    @MainActor
+    func testTapKeepsSuppressingAShortcutThatIsStillHeldAfterItWasDisabled() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        service.keyStateProvider = { $0 == 0x31 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate)))
+        _ = service.reportEventTapDisableForTesting(byTimeout: true)
+        let repeated = try tapKey(0x31, down: true)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(repeated), "The held key must not type into the app")
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: false)))
+    }
+
+    @MainActor
+    func testTapPassesModifiersAfterAReleasePassedDuringAnUpdate() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate)))
+        nonisolated(unsafe) let release = try tapKey(0x31, down: false)
+        service.withTapFilterLockedForTesting {
+            XCTAssertFalse(service.decideEventTapEventForTesting(release))
+        }
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app")
+    }
+
+    @MainActor
+    func testConsumedReleaseStopsDictationWhenMonitoringRestartedMeanwhile() throws {
+        let service = HotkeyService()
+        service.accessibilityTrustedProvider = { false }
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .pushToTalk)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate)))
+        runMainQueue()
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: [])))
+        // A workflow sync replaces the tap before the main queue gets to the release.
+        let port = try XCTUnwrap(CFMachPortCreate(nil, nil, nil, nil))
+        CFMachPortInvalidate(port)
+        service.installWatchdogTapForTesting(port)
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+
+        // While monitoring is suspended for the shortcut recorder, nothing may fire.
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate)))
+        service.suspendMonitoring()
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    @MainActor
+    func testConsumedReleaseStopsDictationWhenTheTapCouldNotBeReplaced() throws {
+        let service = HotkeyService()
+        service.accessibilityTrustedProvider = { false }
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .pushToTalk)
+        var stops = 0
+        service.onDictationStop = { stops += 1 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate)))
+        runMainQueue()
+        // The filter consumes the release, then monitoring restarts without a tap.
+        let port = try XCTUnwrap(CFMachPortCreate(nil, nil, nil, nil))
+        CFMachPortInvalidate(port)
+        service.installWatchdogTapForTesting(port)
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: [])))
+        service.resumeMonitoring()
+        runMainQueue()
+        XCTAssertEqual(stops, 1)
+    }
+
+    @MainActor
+    func testWorkflowReleaseCountsWhenASyncRegistersTheShortcutsAgain() throws {
+        let service = HotkeyService()
+        service.accessibilityTrustedProvider = { false }
+        defer { service.suspendMonitoring() }
+        let id = UUID()
+        let hotkey = UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false)
+        func sync(_ behavior: WorkflowHotkeyBehavior) {
+            service.registerWorkflowHotkeys([(id: id, hotkey: hotkey, behavior: behavior, recordingMode: .pushToTalk)])
+        }
+        var actions: [String] = []
+        service.onWorkflowDictationStart = { _, _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        sync(.startDictation)
+        _ = service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate))
+        runMainQueue()
+        _ = service.decideEventTapEventForTesting(try tapModifier(61, flags: []))
+        sync(.startDictation)
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    // Double-tap shortcuts have no Carbon registration, so nothing is registered system-wide here.
+    @MainActor
+    func testRestartedFilterKeepsHeldShortcutsAndReleasesTheOthers() throws {
+        let held = UnifiedHotkey(
+            keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false, isDoubleTap: true
+        )
+        let other = UnifiedHotkey(
+            keyCode: 0x69, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false, isDoubleTap: true
+        )
+        let cases: [(name: String, workflow: Bool, newHotkey: UnifiedHotkey, keyIsDown: Bool, consumesRepeat: Bool)] = [
+            ("workflow still held", true, held, true, true),
+            ("dictation still held", false, held, true, true),
+            ("workflow released during the restart", true, held, false, false),
+            ("dictation released during the restart", false, held, false, false),
+            ("workflow shortcut changed", true, other, true, false),
+        ]
+        for test in cases {
+            let service = HotkeyService()
+            service.accessibilityTrustedProvider = { true }
+            service.failEventTapCreationForTesting = true
+            service.keyStateProvider = { $0 == 0x31 && test.keyIsDown }
+            defer { service.suspendMonitoring() }
+            let id = UUID()
+            func register(_ hotkey: UnifiedHotkey) {
+                service.registerWorkflowHotkeys(
+                    test.workflow ? [(id: id, hotkey: hotkey, behavior: .startDictation, recordingMode: .pushToTalk)] : []
+                )
+            }
+            if !test.workflow { service.setHotkeyForTesting(held, for: .pushToTalk) }
+            register(held)
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: -0.3)), test.name)
+            register(test.newHotkey)
+
+            // Option is up again, Space still repeats.
+            let repeated = try tapKey(0x31, down: true, at: -0.2)
+            repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+            XCTAssertEqual(service.decideEventTapEventForTesting(repeated), test.consumesRepeat, test.name)
+            XCTAssertEqual(service.decideEventTapEventForTesting(try tapKey(0x31, down: false, at: -0.1)), test.consumesRepeat, test.name)
+            XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app: \(test.name)")
+        }
+    }
+
+    // The local monitor took over Return while the tap was off, so the filter does not know the press.
+    @MainActor
+    func testHeldReturnStaysSuppressedInOwnWindowsAfterTheTapRecovers() throws {
+        let service = HotkeyService()
+        service.submitOnEnterSessionID = UUID()
+        let press = try XCTUnwrap(NSEvent(cgEvent: try tapKey(0x24, down: true, at: -0.3)))
+        XCTAssertNil(service.processLocalEventForTesting(press))
+        service.submitOnEnterSessionID = nil
+
+        let repeated = try tapKey(0x24, down: true, at: -0.2)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        for event in [repeated, try tapKey(0x24, down: false, at: -0.1)] {
+            XCTAssertFalse(service.decideEventTapEventForTesting(event))
+            runMainQueue(0.02)
+            XCTAssertNil(service.processLocalEventForTesting(try XCTUnwrap(NSEvent(cgEvent: event))))
+        }
+        let next = try tapKey(0x24, down: true)
+        XCTAssertFalse(service.decideEventTapEventForTesting(next))
+        runMainQueue(0.02)
+        XCTAssertNotNil(service.processLocalEventForTesting(try XCTUnwrap(NSEvent(cgEvent: next))))
+    }
+
+    @MainActor
+    func testPressDuringRecoveryStaysHeld() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: -1)))
+        nonisolated(unsafe) let press = try tapKey(0x31, down: true, flags: .maskAlternate)
+        service.keyStateProvider = { [unowned service] _ in
+            // The key goes down right after its state was read.
+            XCTAssertTrue(service.decideEventTapEventForTesting(press))
+            return false
+        }
+        _ = service.reportEventTapDisableForTesting(byTimeout: true)
+        let repeated = try tapKey(0x31, down: true)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(repeated), "The held key must not type into the app")
+    }
+
+    @MainActor
+    func testEveryConsumedPressDuringOneStallCounts() throws {
+        for slot: HotkeySlotType in [.toggle, .pushToTalk] {
+            let service = HotkeyService()
+            service.setHotkeyForTesting(
+                UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: slot
+            )
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            for offset in [-1.0, -0.5] {
+                XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: offset)))
+                XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: false, flags: .maskAlternate, at: offset + 0.1)))
+            }
+            runMainQueue()
+            XCTAssertEqual(actions, slot == .toggle ? ["start", "stop"] : ["start", "stop", "start", "stop"], slot.rawValue)
+        }
+    }
+
+    @MainActor
+    func testTwoFnTapsDuringOneStallStartAndStop() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 0, modifierFlags: 0, isFn: true), for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        for offset in [-1.0, -0.5] {
+            XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x3F, flags: .maskSecondaryFn, at: offset)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(0x3F, flags: [], at: offset + 0.1)))
+        }
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    // The middle mouse button is a shortcut that still reaches the app, so the monitors see it as well.
+    @MainActor
+    func testMonitorCopiesOfQueuedEventsDoNotRepeatAShortcut() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(mouseButton: 2), for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        var copies: [NSEvent] = []
+        for (offset, down) in [(-1.0, true), (-0.9, false), (-0.5, true), (-0.4, false)] {
+            let event = try XCTUnwrap(CGEvent(
+                mouseEventSource: nil, mouseType: down ? .otherMouseDown : .otherMouseUp,
+                mouseCursorPosition: .zero, mouseButton: .center
+            ))
+            event.timestamp = UInt64(Double(DispatchTime.now().uptimeNanoseconds) + offset * 1_000_000_000)
+            XCTAssertFalse(service.decideEventTapEventForTesting(event))
+            copies.append(try XCTUnwrap(NSEvent(cgEvent: event)))
+        }
+        // Starting and stopping can take longer than the window that recognizes copies by time.
+        runMainQueue(0.2)
+        copies.forEach { service.processGlobalEventForTesting($0) }
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
+    func testShortHybridPressReleasedDuringAStallIsNotAHold() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .hybrid)
+        var clock = Date()
+        service.now = { clock }
+        service.onDictationStop = { XCTFail("A short press must keep recording") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate, at: -1.5)))
+        runMainQueue()
+        // Released after 0.2 s, handled after 1.5 s.
+        clock = clock.addingTimeInterval(1.5)
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: [], at: -1.3)))
+        runMainQueue()
+        XCTAssertEqual(service.currentMode, .toggle)
+    }
+
+    @MainActor
+    func testShortcutActionCanReplaceItsOwnShortcut() throws {
+        let service = HotkeyService()
+        let replacement = UnifiedHotkey(keyCode: 0x60, modifierFlags: 0, isFn: false)
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 0x61, modifierFlags: 0, isFn: false), for: .toggle)
+        service.onDictationStart = { [unowned service] _ in service.setHotkeyForTesting(replacement, for: .toggle) }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x61, down: true)))
+        runMainQueue()
+        XCTAssertEqual(service.hotkeys(for: .toggle), [replacement])
+    }
+
+    @MainActor
+    func testCapsLockBeforeAStallDoesNotDropALaterShortcut() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        var starts = 0
+        service.onDictationStart = { _ in starts += 1 }
+        XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x39, flags: .maskAlphaShift, at: -1.5)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: -0.5)))
+        runMainQueue()
+        XCTAssertEqual(starts, 1, "The filter consumed the shortcut, so it must act")
+    }
+
+    // Tools that post F-keys often leave out the Fn flag, which AppKit adds when they are recorded.
+    @MainActor
+    func testTapSuppressesAPostedFunctionKeyWithoutTheFnFlag() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x60, modifierFlags: NSEvent.ModifierFlags.function.rawValue, isFn: false), for: .toggle
+        )
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x60, down: true)))
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x60, down: false)))
     }
 
     func testEventTapReleasesAnEventThatAlreadyWaitedInTheQueue() throws {
@@ -24906,66 +25375,12 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             finished.signal()
         }
         XCTAssertEqual(finished.wait(timeout: .now() + 2), .success)
-        // The main thread ends the tap's stall before the global monitor delivers the release.
+        // A monitor copy of the release must not toggle the recording a second time.
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         service.processGlobalEventForTesting(keyUp)
         XCTAssertEqual(startCount, 1)
     }
     #endif
-
-    func testEventTapGateWaitsForClaimedHandlerWithinItsOwnBound() throws {
-        let gate = HotkeyService.EventTapMainThreadGate()
-        let decision = try XCTUnwrap(gate.makeDecision())
-        XCTAssertEqual(gate.claim(decision), .handle)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            gate.resolve(decision, suppress: true)
-        }
-        // Picked up before the first deadline, finished after it: the handler's decision stands.
-        let answer = gate.wait(
-            for: decision,
-            requestedAt: DispatchTime.now().uptimeNanoseconds,
-            timeout: 0.05,
-            claimedTimeout: 1
-        )
-        XCTAssertEqual(answer, .decided(suppress: true))
-        XCTAssertNotNil(gate.makeDecision(), "A finished handler must not leave a stall behind")
-    }
-
-    func testEventTapGateTreatsAbandonedHandlerAsStall() throws {
-        let gate = HotkeyService.EventTapMainThreadGate()
-        let decision = try XCTUnwrap(gate.makeDecision())
-        XCTAssertEqual(gate.claim(decision), .handle)
-        let start = Date()
-        let answer = gate.wait(
-            for: decision,
-            requestedAt: DispatchTime.now().uptimeNanoseconds,
-            timeout: 0.05,
-            claimedTimeout: 0.05
-        )
-        XCTAssertEqual(answer, .released(stallStarted: true))
-        XCTAssertLessThan(Date().timeIntervalSince(start), 0.5, "One deadline covers both waits")
-        XCTAssertNil(gate.makeDecision(), "Later events pass at once while the handler is stuck")
-
-        let stall = try XCTUnwrap(gate.resolve(decision, suppress: true))
-        XCTAssertEqual(stall.releasedEvents, 2)
-        XCTAssertNotNil(gate.makeDecision(), "The late handler ends the stall")
-    }
-
-    func testEventTapGateReleasesALateEventBeforeTheMainThreadCanClaimIt() throws {
-        let gate = HotkeyService.EventTapMainThreadGate()
-        let now = DispatchTime.now().uptimeNanoseconds
-        let fresh = try XCTUnwrap(gate.makeDecision())
-        XCTAssertFalse(gate.releaseIfLate(fresh, requestedAt: now - 50_000_000, timeout: 0.1, now: now))
-        XCTAssertEqual(gate.claim(fresh), .handle)
-        gate.resolve(fresh, suppress: false)
-
-        // A handler acts on its own decision, so it must never start for an event the tap let through.
-        let late = try XCTUnwrap(gate.makeDecision())
-        XCTAssertTrue(gate.releaseIfLate(late, requestedAt: now - 700_000_000, timeout: 0.1, now: now))
-        guard case .skip(let stall) = gate.claim(late) else { return XCTFail("A late event must not reach its handler") }
-        XCTAssertNotNil(stall, "Handing the late event to the main thread ends the stall")
-        XCTAssertNotNil(gate.makeDecision())
-    }
 
     func testEventTapReenableBackoffAfterRepeatedTimeouts() {
         let second: UInt64 = 1_000_000_000
@@ -26193,13 +26608,13 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         service.onDictationStop = { stopCount += 1 }
 
         let keyDown = try makeFnEvent(isDown: true)
-        let keyUp = try makeFnEvent(isDown: false)
 
         XCTAssertTrue(service.processEventForTesting(keyDown, source: .monitor))
         XCTAssertEqual(startCount, 1)
 
         try await Task.sleep(nanoseconds: 1_150_000_000)
 
+        let keyUp = try makeFnEvent(isDown: false)
         XCTAssertTrue(service.processEventForTesting(keyUp, source: .monitor))
         XCTAssertEqual(stopCount, 1)
         XCTAssertEqual(startCount, 1)
@@ -26516,7 +26931,6 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         service.onDictationStop = { stopCount += 1 }
 
         let keyDown = try makeControlModifierEvent(isDown: true)
-        let keyUp = try makeControlModifierEvent(isDown: false)
 
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         await fulfillment(of: [started], timeout: 1.0)
@@ -26527,6 +26941,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(1_050))
 
         currentFlags = []
+        let keyUp = try makeControlModifierEvent(isDown: false)
         XCTAssertTrue(service.processEventForTesting(keyUp, source: .monitor))
         XCTAssertEqual(startCount, 1)
         XCTAssertEqual(stopCount, 1)

@@ -422,6 +422,21 @@ final class IndicatorCoordinator {
             return notchPanel.isVisible || overlayPanel.isVisible || minimalPanel.isVisible
         }
 
+#if !APPSTORE
+        // Cache banner eligibility on main. The global keyboard filter cannot ask AppKit
+        // which panel is visible or which window has focus while a key is in flight.
+        for panel in [notchPanel, overlayPanel, minimalPanel] as [NSPanel] {
+            panel.publisher(for: \.isVisible)
+                .sink { [weak vm] _ in vm?.refreshFeedbackEscape() }
+                .store(in: &cancellables)
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.publisher(for: name)
+                .sink { [weak vm] _ in vm?.refreshFeedbackEscape() }
+                .store(in: &cancellables)
+        }
+#endif
+
         // When style changes, dismiss the inactive panel and show the active one
         vm.$indicatorStyle
             .receive(on: DispatchQueue.main)

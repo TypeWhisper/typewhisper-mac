@@ -481,7 +481,9 @@ final class DictationViewModel: ObservableObject {
     @Published private(set) var isRecordingInputSilent = false
     /// Whole seconds until silence ends the toggle recording, nil outside that countdown (#1023).
     @Published private(set) var silenceStopCountdownSeconds: Int?
-    @Published var actionFeedbackMessage: String?
+    @Published var actionFeedbackMessage: String? {
+        didSet { refreshFeedbackEscape() }
+    }
     @Published var actionFeedbackIcon: String?
     @Published var actionFeedbackIsError: Bool = false
     @Published private(set) var actionFeedbackActionTitle: String?
@@ -490,15 +492,21 @@ final class DictationViewModel: ObservableObject {
     /// Kept after the indicator feedback has faded, until the next dictation starts
     /// or the user acts on it from the menu bar.
     @Published private(set) var lastDictationError: ErrorSummary?
-    @Published private var isProcessingStandaloneWorkflow = false
+    @Published private var isProcessingStandaloneWorkflow = false {
+        didSet { refreshFeedbackEscape() }
+    }
     @Published var activeAppIcon: NSImage?
     private var actionDisplayDuration: TimeInterval = 3.5
     private let indicatorFeedbackLifetime = IndicatorFeedbackLifetime()
     /// Whether an indicator panel is on screen. A banner can stay hidden, with the indicator set
     /// to Never or over a fullscreen app, and must not take Escape from that app then.
-    var isIndicatorOnScreen: () -> Bool = { false }
+    var isIndicatorOnScreen: () -> Bool = { false } {
+        didSet { refreshFeedbackEscape() }
+    }
     private var actionFeedbackAction: ActionFeedbackAction?
-    private var isInsertingUndeliveredTranscript = false
+    private var isInsertingUndeliveredTranscript = false {
+        didSet { refreshFeedbackEscape() }
+    }
     /// Counts dictation insertions, so a paste verification that finishes after a later
     /// insertion leaves that insertion's undo snapshot and feedback alone.
     private var dictationInsertionGeneration = 0
@@ -2197,7 +2205,12 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    func refreshFeedbackEscape() {
+        hotkeyService.refreshFeedbackEscape()
+    }
+
     private func refreshCancellationAvailability() {
+        refreshFeedbackEscape()
         // Disabled mode leaves Escape entirely alone: the hotkey layer must
         // not suppress it, so it passes through to the foreground app.
         hotkeyService.isCancellationAvailable =
