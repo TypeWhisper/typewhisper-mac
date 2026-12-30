@@ -4827,6 +4827,21 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testRetentionRestoresSeveralOwnTextsWithOneJournalUpdate() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let ids = (0..<3).map { _ in UUID() }
+        try mac.historyService.applyUserDataSyncMutations(ids.map { retentionContent(id: $0, daysAgo: 60) })
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        var updates = 0
+        let observer = mac.preferences.$suppressedRecordIDs.dropFirst().sink { _ in updates += 1 }
+        defer { observer.cancel() }
+        try mac.historyService.applyUserDataSyncMutations(ids.map { retentionContent(id: $0, daysAgo: 1) })
+        XCTAssertEqual(ids.map { mac.historyService.record(withID: $0)?.finalText }, ["Note 1", "Note 1", "Note 1"])
+        XCTAssertEqual(updates, 1)
+    }
+
+    @MainActor
     func testRetentionReadsLegacySuppressionDates() throws {
         let mac = try HistoryMac(deviceId: "mac")
         defer { mac.remove() }

@@ -120,22 +120,33 @@ final class HistorySyncPreferences: ObservableObject {
         suppressedRecordIDs[recordID.uuidString.lowercased()] != nil
     }
 
-    /// A fresh edit can restore an own text even if it was made before this Mac pruned it.
-    func ignoresChange(to recordID: UUID, at date: Date, isOwnText: Bool) -> Bool {
-        let key = recordID.uuidString.lowercased()
-        if let deletedAt = explicitDeletions[key], HistoryService.isSyncedDate(deletedAt, laterThan: date) {
-            return true
-        }
-        guard let prunedAt = suppressedRecordIDs[key] else { return false }
-        guard isOwnText, HistoryService.isSyncedDate(date, laterThan: suppressedOwnTextUpdates[key] ?? prunedAt)
-        else { return true }
+    /// True for a record that retention removed here, or that was deleted here after the change.
+    /// At the precision of the sync files, whose dates have decided between the two before.
+    func ignoresChange(to recordID: UUID, at date: Date) -> Bool {
+        isSuppressed(recordID)
+            || explicitDeletions[recordID.uuidString.lowercased()].map {
+                HistoryService.isSyncedDate($0, laterThan: date)
+            } == true
+    }
+
+    /// A fresh edit restores an own text, even if it was made before this Mac pruned the text.
+    /// Takes all edits of a sync pass, so the journal is published and written once.
+    func restoreEditedOwnTexts(_ edits: [UUID: Date]) {
         let days = defaults.integer(forKey: UserDefaultsKeys.historyRetentionDays)
-        if days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()), date < cutoff {
-            return true
+        let cutoff = days > 0 ? Calendar.current.date(byAdding: .day, value: -days, to: Date()) : nil
+        var suppressedRecordIDs = suppressedRecordIDs
+        for (recordID, date) in edits {
+            let key = recordID.uuidString.lowercased()
+            guard let prunedAt = suppressedRecordIDs[key],
+                  HistoryService.isSyncedDate(date, laterThan: suppressedOwnTextUpdates[key] ?? prunedAt),
+                  cutoff.map({ date >= $0 }) ?? true,
+                  explicitDeletions[key].map({ HistoryService.isSyncedDate($0, laterThan: date) }) != true
+            else { continue }
+            suppressedRecordIDs.removeValue(forKey: key)
         }
-        suppressedRecordIDs.removeValue(forKey: key)
+        guard suppressedRecordIDs.count != self.suppressedRecordIDs.count else { return }
+        self.suppressedRecordIDs = suppressedRecordIDs
         persistJournal()
-        return false
     }
 
     func restoreSuppressedHistory() {

@@ -1623,13 +1623,18 @@ final class HistoryService: ObservableObject {
     func applyUserDataSyncMutations(_ mutations: [UserDataSyncMutation]) throws {
         var deletedIDs: [UUID] = []
         var upsertedIDs = Set<UUID>()
+        var ownTextEdits: [UUID: Date] = [:]
+        for case .upsertHistoryContent(let content) in mutations
+        where isOwnText(source: content.source, engine: content.engineDisplayName) {
+            ownTextEdits[content.recordID] = max(content.updatedAt, ownTextEdits[content.recordID] ?? .distantPast)
+        }
+        historySyncPreferences?.restoreEditedOwnTexts(ownTextEdits)
         for mutation in mutations {
             switch mutation {
             case .upsertHistoryContent(let content):
                 // The record can have been deleted while the pass was running.
                 guard historySyncPreferences?.ignoresChange(
-                    to: content.recordID, at: content.updatedAt,
-                    isOwnText: isOwnText(source: content.source, engine: content.engineDisplayName)
+                    to: content.recordID, at: content.updatedAt
                 ) != true else { continue }
                 let record = remoteRecord(for: content.recordID, timestamp: content.createdAt)
                 if record.awaitsSynchronizedText {
