@@ -365,6 +365,45 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1"])
     }
 
+    func testNothingIsClearedIfTheIDsCannotBeSaved() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let saved = memories(10)
+        try await plugin.store(saved)
+        server.forgetRequests()
+        let directory = host.pluginDataDirectory.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory) }
+
+        await assertIncomplete { try await plugin.delete([saved[0].id]) }
+        await assertIncomplete { try await plugin.deleteAll() }
+
+        XCTAssertEqual(server.requests, [])
+        XCTAssertEqual(plugin.memoryCount, 10)
+        XCTAssertEqual(host.userDefault(forKey: "vectorStoreId") as? String, "vs_1")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
+        try await plugin.deleteAll()
+        XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1", "DELETE /v1/vector_stores/vs_1"])
+    }
+
+    func testAFailedCleanupAfterClearAllIsAnnounced() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        server.holdsAttachment = true
+        let saved = memories(10)
+        async let upload: Void = plugin.store(saved)
+        try await waitUntil { server.requests.last == "POST /v1/vector_stores/vs_1/files" }
+        try await plugin.deleteAll()
+
+        let announced = expectation(forNotification: OpenAIVectorMemoryPlugin.deletionRoundEnded, object: nil)
+        server.statuses = ["/v1/files/file_1": 0]
+        server.holdsAttachment = false
+        try await upload
+        await fulfillment(of: [announced], timeout: 5)
+        let isPending = await plugin.hasUnconfirmedDeletions()
+        XCTAssertTrue(isPending)
+    }
+
     func testOnlyTheUserDiscardsUnconfirmedDeletions() async throws {
         for status in [0, 401, 403, 404, 429] {
             server.reset()

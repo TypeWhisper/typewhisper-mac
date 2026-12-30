@@ -13,6 +13,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     static let pluginId = "com.typewhisper.memory.openai-vector"
     static let pluginName = "OpenAI Vector Memory"
 
+    /// Posted after every round of deletions in the user's account.
+    static let deletionRoundEnded = Notification.Name("OpenAIVectorMemoryPlugin.deletionRoundEnded")
+
     var storageName: String { String(localized: "OpenAI Vector Store", bundle: openAIVectorMemoryLocalizationBundle) }
     /// The vector store is created with the first upload, so a key is all it takes.
     var isReady: Bool { lock.withLock { state.apiKey } != nil }
@@ -169,7 +172,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     func delete(_ ids: [UUID]) async throws {
-        let fileIds = removeLocally(ids)
+        let fileIds = try removeLocally(ids)
         guard !fileIds.isEmpty else { return }
         await startDeletions().value
         let isIncomplete = lock.withLock {
@@ -179,12 +182,14 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     /// Removes the memories from this Mac and notes their uploaded files for deletion.
-    private func removeLocally(_ ids: [UUID]) -> Set<String> {
-        lock.withLock {
-            let fileIds = Set(ids.compactMap { state.memories.fileMapping.removeValue(forKey: $0) })
+    /// Nothing changes if the note cannot be saved.
+    private func removeLocally(_ ids: [UUID]) throws -> Set<String> {
+        try lock.withLock {
+            let fileIds = Set(ids.compactMap { state.memories.fileMapping[$0] })
+            try saveNoteForDeletion(fileIds, storeId: state.memories.vectorStoreId)
+            for id in ids { state.memories.fileMapping[id] = nil }
             state.memories.unsyncedIds.subtract(ids)
             state.memories.entries.removeAll { ids.contains($0.id) }
-            noteForDeletion(fileIds, storeId: state.memories.vectorStoreId)
             saveLocalData()
             return fileIds
         }
@@ -205,9 +210,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     func deleteAll() async throws {
-        let host = lock.withLock { () -> HostServices? in
+        let host = try lock.withLock { () -> HostServices? in
             let storeId = state.memories.vectorStoreId
-            noteForDeletion(Set(state.memories.fileMapping.values), storeId: storeId, deletesStore: storeId != nil)
+            try saveNoteForDeletion(Set(state.memories.fileMapping.values), storeId: storeId, deletesStore: storeId != nil)
             state.memories.entries.removeAll()
             state.memories.unsyncedIds.removeAll()
             state.memories.fileMapping.removeAll()
@@ -223,6 +228,17 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     // MARK: - Deletion in the user's account
+
+    /// Notes and saves what to delete before its IDs are removed elsewhere. Without the saved
+    /// note they would be lost with the next restart. Call it with the lock held.
+    private func saveNoteForDeletion(_ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false) throws {
+        let previous = state.memories.pendingDeletions
+        noteForDeletion(fileIds, storeId: storeId, deletesStore: deletesStore)
+        guard savePendingDeletions() else {
+            state.memories.pendingDeletions = previous
+            throw PluginError.deletionNotSaved
+        }
+    }
 
     /// Call it with the lock held, and save afterwards.
     private func noteForDeletion(_ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, isAttached: Bool = true) {
@@ -249,6 +265,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             let round = Task {
                 await previous?.value
                 if let key { await self.deletePending(apiKey: key) }
+                NotificationCenter.default.post(name: Self.deletionRoundEnded, object: nil)
             }
             state.memories.deletionRound = round
             return round
@@ -519,16 +536,25 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         }
     }
 
+    /// Returns false if pending deletions could not be saved. Call it with the lock held.
+    @discardableResult
+    private func savePendingDeletions() -> Bool {
+        guard let url = state.memories.pendingDeletionsURL else { return true }
+        guard !state.memories.pendingDeletions.isEmpty else {
+            try? FileManager.default.removeItem(at: url)
+            return true
+        }
+        do {
+            try JSONEncoder().encode(state.memories.pendingDeletions).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Call it with the lock held.
     private func saveLocalData() {
-        // Written first, so the IDs are not lost when the files below no longer have them.
-        if let url = state.memories.pendingDeletionsURL {
-            if state.memories.pendingDeletions.isEmpty {
-                try? FileManager.default.removeItem(at: url)
-            } else if let data = try? JSONEncoder().encode(state.memories.pendingDeletions) {
-                try? data.write(to: url, options: .atomic)
-            }
-        }
+        savePendingDeletions()
         if let url = state.memories.localEntriesURL, let data = try? JSONEncoder.memoryEncoder.encode(state.memories.entries) {
             try? data.write(to: url, options: .atomic)
         }
@@ -558,7 +584,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     }
 
     fileprivate func deleteMemory(_ id: UUID) {
-        guard !removeLocally([id]).isEmpty else { return }
+        guard let fileIds = try? removeLocally([id]), !fileIds.isEmpty else { return }
         startDeletions()
     }
 
@@ -596,7 +622,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             : String(localized: "Connected", bundle: openAIVectorMemoryLocalizationBundle)
     }
 
-    private enum PluginError: Error { case uploadFailed, storeCreationFailed, deletionIncomplete }
+    private enum PluginError: Error { case uploadFailed, storeCreationFailed, deletionIncomplete, deletionNotSaved }
 }
 
 // MARK: - Settings View
@@ -646,6 +672,7 @@ private struct OpenAIVectorMemorySettingsView: View {
                     memories = []
                     Task {
                         try? await plugin.deleteAll()
+                        memories = plugin.getAllMemories()
                         await refreshDeletionState()
                     }
                 } label: {
@@ -704,6 +731,13 @@ private struct OpenAIVectorMemorySettingsView: View {
         .frame(minHeight: 400)
         .onAppear { apiKey = plugin.getApiKey(); memories = plugin.getAllMemories() }
         .task { await refreshDeletionState() }
+        // An upload that ends later can leave files to delete as well.
+        .onReceive(
+            NotificationCenter.default.publisher(for: OpenAIVectorMemoryPlugin.deletionRoundEnded)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
+            Task { await refreshDeletionState() }
+        }
     }
 
     private func refreshDeletionState() async {
