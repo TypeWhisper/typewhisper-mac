@@ -462,7 +462,7 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
 
             // A note that stays on the disk would bring the notice back with the next start.
             let directory = host.pluginDataDirectory.path
-            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory)
             XCTAssertThrowsError(try plugin.discardPendingDeletions())
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
             isPending = await plugin.hasUnconfirmedDeletions()

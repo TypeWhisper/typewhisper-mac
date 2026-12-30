@@ -575,8 +575,12 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     private func savePendingDeletions() -> Bool {
         guard let url = state.memories.pendingDeletionsURL else { return true }
         guard !state.memories.pendingDeletions.isEmpty else {
-            try? FileManager.default.removeItem(at: url)
-            return !FileManager.default.fileExists(atPath: url.path)
+            do {
+                try FileManager.default.removeItem(at: url)
+                return true
+            } catch {
+                return (error as? CocoaError)?.code == .fileNoSuchFile
+            }
         }
         do {
             try JSONEncoder().encode(state.memories.pendingDeletions).write(to: url, options: .atomic)
