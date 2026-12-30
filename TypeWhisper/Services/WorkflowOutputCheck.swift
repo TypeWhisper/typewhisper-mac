@@ -23,13 +23,7 @@ struct WorkflowOutputCheck: Equatable, Sendable {
     private let html: Bool
 
     @MainActor
-    init?(workflow: Workflow, resolvedOutputFormat: String?) {
-        switch workflow.template {
-        case .cleanedText, .translation, .custom, .dictation:
-            break
-        case .emailReply, .meetingNotes, .checklist, .json, .summary:
-            return nil
-        }
+    init(workflow: Workflow, resolvedOutputFormat: String?) {
         template = workflow.template
         preservesLanguage = workflow.languageHintStyle == .outputLanguage
         html = WorkflowOutputFormatResolver.normalized(resolvedOutputFormat ?? workflow.output.format) == "html"
@@ -37,6 +31,13 @@ struct WorkflowOutputCheck: Equatable, Sendable {
 
     func checked(_ output: String, input: String) throws -> String {
         let answer = try Self.removingReasoning(from: output, input: input)
+        switch template {
+        case .cleanedText, .translation, .custom, .dictation:
+            break
+        case .emailReply, .meetingNotes, .checklist, .json, .summary:
+            // These write a new text, so neither its length nor a short reply says anything.
+            return answer
+        }
         let source = content(input)
         let result = content(answer)
         // The provider chain already confirms intentionally empty answers.
@@ -46,7 +47,11 @@ struct WorkflowOutputCheck: Equatable, Sendable {
         // instructions and fine-tuned cleanups can change the language and length.
         if template != .dictation {
             let maximum = preservesLanguage ? source.count * 3 + 100 : source.count * 5 + 300
-            guard result.count <= maximum else { throw Failure.tooLong }
+            // "Explain this term" or "Write a post about this" may turn a few words into pages,
+            // so a custom workflow's answer also has to talk about its own prompt.
+            guard result.count <= maximum || (template == .custom && !Self.thinksAloud(result, input: source)) else {
+                throw Failure.tooLong
+            }
         }
         // A custom instruction may explicitly ask for a short reply.
         if template != .custom, source.count >= 40, result.count <= 40 {
@@ -64,6 +69,22 @@ struct WorkflowOutputCheck: Equatable, Sendable {
         "understood", "ok", "okay", "got it", "sure", "sure thing", "noted",
         "will do", "certainly", "of course", "i understand", "acknowledged"
     ]
+
+    /// Whether an answer discusses the prompt it was given and how to go about it, as models do
+    /// that think aloud without `<think>` tags. Words the dictation used itself do not count.
+    private static func thinksAloud(_ answer: String, input: String) -> Bool {
+        let answer = answer.lowercased()
+        let input = input.lowercased()
+        func mentions(_ phrases: [String]) -> Bool {
+            phrases.contains { answer.contains($0) && !input.contains($0) }
+        }
+        return mentions([
+            "protected vocabulary", "glossary", "dictated text", "the dictation", "source text",
+            "workflow instruction", "system prompt", "the prompt", "the user wants", "the user said", "the user asked"
+        ]) && mentions([
+            "let me ", "let's ", "wait, ", "i should ", "i need to ", "i'll ", "we need to ", "we should ", "final answer"
+        ])
+    }
 
     private static func words(_ text: String) -> [Substring] {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }

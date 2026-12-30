@@ -1608,7 +1608,7 @@ final class WorkflowServiceTests: XCTestCase {
 
     func testCleanupAllowsOnlyTheRepeatedAcknowledgementThatWasDictated() throws {
         let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
-        let check = try XCTUnwrap(WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil))
+        let check = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
         for phrase in ["Okay", "Understood", "Got it"] {
             let input = String(repeating: phrase + ", ", count: 15)
             XCTAssertEqual(try check.checked(phrase + ".", input: input), phrase + ".")
@@ -1644,10 +1644,10 @@ final class WorkflowServiceTests: XCTestCase {
         let input = String(repeating: "蓝色的帆船", count: 20)
         let answer = String(repeating: "A boat with a blue sail. ", count: 20)
         let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
-        let plain = try XCTUnwrap(WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil))
+        let plain = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
         XCTAssertThrowsError(try plain.checked(answer, input: input))
         workflow.behavior = WorkflowBehavior(fineTuning: "Write in English.")
-        let tuned = try XCTUnwrap(WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil))
+        let tuned = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
         XCTAssertEqual(try tuned.checked(answer, input: input), answer)
         XCTAssertThrowsError(try tuned.checked(String(repeating: answer, count: 4), input: input))
     }
@@ -1734,6 +1734,36 @@ final class WorkflowServiceTests: XCTestCase {
             )
             let answer = try await service.process(workflow: workflow, text: input)
             XCTAssertEqual(answer, "Sure.", template.rawValue)
+        }
+    }
+
+    func testCustomWorkflowMayExpandAFewWordsButNotThinkAloud() throws {
+        let workflow = Workflow(
+            name: "Explain", template: .custom, trigger: .manual(),
+            behavior: WorkflowBehavior(settings: ["instruction": "Explain the term."])
+        )
+        let check = WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil)
+        let explanation = String(repeating: "A sail turns wind into motion, so let's look at its shape. ", count: 30)
+        XCTAssertEqual(try check.checked(explanation, input: "sail"), explanation)
+
+        let reasoning = "\"Sail\" does not appear in the protected vocabulary. Wait, looking at it again. "
+        XCTAssertThrowsError(try check.checked(String(repeating: reasoning, count: 20), input: "sail")) {
+            XCTAssertEqual($0 as? WorkflowOutputCheck.Failure, .tooLong)
+        }
+        // A dictation about a prompt may be answered with its own words.
+        XCTAssertNoThrow(try check.checked(
+            String(repeating: reasoning, count: 20), input: "What is a protected vocabulary?"
+        ))
+    }
+
+    func testEveryTemplateLosesALeadingThinkingBlock() async throws {
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in "<think>plan the mail</think>\nThe boat is ready." }, appleTranslator: nil
+        )
+        for template in [WorkflowTemplate.emailReply, .summary, .json, .meetingNotes, .checklist] {
+            let workflow = Workflow(name: "Write", template: template, trigger: .manual())
+            let answer = try await service.process(workflow: workflow, text: "tell them the boat is ready")
+            XCTAssertEqual(answer, "The boat is ready.", template.rawValue)
         }
     }
 
