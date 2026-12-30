@@ -181,8 +181,12 @@ struct IndicatorPresentationState: Equatable {
         dictationState: DictationViewModel.State,
         recorderState: AudioRecorderViewModel.RecorderState,
         previewActive: Bool = false,
-        isErrorFeedback: Bool = false
+        isErrorFeedback: Bool = false,
+        hasActionFeedback: Bool = true
     ) -> IndicatorPresentationState {
+        // Once the text is inserted there is nothing left to show, unless a message is up.
+        // Without this, an empty indicator stays until the dictation resets to idle.
+        let dictationState = dictationState == .inserting && !hasActionFeedback ? .idle : dictationState
         switch dictationState {
         case .recording, .processing, .inserting, .error:
             return IndicatorPresentationState(
@@ -288,7 +292,8 @@ struct IndicatorPresentationData {
         let presentation = IndicatorPresentationState.resolve(
             dictationState: dictation.state,
             recorderState: recorder.indicatorState,
-            previewActive: preview.isActive
+            previewActive: preview.isActive,
+            hasActionFeedback: dictation.actionFeedbackMessage != nil
         )
 
         switch presentation.source {

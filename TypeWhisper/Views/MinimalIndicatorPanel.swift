@@ -260,7 +260,8 @@ class MinimalIndicatorPanel: NSPanel {
             dictationState: vm.state,
             recorderState: recorder.indicatorState,
             previewActive: IndicatorPreviewSession.shared.isActive,
-            isErrorFeedback: vm.actionFeedbackIsError && vm.actionFeedbackMessage != nil
+            isErrorFeedback: vm.actionFeedbackIsError && vm.actionFeedbackMessage != nil,
+            hasActionFeedback: vm.actionFeedbackMessage != nil
         )
         let normallyVisible = IndicatorPresentationState.shouldShow(
             visibility: vm.notchIndicatorVisibility,
