@@ -144,6 +144,7 @@ targets:
           - Views/PostUpdateLicensePromptView.swift
           - Views/WelcomeSheet.swift
       - path: TypeWhisperWidgetShared/WidgetData.swift
+      - path: TypeWhisperPluginSDK/Plugins/FillerWordsPlugin/FillerWordCleaner.swift
       - path: TypeWhisperSafariExtension/SafariExtensionConnection.swift
       - path: TypeWhisperICloudBridge/PremiumICloudBridgeShared.swift
       - path: TypeWhisperICloudBridge/SharedAPIKeyKeychain.swift

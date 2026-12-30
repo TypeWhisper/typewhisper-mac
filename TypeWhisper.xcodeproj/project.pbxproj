@@ -285,6 +285,9 @@
 		1D7E00000000000000000004 /* TypeWhisperEar.mlmodelc in Resources */ = {isa = PBXBuildFile; fileRef = 1D7E0000000000000000000D /* TypeWhisperEar.mlmodelc */; };
 		1D7E00000000000000000005 /* THIRD_PARTY_LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1D7E0000000000000000000E /* THIRD_PARTY_LICENSE.txt */; };
 		F18A00000000000000000001 /* FillerWordsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18A00000000000000000010 /* FillerWordsPlugin.swift */; };
+		AE9F4745DC99EF1001C43684 /* FillerWordCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F034983FB235BC35E9AF71 /* FillerWordCleaner.swift */; };
+		28071962CBEB75D5357F91F8 /* FillerWordCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F034983FB235BC35E9AF71 /* FillerWordCleaner.swift */; };
+		3F924ECB88E27EB37C94873D /* FillerWordCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F034983FB235BC35E9AF71 /* FillerWordCleaner.swift */; };
 		F18A00000000000000000002 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = F18A00000000000000000011 /* manifest.json */; };
 		F18A00000000000000000003 /* TypeWhisperPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = F18A00000000000000000037 /* TypeWhisperPluginSDK */; };
 		F48400000000000000000001 /* FileJobScriptPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F48400000000000000000010 /* FileJobScriptPlugin.swift */; };
@@ -1701,6 +1704,7 @@
 		1D7E0000000000000000000E /* THIRD_PARTY_LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_LICENSE.txt; sourceTree = "<group>"; };
 		1D7E0000000000000000000F /* MODEL.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = MODEL.md; sourceTree = "<group>"; };
 		F18A00000000000000000010 /* FillerWordsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillerWordsPlugin.swift; sourceTree = "<group>"; };
+		34F034983FB235BC35E9AF71 /* FillerWordCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillerWordCleaner.swift; sourceTree = "<group>"; };
 		F18A00000000000000000011 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		F18A00000000000000000012 /* FillerWordsPlugin.bundle */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FillerWordsPlugin.bundle; sourceTree = BUILT_PRODUCTS_DIR; };
 		F41BD305007A3A158038C75C /* ProfileServiceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfileServiceTests.swift; sourceTree = "<group>"; };
@@ -3411,6 +3415,7 @@
 			isa = PBXGroup;
 			children = (
 				F18A00000000000000000010 /* FillerWordsPlugin.swift */,
+				34F034983FB235BC35E9AF71 /* FillerWordCleaner.swift */,
 				F18A00000000000000000011 /* manifest.json */,
 			);
 			name = FillerWordsPlugin;
@@ -6248,6 +6253,7 @@
 				103600000000000000000001 /* MLXPluginModelStorageTests.swift in Sources */,
 				50F700000000000000000018 /* SOVTranscribePluginTests.swift in Sources */,
 				F18A00000000000000000006 /* FillerWordsPlugin.swift in Sources */,
+				28071962CBEB75D5357F91F8 /* FillerWordCleaner.swift in Sources */,
 				91B4D7E2C5A809F1632E4B7C /* PluginRegistryServiceTests.swift in Sources */,
 				545000000000000000000002 /* SetupWizardRecommendationAvailabilityTests.swift in Sources */,
 				133200000000000000000002 /* SetupWizardEngineRecommendationTests.swift in Sources */,
@@ -6566,6 +6572,7 @@
 				B346BF6B189F3E7C6CBA1410 /* TranscriptionNormalizationService.swift in Sources */,
 				3DCD0EF9245094121A8D27E7 /* SpokenEmailAddressRewriter.swift in Sources */,
 				516A9EF56536AA7855EFBAC6 /* GreetingCommaRewriter.swift in Sources */,
+				AE9F4745DC99EF1001C43684 /* FillerWordCleaner.swift in Sources */,
 				A28C8C60BEB815D11D2D5618 /* GreetingLineBreaker.swift in Sources */,
 				DB9121A509CE40427D49B41F /* ParagraphBreaker.swift in Sources */,
 				AA00000000000000000333 /* DictationPunctuationProfileStore.swift in Sources */,
@@ -6925,6 +6932,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F18A00000000000000000001 /* FillerWordsPlugin.swift in Sources */,
+				3F924ECB88E27EB37C94873D /* FillerWordCleaner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
