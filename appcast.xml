@@ -5,6 +5,15 @@
     <language>en</language>
     <description>Stable, release candidate, and daily updates for TypeWhisper.</description>
     <item>
+      <title>Version 1.9.1-daily.20261230</title>
+      <pubDate>Wed, 30 Dec 2026 05:45:40 +0000</pubDate>
+      <sparkle:version>1932</sparkle:version>
+      <sparkle:shortVersionString>1.9.1-daily.20261230</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:channel>daily</sparkle:channel>
+      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-daily.20261230/TypeWhisper-v1.9.1-daily.20261230.zip" sparkle:edSignature="Ur9P3BP+wDMB+DYzBXIBuBKNPVOpr8Im+ERJG4yGP3kAh5jsJEmFOHDo14uYS/eHF2yHF7oZR6sDlsMOHwFBDw==" length="27491658" type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.9.1</title>
       <pubDate>Tue, 29 Dec 2026 14:04:41 +0000</pubDate>
       <sparkle:version>1926</sparkle:version>
@@ -20,15 +29,6 @@
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:channel>release-candidate</sparkle:channel>
       <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-rc2/TypeWhisper-v1.9.1-rc2.zip" sparkle:edSignature="T2ZV+iajlYME7Cro3/Nzyv+K6SI5nci+i32f3dvMVAtPCmnB9iZ9yrqlDq6UIb7VkEMulid8mUiY6MrEiZXmDg==" length="27486150" type="application/octet-stream" />
-    </item>
-    <item>
-      <title>Version 1.9.1-daily.20261228</title>
-      <pubDate>Mon, 28 Dec 2026 14:04:52 +0000</pubDate>
-      <sparkle:version>1922</sparkle:version>
-      <sparkle:shortVersionString>1.9.1-daily.20261228</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:channel>daily</sparkle:channel>
-      <enclosure url="https://github.com/TypeWhisper/typewhisper-mac/releases/download/v1.9.1-daily.20261228/TypeWhisper-v1.9.1-daily.20261228.zip" sparkle:edSignature="0SuX1qEInazv7n5OAsN0ozfoe14UU5BOaCrVhQY4NjoUgx0brfJaDsDAlJEnYMKreojBpNRMih87XuW7QK70DQ==" length="27477505" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
