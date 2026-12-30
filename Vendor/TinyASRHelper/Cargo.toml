@@ -1,6 +1,6 @@
 [package]
 name = "tinyasr-helper"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Runs tinyasr speech recognition in a process of its own, driven over standard input and output."

@@ -22,6 +22,9 @@ use tinyasr::{
 const PROTOCOL: u32 = 1;
 /// How strongly the recognition prefers the terms of a session, per token of the model.
 const TERM_SCORE: f32 = 1.6;
+/// Silence before the audio of a session. Without it the model often finds no words at all in a short recording that
+/// starts in the middle of a word.
+const LEAD: [f32; SAMPLE_RATE as usize / 2] = [0.0; SAMPLE_RATE as usize / 2];
 /// Ten minutes of audio in one request.
 const MAX_SAMPLES: usize = 600 * SAMPLE_RATE as usize;
 
@@ -332,6 +335,7 @@ fn live(
     session.set_context_phrases(&terms.first(), TERM_SCORE);
     let mut chosen = Vec::new();
     let mut last = String::new(); // the end of the final words
+    session.push(&LEAD);
     reply(id, Body::Opened(true));
     for job in queue {
         if closed.load(Ordering::Relaxed) {
@@ -378,6 +382,10 @@ fn file(
         false => None,
     };
     let mut heard = String::new();
+    transcription.push(&LEAD);
+    if let Some(scout) = &mut scout {
+        scout.push(&LEAD);
+    }
     reply(id, Body::Opened(true));
     for job in queue {
         let (id, is_last) = match job {
@@ -502,13 +510,15 @@ fn events(events: Vec<Event>) -> Vec<JsonEvent> {
         .collect()
 }
 
+/// The words with their times in the client's audio.
 fn words(words: Vec<Word>) -> Vec<JsonWord> {
+    let lead = LEAD.len() as f32 / SAMPLE_RATE as f32;
     words
         .into_iter()
         .map(|w| JsonWord {
             text: w.text,
-            start: w.start,
-            end: w.end,
+            start: (w.start - lead).max(0.0),
+            end: (w.end - lead).max(0.0),
             join: w.join,
         })
         .collect()

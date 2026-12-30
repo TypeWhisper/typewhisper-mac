@@ -8,7 +8,7 @@ output. It opens no network connection and only the files a request names.
   ten minutes at once.
 - An answer is one JSON object on one line.
 - Right after its start the helper writes
-  `{"protocol": 1, "helper": "0.2.0", "library": 10}`.
+  `{"protocol": 1, "helper": "0.2.1", "library": 10}`.
 - The helper exits when its standard input ends, also in the middle of a
   recognition. It exits with status 2 when it cannot understand a request.
 
