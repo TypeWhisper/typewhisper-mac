@@ -6,6 +6,9 @@ language, on the CPU. A program starts the helper and talks to it over standard
 input and output. [PROTOCOL.md](PROTOCOL.md) describes how, so any program can use
 it.
 
+In its own process, a crash of the recognition does not end the program that uses it,
+and the memory is free again as soon as the helper ends.
+
 The TinyASR plugin of TypeWhisper for Mac contains a build of it. The helper
 contains no models: the plugin downloads them from
 [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
@@ -44,6 +47,7 @@ fields raise the version of the helper, which it reports when it starts.
 
 ## License
 
-GNU General Public License, version 3 or later, like tinyasr and its models. See
-[LICENSE](LICENSE) and [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+The helper is licensed under the GNU General Public License, version 3 or later, see
+[LICENSE](LICENSE). tinyasr and its models are licensed under the Apache License 2.0,
+see [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 This is not an official project of the tinyasr authors.

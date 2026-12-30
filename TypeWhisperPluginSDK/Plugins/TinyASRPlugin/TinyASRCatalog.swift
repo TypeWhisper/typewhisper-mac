@@ -50,7 +50,7 @@ struct TinyASRTarget: Sendable, Equatable {
 
 enum TinyASRCatalog {
     static let repository = "TelegramMessenger/TinyASR"
-    static let revision = "7a22af6ecb5b28aab96afb92be6b528b079a4d7d"
+    static let revision = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 
     /// Every pack needs it: the recognizer hears only what this model takes for speech.
     static let voiceActivity = TinyASRFile(

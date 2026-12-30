@@ -146,7 +146,7 @@ struct TinyASRSettingsView: View {
 
     private var license: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("TinyASR and its models are by Dmytro Karaush and contributors, licensed under the GNU General Public License 3.0 or later. The recognition runs in a helper program under the same license.", bundle: bundle)
+            Text("TinyASR and its models are by Dmytro Karaush and contributors, licensed under the Apache License 2.0. They run in a helper program by TypeWhisper, licensed under the GNU General Public License 3.0 or later.", bundle: bundle)
                 .fixedSize(horizontal: false, vertical: true)
             Link(String(localized: "Models", bundle: bundle), destination: URL(string: "https://huggingface.co/\(TinyASRCatalog.repository)")!)
             Link(String(localized: "Source code", bundle: bundle), destination: URL(string: "https://github.com/dkaraush/tinyasr")!)

@@ -617,30 +617,30 @@
         }
       }
     },
-    "TinyASR and its models are by Dmytro Karaush and contributors, licensed under the GNU General Public License 3.0 or later. The recognition runs in a helper program under the same license." : {
+    "TinyASR and its models are by Dmytro Karaush and contributors, licensed under the Apache License 2.0. They run in a helper program by TypeWhisper, licensed under the GNU General Public License 3.0 or later." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TinyASR und seine Modelle stammen von Dmytro Karaush und Mitwirkenden und stehen unter der GNU General Public License 3.0 oder neuer. Die Erkennung läuft in einem Hilfsprogramm unter derselben Lizenz."
+            "value" : "TinyASR und seine Modelle stammen von Dmytro Karaush und Mitwirkenden und stehen unter der Apache License 2.0. Sie laufen in einem Hilfsprogramm von TypeWhisper, das unter der GNU General Public License 3.0 oder neuer steht."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TinyASR y sus modelos son obra de Dmytro Karaush y colaboradores, con licencia GNU General Public License 3.0 o posterior. El reconocimiento se ejecuta en un programa auxiliar con la misma licencia."
+            "value" : "TinyASR y sus modelos son obra de Dmytro Karaush y colaboradores, con licencia Apache License 2.0. Se ejecutan en un programa auxiliar de TypeWhisper, con licencia GNU General Public License 3.0 o posterior."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TinyASR и его модели созданы Dmytro Karaush и другими участниками и распространяются по лицензии GNU General Public License 3.0 или более поздней. Распознавание выполняет вспомогательная программа под той же лицензией."
+            "value" : "TinyASR и его модели созданы Dmytro Karaush и другими участниками и распространяются по лицензии Apache License 2.0. Они работают во вспомогательной программе TypeWhisper, которая распространяется по лицензии GNU General Public License 3.0 или более поздней."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TinyASR 及其模型由 Dmytro Karaush 及贡献者开发，采用 GNU 通用公共许可证 3.0 或更高版本。识别在采用相同许可证的辅助程序中运行。"
+            "value" : "TinyASR 及其模型由 Dmytro Karaush 及贡献者开发，采用 Apache 许可证 2.0。它们在 TypeWhisper 的辅助程序中运行，该程序采用 GNU 通用公共许可证 3.0 或更高版本。"
           }
         }
       }
