@@ -22,9 +22,10 @@ use tinyasr::{
 const PROTOCOL: u32 = 1;
 /// How strongly the recognition prefers the terms of a session, per token of the model.
 const TERM_SCORE: f32 = 1.6;
-/// Silence before the audio of a session. Without it the model often finds no words at all in a short recording that
-/// starts in the middle of a word.
+/// Silence before a recording. Without it the model often finds no words at all when the speech starts abruptly.
 const LEAD: [f32; SAMPLE_RATE as usize / 2] = [0.0; SAMPLE_RATE as usize / 2];
+/// A live session without any words is recognized again with [`LEAD`], up to one minute.
+const MAX_RETRY: usize = 60 * SAMPLE_RATE as usize;
 /// Ten minutes of audio in one request.
 const MAX_SAMPLES: usize = 600 * SAMPLE_RATE as usize;
 
@@ -335,7 +336,8 @@ fn live(
     session.set_context_phrases(&terms.first(), TERM_SCORE);
     let mut chosen = Vec::new();
     let mut last = String::new(); // the end of the final words
-    session.push(&LEAD);
+    // The silence costs accuracy in live recognition, so only a session that found no words gets it.
+    let mut unheard = Some(Vec::new());
     reply(id, Body::Opened(true));
     for job in queue {
         if closed.load(Ordering::Relaxed) {
@@ -344,6 +346,12 @@ fn live(
         match job {
             Job::Push(id, audio) => {
                 let events = events(session.push(&audio));
+                unheard = unheard.filter(|u: &Vec<f32>| {
+                    !has_words(&events) && u.len() + audio.len() <= MAX_RETRY
+                });
+                if let Some(unheard) = &mut unheard {
+                    unheard.extend(&audio);
+                }
                 // The words that are still open are recognized again, then with the terms that resemble them.
                 let heard = terms.is_long().then(|| heard(&events, &mut last)).flatten();
                 reply(id, Body::Events(events));
@@ -356,7 +364,22 @@ fn live(
                 }
             }
             Job::Finish(id) => {
-                reply(id, Body::Events(events(session.finish())));
+                let mut events = events(session.finish());
+                if let Some(audio) = unheard.filter(|_| !has_words(&events)) {
+                    let mut again = Transcription::new(models, language, DEFAULT_BEAM)?;
+                    again.set_context_phrases(&terms.first(), TERM_SCORE);
+                    again.push(&LEAD);
+                    again.push(&audio);
+                    again.finish();
+                    while !closed.load(Ordering::Relaxed)
+                        && let Some(piece) = again.next()
+                    {
+                        events.push(JsonEvent::Commit {
+                            words: words(piece, LEAD.len()),
+                        });
+                    }
+                }
+                reply(id, Body::Events(events));
                 break;
             }
             _ => {}
@@ -421,7 +444,7 @@ fn file(
             let Some(piece) = transcription.next() else {
                 break;
             };
-            result.extend(words(piece));
+            result.extend(words(piece, LEAD.len()));
         }
         if closed.load(Ordering::Relaxed) {
             break;
@@ -432,6 +455,14 @@ fn file(
         }
     }
     Ok(())
+}
+
+/// Whether there are final words in these events.
+fn has_words(events: &[JsonEvent]) -> bool {
+    events.iter().any(|event| match event {
+        JsonEvent::Commit { words } | JsonEvent::Replace { words } => !words.is_empty(),
+        JsonEvent::Partial { .. } => false,
+    })
 }
 
 /// The words that can still change after these events, with the last final ones, or nothing when none changed.
@@ -499,20 +530,20 @@ fn events(events: Vec<Event>) -> Vec<JsonEvent> {
     events
         .into_iter()
         .filter_map(|event| match event {
-            Event::Commit(w) => Some(JsonEvent::Commit { words: words(w) }),
-            Event::Replace(w) => Some(JsonEvent::Replace { words: words(w) }),
+            Event::Commit(w) => Some(JsonEvent::Commit { words: words(w, 0) }),
+            Event::Replace(w) => Some(JsonEvent::Replace { words: words(w, 0) }),
             Event::Partial { open, tail } => Some(JsonEvent::Partial {
-                open: words(open),
-                tail: words(tail),
+                open: words(open, 0),
+                tail: words(tail, 0),
             }),
             Event::Eou { .. } => None,
         })
         .collect()
 }
 
-/// The words with their times in the client's audio.
-fn words(words: Vec<Word>) -> Vec<JsonWord> {
-    let lead = LEAD.len() as f32 / SAMPLE_RATE as f32;
+/// The words with their times in the client's audio, which came after `lead` samples of silence.
+fn words(words: Vec<Word>, lead: usize) -> Vec<JsonWord> {
+    let lead = lead as f32 / SAMPLE_RATE as f32;
     words
         .into_iter()
         .map(|w| JsonWord {

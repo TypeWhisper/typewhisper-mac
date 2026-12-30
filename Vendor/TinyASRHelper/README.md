@@ -34,8 +34,9 @@ all other libraries.
 The protocol version only changes when an old client would stop working. New optional
 fields raise the version of the helper, which it reports when it starts.
 
-- 0.2.1: Puts half a second of silence before the audio of a session, so recordings that
-  start right with speech no longer come back empty. Times still count from the
+- 0.2.1: Recordings that start right with speech no longer come back empty. A `file`
+  session puts half a second of silence before the audio. A `live` session that found no
+  words is recognized once more that way when it finishes. Times still count from the
   client's first sample.
 - 0.2.0: `open` takes `terms`, words the recognition should prefer, such as the entries
   of a dictionary. The client restores their spelling, see [PROTOCOL.md](PROTOCOL.md).
