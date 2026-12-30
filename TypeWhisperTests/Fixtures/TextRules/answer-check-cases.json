@@ -109,6 +109,68 @@
       "task": "cleanUp"
     },
     {
+      "name": "full hour with a leading zero",
+      "dictation": "meet me at 9",
+      "answer": "Meet me at 09:00.",
+      "findings": [],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "full hour without the leading zero",
+      "dictation": "der laden öffnet um 09 uhr",
+      "answer": "Der Laden öffnet um 9:00 Uhr.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "clock time with a leading zero",
+      "dictation": "the train leaves at 930",
+      "answer": "The train leaves at 09:30.",
+      "findings": [],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "midnight",
+      "dictation": "der alarm geht um 0 uhr los",
+      "answer": "Der Alarm geht um 00:00 Uhr los.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "another hour",
+      "dictation": "meet me at 9",
+      "answer": "Meet me at 10:00.",
+      "findings": [
+        "number"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "minutes that do not exist",
+      "dictation": "the score is 9",
+      "answer": "The score is 09:75.",
+      "findings": [
+        "number"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "leading zero outside a clock time",
+      "dictation": "the code is 7 and the room is 12",
+      "answer": "The code is 07 and the room is 12.",
+      "findings": [
+        "number"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
       "name": "digits joined",
       "dictation": "die nummer ist 0 1 7 1 5 5 5",
       "answer": "Die Nummer ist 0171555.",
@@ -169,6 +231,41 @@
       "name": "dictionary term in capitals",
       "dictation": "ask the Meridian team about it",
       "answer": "Ask the MERIDIAN team about it.",
+      "findings": [],
+      "language": "en",
+      "terms": [
+        "Meridian"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictionary term dictated in capitals and changed",
+      "dictation": "We will visit MERIDIAN today.",
+      "answer": "We will visit Meridan today.",
+      "findings": [
+        "term"
+      ],
+      "language": "en",
+      "terms": [
+        "Meridian"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictionary term dictated in capitals",
+      "dictation": "We will visit MERIDIAN today.",
+      "answer": "We will visit MERIDIAN today.",
+      "findings": [],
+      "language": "en",
+      "terms": [
+        "Meridian"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictionary term dictated in lowercase",
+      "dictation": "ask the meridian team about it",
+      "answer": "Ask the Meridian team about it.",
       "findings": [],
       "language": "en",
       "terms": [

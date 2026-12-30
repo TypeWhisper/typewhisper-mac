@@ -27,6 +27,10 @@ as `(?<name>...)`, `\p{L}` classes, no possessive quantifiers. In .NET, use
 Lengths count UTF-16 units. Compare letters in NFC. Similarity is twice the longest common
 subsequence divided by the sum of both lengths.
 
+The answer check compares both texts word by word. Do not keep a full table of lengths in memory
+for that: two dictations of 10,000 words would need 400 MB. The Mac app keeps one bit for each pair
+of words. If more than 400 million pairs are left after the common start, it reports `foreign`.
+
 Spoken commands have to see the transcript before any other step, because the punctuation after
 the request decides whether it runs.
 

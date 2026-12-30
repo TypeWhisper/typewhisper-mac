@@ -170,6 +170,13 @@ final class TextRulesTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(15))
     }
 
+    func testAnswerCheckRejectsTextsTooLongToCompare() throws {
+        let check = try CleanupAnswerCheck()
+        let words = (0..<20_100).map { "word\($0)" }.joined(separator: " ")
+        XCTAssertEqual(check.findings(answer: words, dictation: words), [])
+        XCTAssertEqual(check.findings(answer: "Next \(words)", dictation: "First \(words)"), [.foreign])
+    }
+
     // MARK: - Rules around the model
 
     private struct CleanupCase: Decodable {

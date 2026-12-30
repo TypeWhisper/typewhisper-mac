@@ -152,17 +152,27 @@ struct CleanupAnswerCheck {
             var added = Self.counts(of: answered)
             for number in answered { missing[number, default: 0] -= 1 }
             for number in dictated { added[number, default: 0] -= 1 }
-            // `1530` may become `15:30` and `15` may become `15:00`.
+            // `1530` may become `15:30`, `15` may become `15:00`, and `9` may become `09:00`.
             let text = answer as NSString
             for match in clock.matches(in: answer, range: answer.fullRange) {
                 let hour = text.substring(with: match.range(at: 1))
                 let minute = text.substring(with: match.range(at: 2))
-                if let hourValue = Int(hour), let minuteValue = Int(minute), hourValue <= 23, minuteValue <= 59,
-                   missing[hour + minute, default: 0] > 0, added[hour, default: 0] > 0, added[minute, default: 0] > 0 {
-                    missing[hour + minute, default: 0] -= 1
+                guard let hourValue = Int(hour), let minuteValue = Int(minute) else { continue }
+                let spellings = [hour, String(hourValue), hourValue < 10 ? "0\(hourValue)" : hour]
+                if hourValue <= 23, minuteValue <= 59,
+                   let dictatedHour = spellings.first(where: { missing[$0 + minute, default: 0] > 0 }),
+                   added[hour, default: 0] > 0, added[minute, default: 0] > 0 {
+                    missing[dictatedHour + minute, default: 0] -= 1
                     added[hour, default: 0] -= 1
                     added[minute, default: 0] -= 1
-                } else if minute == "00", added["00", default: 0] > 0, missing[hour, default: 0] <= 0 {
+                    continue
+                }
+                if minuteValue <= 59, added[hour, default: 0] > 0,
+                   let dictatedHour = spellings.first(where: { $0 != hour && missing[$0, default: 0] > 0 }) {
+                    missing[dictatedHour, default: 0] -= 1
+                    added[hour, default: 0] -= 1
+                }
+                if minute == "00", added["00", default: 0] > 0, missing[hour, default: 0] <= 0 {
                     added["00", default: 0] -= 1
                 }
             }
@@ -209,11 +219,12 @@ struct CleanupAnswerCheck {
     // MARK: - Dictionary terms
 
     private func changesTerm(answer: String, dictation: String, terms: [String]) -> Bool {
+        // Another case, such as `MERIDIAN`, is a matter of taste.
         let lowercasedAnswer = answer.lowercased()
+        let lowercasedDictation = dictation.lowercased()
         let missing = terms.filter { term in
             term.utf16.count >= rules.term.minimumLength
-                && Self.contains(term, in: dictation)
-                // Another case, such as `MERIDIAN`, is a matter of taste.
+                && Self.contains(term.lowercased(), in: lowercasedDictation)
                 && !Self.contains(term.lowercased(), in: lowercasedAnswer)
         }
         guard !missing.isEmpty else { return false }
@@ -301,7 +312,9 @@ struct CleanupAnswerCheck {
     /// Aligns both texts word by word and compares each changed passage with what it replaces. A
     /// corrected passage still sounds like the dictation, an invented one does not.
     private func hasForeignPassage(answer: [String], dictation: [String]) -> Bool {
-        Self.changes(from: dictation, to: answer).contains { change in
+        // Texts too long to compare count as changed, so the app keeps the dictation.
+        guard let changes = Self.changes(from: dictation, to: answer) else { return true }
+        return changes.contains { change in
             change.new.count >= rules.foreign.minimumWords
                 && Self.similarity(Self.letters(of: change.old), Self.letters(of: change.new))
                     < rules.foreign.minimumSimilarity
@@ -377,21 +390,45 @@ struct CleanupAnswerCheck {
         return best
     }
 
-    /// The passages that differ between two texts, from their longest common word sequence.
-    private static func changes(from old: [String], to new: [String]) -> [(old: [String], new: [String])] {
+    /// Two texts of 20,000 words. The alignment needs one bit for each pair of words, so 50 MB.
+    private static let maximumWordPairs = 400_000_000
+
+    /// The passages that differ between two texts, from their longest common word sequence, or nil
+    /// if the texts are too long to compare.
+    private static func changes(from old: [String], to new: [String]) -> [(old: [String], new: [String])]? {
         // Most of a cleaned text is unchanged, so skip the start both have in common.
         var common = 0
         while common < min(old.count, new.count), old[common] == new[common] { common += 1 }
         let old = Array(old[common...])
         let new = Array(new[common...])
+        let (pairs, overflow) = old.count.multipliedReportingOverflow(by: new.count)
+        guard !overflow, pairs <= maximumWordPairs else { return nil }
 
-        let width = new.count + 1
-        var lengths = [Int32](repeating: 0, count: (old.count + 1) * width)
+        var numbers: [String: Int32] = [:]
+        func number(_ word: String) -> Int32 {
+            if let known = numbers[word] { return known }
+            let next = Int32(numbers.count)
+            numbers[word] = next
+            return next
+        }
+        let oldNumbers = old.map(number)
+        let newNumbers = new.map(number)
+
+        // A set bit means that dropping the old word leaves at least as much in common as dropping
+        // the new one. The lengths themselves are only needed for the row below.
+        var dropsOld = [UInt64](repeating: 0, count: pairs / 64 + 1)
+        var lengths = [Int32](repeating: 0, count: new.count + 1)
         for row in old.indices.reversed() {
+            var diagonal: Int32 = 0
             for column in new.indices.reversed() {
-                lengths[row * width + column] = old[row] == new[column]
-                    ? lengths[(row + 1) * width + column + 1] + 1
-                    : max(lengths[(row + 1) * width + column], lengths[row * width + column + 1])
+                let below = lengths[column]
+                let right = lengths[column + 1]
+                if below >= right {
+                    let pair = row * new.count + column
+                    dropsOld[pair / 64] |= 1 << UInt64(pair % 64)
+                }
+                lengths[column] = oldNumbers[row] == newNumbers[column] ? diagonal + 1 : max(below, right)
+                diagonal = below
             }
         }
 
@@ -407,12 +444,13 @@ struct CleanupAnswerCheck {
             added = []
         }
         while row < old.count || column < new.count {
-            if row < old.count, column < new.count, old[row] == new[column] {
+            let pair = row * new.count + column
+            if row < old.count, column < new.count, oldNumbers[row] == newNumbers[column] {
                 finishChange()
                 row += 1
                 column += 1
             } else if column >= new.count
-                || (row < old.count && lengths[(row + 1) * width + column] >= lengths[row * width + column + 1]) {
+                || (row < old.count && dropsOld[pair / 64] & (1 << UInt64(pair % 64)) != 0) {
                 removed.append(old[row])
                 row += 1
             } else {
