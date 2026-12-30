@@ -5539,6 +5539,84 @@ final class CloudFolderSyncTests: XCTestCase {
         }
     }
 
+    /// With audio sync off, no recording made here reaches a folder, also not one made while it was on.
+    @MainActor
+    func testOwnRecordingStaysOutOfTheFolderWhileAudioSyncIsOff() async throws {
+        for changesFolder in [false, true] {
+            let context = "changes folder \(changesFolder)"
+            let folders = try (0...1).map { _ in try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAudioOff") }
+            defer { folders.forEach { TestSupport.remove($0) } }
+            let macs = try ["origin", "other"].map { try HistoryMac(deviceId: $0) }
+            defer { macs.forEach { $0.remove() } }
+            let recordID = UUID()
+            try Self.addRecordWithAllParts(recordID, to: macs[0])
+            let audio = try XCTUnwrap(macs[0].parts(of: recordID)?.audio)
+            if changesFolder {
+                try await macs[0].sync(folders[0])
+                XCTAssertEqual(Self.assetFiles(in: folders[0]).count, 1, context)
+                macs[0].forgetFolder()
+            }
+
+            macs[0].preferences.isAudioEnabled = false
+            for written in [4, 0] {
+                let result = try await macs[0].sync(folders[1])
+                XCTAssertEqual(result.operationsWritten, written, context)
+                XCTAssertFalse(result.requiresFollowUpSync, context)
+                XCTAssertEqual(result.diagnostics, [], context)
+            }
+            XCTAssertEqual(Self.assetFiles(in: folders[1]), [], context)
+            try await macs[1].sync(folders[1])
+            XCTAssertEqual(macs[1].parts(of: recordID)?.text, "Original", context)
+            XCTAssertNil(try macs[1].receivedAudio(of: recordID), context)
+            XCTAssertEqual(macs[0].parts(of: recordID)?.audio, audio, context)
+
+            macs[0].preferences.isAudioEnabled = true
+            // The file first, then the audio.
+            for written in [0, 1] {
+                let result = try await macs[0].sync(folders[1])
+                XCTAssertEqual(result.operationsWritten, written, context)
+                XCTAssertEqual(result.requiresFollowUpSync, written == 0, context)
+            }
+            try await macs[1].sync(folders[1])
+            try await macs[1].installAudio(from: folders[1])
+            XCTAssertEqual(macs[1].parts(of: recordID)?.audio, audio, context)
+        }
+    }
+
+    /// Turning audio sync off and on again changes nothing for a recording that was already sent.
+    @MainActor
+    func testTurningAudioSyncOffKeepsWhatWasSent() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncAudioOffLater")
+        defer { TestSupport.remove(folder) }
+        let macs = try ["origin", "other"].map { try HistoryMac(deviceId: $0) }
+        defer { macs.forEach { $0.remove() } }
+        let recordID = UUID()
+        try Self.addRecordWithAllParts(recordID, to: macs[0])
+        try await Self.syncUntilQuiet(macs, folder)
+
+        for isOn in [false, true] {
+            macs[0].preferences.isAudioEnabled = isOn
+            for mac in macs {
+                let result = try await mac.sync(folder)
+                XCTAssertEqual(result.operationsWritten, 0, "audio sync on \(isOn)")
+                XCTAssertEqual(result.mutationsApplied, 0, "audio sync on \(isOn)")
+            }
+            XCTAssertEqual(Self.assetFiles(in: folder).count, 1)
+            XCTAssertEqual(macs[0].historyService.record(withID: recordID)?.historySyncAudioEligible, true)
+        }
+
+        // A file the folder lost only comes back with audio sync on.
+        try FileManager.default.removeItem(at: Self.assetsURL(in: folder))
+        for isOn in [false, true] {
+            macs[0].preferences.isAudioEnabled = isOn
+            for _ in 1...2 {
+                let result = try await macs[0].sync(folder)
+                XCTAssertEqual(result.operationsWritten, 0, "audio sync on \(isOn)")
+            }
+            XCTAssertEqual(Self.assetFiles(in: folder).count, isOn ? 1 : 0)
+        }
+    }
+
     /// A device without a copy sent the audio again while its file was missing. A Mac that takes
     /// over this version has nothing to send, but it has the recording.
     @MainActor

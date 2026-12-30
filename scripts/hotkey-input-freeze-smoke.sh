@@ -3,7 +3,7 @@
 # its main thread stalls or lags. Needs a locally trusted terminal. For about
 # fifteen seconds it posts F18 presses while it blocks the main thread, first for
 # 1.5 s at a time, then for 60 ms on each wake-up with events arriving every 20 ms;
-# typing during that time may lag by up to the tap's decision timeout.
+# typing must not lag during that time.
 #   scripts/hotkey-input-freeze-smoke.sh [path/to/HotkeyService.swift]
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

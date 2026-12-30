@@ -2313,6 +2313,96 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         )
     }
 
+    /// #2324: the fallback and its race never started while the chosen local engine had
+    /// auto-unloaded its model.
+    func testRecoveryAutomaticFallbackAcceptsAnUnloadedDownloadedModel() throws {
+        let engine = UnloadedFallbackMockPlugin()
+        let viewModel = try makeFallbackViewModel(for: engine)
+        let loadedModelKey = "plugin.com.typewhisper.mock.\(engine.providerId).loadedModel"
+        UserDefaults.standard.set("large", forKey: loadedModelKey)
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: loadedModelKey) }
+        func fallback(_ modelId: String?) -> DictationRecoveryFallbackConfiguration? {
+            viewModel.selectedModel = modelId
+            return viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe)
+        }
+
+        engine.downloadedModelIds = ["large", "small"]
+        XCTAssertEqual(fallback(nil), .init(engineId: engine.providerId, modelId: nil))
+        XCTAssertEqual(fallback("large"), .init(engineId: engine.providerId, modelId: "large"))
+        XCTAssertEqual(fallback("small"), .init(engineId: engine.providerId, modelId: "small"), "another downloaded model loads too")
+
+        engine.downloadedModelIds = ["large"]
+        XCTAssertNil(fallback("small"), "the fallback must not download a model")
+
+        engine.downloadedModelIds = ["small"]
+        XCTAssertNil(fallback(nil), "the engine would load the model it loaded last, whose files are gone")
+
+        engine.downloadedModelIds = nil
+        XCTAssertNotNil(fallback("large"), "the model loaded last is on this Mac")
+        XCTAssertNil(fallback("small"), "an engine that does not report downloads may have to download this model")
+    }
+
+    func testRecoveryAutomaticFallbackRejectsEnginesWithoutModelOrKey() throws {
+        let engine = UnloadedFallbackMockPlugin()
+        let viewModel = try makeFallbackViewModel(for: engine)
+
+        // Like a cloud engine without an API key: not configured and nothing to restore.
+        engine.downloadedModelIds = nil
+        XCTAssertNil(viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe))
+        // A local engine without any downloaded model.
+        engine.downloadedModelIds = []
+        XCTAssertNil(viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe))
+        viewModel.selectedModel = "large"
+        XCTAssertNil(viewModel.automaticFallbackConfiguration(excluding: "primary", task: .transcribe))
+    }
+
+    /// #2324: Transcribe stayed disabled for a kept recording while the model was unloaded.
+    func testRecoveryCanTranscribeWithAnUnloadedDownloadedModel() throws {
+        let engine = UnloadedFallbackMockPlugin()
+        setupPluginManager()
+        PluginManager.shared.loadedPlugins.append(
+            loadedPlugin(for: engine, appSupportDirectory: makeTemporaryDirectory())
+        )
+        let directory = makeTemporaryDirectory()
+        FileManager.default.createFile(
+            atPath: directory.appendingPathComponent("last-dictation-recovery.wav").path,
+            contents: Data([1])
+        )
+        let viewModel = DictationRecoveryViewModel(
+            audioRecordingService: AudioRecordingService(
+                recoveryAudioStore: DictationRecoveryAudioStore(directory: directory)
+            ),
+            modelManager: ModelManagerService(),
+            historyService: HistoryService(appSupportDirectory: makeTemporaryDirectory()),
+            audioFileService: AudioFileService(),
+            defaults: try makeDefaults()
+        )
+        XCTAssertTrue(viewModel.hasRecovery)
+        viewModel.selectedEngine = engine.providerId
+        viewModel.selectedModel = "large"
+
+        engine.downloadedModelIds = ["large"]
+        XCTAssertTrue(viewModel.canTranscribe)
+
+        engine.downloadedModelIds = []
+        XCTAssertFalse(viewModel.canTranscribe)
+    }
+
+    private func makeFallbackViewModel(for engine: UnloadedFallbackMockPlugin) throws -> DictationRecoveryViewModel {
+        setupPluginManager()
+        PluginManager.shared.loadedPlugins.append(
+            loadedPlugin(for: engine, appSupportDirectory: makeTemporaryDirectory())
+        )
+        let defaults = try makeDefaults()
+        let license = LicenseService(defaults: defaults)
+        license.licenseStatus = .active
+        license.licenseTier = .individual
+        let viewModel = makeRecoveryViewModel(defaults: defaults, licenseService: license)
+        viewModel.selectedEngine = engine.providerId
+        viewModel.automaticFallbackEnabled = true
+        return viewModel
+    }
+
     /// Loads stand-in plugins, so the view model uses these engines.
     private func registerEngines(_ providerIds: [String]) throws {
         let previousPluginManager = PluginManager.shared
@@ -2675,6 +2765,32 @@ private final class FileTranscriptionAppleSpeechCatalogPlugin: NSObject, Transcr
         translate: Bool,
         prompt: String?
     ) async throws -> PluginTranscriptionResult {
+        throw PluginTranscriptionError.notConfigured
+    }
+}
+
+/// An engine without a loaded model. `downloadedModelIds` is nil when it doesn't report downloads.
+private final class UnloadedFallbackMockPlugin: NSObject, TranscriptionEnginePlugin, @unchecked Sendable {
+    static let pluginId = "com.typewhisper.mock.unloaded-fallback"
+    static let pluginName = "Unloaded Fallback"
+
+    var downloadedModelIds: Set<String>?
+    let providerId = "unloaded-fallback"
+    let providerDisplayName = "Unloaded Fallback"
+    let isConfigured = false
+    var transcriptionModels: [PluginModelInfo] {
+        ["large", "small"].map { id in
+            PluginModelInfo(id: id, displayName: id, downloaded: downloadedModelIds.map { $0.contains(id) })
+        }
+    }
+    let selectedModelId: String? = "large"
+    let supportsTranslation = false
+    let supportedLanguages: [String] = []
+
+    func activate(host: HostServices) {}
+    func deactivate() {}
+    func selectModel(_ modelId: String) {}
+    func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
         throw PluginTranscriptionError.notConfigured
     }
 }

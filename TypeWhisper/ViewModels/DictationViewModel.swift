@@ -481,7 +481,9 @@ final class DictationViewModel: ObservableObject {
     @Published private(set) var isRecordingInputSilent = false
     /// Whole seconds until silence ends the toggle recording, nil outside that countdown (#1023).
     @Published private(set) var silenceStopCountdownSeconds: Int?
-    @Published var actionFeedbackMessage: String?
+    @Published var actionFeedbackMessage: String? {
+        didSet { refreshFeedbackEscape() }
+    }
     @Published var actionFeedbackIcon: String?
     @Published var actionFeedbackIsError: Bool = false
     @Published private(set) var actionFeedbackActionTitle: String?
@@ -490,15 +492,21 @@ final class DictationViewModel: ObservableObject {
     /// Kept after the indicator feedback has faded, until the next dictation starts
     /// or the user acts on it from the menu bar.
     @Published private(set) var lastDictationError: ErrorSummary?
-    @Published private var isProcessingStandaloneWorkflow = false
+    @Published private var isProcessingStandaloneWorkflow = false {
+        didSet { refreshFeedbackEscape() }
+    }
     @Published var activeAppIcon: NSImage?
     private var actionDisplayDuration: TimeInterval = 3.5
     private let indicatorFeedbackLifetime = IndicatorFeedbackLifetime()
     /// Whether an indicator panel is on screen. A banner can stay hidden, with the indicator set
     /// to Never or over a fullscreen app, and must not take Escape from that app then.
-    var isIndicatorOnScreen: () -> Bool = { false }
+    var isIndicatorOnScreen: () -> Bool = { false } {
+        didSet { refreshFeedbackEscape() }
+    }
     private var actionFeedbackAction: ActionFeedbackAction?
-    private var isInsertingUndeliveredTranscript = false
+    private var isInsertingUndeliveredTranscript = false {
+        didSet { refreshFeedbackEscape() }
+    }
     /// Counts dictation insertions, so a paste verification that finishes after a later
     /// insertion leaves that insertion's undo snapshot and feedback alone.
     private var dictationInsertionGeneration = 0
@@ -2197,7 +2205,12 @@ final class DictationViewModel: ObservableObject {
         }
     }
 
+    func refreshFeedbackEscape() {
+        hotkeyService.refreshFeedbackEscape()
+    }
+
     private func refreshCancellationAvailability() {
+        refreshFeedbackEscape()
         // Disabled mode leaves Escape entirely alone: the hotkey layer must
         // not suppress it, so it passes through to the foreground app.
         hotkeyService.isCancellationAvailable =
@@ -4223,7 +4236,8 @@ final class DictationViewModel: ObservableObject {
         let audioDuration = Double(audioSamples.count) / AudioRecordingService.targetSampleRate
         // A model reloading after auto-unload can take longer than the deadline on a cold
         // page-in, so the recording waits for it instead of failing. With a recovery
-        // fallback, the hedge answers from the fallback engine meanwhile.
+        // fallback, the hedge can answer from the fallback engine meanwhile, so the
+        // transcription starts at once and the deadline pauses during the loads.
         if recoveryFallbackConfigurationProvider(primaryEngineId, task) == nil {
             try await primaryModelLoadWaiter(primaryEngineId, primaryCloudModelOverride)
             try Task.checkCancellation()
@@ -4242,7 +4256,8 @@ final class DictationViewModel: ObservableObject {
         }
 
         // Bound the whole transcription phase (primary, hedge, and the sequential
-        // fallback) by a deadline that holds regardless of how the runners behave:
+        // fallback) by a deadline that holds regardless of how the runners behave.
+        // The time engines take to load a model does not count. To hold the bound,
         // the phase is an unstructured task settled through an arbiter, so when
         // the deadline fires the caller gets TranscriptionDeadlineExceeded at the
         // bound. The in-flight work is cancelled - which aborts the transport for
@@ -4263,40 +4278,46 @@ final class DictationViewModel: ObservableObject {
                 normalizeNumbers: normalizeNumbers
             )
         }
-        return try await runWithDeadline(deadline, operationName: "Final transcription", transcriptionOperation)
+        return try await runWithDeadline(deadline, operationName: "Final transcription", pausesDuringModelLoads: true, transcriptionOperation)
     }
 
     /// Runs `operation` as an unstructured task settled through a `DeadlineArbiter`:
     /// returns its outcome, or throws `TranscriptionDeadlineExceeded` once `deadline`
-    /// passes. The work is cancelled but never awaited.
+    /// passes. The work is cancelled but never awaited. With `pausesDuringModelLoads`, the
+    /// deadline stands still while an engine loads its model; `ModelManagerService` bounds
+    /// that wait itself.
     private func runWithDeadline<Value>(
         _ deadline: TimeInterval,
         operationName: String,
+        pausesDuringModelLoads: Bool = false,
         _ operation: @escaping @MainActor () async throws -> Value
     ) async throws -> Value {
         let arbiter = DeadlineArbiter<Value>()
+        var observer: (@MainActor @Sendable (Bool) -> Void)?
+        if pausesDuringModelLoads {
+            observer = { @MainActor @Sendable (isPreparing: Bool) in
+                arbiter.modelPreparationChanged(isPreparing)
+            }
+        }
         // The continuation only signals completion; the (non-Sendable) outcome
         // stays inside the main-actor arbiter and is read back here.
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 arbiter.begin(continuation)
-                let work = Task { @MainActor in
+                let work = Task { @MainActor [observer] in
                     do {
-                        arbiter.settle(.success(try await operation()))
+                        let value = try await TranscriptionModelPreparation.$observer.withValue(observer) {
+                            try await operation()
+                        }
+                        arbiter.settle(.success(value))
                     } catch {
                         arbiter.settle(.failure(error))
                     }
                 }
-                let timer = Task { @MainActor [logger] in
-                    do {
-                        try await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
-                    } catch {
-                        return
-                    }
+                arbiter.register(work: work, deadline: .seconds(deadline)) { [logger] in
                     logger.error("\(operationName, privacy: .public) exceeded its deadline of \(deadline, format: .fixed(precision: 1))s; abandoning in-flight requests")
                     arbiter.settle(.failure(TranscriptionDeadlineExceeded(seconds: deadline)))
                 }
-                arbiter.register(work: work, timer: timer)
             }
         } onCancel: {
             Task { @MainActor in
@@ -4315,6 +4336,10 @@ final class DictationViewModel: ObservableObject {
         private var continuation: CheckedContinuation<Void, Never>?
         private var work: Task<Void, Never>?
         private var timer: Task<Void, Never>?
+        private var remainingTime: Duration = .zero
+        private var timerStart: ContinuousClock.Instant?
+        private var onDeadline: (() -> Void)?
+        private var modelPreparations = 0
         private var settled = false
         private var outcome: Result<Value, Error>?
 
@@ -4326,12 +4351,39 @@ final class DictationViewModel: ObservableObject {
             outcome ?? .failure(CancellationError())
         }
 
-        func register(work: Task<Void, Never>, timer: Task<Void, Never>) {
+        func register(work: Task<Void, Never>, deadline: Duration, onDeadline: @escaping () -> Void) {
             self.work = work
-            self.timer = timer
-            if settled {
-                work.cancel()
-                timer.cancel()
+            guard !settled else { return work.cancel() }
+            remainingTime = deadline
+            self.onDeadline = onDeadline
+            startTimer()
+        }
+
+        /// Pauses the deadline while at least one engine loads its model.
+        func modelPreparationChanged(_ isPreparing: Bool) {
+            guard !settled else { return }
+            modelPreparations += isPreparing ? 1 : -1
+            if isPreparing, modelPreparations == 1 {
+                timer?.cancel()
+                timer = nil
+                if let timerStart { remainingTime -= ContinuousClock.now - timerStart }
+                timerStart = nil
+            } else if modelPreparations == 0 {
+                startTimer()
+            }
+        }
+
+        private func startTimer() {
+            timerStart = .now
+            timer = Task { @MainActor [remainingTime] in
+                do {
+                    try await Task.sleep(for: remainingTime)
+                } catch {
+                    return
+                }
+                // Cancelled by a pause after the sleep had already ended.
+                guard !Task.isCancelled else { return }
+                self.onDeadline?()
             }
         }
 
@@ -4341,6 +4393,7 @@ final class DictationViewModel: ObservableObject {
             self.outcome = outcome
             work?.cancel()
             timer?.cancel()
+            onDeadline = nil
             let continuation = self.continuation
             self.continuation = nil
             continuation?.resume()

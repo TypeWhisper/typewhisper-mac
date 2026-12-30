@@ -62,6 +62,7 @@ final class PluginManifestValidationTests: XCTestCase {
             "com.typewhisper.canary": .local, "com.typewhisper.cohere-transcribe": .local,
             "com.typewhisper.filler-words": .local, "com.typewhisper.gigaam": .local, "com.typewhisper.granite": .local,
             "com.typewhisper.language-detection": .local,
+            "com.typewhisper.kirinki": .local,
             "com.typewhisper.livetranscript": .local, "com.typewhisper.local-llm-llamacpp": .local,
             "com.typewhisper.local-llm-mlx": .local,
             "com.typewhisper.memory.file": .local, "com.typewhisper.parakeet": .local,
@@ -120,6 +121,7 @@ final class PluginManifestValidationTests: XCTestCase {
 
     func testPluginsThatDownloadModelsRequireTheHostWithTheDownloadPolicy() throws {
         let downloaders = [
+            "KirinkiGlobalPlugin",
             "CanaryPlugin", "CohereLocalPlugin", "GigaAMPlugin", "GranitePlugin", "LlamaCppPlugin", "LocalLLMPlugin", "ParakeetPlugin",
             "Qwen3Plugin", "SOVTranscribePlugin", "SpeechAnalyzerPlugin", "SupertonicPlugin", "VoxtralPlugin", "WhisperKitPlugin",
         ]
@@ -271,6 +273,7 @@ final class PluginManifestValidationTests: XCTestCase {
 
     func testAppleSiliconOnlyPluginsDeclareArm64Compatibility() throws {
         let manifestPaths = [
+            "TypeWhisperPluginSDK/Plugins/KirinkiGlobalPlugin/manifest.json",
             "TypeWhisperPluginSDK/Plugins/WhisperKitPlugin/manifest.json",
             "TypeWhisperPluginSDK/Plugins/ParakeetPlugin/manifest.json",
             "TypeWhisperPluginSDK/Plugins/GranitePlugin/manifest.json",

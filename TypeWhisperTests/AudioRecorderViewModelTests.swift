@@ -4411,6 +4411,28 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(try engine("assemblyai").selectedModelOverrides.first, "universal-3-5-pro")
     }
 
+    /// With no model chosen for the Recorder, the engine's own model counts. It can change meanwhile.
+    func testRecordingFromICloudKeepsTheDefaultModelItWasSentWith() async throws {
+        for changesModel in [false, true] {
+            let cloud = FakeICloudAudio(isLocal: false)
+            let (viewModel, item) = try await makeViewModelWithRecording(downloader: cloud.downloader) { _ in [0.25, -0.25] }
+            let groq = try engine("groq")
+
+            viewModel.transcribeRecording(item)
+            if changesModel { groq.selectModel("whisper-small") }
+            cloud.isLocal = true
+            try await waitUntil("the recording is transcribed") {
+                viewModel.recordings.first?.transcript != nil && viewModel.retranscribingRecordingURL == nil
+            }
+
+            XCTAssertEqual(groq.requests.count, 1)
+            XCTAssertEqual(
+                groq.selectedModelOverrides,
+                changesModel ? ["whisper-small", "whisper-large-v3", "whisper-small"] : []
+            )
+        }
+    }
+
     /// An update can unload the engine during the download. The default engine may be a cloud one.
     func testRecordingFromICloudDoesNotGoToTheDefaultEngineWhenItsOwnIsGone() async throws {
         let cloud = FakeICloudAudio(isLocal: false)

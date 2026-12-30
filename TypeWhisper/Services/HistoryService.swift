@@ -1554,7 +1554,8 @@ final class HistoryService: ObservableObject {
                 localAudioFileURL: record.historySyncAudioEligible
                     ? audioFileURL(for: record)
                     : receivedAudioFileURL(for: record),
-                audioEligible: record.historySyncAudioEligible
+                audioEligible: record.historySyncAudioEligible,
+                sendsOwnAudio: historySyncPreferences?.isAudioEnabled == true
             )
             // A record that came back after its deletion here only syncs once it was edited.
             if let deletedAt = historySyncPreferences?.explicitDeletions[record.id.uuidString.lowercased()] {
