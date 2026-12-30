@@ -338,7 +338,8 @@ final class DictationRecoveryViewModel: ObservableObject {
         guard let selectedEngine, !selectedEngine.isEmpty else { return nil }
         guard selectedEngine != primaryEngineId else { return nil }
         guard let engine = resolvedEngine else { return nil }
-        guard modelManager.canUseForTranscription(engine), engine.isConfigured else { return nil }
+        // An auto-unloaded local model counts: the transcription loads it again (#2324).
+        guard modelManager.canPrepareWithoutDownload(engine, modelId: selectedModel) else { return nil }
         guard task != .translate || engine.supportsTranslation(forModel: selectedModel) else { return nil }
 
         if let selectedModel {
@@ -495,7 +496,11 @@ final class DictationRecoveryViewModel: ObservableObject {
 
         guard let engine = resolvedEngine else { return false }
         guard modelManager.canUseForTranscription(engine) else { return false }
-        return engine.isConfigured
+        // An auto-unloaded local model counts: the transcription loads it again (#2324).
+        return engine.isConfigured || modelManager.canPrepareWithoutDownload(
+            engine,
+            modelId: modelManager.effectiveModelOverride(selectedModel)
+        )
     }
 
     private func reconcileSelectionWithAvailablePlugins() {
