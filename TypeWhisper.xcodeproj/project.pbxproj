@@ -182,6 +182,7 @@
 		AA00000000000000000356 /* Workflow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000356 /* Workflow.swift */; };
 		AA00000000000000000357 /* WorkflowService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000357 /* WorkflowService.swift */; };
 		AA00000000000000000359 /* WorkflowsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000359 /* WorkflowsSettingsView.swift */; };
+		FD84082B3B254284B23AE554 /* WorkflowOutputCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A858C99CDE4582A740D60B /* WorkflowOutputCheck.swift */; };
 		AA00000000000000000360 /* WorkflowTextProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000360 /* WorkflowTextProcessingService.swift */; };
 		AA000000000000000A123601 /* WorkflowTextSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000000000000000A123601 /* WorkflowTextSegmenter.swift */; };
 		AA5C7E000000000000000001 /* ScreenContextService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5C7E000000000000000001 /* ScreenContextService.swift */; };
@@ -1186,6 +1187,7 @@
 		BB00000000000000000356 /* Workflow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workflow.swift; sourceTree = "<group>"; };
 		BB00000000000000000357 /* WorkflowService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowService.swift; sourceTree = "<group>"; };
 		BB00000000000000000359 /* WorkflowsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowsSettingsView.swift; sourceTree = "<group>"; };
+		C9A858C99CDE4582A740D60B /* WorkflowOutputCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowOutputCheck.swift; sourceTree = "<group>"; };
 		BB00000000000000000360 /* WorkflowTextProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowTextProcessingService.swift; sourceTree = "<group>"; };
 		BB000000000000000A123601 /* WorkflowTextSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowTextSegmenter.swift; sourceTree = "<group>"; };
 		BB5C7E000000000000000001 /* ScreenContextService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenContextService.swift; sourceTree = "<group>"; };
@@ -2641,6 +2643,7 @@
 				BB7080000000000000000001 /* TargetAppCorrectionLearningService.swift */,
 				BB00000000000000000066 /* ProfileService.swift */,
 				BB00000000000000000357 /* WorkflowService.swift */,
+				C9A858C99CDE4582A740D60B /* WorkflowOutputCheck.swift */,
 				BB00000000000000000360 /* WorkflowTextProcessingService.swift */,
 				BB000000000000000A123601 /* WorkflowTextSegmenter.swift */,
 				BB5C7E000000000000000001 /* ScreenContextService.swift */,
@@ -6552,6 +6555,7 @@
 				AA00000000000000000356 /* Workflow.swift in Sources */,
 				AA00000000000000000066 /* ProfileService.swift in Sources */,
 				AA00000000000000000357 /* WorkflowService.swift in Sources */,
+				FD84082B3B254284B23AE554 /* WorkflowOutputCheck.swift in Sources */,
 				AA00000000000000000360 /* WorkflowTextProcessingService.swift in Sources */,
 				AA000000000000000A123601 /* WorkflowTextSegmenter.swift in Sources */,
 				AA5C7E000000000000000001 /* ScreenContextService.swift in Sources */,

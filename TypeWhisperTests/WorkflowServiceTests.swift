@@ -1606,6 +1606,137 @@ final class WorkflowServiceTests: XCTestCase {
         })
     }
 
+    func testCleanupAllowsOnlyTheRepeatedAcknowledgementThatWasDictated() throws {
+        let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
+        let check = try XCTUnwrap(WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil))
+        for phrase in ["Okay", "Understood", "Got it"] {
+            let input = String(repeating: phrase + ", ", count: 15)
+            XCTAssertEqual(try check.checked(phrase + ".", input: input), phrase + ".")
+            XCTAssertThrowsError(try check.checked("Will do.", input: input)) {
+                XCTAssertEqual($0 as? WorkflowOutputCheck.Failure, .acknowledgement)
+            }
+        }
+        let loop = String(repeating: "turn on the blue lamp ", count: 20)
+        XCTAssertNoThrow(try check.checked("Turn on the blue lamp.", input: loop))
+    }
+
+    func testInlineCommandsAllowAShortTranslationButRejectAnAnswerToARequest() async throws {
+        let workflow = Workflow(
+            name: "Inline", template: .dictation, trigger: .manual(),
+            behavior: WorkflowBehavior(inlineCommandsEnabled: true)
+        )
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in "Okay." }, appleTranslator: nil
+        )
+        let result = try await service.process(
+            workflow: workflow, text: "Write the following message in English: D'accord."
+        )
+        XCTAssertEqual(result, "Okay.")
+        do {
+            _ = try await service.process(
+                workflow: workflow, text: "Could you send the revised sailboat drawings to the design team?"
+            )
+            XCTFail("An acknowledgement would replace the request")
+        } catch WorkflowOutputCheck.Failure.acknowledgement {}
+    }
+
+    func testFineTunedCleanupCanExpandIntoAnotherLanguage() throws {
+        let input = String(repeating: "蓝色的帆船", count: 20)
+        let answer = String(repeating: "A boat with a blue sail. ", count: 20)
+        let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
+        let plain = try XCTUnwrap(WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil))
+        XCTAssertThrowsError(try plain.checked(answer, input: input))
+        workflow.behavior = WorkflowBehavior(fineTuning: "Write in English.")
+        let tuned = try XCTUnwrap(WorkflowOutputCheck(workflow: workflow, resolvedOutputFormat: nil))
+        XCTAssertEqual(try tuned.checked(answer, input: input), answer)
+        XCTAssertThrowsError(try tuned.checked(String(repeating: answer, count: 4), input: input))
+    }
+
+    func testHTMLChecksRenderedContentAndPreservesFormatting() async throws {
+        let input = String(repeating: "蓝色帆船", count: 30)
+        let html = "<p>" + input.unicodeScalars.map { "&#\($0.value);" }.joined() + "</p>"
+        let workflow = Workflow(
+            name: "Clean", template: .cleanedText, trigger: .manual(),
+            behavior: WorkflowBehavior(screenContextEnabled: true), output: WorkflowOutput(format: "auto")
+        )
+        var answer = html
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in answer }, appleTranslator: nil
+        )
+        let result = try await service.process(
+            workflow: workflow, text: input, resolvedOutputFormat: "html", screenContext: "Boat club"
+        )
+        XCTAssertEqual(result, html)
+        answer = "<p>Unders&#x74;ood.</p>"
+        do {
+            _ = try await service.process(
+                workflow: workflow, text: html, resolvedOutputFormat: "html", screenContext: "Boat club"
+            )
+            XCTFail("Markup must not hide a reply")
+        } catch WorkflowOutputCheck.Failure.acknowledgement {}
+        answer = "<p>" + String(repeating: "reasoning ", count: 100) + "</p>"
+        do {
+            _ = try await service.process(workflow: workflow, text: html, resolvedOutputFormat: "html")
+            XCTFail("Encoded input must not inflate the length limit")
+        } catch WorkflowOutputCheck.Failure.tooLong {}
+    }
+
+    func testSegmentedCleanupRemovesLeadingThinkingAndRejectsMissingAnswers() async throws {
+        let workflow = Workflow(name: "Clean", template: .cleanedText, trigger: .manual())
+        var answer = "  <think>check spelling</think>\n<think>check case</think>Blue sails."
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in answer }, appleTranslator: nil
+        )
+        let request = try XCTUnwrap(service.segmentedPromptRequest(workflow: workflow))
+        let cleaned = try await service.process(request: request, text: "blue sails")
+        XCTAssertEqual(cleaned, "Blue sails.")
+        for incomplete in ["<think>checking", "<think>checking</think> "] {
+            answer = incomplete
+            do {
+                _ = try await service.process(request: request, text: "blue sails")
+                XCTFail("Reasoning alone must not replace the dictation")
+            } catch WorkflowOutputCheck.Failure.missingAnswer {}
+        }
+        answer = "<think> is a literal tag."
+        let literal = try await service.process(request: request, text: answer)
+        XCTAssertEqual(literal, answer)
+    }
+
+    func testTranslationUsesAppleTranslateForRunawayAnswersAndAcknowledgements() async throws {
+        let workflow = Workflow(
+            name: "Translate", template: .translation, trigger: .manual(),
+            behavior: WorkflowBehavior(settings: ["targetLanguage": "de"])
+        )
+        let input = "Would you please paint the little model boat blue?"
+        for reply in ["Understood.", String(repeating: "check the instructions ", count: 70)] {
+            let service = WorkflowTextProcessingService(
+                promptProcessor: { _, _, _, _, _ in reply },
+                appleTranslator: { text, target, _ in
+                    XCTAssertEqual(text, input)
+                    XCTAssertEqual(target, "de")
+                    return "Malst du bitte das kleine Modellboot blau an?"
+                }
+            )
+            let result = try await service.process(workflow: workflow, text: input)
+            XCTAssertEqual(result, "Malst du bitte das kleine Modellboot blau an?")
+        }
+    }
+
+    func testCustomAndGenerativeWorkflowsMayReplyBriefly() async throws {
+        let input = "Would you please paint the little model boat blue?"
+        let service = WorkflowTextProcessingService(
+            promptProcessor: { _, _, _, _, _ in "Sure." }, appleTranslator: nil
+        )
+        for template in [WorkflowTemplate.custom, .emailReply, .summary, .json, .meetingNotes, .checklist] {
+            let workflow = Workflow(
+                name: "Reply", template: template, trigger: .manual(),
+                behavior: WorkflowBehavior(fineTuning: "Reply in one word.")
+            )
+            let answer = try await service.process(workflow: workflow, text: input)
+            XCTAssertEqual(answer, "Sure.", template.rawValue)
+        }
+    }
+
     func testTranslationSystemPromptUsesFallbackTargetAndInputBoundary() throws {
         let workflow = Workflow(
             name: "Translate",
