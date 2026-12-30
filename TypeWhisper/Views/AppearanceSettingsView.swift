@@ -193,7 +193,7 @@ struct AppearanceSettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .disabled(dictation.notchIndicatorVisibility == .never)
+                    .disabled(dictation.notchIndicatorVisibility != .duringActivity)
 
                     Picker(String(localized: "Display"), selection: $dictation.notchIndicatorDisplay) {
                         Text(String(localized: "Active Screen")).tag(NotchIndicatorDisplay.activeScreen)
