@@ -105,11 +105,56 @@ final class KirinkiTests: XCTestCase {
     private final class Decoder: KirinkiDecoder {
         var calls = 0
         let onDecode: () -> Void
-        init(onDecode: @escaping () -> Void = {}) { self.onDecode = onDecode }
+        let texts: [String]
+        init(texts: [String] = [], onDecode: @escaping () -> Void = {}) {
+            self.texts = texts
+            self.onDecode = onDecode
+        }
         func decode(_ samples: ArraySlice<Float>, language: String) throws -> String {
             calls += 1
             onDecode()
-            return String(calls)
+            return calls <= texts.count ? texts[calls - 1] : String(calls)
+        }
+    }
+
+    /// The app checks the state right after asking to unload, so it changes before the memory is released.
+    func testUnloadShowsAtOnceAndTheNextDictationLoadsAgain() async throws {
+        let opened = OSAllocatedUnfairLock(initialState: 0)
+        let engine = KirinkiEngine(directory: try directory(), open: { _ in
+            opened.withLock { $0 += 1 }
+            return Decoder()
+        }) {}
+        try Data().write(to: engine.file)
+        try await engine.prepare()
+        XCTAssertTrue(engine.isLoaded)
+
+        engine.requestUnload()
+        XCTAssertFalse(engine.isLoaded)
+        XCTAssertTrue(engine.installed)
+        // A load that comes before the release opens the model anew, and the late release keeps it.
+        _ = try await engine.transcribe([0.1], language: "en")
+        await engine.finishRequestedUnload()
+        XCTAssertTrue(engine.isLoaded)
+        XCTAssertEqual(opened.withLock { $0 }, 2)
+
+        engine.requestUnload()
+        await engine.finishRequestedUnload()
+        XCTAssertFalse(engine.isLoaded)
+    }
+
+    func testLongDictationsJoinTheirPartsAsTheLanguageIsWritten() async throws {
+        let cases = [
+            ("ja", ["今日は東", "京へ行きます。", "明日も"], "今日は東京へ行きます。明日も"),
+            ("zh", ["我们使用", "TypeWhisper", "听写。"], "我们使用 TypeWhisper 听写。"),
+            ("ko", ["오늘은", "서울에", "갑니다."], "오늘은 서울에 갑니다."),
+            ("en", ["one", "", "two"], "one two"),
+        ]
+        for (language, texts, expected) in cases {
+            let engine = KirinkiEngine(directory: try directory(), open: { _ in Decoder(texts: texts) }) {}
+            try Data().write(to: engine.file)
+            // 40 seconds without a pause make three parts.
+            let text = try await engine.transcribe([Float](repeating: 0.1, count: 640_000), language: language)
+            XCTAssertEqual(text, expected, language)
         }
     }
 

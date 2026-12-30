@@ -3,7 +3,7 @@ import TypeWhisperPluginSDK
 import os
 
 @objc(KirinkiGlobalPlugin)
-final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDownloadedModelManaging, PluginSettingsActivityReporting, @unchecked Sendable {
+final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDownloadedModelManaging, PassiveModelRestoreProviding, PluginSettingsActivityReporting, @unchecked Sendable {
     static let pluginId = "com.typewhisper.kirinki"
     static let pluginName = "Kirinki"
     private static let modelID = "kirinki-global-v1"
@@ -18,16 +18,21 @@ final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDown
 
     private let state = OSAllocatedUnfairLock<Session?>(initialState: nil)
     private var session: Session? { state.withLock { $0 } }
+    private let passiveRestore = PluginPassiveModelRestoreController()
 
     func activate(host: any HostServices) {
         let engine = KirinkiEngine(directory: host.pluginDataDirectory, open: { try KirinkiHandle(file: $0) }) {
             try PluginHTTPClient.ensureNetworkAccessIsAllowed()
             try host.requireModelDownloadAllowed()
         }
-        state.withLock { $0 = Session(engine: engine, host: host) }
+        let session = Session(engine: engine, host: host)
+        state.withLock { $0 = session }
+        Self.rememberModel(session)
+        if host.shouldRestoreLoadedModelsPassively { requestPassiveModelRestore() }
     }
 
     func deactivate() {
+        passiveRestore.cancel()
         let previous = state.withLock { value in
             defer { value = nil }
             return value
@@ -37,9 +42,9 @@ final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDown
 
     var providerId: String { "kirinki" }
     var providerDisplayName: String { Self.pluginName }
-    // Without the model, the app must not pick Kirinki as a stand-in and start a download mid-dictation.
-    // An installed model that is not loaded counts: `transcribe` loads it.
-    var isConfigured: Bool { session?.engine.installed == true }
+    // As for other local engines: true while the model is in memory. The app loads an installed model
+    // through `triggerRestoreModel` and checks this after `triggerAutoUnload`.
+    var isConfigured: Bool { session?.engine.isLoaded == true }
     var supportsTranslation: Bool { false }
     var supportsStreaming: Bool { false }
     var supportedLanguages: [String] { KirinkiAudio.languages }
@@ -55,9 +60,31 @@ final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDown
 
     func selectModel(_ modelId: String) {
         guard modelId == Self.modelID, let session else { return }
-        Task {
-            try? await Self.load(session)
+        Self.startLoading(session)
+    }
+
+    // Only an installed model, so that a dictation never starts a download.
+    @objc func triggerRestoreModel() {
+        guard let session, session.engine.installed else { return }
+        Self.startLoading(session)
+    }
+
+    @objc(triggerRestoreModelForModel:)
+    func triggerRestoreModel(forModel modelId: NSString?) {
+        if let modelId { selectModel(modelId as String) }
+    }
+
+    func requestPassiveModelRestore() {
+        passiveRestore.request { [weak self] in
+            guard let session = self?.session, session.host.shouldRestoreLoadedModelsPassively,
+                  session.engine.installed, !session.engine.isLoaded else { return }
+            _ = await Self.startLoading(session).result
         }
+    }
+
+    // The app only loads a model for a dictation when the plugin has stored it as restorable.
+    private static func rememberModel(_ session: Session) {
+        session.host.setUserDefault(session.engine.installed ? modelID : nil, forKey: "loadedModel")
     }
 
     var currentSettingsActivity: PluginSettingsActivity? {
@@ -72,37 +99,47 @@ final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDown
         return nil
     }
 
-    private static func load(_ session: Session) async throws {
+    // Counts as loading at once: the app must not read the failure of an earlier attempt as this one's.
+    @discardableResult
+    private static func startLoading(_ session: Session) -> Task<Void, Never> {
         session.preparing.withLock { $0 += 1 }
-        defer {
+        session.loadFailure.withLock { $0 = nil }
+        return Task {
+            do {
+                try await session.engine.prepare()
+                rememberModel(session)
+            } catch {
+                if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
+                    let message = (error as? CocoaError)?.code == .fileWriteOutOfSpace
+                        ? kirinkiString("Free up disk space and try again.") : error.localizedDescription
+                    session.loadFailure.withLock { $0 = message }
+                }
+            }
             session.preparing.withLock { $0 -= 1 }
             session.host.notifyCapabilitiesChanged()
-        }
-        session.loadFailure.withLock { $0 = nil }
-        do {
-            try await session.engine.prepare()
-        } catch {
-            if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
-                let message = (error as? CocoaError)?.code == .fileWriteOutOfSpace
-                    ? kirinkiString("Free up disk space and try again.") : error.localizedDescription
-                session.loadFailure.withLock { $0 = message }
-            }
-            throw error
         }
     }
 
     @objc func triggerAutoUnload() {
         guard let session else { return }
+        session.engine.requestUnload()
         Task {
-            await session.engine.unload()
+            await session.engine.finishRequestedUnload()
             session.host.notifyCapabilitiesChanged()
         }
     }
 
     func deleteDownloadedModel(_ modelId: String) async throws {
         guard modelId == Self.modelID, let session else { return }
+        try await Self.remove(session)
+    }
+
+    private static func remove(_ session: Session) async throws {
+        defer {
+            rememberModel(session)
+            session.host.notifyCapabilitiesChanged()
+        }
         try await session.engine.remove()
-        session.host.notifyCapabilitiesChanged()
     }
 
     func transcribe(audio: AudioData, language: String?, translate: Bool, prompt: String?) async throws -> PluginTranscriptionResult {
@@ -193,15 +230,14 @@ final class KirinkiGlobalPlugin: NSObject, TranscriptionEnginePlugin, PluginDown
                     Task {
                         defer { removing = false }
                         do {
-                            try await session.engine.remove()
+                            try await KirinkiGlobalPlugin.remove(session)
                             session.loadFailure.withLock { $0 = nil }
-                            session.host.notifyCapabilitiesChanged()
                         } catch { removalError = error.localizedDescription }
                     }
                 }
             } else {
                 Button(kirinkiString("Download")) {
-                    Task { try? await KirinkiGlobalPlugin.load(session) }
+                    KirinkiGlobalPlugin.startLoading(session)
                 }.buttonStyle(.borderedProminent)
             }
         }

@@ -72,6 +72,24 @@ enum KirinkiAudio {
         }
         return result
     }
+
+    // Like the SDK's chunk joining, which plugins cannot call: no space between Chinese or Japanese characters.
+    static func joined(_ texts: [String]) -> String {
+        func isWrittenWithoutSpaces(_ character: Character) -> Bool {
+            switch character.unicodeScalars.first?.value ?? 0 {
+            // CJK punctuation, kana, ideographs, and halfwidth and fullwidth forms. Korean uses spaces.
+            case 0x3000...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF00...0xFFEF, 0x20000...0x323AF:
+                return true
+            default:
+                return false
+            }
+        }
+        return texts.reduce(into: "") { result, text in
+            guard let next = text.first else { return }
+            if let last = result.last, !(isWrittenWithoutSpaces(last) && isWrittenWithoutSpaces(next)) { result += " " }
+            result += text
+        }
+    }
 }
 
 enum KirinkiFiles {
@@ -148,12 +166,12 @@ final class KirinkiTransfer: Sendable {
 actor KirinkiEngine {
     nonisolated let file: URL
     private let allowDownload: @Sendable () throws -> Void
-    private let loaded = OSAllocatedUnfairLock(initialState: false)
-    nonisolated var isLoaded: Bool { loaded.withLock { $0 } }
+    private let readiness = OSAllocatedUnfairLock(initialState: (loaded: false, unloadRequested: false))
+    nonisolated var isLoaded: Bool { readiness.withLock { $0.loaded } }
     private var handle: (any KirinkiDecoder)? {
         didSet {
             let ready = handle != nil
-            loaded.withLock { $0 = ready }
+            readiness.withLock { $0.loaded = ready && !$0.unloadRequested }
         }
     }
     private let transfer = OSAllocatedUnfairLock<KirinkiTransfer?>(initialState: nil)
@@ -180,6 +198,7 @@ actor KirinkiEngine {
     func prepare() async throws {
         try Task.checkCancellation()
         guard !stopped else { throw CancellationError() }
+        finishRequestedUnload()
         if handle != nil { return }
         let token = generation
         if !installed {
@@ -222,12 +241,23 @@ actor KirinkiEngine {
             if !text.isEmpty { texts.append(text) }
         }
         try Task.checkCancellation()
-        return texts.joined(separator: " ")
+        return KirinkiAudio.joined(texts)
+    }
+
+    /// Reports the model as unloaded at once, which the app checks right after asking. The memory is
+    /// released by `finishRequestedUnload`, or by the next load if that comes first.
+    nonisolated func requestUnload() {
+        readiness.withLock { $0 = (loaded: false, unloadRequested: true) }
+    }
+
+    func finishRequestedUnload() {
+        if readiness.withLock({ $0.unloadRequested }) { unload() }
     }
 
     func unload(stop: Bool = false) {
         stopped = stopped || stop
         generation += 1
+        readiness.withLock { $0.unloadRequested = false }
         download?.cancel()
         download = nil
         transfer.withLock { $0 = nil }
