@@ -19,6 +19,9 @@ enum CohereSpeechLead {
     static let sampleRate = 16_000
     /// 20 ms at 16 kHz.
     static let frameLength = 320
+    /// A later peak can push quiet words below the voice threshold. After 400 ms
+    /// of possible speech, trim only digital silence before the first sound.
+    private static let maximumNoiseFrames = 20
     /// A frame counts as voice within this many dB of the loudest frame.
     static let decibelsBelowPeak: Float = 50
     /// Voice frames in a row that mark the start of speech, so a single click does not.
@@ -58,7 +61,10 @@ enum CohereSpeechLead {
             voiceFrames = level >= threshold ? voiceFrames + 1 : 0
             if voiceFrames == voiceFramesInARow {
                 let firstVoiceFrame = frame + 1 - voiceFramesInARow
-                let drop = firstVoiceFrame * frameLength - keptLead
+                let firstSound = levels[..<firstVoiceFrame].firstIndex { $0 > 0 } ?? firstVoiceFrame
+                let start = firstVoiceFrame - firstSound > maximumNoiseFrames
+                    ? firstSound : firstVoiceFrame
+                let drop = start * frameLength - keptLead
                 guard drop >= shortestDrop else { return 0 }
                 let sound = peak * pow(10, -decibelsBelowPeakForASound / 20)
                 let loudest = levels[..<firstVoiceFrame].max() ?? 0

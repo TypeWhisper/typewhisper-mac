@@ -40,6 +40,27 @@ final class CohereSpeechLeadTests: XCTestCase {
         XCTAssertEqual(CohereSpeechLead.samplesToDrop(audio), 0)
     }
 
+    func testKeepsAQuietOpeningWhenLouderSpeechFollows() {
+        // Only two frames in each group of five clear the new threshold.
+        let quiet = voice(4).enumerated().map { index, sample in
+            let frame = index / CohereSpeechLead.frameLength
+            return sample * (frame % 5 < 2 ? 0.006 : 0.002)
+        }
+        let audio = quiet + silence(3) + voice(27)
+
+        XCTAssertEqual(CohereSpeechLead.samplesToDrop(quiet), 0)
+        XCTAssertEqual(CohereSpeechLead.samplesToDrop(audio), 0)
+    }
+
+    func testDropsOnlyTheSilenceBeforeAQuietFirstWord() {
+        let quiet = voice(4).map { $0 * 0.002 }
+        let start = silence(3) + quiet
+        let audio = start + silence(3) + voice(24)
+
+        XCTAssertEqual(CohereSpeechLead.samplesToDrop(start), 47_200)
+        XCTAssertEqual(CohereSpeechLead.samplesToDrop(audio), 47_200)
+    }
+
     func testLeavesAudioThatStartsWithTheVoice() {
         XCTAssertEqual(CohereSpeechLead.samplesToDrop(voice(1)), 0)
         XCTAssertEqual(CohereSpeechLead.samplesToDrop(silence(0.04) + voice(1)), 0)
