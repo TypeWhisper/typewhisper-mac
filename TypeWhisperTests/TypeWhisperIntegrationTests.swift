@@ -25133,6 +25133,48 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertNil(service.currentMode)
     }
 
+    // Double-tap shortcuts have no Carbon registration, so nothing is registered system-wide here.
+    @MainActor
+    func testRestartedFilterKeepsHeldShortcutsAndReleasesTheOthers() throws {
+        let held = UnifiedHotkey(
+            keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false, isDoubleTap: true
+        )
+        let other = UnifiedHotkey(
+            keyCode: 0x69, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false, isDoubleTap: true
+        )
+        let cases: [(name: String, workflow: Bool, newHotkey: UnifiedHotkey, keyIsDown: Bool, consumesRepeat: Bool)] = [
+            ("workflow still held", true, held, true, true),
+            ("dictation still held", false, held, true, true),
+            ("workflow released during the restart", true, held, false, false),
+            ("dictation released during the restart", false, held, false, false),
+            ("workflow shortcut changed", true, other, true, false),
+        ]
+        for test in cases {
+            let service = HotkeyService()
+            service.accessibilityTrustedProvider = { true }
+            service.failEventTapCreationForTesting = true
+            service.keyStateProvider = { $0 == 0x31 && test.keyIsDown }
+            defer { service.suspendMonitoring() }
+            let id = UUID()
+            func register(_ hotkey: UnifiedHotkey) {
+                service.registerWorkflowHotkeys(
+                    test.workflow ? [(id: id, hotkey: hotkey, behavior: .startDictation, recordingMode: .pushToTalk)] : []
+                )
+            }
+            if !test.workflow { service.setHotkeyForTesting(held, for: .pushToTalk) }
+            register(held)
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: -0.3)), test.name)
+            register(test.newHotkey)
+
+            // Option is up again, Space still repeats.
+            let repeated = try tapKey(0x31, down: true, at: -0.2)
+            repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+            XCTAssertEqual(service.decideEventTapEventForTesting(repeated), test.consumesRepeat, test.name)
+            XCTAssertEqual(service.decideEventTapEventForTesting(try tapKey(0x31, down: false, at: -0.1)), test.consumesRepeat, test.name)
+            XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app: \(test.name)")
+        }
+    }
+
     // The local monitor took over Return while the tap was off, so the filter does not know the press.
     @MainActor
     func testHeldReturnStaysSuppressedInOwnWindowsAfterTheTapRecovers() throws {

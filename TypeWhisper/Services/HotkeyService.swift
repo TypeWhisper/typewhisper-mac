@@ -882,7 +882,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         let flags = configured.indices.filter { configured[$0].hotkey.mouseButton == nil }
         let mouse = configured.indices.filter { configured[$0].hotkey.mouseButton != nil }
         tapFilter.withLock {
-            $0.bindings = configured
+            // A shortcut that is held stays held. A removed or changed one starts blank.
+            let previous = $0.bindings
+            $0.bindings = configured.map { binding in
+                var binding = binding
+                if let held = previous.first(where: { $0.hotkey == binding.hotkey }) { binding.state = held.state }
+                return binding
+            }
             $0.keys = byKey
             $0.fn = fn
             $0.flags = flags
@@ -2013,9 +2019,13 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private func setupEventTap(includeMouse: Bool) -> Bool {
 #if DEBUG
         eventTapSetupAttemptCountForTesting += 1
-        if failEventTapCreationForTesting { return false }
 #endif
         refreshTapBindings()
+        // No tap saw a release while monitoring restarted, so compare with the keys still held.
+        defer { resyncTapFilterAfterRecovery() }
+#if DEBUG
+        if failEventTapCreationForTesting { return false }
+#endif
         let context = Unmanaged.passRetained(EventTapCallbackContext(service: self))
 
         // @convention(c) callback - must not capture context. Uses userInfo to access HotkeyService.
