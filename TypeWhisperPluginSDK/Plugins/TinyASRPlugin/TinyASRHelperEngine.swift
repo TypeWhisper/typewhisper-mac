@@ -143,8 +143,7 @@ private final class TinyASRHelperLiveSession: LiveSpeechSession, @unchecked Send
 }
 
 private final class TinyASRHelperDetector: SpokenLanguageDetector {
-    /// The library hears only the first 30 s of speech, which a minute of recording contains.
-    private static let maximumSampleCount = 60 * TinyASRHelperEngine.sampleRate
+    private static let maximumSampleCount = maximumDuration * TinyASRHelperEngine.sampleRate
     private let helper: TinyASRHelper
     private let handle: UInt64
 

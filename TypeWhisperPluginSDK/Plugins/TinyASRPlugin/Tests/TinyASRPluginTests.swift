@@ -177,6 +177,31 @@ final class TinyASRPluginTests: XCTestCase {
         XCTAssertEqual(plugin.languages, [german])
     }
 
+    func testRemovingTheOnlyLanguageDuringItsDownloadLeavesNoFiles() async throws {
+        let host = try PluginTestHostServices()
+        addTeardownBlock { host.cleanup() }
+        var store = TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory)
+        let hasEnded = Recorded(false)
+        store.fetch = { [store] _, _ in
+            // The first shared file is there. The cancelled download still writes something at its end.
+            try Data([1]).write(to: store.url(of: TinyASRCatalog.voiceActivity))
+            try? await Task.sleep(for: .seconds(60))
+            await Task.detached { try? await Task.sleep(for: .milliseconds(100)) }.value
+            try Data([1]).write(to: store.url(of: TinyASRCatalog.languageDetector))
+            hasEnded.update { $0 = true }
+            throw URLError(.cancelled)
+        }
+        let plugin = TinyASRPlugin(runtime: TinyASRRuntime(engine: FakeEngine(detected: "de")))
+        plugin.activate(host: host, store: store)
+        let german = try XCTUnwrap(TinyASRCatalog.languages.first { $0.code == "de" })
+        plugin.add(german)
+        try await waitUntil { plugin.installedBytes == 1 }
+        await plugin.remove(german)
+        XCTAssertTrue(hasEnded.value)
+        XCTAssertEqual(plugin.installedBytes, 0)
+        XCTAssertNil(plugin.currentSettingsActivity)
+    }
+
     // MARK: - Transcription
 
     func testNothingLoadsOrDownloadsWithoutALanguage() async throws {
@@ -268,6 +293,41 @@ final class TinyASRPluginTests: XCTestCase {
         let nothing = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
         XCTAssertEqual(nothing.text, "")
         XCTAssertEqual(nothing.detectedLanguage, "en")
+    }
+
+    func testSpeechIsFoundAfterOrBeforeALongSilence() async throws {
+        let (plugin, _, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "en")
+        let samples = [Float](repeating: 0, count: 70 * 16_000) + Self.speech(seconds: 5)
+        let file = try await plugin.transcribe(
+            audio: AudioData(samples: samples, wavData: Data(), duration: 75), language: nil, translate: false, prompt: nil
+        )
+        XCTAssertEqual(file.text, "en one. en two.")
+
+        let live = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+        try await live.appendAudio(samples: Self.speech(seconds: 1))
+        for _ in 0..<16 { try await live.appendAudio(samples: [Float](repeating: 0, count: 16_000)) }
+        let result = try await live.finish()
+        XCTAssertEqual(result.text, "en \(17 * 16_000)")
+    }
+
+    func testCancellingEndsALiveSessionThatIsFinishing() async throws {
+        for wordless in [Set<String>(), ["en"]] {
+            let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "en")
+            engine.wordless.update { $0 = wordless }
+            // The first session, or the one that tries the next language.
+            engine.stuck.update { $0 = wordless.isEmpty ? "en" : "de" }
+            let live = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+            for _ in 0..<2 { try await live.appendAudio(samples: Self.speech(seconds: 1)) }
+            let result = Task { try await live.finish() }
+            try await waitUntil { engine.isStuck.value }
+            await live.cancel()
+            do {
+                _ = try await result.value
+                XCTFail("a cancelled session returned a text")
+            } catch {
+                XCTAssertTrue(error is CancellationError)
+            }
+        }
     }
 
     func testAStoppedEngineIsReplacedAndTheRecordingTranscribedAgain() async throws {
@@ -369,6 +429,9 @@ private final class FakeEngine: SpeechEngine, @unchecked Sendable {
     let stops = Recorded(0)
     /// Languages in which nothing is recognized.
     let wordless = Recorded<Set<String>>([])
+    /// The language whose live sessions finish only when they are cancelled.
+    let stuck = Recorded("")
+    let isStuck = Recorded(false)
     let detected: String
 
     init(detected: String) { self.detected = detected }
@@ -409,21 +472,27 @@ private final class FakeModel: SpeechModel, @unchecked Sendable {
 
     func makeLiveSession(language: String, terms: [String]) async throws -> any LiveSpeechSession {
         engine.terms.update { $0.append(terms) }
-        return FakeSession(language: language, isWordless: engine.wordless.value.contains(language))
+        return FakeSession(language: language, engine: engine)
     }
 }
 
 private final class FakeSession: LiveSpeechSession, @unchecked Sendable {
     private let language: String
-    private let isWordless: Bool
+    private let engine: FakeEngine
+    private let isCancelled = Recorded(false)
     private var count = 0
-    init(language: String, isWordless: Bool) { (self.language, self.isWordless) = (language, isWordless) }
+    init(language: String, engine: FakeEngine) { (self.language, self.engine) = (language, engine) }
     private var words: [RecognizedWord] {
-        isWordless ? [] : [RecognizedWord(text: language, start: 0, end: 1), RecognizedWord(text: "\(count)", start: 1, end: 2)]
+        engine.wordless.value.contains(language) ? [] : [RecognizedWord(text: language, start: 0, end: 1), RecognizedWord(text: "\(count)", start: 1, end: 2)]
     }
     func append(_ samples: [Float]) async throws -> [RecognizedWord]? { count += samples.count; return words }
-    func finish() async throws -> [RecognizedWord] { words }
-    func cancel() {}
+    func finish() async throws -> [RecognizedWord] {
+        guard engine.stuck.value == language else { return words }
+        engine.isStuck.update { $0 = true }
+        for _ in 0..<500 where !isCancelled.value { try await Task.sleep(for: .milliseconds(10)) }
+        return words
+    }
+    func cancel() { isCancelled.update { $0 = true } }
 }
 
 private final class FakeDetector: SpokenLanguageDetector {

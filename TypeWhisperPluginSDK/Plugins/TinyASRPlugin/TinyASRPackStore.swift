@@ -75,7 +75,9 @@ struct TinyASRPackStore: Sendable {
                   SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == file.sha256 else {
                 throw TinyASRPluginError.verificationFailed(file.name)
             }
-            try Self.unzipped(data).write(to: url(of: file), options: .atomic)
+            let content = try Self.unzipped(data)
+            try Task.checkCancellation()
+            try content.write(to: url(of: file), options: .atomic)
             done += file.size
         }
     }

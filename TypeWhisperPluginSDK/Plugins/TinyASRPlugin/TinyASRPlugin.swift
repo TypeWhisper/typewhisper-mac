@@ -65,6 +65,12 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
 
     private static let languagesKey = "languages"
 
+    private struct RunningDownload {
+        /// Tells it from another download of the same pack that took its place.
+        let id: UUID
+        let task: Task<Void, Never>
+    }
+
     private struct State {
         var host: (any HostServices)?
         var store: TinyASRPackStore?
@@ -72,7 +78,7 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         var languages: [String] = []
         var installed: [TinyASRPack] = []
         var downloads: [String: Download] = [:]
-        var tasks: [String: Task<Void, Never>] = [:]
+        var tasks: [String: RunningDownload] = [:]
 
         /// The pack for a language: one that is here or on its way, before another is downloaded.
         func pack(for code: String) -> TinyASRPack? {
@@ -84,12 +90,11 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         /// The languages that can be transcribed now.
         var ready: [TinyASRTarget] { languages.compactMap { TinyASRCatalog.target(for: $0, in: installed) } }
 
+        func isUsed(_ pack: TinyASRPack) -> Bool { languages.contains { self.pack(for: $0) == pack } }
+
         /// Installed or loading for a language the user removed.
         var unusedPacks: [TinyASRPack] {
-            let used = Set(languages.compactMap { pack(for: $0)?.id })
-            return TinyASRCatalog.packs.filter {
-                !used.contains($0.id) && (installed.contains($0) || downloads[$0.id] != nil)
-            }
+            TinyASRCatalog.packs.filter { (installed.contains($0) || downloads[$0.id] != nil) && !isUsed($0) }
         }
     }
 
@@ -135,7 +140,7 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     func deactivate() {
         let tasks = state.withLock { state in
             defer { state = State() }
-            return Array(state.tasks.values)
+            return state.tasks.values.map(\.task)
         }
         tasks.forEach { $0.cancel() }
         triggerAutoUnload()
@@ -392,10 +397,12 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     func remove(_ language: TinyASRLanguage) async {
         updateLanguages { $0.removeAll { $0 == language.code } }
         for pack in state.withLock({ $0.unusedPacks }) {
-            cancelDownload(pack)
+            let download = cancelDownload(pack)
             await runtime.unload(packId: pack.id)
+            // It may still be writing a file.
+            await download?.value
             // The language may be back already.
-            let (store, isDownloading) = state.withLock { ($0.unusedPacks.contains(pack) ? $0.store : nil, !$0.tasks.isEmpty) }
+            let (store, isDownloading) = state.withLock { ($0.isUsed(pack) ? nil : $0.store, !$0.tasks.isEmpty) }
             try? store?.remove(pack, whileDownloading: isDownloading)
         }
         if let store = state.withLock({ $0.store }) { refreshInstalledPacks(store) }
@@ -451,40 +458,43 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         state.withLock { state in
             guard state.tasks[pack.id] == nil, let host = state.host, let store = state.store else { return }
             state.downloads[pack.id] = .running(.init(done: 0, total: store.missingFiles(for: pack).reduce(0) { $0 + $1.size }))
-            state.tasks[pack.id] = Task { [weak self] in
+            let id = UUID()
+            state.tasks[pack.id] = RunningDownload(id: id, task: Task { [weak self] in
                 let failure: String?
                 do {
                     try host.requireModelDownloadAllowed()
                     try await store.install(pack) { [weak self] progress in
                         self?.state.withLock {
-                            if case .running = $0.downloads[pack.id] { $0.downloads[pack.id] = .running(progress) }
+                            if $0.tasks[pack.id]?.id == id { $0.downloads[pack.id] = .running(progress) }
                         }
                     }
                     failure = nil
                 } catch {
-                    failure = Task.isCancelled ? nil : error.localizedDescription
+                    failure = error.localizedDescription
                 }
                 guard let self else { return }
                 let installed = store.installedPacks()
                 let isActive = self.state.withLock { state in
-                    // A cancelled download may already have been replaced by a new one.
-                    guard state.host != nil, !Task.isCancelled else { return false }
+                    // Not after it was cancelled. Another download may have taken its place.
+                    guard state.tasks[pack.id]?.id == id else { return false }
                     state.tasks[pack.id] = nil
                     state.downloads[pack.id] = failure.map(Download.failed)
                     state.installed = installed
                     return true
                 }
                 if isActive { host.notifyCapabilitiesChanged() }
-            }
+            })
         }
     }
 
-    private func cancelDownload(_ pack: TinyASRPack) {
+    /// Returns the task, which may take a moment to end.
+    private func cancelDownload(_ pack: TinyASRPack) -> Task<Void, Never>? {
         let task = state.withLock { state in
             state.downloads[pack.id] = nil
-            return state.tasks.removeValue(forKey: pack.id)
+            return state.tasks.removeValue(forKey: pack.id)?.task
         }
         task?.cancel()
+        return task
     }
 
     static func sizeDescription(_ pack: TinyASRPack) -> String {

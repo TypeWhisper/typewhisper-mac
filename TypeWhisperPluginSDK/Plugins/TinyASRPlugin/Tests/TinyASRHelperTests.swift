@@ -50,8 +50,8 @@ final class TinyASRHelperTests: TinyASRHelperTestCase {
         // Stopped, so the request is still waiting when the process dies.
         kill(helper.processIdentifier, SIGSTOP)
         async let waiting: Void = Self.loadMissing(helper)
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertTrue(helper.isRunning)
+        for _ in 0..<500 where helper.waitingRequestCount == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(helper.waitingRequestCount, 1)
         kill(helper.processIdentifier, SIGKILL)
         do {
             try await waiting

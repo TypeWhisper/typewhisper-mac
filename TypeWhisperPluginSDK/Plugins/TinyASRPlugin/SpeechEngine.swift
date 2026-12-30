@@ -40,6 +40,7 @@ protocol LiveSpeechSession: AnyObject, Sendable {
     func cancel()
 }
 
+/// Hears at most the first `maximumDuration` seconds of the audio it gets.
 protocol SpokenLanguageDetector: AnyObject, Sendable {
     var isUsable: Bool { get }
     /// Seconds of speech in the audio, without silence, music and noise.

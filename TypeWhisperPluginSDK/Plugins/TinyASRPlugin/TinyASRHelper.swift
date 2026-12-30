@@ -134,6 +134,8 @@ final class TinyASRHelper: @unchecked Sendable {
     }
 
     var isRunning: Bool { state.withLock { $0.isRunning } }
+    /// Requests without an answer, for tests.
+    var waitingRequestCount: Int { state.withLock { $0.pending.count } }
 
     // MARK: - Requests
 

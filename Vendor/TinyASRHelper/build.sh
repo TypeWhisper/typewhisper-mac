@@ -21,6 +21,7 @@ RUSTFLAGS="--remap-path-prefix=$HERE=tinyasr-helper --remap-path-prefix=$HOME=ho
     "$CARGO" build --release --locked --target aarch64-apple-darwin --target-dir "$TARGET"
 mkdir -p "$(dirname "$OUT")"
 cp "$TARGET/aarch64-apple-darwin/release/tinyasr-helper" "$OUT"
-if strings "$OUT" | grep -q "$HOME"; then echo "the program names a folder of the builder" >&2; exit 1; fi
+# Without -q: grep would stop early, and the failing pipe would count as "not found".
+if strings "$OUT" | grep -F -- "$HOME" >/dev/null; then echo "the program names a folder of the builder" >&2; exit 1; fi
 echo "https://github.com/TypeWhisper/typewhisper-mac/tree/$COMMIT/Vendor/TinyASRHelper" > "$PLUGIN/HELPER-SOURCE.txt"
 shasum -a 256 "$OUT"
