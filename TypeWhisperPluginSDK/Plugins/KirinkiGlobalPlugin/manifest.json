@@ -1,0 +1,24 @@
+{
+    "id": "com.typewhisper.kirinki",
+    "name": "Kirinki",
+    "version": "1.0.0",
+    "minHostVersion": "1.8.0",
+    "sdkCompatibilityVersion": "v1",
+    "minOSVersion": "14.0",
+    "supportedArchitectures": [
+        "arm64"
+    ],
+    "author": "TypeWhisper",
+    "description": "Dictate offline in 12 languages with Kirinki Global on Apple silicon. The model download is 133 MB.",
+    "category": "transcription",
+    "iconSystemName": "waveform",
+    "principalClass": "KirinkiGlobalPlugin",
+    "locality": "local",
+    "descriptions": {
+        "de": "Mit Kirinki Global auf Macs mit Apple Chip offline in 12 Sprachen diktieren. Der Modelldownload umfasst 133 MB.",
+        "es": "Dicta sin conexión en 12 idiomas con Kirinki Global en un Mac con chip de Apple. La descarga del modelo ocupa 133 MB.",
+        "ja": "Appleシリコン搭載MacでKirinki Globalを使い、12言語でオフライン音声入力ができます。モデルのダウンロードサイズは133 MBです。",
+        "ru": "Диктуйте без интернета на 12 языках с Kirinki Global на Mac с чипом Apple. Размер загрузки модели составляет 133 МБ.",
+        "zh-Hans": "使用 Kirinki Global 在搭载 Apple 芯片的 Mac 上离线听写，支持 12 种语言。模型下载大小为 133 MB。"
+    }
+}

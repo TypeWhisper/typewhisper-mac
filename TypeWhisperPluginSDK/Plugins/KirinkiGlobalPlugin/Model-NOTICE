@@ -1,0 +1,15 @@
+Kirinki-Global (442M untied / 459M tied, 135.1 MB Mixed-Bit lut2/lut3/lut4 Core ML & Safetensors)
+Copyright (c) 2026 Feanor Labs / Auri
+
+Licensed under the Apache License, Version 2.0.
+
+Third-Party Attributions:
+1. Cohere Transcribe 2.0 Nano (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+   Copyright 2026 Cohere — Licensed under the Apache License, Version 2.0.
+   Kirinki-Global is a quantization-aware fine-tuned (3,800.8 audio-hours across core12 languages)
+   mixed-precision lut2/lut3/lut4 pgc16 derivative of CohereLabs/cohere-transcribe-2.0-nano,
+   with unused TimingHeads (alignment_head / aux_ctc) dropped and weights exported in both
+   Hugging Face Safetensors and deduplicated Apple Silicon / iOS Core ML formats.
+
+2. Open ASR Leaderboard Text Normalizers (https://github.com/huggingface/open_asr_leaderboard)
+   Licensed under the Apache License, Version 2.0.
