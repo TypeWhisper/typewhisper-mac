@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "version": 1,
+  "about": "Commands someone says before a dictation, such as \"Make it shorter.\" The patterns run on lowercased text with single spaces and straight apostrophes. The Mac app holds the original, other apps copy the file unchanged.",
+  "limits": {
+    "searchLength": 100,
+    "analyzedLength": 400,
+    "minimumWords": 3,
+    "minimumWordsToShorten": 11,
+    "minimumWordsToShortenMessage": 10
+  },
+  "languages": {
+    "englisch": "en",
+    "deutsch": "de",
+    "spanisch": "es",
+    "französisch": "fr",
+    "english": "en",
+    "german": "de",
+    "spanish": "es",
+    "french": "fr"
+  },
+  "commands": [
+    {
+      "pattern": "(?:(?:(?:mach[et]?|schreib[et]?|formulier[et]?) (?:es|das|den text)|mach'?s)(?: bitte)? )?(?:(?:etwas|ein bisschen|ein wenig) )?(?:förmlich(?:er)?|formell(?:er)?|formal|höflicher|professioneller)",
+      "action": "formal"
+    },
+    {
+      "pattern": "(?:(?:(?:mach[et]?|schreib[et]?|formulier[et]?) (?:es|das|den text)|mach'?s)(?: bitte)? )?(?:(?:etwas|ein bisschen|ein wenig) )?(?:locker(?:e|er)?|weniger (?:förmlich|formell)|ungezwungener)",
+      "action": "casual"
+    },
+    {
+      "pattern": "(?:(?:mach[et]?|schreib[et]?|formulier[et]?) (?:es|das|den text)|mach'?s)(?: bitte)? (?:(?:etwas|ein bisschen|ein wenig) )?(?:kurz|kürzer)|(?:(?:etwas|ein bisschen|ein wenig) )?kürzer|kurz und knapp|kürzen|kürz[et]? (?:es|das|den text)|fas{1,2}[et]? (?:es|das|dich) kurz|fastig kurz",
+      "action": "shorter"
+    },
+    {
+      "pattern": "(?:fas{1,2}[et]? (?:es|das|den text)(?: bitte)?(?: kurz)? zusammen|kannst du (?:es|das) zusammenfassen|zusammenfassen|(?:(?:mach[et]?|gib mir|erstelle) (?:bitte )?eine )?(?:kurze )?zusammenfassung)",
+      "action": "summary"
+    },
+    {
+      "pattern": "(?:(?:make|write|put|keep) (?:it|this|that|the text) (?:sound )?)?(?:(?:a bit|a little) )?(?:formal(?:ly)?|more (?:formal(?:ly)?|professional|polite))",
+      "action": "formal"
+    },
+    {
+      "pattern": "(?:(?:make|write|put|keep) (?:it|this|that|the text) (?:sound )?)?(?:(?:a bit|a little) )?(?:casual(?:ly)?|more (?:casual(?:ly)?|relaxed)|less formal|friendlier)",
+      "action": "casual"
+    },
+    {
+      "pattern": "(?:make|write|put|keep) (?:it|this|that|the text) (?:sound )?(?:(?:a bit|a little) )?(?:short|shorter)|(?:(?:a bit|a little) )?shorter|short version|shorten (?:this|it|that|the text)|cut (?:this|it|that) down",
+      "action": "shorter"
+    },
+    {
+      "pattern": "(?:can you )?(?:summari[sz]e(?: (?:this|it|that|the text))?|sum (?:this|it|that) up)(?: for me)?|(?:give me a )?(?:(?:short|quick|brief) )?summary(?: of (?:this|it|that))?",
+      "action": "summary"
+    },
+    {
+      "pattern": "(?:(?:(?:übersetz[et]?|übersetzen|mach[et]?|schreib[et]?) )?(?:(?:es|das|den text) )?(?:bitte )?(?:auf |ins |in ))?(?<lang>deutsch|englisch|französisch|spanisch)e?",
+      "action": "translate"
+    },
+    {
+      "pattern": "(?:(?:(?:write|say|put|translate|make) (?:(?:it|this|that|the text) )?)?(?:in|into|to) |make (?:it|this|that) )?(?<lang>english|german|french|spanish)",
+      "action": "translate"
+    }
+  ],
+  "rejectedCommand": "^(?!.*\\bins? \\w+e$).*(?:englisch|deutsch|spanisch|französisch|english|german|spanish|french)e$",
+  "leadingFiller": "^(?:(?:ä+h*m*|u+h*m*|hm+|also|so|okay|ok)[,.]? |im, ){0,2}",
+  "politeWords": "^(?:bitte|please),? |,? (?:bitte|please)$",
+  "politeOnly": [
+    "bitte",
+    "please"
+  ],
+  "boundary": "[.:!?,;\\n–-]",
+  "word": "[^\\W_]+(?:['’][^\\W_]+)*",
+  "questionCommand": "^(?:can you|kannst du) ",
+  "continuation": "^(?:hat|haben|sagt|sagte|meint|meinte|sonst|dann|denn|damit|weil|wenn|und|oder|aber|das ist|das war|ist|war|wäre|glaube|bevor|solange|obwohl|als|he|she|they|i said|said|or|otherwise|then|because|so|and|but|if|when|before|that's|that is|that was|is|was|would|than)\\b",
+  "message": "^(?:hallo|hi|hey|guten (?:tag|morgen|abend)|liebe[rn]?|sehr geehrte[rn]?|danke|vielen dank|bitte|kannst du|könntest du|(?:können|könnten|würden) (?:sie|wir)|\\w+ sie mir|ich (?:hab|habe|bin|kann|brauche|möchte|hätte|komme|melde|freue|würde|wünsche|wollte|bitte)|wir (?:sind|haben|können|brauchen|treffen|freuen|teilen|laden|möchten|würden|wollen)|es wäre|anbei|hiermit|hello|good (?:morning|evening|afternoon)|dear|thank you|thanks|sorry|please|(?:can|could|would) (?:you|we|i)|i(?:'m|'ve|'d| am| have| can't| cannot| need| would| appreciate| hope| look| want| already| left| will)|we(?:'ll|'ve| need| are| have| would| can))\\b",
+  "news": "^(?:(?:der|die|das) (?:\\w+ ){1,3}(?:ist|sind|liegt|liegen|kommt|kommen|beginnt|endet|fährt|wird)|the (?:\\w+ ){1,3}(?:is|are|was|were|will|starts|ends|arrived|leaves)|(?:wo|wann|wie|where|when|how) \\w+)\\b",
+  "aboutLanguage": "\\b(?:deutsch|englisch|spanisch|französisch|german|english|french|spanish|sprache|übersetz|language|translat|fassung|version)\\w*",
+  "greetingAfterBareLanguage": "^(?:danke|vielen dank|thank|thanks|hallo|hello|hi)\\b"
+}

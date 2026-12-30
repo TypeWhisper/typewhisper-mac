@@ -1,0 +1,94 @@
+{
+  "about": "Dictations and the text to insert, without a language model or with the given answer. All texts are invented.",
+  "cases": [
+    {
+      "name": "fillers",
+      "dictation": "Um, I think we should uh go.",
+      "expected": "I think we should go.",
+      "language": "en"
+    },
+    {
+      "name": "german fillers",
+      "dictation": "Ähm, wir kommen äh später.",
+      "expected": "Wir kommen später.",
+      "language": "de"
+    },
+    {
+      "name": "german um stays",
+      "dictation": "Wir treffen uns um acht.",
+      "expected": "Wir treffen uns um acht.",
+      "language": "de"
+    },
+    {
+      "name": "stutter",
+      "dictation": "I I I think so.",
+      "expected": "I think so.",
+      "language": "en"
+    },
+    {
+      "name": "two repetitions stay",
+      "dictation": "That is very very important.",
+      "expected": "That is very very important.",
+      "language": "en"
+    },
+    {
+      "name": "greeting",
+      "dictation": "Hi, Anna, thanks for the update. Best regards, Paul.",
+      "expected": "Hi Anna,\n\nThanks for the update.\n\nBest regards,\nPaul",
+      "language": "en"
+    },
+    {
+      "name": "greeting in a chat",
+      "dictation": "Hi, Anna, thanks for the update. Best regards, Paul.",
+      "expected": "Hi Anna, thanks for the update. Best regards, Paul.",
+      "language": "en",
+      "lineBreaks": false
+    },
+    {
+      "name": "answer used",
+      "dictation": "um can you send me the the file tomorrow at 9",
+      "expected": "Can you send me the file tomorrow at 9?",
+      "language": "en",
+      "answer": "Can you send me the file tomorrow at 9?"
+    },
+    {
+      "name": "answer with a changed number",
+      "dictation": "Um, the rent is 850 dollars.",
+      "expected": "The rent is 850 dollars.",
+      "language": "en",
+      "answer": "The rent is 580 dollars.",
+      "findings": [
+        "number"
+      ]
+    },
+    {
+      "name": "greeting after the model",
+      "dictation": "hi anna um thanks for the update",
+      "expected": "Hi Anna,\n\nThanks for the update.",
+      "language": "en",
+      "answer": "Hi Anna, thanks for the update."
+    },
+    {
+      "name": "paragraphs of the model in a chat",
+      "dictation": "the first point is done the second point can wait",
+      "expected": "The first point is done. The second point can wait.",
+      "language": "en",
+      "answer": "The first point is done.\n\nThe second point can wait.",
+      "lineBreaks": false
+    },
+    {
+      "name": "escaped dollar sign",
+      "dictation": "they want 6500 dollars",
+      "expected": "They want $6,500.",
+      "language": "en",
+      "answer": "They want \\$6,500."
+    },
+    {
+      "name": "empty answer",
+      "dictation": "Um, see you tomorrow.",
+      "expected": "See you tomorrow.",
+      "language": "en",
+      "answer": "  "
+    }
+  ]
+}

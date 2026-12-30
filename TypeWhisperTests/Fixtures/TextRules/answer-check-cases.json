@@ -1,0 +1,286 @@
+{
+  "about": "Dictations, answers of a language model, and what the check has to find. All texts are invented.",
+  "cases": [
+    {
+      "name": "clean answer",
+      "dictation": "ähm wir treffen uns am dienstag äh nein am mittwoch um halb drei",
+      "answer": "Wir treffen uns am Mittwoch um halb drei.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "same text",
+      "dictation": "See you tomorrow.",
+      "answer": "See you tomorrow.",
+      "findings": [],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "loop",
+      "dictation": "please send the file to the office",
+      "answer": "Please send the file to the office. the office the office the office the office the office",
+      "findings": [
+        "loop",
+        "repeat",
+        "foreign"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictated repetition is not a loop",
+      "dictation": "nein nein nein nein nein nein das machen wir nicht",
+      "answer": "Nein nein nein nein nein nein, das machen wir nicht.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "answered instead of cleaned",
+      "dictation": "what is the capital of france",
+      "answer": "The capital of France is Paris, a city on the Seine with many museums, cafés and a famous tower that people visit all year.",
+      "findings": [
+        "length",
+        "foreign"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "most of the text is missing",
+      "dictation": "wir brauchen noch kaffee und milch und tom bringt am freitag das brot mit",
+      "answer": "Danke.",
+      "findings": [
+        "shortened"
+      ],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "changed number",
+      "dictation": "the rent is 850 dollars a month",
+      "answer": "The rent is 580 dollars a month.",
+      "findings": [
+        "number"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "number written as a word",
+      "dictation": "we need 3 chairs",
+      "answer": "We need three chairs.",
+      "findings": [],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "thousands separator",
+      "dictation": "the total is 12500 dollars",
+      "answer": "The total is 12,500 dollars.",
+      "findings": [],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "german thousands separator",
+      "dictation": "das kostet 12500 euro",
+      "answer": "Das kostet 12.500 Euro.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "clock time",
+      "dictation": "der zug fährt um 1530",
+      "answer": "Der Zug fährt um 15:30.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "full hour",
+      "dictation": "wir beginnen um 15 uhr",
+      "answer": "Wir beginnen um 15:00 Uhr.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "digits joined",
+      "dictation": "die nummer ist 0 1 7 1 5 5 5",
+      "answer": "Die Nummer ist 0171555.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "numbered list",
+      "dictation": "erstens milch zweitens brot",
+      "answer": "1. Milch\n2. Brot",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "invented address",
+      "dictation": "schreib mir einfach eine mail",
+      "answer": "Schreib mir einfach eine Mail an info@beispiel.de.",
+      "findings": [
+        "address"
+      ],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "spoken address",
+      "dictation": "schreib an anna punkt beispiel at example punkt com",
+      "answer": "Schreib an anna.beispiel@example.com.",
+      "findings": [],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "changed address",
+      "dictation": "the page is docs dot example dot com slash setup",
+      "answer": "The page is www.sample.org/login.",
+      "findings": [
+        "address"
+      ],
+      "language": "en",
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictionary term changed",
+      "dictation": "ask the Meridian team about it",
+      "answer": "Ask the Meridien team about it.",
+      "findings": [
+        "term"
+      ],
+      "language": "en",
+      "terms": [
+        "Meridian"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictionary term in capitals",
+      "dictation": "ask the Meridian team about it",
+      "answer": "Ask the MERIDIAN team about it.",
+      "findings": [],
+      "language": "en",
+      "terms": [
+        "Meridian"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "dictionary term nobody said",
+      "dictation": "frag bitte das team morgen",
+      "answer": "Frag bitte das Team Kronwerk morgen.",
+      "findings": [
+        "addedTerm"
+      ],
+      "language": "de",
+      "terms": [
+        "Kronwerk"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "misheard term corrected",
+      "dictation": "frag bitte das kron werk morgen",
+      "answer": "Frag bitte das Kronwerk morgen.",
+      "findings": [],
+      "language": "de",
+      "terms": [
+        "Kronwerk"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "sentence repeated",
+      "dictation": "die lampe im flur ist kaputt und die im keller auch",
+      "answer": "Die Lampe im Flur ist kaputt. Die Lampe im Flur ist kaputt. Und die im Keller auch.",
+      "findings": [
+        "repeat",
+        "foreign"
+      ],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "invented passage",
+      "dictation": "wir haben gestern die alten fenster ausgemessen",
+      "answer": "Wir haben gestern die alten Fenster ausgemessen. Mein Hund jagt gern bunte Schmetterlinge.",
+      "findings": [
+        "foreign"
+      ],
+      "language": "de",
+      "task": "cleanUp"
+    },
+    {
+      "name": "copied example",
+      "dictation": "der garten braucht dringend wasser",
+      "answer": "Der Garten braucht dringend Wasser. Bring two boxes.",
+      "findings": [
+        "copied"
+      ],
+      "language": "de",
+      "references": [
+        "bring two boxes to the front desk"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "example words that were dictated",
+      "dictation": "please bring two boxes to the car",
+      "answer": "Please bring two boxes to the car.",
+      "findings": [],
+      "language": "en",
+      "references": [
+        "bring two boxes to the front desk"
+      ],
+      "task": "cleanUp"
+    },
+    {
+      "name": "shortened on purpose",
+      "dictation": "well we left at eleven and then we stood in traffic for two hours and in the end we were there at half past five",
+      "answer": "We left at eleven and arrived at half past five.",
+      "findings": [],
+      "language": "en",
+      "task": "rewrite"
+    },
+    {
+      "name": "rewritten with another number",
+      "dictation": "the parcel was sent on may 12",
+      "answer": "The parcel was sent on May 21.",
+      "findings": [
+        "number"
+      ],
+      "language": "en",
+      "task": "rewrite"
+    },
+    {
+      "name": "translation",
+      "dictation": "der schrank ist heute gekommen und die linke tür hat einen kratzer",
+      "answer": "The cabinet arrived today, and the left door has a scratch.",
+      "findings": [],
+      "language": "de",
+      "task": "translate"
+    },
+    {
+      "name": "translation that never ends",
+      "dictation": "der schrank ist da",
+      "answer": "The cabinet is here. here. here. here. here. here. here. here. here. here. here. here. here. here. here.",
+      "findings": [
+        "loop",
+        "length"
+      ],
+      "language": "de",
+      "task": "translate"
+    }
+  ]
+}

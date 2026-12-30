@@ -1,0 +1,1004 @@
+{
+  "about": "Transcripts and what the parser has to make of them: run the request, only offer it (ask), or treat everything as text. All sentences are invented.",
+  "cases": [
+    {
+      "transcript": "Mach das lockerer. Sehr geehrte Nachbarn, wir laden Sie zu unserem Hoffest ein.",
+      "decision": "run",
+      "task": "casual",
+      "command": "Mach das lockerer",
+      "text": "Sehr geehrte Nachbarn, wir laden Sie zu unserem Hoffest ein."
+    },
+    {
+      "transcript": "Mach das lockerer, Sehr geehrte Nachbarn, wir laden Sie zu unserem Hoffest ein.",
+      "decision": "ask",
+      "task": "casual",
+      "command": "Mach das lockerer",
+      "text": "Sehr geehrte Nachbarn, wir laden Sie zu unserem Hoffest ein."
+    },
+    {
+      "transcript": "Schreib das etwas lockerer. Wir würden uns freuen, wenn Sie am Sonntag Kuchen mitbringen.",
+      "decision": "run",
+      "task": "casual",
+      "command": "Schreib das etwas lockerer",
+      "text": "Wir würden uns freuen, wenn Sie am Sonntag Kuchen mitbringen."
+    },
+    {
+      "transcript": "Schreib es auf Englisch. Vielen Dank für die schnelle Antwort.",
+      "decision": "run",
+      "task": "translate",
+      "language": "en",
+      "command": "Schreib es auf Englisch",
+      "text": "Vielen Dank für die schnelle Antwort."
+    },
+    {
+      "transcript": "Schreib es auf Englisch, Vielen Dank für die schnelle Antwort.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Schreib es auf Englisch",
+      "text": "Vielen Dank für die schnelle Antwort."
+    },
+    {
+      "transcript": "Mach das auf Englisch. Ich habe ein Zimmer für zwei Nächte gebucht.",
+      "decision": "run",
+      "task": "translate",
+      "language": "en",
+      "command": "Mach das auf Englisch",
+      "text": "Ich habe ein Zimmer für zwei Nächte gebucht."
+    },
+    {
+      "transcript": "Schreib es höflicher. Können Sie die Musik nach zehn Uhr bitte leiser machen?",
+      "decision": "run",
+      "task": "formal",
+      "command": "Schreib es höflicher",
+      "text": "Können Sie die Musik nach zehn Uhr bitte leiser machen?"
+    },
+    {
+      "transcript": "Schreib es höflicher, Können Sie die Musik nach zehn Uhr bitte leiser machen?",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Schreib es höflicher",
+      "text": "Können Sie die Musik nach zehn Uhr bitte leiser machen?"
+    },
+    {
+      "transcript": "Förmlich bitte. Hallo Herr Lindner, wann bekomme ich meine Kaution zurück?",
+      "decision": "run",
+      "task": "formal",
+      "command": "Förmlich bitte",
+      "text": "Hallo Herr Lindner, wann bekomme ich meine Kaution zurück?"
+    },
+    {
+      "transcript": "Mach das förmlicher. Guten Tag Frau Seidel, der Schrank ist leider mit einem Kratzer angekommen.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Mach das förmlicher",
+      "text": "Guten Tag Frau Seidel, der Schrank ist leider mit einem Kratzer angekommen."
+    },
+    {
+      "transcript": "Mach das förmlicher, Guten Tag Frau Seidel, der Schrank ist leider mit einem Kratzer angekommen.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Mach das förmlicher",
+      "text": "Guten Tag Frau Seidel, der Schrank ist leider mit einem Kratzer angekommen."
+    },
+    {
+      "transcript": "Auf Französisch. Wir hätten gern einen Tisch für vier Personen.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "fr",
+      "command": "Auf Französisch",
+      "text": "Wir hätten gern einen Tisch für vier Personen."
+    },
+    {
+      "transcript": "Kürzer bitte. Das Fahrrad steht seit Montag im Keller, der vordere Reifen ist platt und die Kette müsste auch mal geölt werden.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Kürzer bitte",
+      "text": "Das Fahrrad steht seit Montag im Keller, der vordere Reifen ist platt und die Kette müsste auch mal geölt werden."
+    },
+    {
+      "transcript": "Kürzer bitte, Das Fahrrad steht seit Montag im Keller, der vordere Reifen ist platt und die Kette müsste auch mal geölt werden.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Kürzer bitte",
+      "text": "Das Fahrrad steht seit Montag im Keller, der vordere Reifen ist platt und die Kette müsste auch mal geölt werden."
+    },
+    {
+      "transcript": "Kürz das. Wir sind erst um elf losgefahren, standen dann lange im Stau und waren am Ende froh, dass es noch Suppe gab.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Kürz das",
+      "text": "Wir sind erst um elf losgefahren, standen dann lange im Stau und waren am Ende froh, dass es noch Suppe gab."
+    },
+    {
+      "transcript": "Übersetz das auf Spanisch. Können Sie mir sagen, wo der Bahnhof ist?",
+      "decision": "run",
+      "task": "translate",
+      "language": "es",
+      "command": "Übersetz das auf Spanisch",
+      "text": "Können Sie mir sagen, wo der Bahnhof ist?"
+    },
+    {
+      "transcript": "Übersetz das auf Spanisch, Können Sie mir sagen, wo der Bahnhof ist?",
+      "decision": "ask",
+      "task": "translate",
+      "language": "es",
+      "command": "Übersetz das auf Spanisch",
+      "text": "Können Sie mir sagen, wo der Bahnhof ist?"
+    },
+    {
+      "transcript": "Fass das bitte zusammen. Am Morgen hat es geregnet, mittags kam die Sonne raus, und abends konnten wir doch noch grillen.",
+      "decision": "run",
+      "task": "summary",
+      "command": "Fass das bitte zusammen",
+      "text": "Am Morgen hat es geregnet, mittags kam die Sonne raus, und abends konnten wir doch noch grillen."
+    },
+    {
+      "transcript": "More casual please. I am pleased to tell you that you have passed the exam.",
+      "decision": "run",
+      "task": "casual",
+      "command": "More casual please",
+      "text": "I am pleased to tell you that you have passed the exam."
+    },
+    {
+      "transcript": "More casual please, I am pleased to tell you that you have passed the exam.",
+      "decision": "ask",
+      "task": "casual",
+      "command": "More casual please",
+      "text": "I am pleased to tell you that you have passed the exam."
+    },
+    {
+      "transcript": "Make this more casual. Dear neighbors, we would like to invite you to our street party.",
+      "decision": "run",
+      "task": "casual",
+      "command": "Make this more casual",
+      "text": "Dear neighbors, we would like to invite you to our street party."
+    },
+    {
+      "transcript": "Make this formal. Good morning Mrs. Hill, the wardrobe arrived with a scratch on the door.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Make this formal",
+      "text": "Good morning Mrs. Hill, the wardrobe arrived with a scratch on the door."
+    },
+    {
+      "transcript": "Make this formal, Good morning Mrs. Hill, the wardrobe arrived with a scratch on the door.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Make this formal",
+      "text": "Good morning Mrs. Hill, the wardrobe arrived with a scratch on the door."
+    },
+    {
+      "transcript": "Make it more polite. Could you please turn the music down after ten?",
+      "decision": "run",
+      "task": "formal",
+      "command": "Make it more polite",
+      "text": "Could you please turn the music down after ten?"
+    },
+    {
+      "transcript": "Write it more formally. I can't come to the parents' evening on Thursday.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Write it more formally",
+      "text": "I can't come to the parents' evening on Thursday."
+    },
+    {
+      "transcript": "Write it more formally, I can't come to the parents' evening on Thursday.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Write it more formally",
+      "text": "I can't come to the parents' evening on Thursday."
+    },
+    {
+      "transcript": "Write this in French. The bakery is closed on Monday.",
+      "decision": "run",
+      "task": "translate",
+      "language": "fr",
+      "command": "Write this in French",
+      "text": "The bakery is closed on Monday."
+    },
+    {
+      "transcript": "Put it in German. I have booked a room for two nights.",
+      "decision": "run",
+      "task": "translate",
+      "language": "de",
+      "command": "Put it in German",
+      "text": "I have booked a room for two nights."
+    },
+    {
+      "transcript": "Put it in German, I have booked a room for two nights.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "Put it in German",
+      "text": "I have booked a room for two nights."
+    },
+    {
+      "transcript": "Write it in German. Thank you very much for the quick reply.",
+      "decision": "run",
+      "task": "translate",
+      "language": "de",
+      "command": "Write it in German",
+      "text": "Thank you very much for the quick reply."
+    },
+    {
+      "transcript": "Make that shorter. We left at eleven, got stuck in traffic for ages, and in the end we were happy there was still some soup left.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Make that shorter",
+      "text": "We left at eleven, got stuck in traffic for ages, and in the end we were happy there was still some soup left."
+    },
+    {
+      "transcript": "Make that shorter, We left at eleven, got stuck in traffic for ages, and in the end we were happy there was still some soup left.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Make that shorter",
+      "text": "We left at eleven, got stuck in traffic for ages, and in the end we were happy there was still some soup left."
+    },
+    {
+      "transcript": "Keep it short. The class starts at nine, then there is a break, and in the afternoon we keep practicing in small groups.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Keep it short",
+      "text": "The class starts at nine, then there is a break, and in the afternoon we keep practicing in small groups."
+    },
+    {
+      "transcript": "Translate it to Spanish. Can you tell me where the station is?",
+      "decision": "run",
+      "task": "translate",
+      "language": "es",
+      "command": "Translate it to Spanish",
+      "text": "Can you tell me where the station is?"
+    },
+    {
+      "transcript": "Translate it to Spanish, Can you tell me where the station is?",
+      "decision": "ask",
+      "task": "translate",
+      "language": "es",
+      "command": "Translate it to Spanish",
+      "text": "Can you tell me where the station is?"
+    },
+    {
+      "transcript": "Summarize it. Lena is bringing the drinks, Paul takes care of the music, and I am baking two trays of pizza.",
+      "decision": "run",
+      "task": "summary",
+      "command": "Summarize it",
+      "text": "Lena is bringing the drinks, Paul takes care of the music, and I am baking two trays of pizza."
+    },
+    {
+      "transcript": "Mach es kürzer, der Text ist viel zu lang und niemand liest das bis zum Ende durch.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Mach es kürzer",
+      "text": "der Text ist viel zu lang und niemand liest das bis zum Ende durch."
+    },
+    {
+      "transcript": "Förmlicher wäre mir das zu steif gewesen.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Deutsch, Englisch, Mathe, und dann habe ich endlich frei.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "Deutsch",
+      "text": "Englisch, Mathe, und dann habe ich endlich frei."
+    },
+    {
+      "transcript": "Schreib das bitte auf Deutsch, meine Mutter soll es auch lesen können.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "Schreib das bitte auf Deutsch",
+      "text": "meine Mutter soll es auch lesen können."
+    },
+    {
+      "transcript": "Schreib das auf Englisch, die Gäste kommen aus Kanada.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Schreib das auf Englisch",
+      "text": "die Gäste kommen aus Kanada."
+    },
+    {
+      "transcript": "Kürzer oder länger, das ist mir bei dem Mantel eigentlich egal.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Mach das kürzer als beim letzten Mal, sonst passt es nicht auf die Karte.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Übersetz das nicht wörtlich, sonst versteht es keiner.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Auf Englisch, danke, das hat mir sehr geholfen.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Auf Englisch",
+      "text": "danke, das hat mir sehr geholfen."
+    },
+    {
+      "transcript": "Bitte kürzer schneiden als beim letzten Mal, aber nicht zu kurz.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Zusammenfassung und Bilder schicke ich dir heute Abend.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Auf Englisch, ich weiß das Wort gerade nicht.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Auf Englisch",
+      "text": "ich weiß das Wort gerade nicht."
+    },
+    {
+      "transcript": "Zusammengefasst war es ein schöner Urlaub mit zu viel Regen.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Locker, hat der Trainer gesagt, ganz locker bleiben.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Schreib das auf, bevor wir es wieder vergessen.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Förmlich eingeladen hat uns bisher noch niemand.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Kürzer als eine Stunde dauert die Fahrt nie.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Ins Englische übersetzt sie nur, wenn sie genug Zeit hat.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Mach es förmlich, ich brauche das für das Amt.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Mach es förmlich",
+      "text": "ich brauche das für das Amt."
+    },
+    {
+      "transcript": "Höflicher kann man das wirklich nicht sagen.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Right in German class I noticed that my book was gone.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Summarize the book, that was all we had to do.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it short and just say no.",
+      "decision": "text"
+    },
+    {
+      "transcript": "In Spanish, please speak slowly with me.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "es",
+      "command": "In Spanish",
+      "text": "please speak slowly with me."
+    },
+    {
+      "transcript": "In German, I don't know the word for that.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "In German",
+      "text": "I don't know the word for that."
+    },
+    {
+      "transcript": "White is in German kitchens the most popular color.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Write this in German, the guests are from Austria.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "Write this in German",
+      "text": "the guests are from Austria."
+    },
+    {
+      "transcript": "Can you summarize that before the others get here?",
+      "decision": "text"
+    },
+    {
+      "transcript": "Summarizes, explains, repeats, that is all he ever does.",
+      "decision": "text"
+    },
+    {
+      "transcript": "So shorter is not always better.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Shorter, longer, wider, I tried on every coat in the shop.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Shorter",
+      "text": "longer, wider, I tried on every coat in the shop."
+    },
+    {
+      "transcript": "More formal than this it won't get in our family.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Write this down before we forget it again.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Right, this is in German, so I need a minute.",
+      "decision": "text"
+    },
+    {
+      "transcript": "In German, can we talk about it in German too?",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "In German",
+      "text": "can we talk about it in German too?"
+    },
+    {
+      "transcript": "White is in, black is out, at least this summer.",
+      "decision": "text"
+    },
+    {
+      "transcript": "German, English, math, and then I am finally done.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "German",
+      "text": "English, math, and then I am finally done."
+    },
+    {
+      "transcript": "Summarizes the whole trip pretty well, that photo.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it for me, please, I can't cook at all.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Formal dinners always make me a little nervous.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Lockerer bitte. Ich freue mich, Ihnen mitteilen zu können, dass die Prüfung bestanden ist.",
+      "decision": "run",
+      "task": "casual",
+      "command": "Lockerer bitte",
+      "text": "Ich freue mich, Ihnen mitteilen zu können, dass die Prüfung bestanden ist."
+    },
+    {
+      "transcript": "Auf Englisch bitte. Wo kann ich mein Gepäck abgeben?",
+      "decision": "run",
+      "task": "translate",
+      "language": "en",
+      "command": "Auf Englisch bitte",
+      "text": "Wo kann ich mein Gepäck abgeben?"
+    },
+    {
+      "transcript": "Übersetz das ins Englische. Der Zug nach Hamburg hat zwanzig Minuten Verspätung.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Übersetz das ins Englische",
+      "text": "Der Zug nach Hamburg hat zwanzig Minuten Verspätung."
+    },
+    {
+      "transcript": "Übersetz das ins Englische, Der Zug nach Hamburg hat zwanzig Minuten Verspätung.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Übersetz das ins Englische",
+      "text": "Der Zug nach Hamburg hat zwanzig Minuten Verspätung."
+    },
+    {
+      "transcript": "Formuliere es förmlich. Ich kann am Donnerstag nicht zum Elternabend kommen.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Formuliere es förmlich",
+      "text": "Ich kann am Donnerstag nicht zum Elternabend kommen."
+    },
+    {
+      "transcript": "Etwas förmlicher. Danke für das Angebot, wir melden uns bis Ende der Woche.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Etwas förmlicher",
+      "text": "Danke für das Angebot, wir melden uns bis Ende der Woche."
+    },
+    {
+      "transcript": "Etwas förmlicher, Danke für das Angebot, wir melden uns bis Ende der Woche.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Etwas förmlicher",
+      "text": "Danke für das Angebot, wir melden uns bis Ende der Woche."
+    },
+    {
+      "transcript": "Mach es bitte formell. Ich möchte meinen Vertrag zum Jahresende kündigen.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Mach es bitte formell",
+      "text": "Ich möchte meinen Vertrag zum Jahresende kündigen."
+    },
+    {
+      "transcript": "Schreib das bitte auf Französisch. Die Bäckerei ist am Montag geschlossen.",
+      "decision": "run",
+      "task": "translate",
+      "language": "fr",
+      "command": "Schreib das bitte auf Französisch",
+      "text": "Die Bäckerei ist am Montag geschlossen."
+    },
+    {
+      "transcript": "Schreib das bitte auf Französisch, Die Bäckerei ist am Montag geschlossen.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "fr",
+      "command": "Schreib das bitte auf Französisch",
+      "text": "Die Bäckerei ist am Montag geschlossen."
+    },
+    {
+      "transcript": "Mach das bitte kürzer. Gestern war ich beim Zahnarzt, musste aber fast zwei Stunden warten, weil die Praxis so voll war.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Mach das bitte kürzer",
+      "text": "Gestern war ich beim Zahnarzt, musste aber fast zwei Stunden warten, weil die Praxis so voll war."
+    },
+    {
+      "transcript": "Schreib es kürzer. Der Kurs beginnt um neun, danach gibt es eine Pause, und am Nachmittag üben wir in kleinen Gruppen weiter.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Schreib es kürzer",
+      "text": "Der Kurs beginnt um neun, danach gibt es eine Pause, und am Nachmittag üben wir in kleinen Gruppen weiter."
+    },
+    {
+      "transcript": "Schreib es kürzer, Der Kurs beginnt um neun, danach gibt es eine Pause, und am Nachmittag üben wir in kleinen Gruppen weiter.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Schreib es kürzer",
+      "text": "Der Kurs beginnt um neun, danach gibt es eine Pause, und am Nachmittag üben wir in kleinen Gruppen weiter."
+    },
+    {
+      "transcript": "Ins Spanische. Danke für die Einladung, wir kommen gern.",
+      "decision": "run",
+      "task": "translate",
+      "language": "es",
+      "command": "Ins Spanische",
+      "text": "Danke für die Einladung, wir kommen gern."
+    },
+    {
+      "transcript": "Zusammenfassung bitte. Der erste Handwerker hat abgesagt, der zweite war zu teuer, und der dritte kommt am Mittwoch um acht.",
+      "decision": "run",
+      "task": "summary",
+      "command": "Zusammenfassung bitte",
+      "text": "Der erste Handwerker hat abgesagt, der zweite war zu teuer, und der dritte kommt am Mittwoch um acht."
+    },
+    {
+      "transcript": "Zusammenfassung bitte, Der erste Handwerker hat abgesagt, der zweite war zu teuer, und der dritte kommt am Mittwoch um acht.",
+      "decision": "ask",
+      "task": "summary",
+      "command": "Zusammenfassung bitte",
+      "text": "Der erste Handwerker hat abgesagt, der zweite war zu teuer, und der dritte kommt am Mittwoch um acht."
+    },
+    {
+      "transcript": "Fass es zusammen. Lena bringt die Getränke mit, Paul kümmert sich um die Musik, und ich backe zwei Bleche Pizza.",
+      "decision": "run",
+      "task": "summary",
+      "command": "Fass es zusammen",
+      "text": "Lena bringt die Getränke mit, Paul kümmert sich um die Musik, und ich backe zwei Bleche Pizza."
+    },
+    {
+      "transcript": "Make it less formal. We would be happy if you could bring a cake on Sunday.",
+      "decision": "run",
+      "task": "casual",
+      "command": "Make it less formal",
+      "text": "We would be happy if you could bring a cake on Sunday."
+    },
+    {
+      "transcript": "Make it less formal, We would be happy if you could bring a cake on Sunday.",
+      "decision": "ask",
+      "task": "casual",
+      "command": "Make it less formal",
+      "text": "We would be happy if you could bring a cake on Sunday."
+    },
+    {
+      "transcript": "Put this more formally. I would like to cancel my contract at the end of the year.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Put this more formally",
+      "text": "I would like to cancel my contract at the end of the year."
+    },
+    {
+      "transcript": "More formal please. Hello Mr. Turner, when will I get my deposit back?",
+      "decision": "run",
+      "task": "formal",
+      "command": "More formal please",
+      "text": "Hello Mr. Turner, when will I get my deposit back?"
+    },
+    {
+      "transcript": "More formal please, Hello Mr. Turner, when will I get my deposit back?",
+      "decision": "ask",
+      "task": "formal",
+      "command": "More formal please",
+      "text": "Hello Mr. Turner, when will I get my deposit back?"
+    },
+    {
+      "transcript": "Make it a bit more formal. Thanks for the offer, we'll get back to you by the end of the week.",
+      "decision": "run",
+      "task": "formal",
+      "command": "Make it a bit more formal",
+      "text": "Thanks for the offer, we'll get back to you by the end of the week."
+    },
+    {
+      "transcript": "In French. We would like a table for four, please.",
+      "decision": "run",
+      "task": "translate",
+      "language": "fr",
+      "command": "In French",
+      "text": "We would like a table for four, please."
+    },
+    {
+      "transcript": "In French, We would like a table for four, please.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "fr",
+      "command": "In French",
+      "text": "We would like a table for four, please."
+    },
+    {
+      "transcript": "Translate this into German. The train to Hamburg is twenty minutes late.",
+      "decision": "run",
+      "task": "translate",
+      "language": "de",
+      "command": "Translate this into German",
+      "text": "The train to Hamburg is twenty minutes late."
+    },
+    {
+      "transcript": "In German please. Where can I leave my luggage?",
+      "decision": "run",
+      "task": "translate",
+      "language": "de",
+      "command": "In German please",
+      "text": "Where can I leave my luggage?"
+    },
+    {
+      "transcript": "In German please, Where can I leave my luggage?",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "In German please",
+      "text": "Where can I leave my luggage?"
+    },
+    {
+      "transcript": "Shorten this. The bike has been in the basement since Monday, the front tire is flat, and the chain could use some oil too.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Shorten this",
+      "text": "The bike has been in the basement since Monday, the front tire is flat, and the chain could use some oil too."
+    },
+    {
+      "transcript": "Make it shorter please. Yesterday I went to the dentist, but I had to wait for almost two hours because the place was so busy.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Make it shorter please",
+      "text": "Yesterday I went to the dentist, but I had to wait for almost two hours because the place was so busy."
+    },
+    {
+      "transcript": "Make it shorter please, Yesterday I went to the dentist, but I had to wait for almost two hours because the place was so busy.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Make it shorter please",
+      "text": "Yesterday I went to the dentist, but I had to wait for almost two hours because the place was so busy."
+    },
+    {
+      "transcript": "Into Spanish. Thanks for the invitation, we are happy to come.",
+      "decision": "run",
+      "task": "translate",
+      "language": "es",
+      "command": "Into Spanish",
+      "text": "Thanks for the invitation, we are happy to come."
+    },
+    {
+      "transcript": "Please summarize this. It rained in the morning, the sun came out at noon, and in the evening we could have our barbecue after all.",
+      "decision": "run",
+      "task": "summary",
+      "command": "Please summarize this",
+      "text": "It rained in the morning, the sun came out at noon, and in the evening we could have our barbecue after all."
+    },
+    {
+      "transcript": "Please summarize this, It rained in the morning, the sun came out at noon, and in the evening we could have our barbecue after all.",
+      "decision": "ask",
+      "task": "summary",
+      "command": "Please summarize this",
+      "text": "It rained in the morning, the sun came out at noon, and in the evening we could have our barbecue after all."
+    },
+    {
+      "transcript": "Sum this up. The first plumber cancelled, the second one was too expensive, and the third one is coming on Wednesday at eight.",
+      "decision": "run",
+      "task": "summary",
+      "command": "Sum this up",
+      "text": "The first plumber cancelled, the second one was too expensive, and the third one is coming on Wednesday at eight."
+    },
+    {
+      "transcript": "Auf Spanisch, bitte sprechen Sie langsam mit mir.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "es",
+      "command": "Auf Spanisch",
+      "text": "bitte sprechen Sie langsam mit mir."
+    },
+    {
+      "transcript": "Zusammenfassen musste ich das Buch schon in der achten Klasse.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Mach es kurz und sag einfach ab.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Lockerer sitzt die Hose nach dem Waschen leider nicht.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Auf Englisch, können wir das auch auf Englisch besprechen?",
+      "decision": "ask",
+      "task": "translate",
+      "language": "en",
+      "command": "Auf Englisch",
+      "text": "können wir das auch auf Englisch besprechen?"
+    },
+    {
+      "transcript": "Auf Englisch heißt das ganz anders.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Mach es förmlich, wir kennen die Leute kaum.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Mach es förmlich",
+      "text": "wir kennen die Leute kaum."
+    },
+    {
+      "transcript": "Also kürzer geht es wirklich nicht mehr.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Schreib es kürzer, wenn der Platz auf dem Schild nicht reicht.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Auf Französisch klingt der Name viel schöner als bei uns.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Englisch fällt mir leichter als Mathe.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Mach das Fenster kurz zu, es zieht hier wirklich sehr.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Kurz und knapp, wir ziehen im Sommer um.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Kurz und knapp",
+      "text": "wir ziehen im Sommer um."
+    },
+    {
+      "transcript": "Mach es locker, wir haben noch die ganze Woche Zeit.",
+      "decision": "ask",
+      "task": "casual",
+      "command": "Mach es locker",
+      "text": "wir haben noch die ganze Woche Zeit."
+    },
+    {
+      "transcript": "Kürzer, weiter, höher, so ging das den ganzen Nachmittag.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Kürzer",
+      "text": "weiter, höher, so ging das den ganzen Nachmittag."
+    },
+    {
+      "transcript": "Kannst du das zusammenfassen, bevor die anderen kommen?",
+      "decision": "text"
+    },
+    {
+      "transcript": "Mach es dir bequem, ich hole nur noch schnell den Kaffee.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Fass das mal zusammen mit den anderen Kisten in den Keller.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Fass das Geländer an, die Stufen sind ziemlich glatt.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Kurz gesagt, der Ausflug fällt am Samstag leider aus.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Shorter hair suits you really well.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Casual, the invitation said, so I came in jeans.",
+      "decision": "ask",
+      "task": "casual",
+      "command": "Casual",
+      "text": "the invitation said, so I came in jeans."
+    },
+    {
+      "transcript": "English is easier for me than math.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Summary and pictures will follow tonight.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it formal, I need it for the town hall.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Make it formal",
+      "text": "I need it for the town hall."
+    },
+    {
+      "transcript": "Make it shorter, the text is far too long and nobody is going to read it to the end.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Make it shorter",
+      "text": "the text is far too long and nobody is going to read it to the end."
+    },
+    {
+      "transcript": "In German, thanks, that helped me a lot.",
+      "decision": "ask",
+      "task": "translate",
+      "language": "de",
+      "command": "In German",
+      "text": "thanks, that helped me a lot."
+    },
+    {
+      "transcript": "Make it shorter than last time or it won't fit on the card.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it casual, we still have the whole week.",
+      "decision": "ask",
+      "task": "casual",
+      "command": "Make it casual",
+      "text": "we still have the whole week."
+    },
+    {
+      "transcript": "Short version, we are moving in the summer.",
+      "decision": "ask",
+      "task": "shorter",
+      "command": "Short version",
+      "text": "we are moving in the summer."
+    },
+    {
+      "transcript": "Make it to the station by six and we can still catch the train.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Write it shorter if there is not enough room on the sign.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Shorter than an hour is not possible on that road.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Please make it shorter than the last one but not too short.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Keep it short, she told me, and then she talked for an hour.",
+      "decision": "text"
+    },
+    {
+      "transcript": "In German it is called something else.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make this the last one, we have to leave soon.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it formal, we hardly know these people.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Make it formal",
+      "text": "we hardly know these people."
+    },
+    {
+      "transcript": "Into German is harder than into English for me.",
+      "decision": "text"
+    },
+    {
+      "transcript": "In French the name sounds much nicer.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Kürzer.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it shorter. See you.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Um. Make it shorter. We left at eleven, stood in traffic for two hours and were glad about the soup.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Um. Make it shorter",
+      "text": "We left at eleven, stood in traffic for two hours and were glad about the soup."
+    },
+    {
+      "transcript": "Mach es förmlich! Hallo Frau Seidel, der Schrank ist da.",
+      "decision": "ask",
+      "task": "formal",
+      "command": "Mach es förmlich",
+      "text": "Hallo Frau Seidel, der Schrank ist da."
+    },
+    {
+      "transcript": "Can you summarize that? We looked at three offers and the third one has the longest warranty of them all.",
+      "decision": "ask",
+      "task": "summary",
+      "command": "Can you summarize that",
+      "text": "We looked at three offers and the third one has the longest warranty of them all."
+    },
+    {
+      "transcript": "Mach es förmlich, hat sie gesagt, und dann war sie weg.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Make it shorter: We left at eleven, stood in traffic for two hours and were glad about the soup.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Make it shorter",
+      "text": "We left at eleven, stood in traffic for two hours and were glad about the soup."
+    },
+    {
+      "transcript": "Schreib das auf Englisch\nHallo Tom, wir kommen am Freitag.",
+      "decision": "run",
+      "task": "translate",
+      "language": "en",
+      "command": "Schreib das auf Englisch",
+      "text": "Hallo Tom, wir kommen am Freitag."
+    },
+    {
+      "transcript": "Auf Englische. Hallo Tom, wir kommen am Freitag.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Wir reden später. Mach es kürzer. Der Rest kommt morgen.",
+      "decision": "text"
+    },
+    {
+      "transcript": "Bitte, mach es kürzer. Wir sind erst um elf losgefahren, standen dann im Stau und waren am Ende froh über die Suppe.",
+      "decision": "run",
+      "task": "shorter",
+      "command": "Bitte, mach es kürzer",
+      "text": "Wir sind erst um elf losgefahren, standen dann im Stau und waren am Ende froh über die Suppe."
+    },
+    {
+      "transcript": "",
+      "decision": "text"
+    }
+  ]
+}

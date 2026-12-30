@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "version": 1,
+  "about": "Limits and patterns for checking a language model's answer against the dictation before the app inserts it. The Mac app holds the original, other apps copy the file unchanged.",
+  "checks": {
+    "cleanUp": [
+      "loop",
+      "length",
+      "shortened",
+      "number",
+      "address",
+      "term",
+      "repeat",
+      "foreign",
+      "copied",
+      "addedTerm"
+    ],
+    "rewrite": [
+      "loop",
+      "length",
+      "number",
+      "address",
+      "copied",
+      "addedTerm"
+    ],
+    "translate": [
+      "loop",
+      "length",
+      "address"
+    ]
+  },
+  "word": "[\\p{L}\\p{M}\\p{N}]+(?:['’][\\p{L}\\p{M}\\p{N}]+)*",
+  "length": {
+    "factor": 1.6,
+    "allowance": 60
+  },
+  "shortened": {
+    "minimumWords": 10,
+    "factor": 0.4
+  },
+  "loop": {
+    "minimumLength": 4,
+    "maximumLength": 40,
+    "repetitions": 5
+  },
+  "minimumSentenceWords": 3,
+  "foreign": {
+    "minimumWords": 5,
+    "minimumSimilarity": 0.4
+  },
+  "copied": {
+    "words": 3,
+    "minimumSimilarity": 0.6
+  },
+  "addedTerm": {
+    "minimumLength": 3,
+    "minimumSimilarity": 0.5
+  },
+  "term": {
+    "minimumLength": 3,
+    "similarity": 0.8
+  },
+  "address": {
+    "minimumLength": 4,
+    "minimumSimilarity": 0.85,
+    "pattern": "(?i)(?:https?://\\S+|www\\.\\S+|[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|\\b[\\w-]+(?:\\.[\\w-]+)*\\.(?:de|com|org|net|io|ai|app|dev|eu|ch|at|co|uk|info)\\b(?:/\\S*)?)",
+    "trailingPunctuation": ".,;:!?)",
+    "spokenSymbols": [
+      "at",
+      "backslash",
+      "bindestrich",
+      "colon",
+      "dash",
+      "doppelpunkt",
+      "dot",
+      "et",
+      "http",
+      "https",
+      "hyphen",
+      "minus",
+      "plus",
+      "punkt",
+      "punkte",
+      "schraegstrich",
+      "schrägstrich",
+      "slash",
+      "underscore",
+      "unterstrich",
+      "ät"
+    ]
+  },
+  "number": {
+    "listMarker": "(?m)^\\s*\\d{1,2}[.)]\\s",
+    "clock": "(?<![\\d:])(\\d{1,2}):(\\d{2})(?![\\d:])",
+    "thousands": {
+      "en": "(?<=\\d)[,'’ \\u00a0\\u202f](?=\\d{3}(?!\\d))",
+      "other": "(?<=\\d)[.'’ \\u00a0\\u202f](?=\\d{3}(?!\\d))"
+    },
+    "digitGap": "(?<=\\d)[ \\u00a0\\u202f](?=\\d)"
+  }
+}
