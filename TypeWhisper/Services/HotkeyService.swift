@@ -1517,7 +1517,14 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     private func handleLocalMonitorEvent(_ event: NSEvent) -> NSEvent? {
         let input = KeyInput(event)
-        guard !isQueuedTapCopy(input) else { return event }
+        if isQueuedTapCopy(input) {
+            // This monitor took over a Return press while the tap was off. The filter does not
+            // know that press, so its repeats and its release are still held back here.
+            guard suppressedSubmitKeyCodes.contains(input.keyCode) else { return event }
+            let repeated = input.type == .keyDown && input.isARepeat
+            if !repeated { suppressedSubmitKeyCodes.remove(input.keyCode) }
+            return repeated || input.type == .keyUp ? nil : event
+        }
         let shouldSuppress = handleEvent(input, source: .monitor)
         if shouldSuppress,
            event.type == .keyDown || event.type == .keyUp,

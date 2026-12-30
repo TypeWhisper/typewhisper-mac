@@ -25133,6 +25133,28 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertNil(service.currentMode)
     }
 
+    // The local monitor took over Return while the tap was off, so the filter does not know the press.
+    @MainActor
+    func testHeldReturnStaysSuppressedInOwnWindowsAfterTheTapRecovers() throws {
+        let service = HotkeyService()
+        service.submitOnEnterSessionID = UUID()
+        let press = try XCTUnwrap(NSEvent(cgEvent: try tapKey(0x24, down: true, at: -0.3)))
+        XCTAssertNil(service.processLocalEventForTesting(press))
+        service.submitOnEnterSessionID = nil
+
+        let repeated = try tapKey(0x24, down: true, at: -0.2)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        for event in [repeated, try tapKey(0x24, down: false, at: -0.1)] {
+            XCTAssertFalse(service.decideEventTapEventForTesting(event))
+            runMainQueue(0.02)
+            XCTAssertNil(service.processLocalEventForTesting(try XCTUnwrap(NSEvent(cgEvent: event))))
+        }
+        let next = try tapKey(0x24, down: true)
+        XCTAssertFalse(service.decideEventTapEventForTesting(next))
+        runMainQueue(0.02)
+        XCTAssertNotNil(service.processLocalEventForTesting(try XCTUnwrap(NSEvent(cgEvent: next))))
+    }
+
     @MainActor
     func testEveryConsumedPressDuringOneStallCounts() throws {
         for slot: HotkeySlotType in [.toggle, .pushToTalk] {
