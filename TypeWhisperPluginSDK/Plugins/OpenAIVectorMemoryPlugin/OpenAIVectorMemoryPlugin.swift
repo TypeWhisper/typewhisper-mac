@@ -46,8 +46,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         /// What still has to be deleted from the user's account. An entry goes only once
         /// OpenAI confirmed it, so what is left can be tried again.
         var pendingDeletions: [PendingDeletion] = []
-        /// Whether OpenAI did not confirm that a file was attached to the store. After a change
-        /// to a key of another project, the files are spread over both projects.
+        /// Whether OpenAI did not find the store when a file was attached. After a change to a
+        /// key of another project, the files are spread over both projects.
         var hasUnattachedFiles = false
         /// The last started round of deletions. The next one waits for it.
         var deletionRound: Task<Void, Never>?
@@ -409,7 +409,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         let content = entries.map { "[\($0.type.rawValue)] \($0.content)" }.joined(separator: "\n\n")
         let fileId = try await uploadFile(content: content, apiKey: apiKey)
         do {
-            if try await attachFileToStore(fileId: fileId, storeId: storeId, apiKey: apiKey) != 200 {
+            if try await !attachFileToStore(fileId: fileId, storeId: storeId, apiKey: apiKey) {
                 lock.withLock { state.memories.hasUnattachedFiles = true }
                 upload.host?.setUserDefault(true, forKey: "hasUnattachedFiles")
             }
@@ -454,8 +454,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         return fileId
     }
 
-    /// Returns the status OpenAI answered with.
-    private func attachFileToStore(fileId: String, storeId: String, apiKey: String) async throws -> Int? {
+    /// Returns false if the key does not reach the store. Another attempt would not help then,
+    /// so it is no error. Otherwise each new memory would upload everything again.
+    private func attachFileToStore(fileId: String, storeId: String, apiKey: String) async throws -> Bool {
         var request = URLRequest(url: URL(string: "https://api.openai.com/v1/vector_stores/\(storeId)/files")!)
         request.httpMethod = "POST"
         request.addValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
@@ -463,7 +464,11 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         request.addValue("assistants=v2", forHTTPHeaderField: "OpenAI-Beta")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["file_id": fileId])
         request.timeoutInterval = 15
-        return (try await PluginHTTPClient.data(for: request).1 as? HTTPURLResponse)?.statusCode
+        switch (try await PluginHTTPClient.data(for: request).1 as? HTTPURLResponse)?.statusCode {
+        case 200: return true
+        case 404: return false
+        default: throw PluginError.uploadFailed
+        }
     }
 
     private enum DeletionResult {

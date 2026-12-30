@@ -461,12 +461,17 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
     func testAFileThatCouldNotBeAttachedIsDeleted() async throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
         let plugin = activePlugin(host)
-        server.statuses = ["/v1/vector_stores/vs_1/files": 0]
+        for (number, status) in [0, 429, 500].enumerated() {
+            server.statuses = ["/v1/vector_stores/vs_1/files": status]
+            await assertIncomplete { try await plugin.store(memories(10, "status-\(status)")) }
+            try await waitUntil { server.requests.contains("DELETE /v1/files/file_\(number + 1)") }
+        }
 
-        await assertIncomplete { try await plugin.store(memories(10)) }
-
-        try await waitUntil { server.requests.contains("DELETE /v1/files/file_1") }
-        XCTAssertEqual(plugin.memoryCount, 10)
+        server.statuses = [:]
+        try await plugin.store(memories(1, "next"))
+        for name in ["status-0", "status-429", "status-500"] {
+            XCTAssertTrue(server.uploads.last?.contains("\(name)-9;") == true, "\(name) has to be sent again")
+        }
     }
 }
 
