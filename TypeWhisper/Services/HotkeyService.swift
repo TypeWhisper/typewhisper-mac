@@ -936,6 +936,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var failedCarbonHotkeyIDs: Set<UInt32> = []
     private var carbonHotkeyEventHandlerRef: EventHandlerRef?
     private var recentEventTapDispatches: [HotkeyDispatchKey: Date] = [:]
+    /// Shortcuts whose latest press came from the filter.
+    private var queuedTapPresses: Set<HotkeyDispatchKey> = []
+    /// Main thread. Events that the filter queued but did not consume. The monitors see them too.
+    private var queuedTapCopies: [KeyInput] = []
     /// Main thread. Actions of the queued tap event that is being matched.
     private var queuedTapActions: [@Sendable () -> Void] = []
 #if APPSTORE
@@ -1457,11 +1461,24 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
     private func handleGlobalMonitorEvent(_ event: NSEvent) {
         // Global monitors observe events after delivery and cannot consume Return.
-        _ = handleEvent(KeyInput(event), source: .monitor, canSuppressSubmit: false)
+        let input = KeyInput(event)
+        guard !isQueuedTapCopy(input) else { return }
+        _ = handleEvent(input, source: .monitor, canSuppressSubmit: false)
+    }
+
+    private func isQueuedTapCopy(_ input: KeyInput) -> Bool {
+        guard let index = queuedTapCopies.firstIndex(where: {
+            $0.timestamp == input.timestamp && $0.type == input.type
+                && $0.keyCode == input.keyCode && $0.buttonNumber == input.buttonNumber
+        }) else { return false }
+        queuedTapCopies.remove(at: index)
+        return true
     }
 
     private func handleLocalMonitorEvent(_ event: NSEvent) -> NSEvent? {
-        let shouldSuppress = handleEvent(KeyInput(event), source: .monitor)
+        let input = KeyInput(event)
+        guard !isQueuedTapCopy(input) else { return event }
+        let shouldSuppress = handleEvent(input, source: .monitor)
         if shouldSuppress,
            event.type == .keyDown || event.type == .keyUp,
            (event.keyCode == Self.escapeKeyCode || Self.returnKeyCodes.contains(event.keyCode)) {
@@ -1502,6 +1519,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         tearDownEventTap()
         recentEventTapDispatches.removeAll()
+        queuedTapPresses.removeAll()
 #if APPSTORE
         expectedCarbonCopies.removeAll()
 #endif
@@ -2284,7 +2302,11 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             // suspended, e.g. for the shortcut recorder.
             guard eventTapHandle.generation == generation || eventTap != nil else { return }
             switch decision {
-            case .match:
+            case .match(let suppress):
+                if !suppress {
+                    queuedTapCopies.removeAll { input.timestamp - $0.timestamp > 10 }
+                    queuedTapCopies.append(input)
+                }
                 // Submission was decided against the session at the time of the press.
                 _ = handleEvent(input, source: .queuedTap, canSuppressSubmit: false)
                 // Actions may change the shortcuts, so they run once the press state is stored.
@@ -2903,12 +2925,24 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
             return false
         }
 #endif
-        if let recentDispatch = recentEventTapDispatches[dispatchKey],
+        // The filter hands over each press once. After a stall, several real presses arrive
+        // within the window, which only recognizes copies from another source.
+        let isNextQueuedPress = source == .queuedTap && phase == .down && queuedTapPresses.contains(dispatchKey)
+        if !isNextQueuedPress, let recentDispatch = recentEventTapDispatches[dispatchKey],
            now.timeIntervalSince(recentDispatch) < Self.monitorDedupWindow {
             return false
         }
 
         recentEventTapDispatches[dispatchKey] = now
+        if phase == .down {
+            if source == .queuedTap {
+                queuedTapPresses.insert(dispatchKey)
+                // The release of this press is a new one as well.
+                recentEventTapDispatches[HotkeyDispatchKey(target: target, phase: .up, hotkey: hotkey)] = nil
+            } else {
+                queuedTapPresses.remove(dispatchKey)
+            }
+        }
 #if APPSTORE
         if source == .eventTap {
             expectedCarbonCopies[dispatchKey] = pendingCarbonCopies(of: dispatchKey, now: now) + [now]

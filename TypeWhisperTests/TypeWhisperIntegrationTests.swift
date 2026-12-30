@@ -25091,6 +25091,65 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testEveryConsumedPressDuringOneStallCounts() throws {
+        for slot: HotkeySlotType in [.toggle, .pushToTalk] {
+            let service = HotkeyService()
+            service.setHotkeyForTesting(
+                UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: slot
+            )
+            var actions: [String] = []
+            service.onDictationStart = { _ in actions.append("start") }
+            service.onDictationStop = { actions.append("stop") }
+            for offset in [-1.0, -0.5] {
+                XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: offset)))
+                XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: false, flags: .maskAlternate, at: offset + 0.1)))
+            }
+            runMainQueue()
+            XCTAssertEqual(actions, slot == .toggle ? ["start", "stop"] : ["start", "stop", "start", "stop"], slot.rawValue)
+        }
+    }
+
+    @MainActor
+    func testTwoFnTapsDuringOneStallStartAndStop() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 0, modifierFlags: 0, isFn: true), for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        for offset in [-1.0, -0.5] {
+            XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x3F, flags: .maskSecondaryFn, at: offset)))
+            XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(0x3F, flags: [], at: offset + 0.1)))
+        }
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    // The middle mouse button is a shortcut that still reaches the app, so the monitors see it as well.
+    @MainActor
+    func testMonitorCopiesOfQueuedEventsDoNotRepeatAShortcut() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(UnifiedHotkey(mouseButton: 2), for: .toggle)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        var copies: [NSEvent] = []
+        for (offset, down) in [(-1.0, true), (-0.9, false), (-0.5, true), (-0.4, false)] {
+            let event = try XCTUnwrap(CGEvent(
+                mouseEventSource: nil, mouseType: down ? .otherMouseDown : .otherMouseUp,
+                mouseCursorPosition: .zero, mouseButton: .center
+            ))
+            event.timestamp = UInt64(Double(DispatchTime.now().uptimeNanoseconds) + offset * 1_000_000_000)
+            XCTAssertFalse(service.decideEventTapEventForTesting(event))
+            copies.append(try XCTUnwrap(NSEvent(cgEvent: event)))
+        }
+        // Starting and stopping can take longer than the window that recognizes copies by time.
+        runMainQueue(0.2)
+        copies.forEach { service.processGlobalEventForTesting($0) }
+        XCTAssertEqual(actions, ["start", "stop"])
+        XCTAssertNil(service.currentMode)
+    }
+
+    @MainActor
     func testShortcutActionCanReplaceItsOwnShortcut() throws {
         let service = HotkeyService()
         let replacement = UnifiedHotkey(keyCode: 0x60, modifierFlags: 0, isFn: false)
