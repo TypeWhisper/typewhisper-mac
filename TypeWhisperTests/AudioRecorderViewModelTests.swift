@@ -398,6 +398,59 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertTrue(transcripts.isEmpty, "The speaker record is the recording's History record")
     }
 
+    /// With History off, the speakers reach the recording's own files and plugins, but
+    /// neither text nor audio reaches History.
+    func testSpeakersReachTheRecordingsFilesWhileHistoryIsOff() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("Meeting notes"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let defaults = try makeDefaults()
+        defaults.set(false, forKey: UserDefaultsKeys.historyEnabled)
+        let viewModel = makeFinalTranscriptionViewModel(defaults: defaults, modelManager: modelManager)
+        viewModel.detectSpeakers = true
+        let support = makeTemporaryDirectory()
+        let history = HistoryService(appSupportDirectory: support)
+        let diarizer = RecorderTestDiarizer()
+        let coordinator = SpeakerTranscriptCoordinator(
+            historyService: history,
+            providerSource: { diarizer },
+            premiumAccess: { true },
+            savesToHistory: { HistorySavingPolicy.savesNewRecords(defaults: defaults) }
+        )
+        // The test engine reports no times, as some engines do.
+        coordinator.timingSource = { _, _ in
+            TranscriptionResult(
+                text: "Meeting notes", detectedLanguage: "en", duration: 2, processingTime: 0.1, engineUsed: "test",
+                segments: [TranscriptionSegment(text: "Meeting notes", start: 0, end: 2)]
+            )
+        }
+        var sourceURL: URL?
+        viewModel.speakerRecordIntake = { sourceURL = $0.sourceURL; return await coordinator.addRecording($0) }
+        viewModel.recorderTranscriptIntake = { history.saveRecorderTranscript($0) }
+        viewModel.addingRecorderSpeakers = { await coordinator.addingSpeakers(to: $0, waitsForDetection: $1) }
+        var events: [RecorderTranscriptReadyPayload] = []
+        EventBus.shared.emissionObserverForTesting = { event in
+            guard case .recorderTranscriptReady(let payload) = event else { return }
+            events.append(payload)
+        }
+
+        let sessionID = try await viewModel.apiStartRecording(micEnabled: true, systemAudioEnabled: false)
+        _ = try viewModel.apiStopRecording()
+        _ = try await waitForRecorderSession(viewModel, id: sessionID, status: .completed)
+        try await waitUntil("the completion went out") { !events.isEmpty }
+
+        let event = try XCTUnwrap(events.first)
+        XCTAssertEqual(event.speakerState, "ready")
+        XCTAssertEqual(sourceURL?.resolvingSymlinksInPath().path, URL(fileURLWithPath: event.audioFilePath).resolvingSymlinksInPath().path)
+        let text = try String(contentsOfFile: event.transcriptFilePath, encoding: .utf8)
+        XCTAssertTrue(text.hasPrefix("[0:00] "), text)
+        XCTAssertEqual(diarizer.audioURLs.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(diarizer.audioURLs.first).path))
+        XCTAssertEqual(history.totalRecords, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: support.appendingPathComponent("audio").path), [])
+    }
+
     func testARecordingReportsItsSessionAndItsRecordKeepsTheSessionID() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("Meeting notes"))
@@ -6853,5 +6906,32 @@ final class RecordingMeetingPickerTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Timed out waiting until \(description)", file: file, line: line)
+    }
+}
+
+private final class RecorderTestDiarizer: SpeakerDiarizationProviderPlugin, @unchecked Sendable {
+    static let pluginId = "test.recorder-diarizer"
+    static let pluginName = "Test Diarizer"
+
+    private(set) var audioURLs: [URL] = []
+
+    init() {}
+    func activate(host: HostServices) {}
+    func deactivate() {}
+
+    var diarizationProviderId: String { Self.pluginId }
+    var diarizationProviderDisplayName: String { Self.pluginName }
+    var areDiarizationModelsInstalled: Bool { true }
+    var supportedSpeakerCounts: ClosedRange<Int> { 2...8 }
+    func prepareDiarizationModels(onProgress: @Sendable @escaping (Double) -> Void) async throws {}
+    func deleteDiarizationModels() async throws {}
+    func unloadDiarizationModels() async {}
+
+    func diarize(
+        _ request: PluginDiarizationRequest,
+        onProgress: @Sendable @escaping (Double) -> Void
+    ) async throws -> PluginDiarizationResult {
+        audioURLs.append(request.audioURL)
+        return PluginDiarizationResult(turns: [PluginSpeakerTurn(speakerLabel: "x", start: 0, end: 2)], engine: "fake")
     }
 }

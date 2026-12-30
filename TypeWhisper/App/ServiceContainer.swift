@@ -178,6 +178,7 @@ final class ServiceContainer: ObservableObject {
     private let premiumAccessReading: AppPremiumAccessReading
     private var premiumAccessSubscription: AnyCancellable?
     private var recorderSpeakerFilesSubscription: AnyCancellable?
+    private var unsavedSpeakerFilesSubscription: AnyCancellable?
 
     private init() {
         // Managed preferences are read before any service that may consult them.
@@ -407,6 +408,9 @@ final class ServiceContainer: ObservableObject {
             licenseService.objectWillChange.eraseToAnyPublisher(),
             premiumAccountService.objectWillChange.eraseToAnyPublisher(),
         ])
+        speakerCoordinator.sourceSamplesLoader = { [audioFileService] in
+            try await audioFileService.loadAudioSamples(from: $0)
+        }
         let speechRegionDetector = SoundAnalysisSpeechRegionDetector()
         // Parakeet reports when each word is spoken and runs on this Mac, so
         // it gives timing whatever engine wrote the text. Nil when it can't run.
@@ -482,6 +486,7 @@ final class ServiceContainer: ObservableObject {
             premiumAccess: { [speakerCoordinator] in speakerCoordinator.hasPremiumAccess }
         )
         speakerCoordinator.voices = speakerVoiceProfileService
+        speakerVoiceProfileService.unsavedResults = { [weak speakerCoordinator] in speakerCoordinator?.unsavedResults }
         speakerTranscriptCoordinator = speakerCoordinator
         watchFolderService.speakerLabeler = { [speakerCoordinator] result, samples in
             try await speakerCoordinator.labelingSpeakers(in: result, samples: samples)
@@ -530,9 +535,12 @@ final class ServiceContainer: ObservableObject {
         speakerTranscriptionViewModel.speakerRecordIntake = { [speakerCoordinator] in
             await speakerCoordinator.addRecording($0)
         }
-        speakerTranscriptionViewModel.speakerRecordRemoval = { [speakerCoordinator, historyService] recordID in
+        speakerTranscriptionViewModel.speakerRecordRemoval = { [speakerCoordinator] recordID in
             speakerCoordinator.cancel(recordID: recordID)
-            historyService.deleteRecord(withID: recordID)
+            speakerCoordinator.store(forRecordID: recordID).deleteRecord(withID: recordID)
+        }
+        speakerTranscriptionViewModel.unsavedSpeakerRecordRemoval = { [speakerCoordinator] in
+            speakerCoordinator.discardUnsavedResult(recordID: $0)
         }
         audioRecorderViewModel.speakerRecordIntake = { [speakerCoordinator] in
             await speakerCoordinator.addRecording($0)
@@ -554,11 +562,12 @@ final class ServiceContainer: ObservableObject {
         // Text edited in History, and speakers named, merged, confirmed or detected
         // again, reach the files beside the recording and plugins that keep a copy
         // of its transcript. Speakers being detected write the files once they are done.
-        recorderSpeakerFilesSubscription = historyService.changes.sink {
-            [historyService, audioRecorderViewModel] change in
+        // Results that are not saved in History reach them the same way.
+        let refreshRecorderFiles: @MainActor (HistoryRecordChange, HistoryService) -> Void = {
+            [audioRecorderViewModel] change, store in
             guard case .upserted(let ids) = change else { return }
             // One fetch for the whole change: a synced or imported batch reports every record.
-            for record in historyService.records(withIDs: Array(ids)) {
+            for record in store.records(withIDs: Array(ids)) {
                 guard record.source == .recorder,
                       let recordingID = record.recorderRecordingID,
                       record.speakerTranscriptState != .pending,
@@ -568,6 +577,13 @@ final class ServiceContainer: ObservableObject {
                         || record.recorderAudioAvailable else { continue }
                 audioRecorderViewModel.refreshSpeakerTranscriptFiles(ofRecordingID: recordingID, title: record.appName)
             }
+        }
+        recorderSpeakerFilesSubscription = historyService.changes.sink { [historyService] in
+            refreshRecorderFiles($0, historyService)
+        }
+        unsavedSpeakerFilesSubscription = speakerCoordinator.unsavedChanges.sink { [weak speakerCoordinator] in
+            guard let store = speakerCoordinator?.unsavedResults else { return }
+            refreshRecorderFiles($0, store)
         }
         calendarMeetingCountdownModel = CalendarMeetingCountdownModel(
             hotkeyService: hotkeyService,
@@ -729,9 +745,10 @@ final class ServiceContainer: ObservableObject {
             premiumAccessReading: premiumAccessReading,
             userDataLifecycle: moduleUserData,
             recordingSessionReading: AppRecordingSessionReading(recorder: audioRecorderViewModel),
-            speakerTranscriptReading: AppSpeakerTranscriptReading(historyService: historyService) {
-                [voiceStore = speakerVoiceProfileService.store] in voiceStore.profile(withID: $0)?.name
-            }
+            speakerTranscriptReading: AppSpeakerTranscriptReading(
+                store: { [speakerTranscriptCoordinator] in speakerTranscriptCoordinator.store(forRecordID: $0) },
+                voiceProfileName: { [voiceStore = speakerVoiceProfileService.store] in voiceStore.profile(withID: $0)?.name }
+            )
         ))
         historyViewModel.setModuleSidebarGroups(moduleRegistry.contributions.historySidebarGroups)
         if !moduleRegistry.contributions.managedPolicyKeys.isEmpty {
@@ -845,6 +862,7 @@ final class ServiceContainer: ObservableObject {
         calendarMeetingAutomationController.initialize()
         historyService.failInterruptedSpeakerTranscripts()
         speakerVoiceProfileService.removeEmbeddingsOfDeletedRecordings()
+        SpeakerTranscriptCoordinator.removeLeftoverDetectionAudio()
         historySearchIndexer.checkAfterLaunch()
 
         #if APPSTORE

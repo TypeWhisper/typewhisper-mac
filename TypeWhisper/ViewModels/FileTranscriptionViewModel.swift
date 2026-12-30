@@ -160,13 +160,16 @@ final class FileTranscriptionViewModel: ObservableObject {
     @Published var selectedModel: String? {
         didSet { defaults.set(selectedModel, forKey: UserDefaultsKeys.fileTranscriptionModel) }
     }
-    /// Saves each transcribed file to History and detects its speakers
-    /// (Premium). True for the instance behind the Speakers page.
+    /// Saves each transcribed file to History, or keeps it in memory while History is
+    /// turned off, and detects its speakers (Premium). True for the instance behind the Speakers page.
     let detectsSpeakers: Bool
     var speakerRecordIntake: SpeakerRecordIntake?
     /// Stops detection for a record added by `speakerRecordIntake` and deletes
     /// it, for a file cancelled while its record was added.
     var speakerRecordRemoval: (@MainActor (UUID) -> Void)?
+    /// Drops the record of a file that is taken off the list when it is not saved in
+    /// History. Saved records stay.
+    var unsavedSpeakerRecordRemoval: (@MainActor (UUID) -> Void)?
 
     private let modelManager: ModelManagerService
     private let audioFileService: AudioFileService
@@ -426,7 +429,9 @@ final class FileTranscriptionViewModel: ObservableObject {
     }
 
     func removeFile(_ item: FileItem) {
+        let recordID = files.first { $0.id == item.id }?.historyRecordID
         files.removeAll { $0.id == item.id }
+        if let recordID { unsavedSpeakerRecordRemoval?(recordID) }
         removeImportedMedia(for: item)
         if files.isEmpty {
             batchState = .idle
@@ -690,7 +695,8 @@ final class FileTranscriptionViewModel: ObservableObject {
                     samples: samples,
                     title: files[index].fileName,
                     source: .importedFile,
-                    modelUsed: modelOverride
+                    modelUsed: modelOverride,
+                    sourceURL: files[index].url
                 ))
                 guard files.indices.contains(index), files[index].id == itemID else { return }
                 // A file cancelled while its record was added leaves no record behind.
@@ -1006,7 +1012,9 @@ final class FileTranscriptionViewModel: ObservableObject {
     func reset() {
         cancelTranscription()
         let importedItems = files.filter { $0.importedMedia != nil }
+        let recordIDs = files.compactMap(\.historyRecordID)
         files = []
+        for recordID in recordIDs { unsavedSpeakerRecordRemoval?(recordID) }
         for item in importedItems {
             removeImportedMedia(for: item)
         }

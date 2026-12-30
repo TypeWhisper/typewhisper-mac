@@ -1170,6 +1170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ServiceContainer.shared.snippetService.saveDeferredUsageCounts()
         ServiceContainer.shared.dictionaryService.saveDeferredUsageCounts()
         ServiceContainer.shared.calendarMeetingAutomationController.shutdown()
+        SpeakerTranscriptCoordinator.removeLeftoverDetectionAudio()
     }
 
     /// TypeWhisper lives in the menu bar, so closing its last window must not quit it.

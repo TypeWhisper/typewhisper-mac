@@ -151,7 +151,7 @@ struct SpeakersView: View {
         _ = historyService.recentRecords.count
         var claimed = Set<UUID>()
         var models = viewModel.files.map { item in
-            let record = item.historyRecordID.flatMap { historyService.record(withID: $0) }
+            let record = item.historyRecordID.flatMap { coordinator.store(forRecordID: $0).record(withID: $0) }
             if let record { claimed.insert(record.id) }
             return RowModel(id: item.id, file: item, record: record)
         }
@@ -352,7 +352,8 @@ struct SpeakersView: View {
             systemImage: record.source == .recorder ? "mic.fill" : "doc.fill",
             phase: phase,
             isFresh: isFresh,
-            onOpen: { SpeakerNavigation.openInHistory(record.id) },
+            // A result that is not saved in History can't be opened there.
+            onOpen: coordinator.isUnsaved(recordID: record.id) ? nil : { SpeakerNavigation.openInHistory(record.id) },
             onCancel: isWorking ? { coordinator.cancel(recordID: record.id) } : nil,
             onRetry: canRetry ? { _ = coordinator.start(recordID: record.id) } : nil
         )

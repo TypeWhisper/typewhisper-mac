@@ -753,6 +753,44 @@ final class FileTranscriptionViewModelTests: XCTestCase {
         XCTAssertTrue(intakeResults.isEmpty)
     }
 
+    /// With History off, a speaker result plays the file itself and goes with it.
+    func testAFileOnTheSpeakersPageHandsOverItsURLAndDropsAnUnsavedResult() async throws {
+        let viewModel = FileTranscriptionViewModel(
+            modelManager: ModelManagerService(),
+            audioFileService: AudioFileService(),
+            dictionaryService: makeDictionaryService(),
+            defaults: try makeDefaults(),
+            detectsSpeakers: true,
+            audioSamplesLoader: { _, _, _ in [0, 0, 0] },
+            transcriptionRunner: { _, _, _, engineOverrideId, _, _, _, _ in
+                TranscriptionResult(
+                    text: "Meeting text", detectedLanguage: "en", duration: 1, processingTime: 0.1,
+                    engineUsed: engineOverrideId ?? "default", segments: []
+                )
+            },
+            engineReadinessChecker: { _ in true }
+        )
+        var sources: [URL?] = []
+        var ids = [UUID(), UUID()]
+        let added = ids
+        var dropped: [UUID] = []
+        viewModel.speakerRecordIntake = { sources.append($0.sourceURL); return ids.removeFirst() }
+        viewModel.unsavedSpeakerRecordRemoval = { dropped.append($0) }
+        viewModel.selectedEngine = "parakeet"
+        let urls = [makeTemporaryFile(named: "one.wav"), makeTemporaryFile(named: "two.wav")]
+
+        viewModel.addFiles(urls)
+        viewModel.transcribeAll()
+        try await waitForBatchToFinish(viewModel)
+
+        XCTAssertEqual(viewModel.files.map(\.state), [.done, .done])
+        XCTAssertEqual(sources, urls)
+        viewModel.removeFile(try XCTUnwrap(viewModel.files.first))
+        XCTAssertEqual(dropped, [added[0]])
+        viewModel.reset()
+        XCTAssertEqual(dropped, added)
+    }
+
     /// Issue #2238: a speaker record without text would have its audio transcribed again
     /// for timestamps, so a file without speech gets none.
     func testFileWithoutSpeechOnTheSpeakersPageGetsNoSpeakerRecord() async throws {

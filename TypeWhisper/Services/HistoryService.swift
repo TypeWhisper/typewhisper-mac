@@ -225,6 +225,12 @@ final class HistoryService: ObservableObject {
     /// as dictations persisted after insertion, pass the generation they were captured in.
     private(set) var clearGeneration = 0
 
+    /// True for the store of results that are not saved in History. It writes nothing to
+    /// disk, does not sync and tells no plugin about its records, whose audio is the file
+    /// they were made from.
+    let isInMemory: Bool
+    /// The files the records of an in-memory store were made from.
+    private var sourceAudioURLs: [UUID: URL] = [:]
     private let audioDirectory: URL
     private let backgroundAudioWrites = BackgroundAudioWrites()
 
@@ -238,6 +244,7 @@ final class HistoryService: ObservableObject {
         versionWriter: @escaping @MainActor (ModelContext) throws -> Void = { try $0.save() }
     ) {
         let storeDir = appSupportDirectory
+        isInMemory = false
         self.eventEmitter = eventEmitter
         self.historySyncPreferences = historySyncPreferences
         self.speakerNameWriter = speakerNameWriter
@@ -261,6 +268,23 @@ final class HistoryService: ObservableObject {
 
         migrateWordsCountIfNeeded()
         refreshRecentRecords()
+    }
+
+    private init(inMemoryStore: (container: ModelContainer, context: ModelContext)) {
+        isInMemory = true
+        eventEmitter = { _ in }
+        historySyncPreferences = nil
+        speakerNameWriter = { try $0.save() }
+        versionWriter = { try $0.save() }
+        // No file can be written below it.
+        audioDirectory = URL(fileURLWithPath: "/dev/null", isDirectory: true)
+        modelContainer = inMemoryStore.container
+        modelContext = inMemoryStore.context
+    }
+
+    /// A store for results that are kept until the app quits instead of in History.
+    static func inMemory() throws -> HistoryService {
+        HistoryService(inMemoryStore: try SwiftDataStoreFactory.createInMemory(for: [TranscriptionRecord.self]))
     }
 
     @discardableResult
@@ -494,6 +518,8 @@ final class HistoryService: ObservableObject {
     /// Adds a Recorder recording or an imported file whose audio was already
     /// written to `speakerAudioFileURL(forRecordID:)`. The record waits for
     /// speaker detection (`pending`) unless a finished transcript is given.
+    /// - Parameter sourceAudioURL: The file the recording came from. An in-memory store
+    ///   plays it instead of a copy; History ignores it.
     @discardableResult
     func addSpeakerRecord(
         id: UUID,
@@ -512,9 +538,10 @@ final class HistoryService: ObservableObject {
         othersSpeech: [ClosedRange<TimeInterval>] = [],
         recorderRecordingID: UUID? = nil,
         transcript: SpeakerTranscript? = nil,
-        capturedInClearGeneration: Int? = nil
+        capturedInClearGeneration: Int? = nil,
+        sourceAudioURL: URL? = nil
     ) -> Bool {
-        let audioFileName = Self.speakerAudioFileName(for: id)
+        let audioFileName = isInMemory ? nil : Self.speakerAudioFileName(for: id)
         // A recording captured before History was cleared stays cleared.
         let wasCleared = capturedInClearGeneration.map { $0 != clearGeneration } ?? false
         guard !wasCleared, let texts = Self.validatedRecordTexts(
@@ -522,9 +549,12 @@ final class HistoryService: ObservableObject {
             finalText: text,
             durationSeconds: durationSeconds
         ), transcript?.isValid != false else {
-            try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(audioFileName))
+            if let audioFileName {
+                try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(audioFileName))
+            }
             return false
         }
+        if isInMemory { sourceAudioURLs[id] = sourceAudioURL }
         let record = TranscriptionRecord(
             id: id,
             timestamp: timestamp,
@@ -934,6 +964,11 @@ final class HistoryService: ObservableObject {
     }
 
     func audioFileURL(for record: TranscriptionRecord) -> URL? {
+        if isInMemory {
+            return sourceAudioURLs[record.id].flatMap {
+                FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+            }
+        }
         guard let fileName = record.audioFileName else { return nil }
         let url = audioDirectory.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -2184,6 +2219,8 @@ final class HistoryService: ObservableObject {
     }
 
     private func deleteAudioFile(for record: TranscriptionRecord) {
+        // The recording an unsaved result was made from belongs to the user and stays.
+        sourceAudioURLs[record.id] = nil
         guard let fileName = record.audioFileName else { return }
         let fileURL = audioDirectory.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: fileURL)

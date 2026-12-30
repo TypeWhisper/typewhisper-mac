@@ -57,6 +57,8 @@ final class AppHistoryReading: HistoryReading {
     func showRecord(withID id: UUID, atSeconds seconds: Double?) {
         showRecord(id, seconds)
     }
+
+    var savesNewRecords: Bool { HistorySavingPolicy.savesNewRecords() }
 }
 
 extension ModuleHistoryRecord {
@@ -129,16 +131,21 @@ extension ModuleRecordingSession {
 
 @MainActor
 final class AppSpeakerTranscriptReading: SpeakerTranscriptReading {
-    private let historyService: HistoryService
+    /// The store that holds a record: History, or the results that are not saved in it.
+    private let store: @MainActor (UUID) -> HistoryService
     private let voiceProfileName: @MainActor (UUID) -> String?
 
-    init(historyService: HistoryService, voiceProfileName: @escaping @MainActor (UUID) -> String?) {
-        self.historyService = historyService
+    init(
+        store: @escaping @MainActor (UUID) -> HistoryService,
+        voiceProfileName: @escaping @MainActor (UUID) -> String?
+    ) {
+        self.store = store
         self.voiceProfileName = voiceProfileName
     }
 
     func speakerTranscript(ofRecord id: UUID) -> ModuleSpeakerTranscript? {
-        guard let record = historyService.record(withID: id),
+        let store = store(id)
+        guard let record = store.record(withID: id),
               let transcript = record.speakerTranscript else { return nil }
         let names = record.speakerNames
         let microphoneSpeakerID = SpeakerWorkspaceModel.microphoneSpeaker(
@@ -163,7 +170,8 @@ final class AppSpeakerTranscriptReading: SpeakerTranscriptReading {
                     voiceProfileName: names?.profileID(for: speakerID).flatMap(voiceProfileName),
                     isMicrophone: speakerID == microphoneSpeakerID
                 )
-            }
+            },
+            isSavedInHistory: !store.isInMemory
         )
     }
 }
