@@ -2284,7 +2284,12 @@ final class AudioRecorderViewModel: ObservableObject {
 
         do {
             let raw = try await transcribeFinalRecording(request, task: effectiveTask)
-            guard !raw.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let result = raw.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? raw
+                : correctedTranscript(raw, request: request, task: effectiveTask)
+            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Also when a correction deleted all of it: an earlier transcript is worth more.
+            guard !text.isEmpty else {
                 let failure = makeTranscriptionFailure(
                     phase: .emptyResult,
                     providerError: String(localized: "recorder.emptyFinalTranscriptionError"),
@@ -2295,8 +2300,6 @@ final class AudioRecorderViewModel: ObservableObject {
                 return .failed(recordedFailure)
             }
 
-            let result = correctedTranscript(raw, request: request, task: effectiveTask)
-            let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let (outcome, payload) = savingTranscript(text, for: request.outputURL, request: request, result: result)
             // A recording that already has its speaker record keeps it; the
             // intake tells them apart by the recording ID.

@@ -4396,6 +4396,39 @@ final class AudioRecorderViewModelTests: XCTestCase {
         XCTAssertEqual(dictionary.corrections.first?.usageCount, 0)
     }
 
+    func testRetranscriptionADeletionRuleClearsPreservesPreviousText() async throws {
+        try preserveStandardDefaults()
+        setupPluginManager(groqBehavior: .success("filler"))
+        let modelManager = ModelManagerService()
+        modelManager.selectProvider("groq")
+        let recordingsDirectory = makeTemporaryDirectory()
+        let audioURL = recordingsDirectory.appendingPathComponent("Meeting.wav")
+        try Data("audio".utf8).write(to: audioURL)
+        let transcriptURL = recordingsDirectory.appendingPathComponent("Meeting.txt")
+        try "previous notes".write(to: transcriptURL, atomically: true, encoding: .utf8)
+        let dictionary = DictionaryService(appSupportDirectory: makeTemporaryDirectory())
+        dictionary.addEntry(type: .correction, original: "filler", replacement: "")
+        let viewModel = makeViewModel(
+            defaults: try makeDefaults(),
+            modelManager: modelManager,
+            recorderService: makeRecorderService(recordingsDirectory: recordingsDirectory),
+            dictionaryService: dictionary,
+            audioSamplesLoader: { _ in [0.25, -0.25] }
+        )
+        viewModel.loadRecordings()
+        try await waitForRecordingsToLoad(viewModel, count: 1)
+
+        viewModel.transcribeRecording(try XCTUnwrap(viewModel.recordings.first))
+        try await waitForRetranscriptionToFinish(
+            viewModel,
+            recordingsSatisfy: {
+                $0.recordings.first?.transcriptionFailure?.phase == .emptyResult
+            }
+        )
+
+        XCTAssertEqual(try String(contentsOf: transcriptURL, encoding: .utf8), "previous notes")
+    }
+
     func testRetranscriptionSaveFailurePreservesExistingTranscriptAndRecordsFailure() async throws {
         try preserveStandardDefaults()
         setupPluginManager(groqBehavior: .success("replacement"))
