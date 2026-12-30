@@ -105,11 +105,14 @@ final class KirinkiTests: XCTestCase {
     private final class Decoder: KirinkiDecoder {
         var calls = 0
         let onDecode: () -> Void
+        let onRelease: () -> Void
         let texts: [String]
-        init(texts: [String] = [], onDecode: @escaping () -> Void = {}) {
+        init(texts: [String] = [], onDecode: @escaping () -> Void = {}, onRelease: @escaping () -> Void = {}) {
             self.texts = texts
+            self.onRelease = onRelease
             self.onDecode = onDecode
         }
+        deinit { onRelease() }
         func decode(_ samples: ArraySlice<Float>, language: String) throws -> String {
             calls += 1
             onDecode()
@@ -139,6 +142,32 @@ final class KirinkiTests: XCTestCase {
 
         engine.requestUnload()
         await engine.finishRequestedUnload()
+        XCTAssertFalse(engine.isLoaded)
+    }
+
+    /// The running dictation keeps the model until it is done, then the memory is released.
+    func testUnloadDuringADictationKeepsItsResult() async throws {
+        let released = OSAllocatedUnfairLock(initialState: false)
+        let started = expectation(description: "Dictation started")
+        let resume = DispatchSemaphore(value: 0)
+        let engine = KirinkiEngine(directory: try directory(), open: { _ in
+            Decoder(onDecode: {
+                started.fulfill()
+                _ = resume.wait(timeout: .now() + 3)
+            }, onRelease: { released.withLock { $0 = true } })
+        }) {}
+        try Data().write(to: engine.file)
+        let dictation = Task { try await engine.transcribe([0.1], language: "en") }
+        await fulfillment(of: [started], timeout: 3)
+
+        engine.requestUnload()
+        XCTAssertFalse(engine.isLoaded)
+        XCTAssertFalse(released.withLock { $0 })
+        resume.signal()
+        let text = try await dictation.value
+        XCTAssertEqual(text, "1")
+        await engine.finishRequestedUnload()
+        XCTAssertTrue(released.withLock { $0 })
         XCTAssertFalse(engine.isLoaded)
     }
 
