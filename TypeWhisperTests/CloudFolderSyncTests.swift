@@ -4767,6 +4767,127 @@ final class CloudFolderSyncTests: XCTestCase {
         return limit
     }
 
+    private func retentionContent(
+        id: UUID, daysAgo: Int, source: RecordingSource = .textInput, engine: String = "Own Text"
+    ) -> UserDataSyncMutation {
+        .upsertHistoryContent(UserDataSyncHistoryContentV1(
+            recordID: id, createdAt: Self.minutesAgo(120 * 1440), updatedAt: Self.minutesAgo(Double(daysAgo) * 1440),
+            originDeviceID: "phone", originPlatform: "iOS", source: source.rawValue,
+            processingState: RecordingProcessingState.ready.rawValue, rawTranscript: "Note",
+            finalText: "Note \(daysAgo)", durationSeconds: 0, engineDisplayName: engine
+        ))
+    }
+
+    @MainActor
+    func testRetentionKeepsEditedOwnText() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let id = UUID()
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 1)])
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        XCTAssertEqual(mac.historyService.record(withID: id)?.finalText, "Note 1")
+    }
+
+    @MainActor
+    func testRetentionRemovesExpiredOwnTextOnlyLocally() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(folder) }
+        let mac = try HistoryMac(deviceId: "mac")
+        let other = try HistoryMac(deviceId: "other")
+        defer {
+            mac.remove()
+            other.remove()
+        }
+        let id = UUID()
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 60)])
+        try await mac.sync(folder)
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        try await mac.sync(folder)
+        try await other.sync(folder)
+        XCTAssertNil(mac.historyService.record(withID: id))
+        XCTAssertTrue(mac.historyService.userDataSyncHistoryDeletions().isEmpty)
+        XCTAssertEqual(other.historyService.record(withID: id)?.finalText, "Note 60")
+    }
+
+    @MainActor
+    func testRetentionRestoresNewerOwnText() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        mac.defaults.set(30, forKey: UserDefaultsKeys.historyRetentionDays)
+        let id = UUID()
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 60)])
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        try mac.relaunch()
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 40)])
+        XCTAssertNil(mac.historyService.record(withID: id))
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 1)])
+        XCTAssertFalse(mac.preferences.isSuppressed(id))
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        XCTAssertEqual(mac.historyService.record(withID: id)?.finalText, "Note 1")
+    }
+
+    @MainActor
+    func testRetentionRestoresSeveralOwnTextsWithOneJournalUpdate() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let ids = (0..<3).map { _ in UUID() }
+        try mac.historyService.applyUserDataSyncMutations(ids.map { retentionContent(id: $0, daysAgo: 60) })
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        var updates = 0
+        let observer = mac.preferences.$suppressedRecordIDs.dropFirst().sink { _ in updates += 1 }
+        defer { observer.cancel() }
+        try mac.historyService.applyUserDataSyncMutations(ids.map { retentionContent(id: $0, daysAgo: 1) })
+        XCTAssertEqual(ids.map { mac.historyService.record(withID: $0)?.finalText }, ["Note 1", "Note 1", "Note 1"])
+        XCTAssertEqual(updates, 1)
+    }
+
+    @MainActor
+    func testRetentionReadsLegacySuppressionDates() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let id = UUID()
+        let key = "premiumSync.historySuppressedRecordIDs"
+        let dates = [id.uuidString.lowercased(): Self.minutesAgo(2 * 1440)]
+        mac.defaults.set(try JSONEncoder().encode(dates), forKey: key)
+        try mac.relaunch()
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 3)])
+        XCTAssertNil(mac.historyService.record(withID: id))
+        try mac.historyService.applyUserDataSyncMutations([retentionContent(id: id, daysAgo: 1)])
+        XCTAssertEqual(mac.historyService.record(withID: id)?.finalText, "Note 1")
+        mac.historyService.purgeOldRecords(retentionDays: 0)
+        let data = try XCTUnwrap(mac.defaults.data(forKey: key))
+        let stored = try JSONDecoder().decode([String: Date].self, from: data)
+        XCTAssertGreaterThan(try XCTUnwrap(stored[id.uuidString.lowercased()]), Self.minutesAgo(1))
+    }
+
+    @MainActor
+    func testRetentionRejectsRepeatedOwnText() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let id = UUID()
+        let original = retentionContent(id: id, daysAgo: 60)
+        try mac.historyService.applyUserDataSyncMutations([original])
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        try mac.historyService.applyUserDataSyncMutations([original])
+        XCTAssertNil(mac.historyService.record(withID: id))
+        XCTAssertTrue(mac.preferences.isSuppressed(id))
+    }
+
+    @MainActor
+    func testRetentionRemovesEditedDictation() throws {
+        let mac = try HistoryMac(deviceId: "mac")
+        defer { mac.remove() }
+        let id = UUID()
+        let formattedID = UUID()
+        try mac.historyService.applyUserDataSyncMutations([
+            retentionContent(id: id, daysAgo: 1, source: .iPhone, engine: "Apple Speech"),
+            retentionContent(id: formattedID, daysAgo: 1, engine: "Format Text"),
+        ])
+        mac.historyService.purgeOldRecords(retentionDays: 30)
+        XCTAssertNil(mac.historyService.record(withID: id))
+        XCTAssertNil(mac.historyService.record(withID: formattedID))
+    }
+
     /// The deletion and an edit made after it, on a device that did not know about it, meet in the
     /// folder. The whole record has to be back everywhere: on the Mac that deleted it, on one that
     /// had already removed it and on one that never had it.

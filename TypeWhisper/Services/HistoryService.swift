@@ -1415,21 +1415,33 @@ final class HistoryService: ObservableObject {
         return counts.sorted { $0.value > $1.value }.prefix(limit).map(\.key)
     }
 
+    private func isOwnText(source: String, engine: String) -> Bool {
+        source == RecordingSource.textInput.rawValue && engine == "Own Text"
+    }
+
     func purgeOldRecords(retentionDays: Int = 90) {
         let cutoff = Calendar.current.date(byAdding: .day, value: -retentionDays, to: Date()) ?? Date()
         let descriptor = FetchDescriptor<TranscriptionRecord>(
             predicate: #Predicate { $0.timestamp < cutoff }
         )
-        let old: [TranscriptionRecord]
+        var old: [TranscriptionRecord] = []
+        var ownTextUpdates: [UUID: Date] = [:]
         do {
-            old = try modelContext.fetch(descriptor)
+            for record in try modelContext.fetch(descriptor) {
+                if isOwnText(source: record.sourceRaw, engine: record.engineUsed) {
+                    let updatedAt = synchronizedTimestamp(record.contentUpdatedAt, fallback: record.timestamp)
+                    guard updatedAt < cutoff else { continue }
+                    ownTextUpdates[record.id] = updatedAt
+                }
+                old.append(record)
+            }
         } catch {
             logger.error("Failed to fetch records for retention: \(error.localizedDescription)")
             return
         }
         guard !old.isEmpty else { return }
         let ids = old.map(\.id)
-        historySyncPreferences?.recordRetentionPrunes(ids)
+        historySyncPreferences?.recordRetentionPrunes(ids, ownTextUpdates: ownTextUpdates)
         for record in old {
             deleteAudioFile(for: record)
             modelContext.delete(record)
@@ -1612,6 +1624,12 @@ final class HistoryService: ObservableObject {
     func applyUserDataSyncMutations(_ mutations: [UserDataSyncMutation]) throws {
         var deletedIDs: [UUID] = []
         var upsertedIDs = Set<UUID>()
+        var ownTextEdits: [UUID: Date] = [:]
+        for case .upsertHistoryContent(let content) in mutations
+        where isOwnText(source: content.source, engine: content.engineDisplayName) {
+            ownTextEdits[content.recordID] = max(content.updatedAt, ownTextEdits[content.recordID] ?? .distantPast)
+        }
+        historySyncPreferences?.restoreEditedOwnTexts(ownTextEdits)
         for mutation in mutations {
             switch mutation {
             case .upsertHistoryContent(let content):
