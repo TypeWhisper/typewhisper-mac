@@ -1,0 +1,26 @@
+Kirinki — On-Device Speech & Disfluency SDK by Feanor Labs
+Copyright (c) 2026 Feanor Labs
+
+Source code in this repository (Swift SDK, Python SDK, CLI, Offline ITN v2,
+and benchmark harnesses) is licensed under the Apache License, Version 2.0.
+
+Model Weights & Third-Party Attributions:
+
+1. Kirinki-Global (https://huggingface.co/FeanorLabs/Kirinki-Global)
+   Licensed under Apache License 2.0.
+   Quantized derivative and fine-tune of Cohere Transcribe 2.0 Nano
+   (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano),
+   Copyright 2026 Cohere — Licensed under Apache License 2.0.
+
+2. Kirinki-110M (https://huggingface.co/FeanorLabs/Kirinki-110M)
+   ASR weights licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+   Adapted and quantized derivative of NVIDIA Parakeet-TDT-CTC-110M
+   (https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) by NVIDIA Corporation.
+
+3. Kirinki-Edit-14M (bundled with FeanorLabs/Kirinki-110M)
+   Licensed under Apache License 2.0.
+   Fine-tuned and 4-bit QAT derivative of Google ELECTRA-Small-Discriminator
+   (https://huggingface.co/google/electra-small-discriminator) by Google LLC.
+
+4. Open ASR Leaderboard Text Normalizers (https://github.com/huggingface/open_asr_leaderboard)
+   Licensed under Apache License 2.0. Used unmodified for public ASR benchmark scoring.

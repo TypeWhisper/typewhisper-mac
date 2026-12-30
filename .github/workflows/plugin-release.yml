@@ -123,6 +123,7 @@ jobs:
             sov-transcribe) TARGET="SOVTranscribePlugin" ;;
             canary) TARGET="CanaryPlugin" ;;
             gigaam) TARGET="GigaAMPlugin" ;;
+            kirinki) TARGET="KirinkiGlobalPlugin" ;;
             cloudflare-asr) TARGET="CloudflareASRPlugin" ;;
             file-memory) TARGET="FileMemoryPlugin" ;;
             mempalace) TARGET="MemPalacePlugin" ;;
