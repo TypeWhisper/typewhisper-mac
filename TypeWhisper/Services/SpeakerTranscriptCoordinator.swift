@@ -300,6 +300,8 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     private var unsavedSubscriptions = Set<AnyCancellable>()
     /// The temporary audio copies of unsaved results whose detection has not ended yet.
     private var detectionAudio: [UUID: URL] = [:]
+    /// The content each unsaved result had when the user last exported or copied it.
+    private var exportedContent: [UUID: ExportedContent] = [:]
     /// Reads 16 kHz mono samples from the file an unsaved result was made from, to detect
     /// its speakers again.
     var sourceSamplesLoader: (@MainActor (URL) async throws -> [Float])?
@@ -355,7 +357,37 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
     func discardUnsavedResult(recordID: UUID) {
         guard let unsavedResults, isUnsaved(recordID: recordID) else { return }
         cancel(recordID: recordID)
+        exportedContent[recordID] = nil
         unsavedResults.deleteRecord(withID: recordID)
+    }
+
+    /// The results that are gone when the app quits, newest first.
+    var unsavedRecords: [TranscriptionRecord] {
+        unsavedResults?.speakerRecords() ?? []
+    }
+
+    private struct ExportedContent: Equatable {
+        let text: String
+        let transcript: Data?
+        let names: Data?
+
+        init(_ record: TranscriptionRecord) {
+            text = record.finalText
+            transcript = record.speakerTranscriptData
+            names = record.speakerNamesData
+        }
+    }
+
+    /// Remembers that the user exported or copied an unsaved result as it is now.
+    func markExported(recordID: UUID) {
+        guard let record = unsavedResults?.record(withID: recordID) else { return }
+        objectWillChange.send()
+        exportedContent[recordID] = ExportedContent(record)
+    }
+
+    /// False again once names, text or speakers change after the export.
+    func isExported(_ record: TranscriptionRecord) -> Bool {
+        exportedContent[record.id] == ExportedContent(record)
     }
 
     /// The store of unsaved results, created with the first one.

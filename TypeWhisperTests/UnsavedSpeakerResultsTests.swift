@@ -489,6 +489,102 @@ final class UnsavedSpeakerResultsTests: XCTestCase {
 
     // MARK: - The switch
 
+    // MARK: - The Speakers page
+
+    private func list(
+        _ coordinator: SpeakerTranscriptCoordinator,
+        files: [FileTranscriptionViewModel.FileItem] = []
+    ) -> SpeakerRecordingList {
+        SpeakerRecordingList(
+            files: files,
+            coordinator: coordinator,
+            savedRecords: history.speakerRecords(),
+            savesNewRecords: savesHistory
+        )
+    }
+
+    func testFilesAndRecorderResultsAreListedApartFromSavedOnes() async throws {
+        let coordinator = makeCoordinator()
+        savesHistory = true
+        let savedInput = input(labels: true)
+        let savedID = await coordinator.addRecording(savedInput)
+        savesHistory = false
+        let fileResult = await coordinator.addRecording(input(labels: true))
+        let recorderResult = await coordinator.addRecording(input(labels: true, recordingID: UUID()))
+        var file = FileTranscriptionViewModel.FileItem(url: directory.appendingPathComponent("Meeting.wav"))
+        file.historyRecordID = fileResult
+        let waiting = FileTranscriptionViewModel.FileItem(url: directory.appendingPathComponent("Next.wav"))
+
+        let list = list(coordinator, files: [file, waiting])
+        XCTAssertEqual(list.unsaved.map(\.id), [file.id, waiting.id, try XCTUnwrap(recorderResult)])
+        XCTAssertEqual(list.unsaved.map { $0.record?.id }, [fileResult, nil, recorderResult])
+        XCTAssertEqual(list.saved.map(\.id), [try XCTUnwrap(savedID)])
+
+        // With History on again a new file belongs to the saved ones; earlier results stay unsaved.
+        savesHistory = true
+        let later = self.list(coordinator, files: [file, waiting])
+        XCTAssertEqual(later.unsaved.map(\.id), [file.id, try XCTUnwrap(recorderResult)])
+        XCTAssertEqual(later.saved.map(\.id), [waiting.id, try XCTUnwrap(savedID)])
+    }
+
+    func testAResultWithoutSpeakersIsStillListedAndExportedAsText() async throws {
+        let coordinator = makeCoordinator()
+        provider.error = PluginDiarizationError.processingFailed("boom")
+        let added = await coordinator.addRecording(input())
+        let id = try XCTUnwrap(added)
+        try await waitUntilIdle(coordinator)
+        XCTAssertEqual(coordinator.unsavedRecords.map(\.id), [id])
+
+        let folder = directory.appendingPathComponent("Export")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let failed = UnsavedSpeakerResultsExporter.export(
+            coordinator.unsavedRecords, format: .srt, to: folder, coordinator: coordinator
+        )
+        XCTAssertEqual(failed, [])
+        XCTAssertEqual(
+            try String(contentsOf: folder.appendingPathComponent("Meeting.txt"), encoding: .utf8),
+            "Good morning. Let's start."
+        )
+    }
+
+    func testExportAllWritesEachResultOnceAndAChangeNeedsANewExport() async throws {
+        let coordinator = makeCoordinator()
+        let added = await coordinator.addRecording(input(labels: true))
+        _ = await coordinator.addRecording(input(labels: true, recordingID: UUID()))
+        let id = try XCTUnwrap(added)
+        let folder = directory.appendingPathComponent("Export")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let records = coordinator.unsavedRecords
+        XCTAssertEqual(records.count, 2)
+        XCTAssertFalse(records.contains(where: coordinator.isExported))
+
+        let failed = UnsavedSpeakerResultsExporter.export(records, format: .markdown, to: folder, coordinator: coordinator)
+        XCTAssertEqual(failed, [])
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(),
+            ["Meeting 2.md", "Meeting.md"]
+        )
+        XCTAssertTrue(records.allSatisfy(coordinator.isExported))
+
+        let model = workspace(id, coordinator)
+        model.rename(try XCTUnwrap(model.speakerIDs.first), to: "Clara", undoManager: nil)
+        XCTAssertFalse(coordinator.isExported(try XCTUnwrap(coordinator.unsavedResults?.record(withID: id))))
+        try assertNothingWasKept()
+    }
+
+    func testAResultThatCannotBeWrittenIsReportedAndNotMarked() async throws {
+        let coordinator = makeCoordinator()
+        _ = await coordinator.addRecording(input(labels: true))
+        let failed = UnsavedSpeakerResultsExporter.export(
+            coordinator.unsavedRecords,
+            format: .plainText,
+            to: directory.appendingPathComponent("Missing"),
+            coordinator: coordinator
+        )
+        XCTAssertEqual(failed, ["Meeting"])
+        XCTAssertFalse(coordinator.unsavedRecords.contains(where: coordinator.isExported))
+    }
+
     func testTheSwitchDecidesAndIsOnByDefault() throws {
         let suite = "UnsavedSpeakerResultsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

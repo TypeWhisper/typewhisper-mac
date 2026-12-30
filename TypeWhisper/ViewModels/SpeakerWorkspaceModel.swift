@@ -55,6 +55,9 @@ final class SpeakerWorkspaceModel: ObservableObject {
     @Published private(set) var revealRequest: RevealRequest?
     private var pendingRevealTime: TimeInterval?
 
+    /// Called when the whole transcript was copied or written to a file.
+    var onExport: (() -> Void)?
+
     private let recordID: UUID
     private let historyService: HistoryService
     /// History itself, for names from earlier recordings.
@@ -646,6 +649,7 @@ final class SpeakerWorkspaceModel: ObservableObject {
             SpeakerTranscriptPresentation.plainText(of: transcript, names: names),
             forType: .string
         )
+        onExport?()
     }
 
     func export(_ format: SpeakerTranscriptExportFormat, title: String?) {
@@ -656,7 +660,8 @@ final class SpeakerWorkspaceModel: ObservableObject {
         panel.nameFieldStringValue = "\(baseName).\(format.fileExtension)"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        TranscriptExporter.writeContent(content, to: url, suggestedName: baseName)
+        guard TranscriptExporter.writeContent(content, to: url, suggestedName: baseName) else { return }
+        onExport?()
     }
 }
 

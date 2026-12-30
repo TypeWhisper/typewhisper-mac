@@ -686,7 +686,7 @@ final class HistoryService: ObservableObject {
     }
 
     /// The newest records with speaker detection, whatever its state.
-    func speakerRecords(limit: Int) -> [TranscriptionRecord] {
+    func speakerRecords(limit: Int? = nil) -> [TranscriptionRecord] {
         var descriptor = FetchDescriptor<TranscriptionRecord>(
             predicate: #Predicate { $0.speakerTranscriptStateRaw != nil },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
