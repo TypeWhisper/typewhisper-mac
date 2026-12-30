@@ -2366,9 +2366,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         DispatchQueue.main.async { [self] in
             logMainThreadDelay(since: queuedAt)
             // The filter already consumed this event, so it still counts if a settings change or
-            // a sync replaced the tap meanwhile. It is dropped only while monitoring is
-            // suspended, e.g. for the shortcut recorder.
-            guard eventTapHandle.generation == generation || eventTap != nil else { return }
+            // a sync restarted monitoring meanwhile, even if no new tap could be created. It is
+            // dropped only while monitoring is suspended, e.g. for the shortcut recorder.
+            guard eventTapHandle.generation == generation
+                || eventTapHandle.currentWatchdogGeneration != nil else { return }
             switch decision {
             case .match(let suppress):
                 if !suppress {

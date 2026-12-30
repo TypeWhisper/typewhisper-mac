@@ -25091,6 +25091,26 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testConsumedReleaseStopsDictationWhenTheTapCouldNotBeReplaced() throws {
+        let service = HotkeyService()
+        service.accessibilityTrustedProvider = { false }
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .pushToTalk)
+        var stops = 0
+        service.onDictationStop = { stops += 1 }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate)))
+        runMainQueue()
+        // The filter consumes the release, then monitoring restarts without a tap.
+        let port = try XCTUnwrap(CFMachPortCreate(nil, nil, nil, nil))
+        CFMachPortInvalidate(port)
+        service.installWatchdogTapForTesting(port)
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: [])))
+        service.resumeMonitoring()
+        runMainQueue()
+        XCTAssertEqual(stops, 1)
+    }
+
+    @MainActor
     func testEveryConsumedPressDuringOneStallCounts() throws {
         for slot: HotkeySlotType in [.toggle, .pushToTalk] {
             let service = HotkeyService()
