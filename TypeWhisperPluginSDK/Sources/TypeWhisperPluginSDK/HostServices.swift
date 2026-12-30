@@ -575,7 +575,7 @@ public enum PluginHTTPClient {
         let method = request.httpMethod ?? "GET"
         let url = request.url?.absoluteString ?? "unknown"
         var attempt = 0
-        var usedRetryAfterGrace = false
+        var rateLimitRetries = 0
         // Restarts after losing the session-invalidation race sent nothing, so
         // they are bounded separately and leave `attempt` (and with it the
         // first transport retry) untouched.
@@ -633,19 +633,19 @@ public enum PluginHTTPClient {
                     retryAfter = nil
                 }
 
-                // 429: one retry, only on an explicit Retry-After that fits.
-                if isRetryAfterOnlyStatus(http.statusCode) {
-                    guard !usedRetryAfterGrace,
-                          attempt + 1 < retryMaxAttempts,
-                          let retryAfter,
-                          retryAfter <= deadline - ContinuousClock.now
+                if status == 429 {
+                    try Task.checkCancellation()
+                    guard attempt + 1 < retryMaxAttempts,
+                          let delay = rateLimitDelay(for: http, retryAfter: retryAfter, retries: rateLimitRetries),
+                          delay <= deadline - ContinuousClock.now
                     else {
                         return (data, response)
                     }
-                    usedRetryAfterGrace = true
+                    rateLimitRetries += 1
                     attempt += 1
-                    logger.warning("\(method) \(url) -> 429, honouring Retry-After \(retryAfter) once")
-                    try await sleeper(retryAfter)
+                    logger.warning("\(method) \(url) -> 429, retrying in \(delay) (attempt \(attempt + 1))")
+                    try await sleeper(delay)
+                    try Task.checkCancellation()
                     continue
                 }
 
@@ -791,8 +791,7 @@ public enum PluginHTTPClient {
     ///   shape. A semantic argument does not outweigh a duplicate transcription job,
     ///   and the outage case this work exists for is a 52x, which is unaffected.
     /// - Never: 500, which can mean the origin accepted the work and then failed
-    ///   partway, and 429, which is a deliberate refusal the origin explained. See
-    ///   `retryAfterOnlyStatuses` for how 429 is handled instead.
+    ///   partway. Rate limits have their own schedule in `rateLimitDelay`.
     static func isRetryableStatus(_ status: Int, method: String) -> Bool {
         switch status {
         case 408, 521, 522, 523, 525, 526:
@@ -814,14 +813,34 @@ public enum PluginHTTPClient {
         }
     }
 
-    /// 429 gets exactly one retry, and only when the origin said when to come back.
-    ///
-    /// Not laddered. The plugins above already map 429 to a rate-limit or quota error,
-    /// and a quota will not clear inside this budget. But a provider that sends
-    /// `Retry-After: 2` on a burst throttle is telling us something actionable, and
-    /// ignoring it is pessimistic. No header means no retry.
-    static func isRetryAfterOnlyStatus(_ status: Int) -> Bool {
-        status == 429
+    /// The host marks both batch and progressive transcription calls. Other requests
+    /// (including chat and mutations) keep their single retry with an explicit delay.
+    private static func rateLimitDelay(
+        for response: HTTPURLResponse, retryAfter: Duration?, retries: Int
+    ) -> Duration? {
+        guard let connectionPurpose, connectionPurpose.hasPrefix("transcription:") else {
+            return retries == 0 ? retryAfter : nil
+        }
+        // Already installed Fish Audio plugins retry the batch upload twice themselves.
+        guard connectionPurpose != "transcription:fish-audio", retries < 2 else { return nil }
+
+        // A longer wait goes straight to recovery. Never retry before the server allows it.
+        let maximum: Duration = .seconds(3)
+        if let retryAfter { return retryAfter <= maximum ? retryAfter : nil }
+        guard let raw = response.value(forHTTPHeaderField: "Retry-After")?
+            .trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return .seconds(1) }
+        // An integer too large for Int is still a request to wait.
+        if raw.allSatisfy(\.isNumber) { return nil }
+
+        // For an HTTP-date, prefer the server clock in case the Mac's clock is off.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        guard let date = formatter.date(from: raw) else { return .seconds(1) }
+        let now = response.value(forHTTPHeaderField: "Date").flatMap(formatter.date(from:)) ?? Date()
+        let seconds = max(0, date.timeIntervalSince(now))
+        return seconds <= Self.seconds(of: maximum) ? .seconds(seconds) : nil
     }
 
     /// Full jitter: `random(0, min(cap, base * 2^attempt))`, the shipped consensus.
@@ -865,8 +884,7 @@ public enum PluginHTTPClient {
     /// `Duration.seconds(_:)` with an overflow in multiplication, killing the process.
     /// A hostile or merely broken origin could crash the app from a response header.
     ///
-    /// The HTTP-date form is not honoured. It needs clock-skew handling to be safe and
-    /// falls through to the ordinary ladder instead.
+    /// Only the transcription rate-limit policy also interprets HTTP dates.
     /// How to treat a `Retry-After` on a retryable response.
     enum RetryAfterDecision: Equatable {
         /// No usable header: absent, empty, non-integer, or negative. Fall through to
