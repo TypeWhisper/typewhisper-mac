@@ -55,8 +55,17 @@ final class SpeakerWorkspaceModel: ObservableObject {
     @Published private(set) var revealRequest: RevealRequest?
     private var pendingRevealTime: TimeInterval?
 
-    /// Called when the whole transcript was copied or written to a file.
-    var onExport: (() -> Void)?
+    /// Called when the whole transcript is about to be copied or written to a file. The
+    /// returned closure is called once that has worked.
+    var willExport: (() -> () -> Void)?
+    /// Replaced in tests.
+    var copyText: (String) -> Bool = { TranscriptExporter.copyToPasteboard($0) }
+    var chooseExportURL: (_ fileName: String) -> URL? = { fileName in
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileName
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
 
     private let recordID: UUID
     private let historyService: HistoryService
@@ -644,24 +653,19 @@ final class SpeakerWorkspaceModel: ObservableObject {
 
     func copyWithNames() {
         guard let transcript else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(
-            SpeakerTranscriptPresentation.plainText(of: transcript, names: names),
-            forType: .string
-        )
-        onExport?()
+        let didExport = willExport?()
+        guard copyText(SpeakerTranscriptPresentation.plainText(of: transcript, names: names)) else { return }
+        didExport?()
     }
 
     func export(_ format: SpeakerTranscriptExportFormat, title: String?) {
         guard let transcript else { return }
         let content = SpeakerTranscriptExporter.content(of: transcript, names: names, title: title, format: format)
-        let panel = NSSavePanel()
+        let didExport = willExport?()
         let baseName = (title.map { ($0 as NSString).deletingPathExtension } ?? "Transcript")
-        panel.nameFieldStringValue = "\(baseName).\(format.fileExtension)"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = chooseExportURL("\(baseName).\(format.fileExtension)") else { return }
         guard TranscriptExporter.writeContent(content, to: url, suggestedName: baseName) else { return }
-        onExport?()
+        didExport?()
     }
 }
 

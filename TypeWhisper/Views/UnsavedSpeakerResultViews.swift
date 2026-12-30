@@ -115,7 +115,7 @@ struct UnsavedSpeakerResultView: View {
                 voices: coordinator.voices,
                 nameSuggestionSources: nameSuggestionSources
             )
-            model.onExport = { [weak coordinator] in coordinator?.markExported(recordID: record.id) }
+            model.willExport = { [weak coordinator] in coordinator?.exportReceipt(recordID: record.id) ?? {} }
             return model
         }())
     }
@@ -262,8 +262,7 @@ struct UnsavedSpeakerResultView: View {
             .fixedSize()
         } else {
             Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(record.finalText, forType: .string)
+                guard TranscriptExporter.copyToPasteboard(record.finalText) else { return }
                 coordinator.markExported(recordID: record.id)
             } label: {
                 Label(String(localized: "Copy"), systemImage: "doc.on.doc")

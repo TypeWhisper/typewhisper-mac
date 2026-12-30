@@ -380,9 +380,19 @@ final class SpeakerTranscriptCoordinator: ObservableObject {
 
     /// Remembers that the user exported or copied an unsaved result as it is now.
     func markExported(recordID: UUID) {
-        guard let record = unsavedResults?.record(withID: recordID) else { return }
-        objectWillChange.send()
-        exportedContent[recordID] = ExportedContent(record)
+        exportReceipt(recordID: recordID)()
+    }
+
+    /// Takes note of an unsaved result as it is now. Call the returned closure once this
+    /// content was exported or copied; the result can change while a save panel is open.
+    func exportReceipt(recordID: UUID) -> () -> Void {
+        guard let record = unsavedResults?.record(withID: recordID) else { return {} }
+        let content = ExportedContent(record)
+        return { [weak self] in
+            guard let self, self.unsavedResults?.record(withID: recordID) != nil else { return }
+            self.objectWillChange.send()
+            self.exportedContent[recordID] = content
+        }
     }
 
     /// False again once names, text or speakers change after the export.

@@ -585,7 +585,68 @@ final class UnsavedSpeakerResultsTests: XCTestCase {
         XCTAssertFalse(coordinator.unsavedRecords.contains(where: coordinator.isExported))
     }
 
+    func testOnlyACopyThatWorkedCountsAsExported() async throws {
+        let coordinator = makeCoordinator()
+        let added = await coordinator.addRecording(input(labels: true))
+        let id = try XCTUnwrap(added)
+        let record = try XCTUnwrap(coordinator.unsavedResults?.record(withID: id))
+        let model = workspace(id, coordinator)
+        model.willExport = { coordinator.exportReceipt(recordID: id) }
+
+        model.copyText = { _ in false }
+        model.copyWithNames()
+        XCTAssertFalse(coordinator.isExported(record))
+
+        var copied: String?
+        model.copyText = { copied = $0; return true }
+        model.copyWithNames()
+        XCTAssertNotNil(copied)
+        XCTAssertTrue(coordinator.isExported(record))
+    }
+
+    func testAChangeWhileTheSavePanelIsOpenNeedsANewExport() async throws {
+        let coordinator = makeCoordinator()
+        let added = await coordinator.addRecording(input(labels: true))
+        let id = try XCTUnwrap(added)
+        let record = try XCTUnwrap(coordinator.unsavedResults?.record(withID: id))
+        let model = workspace(id, coordinator)
+        model.willExport = { coordinator.exportReceipt(recordID: id) }
+        let speaker = try XCTUnwrap(model.speakerIDs.first)
+        let url = directory.appendingPathComponent("Meeting.txt")
+
+        model.chooseExportURL = { _ in nil }
+        model.export(.plainText, title: "Meeting")
+        XCTAssertFalse(coordinator.isExported(record))
+
+        model.chooseExportURL = { _ in
+            model.rename(speaker, to: "Clara", undoManager: nil)
+            return url
+        }
+        model.export(.plainText, title: "Meeting")
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("Clara"))
+        XCTAssertFalse(coordinator.isExported(record))
+
+        model.chooseExportURL = { _ in url }
+        model.export(.plainText, title: "Meeting")
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("Clara"))
+        XCTAssertTrue(coordinator.isExported(record))
+    }
+
     // MARK: - Quitting
+
+    func testShowResultsAsksTheSpeakersPageForItsListEachTime() {
+        let navigation = SettingsNavigationCoordinator()
+        navigation.navigate(to: .speakers)
+        XCTAssertNil(navigation.unsavedSpeakerResultsRequest)
+
+        navigation.showUnsavedSpeakerResults()
+        let first = navigation.unsavedSpeakerResultsRequest
+        XCTAssertNotNil(first)
+        XCTAssertEqual(navigation.request?.tab, .speakers)
+
+        navigation.showUnsavedSpeakerResults()
+        XCTAssertNotEqual(navigation.unsavedSpeakerResultsRequest, first)
+    }
 
     func testOnlyAQuitByTheUserIsAskedAbout() {
         func request(

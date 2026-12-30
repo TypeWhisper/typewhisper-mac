@@ -77,7 +77,7 @@ enum UnsavedResultsQuitPrompt {
         NSApp.activate(ignoringOtherApps: true)
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            SettingsNavigationCoordinator.shared.navigate(to: .speakers)
+            SettingsNavigationCoordinator.shared.showUnsavedSpeakerResults()
             ManagedAppWindowOpener.shared.open(id: "settings")
             return false
         case .alertThirdButtonReturn:

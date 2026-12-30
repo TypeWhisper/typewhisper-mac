@@ -29,6 +29,7 @@ struct SpeakersView: View {
     @ObservedObject private var premiumAccount = ServiceContainer.shared.premiumAccountService
     @ObservedObject private var recorder = AudioRecorderViewModel.shared
     @ObservedObject private var watchFolders = ServiceContainer.shared.watchFolderViewModel
+    @ObservedObject private var settingsNavigation = SettingsNavigationCoordinator.shared
     @ObservedObject private var voiceStore = ServiceContainer.shared.speakerVoiceProfileService.store
     @AppStorage(UserDefaultsKeys.calendarMeetingDetectSpeakers) private var detectsInCalendarMeetings = true
     // Only shows the page again when the switch changes; `HistorySavingPolicy` decides.
@@ -72,6 +73,10 @@ struct SpeakersView: View {
             }
         }
         .frame(minWidth: 500, minHeight: 400)
+        .onChange(of: settingsNavigation.unsavedSpeakerResultsRequest) {
+            openedResultID = nil
+            section = .recordings
+        }
         .onDrop(of: [.fileURL], isTargeted: $isDragTargeted) { providers in
             guard hasAccess else { return false }
             return handleDrop(providers)
