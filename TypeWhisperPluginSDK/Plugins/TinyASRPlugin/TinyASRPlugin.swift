@@ -260,21 +260,26 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         let terms = terms(from: dictionaryTermHints, prompt: prompt)
 
         return try await runtime.withRestart { [runtime] in
-            var target = targets[0]
-            if targets.count > 1 {
-                let detector = try await runtime.languageDetector(store: store)
-                guard let detected = try await detector.detect(in: audio.samples, among: targets.map(\.language.engineCode)),
-                      let match = targets.first(where: { $0.language.engineCode == detected.code }) else {
-                    // Nothing was said.
-                    return PluginTranscriptionResult(text: "")
+            let detector = targets.count > 1 ? try await runtime.languageDetector(store: store) : nil
+            func recognize(_ target: TinyASRTarget) async throws -> [RecognizedWord] {
+                try await runtime.model(for: target.pack, store: store).transcribe(
+                    audio.samples, language: target.language.engineCode, terms: terms.texts
+                ) {
+                    onProgress(terms.applySpelling(to: $0).transcript)
                 }
-                target = match
             }
-            let model = try await runtime.model(for: target.pack, store: store)
-            let words = try await model.transcribe(
-                audio.samples, language: target.language.engineCode, terms: terms.texts
+            let likeliest = if let detector { try await detector.likeliest(of: targets, in: audio.samples) } else { targets[0] }
+            guard var target = likeliest else {
+                // Nothing was said.
+                return PluginTranscriptionResult(text: "")
+            }
+            var words = try await recognize(target)
+            // No words in spite of speech often means that the language was wrong.
+            if words.isEmpty, let next = try await detector?.likeliest(
+                of: targets.filter({ $0.language != target.language }), in: audio.samples
             ) {
-                onProgress(terms.applySpelling(to: $0).transcript)
+                words = try await recognize(next)
+                if !words.isEmpty { target = next }
             }
             return TinyASRResult.make(terms.applySpelling(to: words), language: target.language)
         }

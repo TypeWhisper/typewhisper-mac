@@ -250,6 +250,26 @@ final class TinyASRPluginTests: XCTestCase {
         XCTAssertEqual(nothing.text, "")
     }
 
+    func testSpeechWithoutWordsIsTriedInTheNextLanguage() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], languages: ["de", "en"], detected: "en")
+        engine.wordless.update { $0 = ["en"] }
+        let file = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
+        XCTAssertEqual(file.text, "de one. de two.")
+        XCTAssertEqual(file.detectedLanguage, "de")
+
+        let live = try await plugin.createLiveTranscriptionSession(language: nil, translate: false, prompt: nil) { _ in true }
+        for _ in 0..<4 { try await live.appendAudio(samples: Self.speech(seconds: 1)) }
+        let result = try await live.finish()
+        XCTAssertEqual(result.text, "de 64000")
+        XCTAssertEqual(result.detectedLanguage, "de")
+
+        // No other language has words either.
+        engine.wordless.update { $0 = ["de", "en"] }
+        let nothing = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
+        XCTAssertEqual(nothing.text, "")
+        XCTAssertEqual(nothing.detectedLanguage, "en")
+    }
+
     func testAStoppedEngineIsReplacedAndTheRecordingTranscribedAgain() async throws {
         let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"])
         _ = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
@@ -347,6 +367,8 @@ private final class FakeEngine: SpeechEngine, @unchecked Sendable {
     let terms = Recorded<[[String]]>([])
     /// Recognitions that end with a stopped engine.
     let stops = Recorded(0)
+    /// Languages in which nothing is recognized.
+    let wordless = Recorded<Set<String>>([])
     let detected: String
 
     init(detected: String) { self.detected = detected }
@@ -379,6 +401,7 @@ private final class FakeModel: SpeechModel, @unchecked Sendable {
             isUsable = false
             throw SpeechEngineError.engineStopped
         }
+        if engine.wordless.value.contains(language) { return [] }
         return [language, "one.", language, "two."].enumerated().map {
             RecognizedWord(text: $1, start: Double($0), end: Double($0) + 0.5)
         }
@@ -386,16 +409,17 @@ private final class FakeModel: SpeechModel, @unchecked Sendable {
 
     func makeLiveSession(language: String, terms: [String]) async throws -> any LiveSpeechSession {
         engine.terms.update { $0.append(terms) }
-        return FakeSession(language: language)
+        return FakeSession(language: language, isWordless: engine.wordless.value.contains(language))
     }
 }
 
 private final class FakeSession: LiveSpeechSession, @unchecked Sendable {
     private let language: String
+    private let isWordless: Bool
     private var count = 0
-    init(language: String) { self.language = language }
+    init(language: String, isWordless: Bool) { (self.language, self.isWordless) = (language, isWordless) }
     private var words: [RecognizedWord] {
-        [RecognizedWord(text: language, start: 0, end: 1), RecognizedWord(text: "\(count)", start: 1, end: 2)]
+        isWordless ? [] : [RecognizedWord(text: language, start: 0, end: 1), RecognizedWord(text: "\(count)", start: 1, end: 2)]
     }
     func append(_ samples: [Float]) async throws -> [RecognizedWord]? { count += samples.count; return words }
     func finish() async throws -> [RecognizedWord] { words }
@@ -409,6 +433,7 @@ private final class FakeDetector: SpokenLanguageDetector {
     func speechDuration(in samples: [Float]) async throws -> Double { Double(samples.filter { $0 != 0 }.count) / 16_000 }
     func detect(in samples: [Float], among candidates: [String]) async throws -> DetectedLanguage? {
         engine.candidates.update { $0 = candidates }
-        return try await speechDuration(in: samples) > 0 ? DetectedLanguage(code: engine.detected, probability: 0.95) : nil
+        let code = candidates.contains(engine.detected) ? engine.detected : candidates[0]
+        return try await speechDuration(in: samples) > 0 ? DetectedLanguage(code: code, probability: 0.95) : nil
     }
 }

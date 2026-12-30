@@ -114,6 +114,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
     /// New audio between two looks at the language, and the audio looked at.
     private static let detectionInterval = sampleRate / 2
     private static let detectionWindow = 15 * sampleRate
+    private static let longestRetry = 60 * sampleRate
 
     private let targets: [TinyASRTarget]
     private let detector: (any SpokenLanguageDetector)?
@@ -129,6 +130,8 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
     // Used only while holding `gate`.
     private var target: TinyASRTarget?
     private var pending: [Float] = []
+    /// The audio of a session with a detected language, until its first word.
+    private var unheard: [Float]?
     private var nextDetection = TinyASRLiveTranscription.detectionInterval
     private var wantsProgress = true
 
@@ -158,6 +161,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
                 try await detectLanguage(isFinal: false)
                 return
             }
+            unheard?.append(contentsOf: samples)
             report(try await session.append(samples))
         }
     }
@@ -171,7 +175,9 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
                 defer { self.session = nil }
                 return self.session
             }
-            return (try await session?.finish() ?? [], target?.language)
+            let words = try await session?.finish() ?? []
+            if words.isEmpty, let retried = try await retryInTheNextLanguage() { return retried }
+            return (words, target?.language)
         }
         return TinyASRResult.make(terms.applySpelling(to: words), language: language)
     }
@@ -215,6 +221,7 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
         try await start(target)
         let audio = pending
         pending = []
+        unheard = audio
         guard let session = currentSession else { throw CancellationError() }
         // In pieces, so a cancelled session does not work through a long recording.
         for start in stride(from: 0, to: audio.count, by: Self.sampleRate) {
@@ -223,9 +230,29 @@ final class TinyASRLiveTranscription: LiveTranscriptionSession, @unchecked Senda
         }
     }
 
+    /// No words in spite of speech often means that the language was wrong.
+    private func retryInTheNextLanguage() async throws -> ([RecognizedWord], TinyASRLanguage?)? {
+        guard let detector, let target, let unheard else { return nil }
+        let others = targets.filter { $0.language != target.language }
+        guard let next = try await detector.likeliest(of: others, in: Array(unheard.suffix(Self.detectionWindow))) else { return nil }
+        let session = try await open(next)
+        _ = try await session.append(unheard)
+        let words = try await session.finish()
+        return words.isEmpty ? nil : (words, next.language)
+    }
+
     private func report(_ words: [RecognizedWord]?) {
+        if words?.isEmpty == false || (unheard?.count ?? 0) > Self.longestRetry { unheard = nil }
         guard let words, wantsProgress, !lock.withLock({ isEnded }) else { return }
         let text = terms.applySpelling(to: words).transcript
         if !text.isEmpty, !onProgress(text) { wantsProgress = false }
+    }
+}
+
+extension SpokenLanguageDetector {
+    /// The target whose language is the likeliest, or nil when nothing was said.
+    func likeliest(of targets: [TinyASRTarget], in samples: [Float]) async throws -> TinyASRTarget? {
+        guard !targets.isEmpty, let detected = try await detect(in: samples, among: targets.map(\.language.engineCode)) else { return nil }
+        return targets.first { $0.language.engineCode == detected.code }
     }
 }
