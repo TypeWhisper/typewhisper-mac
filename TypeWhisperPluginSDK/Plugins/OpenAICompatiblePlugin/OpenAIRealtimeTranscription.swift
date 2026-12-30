@@ -112,6 +112,12 @@ public actor PluginOpenAIRealtimeTranscriptCollector {
     private var lastTextAt: ContinuousClock.Instant?
     /// A turn without speech is reported as complete with an empty transcript.
     private(set) var heardNothing = false
+    /// Items the server announced and has not completed.
+    private var pendingItems: Set<String> = []
+    private var sentCommit = false
+    private var commitHadNoSpeech = false
+    /// The server ends turns itself, so an empty turn says nothing about the audio after it.
+    private var serverEndsTurns = false
 
     public init() {}
 
@@ -122,6 +128,7 @@ public actor PluginOpenAIRealtimeTranscriptCollector {
             throw PluginTranscriptionError.apiError("Invalid OpenAI realtime event")
         }
 
+        trackItem(type: type, json: json)
         switch type {
         case "conversation.item.input_audio_transcription.delta":
             let itemID = json["item_id"] as? String ?? Self.unidentifiedItemID
@@ -156,6 +163,40 @@ public actor PluginOpenAIRealtimeTranscriptCollector {
         default:
             return nil
         }
+    }
+
+    private func trackItem(type: String, json: [String: Any]) {
+        let itemID = json["item_id"] as? String ?? ""
+        switch type {
+        case "input_audio_buffer.speech_started", "conversation.item.input_audio_transcription.delta":
+            pendingItems.insert(itemID)
+        case "input_audio_buffer.speech_stopped", "input_audio_buffer.committed":
+            pendingItems.insert(itemID)
+            if !sentCommit { serverEndsTurns = true }
+        case "conversation.item.input_audio_transcription.completed":
+            if !sentCommit { serverEndsTurns = true }
+            // Without a transcript it stays open whether the server heard words.
+            guard let transcript = json["transcript"] as? String else {
+                pendingItems.insert(itemID)
+                return
+            }
+            pendingItems.remove(itemID)
+            if sentCommit, transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                commitHadNoSpeech = true
+            }
+        default:
+            break
+        }
+    }
+
+    func willCommit() {
+        sentCommit = true
+    }
+
+    /// The server answered the commit with an empty transcript, never wrote a word and owes
+    /// no other turn. Any doubt keeps the wait for words.
+    var confirmedSilence: Bool {
+        commitHadNoSpeech && pendingItems.isEmpty && !serverEndsTurns && currentText().isEmpty
     }
 
     public func currentText() -> String {
@@ -493,6 +534,10 @@ public final class PluginOpenAIRealtimeTranscriptionSession: LiveTranscriptionSe
         }
     }
 
+    var confirmedSilence: Bool {
+        get async { await collector.confirmedSilence }
+    }
+
     public func finish() async throws -> PluginTranscriptionResult {
         let shouldFinish = state.withLock { state in
             guard !state.finished else { return false }
@@ -510,6 +555,7 @@ public final class PluginOpenAIRealtimeTranscriptionSession: LiveTranscriptionSe
                 try await waitForQuiet()
             }
             if !(await collector.hasCompletedTranscript) {
+                await collector.willCommit()
                 try? await webSocketTask.send(.string(#"{"type":"input_audio_buffer.commit"}"#))
             }
             try await waitForCompletedTranscript()
@@ -520,7 +566,8 @@ public final class PluginOpenAIRealtimeTranscriptionSession: LiveTranscriptionSe
         }
 
         let result = await collector.finalResult(fallbackLanguage: fallbackLanguage)
-        if result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, webSocketTask != nil, !isRecordingPiece {
+        if result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, webSocketTask != nil, !isRecordingPiece,
+           !(await collector.confirmedSilence) {
             throw PluginTranscriptionError.apiError("Realtime API returned no transcript")
         }
         return result
@@ -573,6 +620,9 @@ public final class PluginOpenAIRealtimeTranscriptionSession: LiveTranscriptionSe
                 return
             }
             if isRecordingPiece, await collector.heardNothing {
+                return
+            }
+            if await collector.confirmedSilence {
                 return
             }
             if let error = await collector.error {
@@ -657,18 +707,19 @@ enum OpenAICompatibleRealtimeRecording {
         guard samples.count > maximumDirectSampleCount else {
             return try await transcribe(samples[...], chunkSampleCount: chunkSampleCount) {
                 try await connect(false, onProgress)
-            }
+            }.result
         }
 
         let pieces = pieces(of: samples)
         let texts = OSAllocatedUnfairLock(initialState: [String](repeating: "", count: pieces.count))
+        let silentPieceCount = OSAllocatedUnfairLock(initialState: 0)
         let detectedLanguage = try await withThrowingTaskGroup(of: String?.self) { group in
             for (index, piece) in pieces.enumerated() {
                 if index >= maximumParallelPieces {
                     _ = try await group.next()
                 }
                 group.addTask {
-                    let result = try await transcribe(samples[piece], chunkSampleCount: chunkSampleCount) {
+                    let (result, isSilent) = try await transcribe(samples[piece], chunkSampleCount: chunkSampleCount) {
                         try await connect(true) { text in
                             onProgress(texts.withLock { texts in
                                 texts[index] = text
@@ -677,6 +728,7 @@ enum OpenAICompatibleRealtimeRecording {
                         }
                     }
                     texts.withLock { $0[index] = result.text }
+                    if isSilent { silentPieceCount.withLock { $0 += 1 } }
                     return result.detectedLanguage
                 }
             }
@@ -684,7 +736,7 @@ enum OpenAICompatibleRealtimeRecording {
         }
 
         let text = joinedText(texts.withLock { $0 })
-        guard !text.isEmpty else {
+        guard !text.isEmpty || silentPieceCount.withLock({ $0 }) == pieces.count else {
             throw PluginTranscriptionError.apiError("Realtime API returned no transcript")
         }
         return PluginTranscriptionResult(text: text, detectedLanguage: detectedLanguage)
@@ -694,14 +746,16 @@ enum OpenAICompatibleRealtimeRecording {
         _ samples: ArraySlice<Float>,
         chunkSampleCount: Int,
         connect: () async throws -> any LiveTranscriptionSession
-    ) async throws -> PluginTranscriptionResult {
+    ) async throws -> (result: PluginTranscriptionResult, isSilent: Bool) {
         let session = try await connect()
+        let realtimeSession = session as? PluginOpenAIRealtimeTranscriptionSession
         do {
             for start in stride(from: samples.startIndex, to: samples.endIndex, by: chunkSampleCount) {
                 let end = min(start + chunkSampleCount, samples.endIndex)
                 try await session.appendAudio(samples: Array(samples[start..<end]))
             }
-            return try await session.finish()
+            let result = try await session.finish()
+            return (result, await realtimeSession?.confirmedSilence ?? false)
         } catch {
             await session.cancel()
             throw error
