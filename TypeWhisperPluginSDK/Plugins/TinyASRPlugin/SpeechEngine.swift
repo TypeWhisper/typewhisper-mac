@@ -96,7 +96,7 @@ enum SpeechEngineError: LocalizedError, Equatable {
         let bundle = TinyASRPlugin.localizationBundle
         switch self {
         case .loadFailed:
-            return String(localized: "The language pack could not be loaded. Remove it in the TinyASR settings and download it again.", bundle: bundle)
+            return String(localized: "The language could not be loaded. Remove it in the TinyASR settings and add it again.", bundle: bundle)
         case .unsupportedLanguage(let code):
             return TinyASRPluginError.languageUnavailable(code).errorDescription
         case .invalidOutput, .engineStopped:

@@ -2,6 +2,12 @@ import CryptoKit
 import Foundation
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
+struct TinyASRDownloadProgress: Sendable, Equatable {
+    var done: Int64
+    let total: Int64
+    var fraction: Double { total > 0 ? Double(done) / Double(total) : 0 }
+}
+
 /// The installed files. A file is in place only after its checksum matched.
 struct TinyASRPackStore: Sendable {
     typealias Fetch = @Sendable (_ file: TinyASRFile, _ onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL
@@ -34,7 +40,13 @@ struct TinyASRPackStore: Sendable {
         [TinyASRCatalog.voiceActivity, TinyASRCatalog.languageDetector, pack.file].filter { !isInstalled($0) }
     }
 
-    func install(_ pack: TinyASRPack, onProgress: @escaping @Sendable (Double) -> Void) async throws {
+    /// What the installed files take.
+    var installedBytes: Int64 {
+        let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])
+        return (files ?? []).reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
+
+    func install(_ pack: TinyASRPack, onProgress: @escaping @Sendable (TinyASRDownloadProgress) -> Void) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let missing = missingFiles(for: pack)
         let total = missing.reduce(0) { $0 + $1.size }
@@ -54,7 +66,7 @@ struct TinyASRPackStore: Sendable {
         for file in missing {
             let before = done
             let archive = try await fetch(file) { fraction in
-                onProgress((Double(before) + fraction * Double(file.size)) / Double(total))
+                onProgress(TinyASRDownloadProgress(done: before + Int64(fraction * Double(file.size)), total: total))
             }
             defer { try? FileManager.default.removeItem(at: archive) }
             try Task.checkCancellation()
@@ -66,12 +78,11 @@ struct TinyASRPackStore: Sendable {
             try Self.unzipped(data).write(to: url(of: file), options: .atomic)
             done += file.size
         }
-        onProgress(1)
     }
 
-    /// The shared files go with the last pack.
-    func remove(_ pack: TinyASRPack) throws {
-        let isLast = installedPacks().allSatisfy { $0.id == pack.id }
+    /// The shared files go with the last pack, unless a download counts on them.
+    func remove(_ pack: TinyASRPack, whileDownloading: Bool = false) throws {
+        let isLast = !whileDownloading && installedPacks().allSatisfy { $0.id == pack.id }
         for file in [pack.file] + (isLast ? [TinyASRCatalog.voiceActivity, TinyASRCatalog.languageDetector] : [])
             where isInstalled(file) {
             try FileManager.default.removeItem(at: url(of: file))

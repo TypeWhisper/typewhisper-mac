@@ -37,14 +37,20 @@ final class TinyASRPluginTests: XCTestCase {
         XCTAssertEqual(spelled("a notion of it, I type, whisper and typewhisperer"), "a notion of it, I type, whisper and typewhisperer")
     }
 
-    func testTheHelperNamesTheCommitItWasBuiltFrom() throws {
+    @MainActor func testTheHelperNamesTheCommitItWasBuiltFrom() throws {
         let path = try XCTUnwrap(TinyASRSettingsView.helperSource).path
         XCTAssertNotNil(path.wholeMatch(of: /\/TypeWhisper\/typewhisper-mac\/tree\/[0-9a-f]{40}\/Vendor\/TinyASRHelper/), path)
     }
 
-    func testKurdishPackNamesItsTwoLanguagesApart() throws {
-        let pack = try XCTUnwrap(TinyASRCatalog.packs.first { $0.id == "ku" })
-        XCTAssertEqual(Set(pack.displayName().components(separatedBy: ", ")).count, 2)
+    func testEveryLanguageToChooseHasItsOwnName() {
+        let languages = TinyASRCatalog.languages
+        for locale in ["en", "de"].map(Locale.init) {
+            let names = Dictionary(grouping: languages) { $0.displayName(locale: locale) }
+            XCTAssertEqual(names.filter { $0.value.count > 1 || $0.key == $0.value[0].code }.keys.sorted(), [])
+        }
+        let codes = languages.map(\.code)
+        XCTAssertTrue(Set(["en", "no", "nn", "sr", "sr-Latn", "zh-Hans", "zh-Hant", "uz-Latn", "uz-Cyrl"]).isSubset(of: codes))
+        XCTAssertFalse(codes.contains("zh") || codes.contains("uz"))
     }
 
     func testLanguageCodesFindTheirPack() throws {
@@ -64,8 +70,8 @@ final class TinyASRPluginTests: XCTestCase {
 
     func testDetectionOffersEachLanguageOnce() {
         let packs = TinyASRCatalog.packs.filter { ["en-ru-uk", "en-es-it-pt", "zh"].contains($0.id) }
-        let targets = TinyASRCatalog.detectionTargets(among: [], in: packs)
-        XCTAssertEqual(targets.map(\.language.code), ["en", "ru", "uk", "es", "it", "pt", "zh"])
+        let targets = TinyASRCatalog.detectionTargets(among: ["en", "zh-Hant", "zh-Hans", "es"], in: packs)
+        XCTAssertEqual(targets.map(\.language.code), ["en", "zh-Hant", "es"])
         XCTAssertEqual(TinyASRCatalog.detectionTargets(among: ["es", "de", "en"], in: packs).map(\.language.code), ["es", "en"])
     }
 
@@ -109,12 +115,74 @@ final class TinyASRPluginTests: XCTestCase {
         XCTAssertFalse(store.isInstalled(TinyASRCatalog.voiceActivity))
     }
 
+    func testLanguagesShareTheirFiles() async throws {
+        let (plugin, _, host) = try makePlugin(packs: ["fr-de", "en-ru-uk"], languages: ["de", "en"])
+        let store = TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory)
+        func language(_ code: String) throws -> TinyASRLanguage { try XCTUnwrap(TinyASRCatalog.languages.first { $0.code == code }) }
+        XCTAssertEqual(plugin.languages.map(\.code), ["de", "en"])
+        XCTAssertEqual(plugin.downloadedModels.map(\.languageCount), [1, 1])
+
+        // French comes with German: ready at once, and its files stay until both are gone.
+        plugin.add(try language("fr"))
+        XCTAssertEqual(plugin.status(of: try language("fr")), .ready)
+        await plugin.remove(try language("de"))
+        XCTAssertEqual(store.installedPacks().map(\.id), ["fr-de", "en-ru-uk"])
+        await plugin.remove(try language("fr"))
+        XCTAssertEqual(store.installedPacks().map(\.id), ["en-ru-uk"])
+        XCTAssertEqual(host.userDefault(forKey: "languages") as? [String], ["en"])
+
+        try await plugin.deleteDownloadedModel("en-ru-uk")
+        XCTAssertEqual(plugin.languages, [])
+        XCTAssertFalse(plugin.isConfigured)
+        XCTAssertEqual(plugin.installedBytes, 0)
+    }
+
+    func testALanguageShowsItsDownload() async throws {
+        let host = try PluginTestHostServices()
+        addTeardownBlock { host.cleanup() }
+        var store = TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory)
+        let requested = Recorded<[String]>([])
+        let failing = Recorded(false)
+        store.fetch = { file, onProgress in
+            requested.update { $0.append(file.name) }
+            if failing.value { throw URLError(.notConnectedToInternet) }
+            onProgress(0.5)
+            try await Task.sleep(for: .seconds(60))
+            throw URLError(.timedOut)
+        }
+        let plugin = TinyASRPlugin(runtime: TinyASRRuntime(engine: FakeEngine(detected: "de")))
+        plugin.activate(host: host, store: store)
+        func language(_ code: String) throws -> TinyASRLanguage { try XCTUnwrap(TinyASRCatalog.languages.first { $0.code == code }) }
+        let (german, french) = (try language("de"), try language("fr"))
+        XCTAssertEqual(plugin.languages, [])
+
+        // Both languages wait for the same file.
+        plugin.add(german)
+        plugin.add(french)
+        let total = try XCTUnwrap(TinyASRCatalog.pack("fr-de")).file.size + TinyASRCatalog.voiceActivity.size + TinyASRCatalog.languageDetector.size
+        let half = TinyASRPlugin.LanguageStatus.download(.running(.init(done: TinyASRCatalog.voiceActivity.size / 2, total: total)))
+        try await waitUntil { plugin.status(of: german) == half }
+        XCTAssertEqual(plugin.status(of: french), half)
+        XCTAssertEqual(requested.value, [TinyASRCatalog.voiceActivity.name])
+        XCTAssertFalse(plugin.isConfigured)
+
+        await plugin.remove(german)
+        XCTAssertEqual(plugin.status(of: french), half)
+        await plugin.remove(french)
+        XCTAssertNil(plugin.currentSettingsActivity)
+
+        failing.update { $0 = true }
+        plugin.add(german)
+        try await waitUntil { if case .download(.failed) = plugin.status(of: german) { true } else { false } }
+        XCTAssertEqual(plugin.languages, [german])
+    }
+
     // MARK: - Transcription
 
-    func testNothingLoadsOrDownloadsWithoutAPack() async throws {
+    func testNothingLoadsOrDownloadsWithoutALanguage() async throws {
         let (plugin, engine, _) = try makePlugin(packs: [])
         XCTAssertFalse(plugin.isConfigured)
-        await assertThrows(.noPackInstalled) { _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil) }
+        await assertThrows(.noLanguageInstalled) { _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil) }
         XCTAssertEqual(engine.loads.value, [])
     }
 
@@ -134,15 +202,22 @@ final class TinyASRPluginTests: XCTestCase {
         await assertThrows(.translationUnsupported) { _ = try await plugin.transcribe(audio: Self.audio, language: "en", translate: true, prompt: nil) }
     }
 
-    func testAutomaticLanguageIsDetectedAmongTheInstalledOrHintedOnes() async throws {
-        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], detected: "de")
+    func testAutomaticLanguageIsDetectedAmongTheAddedOrHintedOnes() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de", "en-ru-uk"], languages: ["de", "en"], detected: "de")
         let result = try await plugin.transcribe(audio: Self.audio, language: "auto", translate: false, prompt: nil)
         XCTAssertEqual(result.detectedLanguage, "de")
-        XCTAssertEqual(engine.candidates.value, ["de", "fr", "en", "ru", "uk"])
+        XCTAssertEqual(engine.candidates.value, ["de", "en"])
         _ = try await plugin.transcribe(
-            audio: Self.audio, languageSelection: .init(languageHints: ["en", "de"]), translate: false, prompt: nil
+            audio: Self.audio, languageSelection: .init(languageHints: ["uk", "de"]), translate: false, prompt: nil
         )
-        XCTAssertEqual(engine.candidates.value, ["en", "de"])
+        XCTAssertEqual(engine.candidates.value, ["uk", "de"])
+    }
+
+    func testOneLanguageNeedsNoDetection() async throws {
+        let (plugin, engine, _) = try makePlugin(packs: ["fr-de"], languages: ["de"])
+        _ = try await plugin.transcribe(audio: Self.audio, language: nil, translate: false, prompt: nil)
+        XCTAssertEqual(engine.loads.value, ["fr-de.tzf"])
+        XCTAssertEqual(plugin.supportedLanguages, ["de"])
     }
 
     func testLiveSessionWaitsForTheLanguageAndKeepsTheEarlierAudio() async throws {
@@ -202,7 +277,7 @@ final class TinyASRPluginTests: XCTestCase {
         let (plugin, engine, host) = try makePlugin(packs: ["fr-de"])
         let pack = try XCTUnwrap(TinyASRCatalog.pack("fr-de"))
         try FileManager.default.removeItem(at: TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory).url(of: pack.file))
-        await assertThrows(.noPackInstalled) { _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil) }
+        await assertThrows(.noLanguageInstalled) { _ = try await plugin.transcribe(audio: Self.audio, language: "de", translate: false, prompt: nil) }
         XCTAssertFalse(plugin.isConfigured)
         XCTAssertEqual(engine.loads.value, [])
     }
@@ -227,7 +302,12 @@ final class TinyASRPluginTests: XCTestCase {
         [Float](repeating: 0.1, count: Int(seconds * 16_000))
     }
 
-    private func makePlugin(packs: [String], detected: String = "de") throws -> (TinyASRPlugin, FakeEngine, PluginTestHostServices) {
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition())
+    }
+
+    private func makePlugin(packs: [String], languages: [String]? = nil, detected: String = "de") throws -> (TinyASRPlugin, FakeEngine, PluginTestHostServices) {
         let host = try PluginTestHostServices()
         addTeardownBlock { host.cleanup() }
         let store = TinyASRPackStore(pluginDataDirectory: host.pluginDataDirectory)
@@ -235,6 +315,7 @@ final class TinyASRPluginTests: XCTestCase {
         for file in [TinyASRCatalog.voiceActivity, TinyASRCatalog.languageDetector] + packs.compactMap({ TinyASRCatalog.pack($0)?.file }) {
             try Data([1]).write(to: store.url(of: file))
         }
+        host.setUserDefault(languages ?? packs.compactMap { TinyASRCatalog.pack($0)?.languages[0].code }, forKey: "languages")
         let engine = FakeEngine(detected: detected)
         let plugin = TinyASRPlugin(runtime: TinyASRRuntime(engine: engine))
         plugin.activate(host: host, store: store)

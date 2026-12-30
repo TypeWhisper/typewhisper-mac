@@ -24,12 +24,13 @@ struct TinyASRLanguage: Sendable, Equatable {
         engineCode = engine ?? code
     }
 
-    /// The system calls both Kurmanji and the whole language "Kurdish".
-    func displayName(locale: Locale) -> String {
+    /// The system calls both Kurmanji and the whole language "Kurdish", and Norwegian says no more than that.
+    func displayName(locale: Locale = .current) -> String {
         switch code {
         case "ku": String(localized: "Kurdish (Kurmanji)", bundle: TinyASRPlugin.localizationBundle)
         case "ckb": String(localized: "Kurdish (Sorani)", bundle: TinyASRPlugin.localizationBundle)
-        default: locale.localizedString(forLanguageCode: code) ?? code
+        case "no": locale.localizedString(forIdentifier: "nb") ?? code
+        default: locale.localizedString(forIdentifier: code) ?? code
         }
     }
 }
@@ -39,15 +40,6 @@ struct TinyASRPack: Sendable, Equatable, Identifiable {
     let id: String
     let file: TinyASRFile
     let languages: [TinyASRLanguage]
-
-    /// The names of the languages, without the variants of one language.
-    func displayName(locale: Locale = .current) -> String {
-        var seen = Set<String>()
-        return languages
-            .filter { seen.insert(TinyASRCatalog.baseCode($0.code)).inserted }
-            .map { $0.displayName(locale: locale) }
-            .joined(separator: ", ")
-    }
 }
 
 /// What a transcription uses: a pack and the language in the pack's own spelling.
@@ -263,13 +255,28 @@ enum TinyASRCatalog {
         ),
     ]
 
+    /// What the user chooses from: every language once, in each of its scripts.
+    static let languages: [TinyASRLanguage] = {
+        var seen = Set<String>()
+        return packs.flatMap { pack in
+            // Of `zh` and `zh-Hans`, which are the same to the model, the one that names the script.
+            pack.languages.filter { language in
+                !pack.languages.contains { $0.engineCode == language.engineCode && $0.code.count > language.code.count }
+            }
+        }.filter { seen.insert($0.code).inserted }
+    }()
+
     static func pack(_ id: String) -> TinyASRPack? {
         packs.first { $0.id == id }
     }
 
-    static func languageCodes(of packs: [TinyASRPack]) -> [String] {
+    /// The TypeWhisper codes that lead to these languages.
+    static func languageCodes(of targets: [TinyASRTarget]) -> [String] {
         var seen = Set<String>()
-        return packs.flatMap(\.languages).map(\.code).filter { seen.insert($0).inserted }
+        return targets
+            .flatMap { target in target.pack.languages.filter { $0.engineCode == target.language.engineCode } }
+            .map(\.code)
+            .filter { seen.insert($0).inserted }
     }
 
     /// The pack and spelling for a TypeWhisper language code such as `de`, `pt-BR` or `zh-Hant-TW`,
@@ -290,9 +297,8 @@ enum TinyASRCatalog {
         return nil
     }
 
-    /// One target per language, for telling the languages apart. Without `codes` every language of `packs`.
+    /// One target per language, for telling the languages apart.
     static func detectionTargets(among codes: [String], in packs: [TinyASRPack]) -> [TinyASRTarget] {
-        let codes = codes.isEmpty ? languageCodes(of: packs) : codes
         var seen = Set<String>()
         return codes.compactMap { target(for: $0, in: packs) }.filter { seen.insert(baseCode($0.language.code)).inserted }
     }

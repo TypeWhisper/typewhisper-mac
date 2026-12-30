@@ -1,12 +1,52 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Cancel" : {
+    "%@ MB on this Mac. Your voice stays here." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abbrechen"
+            "value" : "%@ MB auf diesem Mac. Deine Stimme bleibt hier."
+          }
+        }
+      }
+    },
+    "Each language is a download of 30 to 45 MB. Your voice stays on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für jede Sprache werden 30 bis 45 MB geladen. Deine Stimme bleibt auf diesem Mac."
+          }
+        }
+      }
+    },
+    "Add %@ in the TinyASR settings first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge zuerst in den TinyASR-Einstellungen %@ hinzu."
+          }
+        }
+      }
+    },
+    "Add a Language" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprache hinzufügen"
+          }
+        }
+      }
+    },
+    "Add a language in the TinyASR settings first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge zuerst in den TinyASR-Einstellungen eine Sprache hinzu."
           }
         }
       }
@@ -21,36 +61,6 @@
         }
       }
     },
-    "Download %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ laden"
-          }
-        }
-      }
-    },
-    "Download a language pack in the TinyASR settings first." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lade zuerst ein Sprachpaket in den TinyASR-Einstellungen."
-          }
-        }
-      }
-    },
-    "Download the language pack for %@ in the TinyASR settings first." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lade zuerst das Sprachpaket für %@ in den TinyASR-Einstellungen."
-          }
-        }
-      }
-    },
     "Downloading %@" : {
       "localizations" : {
         "de" : {
@@ -61,22 +71,22 @@
         }
       }
     },
-    "Downloading language pack" : {
+    "Downloading language" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprachpaket wird geladen"
+            "value" : "Sprache wird geladen"
           }
         }
       }
     },
-    "Installed" : {
+    "Downloading… %@ of %@ MB" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installiert"
+            "value" : "Lädt … %1$@ von %2$@ MB"
           }
         }
       }
@@ -101,12 +111,12 @@
         }
       }
     },
-    "Language Packs" : {
+    "License and Source Code" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprachpakete"
+            "value" : "Lizenz und Quellcode"
           }
         }
       }
@@ -121,22 +131,22 @@
         }
       }
     },
-    "No language pack matches." : {
+    "No language matches." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kein passendes Sprachpaket."
+            "value" : "Keine Sprache passt."
           }
         }
       }
     },
-    "Remove" : {
+    "Ready" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entfernen"
+            "value" : "Bereit"
           }
         }
       }
@@ -151,32 +161,12 @@
         }
       }
     },
-    "Remove language pack?" : {
+    "Search %lld languages…" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprachpaket entfernen?"
-          }
-        }
-      }
-    },
-    "Search languages" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sprachen suchen"
-          }
-        }
-      }
-    },
-    "Small models that transcribe on the processor while you speak. Audio stays on this Mac. Download a pack for each language you speak. With several languages, TinyASR recognizes which one it hears." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kleine Modelle, die schon beim Sprechen auf dem Prozessor transkribieren. Audio bleibt auf diesem Mac. Lade für jede Sprache, die du sprichst, ein Paket. Bei mehreren Sprachen erkennt TinyASR, welche gesprochen wird."
+            "value" : "%lld Sprachen durchsuchen …"
           }
         }
       }
@@ -201,42 +191,32 @@
         }
       }
     },
-    "The downloaded language pack is damaged. Try again." : {
+    "The downloaded file is damaged. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das geladene Sprachpaket ist beschädigt. Versuche es noch einmal."
+            "value" : "Die geladene Datei ist beschädigt. Versuche es erneut."
           }
         }
       }
     },
-    "The language pack could not be downloaded." : {
+    "The language could not be downloaded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Sprachpaket konnte nicht geladen werden."
+            "value" : "Die Sprache konnte nicht geladen werden."
           }
         }
       }
     },
-    "The language pack could not be loaded. Remove it in the TinyASR settings and download it again." : {
+    "The language could not be loaded. Remove it in the TinyASR settings and add it again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Sprachpaket konnte nicht geladen werden. Entferne es in den TinyASR-Einstellungen und lade es erneut."
-          }
-        }
-      }
-    },
-    "This removes %@ from this Mac." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Damit wird %@ von diesem Mac entfernt."
+            "value" : "Die Sprache konnte nicht geöffnet werden. Entferne sie in den TinyASR-Einstellungen und füge sie wieder hinzu."
           }
         }
       }
@@ -271,12 +251,42 @@
         }
       }
     },
+    "TinyASR recognizes which one you speak, once for each dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASR erkennt, welche du sprichst, einmal pro Diktat."
+          }
+        }
+      }
+    },
     "TinyASR stopped unexpectedly. Try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "TinyASR wurde unerwartet beendet. Versuche es noch einmal."
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Which languages do you speak?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welche Sprachen sprichst du?"
           }
         }
       }

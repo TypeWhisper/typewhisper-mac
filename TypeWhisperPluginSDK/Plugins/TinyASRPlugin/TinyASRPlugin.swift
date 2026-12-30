@@ -4,7 +4,7 @@ import SwiftUI
 @_spi(FirstPartyPlugins) import TypeWhisperPluginSDK
 
 enum TinyASRPluginError: LocalizedError, Equatable {
-    case noPackInstalled
+    case noLanguageInstalled
     case languageNotInstalled(String)
     case languageUnavailable(String)
     case translationUnsupported
@@ -15,12 +15,12 @@ enum TinyASRPluginError: LocalizedError, Equatable {
     var errorDescription: String? {
         let bundle = TinyASRPlugin.localizationBundle
         switch self {
-        case .noPackInstalled:
-            return String(localized: "Download a language pack in the TinyASR settings first.", bundle: bundle)
+        case .noLanguageInstalled:
+            return String(localized: "Add a language in the TinyASR settings first.", bundle: bundle)
         case .languageNotInstalled(let code):
             let name = Locale.current.localizedString(forLanguageCode: code) ?? code
             return String.localizedStringWithFormat(
-                String(localized: "Download the language pack for %@ in the TinyASR settings first.", bundle: bundle), name
+                String(localized: "Add %@ in the TinyASR settings first.", bundle: bundle), name
             )
         case .languageUnavailable(let code):
             let name = Locale.current.localizedString(forLanguageCode: code) ?? code
@@ -30,9 +30,9 @@ enum TinyASRPluginError: LocalizedError, Equatable {
         case .translationUnsupported:
             return String(localized: "TinyASR does not translate.", bundle: bundle)
         case .downloadFailed:
-            return String(localized: "The language pack could not be downloaded.", bundle: bundle)
+            return String(localized: "The language could not be downloaded.", bundle: bundle)
         case .verificationFailed, .invalidArchive:
-            return String(localized: "The downloaded language pack is damaged. Try again.", bundle: bundle)
+            return String(localized: "The downloaded file is damaged. Try again.", bundle: bundle)
         }
     }
 }
@@ -52,16 +52,45 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     }
 
     enum Download: Sendable, Equatable {
-        case running(Double)
+        case running(TinyASRDownloadProgress)
         case failed(String)
     }
+
+    enum LanguageStatus: Equatable {
+        case ready
+        case download(Download)
+        /// Its files are gone, or TypeWhisper quit during the download.
+        case missing
+    }
+
+    private static let languagesKey = "languages"
 
     private struct State {
         var host: (any HostServices)?
         var store: TinyASRPackStore?
+        /// The codes of the languages the user added. Packs only appear where they are downloaded and stored.
+        var languages: [String] = []
         var installed: [TinyASRPack] = []
         var downloads: [String: Download] = [:]
         var tasks: [String: Task<Void, Never>] = [:]
+
+        /// The pack for a language: one that is here or on its way, before another is downloaded.
+        func pack(for code: String) -> TinyASRPack? {
+            let coming = TinyASRCatalog.packs.filter { tasks[$0.id] != nil }
+            return [installed, coming, TinyASRCatalog.packs].lazy
+                .compactMap { TinyASRCatalog.target(for: code, in: $0)?.pack }.first
+        }
+
+        /// The languages that can be transcribed now.
+        var ready: [TinyASRTarget] { languages.compactMap { TinyASRCatalog.target(for: $0, in: installed) } }
+
+        /// Installed or loading for a language the user removed.
+        var unusedPacks: [TinyASRPack] {
+            let used = Set(languages.compactMap { pack(for: $0)?.id })
+            return TinyASRCatalog.packs.filter {
+                !used.contains($0.id) && (installed.contains($0) || downloads[$0.id] != nil)
+            }
+        }
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -84,11 +113,23 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
 
     func activate(host: any HostServices, store: TinyASRPackStore) {
         let installed = store.installedPacks()
+        let languages = host.userDefault(forKey: Self.languagesKey) as? [String] ?? Self.likelyLanguages(of: installed)
         state.withLock {
             $0.host = host
             $0.store = store
+            $0.languages = languages
             $0.installed = installed
         }
+    }
+
+    /// For packs that are here without a choice of languages: the user's macOS languages, or the first of a pack.
+    private static func likelyLanguages(of packs: [TinyASRPack]) -> [String] {
+        let preferred = Set(Locale.preferredLanguages.map(TinyASRCatalog.baseCode))
+        var seen = Set<String>()
+        return packs.flatMap { pack in
+            let likely = pack.languages.filter { preferred.contains($0.code) }
+            return likely.isEmpty ? [pack.languages[0]] : likely
+        }.map(\.code).filter { seen.insert($0).inserted }
     }
 
     func deactivate() {
@@ -105,9 +146,9 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     var providerId: String { "tinyasr" }
     var providerDisplayName: String { Self.pluginName }
 
-    /// A pack loads in a fraction of a second when a transcription starts, so the engine is ready
-    /// as soon as one is installed.
-    var isConfigured: Bool { !installedPacks.isEmpty }
+    /// A model loads in a fraction of a second when a transcription starts, so the engine is ready
+    /// as soon as one language is.
+    var isConfigured: Bool { state.withLock { !$0.ready.isEmpty } }
 
     var transcriptionModels: [PluginModelInfo] {
         [
@@ -131,10 +172,12 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     /// The helper chooses from a long list what resembles the audio.
     var dictionaryTermsBudget: DictionaryTermsBudget { DictionaryTermsBudget(maxTerms: 1000) }
 
-    /// The languages of the installed packs, or of all packs while none is installed.
+    /// The languages the user added, or all while none is ready.
     var supportedLanguages: [String] {
-        let installed = installedPacks
-        return TinyASRCatalog.languageCodes(of: installed.isEmpty ? TinyASRCatalog.packs : installed)
+        let ready = state.withLock { $0.ready }
+        return TinyASRCatalog.languageCodes(of: ready.isEmpty ? TinyASRCatalog.packs.flatMap { pack in
+            pack.languages.map { TinyASRTarget(pack: pack, language: $0) }
+        } : ready)
     }
 
     @objc func triggerAutoUnload() {
@@ -291,12 +334,13 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         return TinyASRTerms(PluginDictionaryTerms.clippedTermHints(from: hints, budget: dictionaryTermsBudget).map(\.text))
     }
 
-    /// The requested language, or the languages to choose from: the user's selected ones, or all
-    /// installed ones.
+    /// The requested language, or the languages to choose from: the ones selected in TypeWhisper, or
+    /// all the user added here.
     private func targets(for selection: PluginLanguageSelection) throws -> ([TinyASRTarget], TinyASRPackStore) {
-        guard let store = state.withLock({ $0.store }) else { throw TinyASRPluginError.noPackInstalled }
+        guard let store = state.withLock({ $0.store }) else { throw TinyASRPluginError.noLanguageInstalled }
         let installed = refreshInstalledPacks(store)
-        guard !installed.isEmpty else { throw TinyASRPluginError.noPackInstalled }
+        let ready = state.withLock { $0.ready }
+        guard !ready.isEmpty else { throw TinyASRPluginError.noLanguageInstalled }
         let isAutomatic: (String) -> Bool = { ["", "auto", "und"].contains($0.lowercased()) }
         if let code = selection.requestedLanguage, !isAutomatic(code) {
             guard let target = TinyASRCatalog.target(for: code, in: installed) else {
@@ -306,14 +350,63 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
             return ([target], store)
         }
         let hints = selection.languageHints.filter { !isAutomatic($0) }
-        let targets = TinyASRCatalog.detectionTargets(among: hints, in: installed)
+        let targets = TinyASRCatalog.detectionTargets(among: hints.isEmpty ? ready.map(\.language.code) : hints, in: installed)
         guard !targets.isEmpty else { throw TinyASRPluginError.languageNotInstalled(hints[0]) }
         return (targets, store)
     }
 
-    // MARK: - Language packs
+    // MARK: - Languages
+
+    var languages: [TinyASRLanguage] {
+        let codes = state.withLock { $0.languages }
+        return codes.compactMap { code in TinyASRCatalog.languages.first { $0.code == code } }
+    }
+
+    func status(of language: TinyASRLanguage) -> LanguageStatus {
+        state.withLock { state in
+            guard let pack = state.pack(for: language.code), !state.installed.contains(pack) else { return .ready }
+            return state.downloads[pack.id].map(LanguageStatus.download) ?? .missing
+        }
+    }
+
+    var installedBytes: Int64 { state.withLock { $0.store }?.installedBytes ?? 0 }
+
+    /// Downloads what the language needs, unless another language brought it.
+    func add(_ language: TinyASRLanguage) {
+        updateLanguages { if !$0.contains(language.code) { $0.append(language.code) } }
+        download(language)
+    }
+
+    /// Only a click in the settings starts a download.
+    func download(_ language: TinyASRLanguage) {
+        let pack = state.withLock { state in state.pack(for: language.code).flatMap { state.installed.contains($0) ? nil : $0 } }
+        if let pack { download(pack) }
+    }
+
+    /// Deletes the files as well when no other language needs them.
+    func remove(_ language: TinyASRLanguage) async {
+        updateLanguages { $0.removeAll { $0 == language.code } }
+        for pack in state.withLock({ $0.unusedPacks }) {
+            cancelDownload(pack)
+            await runtime.unload(packId: pack.id)
+            // The language may be back already.
+            let (store, isDownloading) = state.withLock { ($0.unusedPacks.contains(pack) ? $0.store : nil, !$0.tasks.isEmpty) }
+            try? store?.remove(pack, whileDownloading: isDownloading)
+        }
+        if let store = state.withLock({ $0.store }) { refreshInstalledPacks(store) }
+    }
+
+    private func updateLanguages(_ change: @Sendable (inout [String]) -> Void) {
+        let (languages, host) = state.withLock { state in
+            change(&state.languages)
+            return (state.languages, state.host)
+        }
+        host?.setUserDefault(languages, forKey: Self.languagesKey)
+        host?.notifyCapabilitiesChanged()
+    }
 
     /// Looks at the files again: they may have been removed in the Finder.
+    @discardableResult
     private func refreshInstalledPacks(_ store: TinyASRPackStore) -> [TinyASRPack] {
         let installed = store.installedPacks()
         let changedHost = state.withLock { state in
@@ -324,43 +417,42 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         return installed
     }
 
-    var installedPacks: [TinyASRPack] { state.withLock { $0.installed } }
-    var downloads: [String: Download] { state.withLock { $0.downloads } }
-
     var downloadedModels: [PluginModelInfo] {
-        installedPacks.map {
-            PluginModelInfo(
-                id: $0.id,
-                displayName: "\(Self.pluginName): \($0.displayName())",
-                sizeDescription: Self.sizeDescription($0),
-                languageCount: $0.languages.count,
+        let (installed, ready) = state.withLock { ($0.installed, $0.ready) }
+        return installed.map { pack in
+            let added = ready.filter { $0.pack == pack }.map(\.language)
+            return PluginModelInfo(
+                id: pack.id,
+                displayName: "\(Self.pluginName): " + (added.isEmpty ? pack.languages : added).map { $0.displayName() }.joined(separator: ", "),
+                sizeDescription: Self.sizeDescription(pack),
+                languageCount: added.count,
                 downloaded: true
             )
         }
     }
 
     func deleteDownloadedModel(_ modelId: String) async throws {
-        guard let pack = TinyASRCatalog.pack(modelId) else { return }
-        let (store, host) = state.withLock { ($0.store, $0.host) }
-        guard let store else { return }
+        guard let pack = TinyASRCatalog.pack(modelId), let store = state.withLock({ $0.store }) else { return }
         await runtime.unload(packId: modelId)
-        try store.remove(pack)
-        state.withLock { $0.installed = store.installedPacks() }
-        host?.notifyCapabilitiesChanged()
+        try store.remove(pack, whileDownloading: state.withLock { !$0.tasks.isEmpty })
+        let gone = state.withLock { state in
+            state.ready.filter { $0.pack == pack && TinyASRCatalog.target(for: $0.language.code, in: store.installedPacks()) == nil }
+        }.map(\.language.code)
+        updateLanguages { $0.removeAll(where: gone.contains) }
+        refreshInstalledPacks(store)
     }
 
-    /// Only a click in the settings starts a download.
-    func download(_ pack: TinyASRPack) {
+    private func download(_ pack: TinyASRPack) {
         state.withLock { state in
             guard state.tasks[pack.id] == nil, let host = state.host, let store = state.store else { return }
-            state.downloads[pack.id] = .running(0)
+            state.downloads[pack.id] = .running(.init(done: 0, total: store.missingFiles(for: pack).reduce(0) { $0 + $1.size }))
             state.tasks[pack.id] = Task { [weak self] in
                 let failure: String?
                 do {
                     try host.requireModelDownloadAllowed()
-                    try await store.install(pack) { [weak self] fraction in
+                    try await store.install(pack) { [weak self] progress in
                         self?.state.withLock {
-                            if case .running = $0.downloads[pack.id] { $0.downloads[pack.id] = .running(fraction) }
+                            if case .running = $0.downloads[pack.id] { $0.downloads[pack.id] = .running(progress) }
                         }
                     }
                     failure = nil
@@ -382,7 +474,7 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
         }
     }
 
-    func cancelDownload(_ pack: TinyASRPack) {
+    private func cancelDownload(_ pack: TinyASRPack) {
         let task = state.withLock { state in
             state.downloads[pack.id] = nil
             return state.tasks.removeValue(forKey: pack.id)
@@ -397,10 +489,10 @@ final class TinyASRPlugin: NSObject, LanguageHintDictionaryTermHintTranscription
     // MARK: - Settings
 
     var currentSettingsActivity: PluginSettingsActivity? {
-        for case .running(let progress) in downloads.values {
+        for case .running(let progress) in state.withLock({ $0.downloads }).values {
             return PluginSettingsActivity(
-                message: String(localized: "Downloading language pack", bundle: Self.localizationBundle),
-                progress: progress
+                message: String(localized: "Downloading language", bundle: Self.localizationBundle),
+                progress: progress.fraction
             )
         }
         return nil
