@@ -25156,6 +25156,25 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     }
 
     @MainActor
+    func testPressDuringRecoveryStaysHeld() throws {
+        let service = HotkeyService()
+        service.setHotkeyForTesting(
+            UnifiedHotkey(keyCode: 0x31, modifierFlags: NSEvent.ModifierFlags.option.rawValue, isFn: false), for: .toggle
+        )
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x31, down: true, flags: .maskAlternate, at: -1)))
+        nonisolated(unsafe) let press = try tapKey(0x31, down: true, flags: .maskAlternate)
+        service.keyStateProvider = { [unowned service] _ in
+            // The key goes down right after its state was read.
+            XCTAssertTrue(service.decideEventTapEventForTesting(press))
+            return false
+        }
+        _ = service.reportEventTapDisableForTesting(byTimeout: true)
+        let repeated = try tapKey(0x31, down: true)
+        repeated.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertTrue(service.decideEventTapEventForTesting(repeated), "The held key must not type into the app")
+    }
+
+    @MainActor
     func testEveryConsumedPressDuringOneStallCounts() throws {
         for slot: HotkeySlotType in [.toggle, .pushToTalk] {
             let service = HotkeyService()

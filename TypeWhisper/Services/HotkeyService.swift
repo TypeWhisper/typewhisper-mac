@@ -2257,13 +2257,19 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     /// thread, which may still be busy.
     private func resyncTapFilterAfterRecovery() {
 #if !APPSTORE
-        let released = tapFilter.withLock { $0.bindings }.compactMap { binding -> UnifiedHotkey? in
+        // The window server is asked without the lock, which the tap must never wait for.
+        let released = tapFilter.withLock { $0.bindings }.filter { binding in
             var state = binding.state
-            return staleFlagCleared(hotkey: binding.hotkey, state: &state) ? binding.hotkey : nil
+            return staleFlagCleared(hotkey: binding.hotkey, state: &state)
         }
         guard !released.isEmpty else { return }
         tapFilter.withLock {
-            for index in $0.bindings.indices where released.contains($0.bindings[index].hotkey) {
+            for index in $0.bindings.indices {
+                let binding = $0.bindings[index]
+                // A press that arrived since then has its own timestamp and stays held.
+                guard released.contains(where: {
+                    $0.hotkey == binding.hotkey && $0.state.lastDownTimestamp == binding.state.lastDownTimestamp
+                }) else { continue }
                 $0.bindings[index].state.resetTransientState()
             }
         }
