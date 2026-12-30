@@ -23389,13 +23389,15 @@ extension TypeWhisperIntegrationTests {
     private final class RateLimitSession: PluginHTTPClientSession, @unchecked Sendable {
         private let lock = NSLock()
         private let responses: [(Int, String?)]
+        private let body: String?
         private var count = 0
         private var delays: [Duration] = []
         var requests: Int { lock.withLock { count } }
         var waits: [Duration] { lock.withLock { delays } }
 
-        init(_ responses: [(Int, String?)]) {
+        init(_ responses: [(Int, String?)], body: String? = nil) {
             self.responses = responses
+            self.body = body
             PluginHTTPClient.configureForTesting { _ in self }
             PluginHTTPClient.configureRetryForTesting { delay in
                 self.lock.withLock { self.delays.append(delay) }
@@ -23410,7 +23412,7 @@ extension TypeWhisperIntegrationTests {
             var headers = ["Date": "Mon, 01 Jan 2024 12:00:00 GMT"]
             headers["Retry-After"] = retryAfter
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
-            return (Data("answer \(requests)".utf8), response)
+            return (Data((body ?? "answer \(requests)").utf8), response)
         }
 
         func finishTasksAndInvalidate() {}
@@ -23462,13 +23464,27 @@ extension TypeWhisperIntegrationTests {
         _ = try await session.upload()
         XCTAssertEqual(session.waits, [.seconds(3), .seconds(1)])
 
-        for header in ["4", "999999999999999999999999", "Mon, 01 Jan 2024 12:01:00 GMT"] {
+        let fraction = RateLimitSession([(429, "2.5"), (200, nil)])
+        _ = try await fraction.upload()
+        XCTAssertEqual(fraction.waits, [.seconds(2.5)])
+
+        for header in ["4", "30.5", "999999999999999999999999", "Mon, 01 Jan 2024 12:01:00 GMT"] {
             let refused = RateLimitSession([(429, header)])
             let (_, response) = try await refused.upload()
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 429)
             XCTAssertEqual(refused.requests, 1)
             XCTAssertTrue(refused.waits.isEmpty)
         }
+    }
+
+    func testRateLimitDoesNotUploadAgainWhenTheAccountHasNoCredit() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        let session = RateLimitSession([(429, nil)], body: #"{"error": {"code": "insufficient_quota"}}"#)
+        let (body, response) = try await session.upload()
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 429)
+        XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("insufficient_quota"))
+        XCTAssertEqual(session.requests, 1)
+        XCTAssertTrue(session.waits.isEmpty)
     }
 
     func testRateLimitLeavesPluginRetriesAndOtherRequestsAlone() async throws {

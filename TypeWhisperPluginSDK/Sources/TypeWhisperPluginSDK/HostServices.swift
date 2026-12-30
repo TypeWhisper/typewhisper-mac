@@ -636,7 +636,9 @@ public enum PluginHTTPClient {
                 if status == 429 {
                     try Task.checkCancellation()
                     guard attempt + 1 < retryMaxAttempts,
-                          let delay = rateLimitDelay(for: http, retryAfter: retryAfter, retries: rateLimitRetries),
+                          let delay = rateLimitDelay(
+                              for: http, body: data, retryAfter: retryAfter, retries: rateLimitRetries
+                          ),
                           delay <= deadline - ContinuousClock.now
                     else {
                         return (data, response)
@@ -816,21 +818,26 @@ public enum PluginHTTPClient {
     /// The host marks both batch and progressive transcription calls. Other requests
     /// (including chat and mutations) keep their single retry with an explicit delay.
     private static func rateLimitDelay(
-        for response: HTTPURLResponse, retryAfter: Duration?, retries: Int
+        for response: HTTPURLResponse, body: Data, retryAfter: Duration?, retries: Int
     ) -> Duration? {
         guard let connectionPurpose, connectionPurpose.hasPrefix("transcription:") else {
             return retries == 0 ? retryAfter : nil
         }
         // Already installed Fish Audio plugins retry the batch upload twice themselves.
         guard connectionPurpose != "transcription:fish-audio", retries < 2 else { return nil }
+        // OpenAI and servers with its API also answer 429 when the account has no credit left.
+        // Waiting does not change that, and every retry would upload the recording again.
+        guard body.range(of: Data("insufficient_quota".utf8)) == nil else { return nil }
 
         // A longer wait goes straight to recovery. Never retry before the server allows it.
         let maximum: Duration = .seconds(3)
         if let retryAfter { return retryAfter <= maximum ? retryAfter : nil }
         guard let raw = response.value(forHTTPHeaderField: "Retry-After")?
             .trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return .seconds(1) }
-        // An integer too large for Int is still a request to wait.
-        if raw.allSatisfy(\.isNumber) { return nil }
+        // Some servers send fractions, and an integer too large for Int is still a request to wait.
+        if let seconds = Double(raw), seconds >= 0 {
+            return seconds <= Self.seconds(of: maximum) ? .seconds(seconds) : nil
+        }
 
         // For an HTTP-date, prefer the server clock in case the Mac's clock is off.
         let formatter = DateFormatter()
