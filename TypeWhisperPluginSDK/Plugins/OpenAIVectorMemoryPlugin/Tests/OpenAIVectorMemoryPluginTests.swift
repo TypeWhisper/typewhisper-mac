@@ -341,6 +341,30 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1", "DELETE /v1/vector_stores/vs_1"])
     }
 
+    func testAFileThatFailedToAttachDoesNotVouchForOthers() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let saved = memories(10)
+        try await plugin.store(saved)
+        server.statuses = ["/v1/files/file_1": 0]
+        await assertIncomplete { try await plugin.delete([saved[0].id]) }
+
+        // The new key belongs to another project, and the connection fails during its upload.
+        plugin.setApiKey("key-of-another-project")
+        server.statuses = [
+            "/v1/files/file_1": 404, "/v1/vector_stores/vs_1": 404, "/v1/vector_stores/vs_1/files": 0,
+        ]
+        await assertIncomplete { try await plugin.store(memories(10, "later")) }
+        let isPending = await plugin.hasUnconfirmedDeletions()
+        XCTAssertTrue(isPending)
+
+        plugin.setApiKey("test-key")
+        server.statuses = [:]
+        server.forgetRequests()
+        await plugin.retryDeletions()
+        XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1"])
+    }
+
     func testOnlyTheUserDiscardsUnconfirmedDeletions() async throws {
         for status in [0, 401, 403, 404, 429] {
             server.reset()

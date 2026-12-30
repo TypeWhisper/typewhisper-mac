@@ -43,8 +43,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         /// What still has to be deleted from the user's account. An entry goes only once
         /// OpenAI confirmed it, so what is left can be tried again.
         var pendingDeletions: [PendingDeletion] = []
-        /// Whether OpenAI refused to attach a file to the store. After a change to a key of
-        /// another project, the files are spread over both projects.
+        /// Whether OpenAI did not confirm that a file was attached to the store. After a change
+        /// to a key of another project, the files are spread over both projects.
         var hasUnattachedFiles = false
         /// The last started round of deletions. The next one waits for it.
         var deletionRound: Task<Void, Never>?
@@ -225,9 +225,9 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
     // MARK: - Deletion in the user's account
 
     /// Call it with the lock held, and save afterwards.
-    private func noteForDeletion(_ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false) {
+    private func noteForDeletion(_ fileIds: Set<String>, storeId: String?, deletesStore: Bool = false, isAttached: Bool = true) {
         guard !fileIds.isEmpty || deletesStore else { return }
-        let mayMixProjects = state.memories.hasUnattachedFiles
+        let mayMixProjects = state.memories.hasUnattachedFiles || !isAttached
         if let index = state.memories.pendingDeletions.firstIndex(where: { $0.storeId == storeId }) {
             state.memories.pendingDeletions[index].fileIds.formUnion(fileIds)
             if deletesStore { state.memories.pendingDeletions[index].deletesStore = true }
@@ -392,14 +392,14 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         let content = entries.map { "[\($0.type.rawValue)] \($0.content)" }.joined(separator: "\n\n")
         let fileId = try await uploadFile(content: content, apiKey: apiKey)
         do {
-            if try await attachFileToStore(fileId: fileId, storeId: storeId, apiKey: apiKey) == 404 {
+            if try await attachFileToStore(fileId: fileId, storeId: storeId, apiKey: apiKey) != 200 {
                 lock.withLock { state.memories.hasUnattachedFiles = true }
                 upload.host?.setUserDefault(true, forKey: "hasUnattachedFiles")
             }
         } catch {
             // The next upload sends these memories in a new file.
             lock.withLock {
-                noteForDeletion([fileId], storeId: storeId)
+                noteForDeletion([fileId], storeId: storeId, isAttached: false)
                 saveLocalData()
             }
             startDeletions(apiKey: apiKey)
