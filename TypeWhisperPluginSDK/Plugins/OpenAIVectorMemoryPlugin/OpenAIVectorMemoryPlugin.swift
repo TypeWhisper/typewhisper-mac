@@ -89,19 +89,26 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         let apiKey = host.loadSecret(key: "api-key")
         let vectorStoreId = host.userDefault(forKey: "vectorStoreId") as? String
         let hasUnattachedFiles = host.userDefault(forKey: "hasUnattachedFiles") as? Bool ?? false
-        lock.withLock {
+        let forgetsStore = lock.withLock { () -> Bool in
             state.host = host
             state.apiKey = apiKey
             state.memories = memories
             // The shared state of an upload is newer than the files and the host's value.
-            guard !isUploading else { return }
+            guard !isUploading else { return false }
             memories.localEntriesURL = directory.appendingPathComponent("entries.json")
             memories.fileMappingURL = directory.appendingPathComponent("file-mapping.json")
             memories.pendingDeletionsURL = directory.appendingPathComponent("pending-deletions.json")
             memories.vectorStoreId = vectorStoreId
             memories.hasUnattachedFiles = hasUnattachedFiles
             loadLocalData()
+            // The app quit during Clear All, before the store ID was removed.
+            guard memories.pendingDeletions.contains(where: { $0.deletesStore && $0.storeId == vectorStoreId }) else {
+                return false
+            }
+            memories.vectorStoreId = nil
+            return true
         }
+        if forgetsStore { host.setUserDefault(nil, forKey: "vectorStoreId") }
     }
 
     func deactivate() {
@@ -537,7 +544,10 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         }
         if let url = state.memories.fileMappingURL, let data = try? Data(contentsOf: url) {
             let raw = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+            // The app can quit after it noted a file for deletion and before it saved this mapping.
+            let pendingIds = state.memories.pendingDeletions.reduce(into: Set()) { $0.formUnion($1.fileIds) }
             state.memories.fileMapping = Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+                .filter { !pendingIds.contains($0.value) }
         }
     }
 
@@ -588,8 +598,8 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
         lock.withLock { state.memories.entries }.sorted { $0.createdAt > $1.createdAt }
     }
 
-    fileprivate func deleteMemory(_ id: UUID) {
-        guard let fileIds = try? removeLocally([id]), !fileIds.isEmpty else { return }
+    fileprivate func deleteMemory(_ id: UUID) throws {
+        guard try !removeLocally([id]).isEmpty else { return }
         startDeletions()
     }
 
@@ -627,7 +637,7 @@ final class OpenAIVectorMemoryPlugin: NSObject, TypeWhisperPlugin, MemoryStorage
             : String(localized: "Connected", bundle: openAIVectorMemoryLocalizationBundle)
     }
 
-    private enum PluginError: Error { case uploadFailed, storeCreationFailed, deletionIncomplete, deletionNotSaved }
+    fileprivate enum PluginError: Error { case uploadFailed, storeCreationFailed, deletionIncomplete, deletionNotSaved }
 }
 
 // MARK: - Settings View
@@ -639,6 +649,7 @@ private struct OpenAIVectorMemorySettingsView: View {
     @State private var isKeyVisible = false
     @State private var searchText = ""
     @State private var hasUnconfirmedDeletions = false
+    @State private var couldNotSave = false
 
     var filteredMemories: [MemoryEntry] {
         if searchText.isEmpty { return memories }
@@ -675,8 +686,15 @@ private struct OpenAIVectorMemorySettingsView: View {
                 Label("\(memories.count)", systemImage: "brain.filled.head.profile").font(.caption).foregroundStyle(.secondary)
                 Button(role: .destructive) {
                     memories = []
+                    couldNotSave = false
                     Task {
-                        try? await plugin.deleteAll()
+                        do {
+                            try await plugin.deleteAll()
+                        } catch OpenAIVectorMemoryPlugin.PluginError.deletionNotSaved {
+                            couldNotSave = true
+                        } catch {
+                            // The notice about unconfirmed deletions covers it.
+                        }
                         memories = plugin.getAllMemories()
                         await refreshDeletionState()
                     }
@@ -684,6 +702,11 @@ private struct OpenAIVectorMemorySettingsView: View {
                     Image(systemName: "trash").font(.caption)
                 }.buttonStyle(.borderless).disabled(memories.isEmpty)
                     .accessibilityLabel(Text("Clear All", bundle: openAIVectorMemoryLocalizationBundle))
+            }
+
+            if couldNotSave {
+                Label(String(localized: "The change could not be saved on this Mac, so nothing was changed or deleted.", bundle: openAIVectorMemoryLocalizationBundle), systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
             }
 
             if hasUnconfirmedDeletions {
@@ -722,7 +745,7 @@ private struct OpenAIVectorMemorySettingsView: View {
                         MemoryRowView(
                             memory: memory,
                             onDelete: {
-                                plugin.deleteMemory(memory.id)
+                                couldNotSave = (try? plugin.deleteMemory(memory.id)) == nil
                                 memories = plugin.getAllMemories()
                                 Task { await refreshDeletionState() }
                             },

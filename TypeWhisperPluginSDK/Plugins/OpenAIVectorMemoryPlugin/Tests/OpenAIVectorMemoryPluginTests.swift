@@ -386,6 +386,28 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1", "DELETE /v1/vector_stores/vs_1"])
     }
 
+    func testAQuitDuringClearAllDoesNotKeepTheDeletedStore() async throws {
+        let host = try PluginTestHostServices(
+            defaults: ["vectorStoreId": "vs_old"], secrets: ["api-key": "test-key"]
+        )
+        // Only the note was saved. The memory, its file ID and the store ID are still there.
+        let memory = memories(1, "old")[0]
+        let directory = host.pluginDataDirectory
+        try JSONEncoder.memoryEncoder.encode([memory]).write(to: directory.appendingPathComponent("entries.json"))
+        try JSONEncoder().encode([memory.id.uuidString: "file_old"])
+            .write(to: directory.appendingPathComponent("file-mapping.json"))
+        let note = #"[{"storeId":"vs_old","fileIds":["file_old"],"deletesStore":true,"mayMixProjects":false}]"#
+        try Data(note.utf8).write(to: directory.appendingPathComponent("pending-deletions.json"))
+
+        let plugin = activePlugin(host)
+        XCTAssertNil(host.userDefault(forKey: "vectorStoreId"))
+        await plugin.retryDeletions()
+        XCTAssertEqual(server.requests, ["DELETE /v1/files/file_old", "DELETE /v1/vector_stores/vs_old"])
+
+        try await plugin.store(memories(10))
+        XCTAssertEqual(server.requests.last, "POST /v1/vector_stores/vs_1/files")
+    }
+
     func testAFailedCleanupAfterClearAllIsAnnounced() async throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
         let plugin = activePlugin(host)

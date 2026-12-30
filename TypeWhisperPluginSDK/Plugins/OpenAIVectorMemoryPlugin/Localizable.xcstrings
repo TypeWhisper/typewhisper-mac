@@ -497,6 +497,40 @@
         }
       }
     },
+    "The change could not be saved on this Mac, so nothing was changed or deleted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung konnte auf diesem Mac nicht gespeichert werden. Es wurde nichts geändert oder gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el cambio en este Mac, así que no se modificó ni eliminó nada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacに変更を保存できなかったため、何も変更または削除されていません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить изменение на этом Mac, поэтому ничего не изменено и не удалено."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在此 Mac 上保存更改，因此未更改或删除任何内容。"
+          }
+        }
+      }
+    },
     "Try Again": {
       "localizations": {
         "de": {
