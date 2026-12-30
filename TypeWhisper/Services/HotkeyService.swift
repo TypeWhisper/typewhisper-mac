@@ -936,6 +936,8 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var failedCarbonHotkeyIDs: Set<UInt32> = []
     private var carbonHotkeyEventHandlerRef: EventHandlerRef?
     private var recentEventTapDispatches: [HotkeyDispatchKey: Date] = [:]
+    /// Main thread. Actions of the queued tap event that is being matched.
+    private var queuedTapActions: [@Sendable () -> Void] = []
 #if APPSTORE
     /// Picks the dictation shortcut the frontmost app handles as the shortcut of a macOS
     /// service (`DirectInsertionShortcut`).
@@ -2277,11 +2279,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         case .cancel, .closeFeedback, .submit, .match: break
         }
         DispatchQueue.main.async { [self] in
-            guard eventTapHandle.generation == generation else { return }
+            // The filter already consumed this event, so it still counts if a settings change or
+            // a sync replaced the tap meanwhile. It is dropped only while monitoring is
+            // suspended, e.g. for the shortcut recorder.
+            guard eventTapHandle.generation == generation || eventTap != nil else { return }
             switch decision {
             case .match:
                 // Submission was decided against the session at the time of the press.
                 _ = handleEvent(input, source: .queuedTap, canSuppressSubmit: false)
+                // Actions may change the shortcuts, so they run once the press state is stored.
+                let actions = queuedTapActions
+                queuedTapActions.removeAll()
+                actions.forEach { $0() }
             case .cancel:
                 cancelPendingHybridModifierHold()
                 onCancelPressed?()
@@ -2820,7 +2829,9 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         switch source {
         case .eventTap:
             DispatchQueue.main.async(execute: action)
-        case .queuedTap, .monitor, .carbon:
+        case .queuedTap:
+            queuedTapActions.append(action)
+        case .monitor, .carbon:
             action()
         }
     }

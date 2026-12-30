@@ -25064,6 +25064,43 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.decideEventTapEventForTesting(try tapModifier(0x38, flags: .maskShift)), "Shift must reach the app")
     }
 
+    @MainActor
+    func testConsumedReleaseStopsDictationWhenMonitoringRestartedMeanwhile() throws {
+        let service = HotkeyService()
+        service.accessibilityTrustedProvider = { false }
+        defer { service.suspendMonitoring() }
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 61, modifierFlags: 0, isFn: false), for: .pushToTalk)
+        var actions: [String] = []
+        service.onDictationStart = { _ in actions.append("start") }
+        service.onDictationStop = { actions.append("stop") }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate)))
+        runMainQueue()
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: [])))
+        // A workflow sync replaces the tap before the main queue gets to the release.
+        let port = try XCTUnwrap(CFMachPortCreate(nil, nil, nil, nil))
+        CFMachPortInvalidate(port)
+        service.installWatchdogTapForTesting(port)
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+
+        // While monitoring is suspended for the shortcut recorder, nothing may fire.
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapModifier(61, flags: .maskAlternate)))
+        service.suspendMonitoring()
+        runMainQueue()
+        XCTAssertEqual(actions, ["start", "stop"])
+    }
+
+    @MainActor
+    func testShortcutActionCanReplaceItsOwnShortcut() throws {
+        let service = HotkeyService()
+        let replacement = UnifiedHotkey(keyCode: 0x60, modifierFlags: 0, isFn: false)
+        service.setHotkeyForTesting(UnifiedHotkey(keyCode: 0x61, modifierFlags: 0, isFn: false), for: .toggle)
+        service.onDictationStart = { [unowned service] _ in service.setHotkeyForTesting(replacement, for: .toggle) }
+        XCTAssertTrue(service.decideEventTapEventForTesting(try tapKey(0x61, down: true)))
+        runMainQueue()
+        XCTAssertEqual(service.hotkeys(for: .toggle), [replacement])
+    }
+
     func testEventTapReleasesAnEventThatAlreadyWaitedInTheQueue() throws {
         let service = HotkeyService()
         service.suspendMonitoring()
