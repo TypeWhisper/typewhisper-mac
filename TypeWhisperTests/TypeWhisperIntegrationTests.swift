@@ -7,7 +7,7 @@ import Foundation
 import os
 import Security
 import XCTest
-import TypeWhisperPluginSDK
+@_spi(Testing) @_spi(Host) import TypeWhisperPluginSDK
 @testable import TypeWhisper
 
 private func rtfAttributedStringContainsFontTrait(
@@ -23483,6 +23483,171 @@ extension TypeWhisperIntegrationTests {
         )
         viewModel.soundFeedbackEnabled = false
         return (viewModel, { TestSupport.remove(appSupportDirectory) })
+    }
+
+    private final class RateLimitSession: PluginHTTPClientSession, @unchecked Sendable {
+        private let lock = NSLock()
+        private let responses: [(Int, String?)]
+        private let body: String?
+        private let beforeResponse: (@Sendable () async -> Void)?
+        private var count = 0
+        private var delays: [Duration] = []
+        var requests: Int { lock.withLock { count } }
+        var waits: [Duration] { lock.withLock { delays } }
+
+        init(
+            _ responses: [(Int, String?)], body: String? = nil,
+            beforeResponse: (@Sendable () async -> Void)? = nil
+        ) {
+            self.responses = responses
+            self.body = body
+            self.beforeResponse = beforeResponse
+            PluginHTTPClient.configureForTesting { _ in self }
+            PluginHTTPClient.configureRetryForTesting { delay in
+                self.lock.withLock { self.delays.append(delay) }
+            }
+        }
+
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            let (status, retryAfter) = lock.withLock {
+                defer { count += 1 }
+                return responses[min(count, responses.count - 1)]
+            }
+            await beforeResponse?()
+            var headers = ["Date": "Mon, 01 Jan 2024 12:00:00 GMT"]
+            headers["Retry-After"] = retryAfter
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
+            return (Data((body ?? "answer \(requests)").utf8), response)
+        }
+
+        func finishTasksAndInvalidate() {}
+
+        func upload(
+            purpose: String = "transcription:test", policy: PluginHTTPRetryPolicy = .default
+        ) async throws -> (Data, URLResponse) {
+            try await PluginHTTPClient.$connectionPurpose.withValue(purpose) {
+                var request = URLRequest(url: URL(string: "https://speech.example.test/upload")!)
+                request.httpMethod = "POST"
+                request.httpBody = Data("sample".utf8)
+                return try await PluginHTTPClient.data(for: request, retry: policy)
+            }
+        }
+    }
+
+    @MainActor
+    func testRateLimitRetriesTwiceBeforeRecovery() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        for lastStatus in [200, 429] {
+            let session = RateLimitSession([(429, nil), (429, "2"), (lastStatus, nil)])
+            let harness = try makeHedgedDictationViewModel(
+                hedgeThreshold: nil,
+                primaryRunner: { _, _, _, _, _, _, _, _ in
+                    let (body, response) = try await session.upload()
+                    XCTAssertEqual(String(decoding: body, as: UTF8.self), "answer 3")
+                    if (response as? HTTPURLResponse)?.statusCode == 429 {
+                        throw PluginTranscriptionError.rateLimited
+                    }
+                    return Self.hedgeTranscriptionResult(text: "cloud", engine: "primary")
+                },
+                fallbackRunner: { _, _, _, _, _, _, _ in
+                    XCTAssertEqual(session.requests, 3)
+                    return Self.hedgeTranscriptionResult(text: "local", engine: "test-fallback")
+                }
+            )
+            defer { harness.cleanup() }
+            let output = try await harness.viewModel.transcribeFinalAudioForTesting()
+            XCTAssertEqual(output.text, lastStatus == 429 ? "local" : "cloud")
+            XCTAssertEqual(output.usedRecoveryFallback, lastStatus == 429)
+            XCTAssertEqual(session.requests, 3)
+            XCTAssertEqual(session.waits, [.seconds(1), .seconds(2)])
+        }
+    }
+
+    func testRateLimitHonoursShortDatesAndDeclinesLongWaits() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        let session = RateLimitSession([(429, "Mon, 01 Jan 2024 12:00:03 GMT"), (429, "invalid"), (200, nil)])
+        _ = try await session.upload()
+        XCTAssertEqual(session.waits, [.seconds(3), .seconds(1)])
+
+        let fraction = RateLimitSession([(429, "2.5"), (200, nil)])
+        _ = try await fraction.upload()
+        XCTAssertEqual(fraction.waits, [.seconds(2.5)])
+
+        for header in ["4", "30.5", "999999999999999999999999", "Mon, 01 Jan 2024 12:01:00 GMT"] {
+            let refused = RateLimitSession([(429, header)])
+            let (_, response) = try await refused.upload()
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 429)
+            XCTAssertEqual(refused.requests, 1)
+            XCTAssertTrue(refused.waits.isEmpty)
+        }
+    }
+
+    func testRateLimitDoesNotUploadAgainWhenTheAccountHasNoCredit() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        for answer in [
+            #"{"error": {"code": "insufficient_quota"}}"#,
+            #"{"error": {"code": "insufficient\u005fquota"}}"#,
+            #"{"error": {"type": "insufficient\u005fquota", "code": null}}"#
+        ] {
+            let session = RateLimitSession([(429, nil)], body: answer)
+            let (body, response) = try await session.upload()
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 429)
+            XCTAssertEqual(String(decoding: body, as: UTF8.self), answer)
+            XCTAssertEqual(session.requests, 1, answer)
+            XCTAssertTrue(session.waits.isEmpty, answer)
+        }
+    }
+
+    func testRateLimitLeavesPluginRetriesAndOtherRequestsAlone() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        let session = RateLimitSession([(429, "1")])
+        _ = try await session.upload(purpose: "transcription:fish-audio")
+        _ = try await session.upload(policy: .disabled)
+        XCTAssertEqual(session.requests, 2)
+        XCTAssertTrue(session.waits.isEmpty)
+        _ = try await session.upload(purpose: "chat:test")
+        XCTAssertEqual(session.waits, [.seconds(1)])
+
+        let failure = RateLimitSession([(500, nil)])
+        _ = try await failure.upload()
+        XCTAssertEqual(failure.requests, 1)
+    }
+
+    func testRateLimitCancellationStopsBeforeNextUpload() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        let session = RateLimitSession([(429, nil)])
+        let sleeping = expectation(description: "Waiting for the next upload")
+        // Returns normally when cancelled, so only the client's own check can stop the upload.
+        PluginHTTPClient.configureRetryForTesting { _ in
+            sleeping.fulfill()
+            try? await Task.sleep(for: .seconds(30))
+        }
+        let task = Task { try await session.upload() }
+        await fulfillment(of: [sleeping], timeout: 2)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertEqual(session.requests, 1)
+    }
+
+    func testRateLimitArrivingAfterCancellationSchedulesNoRetry() async throws {
+        defer { PluginHTTPClient.resetTestingHooks() }
+        let uploading = expectation(description: "Upload sent")
+        let session = RateLimitSession([(429, nil)], beforeResponse: {
+            uploading.fulfill()
+            try? await Task.sleep(for: .seconds(30))
+        })
+        let task = Task { try await session.upload() }
+        await fulfillment(of: [uploading], timeout: 2)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertEqual(session.requests, 1)
+        XCTAssertTrue(session.waits.isEmpty)
     }
 
     @MainActor

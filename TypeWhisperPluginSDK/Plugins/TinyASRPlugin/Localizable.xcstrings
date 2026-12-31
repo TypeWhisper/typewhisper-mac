@@ -15,6 +15,12 @@
             "value" : "%@ MB en este Mac. Tu voz se queda aquí."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacで%@ MBを使用しています。音声がこのMacの外に出ることはありません。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41,6 +47,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cada idioma es una descarga de 30 a 45 MB. Tu voz se queda en este Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語ごとに30〜45 MBをダウンロードします。音声がこのMacの外に出ることはありません。"
           }
         },
         "ru" : {
@@ -71,6 +83,12 @@
             "value" : "Añade primero %@ en los ajustes de TinyASR."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先にTinyASRの設定で%@を追加してください。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97,6 +115,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir un idioma"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語を追加"
           }
         },
         "ru" : {
@@ -127,6 +151,12 @@
             "value" : "Añade primero un idioma en los ajustes de TinyASR."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先にTinyASRの設定で言語を追加してください。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -153,6 +183,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descargar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード"
           }
         },
         "ru" : {
@@ -183,6 +219,12 @@
             "value" : "Descargando %@"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@をダウンロード中"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -209,6 +251,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descargando idioma"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語をダウンロード中"
           }
         },
         "ru" : {
@@ -239,6 +287,12 @@
             "value" : "Descargando… %1$@ de %2$@ MB"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード中… %1$@ / %2$@ MB"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -265,6 +319,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kurdo (kurmanji)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クルド語（クルマンジー）"
           }
         },
         "ru" : {
@@ -295,6 +355,12 @@
             "value" : "Kurdo (sorani)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クルド語（ソラニー）"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -321,6 +387,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Licencia y código fuente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライセンスとソースコード"
           }
         },
         "ru" : {
@@ -351,6 +423,12 @@
             "value" : "Modelos"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデル"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -377,6 +455,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ningún idioma coincide."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一致する言語がありません。"
           }
         },
         "ru" : {
@@ -407,6 +491,12 @@
             "value" : "Listo"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備完了"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -433,6 +523,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eliminar %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を削除"
           }
         },
         "ru" : {
@@ -463,6 +559,12 @@
             "value" : "Buscar en %lld idiomas…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld言語から検索…"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -489,6 +591,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Código fuente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソースコード"
           }
         },
         "ru" : {
@@ -519,6 +627,12 @@
             "value" : "Código fuente del programa auxiliar"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルパープログラムのソースコード"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -545,6 +659,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El archivo descargado está dañado. Inténtalo de nuevo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードしたファイルが破損しています。もう一度お試しください。"
           }
         },
         "ru" : {
@@ -575,6 +695,12 @@
             "value" : "No se ha podido descargar el idioma."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語をダウンロードできませんでした。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -601,6 +727,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se ha podido abrir el idioma. Elimínalo en los ajustes de TinyASR y vuelve a añadirlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語を読み込めませんでした。TinyASRの設定で削除してから、もう一度追加してください。"
           }
         },
         "ru" : {
@@ -631,6 +763,12 @@
             "value" : "TinyASR y sus modelos son obra de Dmytro Karaush y colaboradores, con licencia Apache License 2.0. Se ejecutan en un programa auxiliar de TypeWhisper, con licencia GNU General Public License 3.0 o posterior."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASRとそのモデルはDmytro Karaushとコントリビューターによるもので、Apache License 2.0で提供されています。TypeWhisperのヘルパープログラム内で動作し、このプログラムはGNU General Public License 3.0以降で提供されています。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -657,6 +795,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TinyASR no es compatible con %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASRは%@に対応していません。"
           }
         },
         "ru" : {
@@ -687,6 +831,12 @@
             "value" : "TinyASR no traduce."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASRは翻訳に対応していません。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -713,6 +863,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TinyASR reconoce cuál hablas, una vez por dictado."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASRは、どの言語を話しているかを音声入力ごとに1回判定します。"
           }
         },
         "ru" : {
@@ -743,6 +899,12 @@
             "value" : "TinyASR se ha detenido inesperadamente. Inténtalo de nuevo."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TinyASRが予期せず終了しました。もう一度お試しください。"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -771,6 +933,12 @@
             "value" : "Reintentar"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試行"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -797,6 +965,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Qué idiomas hablas?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どの言語を話しますか？"
           }
         },
         "ru" : {
