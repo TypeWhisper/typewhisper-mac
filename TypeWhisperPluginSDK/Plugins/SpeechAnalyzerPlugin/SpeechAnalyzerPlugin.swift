@@ -147,16 +147,16 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
         if translate {
             throw PluginTranscriptionError.apiError("Apple Speech does not support translation")
         }
+        guard !audio.samples.isEmpty else {
+            return Self.emptyResult(locale: locale)
+        }
 
         let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         try await analyzer.setContext(Self.analysisContext(from: prompt))
 
-        let buffer = await Self.prepareBuffer(audio.samples, for: [transcriber])
-
-        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
-        continuation.yield(AnalyzerInput(buffer: buffer))
-        continuation.finish()
+        let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        let stream = Self.analyzerInputs(from: audio.samples, format: format)
 
         let resultTask = Task<String, Error> {
             var fullText = ""
@@ -192,6 +192,9 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
         if translate {
             throw PluginTranscriptionError.apiError("Apple Speech does not support translation")
         }
+        guard !audio.samples.isEmpty else {
+            return Self.emptyResult(locale: locale)
+        }
 
         let transcriber = SpeechTranscriber(
             locale: locale,
@@ -202,11 +205,8 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         try await analyzer.setContext(Self.analysisContext(from: prompt))
 
-        let buffer = await Self.prepareBuffer(audio.samples, for: [transcriber])
-
-        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
-        continuation.yield(AnalyzerInput(buffer: buffer))
-        continuation.finish()
+        let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+        let stream = Self.analyzerInputs(from: audio.samples, format: format)
 
         let resultTask = Task<String, Error> {
             var fullText = ""
@@ -231,6 +231,11 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
             text: text.trimmingCharacters(in: .whitespacesAndNewlines),
             detectedLanguage: locale.language.languageCode?.identifier
         )
+    }
+
+    /// Without any audio, `transcriber.results` does not end after the analyzer finished.
+    fileprivate static func emptyResult(locale: Locale) -> PluginTranscriptionResult {
+        PluginTranscriptionResult(text: "", detectedLanguage: locale.language.languageCode?.identifier)
     }
 
     static func analysisContext(from prompt: String?) -> AnalysisContext {
@@ -482,15 +487,31 @@ final class SpeechAnalyzerPlugin: NSObject, LiveTranscriptionCapablePlugin, Tran
         return buffer
     }
 
-    fileprivate static func prepareBuffer(
-        _ samples: [Float],
-        for modules: [SpeechTranscriber]
-    ) async -> AVAudioPCMBuffer {
+    /// The most audio one `AnalyzerInput` gets: 10 seconds at 16 kHz. From a buffer longer than
+    /// about 2.5 minutes, SpeechAnalyzer transcribes only the end and reports no error (#2370).
+    static let maxInputSampleCount = 160_000
+
+    /// Consecutive ranges of at most `maxInputSampleCount` that cover all samples in order.
+    static func inputRanges(sampleCount: Int) -> [Range<Int>] {
+        stride(from: 0, to: sampleCount, by: maxInputSampleCount).map { start in
+            start..<min(start + maxInputSampleCount, sampleCount)
+        }
+    }
+
+    /// All samples in order as inputs for SpeechAnalyzer. Each one is converted only when the
+    /// analyzer asks for it. The analyzer joins them without a gap, so a word may span two.
+    static func analyzerInputs(from samples: [Float], format: AVAudioFormat?) -> AsyncStream<AnalyzerInput> {
+        let remainingRanges = OSAllocatedUnfairLock(initialState: inputRanges(sampleCount: samples.count)[...])
+        return AsyncStream {
+            guard let range = remainingRanges.withLock({ $0.popFirst() }) else { return nil }
+            return AnalyzerInput(buffer: prepareBuffer(Array(samples[range]), targetFormat: format))
+        }
+    }
+
+    fileprivate static func prepareBuffer(_ samples: [Float], targetFormat: AVAudioFormat?) -> AVAudioPCMBuffer {
         let sourceBuffer = createBuffer(from: samples)
 
-        guard let targetFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
-            compatibleWith: modules
-        ) else {
+        guard let targetFormat else {
             return sourceBuffer
         }
 
@@ -607,10 +628,14 @@ actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
 
     func appendAudio(samples: [Float]) async throws {
         guard !didFinish, !samples.isEmpty else { return }
-        let buffer = await SpeechAnalyzerPlugin.prepareBuffer(samples, for: [transcriber])
+        let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
         guard !didFinish else { return }
         hasSentAudio = true
-        continuation.yield(AnalyzerInput(buffer: buffer))
+        // The first append can bring all the audio recorded while the session opened.
+        for range in SpeechAnalyzerPlugin.inputRanges(sampleCount: samples.count) {
+            let buffer = SpeechAnalyzerPlugin.prepareBuffer(Array(samples[range]), targetFormat: format)
+            continuation.yield(AnalyzerInput(buffer: buffer))
+        }
     }
 
     func finish() async throws -> PluginTranscriptionResult {
@@ -625,13 +650,9 @@ actor SpeechAnalyzerLiveSession: LiveTranscriptionSession {
         didFinish = true
         continuation.finish()
         guard hasSentAudio else {
-            // Without any audio, `transcriber.results` does not end after the analyzer finished.
             resultTask.cancel()
             await analyzer.cancelAndFinishNow()
-            return PluginTranscriptionResult(
-                text: "",
-                detectedLanguage: locale.language.languageCode?.identifier
-            )
+            return SpeechAnalyzerPlugin.emptyResult(locale: locale)
         }
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         let text = try await resultTask.value
