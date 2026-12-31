@@ -135,6 +135,42 @@ struct DictionaryResetRequest: Identifiable, Equatable {
     }
 }
 
+/// A deletion of several entries that waits for the user's confirmation.
+struct DictionaryDeletionRequest: Equatable {
+    let entryIDs: Set<UUID>
+    /// Selected entries of active term packs. They stay, because the pack owns them:
+    /// they are not synced and come back when the pack is applied again.
+    let keptPackEntryCount: Int
+}
+
+/// One line of the dictionary list as shown, with the entries that selecting it covers.
+struct DictionaryVisibleListRow: Identifiable, Equatable {
+    enum Content: Equatable {
+        case entry(DictionaryEntryRow)
+        case collapsedGroup(DictionaryCorrectionGroupRow)
+        /// Heads the alias rows below it and cannot be selected itself.
+        case expandedGroup(DictionaryCorrectionGroupRow)
+        case alias(DictionaryEntryRow, isLast: Bool)
+    }
+
+    let content: Content
+
+    var id: DictionaryListRowID {
+        switch content {
+        case .entry(let row), .alias(let row, _): .entry(row.id)
+        case .collapsedGroup(let group), .expandedGroup(let group): group.id
+        }
+    }
+
+    var selectableEntryIDs: [UUID] {
+        switch content {
+        case .entry(let row), .alias(let row, _): [row.id]
+        case .collapsedGroup(let group): group.aliases.map(\.id)
+        case .expandedGroup: []
+        }
+    }
+}
+
 // MARK: - Dictionary Terms Setting Suggestion
 
 enum DictionaryTermsSettingActivation: Equatable {
@@ -190,11 +226,20 @@ class DictionaryViewModel: ObservableObject {
     /// Reassigned after every saved change, including edits of an existing entry,
     /// so the cached list rows are rebuilt from the new values.
     @Published var entries: [DictionaryEntry] = [] {
-        didSet { invalidateListRows() }
+        didSet {
+            invalidateListRows()
+            updateSelectionForVisibleRows()
+        }
     }
     @Published var error: String?
     @Published var importMessage: String?
     @Published private(set) var pendingResetRequest: DictionaryResetRequest?
+    @Published private(set) var pendingDeletionRequest: DictionaryDeletionRequest?
+
+    /// Selected list rows. Rows that a filter, the search or a collapsed group hides leave
+    /// the selection, so a deletion never reaches entries the user does not see.
+    @Published var selectedRowIDs: Set<DictionaryListRowID> = []
+    @Published private var expandedCorrectionGroups: Set<String> = []
 
     // Filter
     enum FilterTab: Int, CaseIterable {
@@ -222,10 +267,16 @@ class DictionaryViewModel: ObservableObject {
     }
 
     @Published var filterTab: FilterTab = .all {
-        didSet { invalidateListRows() }
+        didSet {
+            invalidateListRows()
+            updateSelectionForVisibleRows()
+        }
     }
     @Published var searchQuery = "" {
-        didSet { cachedFilteredListRows = nil }
+        didSet {
+            cachedFilteredListRows = nil
+            updateSelectionForVisibleRows()
+        }
     }
 
     // Editor state
@@ -327,6 +378,27 @@ class DictionaryViewModel: ObservableObject {
         }
         cachedFilteredListRows = filteredRows
         return filteredRows
+    }
+
+    /// The list rows line by line: an expanded correction group is its header and its aliases.
+    var visibleListRows: [DictionaryVisibleListRow] {
+        filteredListRows.flatMap { listRow -> [DictionaryVisibleListRow] in
+            switch listRow {
+            case .entry(let row):
+                return [DictionaryVisibleListRow(content: .entry(row))]
+            case .correctionGroup(let group):
+                if group.aliases.count == 1 {
+                    return [DictionaryVisibleListRow(content: .entry(group.aliases[0]))]
+                }
+                guard isCorrectionGroupExpanded(group.replacement) else {
+                    return [DictionaryVisibleListRow(content: .collapsedGroup(group))]
+                }
+                let lastID = group.aliases.last?.id
+                return [DictionaryVisibleListRow(content: .expandedGroup(group))] + group.aliases.map {
+                    DictionaryVisibleListRow(content: .alias($0, isLast: $0.id == lastID))
+                }
+            }
+        }
     }
 
     var filteredEntryRows: [DictionaryEntryRow] {
@@ -587,6 +659,115 @@ class DictionaryViewModel: ObservableObject {
     func deleteEntry(id: UUID) {
         guard let entry = entry(withID: id) else { return }
         dictionaryService.deleteEntry(entry)
+    }
+
+    // MARK: - Selection
+
+    /// The search opens every group, so matching aliases are visible.
+    func isCorrectionGroupExpanded(_ replacement: String) -> Bool {
+        hasActiveSearch || expandedCorrectionGroups.contains(replacement)
+    }
+
+    func setCorrectionGroup(_ replacement: String, expanded: Bool) {
+        if expanded {
+            expandedCorrectionGroups.insert(replacement)
+        } else {
+            expandedCorrectionGroups.remove(replacement)
+        }
+        updateSelectionForVisibleRows()
+    }
+
+    /// The entries the given rows stand for: a collapsed group covers all its aliases.
+    func entryIDs(in rowIDs: Set<DictionaryListRowID>) -> Set<UUID> {
+        guard !rowIDs.isEmpty else { return [] }
+        return Set(visibleListRows.lazy.filter { rowIDs.contains($0.id) }.flatMap(\.selectableEntryIDs))
+    }
+
+    func row(withID id: DictionaryListRowID) -> DictionaryVisibleListRow? {
+        visibleListRows.first { $0.id == id }
+    }
+
+    /// Edits the only given entry, or opens a collapsed group. Several rows have no common action.
+    func performPrimaryAction(on rowIDs: Set<DictionaryListRowID>) {
+        guard rowIDs.count == 1, let id = rowIDs.first, let row = row(withID: id) else { return }
+        switch row.content {
+        case .entry(let entry), .alias(let entry, _):
+            startEditingEntry(id: entry.id)
+        case .collapsedGroup(let group):
+            setCorrectionGroup(group.replacement, expanded: true)
+        case .expandedGroup:
+            break
+        }
+    }
+
+    /// Right arrow: opens the selected collapsed group and selects its aliases.
+    func expandSelectedCorrectionGroup() -> Bool {
+        guard selectedRowIDs.count == 1, let id = selectedRowIDs.first,
+              case .collapsedGroup(let group)? = row(withID: id)?.content else { return false }
+        setCorrectionGroup(group.replacement, expanded: true)
+        return true
+    }
+
+    /// Left arrow: closes the group the selected aliases belong to and selects the group.
+    func collapseSelectedCorrectionGroup() -> Bool {
+        guard !hasActiveSearch, !selectedRowIDs.isEmpty else { return false }
+        for row in visibleListRows {
+            guard case .expandedGroup(let group) = row.content,
+                  selectedRowIDs.isSubset(of: group.aliases.map { .entry($0.id) }) else { continue }
+            expandedCorrectionGroups.remove(group.replacement)
+            selectedRowIDs = [group.id]
+            return true
+        }
+        return false
+    }
+
+    private func updateSelectionForVisibleRows() {
+        guard !selectedRowIDs.isEmpty else { return }
+        var selectedGroups = Set<DictionaryListRowID>()
+        // A group that was just opened or closed keeps its selection under its new rows.
+        for case .correctionGroup(let group) in filteredListRows where selectedRowIDs.contains(group.id)
+            || group.aliases.allSatisfy({ selectedRowIDs.contains(.entry($0.id)) }) {
+            selectedGroups.formUnion([group.id] + group.aliases.map { .entry($0.id) })
+        }
+        let remaining = Set(visibleListRows.lazy
+            .filter { !$0.selectableEntryIDs.isEmpty }
+            .map(\.id)
+            .filter { self.selectedRowIDs.contains($0) || selectedGroups.contains($0) })
+        if remaining != selectedRowIDs {
+            selectedRowIDs = remaining
+        }
+    }
+
+    // MARK: - Deleting Selected Entries
+
+    /// Deletes a single entry right away, like its Delete action. Several entries need a confirmation.
+    func requestDeletion(of rowIDs: Set<DictionaryListRowID>) {
+        let ids = entryIDs(in: rowIDs)
+        guard let firstID = ids.first else { return }
+        guard ids.count > 1 else {
+            deleteEntry(id: firstID)
+            return
+        }
+        let packEntryIDs = managedPackEntryIDs().intersection(ids)
+        pendingDeletionRequest = DictionaryDeletionRequest(
+            entryIDs: ids.subtracting(packEntryIDs),
+            keptPackEntryCount: packEntryIDs.count
+        )
+    }
+
+    func cancelDeletion() {
+        pendingDeletionRequest = nil
+    }
+
+    /// Deletes the confirmed entries with one save, so sync sees a single change.
+    func confirmDeletion() {
+        guard let request = pendingDeletionRequest else { return }
+        pendingDeletionRequest = nil
+        do {
+            try dictionaryService.deleteEntries(ids: request.entryIDs)
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     func toggleEntry(_ entry: DictionaryEntry) {

@@ -775,6 +775,7 @@
 		B4CC04DF94001FF7220789BC /* DictionaryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63A42880A0BA4C84F36E873 /* DictionaryServiceTests.swift */; };
 		EE3ACCE3C84B2E8497D735FA /* ContactsDictionaryImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1F9A1F26CBD48E61A12F2B /* ContactsDictionaryImportTests.swift */; };
 		A8070000000000000000A006 /* LocalTermPackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8070000000000000000A005 /* LocalTermPackTests.swift */; };
+		B4C1D50000000000000000A2 /* DictionarySelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C1D50000000000000000A1 /* DictionarySelectionTests.swift */; };
 		BA68B1E282D5D714132FEA24 /* PortDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000105 /* PortDiscovery.swift */; };
 		E2DA879FDEFA04FBD013E837 /* OutputFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000106 /* OutputFormatter.swift */; };
 		F635B3F08018D57E0CB709BF /* HTTPRequestParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E39448D561C47B16EEF4C6B /* HTTPRequestParserTests.swift */; };
@@ -1714,6 +1715,7 @@
 		D63A42880A0BA4C84F36E873 /* DictionaryServiceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictionaryServiceTests.swift; sourceTree = "<group>"; };
 		7B1F9A1F26CBD48E61A12F2B /* ContactsDictionaryImportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContactsDictionaryImportTests.swift; sourceTree = "<group>"; };
 		A8070000000000000000A005 /* LocalTermPackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTermPackTests.swift; sourceTree = "<group>"; };
+		B4C1D50000000000000000A1 /* DictionarySelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionarySelectionTests.swift; sourceTree = "<group>"; };
 		D8AA5F3DBFD9010D09311C40 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
 		DD00000000000000000098 /* typewhisper-cli */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "typewhisper-cli"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DD00000000000000000099 /* TypeWhisper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TypeWhisper.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -3973,6 +3975,7 @@
 				D63A42880A0BA4C84F36E873 /* DictionaryServiceTests.swift */,
 				7B1F9A1F26CBD48E61A12F2B /* ContactsDictionaryImportTests.swift */,
 				A8070000000000000000A005 /* LocalTermPackTests.swift */,
+				B4C1D50000000000000000A1 /* DictionarySelectionTests.swift */,
 				B87000000000000000000002 /* DictionaryTrainingServiceTests.swift */,
 				BB7080000000000000000002 /* TargetAppCorrectionLearningServiceTests.swift */,
 				A8D4F2B6E1C3097B5F8A4E62 /* DictionaryExporterTests.swift */,
@@ -6384,6 +6387,7 @@
 				B4CC04DF94001FF7220789BC /* DictionaryServiceTests.swift in Sources */,
 				EE3ACCE3C84B2E8497D735FA /* ContactsDictionaryImportTests.swift in Sources */,
 				A8070000000000000000A006 /* LocalTermPackTests.swift in Sources */,
+				B4C1D50000000000000000A2 /* DictionarySelectionTests.swift in Sources */,
 				A87000000000000000000002 /* DictionaryTrainingServiceTests.swift in Sources */,
 				AA7080000000000000000002 /* TargetAppCorrectionLearningServiceTests.swift in Sources */,
 				C7A3E9F1D5B2084A6E9C3D71 /* DictionaryExporterTests.swift in Sources */,

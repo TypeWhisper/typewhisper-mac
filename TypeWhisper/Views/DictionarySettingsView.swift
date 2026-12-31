@@ -79,7 +79,6 @@ struct DictionarySettingsView: View {
     @ObservedObject private var pluginManager: PluginManager
     @ObservedObject private var trainingService = ServiceContainer.shared.dictionaryTrainingService
     @ObservedObject private var settingsNavigation = SettingsNavigationCoordinator.shared
-    @State private var expandedCorrectionGroups = Set<String>()
     @State private var isTrainingPresented = false
     @State private var isAppImportPresented = false
     @State private var isContactsImportPresented = false
@@ -114,6 +113,7 @@ struct DictionarySettingsView: View {
         .onDisappear {
             settingsNavigation.dictionaryPart = .dictionary
             viewModel.clearTermsSettingSuggestion()
+            viewModel.selectedRowIDs = []
         }
     }
 
@@ -196,6 +196,30 @@ struct DictionarySettingsView: View {
         } message: {
             if let request = viewModel.pendingResetRequest {
                 Text(resetConfirmationMessage(for: request))
+            }
+        }
+        .alert(
+            deletionConfirmationTitle,
+            isPresented: Binding(
+                get: { viewModel.pendingDeletionRequest != nil },
+                set: { if !$0 { viewModel.cancelDeletion() } }
+            )
+        ) {
+            if viewModel.pendingDeletionRequest?.entryIDs.isEmpty == false {
+                Button(String(localized: "Delete"), role: .destructive) {
+                    viewModel.confirmDeletion()
+                }
+                Button(String(localized: "Cancel"), role: .cancel) {
+                    viewModel.cancelDeletion()
+                }
+            } else {
+                Button(String(localized: "OK"), role: .cancel) {
+                    viewModel.cancelDeletion()
+                }
+            }
+        } message: {
+            if let request = viewModel.pendingDeletionRequest {
+                Text(deletionConfirmationMessage(for: request))
             }
         }
         .alert(String(localized: "Could Not Import Term Pack"), isPresented: Binding(
@@ -469,6 +493,53 @@ struct DictionarySettingsView: View {
         }
     }
 
+    private var deletionConfirmationTitle: String {
+        guard let request = viewModel.pendingDeletionRequest else { return "" }
+        guard !request.entryIDs.isEmpty else {
+            return localizedAppText(
+                "Entries from Term Packs Stay",
+                de: "Einträge aus Begriff-Paketen bleiben",
+                ja: "用語パックの項目は残ります",
+                zh: "术语包中的条目会保留",
+                es: "Las entradas de los paquetes de términos se conservan",
+                ru: "Записи из наборов терминов останутся"
+            )
+        }
+        return String.localizedStringWithFormat(
+            String(localized: "Delete %lld Entries?"),
+            Int64(request.entryIDs.count)
+        )
+    }
+
+    private func deletionConfirmationMessage(for request: DictionaryDeletionRequest) -> String {
+        var sentences: [String] = []
+        if !request.entryIDs.isEmpty {
+            sentences.append(String(localized: "This cannot be undone."))
+            if ServiceContainer.shared.cloudFolderSyncController.isConfigured {
+                sentences.append(localizedAppText(
+                    "Sync is on, so the deletion also applies to your other devices.",
+                    de: "Die Synchronisierung ist an, deshalb gilt das Löschen auch für deine anderen Geräte.",
+                    ja: "同期がオンのため、ほかのデバイスからも削除されます。",
+                    zh: "同步已开启，因此其他设备上的条目也会被删除。",
+                    es: "La sincronización está activada, así que también se eliminarán en tus otros dispositivos.",
+                    ru: "Синхронизация включена, поэтому записи удалятся и на других ваших устройствах."
+                ))
+            }
+        }
+        if request.keptPackEntryCount > 0 {
+            let count = request.keptPackEntryCount
+            sentences.append(localizedAppText(
+                "Selected entries from active term packs stay in the dictionary (\(count)). To remove them, turn off the pack.",
+                de: "Ausgewählte Einträge aus aktiven Begriff-Paketen bleiben im Wörterbuch (\(count)). Um sie zu entfernen, schalte das Paket aus.",
+                ja: "有効な用語パックの選択項目は辞書に残ります（\(count)件）。削除するには、パックをオフにしてください。",
+                zh: "所选条目中来自已启用术语包的条目会保留在词典中（\(count) 个）。如需移除，请关闭该术语包。",
+                es: "Las entradas seleccionadas de paquetes de términos activos permanecen en el diccionario (\(count)). Para quitarlas, desactiva el paquete.",
+                ru: "Выбранные записи из включённых наборов терминов останутся в словаре (\(count)). Чтобы убрать их, отключите набор."
+            ))
+        }
+        return sentences.joined(separator: " ")
+    }
+
     private var dictionarySearchField: some View {
         NativeSearchField(
             text: $viewModel.searchQuery,
@@ -481,8 +552,19 @@ struct DictionarySettingsView: View {
     }
 
     private var dictionaryEntriesView: some View {
-        ScrollView {
-            LazyVStack(spacing: 8) {
+        VStack(spacing: 0) {
+            dictionaryEntriesList
+
+            if !viewModel.selectedRowIDs.isEmpty {
+                Divider()
+                selectionBar
+            }
+        }
+    }
+
+    private var dictionaryEntriesList: some View {
+        List(selection: $viewModel.selectedRowIDs) {
+            Group {
                 termsSettingSuggestionBanner
 
                 if !engineSupportRows.isEmpty {
@@ -492,68 +574,150 @@ struct DictionarySettingsView: View {
                     )
                 }
 
-                let listRows = viewModel.filteredListRows
-                if listRows.isEmpty {
+                if viewModel.filteredListRows.isEmpty {
                     dictionaryEntriesEmptyState
-                } else {
-                    ForEach(listRows) { listRow in
-                        dictionaryListRow(listRow)
-                    }
                 }
             }
-            .padding(.horizontal, SettingsLayoutMetrics.pagePadding)
-            .padding(.bottom, SettingsLayoutMetrics.pagePadding)
+            .padding(.vertical, 4)
+            .selectionDisabled()
+            .listRowSeparator(.hidden)
+
+            ForEach(viewModel.visibleListRows) { row in
+                dictionaryListRow(row)
+                    .selectionDisabled(row.selectableEntryIDs.isEmpty)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .contextMenu(forSelectionType: DictionaryListRowID.self) { rowIDs in
+            dictionaryContextMenu(for: rowIDs)
+        } primaryAction: { rowIDs in
+            viewModel.performPrimaryAction(on: rowIDs)
+        }
+        .onDeleteCommand {
+            viewModel.requestDeletion(of: viewModel.selectedRowIDs)
+        }
+        .onKeyPress(keys: [.return, .space], phases: .down) { _ in
+            guard viewModel.selectedRowIDs.count == 1 else { return .ignored }
+            viewModel.performPrimaryAction(on: viewModel.selectedRowIDs)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            viewModel.expandSelectedCorrectionGroup() ? .handled : .ignored
+        }
+        .onKeyPress(.leftArrow) {
+            viewModel.collapseSelectedCorrectionGroup() ? .handled : .ignored
         }
     }
 
     @ViewBuilder
-    private func dictionaryListRow(_ listRow: DictionaryListRow) -> some View {
-        switch listRow {
+    private func dictionaryListRow(_ listRow: DictionaryVisibleListRow) -> some View {
+        let isSelected = viewModel.selectedRowIDs.contains(listRow.id)
+        switch listRow.content {
         case .entry(let row):
             DictionaryCardView(
                 row: row,
+                isSelected: isSelected,
+                setEntryEnabled: { viewModel.setEntryEnabled(id: row.id, enabled: $0) },
+                editEntry: { viewModel.startEditingEntry(id: row.id) },
+                deleteEntry: { viewModel.deleteEntry(id: row.id) },
+                addAlias: aliasAction(for: row)
+            )
+
+        case .collapsedGroup(let group), .expandedGroup(let group):
+            DictionaryCorrectionGroupHeaderView(
+                group: group,
+                isSelected: isSelected,
+                isExpanded: Binding(
+                    get: { viewModel.isCorrectionGroupExpanded(group.replacement) },
+                    set: { viewModel.setCorrectionGroup(group.replacement, expanded: $0) }
+                ),
+                addAlias: { viewModel.startCreatingCorrectionAlias(replacement: group.replacement) }
+            )
+
+        case .alias(let row, let isLast):
+            DictionaryCorrectionAliasRow(
+                row: row,
+                isLast: isLast,
+                isSelected: isSelected,
                 setEntryEnabled: { viewModel.setEntryEnabled(id: row.id, enabled: $0) },
                 editEntry: { viewModel.startEditingEntry(id: row.id) },
                 deleteEntry: { viewModel.deleteEntry(id: row.id) }
             )
+        }
+    }
 
-        case .correctionGroup(let group):
-            if group.aliases.count == 1, let row = group.aliases.first {
-                DictionaryCardView(
-                    row: row,
-                    setEntryEnabled: { viewModel.setEntryEnabled(id: row.id, enabled: $0) },
-                    editEntry: { viewModel.startEditingEntry(id: row.id) },
-                    deleteEntry: { viewModel.deleteEntry(id: row.id) },
-                    addAlias: { viewModel.startCreatingCorrectionAlias(replacement: group.replacement) }
-                )
-            } else {
-                DictionaryCorrectionGroupCardView(
-                    group: group,
-                    isExpanded: correctionGroupExpansionBinding(for: group.replacement),
-                    setEntryEnabled: { id, enabled in
-                        viewModel.setEntryEnabled(id: id, enabled: enabled)
-                    },
-                    editEntry: { viewModel.startEditingEntry(id: $0) },
-                    deleteEntry: { viewModel.deleteEntry(id: $0) },
-                    addAlias: { viewModel.startCreatingCorrectionAlias(replacement: group.replacement) }
-                )
+    private func aliasAction(for row: DictionaryEntryRow) -> (() -> Void)? {
+        guard row.type == .correction, let replacement = row.replacement, !replacement.isEmpty else { return nil }
+        return { viewModel.startCreatingCorrectionAlias(replacement: replacement) }
+    }
+
+    @ViewBuilder
+    private func dictionaryContextMenu(for rowIDs: Set<DictionaryListRowID>) -> some View {
+        if rowIDs.count == 1, let id = rowIDs.first, let row = viewModel.row(withID: id) {
+            switch row.content {
+            case .entry(let entry), .alias(let entry, _):
+                Button(String(localized: "Edit")) {
+                    viewModel.startEditingEntry(id: entry.id)
+                }
+                addAliasMenuButton(aliasAction(for: entry))
+            case .collapsedGroup(let group), .expandedGroup(let group):
+                addAliasMenuButton { viewModel.startCreatingCorrectionAlias(replacement: group.replacement) }
+            }
+            if !row.selectableEntryIDs.isEmpty {
+                Divider()
+            }
+        }
+        let count = viewModel.entryIDs(in: rowIDs).count
+        if count > 0 {
+            Button(deleteActionTitle(count: count), role: .destructive) {
+                viewModel.requestDeletion(of: rowIDs)
             }
         }
     }
 
-    private func correctionGroupExpansionBinding(for replacement: String) -> Binding<Bool> {
-        Binding(
-            get: {
-                viewModel.hasActiveSearch || expandedCorrectionGroups.contains(replacement)
-            },
-            set: { isExpanded in
-                if isExpanded {
-                    expandedCorrectionGroups.insert(replacement)
-                } else {
-                    expandedCorrectionGroups.remove(replacement)
+    @ViewBuilder
+    private func addAliasMenuButton(_ action: (() -> Void)?) -> some View {
+        if let action {
+            Button(localizedAppText("Add Alias", de: "Variante hinzufügen"), action: action)
+        }
+    }
+
+    private func deleteActionTitle(count: Int) -> String {
+        guard count > 1 else { return String(localized: "Delete") }
+        return localizedAppText(
+            "Delete \(count) Entries...",
+            de: "\(count) Einträge löschen...",
+            ja: "\(count)件の項目を削除...",
+            zh: "删除 \(count) 个条目...",
+            es: "Eliminar \(count) entradas...",
+            ru: "Удалить записи (\(count))..."
+        )
+    }
+
+    private var selectionBar: some View {
+        let count = viewModel.entryIDs(in: viewModel.selectedRowIDs).count
+        return HStack {
+            Text(String.localizedStringWithFormat(String(localized: "%lld Entries Selected"), Int64(count)))
+                .font(.callout)
+                .monospacedDigit()
+
+            Spacer()
+
+            if count == 1 {
+                Button(String(localized: "Edit")) {
+                    viewModel.performPrimaryAction(on: viewModel.selectedRowIDs)
                 }
             }
-        )
+            Button(deleteActionTitle(count: count), role: .destructive) {
+                viewModel.requestDeletion(of: viewModel.selectedRowIDs)
+            }
+        }
+        .padding(.horizontal, SettingsLayoutMetrics.pagePadding)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
     }
 
     private var dictionaryEntriesEmptyState: some View {
@@ -1664,6 +1828,7 @@ private struct TermPackCardView: View {
 
 private struct DictionaryCardView: View {
     let row: DictionaryEntryRow
+    let isSelected: Bool
     let setEntryEnabled: (Bool) -> Void
     let editEntry: () -> Void
     let deleteEntry: () -> Void
@@ -1671,14 +1836,7 @@ private struct DictionaryCardView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(row.type.displayName)
-                .font(.caption)
-                .fontWeight(.medium)
-                .foregroundStyle(row.type == .correction ? Color.orange : Color.accentColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background((row.type == .correction ? Color.orange : Color.accentColor).opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+            DictionaryTypeBadge(type: row.type)
 
             if row.type == .correction, let replacement = row.replacementDisplayText {
                 Text(row.original)
@@ -1721,7 +1879,7 @@ private struct DictionaryCardView: View {
 
             Spacer()
 
-            if let addAlias, canAddAlias {
+            if let addAlias {
                 Button {
                     addAlias()
                 } label: {
@@ -1739,25 +1897,12 @@ private struct DictionaryCardView: View {
             .toggleStyle(.switch)
             .labelsHidden()
             .accessibilityLabel(String(localized: "Enable \(row.original)"))
-            .onTapGesture {}
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous)
-                .fill(Color(NSColor.controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            editEntry()
-        }
-        .keyboardActivatableCard(action: editEntry)
+        .dictionaryCardBackground(isSelected: isSelected)
         // The row reads as one switch; editing and deleting, which sighted users reach
-        // by clicking or through the context menu, become named actions. The combined
+        // by double-clicking or through the context menu, become named actions. The combined
         // row already offers the Add Alias button as an action.
         .accessibilityElement(children: .combine)
         .accessibilityLabel(dictionaryEntryAccessibilitySummary(row))
@@ -1765,64 +1910,25 @@ private struct DictionaryCardView: View {
             Button(String(localized: "Edit"), action: editEntry)
             Button(String(localized: "Delete"), action: deleteEntry)
         }
-        .contextMenu {
-            Button(String(localized: "Edit")) {
-                editEntry()
-            }
-            if let addAlias {
-                Button(localizedAppText("Add Alias", de: "Variante hinzufügen")) {
-                    addAlias()
-                }
-            }
-            Divider()
-            Button(String(localized: "Delete"), role: .destructive) {
-                deleteEntry()
-            }
-        }
-    }
-
-    private var canAddAlias: Bool {
-        row.type == .correction && !(row.replacement?.isEmpty ?? true)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-private struct DictionaryCorrectionGroupCardView: View {
+/// Header of a correction group with several aliases. When expanded, the aliases follow as rows
+/// of their own, so each one can be selected.
+private struct DictionaryCorrectionGroupHeaderView: View {
     let group: DictionaryCorrectionGroupRow
+    let isSelected: Bool
     @Binding var isExpanded: Bool
-    let setEntryEnabled: (UUID, Bool) -> Void
-    let editEntry: (UUID) -> Void
-    let deleteEntry: (UUID) -> Void
     let addAlias: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             DisclosureGroup(isExpanded: $isExpanded) {
-                VStack(spacing: 0) {
-                    ForEach(Array(group.aliases.enumerated()), id: \.element.id) { index, alias in
-                        if index > 0 {
-                            Divider()
-                                .padding(.leading, 28)
-                        }
-
-                        DictionaryCorrectionAliasRow(
-                            row: alias,
-                            setEntryEnabled: { setEntryEnabled(alias.id, $0) },
-                            editEntry: { editEntry(alias.id) },
-                            deleteEntry: { deleteEntry(alias.id) }
-                        )
-                    }
-                }
-                .padding(.top, 8)
+                EmptyView()
             } label: {
                 HStack(spacing: 8) {
-                    Text(String(localized: "Correction"))
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .foregroundStyle(Color.orange)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.orange.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                    DictionaryTypeBadge(type: .correction)
 
                     Text(group.replacementDisplayText)
                         .font(.callout)
@@ -1862,26 +1968,17 @@ private struct DictionaryCorrectionGroupCardView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous)
-                .fill(Color(NSColor.controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: SettingsLayoutMetrics.cardCornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-        )
+        .dictionaryCardBackground(position: isExpanded ? .top : .single, isSelected: isSelected)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Correction") + ": " + group.replacementDisplayText)
-        .contextMenu {
-            Button(localizedAppText("Add Alias", de: "Variante hinzufügen")) {
-                addAlias()
-            }
-        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
 private struct DictionaryCorrectionAliasRow: View {
     let row: DictionaryEntryRow
+    let isLast: Bool
+    let isSelected: Bool
     let setEntryEnabled: (Bool) -> Void
     let editEntry: () -> Void
     let deleteEntry: () -> Void
@@ -1921,30 +2018,67 @@ private struct DictionaryCorrectionAliasRow: View {
             .toggleStyle(.switch)
             .labelsHidden()
             .accessibilityLabel(String(localized: "Enable \(row.original)"))
-            .onTapGesture {}
         }
-        .padding(.leading, 8)
+        .padding(.leading, 18)
+        .padding(.trailing, 10)
         .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            editEntry()
-        }
-        .keyboardActivatableCard(cornerRadius: SettingsLayoutMetrics.compactCornerRadius, action: editEntry)
+        .dictionaryCardBackground(position: isLast ? .bottom : .middle, isSelected: isSelected)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(dictionaryEntryAccessibilitySummary(row, includesType: false))
         .accessibilityActions {
             Button(String(localized: "Edit"), action: editEntry)
             Button(String(localized: "Delete"), action: deleteEntry)
         }
-        .contextMenu {
-            Button(String(localized: "Edit")) {
-                editEntry()
-            }
-            Divider()
-            Button(String(localized: "Delete"), role: .destructive) {
-                deleteEntry()
-            }
-        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct DictionaryTypeBadge: View {
+    let type: DictionaryEntryType
+    @Environment(\.backgroundProminence) private var backgroundProminence
+
+    var body: some View {
+        // On the accent-colored selection the type color would not be readable.
+        let color = backgroundProminence == .increased
+            ? Color.white
+            : type == .correction ? Color.orange : Color.accentColor
+        Text(type.displayName)
+            .font(.caption)
+            .fontWeight(.medium)
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(color.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/// Where a row sits in its card: a correction group spreads one card over several list rows.
+private enum DictionaryCardPosition {
+    case single, top, middle, bottom
+}
+
+private extension View {
+    /// The card behind a list row. A selected row leaves it out and shows the list's own highlight.
+    func dictionaryCardBackground(
+        position: DictionaryCardPosition = .single,
+        isSelected: Bool
+    ) -> some View {
+        let radius = SettingsLayoutMetrics.cardCornerRadius
+        let topRadius = position == .single || position == .top ? radius : 0
+        let bottomRadius = position == .single || position == .bottom ? radius : 0
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: topRadius,
+            bottomLeadingRadius: bottomRadius,
+            bottomTrailingRadius: bottomRadius,
+            topTrailingRadius: topRadius,
+            style: .continuous
+        )
+        return background(shape.fill(isSelected ? Color.clear : Color(NSColor.controlBackgroundColor)))
+            .overlay(shape.strokeBorder(Color.primary.opacity(isSelected ? 0 : 0.06), lineWidth: 1))
+            .padding(.top, topRadius > 0 ? 4 : 0)
+            .padding(.bottom, bottomRadius > 0 ? 4 : 0)
+            .listRowInsets(EdgeInsets())
     }
 }
 

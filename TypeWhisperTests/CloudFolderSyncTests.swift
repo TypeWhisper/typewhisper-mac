@@ -3879,6 +3879,60 @@ final class CloudFolderSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testDictionaryEntriesDeletedTogetherStayDeletedOnEveryDevice() async throws {
+        let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncBatchDelete")
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncBatchDeleteStore")
+        defer {
+            TestSupport.remove(folder)
+            TestSupport.remove(appSupportDirectory)
+        }
+        let suiteName = "CloudFolderSyncBatchDelete-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let service = DictionaryService(appSupportDirectory: appSupportDirectory)
+        service.addEntry(type: .term, original: "Keep")
+        for index in 0..<20 {
+            service.addEntry(type: .term, original: "Gone\(index)")
+        }
+        let viewModel = DictionaryViewModel(dictionaryService: service, defaults: defaults)
+        let store = TypeWhisperUserDataSyncStore(
+            dictionaryService: service,
+            snippetService: SnippetService(appSupportDirectory: appSupportDirectory),
+            defaults: defaults
+        )
+        var state = CloudFolderSyncState(deviceId: "mac-a")
+        let peerStore = InMemoryUserDataSyncStore()
+        var peerState = CloudFolderSyncState(deviceId: "mac-b")
+        func syncBoth() async throws {
+            for _ in 0..<2 {
+                _ = try await CloudFolderSyncEngine.sync(
+                    folderURL: folder, store: store, state: &state,
+                    entitlements: PaidEntitlements(canUseCloudFolderSync: true)
+                )
+                _ = try await CloudFolderSyncEngine.sync(
+                    folderURL: folder, store: peerStore, state: &peerState,
+                    entitlements: PaidEntitlements(canUseCloudFolderSync: true)
+                )
+            }
+        }
+        try await syncBoth()
+        XCTAssertEqual(peerStore.dictionaryEntries.count, 21)
+
+        var localChanges = 0
+        store.observeLocalChanges { localChanges += 1 }
+        viewModel.searchQuery = "gone"
+        viewModel.requestDeletion(of: Set(viewModel.visibleListRows.map(\.id)))
+        viewModel.confirmDeletion()
+        XCTAssertEqual(localChanges, 1)
+
+        try await syncBoth()
+        XCTAssertEqual(service.entries.map(\.original), ["Keep"])
+        XCTAssertEqual(peerStore.dictionaryEntries.map(\.original), ["Keep"])
+        XCTAssertEqual(try Self.publishedOperations(in: folder).filter { $0.kind == .delete }.count, 20)
+    }
+
+    @MainActor
     func testHistoryChangesOfInterruptedPassesArriveOnce() async throws {
         let folder = try TestSupport.makeTemporaryDirectory(prefix: "CloudFolderSyncInterruptedHistory")
         defer { TestSupport.remove(folder) }
