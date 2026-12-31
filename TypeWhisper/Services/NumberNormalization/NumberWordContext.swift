@@ -138,8 +138,34 @@ enum NumberWordContext {
 
     // MARK: - Clock times and years
 
-    static func isHourAndMinute(_ hour: Int, _ minute: Int, _ around: NumberWordSurroundings) -> Bool {
-        (1...12).contains(hour) && (10...59).contains(minute) && (standsAlone(around) || isBeforeHalfOfDay(around))
+    /// The "oh" in "eleven oh five" and "nineteen oh five".
+    static func isSpokenZero(_ word: String) -> Bool {
+        word == "oh" || word == "o"
+    }
+
+    /// - Parameter hasSpokenZero: Whether "oh" stands in front of the minute, as in "eleven oh five".
+    static func isHourAndMinute(
+        _ hour: Int,
+        _ minute: Int,
+        hasSpokenZero: Bool,
+        _ around: NumberWordSurroundings,
+        valueOf: (String) -> Int?
+    ) -> Bool {
+        guard (1...12).contains(hour), (hasSpokenZero ? 1...9 : 10...59).contains(minute) else { return false }
+        if isBeforeHalfOfDay(around) { return true }
+        let numberAfterNext = around.afterNext.flatMap(valueOf)
+        switch around.next {
+        case "by":
+            // "at two ten by twelve inches"
+            return numberAfterNext == nil
+        case "for":
+            // "at seven thirty for eight people", but not "at two fifty for two bottles" or "at two fifty for a coffee"
+            if minute == 30, let numberAfterNext { return numberAfterNext > 1 }
+            return [15, 30, 45].contains(minute)
+                && around.afterNext.map(["breakfast", "brunch", "lunch", "dinner"].contains) == true
+        default:
+            return standsAlone(around)
+        }
     }
 
     /// "at one thirty", "five fifteen pm", but not "at two fifty a share" or "priced at five fifty".
@@ -148,6 +174,8 @@ enum NumberWordContext {
         guard let previous = around.previous, !isAmount(around) else { return false }
         if around.endsRangeFromHour { return true }
         if ["at", "by", "until", "till"].contains(previous) { return !around.beforePreviousIsNumber }
+        // "we arrived around nine twenty", but not "he weighs around two thirty"
+        if previous == "around" { return around.beforePrevious.map(verbsBeforeClockTime.contains) == true }
         // "at one thirty or two fifteen"
         return around.beforePreviousIsClockTime && ["and", "or", "to"].contains(previous)
     }
@@ -158,18 +186,47 @@ enum NumberWordContext {
             && around.next.map(["to", "until", "till"].contains) == true
     }
 
+    private static let verbsBeforeClockTime: Set<String> = [
+        "arrive", "arrives", "arrived", "arriving", "meet", "meets", "met", "wake", "woke",
+    ]
+
     /// "in nineteen eighty four", "June twenty twenty six", but not "in twenty twenty minute sessions".
+    /// - Parameter hasSpokenZero: Whether "oh" stands in front of the year, as in "nineteen oh five".
     static func isYear(
         century: Int,
         year: Int,
+        hasSpokenZero: Bool,
         _ around: NumberWordSurroundings,
         valueOf: (String) -> Int?
     ) -> Bool {
-        guard (17...20).contains(century), (10...99).contains(year), standsAlone(around),
-              around.previous.map(["in", "since", "year"].contains) == true || around.month != nil else { return false }
+        guard (17...20).contains(century), (hasSpokenZero ? 1...9 : 10...99).contains(year),
+              standsAlone(around) || around.next.map(["for", "during", "under"].contains) == true,
+              isBeforeYear(year, around) else { return false }
         // "in twenty thirty or forty minutes"
-        return around.next.map(["and", "or", "to"].contains) != true || around.afterNext.flatMap(valueOf) == nil
+        return around.next.map(["and", "or", "to", "by", "for"].contains) != true
+            || around.afterNext.flatMap(valueOf) == nil
     }
+
+    private static func isBeforeYear(_ year: Int, _ around: NumberWordSurroundings) -> Bool {
+        if around.month != nil { return true }
+        switch around.previous {
+        case "in", "since", "year":
+            return true
+        case "of":
+            // "the summer of nineteen sixty nine", "the end of twenty twenty six"
+            return around.beforePrevious.map(wordsBeforeOfYear.contains) == true
+        case "by":
+            // "by twenty thirty" is also an amount or a time, "by nineteen eighty four" is not.
+            return year >= 60 && !isAmount(around) && !around.beforePreviousIsNumber
+        default:
+            return false
+        }
+    }
+
+    private static let wordsBeforeOfYear: Set<String> = [
+        "spring", "summer", "autumn", "winter", "beginning", "start", "middle", "end",
+        "january", "february", "april", "june", "july", "august", "september", "october", "november", "december",
+    ]
 
     /// Whether nothing is counted: the sentence ends or goes on with a word that no number stands in front of.
     static func standsAlone(_ around: NumberWordSurroundings) -> Bool {
@@ -198,7 +255,7 @@ enum NumberWordContext {
     ]
 
     private static let wordsAfterClockTimeOrYear: Set<String> = [
-        "and", "or", "but", "to", "until", "till", "on", "in", "at", "with", "without", "because", "so", "if", "when",
+        "and", "or", "but", "to", "until", "till", "on", "in", "at", "by", "with", "without", "because", "so", "if", "when",
         "while", "where", "which", "who", "that", "then", "before", "after", "since", "as", "instead", "please",
         "i", "we", "you", "he", "she", "it", "they", "there", "the", "this", "my", "our", "your", "his", "her", "their",
         "is", "was", "are", "were", "will", "would", "can", "could", "should", "had", "has", "have", "not", "just",
@@ -207,14 +264,33 @@ enum NumberWordContext {
     ]
 
     /// "acht Uhr dreißig" is a time in front of these words and at the end, "acht Uhr dreißig Leute" is not.
-    static func followsGermanClockTime(_ word: String) -> Bool {
-        wordsAfterGermanClockTime.contains(word)
+    static func followsGermanClockTime(_ word: String, written text: String) -> Bool {
+        if wordsAfterGermanClockTime.contains(word) { return true }
+        // "klingelt", "gibt", "fällt": a counted noun is capitalized, and an adjective in front of it does not end in t.
+        return word.hasSuffix("t") && text.first?.isLowercase == true && !wordsInCountsEndingInT.contains(word)
     }
+
+    /// Units and the adverbs of "dreißig gut gelaunte Gäste".
+    private static let wordsInCountsEndingInT: Set<String> = [
+        "prozent", "watt", "kilowatt", "megawatt", "gigawatt", "volt", "kilovolt", "cent", "punkt", "blatt",
+        "bit", "kilobit", "megabit", "gigabit",
+        "gut", "leicht", "schlecht", "schlicht", "echt", "recht", "fast", "meist", "weit", "direkt", "absolut",
+        "komplett", "hochst", "ausserst", "bekannt", "insgesamt", "privat", "selbst",
+    ]
 
     private static let wordsAfterGermanClockTime: Set<String> = [
         "und", "oder", "aber", "bis", "am", "an", "ab", "auf", "in", "im", "bei", "beim", "mit", "zu", "zum", "zur",
         "vor", "nach", "von", "vom", "los", "statt", "da", "dann", "wenn", "weil", "dass", "sondern", "als",
         "ich", "du", "er", "sie", "es", "wir", "ihr", "man", "der", "die", "das", "den", "dem",
+        "fur", "gegen", "ohne", "durch", "um", "wegen", "trotz", "seit", "wahrend", "bevor", "nachdem", "sobald", "falls",
+        "ob", "obwohl", "denn", "doch", "also", "damit", "hier", "dort", "schon", "wieder", "immer", "wo", "was", "wer",
+        "ein", "eine", "einen", "einem", "einer", "kein", "keine", "keinen", "jeden", "jede", "jedes",
+        "mein", "meine", "meinen", "dein", "deine", "deinen", "seine", "seinen", "unser", "unsere", "unseren",
+        "mich", "mir", "dich", "dir", "uns", "euch", "sich", "ihn", "ihm", "ihnen", "alle", "alles",
+        "wurde", "wurden", "hatte", "hatten", "konnte", "konnten", "wollte", "wollten", "sollte", "sollten",
+        "musste", "mussten", "darf", "durfen", "will", "wollen", "gab", "ging", "gingen", "gehen", "kam", "kamen",
+        "kommen", "fing", "fangen", "begann", "beginnen", "fuhr", "fuhren", "fahren", "starten", "startete", "endete",
+        "fiel", "klingelte", "stand", "stehen", "rief", "traf", "trafen",
         "ist", "war", "sind", "waren", "wird", "werden", "hat", "habe", "haben", "kann", "konnen", "muss", "mussen",
         "soll", "sollen", "geht", "kommt", "beginnt", "startet", "fahrt", "treffen", "sein", "nicht", "noch",
         "heute", "morgen", "ubermorgen", "gestern", "morgens", "vormittags", "mittags", "nachmittags", "abends",
