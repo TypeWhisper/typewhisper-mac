@@ -3,11 +3,6 @@ import Foundation
 enum NumberWordNormalizer {
     private static let supportedLanguageCodes: Set<String> = ["en", "de", "fr", "es", "nl", "pl", "zh", "ja"]
 
-    /// Ordinary words in a language that another language's parser reads as a number,
-    /// such as Polish `ten` ("this") and `one` ("they") for English.
-    private static let ordinaryWordsByLanguage: [String: Set<String>] = [
-        "pl": ["ten", "one"],
-    ]
     private static let hanLexicalNumberWords: Set<String> = [
         "萬能", "万能", "萬一", "万一", "萬分", "万分",
         "百般", "百姓",
@@ -29,7 +24,7 @@ enum NumberWordNormalizer {
 
     static func ordinaryWords(forLanguage language: String?) -> Set<String> {
         guard let languageCode = PunctuationLanguageNormalizer.normalize(language) else { return [] }
-        return ordinaryWordsByLanguage[languageCode] ?? []
+        return NumberWordContext.ordinaryWordsByLanguage[languageCode] ?? []
     }
 
     /// - Parameter preservedStandaloneWords: Lowercased words that stay unchanged when they
@@ -59,14 +54,19 @@ enum NumberWordNormalizer {
             if let decimal = parseDigitDecimal(startingAt: index, in: tokens, languageCode: languageCode) {
                 result.append(decimal.replacement)
                 index = decimal.endIndex
+            } else if tokens[index].isWord, let wordParser {
+                index = appendLatinWord(
+                    startingAt: index,
+                    in: tokens,
+                    languageCode: languageCode,
+                    wordParser: wordParser,
+                    minimumValue: minimumValue,
+                    preservedStandaloneWords: preservedStandaloneWords,
+                    normalizedWords: &normalizedWords,
+                    to: &result
+                )
             } else if tokens[index].isWord,
-               let parsed = parseNumber(
-                   startingAt: index,
-                   in: tokens,
-                   languageCode: languageCode,
-                   wordParser: wordParser,
-                   normalizedWords: &normalizedWords
-               ) {
+               let parsed = parseHanNumber(startingAt: index, in: tokens, languageCode: languageCode) {
                 let isPreservedWord = parsed.endIndex == index + 1
                     && preservedStandaloneWords.contains(tokens[index].text.lowercased())
                 if !isPreservedWord, parsed.words.shouldNormalize(minimumValue: minimumValue) {
@@ -95,19 +95,27 @@ enum NumberWordNormalizer {
         let value: String
         let consumedWords: Int
         let kind: Kind
+        let isOrdinal: Bool
 
-        init(value: String, consumedWords: Int, kind: Kind = .number) {
+        init(value: String, consumedWords: Int, kind: Kind = .number, isOrdinal: Bool = false) {
             self.value = value
             self.consumedWords = consumedWords
             self.kind = kind
+            self.isOrdinal = isOrdinal
+        }
+
+        /// The number without its sign, or nil for decimals and digit sequences.
+        var magnitude: Int? {
+            guard kind == .number else { return nil }
+            // Parsers emit ASCII digits, optionally signed and with an ordinal suffix.
+            return Int(value.drop(while: { $0 == "-" }).prefix(while: { $0.isASCII && $0.isNumber }))
         }
 
         func shouldNormalize(minimumValue: Int) -> Bool {
             guard minimumValue > 0, kind == .number else { return true }
             // Parsers emit ASCII digits, optionally signed and with an ordinal suffix.
-            let magnitude = value.drop(while: { $0 == "-" }).prefix(while: { $0.isASCII && $0.isNumber })
-            guard let number = UInt64(magnitude) else { return false }
-            return number >= UInt64(minimumValue)
+            guard let magnitude else { return false }
+            return magnitude >= minimumValue
         }
     }
 
@@ -184,6 +192,9 @@ enum NumberWordNormalizer {
     private struct LatinWordParser {
         let normalizeWord: (String) -> String
         let parse: ([String]) -> ParsedWords?
+
+        /// The value of a single word, such as 2 for "two".
+        func value(of word: String) -> Int? { parse([word])?.magnitude }
     }
 
     private static func latinWordParser(for languageCode: String) -> LatinWordParser? {
@@ -191,7 +202,7 @@ enum NumberWordNormalizer {
         case "en":
             LatinWordParser(
                 normalizeWord: EnglishNumberWordParser.normalizeWord,
-                parse: EnglishNumberWordParser.parse(normalizedWords:)
+                parse: { EnglishNumberWordParser.parse(normalizedWords: $0) }
             )
         case "de":
             LatinWordParser(
@@ -223,49 +234,288 @@ enum NumberWordNormalizer {
         }
     }
 
-    private static func parseNumber(
+    // MARK: - Latin-script numbers
+
+    /// One number in a run of numbers that stand side by side, such as "twenty twenty six".
+    private struct RunNumber {
+        let words: ParsedWords
+        let startIndex: Int
+        let endIndex: Int
+        /// The normalized word when the number is a single word.
+        let singleWord: String?
+        let lastWord: String
+        /// "un" in the middle of a run: an article unless the whole run is spoken digit by digit.
+        let isArticle: Bool
+
+        var isSingleDigit: Bool {
+            singleWord != nil && !words.isOrdinal && words.magnitude.map { $0 < 10 } == true
+        }
+
+        var isOne: Bool { isSingleDigit && words.magnitude == 1 }
+    }
+
+    /// Appends the word at `index`, or the whole run of numbers that starts there, and returns the next index.
+    private static func appendLatinWord(
         startingAt index: Int,
         in tokens: [Token],
         languageCode: String,
-        wordParser: LatinWordParser?,
+        wordParser: LatinWordParser,
+        minimumValue: Int,
+        preservedStandaloneWords: Set<String>,
+        normalizedWords: inout [String?],
+        to result: inout String
+    ) -> Int {
+        var run: [RunNumber] = []
+        var current = index
+        while let number = runNumber(
+            startingAt: current,
+            in: tokens,
+            languageCode: languageCode,
+            wordParser: wordParser,
+            preservedStandaloneWords: preservedStandaloneWords,
+            normalizedWords: &normalizedWords
+        ) {
+            run.append(number)
+            // An ordinal ends a run, and so does a line break: a list has one number per line.
+            guard !number.words.isOrdinal,
+                  number.endIndex + 1 < tokens.count,
+                  tokens[number.endIndex + 1].isWord,
+                  isWordConnector(tokens[number.endIndex].text),
+                  !tokens[number.endIndex].text.contains(where: \.isNewline) else { break }
+            current = number.endIndex + 1
+        }
+
+        let isSpelledDigits = run.count >= 3 && run.allSatisfy(\.isSingleDigit)
+        if !isSpelledDigits, let article = run.firstIndex(where: \.isArticle) {
+            run.removeSubrange(article...)
+        }
+        guard let first = run.first else {
+            result.append(tokens[index].text)
+            return index + 1
+        }
+
+        func surroundings(of range: Range<Int>) -> NumberWordSurroundings {
+            self.surroundings(of: range, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+        }
+
+        // "no one two days ago": the pronoun is not part of the run.
+        if run.count > 1, first.isOne,
+           NumberWordContext.isPronounOne(
+               after: surroundings(of: first.startIndex..<first.endIndex).previous,
+               language: languageCode
+           ) {
+            run.removeSubrange(1...)
+        }
+        // A decimal stands on its own: "two one point five liter bottles".
+        if run.count > 1, let decimal = run.firstIndex(where: { $0.words.kind == .decimal }) {
+            run.removeSubrange(max(decimal, 1)...)
+        }
+
+        let endIndex = run[run.count - 1].endIndex
+        let around = surroundings(of: first.startIndex..<endIndex)
+        let convertsAll: Bool
+        if run.count == 1 {
+            convertsAll = first.words.shouldNormalize(minimumValue: minimumValue)
+                && !keepsWords(first, around, languageCode: languageCode, wordParser: wordParser)
+        } else {
+            // Numbers side by side are written in one way, never as "two 30".
+            convertsAll = run.contains { $0.words.shouldNormalize(minimumValue: minimumValue) }
+                && isReadableRun(run, around, languageCode: languageCode)
+        }
+
+        if convertsAll {
+            for number in run {
+                if number.startIndex > first.startIndex { result.append(tokens[number.startIndex - 1].text) }
+                result.append(number.words.value)
+            }
+        } else {
+            result.append(contentsOf: tokens[first.startIndex..<endIndex].map(\.text).joined())
+        }
+        return endIndex
+    }
+
+    /// Whether numbers side by side still make sense as separate digits. Two of them are ambiguous: "nineteen eighty
+    /// four" is a year, "two ten minute calls" are two calls. Longer runs are codes and phone numbers.
+    private static func isReadableRun(
+        _ run: [RunNumber],
+        _ around: NumberWordSurroundings,
+        languageCode: String
+    ) -> Bool {
+        if run.count > 2 || run.contains(where: { $0.words.kind == .digitSequence }) { return true }
+        if run.allSatisfy(\.isSingleDigit) { return !run.contains(where: \.isOne) }
+        guard !run[1].words.isOrdinal, let hour = run[0].words.magnitude, let minute = run[1].words.magnitude else {
+            return false
+        }
+        return NumberWordContext.isClockTime(hour: hour, minute: minute, around, language: languageCode)
+    }
+
+    private static func keepsWords(
+        _ number: RunNumber,
+        _ around: NumberWordSurroundings,
+        languageCode: String,
+        wordParser: LatinWordParser
+    ) -> Bool {
+        if number.words.isOrdinal {
+            return NumberWordContext.keepsOrdinal(
+                lastWord: number.lastWord,
+                isSingleWord: number.singleWord != nil,
+                around
+            )
+        }
+        if number.isOne {
+            return !NumberWordContext.countsOne(around, language: languageCode, valueOf: wordParser.value(of:))
+        }
+        guard let value = number.words.magnitude else {
+            return NumberWordContext.keepsDecimal(number.words.value, around, language: languageCode)
+        }
+        return NumberWordContext.keepsCardinal(
+            value,
+            word: number.singleWord,
+            around,
+            language: languageCode,
+            valueOf: wordParser.value(of:)
+        )
+    }
+
+    private static func runNumber(
+        startingAt index: Int,
+        in tokens: [Token],
+        languageCode: String,
+        wordParser: LatinWordParser,
+        preservedStandaloneWords: Set<String>,
         normalizedWords: inout [String?]
+    ) -> RunNumber? {
+        let candidates = wordCandidates(startingAt: index, in: tokens)
+        guard !candidates.isEmpty else { return nil }
+        var words = candidates.map {
+            normalizedWord(at: $0.tokenIndex, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+        }
+
+        var parsed = wordParser.parse(words)
+        if let number = parsed, number.isOrdinal, number.consumedWords > 1 {
+            // "twenty first-class seats": "first" belongs to the word behind the hyphen.
+            let lastIndex = candidates[number.consumedWords - 1].tokenIndex
+            if lastIndex + 2 < tokens.count, tokens[lastIndex + 1].text == "-", tokens[lastIndex + 2].isWord,
+               tokens[lastIndex - 1].text != "-" {
+                words.removeSubrange((number.consumedWords - 1)...)
+                parsed = wordParser.parse(words)
+            }
+        } else if let number = parsed, languageCode == "en", index > 1,
+                  isWordConnector(tokens[index - 1].text),
+                  normalizedWord(
+                      at: index - 2, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords
+                  ) == "between",
+                  words.dropFirst(number.consumedWords).first != "and" {
+            // "between one hundred and one thousand": the "and" separates two numbers.
+            parsed = EnglishNumberWordParser.parse(normalizedWords: words, joinsAnd: false)
+        }
+
+        if let parsed, parsed.consumedWords > 0, parsed.consumedWords <= words.count {
+            let isSingleWord = parsed.consumedWords == 1
+            if isSingleWord, preservedStandaloneWords.contains(tokens[index].text.lowercased()) { return nil }
+            return RunNumber(
+                words: parsed,
+                startIndex: index,
+                endIndex: candidates[parsed.consumedWords - 1].tokenIndex + 1,
+                singleWord: isSingleWord ? words[0] : nil,
+                lastWord: words[parsed.consumedWords - 1],
+                isArticle: false
+            )
+        }
+
+        let isArticle = NumberWordContext.isArticleOne(words[0], language: languageCode)
+        guard isArticle || NumberWordContext.isOne(words[0], language: languageCode) else { return nil }
+        return RunNumber(
+            words: ParsedWords(value: "1", consumedWords: 1),
+            startIndex: index,
+            endIndex: index + 1,
+            singleWord: words[0],
+            lastWord: words[0],
+            isArticle: isArticle
+        )
+    }
+
+    private static func normalizedWord(
+        at index: Int,
+        in tokens: [Token],
+        wordParser: LatinWordParser,
+        normalizedWords: inout [String?]
+    ) -> String {
+        if let cached = normalizedWords[index] { return cached }
+        let word = wordParser.normalizeWord(tokens[index].text)
+        normalizedWords[index] = word
+        return word
+    }
+
+    private static func surroundings(
+        of range: Range<Int>,
+        in tokens: [Token],
+        wordParser: LatinWordParser,
+        normalizedWords: inout [String?]
+    ) -> NumberWordSurroundings {
+        func word(at index: Int) -> String? {
+            guard tokens.indices.contains(index), tokens[index].isWord else { return nil }
+            return normalizedWord(at: index, in: tokens, wordParser: wordParser, normalizedWords: &normalizedWords)
+        }
+        func separator(at index: Int) -> String? {
+            tokens.indices.contains(index) ? tokens[index].text : nil
+        }
+        func isComma(_ text: String?) -> Bool {
+            text.map { $0.trimmingCharacters(in: .whitespaces) == "," } == true
+        }
+
+        var around = NumberWordSurroundings()
+        let before = separator(at: range.lowerBound - 1)
+        if let before, isWordConnector(before) {
+            around.previous = word(at: range.lowerBound - 2)
+            if around.previous != nil, let separator = separator(at: range.lowerBound - 3), isWordConnector(separator) {
+                around.beforePrevious = word(at: range.lowerBound - 4)
+            }
+        } else if isComma(before) {
+            around.previousAcrossComma = word(at: range.lowerBound - 2)
+        }
+
+        let after = separator(at: range.upperBound)
+        if let after, isWordConnector(after) {
+            around.next = word(at: range.upperBound + 1)
+            if around.next != nil, let separator = separator(at: range.upperBound + 2), isWordConnector(separator) {
+                around.afterNext = word(at: range.upperBound + 3)
+            }
+        } else if isComma(after) {
+            around.nextAcrossComma = word(at: range.upperBound + 1)
+        }
+
+        let text = tokens[range.lowerBound].text
+        around.isCapitalizedInsideSentence = range.count == 1 && around.previous != nil
+            && text.first?.isUppercase == true && !text.dropFirst().contains(where: \.isUppercase)
+        return around
+    }
+
+    // MARK: - Han numbers
+
+    private static func parseHanNumber(
+        startingAt index: Int,
+        in tokens: [Token],
+        languageCode: String
     ) -> ParsedNumber? {
         let words = wordCandidates(startingAt: index, in: tokens)
         guard !words.isEmpty else { return nil }
 
-        let parsed: ParsedWords?
-        if let wordParser {
-            let normalized = words.map { word in
-                if let cached = normalizedWords[word.tokenIndex] { return cached }
-                let normalizedWord = wordParser.normalizeWord(word.text)
-                normalizedWords[word.tokenIndex] = normalizedWord
-                return normalizedWord
-            }
-            parsed = wordParser.parse(normalized)
-        } else {
-            let wordTexts = words.map(\.text)
-            if languageCode == "zh" || languageCode == "ja" {
-                if isHanLexicalNumberWord(startingAt: index, text: wordTexts[0], in: tokens) {
-                    return nil
-                }
-                if index > 1,
-                   tokens[index - 1].kind == .other,
-                   tokens[index - 1].text == ".",
-                   tokens[index - 2].kind == .digit,
-                   shouldPreserveHanRunAfterPeriod(wordTexts[0]) {
-                    return nil
-                }
-            }
-            switch languageCode {
-            case "zh":
-                parsed = ChineseNumberWordParser.parse(wordTexts)
-            case "ja":
-                parsed = JapaneseNumberWordParser.parse(wordTexts)
-            default:
-                parsed = nil
-            }
+        let wordTexts = words.map(\.text)
+        if isHanLexicalNumberWord(startingAt: index, text: wordTexts[0], in: tokens) {
+            return nil
+        }
+        if index > 1,
+           tokens[index - 1].kind == .other,
+           tokens[index - 1].text == ".",
+           tokens[index - 2].kind == .digit,
+           shouldPreserveHanRunAfterPeriod(wordTexts[0]) {
+            return nil
         }
 
+        let parsed = languageCode == "zh"
+            ? ChineseNumberWordParser.parse(wordTexts)
+            : JapaneseNumberWordParser.parse(wordTexts)
         guard let parsed, parsed.consumedWords > 0, parsed.consumedWords <= words.count else {
             return nil
         }

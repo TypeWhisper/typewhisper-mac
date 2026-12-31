@@ -126,6 +126,8 @@
 		9A645F000000000000000007 /* JapaneseNumberWordParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A645F000000000000000107 /* JapaneseNumberWordParser.swift */; };
 		9A645F000000000000000008 /* DutchNumberWordParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A645F000000000000000108 /* DutchNumberWordParser.swift */; };
 		9A645F000000000000000009 /* PolishNumberWordParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A645F000000000000000109 /* PolishNumberWordParser.swift */; };
+		9A645F00000000000000000B /* NumberWordContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A645F00000000000000010B /* NumberWordContext.swift */; };
+		9A645F00000000000000000A /* NumberWordAccumulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A645F00000000000000010A /* NumberWordAccumulator.swift */; };
 		B346BF6B189F3E7C6CBA1410 /* TranscriptionNormalizationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206526FD5E41E23B077E3499 /* TranscriptionNormalizationService.swift */; };
 		3DCD0EF9245094121A8D27E7 /* SpokenEmailAddressRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A46657EF8837883A95F2D804 /* SpokenEmailAddressRewriter.swift */; };
 		516A9EF56536AA7855EFBAC6 /* GreetingCommaRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A56AF2EF1C4E991E4EB5BC7 /* GreetingCommaRewriter.swift */; };
@@ -1669,6 +1671,8 @@
 		9A645F000000000000000107 /* JapaneseNumberWordParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JapaneseNumberWordParser.swift; sourceTree = "<group>"; };
 		9A645F000000000000000108 /* DutchNumberWordParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DutchNumberWordParser.swift; sourceTree = "<group>"; };
 		9A645F000000000000000109 /* PolishNumberWordParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolishNumberWordParser.swift; sourceTree = "<group>"; };
+		9A645F00000000000000010B /* NumberWordContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberWordContext.swift; sourceTree = "<group>"; };
+		9A645F00000000000000010A /* NumberWordAccumulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberWordAccumulator.swift; sourceTree = "<group>"; };
 		206526FD5E41E23B077E3499 /* TranscriptionNormalizationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionNormalizationService.swift; sourceTree = "<group>"; };
 		A46657EF8837883A95F2D804 /* SpokenEmailAddressRewriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenEmailAddressRewriter.swift; sourceTree = "<group>"; };
 		9A56AF2EF1C4E991E4EB5BC7 /* GreetingCommaRewriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GreetingCommaRewriter.swift; sourceTree = "<group>"; };
@@ -2773,6 +2777,8 @@
 				9A645F000000000000000105 /* HanNumberWordParser.swift */,
 				9A645F000000000000000107 /* JapaneseNumberWordParser.swift */,
 				9A645F000000000000000109 /* PolishNumberWordParser.swift */,
+				9A645F00000000000000010B /* NumberWordContext.swift */,
+				9A645F00000000000000010A /* NumberWordAccumulator.swift */,
 				9A645F000000000000000104 /* SpanishNumberWordParser.swift */,
 			);
 			path = NumberNormalization;
@@ -6772,6 +6778,8 @@
 				9A645F000000000000000007 /* JapaneseNumberWordParser.swift in Sources */,
 				9A645F000000000000000008 /* DutchNumberWordParser.swift in Sources */,
 				9A645F000000000000000009 /* PolishNumberWordParser.swift in Sources */,
+				9A645F00000000000000000B /* NumberWordContext.swift in Sources */,
+				9A645F00000000000000000A /* NumberWordAccumulator.swift in Sources */,
 				B346BF6B189F3E7C6CBA1410 /* TranscriptionNormalizationService.swift in Sources */,
 				3DCD0EF9245094121A8D27E7 /* SpokenEmailAddressRewriter.swift in Sources */,
 				516A9EF56536AA7855EFBAC6 /* GreetingCommaRewriter.swift in Sources */,
