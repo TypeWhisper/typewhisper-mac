@@ -375,11 +375,15 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory) }
 
+        var edited = saved[0]
+        edited.content = "corrected;"
+        await assertIncomplete { try await plugin.update(edited) }
         await assertIncomplete { try await plugin.delete([saved[0].id]) }
         await assertIncomplete { try await plugin.deleteAll() }
 
         XCTAssertEqual(server.requests, [])
-        XCTAssertEqual(plugin.memoryCount, 10)
+        let kept = try await plugin.listAll(offset: 0, limit: 10)
+        XCTAssertEqual(Set(kept.map(\.content)), Set(saved.map(\.content)))
         XCTAssertEqual(host.userDefault(forKey: "vectorStoreId") as? String, "vs_1")
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
         try await plugin.deleteAll()
@@ -492,6 +496,7 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         server.forgetRequests()
         await plugin.retryDeletions()
         XCTAssertEqual(server.requests, ["DELETE /v1/files/file_1"], "the store stays in use")
+        XCTAssertEqual(server.uploads.count, 2)
         XCTAssertEqual(plugin.memoryCount, 9)
     }
 
@@ -507,6 +512,203 @@ final class OpenAIVectorMemoryPluginTests: XCTestCase {
         server.holdsAttachment = false
         try await upload
         try await waitUntil { server.requests.contains("DELETE /v1/files/file_1") }
+    }
+
+    // MARK: - Changes to uploaded memories
+
+    private let replacement = [
+        "POST /v1/files", "POST /v1/vector_stores/vs_1/files", "DELETE /v1/files/file_1",
+    ]
+
+    func testDeletingMemoriesUploadsTheOthersOfTheirFileOnce() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let saved = memories(10)
+        try await plugin.store(saved)
+        server.forgetRequests()
+
+        try await plugin.delete(saved.prefix(3).map(\.id))
+
+        XCTAssertEqual(server.requests, replacement)
+        for (index, memory) in saved.enumerated() {
+            XCTAssertEqual(server.upload(1).contains(memory.content), index >= 3, memory.content)
+        }
+        server.forgetRequests()
+        try await plugin.delete(saved.dropFirst(3).map(\.id))
+        XCTAssertEqual(server.requests, ["DELETE /v1/files/file_2"], "nothing is left to upload")
+    }
+
+    func testAFileStaysUntilItsOwnReplacementIsUploaded() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let first = memories(10, "first")
+        let second = memories(10, "second")
+        try await plugin.store(first)
+        try await plugin.store(second)
+        server.forgetRequests()
+
+        server.holdsAttachment = true
+        async let firstDeletion: Void = plugin.delete([first[0].id])
+        try await waitUntil { server.requests.last == "POST /v1/vector_stores/vs_1/files" }
+        async let secondDeletion: Void = plugin.delete([second[0].id])
+        try await waitUntil { plugin.memoryCount == 18 }
+        server.holdsAttachment = false
+        try await firstDeletion
+        try await secondDeletion
+
+        XCTAssertEqual(server.requests, [
+            "POST /v1/files", "POST /v1/vector_stores/vs_1/files", "DELETE /v1/files/file_1",
+            "POST /v1/files", "POST /v1/vector_stores/vs_1/files", "DELETE /v1/files/file_2"
+        ])
+    }
+
+    func testAnEditedMemoryReplacesItsFile() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let saved = memories(10)
+        try await plugin.store(saved)
+        server.forgetRequests()
+
+        var edited = saved[0]
+        edited.lastAccessedAt = Date()
+        try await plugin.update(edited)
+        XCTAssertEqual(server.requests, [], "the uploaded text is the same")
+        edited.content = "corrected;"
+        try await plugin.update(edited)
+
+        XCTAssertEqual(server.requests, replacement)
+        XCTAssertTrue(server.upload(1).contains("corrected;"))
+        XCTAssertFalse(server.upload(1).contains(saved[0].content))
+        XCTAssertTrue(server.upload(1).contains(saved[9].content))
+    }
+
+    func testAFailedReplacementStillDeletesTheOldFile() async throws {
+        for (path, status) in [("/v1/files", 0), ("/v1/vector_stores/vs_1/files", 429)] {
+            server.reset()
+            let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+            let plugin = activePlugin(host)
+            let saved = memories(10)
+            try await plugin.store(saved)
+            server.forgetRequests()
+            server.statuses = [path: status]
+
+            try await plugin.delete([saved[0].id])
+            XCTAssertTrue(server.requests.contains("DELETE /v1/files/file_1"))
+
+            server.statuses = [:]
+            try await plugin.store(memories(1, "next"))
+            XCTAssertTrue(server.uploads.last?.contains(saved[9].content) == true, path)
+            XCTAssertFalse(server.uploads.last?.contains(saved[0].content) == true, path)
+        }
+    }
+
+    func testAReplacementCountsOnlyAfterItWasProcessed() async throws {
+        for result in ["completed", "failed", "cancelled"] {
+            server.reset()
+            let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+            let plugin = activePlugin(host)
+            plugin.processingPollInterval = .milliseconds(1)
+            let saved = memories(10)
+            try await plugin.store(saved)
+            server.forgetRequests()
+            server.processing = ["in_progress", "in_progress", result]
+
+            try await plugin.delete([saved[0].id])
+
+            let poll = "GET /v1/vector_stores/vs_1/files/file_2"
+            XCTAssertEqual(Array(server.requests.prefix(5)), [
+                "POST /v1/files", "POST /v1/vector_stores/vs_1/files", poll, poll, "DELETE /v1/files/file_1",
+            ], result)
+            try await plugin.store(memories(1, "next"))
+            let isSentAgain = server.uploads.last?.contains("next-0;") == true
+            XCTAssertEqual(isSentAgain, result != "completed", result)
+        }
+    }
+
+    func testTheLastAnswerAboutTheProcessingCounts() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        plugin.processingPollInterval = .milliseconds(1)
+        server.processing = Array(repeating: "in_progress", count: 30)
+
+        try await plugin.store(memories(10))
+        XCTAssertEqual(server.requests.filter { $0.hasPrefix("GET") }.count, 30)
+        XCTAssertFalse(server.requests.contains { $0.hasPrefix("DELETE") })
+    }
+
+    func testAFileThatIsNeverProcessedIsSentAgain() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        plugin.processingPollInterval = .milliseconds(1)
+        server.processing = Array(repeating: "in_progress", count: 31)
+
+        await assertIncomplete { try await plugin.store(memories(10)) }
+        try await waitUntil { server.requests.last == "DELETE /v1/files/file_1" }
+
+        server.processing = []
+        try await plugin.store(memories(1, "next"))
+        XCTAssertTrue(server.upload(1).contains("memory-9;"))
+    }
+
+    func testAQuitDuringAReplacementUploadsTheMemoriesAgain() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let first = activePlugin(host)
+        let saved = memories(10)
+        try await first.store(saved)
+        first.deactivate()
+        // Only the note was saved. The memories still have the ID of the old file.
+        let note = #"[{"storeId":"vs_1","fileIds":["file_1"],"deletesStore":false,"mayMixProjects":false,"clearsMemories":false}]"#
+        try Data(note.utf8).write(to: host.pluginDataDirectory.appendingPathComponent("pending-deletions.json"))
+
+        let plugin = activePlugin(host)
+        try await plugin.store(memories(1, "next"))
+
+        XCTAssertEqual(server.uploads.count, 2)
+        XCTAssertTrue(server.upload(1).contains(saved[9].content))
+    }
+
+    func testAMemoryEditedDuringItsUploadIsUploadedAgain() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let plugin = activePlugin(host)
+        let saved = memories(10)
+        server.holdsAttachment = true
+        async let upload: Void = plugin.store(saved)
+        try await waitUntil { server.requests.last == "POST /v1/vector_stores/vs_1/files" }
+
+        var edited = saved[0]
+        edited.content = "corrected;"
+        try await plugin.update(edited)
+        server.holdsAttachment = false
+        try await upload
+        try await waitUntil { server.requests.last == "DELETE /v1/files/file_1" }
+
+        XCTAssertEqual(server.uploads.count, 2)
+        XCTAssertTrue(server.upload(1).contains("corrected;"))
+        XCTAssertFalse(server.upload(1).contains(saved[0].content))
+        try await plugin.delete(saved.map(\.id))
+        XCTAssertEqual(server.requests.last, "DELETE /v1/files/file_2")
+    }
+
+    func testMemoriesWithoutAFileWaitForTheNextUpload() async throws {
+        let host = try PluginTestHostServices(secrets: ["api-key": "test-key"])
+        let waiting = memories(12)
+        try JSONEncoder.memoryEncoder.encode(waiting)
+            .write(to: host.pluginDataDirectory.appendingPathComponent("entries.json"))
+
+        let first = activePlugin(host)
+        // All that opening the settings asks for.
+        _ = await first.hasUnconfirmedDeletions()
+        first.deactivate()
+        let plugin = activePlugin(host)
+        // An upload started in the background gets the time to show up.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(server.requests, [])
+
+        try await plugin.store(memories(1, "next"))
+        XCTAssertEqual(server.uploads.count, 1)
+        for memory in waiting + memories(1, "next") {
+            XCTAssertTrue(server.upload(0).contains(memory.content), memory.content)
+        }
     }
 
     func testAFileThatCouldNotBeAttachedIsDeleted() async throws {
@@ -566,6 +768,7 @@ private final class StubServer: PluginHTTPClientSession, @unchecked Sendable {
         var failsStoreCreation = false
         var holdsAttachment = false
         var statuses: [String: Int] = [:]
+        var processing: [String] = []
     }
 
     private let lock = NSLock()
@@ -573,6 +776,8 @@ private final class StubServer: PluginHTTPClientSession, @unchecked Sendable {
 
     var requests: [String] { lock.withLock { state.requests } }
     var uploads: [String] { lock.withLock { state.uploads } }
+    /// Empty if there was no such upload.
+    func upload(_ index: Int) -> String { uploads.dropFirst(index).first ?? "" }
     var holdsStoreCreation: Bool {
         get { lock.withLock { state.holdsStoreCreation } }
         set { lock.withLock { state.holdsStoreCreation = newValue } }
@@ -592,6 +797,12 @@ private final class StubServer: PluginHTTPClientSession, @unchecked Sendable {
         set { lock.withLock { state.statuses = newValue } }
     }
 
+    /// The next states of attached files, completed after that.
+    var processing: [String] {
+        get { lock.withLock { state.processing } }
+        set { lock.withLock { state.processing = newValue } }
+    }
+
     func forgetRequests() { lock.withLock { state.requests = [] } }
     func reset() { lock.withLock { state = State() } }
 
@@ -603,8 +814,10 @@ private final class StubServer: PluginHTTPClientSession, @unchecked Sendable {
             return response(url, status: status, ["error": "refused"])
         }
         if request.httpMethod == "DELETE" { return response(url, ["id": url.lastPathComponent, "deleted": true]) }
-        if url.path.hasSuffix("/files"), url.path != "/v1/files" {
+        if url.path.hasPrefix("/v1/vector_stores/vs"), url.path.contains("/files") {
             while holdsAttachment { try await Task.sleep(for: .milliseconds(5)) }
+            let status = lock.withLock { state.processing.isEmpty ? "completed" : state.processing.removeFirst() }
+            return response(url, ["id": "file", "status": status])
         }
         switch url.path {
         case "/v1/vector_stores":
