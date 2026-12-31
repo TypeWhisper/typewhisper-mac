@@ -147,6 +147,7 @@ jobs:
             cohere) TARGET="CoherePlugin" ;;
             cohere-transcribe) TARGET="CohereLocalPlugin" ;;
             speechmatics) TARGET="SpeechmaticsPlugin" ;;
+            tinyasr) TARGET="TinyASRPlugin" ;;
             system-tts) TARGET="SystemTTSPlugin" ;;
             supertonic) TARGET="SupertonicPlugin" ;;
             r2t2) TARGET="R2T2Plugin" ;;

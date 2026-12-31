@@ -1,0 +1,1 @@
+https://github.com/TypeWhisper/typewhisper-mac/tree/81bad07ed59b8c81744a15c0eeda3d6ddf2de1ef/Vendor/TinyASRHelper

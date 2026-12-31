@@ -357,6 +357,19 @@ let package = Package(
             ]
         ),
         .target(
+            name: "TinyASRPlugin",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+            ],
+            path: "Plugins/TinyASRPlugin",
+            exclude: ["TinyASRPlugin.exp", "Helpers", "Tests"],
+            resources: [
+                .process("Localizable.xcstrings"),
+                .process("manifest.json"),
+                .process("HELPER-SOURCE.txt"),
+            ]
+        ),
+        .target(
             name: "GigaAMPlugin",
             dependencies: [
                 "TypeWhisperPluginSDK",
@@ -836,6 +849,15 @@ let package = Package(
                 "SupertonicPlugin",
             ],
             path: "Plugins/SupertonicPlugin/Tests"
+        ),
+        .testTarget(
+            name: "TinyASRPluginTests",
+            dependencies: [
+                "TypeWhisperPluginSDK",
+                "TypeWhisperPluginSDKTesting",
+                "TinyASRPlugin",
+            ],
+            path: "Plugins/TinyASRPlugin/Tests"
         ),
         .testTarget(
             name: "GigaAMPluginTests",
